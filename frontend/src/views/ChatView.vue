@@ -146,6 +146,9 @@ const scopeKinds = ref<{ kind: string; count: number }[]>([])
 const scopeKindsOn = ref<string[]>([])
 const scopeIncludeNews = ref(true)
 const scopeWorks = ref<string[]>([])
+/** The setup panel's own source search, so a comparison can name its works before the job exists. */
+const scopeSourceResults = ref<SourceOption[]>([])
+const scopeSourceSearching = ref(false)
 const suggestions = ref<string[]>([])
 
 const startReady = ref(false)
@@ -588,21 +591,27 @@ function sourceConceptID(term: string, existing: { id: string }[]): string {
   return `${base}_${n}`
 }
 
-/** searchPlanSources finds corpus works for the Sources control. */
-async function searchPlanSources(query: string) {
-  if (query.trim() === '') {
-    sourceResults.value = []
-    return
-  }
-  sourceSearching.value = true
+/** findWorks searches titles for a works control, keeping a failure on the page and out of the promise. */
+async function findWorks(query: string): Promise<SourceOption[]> {
+  if (query.trim() === '') return []
   try {
-    sourceResults.value = await searchSources(query)
+    return await searchSources(query)
   } catch (err) {
-    sourceResults.value = []
     raise(err, 'The library could not be searched.')
-  } finally {
-    sourceSearching.value = false
+    return []
   }
+}
+
+async function searchPlanSources(query: string) {
+  sourceSearching.value = true
+  sourceResults.value = await findWorks(query)
+  sourceSearching.value = false
+}
+
+async function searchScopeSources(query: string) {
+  scopeSourceSearching.value = true
+  scopeSourceResults.value = await findWorks(query)
+  scopeSourceSearching.value = false
 }
 
 const composerDraft = ref<{ text: string; seq: number }>({ text: '', seq: 0 })
@@ -1394,10 +1403,13 @@ function answerError(message: string): string {
                   :selected-kinds="scopeKindsOn"
                   :include-news="scopeIncludeNews"
                   :works="scopeWorks"
+                  :source-results="scopeSourceResults"
+                  :source-searching="scopeSourceSearching"
                   @update:method="scopeMethod = $event"
                   @update:selected-kinds="scopeKindsOn = $event"
                   @update:include-news="scopeIncludeNews = $event"
                   @update:works="scopeWorks = $event"
+                  @search-sources="searchScopeSources"
                 />
                 <!-- The same composer as the dock, so text, restore-after-failure and the
                      disabled states behave identically; only its placement and its submit

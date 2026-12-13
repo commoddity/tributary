@@ -3,9 +3,10 @@ import { computed, ref, watch } from 'vue'
 import { ChevronDownIcon } from '@lucide/vue'
 
 import MethodPicker from '@/components/MethodPicker.vue'
+import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { methodLabel } from '@/lib/method-label'
-import type { ResearchMethod } from '@/lib/research'
+import type { ResearchMethod, SourceOption } from '@/lib/research'
 
 type KindCount = { kind: string; count: number }
 
@@ -16,6 +17,8 @@ const props = defineProps<{
   selectedKinds: string[]
   includeNews: boolean
   works: string[]
+  sourceResults?: SourceOption[]
+  sourceSearching?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -24,6 +27,7 @@ const emit = defineEmits<{
   (e: 'update:includeNews', value: boolean): void
   (e: 'update:works', works: string[]): void
   (e: 'blocked', reason: string): void
+  (e: 'searchSources', query: string): void
 }>()
 
 /** open is whether the body is expanded. Collapsed is the ordinary path: defaults run. */
@@ -69,6 +73,22 @@ function toggleKind(kind: string) {
 function toggleKindOn(kind: string): boolean {
   return props.selectedKinds.includes(kind)
 }
+
+/** sourceQuery is what the reader typed; the parent runs the search, as the plan editor does. */
+const sourceQuery = ref('')
+
+function searchWorks() {
+  const query = sourceQuery.value.trim()
+  if (query !== '') emit('searchSources', query)
+}
+
+function addWork(title: string) {
+  if (props.works.includes(title)) return
+  emit('update:works', [...props.works, title])
+}
+
+/** selectable are the hits the reader has not already chosen. */
+const selectable = computed(() => (props.sourceResults ?? []).filter((s) => !props.works.includes(s.title)))
 
 watch(
   blocked,
@@ -171,6 +191,43 @@ watch(
                   @click="emit('update:works', works.filter((w) => w !== work))"
                 >
                   ×
+                </button>
+              </li>
+            </ul>
+            <!-- A button, not search-as-you-type: the plan editor's source search made the
+                 same choice, because a live search moves the page on every keystroke. -->
+            <div class="flex items-center gap-1.5">
+              <input
+                v-model="sourceQuery"
+                type="search"
+                class="border-input focus-visible:border-ring w-full rounded-md border bg-transparent px-2 py-1.5 text-sm"
+                placeholder="Search works by title…"
+                aria-label="Search works by title"
+                data-testid="scope-work-search"
+                @keydown.enter.prevent="searchWorks"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                :disabled="sourceQuery.trim() === '' || sourceSearching === true"
+                data-testid="scope-work-search-button"
+                @click="searchWorks"
+              >
+                Search
+              </Button>
+            </div>
+            <p v-if="sourceSearching === true" class="text-muted-foreground text-xs">Searching…</p>
+            <ul v-else-if="selectable.length > 0" class="flex flex-col gap-0.5" data-testid="scope-work-results">
+              <li v-for="option in selectable" :key="option.id">
+                <button
+                  type="button"
+                  class="hover:bg-muted flex w-full items-baseline gap-1.5 rounded px-2 py-1 text-left text-xs"
+                  data-testid="scope-work-result"
+                  @click="addWork(option.title)"
+                >
+                  <span class="truncate">{{ option.title }}</span>
+                  <span v-if="option.year" class="text-muted-foreground shrink-0">{{ option.year }}</span>
                 </button>
               </li>
             </ul>

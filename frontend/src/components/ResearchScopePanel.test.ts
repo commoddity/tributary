@@ -111,4 +111,20 @@ describe('ResearchScopePanel', () => {
     await timeline.get('[data-testid="scope-panel-toggle"]').trigger('click')
     expect(timeline.find('[data-testid="scope-works"]').exists()).toBe(false)
   })
+
+  it('offers a way to add a work, so a comparison can be satisfied', async () => {
+    const wrapper = mountPanel({ method: 'compare-sources' })
+    await wrapper.get('[data-testid="scope-panel-toggle"]').trigger('click')
+    expect(lastBlocked(wrapper)).toContain('two works')
+
+    await wrapper.get('[data-testid="scope-work-search"]').setValue('Uneven')
+    await wrapper.get('[data-testid="scope-work-search-button"]').trigger('click')
+    expect(wrapper.emitted('searchSources')?.[0]).toEqual(['Uneven'])
+
+    await wrapper.setProps({
+      sourceResults: [{ id: 781, title: 'A Study of Uneven Growth' }],
+    })
+    await wrapper.get('[data-testid="scope-work-result"]').trigger('click')
+    expect(wrapper.emitted('update:works')?.[0]).toEqual([['A Study of Uneven Growth']])
+  })
 })
