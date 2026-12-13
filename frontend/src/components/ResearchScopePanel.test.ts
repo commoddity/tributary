@@ -127,4 +127,28 @@ describe('ResearchScopePanel', () => {
     await wrapper.get('[data-testid="scope-work-result"]').trigger('click')
     expect(wrapper.emitted('update:works')?.[0]).toEqual([['A Study of Uneven Growth']])
   })
+
+  it('clears the block once the added works reach the declared minimum', async () => {
+    const wrapper = mountPanel({
+      method: 'compare-sources',
+      works: ['A Study of Uneven Growth'],
+      sourceResults: [{ id: 1438, title: 'Economic Development' }],
+    })
+    await wrapper.get('[data-testid="scope-panel-toggle"]').trigger('click')
+    expect(lastBlocked(wrapper)).toContain('two works')
+
+    await wrapper.get('[data-testid="scope-work-result"]').trigger('click')
+    await wrapper.setProps({ works: ['A Study of Uneven Growth', 'Economic Development'] })
+    expect(lastBlocked(wrapper)).toBe('')
+  })
+
+  it('keeps a chosen work out of the results rather than offering it twice', async () => {
+    const wrapper = mountPanel({
+      method: 'compare-sources',
+      works: ['A Study of Uneven Growth'],
+      sourceResults: [{ id: 781, title: 'A Study of Uneven Growth' }],
+    })
+    await wrapper.get('[data-testid="scope-panel-toggle"]').trigger('click')
+    expect(wrapper.find('[data-testid="scope-work-result"]').exists()).toBe(false)
+  })
 })
