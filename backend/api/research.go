@@ -46,9 +46,8 @@ type ResearchRunner interface {
 	// the reader can choose the argument rather than editing the drafted one.
 	SkeletonAlternatives(ctx context.Context, owner string, id uuid.UUID) ([]research.Skeleton, error)
 	// SearchSources finds corpus works by title, for the checkpoint's Sources
-	// control. The reader adds a work by picking it, so this returns enough to
-	// disambiguate two works with the same title.
-	SearchSources(ctx context.Context, query string) ([]research.SourceOption, error)
+	// control. Kinds narrows the search to the media types the reader kept on.
+	SearchSources(ctx context.Context, query string, kinds []string) ([]research.SourceOption, error)
 	Subscribe(jobID string) (<-chan research.Event, func())
 	Report(ctx context.Context, owner string, id uuid.UUID) (research.ReportView, error)
 	Export(ctx context.Context, owner string, id uuid.UUID) (report.Report, error)
@@ -462,7 +461,8 @@ func (h *researchHandler) sources(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"sources": []research.SourceOption{}})
 		return
 	}
-	found, err := h.runner.SearchSources(r.Context(), query)
+	kinds := r.URL.Query()["kind"]
+	found, err := h.runner.SearchSources(r.Context(), query, kinds)
 	if err != nil {
 		h.failWithLog(w, http.StatusInternalServerError, "internal", "internal error", err, "source_search_failed")
 		return

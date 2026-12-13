@@ -550,7 +550,7 @@ func pgUUIDOrNull(id uuid.UUID) pgtype.UUID {
 	return pgUUID(id)
 }
 
-func (s *Store) SearchDocuments(ctx context.Context, query string, limit int) ([]DocumentTitle, error) {
+func (s *Store) SearchDocuments(ctx context.Context, query string, kinds []string, limit int) ([]DocumentTitle, error) {
 	query = strings.TrimSpace(query)
 	if query == "" {
 		return nil, nil
@@ -559,7 +559,7 @@ func (s *Store) SearchDocuments(ctx context.Context, query string, limit int) ([
 		limit = maxSourceSearch
 	}
 	rows, err := db.New(s.pool).SearchDocumentsByTitle(ctx, db.SearchDocumentsByTitleParams{
-		Q: query, RowLimit: int32(limit),
+		Q: query, Kinds: kinds, RowLimit: int32(limit),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("store: search documents: %w", err)

@@ -278,19 +278,23 @@ describe('ResearchScopePanel', () => {
     await openPanel(wrapper)
     expect(body('scope-panel-blocked')?.textContent).toContain('two works')
 
-    const search = body('scope-work-search') as HTMLInputElement
+    ;(body('scope-choose-works') as HTMLElement).click()
+    await flushPromises()
+    expect(body('works-dialog')).not.toBeNull()
+
+    const search = body('works-dialog-search') as HTMLInputElement
     search.value = 'Uneven'
     search.dispatchEvent(new Event('input'))
-    await flushPromises()
-    ;(body('scope-work-search-button') as HTMLElement).click()
-    expect(wrapper.emitted('searchSources')?.[0]).toEqual(['Uneven'])
+    await vi.waitFor(() => {
+      expect(wrapper.emitted('searchSources')?.[0]).toEqual(['Uneven', ['article', 'book']])
+    })
 
     await wrapper.setProps({ sourceResults: [{ id: 781, title: 'A Study of Uneven Growth' }] })
     await flushPromises()
-    ;(body('scope-work-result') as HTMLElement).click()
+    ;(body('works-dialog-result') as HTMLElement).click()
     await flushPromises()
     expect(wrapper.emitted('save')).toBeUndefined()
-    expect(body('scope-works')?.textContent).toContain('A Study of Uneven Growth')
+    expect(body('scope-works-chosen')?.textContent).toContain('A Study of Uneven Growth')
     wrapper.unmount()
   })
 
@@ -301,7 +305,13 @@ describe('ResearchScopePanel', () => {
       sourceResults: [{ id: 781, title: 'A Study of Uneven Growth' }],
     })
     await openPanel(wrapper)
-    expect(body('scope-work-result')).toBeNull()
+    ;(body('scope-choose-works') as HTMLElement).click()
+    await flushPromises()
+    const search = body('works-dialog-search') as HTMLInputElement
+    search.value = 'Uneven'
+    search.dispatchEvent(new Event('input'))
+    await vi.waitFor(() => expect(wrapper.emitted('searchSources')).toBeTruthy())
+    expect(body('works-dialog-result')).toBeNull()
     wrapper.unmount()
   })
 

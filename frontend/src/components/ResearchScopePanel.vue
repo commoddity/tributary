@@ -4,6 +4,7 @@ import { SlidersHorizontalIcon, XIcon } from '@lucide/vue'
 
 import InfoTip from '@/components/InfoTip.vue'
 import MethodPicker from '@/components/MethodPicker.vue'
+import WorksSearchDialog from '@/components/WorksSearchDialog.vue'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -69,7 +70,9 @@ const emit = defineEmits<{
   (e: 'save', value: StagedScope): void
   (e: 'update:method', name: string): void
   (e: 'blocked', reason: string): void
-  (e: 'searchSources', query: string): void
+  /** searchSources carries the kinds the dialog's filter holds, so the server can
+   * confine the search rather than the client discarding hits after the fact. */
+  (e: 'searchSources', query: string, kinds: string[]): void
 }>()
 
 /** expanded is the panel's own state, mirrored to `open` so a view can disable the
@@ -177,12 +180,12 @@ function toggleKindOn(kind: string): boolean {
   return shownKinds.value.includes(kind)
 }
 
-/** sourceQuery is what the reader typed; the parent runs the search, as the plan editor does. */
-const sourceQuery = ref('')
+/** sourceQuery is what the reader typed; the works dialog owns it now. */
+const worksOpen = ref(false)
 
-function searchWorks() {
-  const query = sourceQuery.value.trim()
-  if (query !== '') emit('searchSources', query)
+/** searchWorks asks the view for one search, narrowed by the kinds the reader kept. */
+function searchWorks(query: string) {
+  if (query.trim() !== '') emit('searchSources', query, [...shownKinds.value])
 }
 
 function addWork(title: string) {
@@ -194,8 +197,10 @@ function removeWork(title: string) {
   draftWorks.value = draftWorks.value.filter((work) => work !== title)
 }
 
-/** selectable are the hits the reader has not already chosen. */
-const selectable = computed(() => (props.sourceResults ?? []).filter((s) => !shownWorks.value.includes(s.title)))
+/** setKinds is the dialog's filter writing through to the setup's own choice. */
+function setKinds(kinds: string[]) {
+  draftKinds.value = kinds
+}
 
 watch(
   blocked,
@@ -481,7 +486,7 @@ const panelStyle = computed(() => {
                       : 'Search and select works that must be included in the research.'
                   }}
                 </p>
-                <ul v-if="shownWorks.length > 0" class="flex flex-wrap gap-1">
+                <ul v-if="shownWorks.length > 0" class="flex flex-wrap gap-1" data-testid="scope-works-chosen">
                   <li
                     v-for="work in shownWorks"
                     :key="work"
@@ -499,41 +504,18 @@ const panelStyle = computed(() => {
                     </button>
                   </li>
                 </ul>
-                <div v-if="staging" class="flex items-center gap-1.5">
-                  <input
-                    v-model="sourceQuery"
-                    type="search"
-                    class="border-input focus-visible:border-ring w-full rounded-md border bg-transparent px-2 py-1.5 text-sm"
-                    placeholder="Search works by title…"
-                    aria-label="Search works by title"
-                    data-testid="scope-work-search"
-                    @keydown.enter.prevent="searchWorks"
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    :disabled="sourceQuery.trim() === '' || sourceSearching === true"
-                    data-testid="scope-work-search-button"
-                    @click="searchWorks"
-                  >
-                    Search
-                  </Button>
-                </div>
-                <p v-if="sourceSearching === true" class="text-muted-foreground text-xs">Searching…</p>
-                <ul v-else-if="selectable.length > 0" class="flex flex-col gap-0.5" data-testid="scope-work-results">
-                  <li v-for="option in selectable" :key="option.id">
-                    <button
-                      type="button"
-                      class="hover:bg-muted flex w-full items-baseline gap-1.5 rounded px-2 py-1 text-left text-xs"
-                      data-testid="scope-work-result"
-                      @click="addWork(option.title)"
-                    >
-                      <span class="truncate">{{ option.title }}</span>
-                      <span v-if="option.year" class="text-muted-foreground shrink-0">{{ option.year }}</span>
-                    </button>
-                  </li>
-                </ul>
+                <Button
+                  v-if="staging"
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  class="self-start"
+                  :disabled="busy"
+                  data-testid="scope-choose-works"
+                  @click="worksOpen = true"
+                >
+                  {{ shownWorks.length > 0 ? 'Change works' : 'Choose works' }}
+                </Button>
               </div>
 
               <p v-if="blocked !== ''" class="text-destructive text-xs" role="status" data-testid="scope-panel-blocked">
@@ -586,5 +568,21 @@ const panelStyle = computed(() => {
         </DialogFooter>
       </DialogContent>
     </Dialog>
+
+    <!-- Search lives in its own dialog rather than in the panel: a live search that
+         grows the panel moves every control below it on each keystroke. -->
+    <WorksSearchDialog
+      v-model:open="worksOpen"
+      :kinds="kinds"
+      :selected-kinds="shownKinds"
+      :works="shownWorks"
+      :source-results="sourceResults"
+      :searching="sourceSearching"
+      :required="worksMode === 'filter'"
+      @update:selected-kinds="setKinds"
+      @add-work="addWork"
+      @remove-work="removeWork"
+      @search="searchWorks"
+    />
   </div>
 </template>

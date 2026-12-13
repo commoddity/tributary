@@ -259,6 +259,9 @@ WHERE id = sqlc.arg(id);
 --
 -- The kind and year are returned so a picker can disambiguate two works sharing a
 -- title, which a bare title list cannot.
+--
+-- An empty kinds array searches the whole library: a picker with no filter
+-- selected must still find works.
 SELECT d.id,
   d.title,
   d.authors,
@@ -268,5 +271,6 @@ SELECT d.id,
 FROM documents d
 LEFT JOIN sources s ON s.id = d.source_id
 WHERE d.title ILIKE '%' || sqlc.arg(q)::text || '%'
+  AND (cardinality(sqlc.arg(kinds)::text[]) = 0 OR d.kind = ANY(sqlc.arg(kinds)::text[]))
 ORDER BY d.title, d.id
 LIMIT sqlc.arg(row_limit)::int;

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { methodLabel } from '@/lib/method-label'
+import { methodLabel, orderMethods } from '@/lib/method-label'
 import type { ResearchMethod } from '@/lib/research'
 
 const props = defineProps<{
@@ -14,8 +14,17 @@ const emit = defineEmits<{
   (e: 'update:modelValue', name: string): void
 }>()
 
+/** choices puts the shipped methods in reading order rather than alphabetical. */
+const choices = computed(() => orderMethods(props.methods))
+
 /** chosen is the method the field currently names, or undefined before the list loads. */
 const chosen = computed(() => props.methods.find((m) => m.name === props.modelValue))
+
+/** pick refuses an empty value: there is no such method, and the server has a default. */
+function pick(name: string) {
+  if (name === '') return
+  emit('update:modelValue', name)
+}
 
 /** descriptionOf is the sentence an option carries, falling back to when_to_use. */
 function descriptionOf(method: ResearchMethod): string {
@@ -32,9 +41,9 @@ function descriptionOf(method: ResearchMethod): string {
       class="border-input focus-visible:border-ring w-full rounded-md border bg-transparent px-2 py-1.5 text-sm"
       :value="modelValue"
       :disabled="disabled"
-      @change="emit('update:modelValue', ($event.target as HTMLSelectElement).value)"
+      @change="pick(($event.target as HTMLSelectElement).value)"
     >
-      <option v-for="choice in methods" :key="choice.name" :value="choice.name">
+      <option v-for="choice in choices" :key="choice.name" :value="choice.name">
         {{ methodLabel(choice.name) }} — {{ descriptionOf(choice) }}
       </option>
     </select>

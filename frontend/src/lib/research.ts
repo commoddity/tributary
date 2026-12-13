@@ -328,12 +328,17 @@ export async function savePlan(
   return (await res.json()) as ResearchJob
 }
 
-export async function searchSources(query: string): Promise<SourceOption[]> {
+/** searchSources finds corpus works by title, optionally confined to some kinds. */
+export async function searchSources(query: string, kinds: string[] = []): Promise<SourceOption[]> {
   const trimmed = query.trim()
   if (trimmed === '') {
     return []
   }
-  const res = await fetch(`/v1/research/sources?q=${encodeURIComponent(trimmed)}`, {
+  const params = new URLSearchParams({ q: trimmed })
+  for (const kind of kinds) {
+    params.append('kind', kind)
+  }
+  const res = await fetch(`/v1/research/sources?${params.toString()}`, {
     headers: authHeaders(),
   })
   if (!res.ok) {

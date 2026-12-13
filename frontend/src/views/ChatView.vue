@@ -53,6 +53,7 @@ import { useSourcePane } from '@/composables/useSourcePane'
 import { useToast } from '@/composables/useToast'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { noticeFor } from '@/lib/errors'
+import { orderMethods } from '@/lib/method-label'
 
 import {
   APIError,
@@ -241,7 +242,7 @@ async function startScreenSettled() {
 
 async function loadMethods() {
   try {
-    researchMethods.value = await listMethods()
+    researchMethods.value = orderMethods(await listMethods())
     if (scopeMethod.value === '') {
       // The server defaults a missing method to literature-review. Showing that
       // choice before the reader opens the panel is what makes the strip honest:
@@ -626,10 +627,10 @@ function sourceConceptID(term: string, existing: { id: string }[]): string {
 }
 
 /** findWorks searches titles for a works control, keeping a failure on the page and out of the promise. */
-async function findWorks(query: string): Promise<SourceOption[]> {
+async function findWorks(query: string, kinds: string[] = []): Promise<SourceOption[]> {
   if (query.trim() === '') return []
   try {
-    return await searchSources(query)
+    return await searchSources(query, kinds)
   } catch (err) {
     raise(err, 'The library could not be searched.')
     return []
@@ -642,9 +643,9 @@ async function searchPlanSources(query: string) {
   sourceSearching.value = false
 }
 
-async function searchScopeSources(query: string) {
+async function searchScopeSources(query: string, kinds: string[]) {
   scopeSourceSearching.value = true
-  scopeSourceResults.value = await findWorks(query)
+  scopeSourceResults.value = await findWorks(query, kinds)
   scopeSourceSearching.value = false
 }
 

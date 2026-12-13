@@ -1259,6 +1259,17 @@ paths:
           required: false
           schema: {type: string}
           description: A substring of the work's title.
+        - name: kind
+          in: query
+          required: false
+          style: form
+          explode: true
+          schema:
+            type: array
+            items: {type: string}
+          description: >
+            Repeatable. Narrows the search to these media types. Omitted or empty
+            searches every kind the library holds.
       responses:
         "200":
           description: Matching works.

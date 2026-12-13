@@ -187,6 +187,9 @@ type Querier interface {
 	//
 	// The kind and year are returned so a picker can disambiguate two works sharing a
 	// title, which a bare title list cannot.
+	//
+	// An empty kinds array searches the whole library: a picker with no filter
+	// selected must still find works.
 	SearchDocumentsByTitle(ctx context.Context, arg SearchDocumentsByTitleParams) ([]SearchDocumentsByTitleRow, error)
 	SetConversationArchived(ctx context.Context, arg SetConversationArchivedParams) (SetConversationArchivedRow, error)
 	SetEmbeddingState(ctx context.Context, arg SetEmbeddingStateParams) error

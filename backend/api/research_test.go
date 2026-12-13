@@ -125,6 +125,39 @@ func TestResearchGetCarriesTheScope(t *testing.T) {
 	}
 }
 
+func TestResearchSourcesCarriesTheKindFilter(t *testing.T) {
+	fake := &researchFake{}
+	srv := researchServer(fake)
+	req := httptest.NewRequest(http.MethodGet, "/v1/research/sources?q=growth&kind=book&kind=article", nil)
+	req.Header.Set("Authorization", "Bearer research")
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("sources %d %s", rec.Code, rec.Body.String())
+	}
+	if len(fake.sourceKinds) != 2 || fake.sourceKinds[0] != "book" || fake.sourceKinds[1] != "article" {
+		t.Fatalf("kind params = %v, want [book article]", fake.sourceKinds)
+	}
+	if !strings.Contains(rec.Body.String(), "How Europe Underdeveloped Africa") {
+		t.Fatalf("body %s does not list the found work", rec.Body.String())
+	}
+}
+
+func TestResearchSourcesWithoutAKindSearchesEveryKind(t *testing.T) {
+	fake := &researchFake{}
+	srv := researchServer(fake)
+	req := httptest.NewRequest(http.MethodGet, "/v1/research/sources?q=growth", nil)
+	req.Header.Set("Authorization", "Bearer research")
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("sources %d %s", rec.Code, rec.Body.String())
+	}
+	if fake.sourceKinds != nil {
+		t.Fatalf("an unfiltered search carried kinds %v", fake.sourceKinds)
+	}
+}
+
 func TestResearchCreateRefusesABadScope(t *testing.T) {
 	fake := &researchFake{view: research.View{ID: uuid.New()}, scopeErr: research.ErrScopeEmptyKinds}
 	srv := researchServer(fake)
@@ -347,10 +380,11 @@ type researchFake struct {
 	followUp uuid.UUID
 	asked    string
 	// compiled records that the thread's reports were merged into one turn.
-	compiled   bool
-	scope      store.JobScope
-	scopeErr   error
-	scopeWorks []string
+	compiled    bool
+	scope       store.JobScope
+	scopeErr    error
+	scopeWorks  []string
+	sourceKinds []string
 }
 
 func (f *researchFake) Start(context.Context, string, *uuid.UUID, bool, string, string) (research.View, error) {
@@ -408,13 +442,14 @@ func (f *researchFake) SkeletonAlternatives(context.Context, string, uuid.UUID) 
 	return []research.Skeleton{{Name: "the other argument"}}, nil
 }
 
-func (f *researchFake) SearchSources(_ context.Context, query string) ([]research.SourceOption, error) {
+func (f *researchFake) SearchSources(_ context.Context, query string, kinds []string) ([]research.SourceOption, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
 	if query == "" {
 		return nil, nil
 	}
+	f.sourceKinds = kinds
 	return []research.SourceOption{{ID: 7, Title: "How Europe Underdeveloped Africa", Year: 1972}}, nil
 }
 

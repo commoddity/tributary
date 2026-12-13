@@ -803,12 +803,14 @@ SELECT d.id,
 FROM documents d
 LEFT JOIN sources s ON s.id = d.source_id
 WHERE d.title ILIKE '%' || $1::text || '%'
+  AND (cardinality($2::text[]) = 0 OR d.kind = ANY($2::text[]))
 ORDER BY d.title, d.id
-LIMIT $2::int
+LIMIT $3::int
 `
 
 type SearchDocumentsByTitleParams struct {
 	Q        string
+	Kinds    []string
 	RowLimit int32
 }
 
@@ -836,8 +838,11 @@ type SearchDocumentsByTitleRow struct {
 //
 // The kind and year are returned so a picker can disambiguate two works sharing a
 // title, which a bare title list cannot.
+//
+// An empty kinds array searches the whole library: a picker with no filter
+// selected must still find works.
 func (q *Queries) SearchDocumentsByTitle(ctx context.Context, arg SearchDocumentsByTitleParams) ([]SearchDocumentsByTitleRow, error) {
-	rows, err := q.db.Query(ctx, searchDocumentsByTitle, arg.Q, arg.RowLimit)
+	rows, err := q.db.Query(ctx, searchDocumentsByTitle, arg.Q, arg.Kinds, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}

@@ -1342,15 +1342,15 @@ type SourceOption struct {
 	SourceName string   `json:"source_name,omitempty"`
 }
 
-// SearchSources finds corpus works by title for the Modify plan section.
-func (s *Service) SearchSources(ctx context.Context, query string) ([]SourceOption, error) {
+// SearchSources finds corpus works by title, optionally confined to some kinds.
+func (s *Service) SearchSources(ctx context.Context, query string, kinds []string) ([]SourceOption, error) {
 	searcher, ok := s.Harvest.Store.(interface {
-		SearchDocuments(ctx context.Context, query string, limit int) ([]store.DocumentTitle, error)
+		SearchDocuments(ctx context.Context, query string, kinds []string, limit int) ([]store.DocumentTitle, error)
 	})
 	if !ok {
 		return nil, nil
 	}
-	found, err := searcher.SearchDocuments(ctx, query, 0)
+	found, err := searcher.SearchDocuments(ctx, query, kinds, 0)
 	if err != nil {
 		return nil, err
 	}
