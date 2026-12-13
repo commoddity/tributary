@@ -219,8 +219,9 @@ describe('WorksSearchDialog', () => {
       perPage: 20,
     })
     await search('imperial')
-    expect(body('works-dialog-range')?.textContent).toContain('1–20 of 3053')
-    expect(body('works-dialog-range')?.textContent).toContain('page 1 of 153')
+    const range = body('works-dialog-range')?.textContent ?? ''
+    expect(range).toContain(`1–20 of ${(3053).toLocaleString()}`)
+    expect(range).toContain('page 1 of 153')
     wrapper.unmount()
   })
 

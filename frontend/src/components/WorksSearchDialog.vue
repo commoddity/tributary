@@ -107,6 +107,13 @@ const totalPages = computed(() => Math.max(1, Math.ceil(shownTotal.value / Math.
 const firstOnPage = computed(() => (shownTotal.value === 0 ? 0 : (page.value - 1) * props.perPage + 1))
 const lastOnPage = computed(() => Math.min(page.value * props.perPage, shownTotal.value))
 
+/** rangeLabel groups the digits the way the rest of the app reports a corpus size, so a
+ * five-figure total is not read as a four-figure one at a glance. */
+const rangeLabel = computed(() => {
+  const bounds = `${firstOnPage.value}–${lastOnPage.value} of ${shownTotal.value.toLocaleString()}`
+  return totalPages.value > 1 ? `${bounds} · page ${page.value} of ${totalPages.value}` : bounds
+})
+
 function goToPage(next: number) {
   const target = Math.min(Math.max(1, next), totalPages.value)
   if (target === page.value) return
@@ -342,8 +349,7 @@ function close() {
         data-testid="works-dialog-pager"
       >
         <span class="text-muted-foreground text-xs tabular-nums" data-testid="works-dialog-range">
-          {{ firstOnPage }}–{{ lastOnPage }} of {{ shownTotal }}
-          <span v-if="totalPages > 1"> · page {{ page }} of {{ totalPages }}</span>
+          {{ rangeLabel }}
         </span>
         <div v-if="totalPages > 1" class="flex items-center gap-1">
           <Button
