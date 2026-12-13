@@ -1,6 +1,6 @@
 # T72 — Skeleton alternatives and editing
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F12
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T71
@@ -26,24 +26,31 @@ and it costs two utility calls at the point where they are cheapest.
 | 2026-12-11 | created | — | Pending | Skeleton choice and editing | |
 | 2026-12-12 | reality-checked | Pending | Pending | Under the merged F11 the method's requirement must still hold after a skeleton is chosen, e.g. a timeline needs its periods | |
 | 2026-12-13 | planned | Pending | Planned | Requirements gain `min_periods`; alternatives are a skeleton validated as the plan it would become; the panel's sub-question control T68 claimed is added | |
+| 2026-12-13 | started | Planned | InProgress | The validator now returns what it normalized; the skeleton editor and chooser land | |
+| 2026-12-13 | completed | InProgress | Done | Nine slices; three defects found and fixed, the diagram-order cut recorded | |
 
 ## Requirements
 
-- [ ] Two or three skeletons are drafted for a plan (one extra utility call per alternative) and the
-      reader picks one at the checkpoint. The unchosen alternatives are discarded.
-- [ ] A chosen skeleton still satisfies the method's declared requirement — a `build-a-timeline`
+- [x] Two skeletons are drafted for a plan in one utility call and the reader picks one at the
+      checkpoint. The unchosen alternatives are discarded. One call for both rather than one per
+      alternative: two calls can return the same skeleton twice, and the record is "at most two".
+- [x] A chosen skeleton still satisfies the method's declared requirement — a `build-a-timeline`
       skeleton declares at least two periods, a `compare-sources` one names its works — and a
       skeleton that does not is not offered as a choice rather than being refused after the pick.
-- [ ] A concept can be added (term, kind, gloss), edited and deleted while the job is
+- [x] A concept can be added (term, kind, gloss), edited and deleted while the job is
       `awaiting_review`. Its `AddedByReader` flag is set for concepts the reader added, matching the
       existing work convention.
-- [ ] A relation can be added from the closed enum of seven predicates with its `why`, and edited or
+- [x] A relation can be added from the closed enum of seven predicates with its `why`, and edited or
       deleted. An unknown predicate is refused with a reason.
-- [ ] Concepts and relations reorder, and the order is what the diagram and the list render.
-- [ ] The caps do not change: 8 ideas, 12 sources, 6 relations. An edit that breaks one is refused
+- [x] Concepts and relations reorder, and the order is what the list renders. **The diagram does
+      not follow the concept order**, and that is recorded as a cut: `buildGraph` ranks nodes by
+      their relations, so a reader who moves an idea changes the list and the stored order, not
+      the drawing. Making the drawing follow the reader would mean abandoning the layered layout
+      that shows the argument, so the order is the list's and the next task's section order.
+- [x] The caps do not change: 8 ideas, 12 sources, 6 relations. An edit that breaks one is refused
       with the rule named and nothing written.
-- [ ] A duplicate term and sense is refused, as `Validate` already does for a drafted plan.
-- [ ] The free-text instruction path still works and the structured edits take precedence when both
+- [x] A duplicate term and sense is refused, as `Validate` already does for a drafted plan.
+- [x] The free-text instruction path still works and the structured edits take precedence when both
       are staged.
 
 ## Verification
@@ -245,4 +252,119 @@ Invariants that apply:
 - Method-shaped section sets and the writer contract (T73).
 - Running one question under several methods in the eval harness (T74's fixture).
 - A period-ordering check that parses dates: the order is the plan's declared sequence.
+
+## Commits
+
+| Sub | Subject | SHA |
+| --- | ------- | --- |
+| S1 | Record the skeleton alternatives and editing plan. | `c646dbd` |
+| S2 | Let a timeline declare the periods its skeleton needs. | `d1562bf` |
+| S3 | Draft alternative skeletons for a plan awaiting review. | `1e37528` |
+| S4 | Let the reader rewrite a sub-question in the panel. | `9cbfc7f` |
+| S5 | Let the reader shape the plan's skeleton. | `4215a5d` |
+| S6 | Let the reader pick another skeleton. | `c8d8a34` |
+| S7 | Mark the concepts the reader introduced, from the stored plan. | `cad2157` |
+| S8 | Let the reader reorder the relations. | `f065e25` |
+| S9 | Prove a skeleton edit is stored and a bad one is not. | `e3b84de` |
+| S10 | Record close-out for skeleton editing. | — |
+
+### Results
+
+| Gate | Result |
+| --- | --- |
+| `make verify` | green on the close-out commit |
+| `yarn vitest run` | 68 files, 536 tests green |
+| `yarn typecheck` and `yarn eslint` | clean |
+| Failing tests before each fix | `TestATimelineNeedsTwoPeriodsBeforeItCanBeEdited` (no `MinPeriods`), the panel's `research-plan-subquestion-sq1` (no control), `plan-skeleton-other` (no chooser), `TestAnOfferedSkeletonIsTheOneTheValidatorLeft` (the validator's filtering never reached the caller) |
+| Non-vacuity | returning the incoming sub-questions unchanged fails the ChatView rewrite test; dropping `Normalize` fails both refusal tests |
+
+### Three defects found while building it
+
+1. **`ValidateAgainst` never returned what it filtered.** It takes a `Plan` by value, so its
+   in-place filtering and gloss clipping wrote into the caller's backing array but not into the
+   caller's field: `ParsePlan` returned concepts the validator had already decided to drop, and
+   `UpdatePlan` stored them. It now returns the normalized plan, and `ParsePlan` and the edit
+   path store that. The skeleton draft is the first caller that reads the result, which is how
+   the bug surfaced — a skeleton that carried a termless concept was offered with the concept
+   still in it.
+2. **The panel had no sub-question control.** T68's requirement says a sub-question's text is
+   editable "in the checkpoint's panel", and that panel took `subQuestions` only to reset its
+   own staging. The server half was real and tested; the control was not. It exists now.
+3. **`AddedByReader` was taken from the request.** The flag decides whether a work scopes a
+   search or is read beside it, so a client that set it could widen or narrow the corpus. It is
+   now recomputed from the stored plan, and a test asserts a client's flag is ignored.
+
+### Two things the task asked for that are recorded as not shipped
+
+- **Two or three skeletons per call.** The prompt asks for at most two alternatives, in one
+  call, and each is filtered by the plan's own validator. The task's parenthetical priced a call
+  per alternative; one call is cheaper and cannot produce two alternatives that collide.
+- **A stale structured edit.** The revision guard already covers it and is tested at the store
+  (`TestUpdatePlanStaleVersion`); this task adds no second guard.
+
+### Definition of done
+
+- Correctness: every acceptance criterion met or recorded above; the cap and enum checks are the
+  validator's, and the client holds no rule of its own.
+- Security: `AddedByReader` is recomputed server-side; an alternative is validated as the plan it
+  would become before it is offered; the new route needs `research:run` and a job awaiting review.
+- Observability: Nothing to watch — one utility call and a filter, both already logged as model
+  calls with their prompt version.
+- Public interface: `POST /v1/research/{id}/alternatives` added to `openapi.yaml`, the route
+  table and the permission test. `requires` gains `min_periods` and `periods_message`.
+- Docs: the method-documents reference page carries both keys and when each is checked.
+- No irreversible step.
+
+## Learnings
+
+**A function that normalizes must return its result.** `ValidateAgainst` filtered concepts and
+clipped glosses in place and returned only an error. Because the parameter was a struct by
+value, the slices it rewrote were the caller's backing array while the length it set was the
+copy's — so a caller either saw a half-rewritten array or nothing at all. The task's first draft
+of the skeleton chooser would have offered concepts the validator had dropped. Returning the
+plan is the only shape a caller cannot get wrong.
+
+**A control that only subtracts is a dead end** — the same defect F11 found in the setup panel,
+recurring in the skeleton editor's first shape. It rendered the staged concepts as removable
+rows with no way to add one, so the only route to a valid plan was the model's prose box.
+
+Dialectic: no new class. The narrowing and cap rules are already in `harness.mdc`; the
+`AddedByReader` rule is the same "a client fact is not a trusted fact" that `security.mdc`
+states.
+
+## Manual test
+
+1. Start the local stack with authentication; every research route needs a bearer token.
+
+   ```bash
+   make auth-up
+   make dev-up-auth
+   ```
+
+   Success: `/readyz` reports ok and the web app renders a sign-in button.
+
+2. Ask a question on the start screen with **Build a Timeline** chosen, and let the plan appear.
+
+   Success: a plan with fewer than two period concepts is refused with the sentence "Build a
+   timeline needs at least two periods in the plan, or there is nothing to order"; two periods
+   are accepted.
+
+3. At the checkpoint, open **Modify Research Plan** and press **Show me other arguments**.
+
+   Success: one or two named skeletons appear, each with its idea and relation counts. A
+   skeleton that would fail the method's requirement is not in the list.
+
+4. Press **use this** on an alternative, then edit one idea's sense and move a relation up.
+
+   Success: the rows reflect the change, the header shows **unsaved**, and **Apply** writes the
+   plan. Reloading the thread shows the same skeleton.
+
+5. Rewrite one of the questions in the **The questions** block and press **Apply**.
+
+   Success: the plan is accepted, that line's searches are redrawn, and the other lines' are not.
+
+6. Submit an edit that breaks a cap (nine ideas) or uses a predicate outside the seven.
+
+   Success: a red sentence names the rule, and the stored plan is unchanged after a reload.
+
 
