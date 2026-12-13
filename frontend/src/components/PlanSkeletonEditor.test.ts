@@ -25,10 +25,18 @@ function lastSkeleton(wrapper: ReturnType<typeof mountEditor>) {
 }
 
 describe('PlanSkeletonEditor', () => {
-  it('renders one row per concept and one per relation', () => {
+  it('renders one row per idea and no row for the arrows', () => {
     const wrapper = mountEditor()
     expect(wrapper.findAll('[data-testid="plan-skeleton-concept"]')).toHaveLength(2)
-    expect(wrapper.findAll('[data-testid="plan-skeleton-relation"]')).toHaveLength(1)
+    expect(wrapper.find('[data-testid="plan-skeleton-relation"]').exists()).toBe(false)
+  })
+
+  it('offers the idea and its meaning, and no third field', () => {
+    const wrapper = mountEditor()
+    const row = wrapper.findAll('[data-testid="plan-skeleton-concept"]')[0]!
+    expect(row.find('[data-testid="plan-skeleton-term-c1"]').exists()).toBe(true)
+    expect(row.find('[data-testid="plan-skeleton-sense"]').exists()).toBe(true)
+    expect(row.find('[data-testid="plan-skeleton-gloss"]').exists()).toBe(false)
   })
 
   it('emits an edited sense for the row it belongs to', async () => {
@@ -39,14 +47,20 @@ describe('PlanSkeletonEditor', () => {
     expect(emitted.concepts[0]!.sense).toBe('what drains the surplus')
   })
 
-  it('moves a concept up and keeps every other row in place', async () => {
+  it('clears the derived diagram label when the meaning changes', async () => {
+    const wrapper = mountEditor()
+    await wrapper.findAll('[data-testid="plan-skeleton-sense"]')[0]!.setValue('a new meaning')
+    expect(lastSkeleton(wrapper).concepts[0]!.gloss).toBe('')
+  })
+
+  it('moves an idea up and keeps every other row in place', async () => {
     const wrapper = mountEditor()
     await wrapper.findAll('[data-testid="plan-skeleton-up"]')[1]!.trigger('click')
     const emitted = lastSkeleton(wrapper)
     expect(emitted.concepts.map((concept) => concept.id)).toEqual(['c2', 'c1'])
   })
 
-  it('drops the relations whose endpoint it removes', async () => {
+  it('drops the arrows whose endpoint it removes', async () => {
     const wrapper = mountEditor()
     await wrapper.findAll('[data-testid="plan-skeleton-remove-concept"]')[0]!.trigger('click')
     const emitted = lastSkeleton(wrapper)
@@ -54,34 +68,12 @@ describe('PlanSkeletonEditor', () => {
     expect(emitted.relations).toEqual([])
   })
 
-  it('adds a concept with an id the plan does not already use', async () => {
+  it('adds an idea with an id the plan does not already use', async () => {
     const wrapper = mountEditor()
     await wrapper.get('[data-testid="plan-skeleton-add-concept"]').trigger('click')
     const emitted = lastSkeleton(wrapper)
     expect(emitted.concepts).toHaveLength(3)
     expect(emitted.concepts[2]!.id).toBe('c3')
-  })
-
-  it('offers the closed predicate list and no free text', async () => {
-    const wrapper = mountEditor()
-    const predicates = wrapper
-      .get('[data-testid="plan-skeleton-relation-predicate"]')
-      .findAll('option')
-      .map((option) => option.element.textContent?.trim())
-    expect(predicates).toEqual([
-      'contradicts',
-      'mediates',
-      'reproduces',
-      'determines',
-      'transforms_into',
-      'presupposes',
-      'expresses',
-    ])
-  })
-
-  it('will not add a relation when there is only one idea to relate', () => {
-    const wrapper = mountEditor({ concepts: [concepts[0]], relations: [] })
-    expect(wrapper.get('[data-testid="plan-skeleton-add-relation"]').attributes('disabled')).toBeDefined()
   })
 
   it('leaves the works and actors to the Focus works control', () => {
@@ -92,22 +84,5 @@ describe('PlanSkeletonEditor', () => {
       ],
     })
     expect(wrapper.findAll('[data-testid="plan-skeleton-concept"]')).toHaveLength(2)
-    const from = wrapper
-      .get('[data-testid="plan-skeleton-relation-from"]')
-      .findAll('option')
-      .map((option) => option.element.textContent?.trim())
-    expect(from).toContain('A Study of Uneven Growth')
-  })
-
-  it('moves a relation up and keeps the rest of the order', async () => {
-    const wrapper = mountEditor({
-      relations: [
-        ...relations,
-        { from: 'c2', to: 'c1', relation: 'presupposes', why: 'The second reads the first back.' },
-      ],
-    })
-    await wrapper.findAll('[data-testid="plan-skeleton-relation-up"]')[1]!.trigger('click')
-    const emitted = lastSkeleton(wrapper)
-    expect(emitted.relations.map((rel) => rel.relation)).toEqual(['presupposes', 'determines'])
   })
 })

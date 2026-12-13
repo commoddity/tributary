@@ -51,6 +51,11 @@ async function click(testid: string) {
   await flushPromises()
 }
 
+/** openBlock opens one of the panel's collapsible blocks. */
+async function openBlock(name: string) {
+  await click(`plan-section-${name}-trigger`)
+}
+
 const plan = {
   method: 'literature-review',
   subQuestions: [
@@ -60,9 +65,10 @@ const plan = {
   concepts: [
     { id: 'c1', term: 'A. Writer', kind: 'actor', period: '1972', sense: 'author of the study' },
     { id: 'c2', term: 'underdevelopment', kind: 'concept', sense: 'dependency produced by extraction' },
+    { id: 'c3', term: 'extraction', kind: 'concept', sense: 'what drains the surplus' },
   ],
   relations: [
-    { from: 'c1', to: 'c2', relation: 'expresses', sentence: 'A. Writer expresses underdevelopment.' },
+    { from: 'c3', to: 'c2', relation: 'determines', sentence: 'Extraction determines underdevelopment.', why: 'Draining the surplus is what leaves the structure dependent.' },
   ],
 }
 
@@ -122,11 +128,53 @@ describe('ResearchModifyPlan strip', () => {
   })
 })
 
+describe('ResearchModifyPlan layout', () => {
+  it('puts the free-text prompt first, because it is the plainest way to change a plan', () => {
+    const wrapper = mountPlan(plan)
+    const body = el('research-plan-modify-float')
+    const first = body.querySelector('[data-testid="research-plan-instruction"]') as HTMLElement
+    const questions = el('plan-section-questions')
+    expect(first).not.toBeNull()
+    expect(first.compareDocumentPosition(questions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    wrapper.unmount()
+  })
+
+  it('opens on the first block and keeps only one open at a time', async () => {
+    const wrapper = mountPlan(plan)
+    expect(el('research-plan-subquestion-sq1')).toBeTruthy()
+
+    await openBlock('works')
+    expect(has('research-plan-subquestion-sq1')).toBe(false)
+    expect(has('research-plan-sources')).toBe(true)
+
+    await openBlock('questions')
+    expect(has('research-plan-sources')).toBe(false)
+    expect(has('research-plan-subquestion-sq1')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('shuts the open block when its own heading is pressed again', async () => {
+    const wrapper = mountPlan(plan)
+    await openBlock('questions')
+    expect(has('research-plan-subquestion-sq1')).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('gives every block an uppercase heading and a sentence saying what it is', () => {
+    const wrapper = mountPlan(plan)
+    for (const name of ['questions', 'works', 'ideas', 'connections']) {
+      const trigger = el(`plan-section-${name}-trigger`)
+      expect(trigger.textContent).toMatch(/\S/)
+      expect(trigger.querySelector('.font-display')?.className).toContain('uppercase')
+    }
+    expect(el('plan-section-connections-trigger').textContent).toContain('what each one claims')
+    wrapper.unmount()
+  })
+})
+
 describe('ResearchModifyPlan edits', () => {
   it('names the method the strip staged, rather than offering a second control', () => {
     const wrapper = mountPlan(plan)
-    const method = el('research-plan-method')
-    expect(method.querySelector('select')).toBeNull()
     expect(el('research-plan-method-summary').textContent).toContain('Literature Review')
     wrapper.unmount()
   })
@@ -178,23 +226,31 @@ describe('ResearchModifyPlan edits', () => {
     wrapper.unmount()
   })
 
-  it('shows the sub-question control only when the plan has lines', () => {
-    const wrapper = mountPlan({ method: 'literature-review', concepts: [], subQuestions: [] })
-    expect(has('research-plan-subquestions')).toBe(false)
-    wrapper.unmount()
-  })
-
-  it('emits the skeleton the reader shaped', async () => {
+  it('emits the concepts the reader shaped, without a diagram label', async () => {
     const wrapper = mountPlan(plan)
+    await openBlock('ideas')
     const sense = el('plan-skeleton-sense') as HTMLTextAreaElement
     sense.value = 'what extraction leaves behind'
     sense.dispatchEvent(new Event('input'))
     await flushPromises()
     await click('research-plan-modify-apply')
 
-    const emitted = wrapper.emitted('modify') as [[{ skeleton: { concepts: { sense: string }[] } | null }]]
-    const senses = (emitted[0][0].skeleton?.concepts ?? []).map((concept) => concept.sense)
-    expect(senses).toContain('what extraction leaves behind')
+    const emitted = wrapper.emitted('modify') as [[{ skeleton: { concepts: { sense: string; gloss?: string }[] } | null }]]
+    const concepts = emitted[0][0].skeleton?.concepts ?? []
+    const edited = concepts.find((concept) => concept.sense === 'what extraction leaves behind')
+    expect(edited).toBeDefined()
+    expect(edited?.gloss).toBe('')
+    wrapper.unmount()
+  })
+
+  it('drops an arrow when its idea is removed from the ideas block', async () => {
+    const wrapper = mountPlan(plan)
+    await openBlock('ideas')
+    await click('plan-skeleton-remove-concept')
+    await click('research-plan-modify-apply')
+
+    const emitted = wrapper.emitted('modify') as [[{ skeleton: { relations: unknown[] } | null }]]
+    expect(emitted[0][0].skeleton?.relations).toEqual([])
     wrapper.unmount()
   })
 
@@ -203,7 +259,9 @@ describe('ResearchModifyPlan edits', () => {
       ...plan,
       works: [{ title: 'A Study of Uneven Growth', in_corpus: true, added_by_reader: true }],
     })
+    await openBlock('works')
     await click('research-plan-remove-source')
+    await click('research-plan-remove-confirm')
     await click('research-plan-modify-apply')
 
     const emitted = wrapper.emitted('modify') as [[{ skeleton: unknown }]]
@@ -212,40 +270,130 @@ describe('ResearchModifyPlan edits', () => {
   })
 })
 
-describe('ResearchModifyPlan sources', () => {
-  it('searches only when the reader asks to', async () => {
+describe('ResearchModifyPlan connections', () => {
+  it('shows each arrow with its endpoints and its claim, and no controls to redraw it', async () => {
     const wrapper = mountPlan(plan)
-    const field = el('research-plan-source-search') as HTMLInputElement
-    field.value = 'growth'
-    field.dispatchEvent(new Event('input'))
+    await openBlock('connections')
+
+    const arrows = document.querySelectorAll('[data-testid="plan-relation"]')
+    expect(arrows).toHaveLength(1)
+    expect(arrows[0]!.textContent).toContain('extraction')
+    expect(arrows[0]!.textContent).toContain('determines')
+    expect(arrows[0]!.textContent).toContain('underdevelopment')
+    expect(document.querySelector('[data-testid="plan-skeleton-relation-from"]')).toBeNull()
+    expect(document.querySelector('[data-testid="plan-skeleton-add-relation"]')).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('stages a corrected claim for the arrow it belongs to', async () => {
+    const wrapper = mountPlan(plan)
+    await openBlock('connections')
+    const why = el('plan-relation-why') as HTMLTextAreaElement
+    expect(why.value).toBe('Draining the surplus is what leaves the structure dependent.')
+
+    why.value = 'Draining the surplus leaves nothing to accumulate.'
+    why.dispatchEvent(new Event('input'))
     await flushPromises()
-    expect(wrapper.emitted('searchSources')).toBeUndefined()
+    await click('research-plan-modify-apply')
 
-    await click('research-plan-source-search-button')
-    expect(wrapper.emitted('searchSources')).toEqual([['growth']])
+    const emitted = wrapper.emitted('modify') as [[{ skeleton: { relations: { why: string }[] } | null }]]
+    expect(emitted[0][0].skeleton?.relations[0]?.why).toBe(
+      'Draining the surplus leaves nothing to accumulate.',
+    )
     wrapper.unmount()
   })
 
-  it('will not search an empty query', () => {
+  it('has no block at all when the plan makes no argument', () => {
+    const wrapper = mountPlan({ ...plan, relations: [] })
+    expect(has('plan-section-connections')).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('offers no way to choose another argument, because the button was the whole of that', () => {
     const wrapper = mountPlan(plan)
-    expect(el('research-plan-source-search-button').hasAttribute('disabled')).toBe(true)
+    expect(has('plan-skeleton-other')).toBe(false)
+    expect(has('plan-skeleton-alternatives')).toBe(false)
+    wrapper.unmount()
+  })
+})
+
+describe('ResearchModifyPlan sources', () => {
+  it('lists the works the plan came with above the works the reader added', async () => {
+    const wrapper = mountPlan({
+      ...plan,
+      works: [
+        { title: 'A Study of Uneven Growth', author: 'A. Writer', year: 1972, in_corpus: true },
+        { title: 'Economic Development', in_corpus: true, added_by_reader: true },
+      ],
+    })
+    await openBlock('works')
+    const rows = Array.from(document.querySelectorAll('[data-testid="research-plan-remove-source"]'))
+      .map((button) => button.getAttribute('aria-label'))
+    expect(rows).toEqual(['Remove A Study of Uneven Growth', 'Remove Economic Development'])
     wrapper.unmount()
   })
 
-  it('adds a picked work from the results dialog', async () => {
+  it('lets the reader take back a work the plan came with, after a confirmation', async () => {
+    const wrapper = mountPlan({
+      ...plan,
+      works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
+    })
+    await openBlock('works')
+    await click('research-plan-remove-source')
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('A Study of Uneven Growth')
+
+    await click('research-plan-remove-confirm')
+    await click('research-plan-modify-apply')
+    const emitted = wrapper.emitted('modify') as [[{ removedSources: string[] }]]
+    expect(emitted[0][0].removedSources).toEqual(['A Study of Uneven Growth'])
+    wrapper.unmount()
+  })
+
+  it('writes nothing when the reader keeps the work they asked to remove', async () => {
+    const wrapper = mountPlan({
+      ...plan,
+      works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
+    })
+    await openBlock('works')
+    await click('research-plan-remove-source')
+    const keep = Array.from(document.querySelectorAll('[role="dialog"] button'))
+      .find((button) => button.textContent?.trim() === 'Keep it') as HTMLElement
+    keep.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await flushPromises()
+
+    expect(el('research-plan-modify-apply').hasAttribute('disabled')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('opens the search dialog without a media-type filter, which the plan already fixed', async () => {
+    const wrapper = mountPlan(plan)
+    await openBlock('works')
+    await click('research-plan-choose-works')
+    expect(has('works-dialog')).toBe(true)
+    expect(has('works-dialog-kinds')).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('searches only when the dialog debounce fires, and stages the pick', async () => {
     const wrapper = mountPlan({
       ...plan,
       sourceResults: [{ id: 7, title: 'Economic Development', authors: ['A. Writer'], year: 2022 }],
     })
-    const field = el('research-plan-source-search') as HTMLInputElement
-    field.value = 'development'
-    field.dispatchEvent(new Event('input'))
-    await flushPromises()
-    await click('research-plan-source-search-button')
+    await openBlock('works')
+    await click('research-plan-choose-works')
 
-    await click('research-plan-source-result')
-    expect(document.body.textContent).toContain('Economic Development')
-    expect(has('research-plan-dirty')).toBe(true)
+    const search = el('works-dialog-search') as HTMLInputElement
+    search.value = 'development'
+    search.dispatchEvent(new Event('input'))
+    await vi.waitFor(() => {
+      expect(wrapper.emitted('searchSources')).toEqual([['development']])
+    })
+
+    await vi.waitFor(() => {
+      expect(has('works-dialog-result')).toBe(true)
+    })
+    await click('works-dialog-result')
+    expect(has('works-dialog')).toBe(false)
 
     await click('research-plan-modify-apply')
     const emitted = wrapper.emitted('modify') as [[{ addedSources: string[] }]]
@@ -253,81 +401,57 @@ describe('ResearchModifyPlan sources', () => {
     wrapper.unmount()
   })
 
-  it('keeps each search result on one line, so a long title cannot reflow the byline', async () => {
+  it('says a work the plan names is missing from the library', async () => {
     const wrapper = mountPlan({
       ...plan,
-      sourceResults: [
-        { id: 1, title: 'Economic Development: Essays from the Pan-African Revolution', authors: ['A. Writer'], year: 2022 },
-      ],
-    })
-    const field = el('research-plan-source-search') as HTMLInputElement
-    field.value = 'development'
-    field.dispatchEvent(new Event('input'))
-    await flushPromises()
-    await click('research-plan-source-search-button')
-
-    const row = el('research-plan-source-result')
-    const byline = Array.from(row.querySelectorAll('span')).find((span) =>
-      (span.textContent ?? '').includes('A. Writer'),
-    )
-    expect(byline?.className).toContain('whitespace-nowrap')
-    expect(byline?.className).toContain('shrink-0')
-    expect(byline?.textContent).toContain('2022')
-    wrapper.unmount()
-  })
-
-  it('never offers to remove a work the plan came with', () => {
-    const wrapper = mountPlan({
-      method: 'literature-review',
-      concepts: [],
-      subQuestions: [],
-      works: [{ title: 'A Study of Uneven Growth', author: 'A. Writer', year: 1972, in_corpus: true }],
-    })
-    expect(has('research-plan-remove-source')).toBe(false)
-    expect(el('research-plan-fixed-source').textContent?.trim()).toBe('from the plan')
-    wrapper.unmount()
-  })
-
-  it('stages the removal of a reader-added work and sends it', async () => {
-    const wrapper = mountPlan({
-      method: 'literature-review',
-      concepts: [],
-      subQuestions: [],
-      works: [
-        { title: 'A Study of Uneven Growth', in_corpus: true },
-        { title: 'Economic Development', in_corpus: true, added_by_reader: true },
-      ],
-    })
-    await click('research-plan-remove-source')
-    expect(has('research-plan-dirty')).toBe(true)
-    await click('research-plan-modify-apply')
-    const emitted = wrapper.emitted('modify') as [[{ removedSources: string[] }]]
-    expect(emitted[0][0].removedSources).toEqual(['Economic Development'])
-    wrapper.unmount()
-  })
-
-  it('says a work the plan names is missing from the library', () => {
-    const wrapper = mountPlan({
-      method: 'literature-review',
-      concepts: [],
-      subQuestions: [],
       works: [
         { title: 'A Study of Uneven Growth', in_corpus: true },
         { title: 'A Book We Do Not Hold', in_corpus: false },
       ],
     })
+    await openBlock('works')
     expect(el('research-plan-missing-hint').textContent).toContain('A Book We Do Not Hold')
     wrapper.unmount()
   })
 
-  it('says nothing about missing works when there are none', () => {
+  it('says the search is corpus-wide when the plan names nothing', async () => {
+    const wrapper = mountPlan({ ...plan, works: [] })
+    await openBlock('works')
+    expect(el('research-plan-no-sources').textContent).toContain('whole library')
+    wrapper.unmount()
+  })
+})
+
+describe('ResearchModifyPlan suggestions', () => {
+  const works = [{ title: 'The Wretched of the Earth', author: 'Frantz Fanon', year: 1961, in_corpus: true }]
+
+  it('offers corpus works the plan does not already read', async () => {
+    const wrapper = mountPlan({ ...plan, works: [], suggestions: works })
+    await openBlock('works')
+    expect(el('research-plan-suggestions').textContent).toContain('The Wretched of the Earth')
+    wrapper.unmount()
+  })
+
+  it('stages a suggested work with one click', async () => {
+    const wrapper = mountPlan({ ...plan, works: [], suggestions: works })
+    await openBlock('works')
+    const suggestion = el('research-plan-suggestions').querySelector('button') as HTMLElement
+    suggestion.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await flushPromises()
+    await click('research-plan-modify-apply')
+    const emitted = wrapper.emitted('modify') as [[{ addedSources: string[] }]]
+    expect(emitted[0][0].addedSources).toEqual(['The Wretched of the Earth'])
+    wrapper.unmount()
+  })
+
+  it('does not offer a work the plan already reads', async () => {
     const wrapper = mountPlan({
-      method: 'literature-review',
-      concepts: [],
-      subQuestions: [],
-      works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
+      ...plan,
+      works: [{ title: 'The Wretched of the Earth', in_corpus: true }],
+      suggestions: works,
     })
-    expect(has('research-plan-missing-hint')).toBe(false)
+    await openBlock('works')
+    expect(has('research-plan-suggestions')).toBe(false)
     wrapper.unmount()
   })
 })
@@ -373,39 +497,6 @@ describe('ResearchModifyPlan actions', () => {
     await click('research-plan-start')
     expect(wrapper.emitted('start')).toBeUndefined()
     expect(wrapper.emitted('modify')).toBeUndefined()
-    wrapper.unmount()
-  })
-})
-
-describe('ResearchModifyPlan suggestions', () => {
-  const works = [{ title: 'The Wretched of the Earth', author: 'Frantz Fanon', year: 1961, in_corpus: true }]
-
-  it('offers corpus works the plan does not already read', () => {
-    const wrapper = mountPlan({ method: 'literature-review', concepts: [], subQuestions: [], suggestions: works })
-    expect(el('research-plan-suggestions').textContent).toContain('The Wretched of the Earth')
-    wrapper.unmount()
-  })
-
-  it('stages a suggested work with one click', async () => {
-    const wrapper = mountPlan({ method: 'literature-review', concepts: [], subQuestions: [], suggestions: works })
-    const suggestion = el('research-plan-suggestions').querySelector('button') as HTMLElement
-    suggestion.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    await flushPromises()
-    await click('research-plan-modify-apply')
-    const emitted = wrapper.emitted('modify') as [[{ addedSources: string[] }]]
-    expect(emitted[0][0].addedSources).toEqual(['The Wretched of the Earth'])
-    wrapper.unmount()
-  })
-
-  it('does not offer a work the plan already reads', () => {
-    const wrapper = mountPlan({
-      method: 'literature-review',
-      concepts: [],
-      subQuestions: [],
-      works: [{ title: 'The Wretched of the Earth', in_corpus: true }],
-      suggestions: works,
-    })
-    expect(has('research-plan-suggestions')).toBe(false)
     wrapper.unmount()
   })
 })
