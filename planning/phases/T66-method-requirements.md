@@ -234,4 +234,5 @@ Key files:
 | S1 | Record the method requirement plan. | `d4e18c4` |
 | S2 | Declare what a method requires in its front matter. | `c0c3834` |
 | S3 | Refuse a plan that misses its method's requirement. | `fc244b2` |
-| S4 | Carry the declaration on the methods endpoint. | — |
+| S4 | Carry the declaration on the methods endpoint. | `7ff8ef9` |
+| S5 | Refuse a bad method file in every binary. | — |

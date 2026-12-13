@@ -607,7 +607,11 @@ func startResearchJob(ctx context.Context, driver researchJobDriver, owner strin
 
 func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model.Chain, maxCost float64) (evals.BaselineResult, error) {
 	out := evals.BaselineResult{Baseline: evals.BaselineResearch}
-	driver := researchServiceDriver{svc: stack.NewResearchService(d.cfg, d.st, d.retriever, chain, d.log.Handler())}
+	svc, err := stack.NewResearchService(d.cfg, d.st, d.retriever, chain, d.log.Handler())
+	if err != nil {
+		return evals.BaselineResult{}, err
+	}
+	driver := researchServiceDriver{svc: svc}
 
 	judge := evals.NewRunner(evals.Options{
 		Set: d.set, Chain: chain, Prompts: internprompts.Loader{}, Log: d.log,
