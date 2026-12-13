@@ -18,12 +18,7 @@ func TestAssemble_rewritesIdsInOpenQuestions(t *testing.T) {
 			"A question with no marker at all.",
 		},
 	}
-	draft.Sections = append(draft.Sections, struct {
-		SubQuestionID string    `json:"sub_question_id"`
-		Title         string    `json:"title"`
-		Paragraphs    []string  `json:"paragraphs"`
-		Evidence      [][]int64 `json:"evidence"`
-	}{SubQuestionID: "sq1", Title: "A section", Paragraphs: []string{"Another claim [501]."}})
+	draft.Sections = append(draft.Sections, draftSection{SubQuestionID: "sq1", Title: "A section", Paragraphs: []string{"Another claim [501]."}})
 
 	rows := map[int64]report.Source{
 		500: {ChunkID: 500, Title: "A Work"},

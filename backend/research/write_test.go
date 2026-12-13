@@ -23,12 +23,7 @@ func TestAssembleDropsUncitedClaimsAndUnpairedContradictions(t *testing.T) {
 	sources := sourcesOf(rows)
 	plan := samplePlan()
 	draft := writeDraft{Summary: "It narrowed [11]."}
-	draft.Sections = append(draft.Sections, struct {
-		SubQuestionID string    `json:"sub_question_id"`
-		Title         string    `json:"title"`
-		Paragraphs    []string  `json:"paragraphs"`
-		Evidence      [][]int64 `json:"evidence"`
-	}{SubQuestionID: "q1", Title: "Early use", Paragraphs: []string{
+	draft.Sections = append(draft.Sections, draftSection{SubQuestionID: "q1", Title: "Early use", Paragraphs: []string{
 		"Supported claim [11].", "Uncited claim.", "Claim citing a stranger [999].", "Second supported claim [12].",
 	}, Evidence: [][]int64{{11}, {}, {999}, {12}}})
 	draft.Contradictions = append(draft.Contradictions, struct {
@@ -78,12 +73,7 @@ func TestNumberingFollowsTheReaderNotTheEvidenceTable(t *testing.T) {
 	}
 	sources := sourcesOf(rows)
 	draft := writeDraft{}
-	draft.Sections = append(draft.Sections, struct {
-		SubQuestionID string    `json:"sub_question_id"`
-		Title         string    `json:"title"`
-		Paragraphs    []string  `json:"paragraphs"`
-		Evidence      [][]int64 `json:"evidence"`
-	}{SubQuestionID: "q1", Title: "Argument", Paragraphs: []string{
+	draft.Sections = append(draft.Sections, draftSection{SubQuestionID: "q1", Title: "Argument", Paragraphs: []string{
 		"One claim [402]. Another [400]. A third [401].",
 	}})
 
@@ -121,12 +111,7 @@ func TestAParagraphWithNoMarkerIsCitedAtItsEnd(t *testing.T) {
 func TestAReportMostlyWithoutMarkersIsRejected(t *testing.T) {
 	sources := sourcesOf([]store.EvidenceRow{{ChunkID: 11, Title: "River Notes"}})
 	draft := writeDraft{}
-	draft.Sections = append(draft.Sections, struct {
-		SubQuestionID string    `json:"sub_question_id"`
-		Title         string    `json:"title"`
-		Paragraphs    []string  `json:"paragraphs"`
-		Evidence      [][]int64 `json:"evidence"`
-	}{SubQuestionID: "q1", Title: "Argument", Paragraphs: []string{
+	draft.Sections = append(draft.Sections, draftSection{SubQuestionID: "q1", Title: "Argument", Paragraphs: []string{
 		"A claim with none.", "Another claim with none.", "And one that does cite [11].",
 	}, Evidence: [][]int64{{11}, {11}, {11}}})
 

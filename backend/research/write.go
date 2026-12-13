@@ -22,16 +22,20 @@ import (
 
 const writePromptFile = "research_write.prompt"
 
+type draftSection struct {
+	SubQuestionID string    `json:"sub_question_id"`
+	Work          string    `json:"work,omitempty"`
+	Period        string    `json:"period,omitempty"`
+	Title         string    `json:"title"`
+	Paragraphs    []string  `json:"paragraphs"`
+	Evidence      [][]int64 `json:"evidence"`
+}
+
 // writeDraft is the model's answer. It cites evidence by chunk id; the
 // footnote numbers are assigned here, never taken from the model.
 type writeDraft struct {
-	Summary  string `json:"summary"`
-	Sections []struct {
-		SubQuestionID string    `json:"sub_question_id"`
-		Title         string    `json:"title"`
-		Paragraphs    []string  `json:"paragraphs"`
-		Evidence      [][]int64 `json:"evidence"`
-	} `json:"sections"`
+	Summary   string         `json:"summary"`
+	Sections  []draftSection `json:"sections"`
 	Synthesis struct {
 		Paragraphs []string  `json:"paragraphs"`
 		Evidence   [][]int64 `json:"evidence"`
@@ -46,15 +50,19 @@ type writeDraft struct {
 	OpenQuestions []string `json:"open_questions"`
 }
 
+type looseSection struct {
+	SubQuestionID string        `json:"sub_question_id"`
+	Work          string        `json:"work,omitempty"`
+	Period        string        `json:"period,omitempty"`
+	Title         string        `json:"title"`
+	Paragraphs    []string      `json:"paragraphs"`
+	Evidence      []evidenceIDs `json:"evidence"`
+}
+
 // looseDraft is writeDraft with evidence ids that may be quoted or object-shaped.
 type looseDraft struct {
-	Summary  string `json:"summary"`
-	Sections []struct {
-		SubQuestionID string        `json:"sub_question_id"`
-		Title         string        `json:"title"`
-		Paragraphs    []string      `json:"paragraphs"`
-		Evidence      []evidenceIDs `json:"evidence"`
-	} `json:"sections"`
+	Summary   string         `json:"summary"`
+	Sections  []looseSection `json:"sections"`
 	Synthesis struct {
 		Paragraphs []string      `json:"paragraphs"`
 		Evidence   []evidenceIDs `json:"evidence"`
@@ -73,12 +81,10 @@ type looseDraft struct {
 func (l looseDraft) toStrict() writeDraft {
 	out := writeDraft{Summary: l.Summary, OpenQuestions: l.OpenQuestions}
 	for _, s := range l.Sections {
-		sec := struct {
-			SubQuestionID string    `json:"sub_question_id"`
-			Title         string    `json:"title"`
-			Paragraphs    []string  `json:"paragraphs"`
-			Evidence      [][]int64 `json:"evidence"`
-		}{SubQuestionID: s.SubQuestionID, Title: s.Title, Paragraphs: s.Paragraphs}
+		sec := draftSection{
+			SubQuestionID: s.SubQuestionID, Work: s.Work, Period: s.Period,
+			Title: s.Title, Paragraphs: s.Paragraphs,
+		}
 		for _, ids := range s.Evidence {
 			sec.Evidence = append(sec.Evidence, []int64(ids))
 		}
@@ -100,6 +106,16 @@ func (l looseDraft) toStrict() writeDraft {
 		out.Contradictions = append(out.Contradictions, con)
 	}
 	return out
+}
+
+func sectionIdentity(section draftSection) string {
+	if work := strings.TrimSpace(section.Work); work != "" {
+		return work
+	}
+	if period := strings.TrimSpace(section.Period); period != "" {
+		return period
+	}
+	return section.SubQuestionID
 }
 
 // WriteDeps is what the writer needs.
@@ -470,7 +486,7 @@ func assemble(job store.ResearchJob, plan Plan, draft writeDraft, rows map[int64
 		if title == "" {
 			title = titles[section.SubQuestionID]
 		}
-		rep.Sections = append(rep.Sections, report.Section{ID: section.SubQuestionID, Title: title, Blocks: blocks})
+		rep.Sections = append(rep.Sections, report.Section{ID: sectionIdentity(section), Title: title, Blocks: blocks})
 	}
 	if len(draft.Synthesis.Paragraphs) > 0 {
 		blocks, used := buildBlocks(draft.Synthesis.Paragraphs, draft.Synthesis.Evidence, c)
@@ -577,7 +593,6 @@ func appendAfterLastSentence(text, marks string) string {
 	return trimmed[:end] + marks + trimmed[end:]
 }
 
-// markerPattern matches a bracketed number in report prose.
 var markerPattern = regexp.MustCompile(`\[(\d{1,9})\]`)
 
 // markerIDs lists the bracketed numbers in a paragraph, in order of appearance.
