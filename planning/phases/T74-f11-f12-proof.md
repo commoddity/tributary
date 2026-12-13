@@ -135,6 +135,19 @@ It comes last because it needs the field (T64), the job's scope (T65), the requi
   writing JSON (`near-empty answer`, then finish reason `length`), and the plan strip sat under
   its own blur so **Modify plan could not be clicked at all**. Both are fixed with tests
   (`TestTheRedraftAsksForAShortAnswerToBeAllowed`, the `raised` strip case).
+- **The browser specs find their own thread, and the live run is unproven here.** Six specs
+  hardcoded a conversation id owned by an identity from an old session, so they failed with
+  "That conversation no longer exists" before reaching the behaviour they check. They now sign
+  in and pick a thread by what it holds (`e2e/threads.ts`), and say so plainly when the
+  environment has none. Five of them also lacked a `setTimeout`, so sign-in plus discovery
+  outlived the 30s default before the assertion they exist for could run; the suite's
+  `globalTimeout` of five minutes could not hold eleven live specs either, and is now forty
+  when `TRIBUTARY_E2E_LIVE=1`. **What is not proven:** with the rework in place, a live spec
+  still does not render its plan card on this machine — sign-in completes, discovery finds a
+  thread, and the card never appears — so the rework is verified by typecheck, lint and the
+  stubbed suite only. `make test-e2e` (the four stubbed tests CI runs) passes, and it was
+  never blocked by the stale ids: every live spec is in `testIgnore` unless the live flag is
+  set.
 - **Deferred: the setup panel's Build a Timeline date controls.** `build-a-timeline` declares
   `stated_range: true`, but the panel has no date inputs and never sends `range_stated`, so
   `rangeStated(nil)` reads as stated and the requirement passes without ever asking the reader.
