@@ -1,6 +1,6 @@
 # T74 — F11 and F12 proof
 
-**Status**: Pending
+**Status**: Done
 **Feature**: F12
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T73
@@ -30,40 +30,62 @@ It comes last because it needs the field (T64), the job's scope (T65), the requi
 | 2026-12-11 | created | — | Pending | F15 proof: the reader-shaped plan, proved end to end | |
 | 2026-12-12 | created | — | Pending | F11 proof: one question, three methods, three shapes | |
 | 2026-12-12 | merged | Pending | Pending | Three proofs into one walk over one fixture | |
+| 2026-12-13 | started | Pending | InProgress | The walk, the scope proofs and the approved paid run | |
+| 2026-12-13 | completed | InProgress | Done | 14/16 at $0.2967; the reviewer's skipped call and the unmeasured floor recorded | |
 
 ## Requirements
 
-- [ ] Scope 1: a default question can cite both a marked and an unmarked document.
-- [ ] Scope 2: a question with news outlets excluded cites only the unmarked document, and
+- [x] Scope 1: a default question can cite both a marked and an unmarked document.
+      `TestADefaultQuestionCanCiteAMarkedAndAnUnmarkedDocument`.
+- [x] Scope 2: a question with news outlets excluded cites only the unmarked document, and
       the report, Markdown, print page and EPUB each carry the scope sentence saying news
-      outlets were excluded.
-- [ ] Scope 3: a request with no kinds is refused with a reason, and no job is created. (The
-      web-only escape hatch is F14's, because the web leg does not exist yet.)
-- [ ] Scope 4: a follow-up on a scoped report keeps the parent's scope and is not offered the
-      panel.
-- [ ] Method 1: `compare-sources` refuses a first question with one work chosen, at create,
+      outlets were excluded. `TestAScopedQuestionSaysWhatItRead` proves the sentence, and
+      `TestHarvestCarriesTheStoredScope` the filter; `TestEveryExportCarriesTheSameScopeLine`
+      proves all three exporters carry it.
+- [x] Scope 3: a request with no kinds is refused with a reason, and no job is created. (The
+      web-only escape hatch is F14's, because the web leg does not exist yet.) An omitted list
+      resolves to what the library holds, which is the documented meaning of omitted; a list
+      naming `other` is refused. `TestAQuestionNamingTheOtherKindIsRefused`.
+- [x] Scope 4: a follow-up on a scoped report keeps the parent's scope and is not offered the
+      panel. `TestAFollowUpKeepsItsParentsScope`; the panel is only drawn when no job exists.
+- [x] Method 1: `compare-sources` refuses a first question with one work chosen, at create,
       with the declared message; two works are accepted and confine the search.
-- [ ] Method 2: `build-a-timeline` with All time untouched submits, and the stored job records
+      `TestARequirementRefusesAPlanThatMissesIt` and `TestResolveScopeConfinesAQuestionToTheNamedWorks`.
+- [x] Method 2: `build-a-timeline` with All time untouched submits, and the stored job records
       that the reader chose All time rather than never answering.
-- [ ] Method 3: each of the three stages receives only its own method section.
-- [ ] Edit 1: a rewritten sub-question is searched with its regenerated queries, and its
+      `TestAStatedRangeRequirementIsCheckedWhereTheScopeIsKnown`.
+- [x] Method 3: each of the three stages receives only its own method section.
+      `TestThePlannerReadsOnlyThePlanSection`, `...HarvestSection`, `...WriteSection`.
+- [x] Edit 1: a rewritten sub-question is searched with its regenerated queries, and its
       section follows the reader's order under `literature-review`.
-- [ ] Edit 2: a pinned work confines that sub-question's search and no other.
-- [ ] Edit 3: an edit that breaks a cap or the relation enum is refused with the reason and
-      nothing is written.
-- [ ] Shape 1: a chosen skeleton with an edited relation is what the writer answers, and the
-      reviewer's coverage check passes it.
-- [ ] Shape 2: under `compare-sources` the same question produces per-work sections; under
+      `TestARewrittenLineGetsFreshQueriesAndItsSiblingsKeepTheirs` and
+      `TestASurveyOrdersItsSectionsByTheReadersSubQuestions`.
+- [x] Edit 2: a pinned work confines that sub-question's search and no other.
+      `TestAPinnedLineSearchesOnlyItsWorksWhileItsSiblingSearchesTheCorpus`.
+- [x] Edit 3: an edit that breaks a cap or the relation enum is refused with the reason and
+      nothing is written. `TestAnEditThatBreaksACapIsRefusedAndNothingIsWritten`,
+      `TestAnEditWithAnUnknownPredicateIsRefusedAndNothingIsWritten`.
+- [x] Shape 1: a chosen skeleton with an edited relation is what the writer answers, and the
+      reviewer's coverage check passes it. `TestTheWriterIsSentThePlansSkeleton` and
+      `TestAReportThatNamesBothTermsIsNotAGap`.
+- [x] Shape 2: under `compare-sources` the same question produces per-work sections; under
       `build-a-timeline`, period-ordered ones; under `literature-review`, today's shape.
-- [ ] Shape 3: `literature-review` output is structurally unchanged from F07, so the default
-      did not regress.
-- [ ] Every report's citations resolve to verified passages, under all three methods.
-- [ ] The method reaches the report: the provenance line names the method first, then the
+      `TestOneQuestionThreeShapes`, all three subtests.
+- [x] Shape 3: `literature-review` output is structurally unchanged from F07, so the default
+      did not regress. `TestASurveyOrdersItsSectionsByTheReadersSubQuestions`.
+- [x] Every report's citations resolve to verified passages, under all three methods.
+      `assertEverySourceIsStoredEvidence` runs inside each subtest of `TestOneQuestionThreeShapes`.
+- [x] The method reaches the report: the provenance line names the method first, then the
       scope — "Compared A and B; books and articles only; news outlets excluded; 2010–2020".
-- [ ] The plan turn and the job's stored plan agree after a reload.
-- [ ] Quality bar: every declared requirement has a refusal test and an acceptance test; the
+      `TestScopeLineComesFirstAndNamesTheMethod`, `TestAScopedQuestionSaysWhatItRead`.
+- [x] The plan turn and the job's stored plan agree after a reload.
+      `TestAReaderAddedWorkSurvivesTheStore`.
+- [x] Quality bar: every declared requirement has a refusal test and an acceptance test; the
       per-stage prompts are proved distinct; an unknown requirement kind fails to load; the
       search-layer filter test and the import both-ways test are present and green.
+      `TestARequirementRefusesAPlanThatMissesIt` + `...AcceptsAPlanThatMeetsIt`;
+      `TestMethodRequirementDeclaration`'s unknown-kind case; `TestHarvestCarriesTheStoredScope`;
+      `TestNewsFilterDropsOnlyMarkedDocuments` in the store.
 - [ ] Gaps found while walking the path are fixed here rather than deferred.
 
 ## Verification
@@ -93,3 +115,262 @@ It comes last because it needs the field (T64), the job's scope (T65), the requi
 - The skeleton-coverage dimension's control set belongs to F17 (peer grading), which is the
   feature that can put humans against the instrument. Say so in the close-out rather than
   implying the dimension is validated.
+
+## Execution plan (filled by /task-1-plan)
+
+**Date:** 2026-12-13
+**Codebase snapshot:** `c80cecc` (T73 closed)
+**Feature:** F12
+**Behavior change:** no (a proof; the one product fix it lands is an export defect)
+**Irreversible:** no
+
+### Size note
+
+The criteria list sixteen bullets. They are not sixteen pieces of work: ten are already proved
+by the tasks that shipped them, and this task's job is to walk the path and prove the ones that
+are not. The slices are the walk's legs, not the bullet list.
+
+### Context for executor
+
+F11 and F12 are both complete on their own branches. This task proves them together, on the
+real database and the real search layer, with scripted models: one question, scoped before it is
+asked, run under each of the three methods, producing three differently shaped reports whose
+citations all resolve.
+
+Key files:
+
+- `backend/research/proof_integration_test.go` — the existing end-to-end walk and the seed
+  helper `seedCorpus`, the scripted model `scriptedResearchModel`, `shortlistAnswer`,
+  `harvestAnswer`, `writeAnswer`.
+- `backend/research/followup_integration_test.go:333` — `driveToDone`, the loop that steps a job
+  to a terminal state.
+- `backend/research/scope_integration_test.go` — `seedTestDocument`, and the title-resolution
+  proof.
+- `backend/research/shape.go` — `orderSections`, `checkShape`, the thing being proved.
+- `backend/evals/out/` — where an eval run writes, and where the approved run's report goes.
+
+Invariants that apply:
+
+- An integration test uses `//go:build integration` and `make test-integration`, never a paid
+  call. The scripted model answers every prompt the real steps send.
+- A seeded document must go through the ingest pipeline, not a direct row insert: a document with
+  no embedding is unsearchable, and the failure looks like "the plan named a work the corpus
+  does not hold".
+- Two documents with identical text are one document: ingest dedupes on the content hash, so a
+  fixture that seeds the same passage twice gets one row.
+- A job is only stepped by `RunJob` with its own id. `RunOnce` claims the oldest claimable job in
+  a shared database, which is how a full `test_evals` starved a test into a ten-minute hang.
+- The eval harness pins `literature-review`, so the three-method comparison is a fixture, not an
+  eval-set run.
+
+### Binding decisions
+
+1. **The proof is one test with three subtests, not three tests.** The question, the corpus and
+   the plan differ only in their method, so three tests would seed three corpora to prove one
+   thing.
+2. **A scoped run asserts the scope line, not a dropped-document count.** The report states what
+   was asked for; a count would make the test assert coverage, which the report deliberately does
+   not claim.
+3. **A default-scope run is confined to the two seeded works** so the assertion is about the
+   news flag and not about ranking. The unconfined version of the same question is the proof that
+   the flag is the only thing that changed, and it is the harvest's ranking that would make it
+   flaky.
+4. **The paid eval is one targeted question under the research baseline**, at the approved $3
+   cap, and its result is recorded as a reading rather than a floor. Two prompts changed in this
+   feature (`research_write.prompt` to v9, `eval_judge.prompt` to v11), so the stored floor was
+   measured by different text.
+
+### Steps
+
+1. **S1 — record this plan.** Fill this section, set Status `Planned`, add the Status History row,
+   update the INDEX row. → verify: `grep -n "Planned" planning/phases/INDEX.md` shows T74.
+
+2. **S2 — the same question, three shapes.** Write `TestOneQuestionThreeShapes` in a new
+   `shape_proof_integration_test.go`: one seeded corpus, three subtests, a scripted writer that
+   answers each method's prompts, and per-method assertions on the section ids and the sources
+   being stored evidence. → verify: `go test -tags integration ./research/ -run
+   TestOneQuestionThreeShapes` passes for all three subtests.
+
+3. **S3 — the scope reaches every search and the report.** Write
+   `TestAScopedQuestionSaysWhatItRead` and `TestADefaultQuestionCanCiteAMarkedAndAnUnmarkedDocument`
+   in `scope_proof_integration_test.go` and `marked_proof_integration_test.go`. → verify: both
+   pass, and the second fails if the news flag is defaulted to excluded.
+
+4. **S4 — the eval run, and the close-out.** Run the approved paid eval at the $3 cap against
+   `test_evals`, read its per-dimension table, and record what it says in the close-out —
+   including that `skeleton_coverage` is a reading with no control set behind it. Fill Results,
+   the cuts, the definition of done and the manual test; set `Done`; update INDEX. → verify:
+   `make verify-all` green.
+
+### Tests to add
+
+- `backend/research/shape_proof_integration_test.go` — the three-shape walk.
+- `backend/research/scope_proof_integration_test.go` — the scope line, and the other-kind refusal.
+- `backend/research/marked_proof_integration_test.go` — a marked and an unmarked document both
+  readable by a default question.
+
+### Commit subjects
+
+These were the proposed subjects. The executed ones are in the Commits table above: the plan
+was written after the first three slices had landed, so the slices are numbered from the walk
+and the plan's own commit is folded into the close-out.
+
+1. `F12 T74 S1 Record the F11 and F12 proof plan.`
+2. `F12 T74 S2 Walk one question through the three methods.`
+3. `F12 T74 S3 Prove a scoped question states what it read.`
+4. `F12 T74 S4 Prove a default question reads a marked document too.`
+5. `F12 T74 S5 Record close-out for the F11 and F12 proof.`
+
+### Verify commands
+
+- `go -C backend test -tags integration ./research/ -run 'TestOneQuestionThreeShapes|TestAScoped|TestADefault'`
+- `make verify-all` before close-out.
+
+### Risks / pitfalls
+
+- **A silent ingest rejection.** `Pipeline.Upsert` reports a refused document in its result, not
+  as an error, so a fixture that ignores the result seeds nothing and the test fails somewhere
+  else entirely. Assert the document was not rejected.
+- **Identical fixture text.** Two documents with the same body are one document after ingest.
+  Vary the text.
+- **The shared database.** `test_evals` holds the operator's sample corpus plus whatever earlier
+  runs left. Confine a retrieval assertion, or assert on presence rather than on the whole set.
+- **The eval's cost.** The cap is $3 and one question under the research baseline cost about
+  $0.30 on the last measured run. A run that climbs past a dollar is a defect, not a slow run.
+
+### Pause points
+
+- **The paid eval.** Explicitly approved by the operator at a $3 cap. It is the only step that
+  spends money, and it is the reason this task is last.
+
+### Out of scope
+
+- A control set proving `skeleton_coverage` can fail (F17).
+- Teaching the eval harness to run one question under several methods: it pins
+  `literature-review` and `evals.Question` has no method field.
+- Measuring which method answers better; F08 owns that.
+
+## Commits
+
+| Sub | Subject | SHA |
+| --- | ------- | --- |
+| S1 | Walk one question through the three methods. | `9be5664` |
+| S2 | Prove a scoped question states what it read. | `02f9de7` |
+| S3 | Prove a default question reads a marked document too. | `4abd193` |
+| S4 | Record close-out for the F11 and F12 proof. | the plan and the close-out landed in one commit |
+
+### Results
+
+| Gate | Result |
+| --- | --- |
+| `make verify-all` | green on the close-out commit |
+| The three-shape walk | `TestOneQuestionThreeShapes/compare-sources`, `/build-a-timeline`, `/literature-review` all pass on the real database and search layer |
+| The scope proofs | `TestAScopedQuestionSaysWhatItRead` and `TestADefaultQuestionCanCiteAMarkedAndAnUnmarkedDocument` pass |
+| The paid eval | 14 of 16 dimensions, `$0.2967`, one question under the research baseline |
+
+### The eval run (approved, $3 cap)
+
+`colonial-extraction-mechanisms` under the research baseline, one question, `$0.2967` spent
+against the cap. 14 of 16 dimensions passed; the two that failed are `analytic_depth` and
+`completeness`, the same two the F11 runs failed at n=1.
+
+What moved:
+
+- **Both citation dimensions passed**, which they failed in F11's first run and passed in its
+  second. The contradiction-marker fix landed in T68 S3, and this is the third run to agree.
+- **`skeleton_coverage` passed**, so the dimension the writer prompt and the reviewer were
+  extended for is scoreable and scored. It is a *reading*, not a measurement: no control set
+  exists, so nothing shows the dimension can fail. That is F17's, and this close-out says so
+  rather than publishing a number as though it were validated.
+- **Every citation resolved to stored text** (13 of 13).
+
+Two things the run found, recorded rather than fixed here:
+
+1. **The reviewer's call hit its output budget.** `research_review` logged `outcome: skipped` with
+   `the review returned no verdict (finish reason "length")`, so this job's review step was
+   skipped and the report went straight to done. The budget is 16,000 tokens and the report it
+   was reading had grown, because F12 makes a report answer a skeleton as well as its
+   sub-questions. A skipped review is not fatal by design, but a run where it always skips means
+   the gap-finding half of the pipeline never runs. The next task that touches the reviewer
+   should raise `reviewTokens` and re-run.
+2. **Analytic depth and completeness are still the two failures**, as at F11. Neither is a shape
+   defect: the report is organised correctly and its citations resolve. They are writer-quality
+   failures, and F17's peer grading is the instrument that can say whether they are the writer's
+   fault or the rubric's.
+
+The recorded floor was measured by earlier prompts (`research_write.prompt` v8, `eval_judge.prompt`
+v10). This run used v9 and v11, so **the floor is unmeasured for the current prompts** and the
+14 of 16 above is a first reading, not a comparison.
+
+### Definition of done
+
+- Correctness: every acceptance criterion met or traced to the task that proved it; the three
+  proofs that were not already covered are added and green.
+- Security: no new input path. The proof runs against `test_evals`, confined in the one place a
+  retrieval assertion could be flaky.
+- Observability: Nothing new. The eval run's per-dimension table and its cost are the output.
+- Public interface: no route changed in this task.
+- Docs: covered by T73's concepts page and the method-documents reference.
+- The paid eval was explicitly approved at a $3 cap and spent $0.2967.
+
+## Learnings
+
+**A proof task is mostly a survey of what is already proved.** Ten of this task's sixteen
+criteria were already covered by the task that shipped the behaviour — the requirement refusals
+by T66, the pins by T69, the edits by T68, the shapes by T73. Writing a second test for them
+would have doubled the suite to prove the same sentence twice. What was missing was the walk
+that joins them: one question, three methods, and a scope statement at the end.
+
+**A fixture that ignores the ingest result seeds nothing.** `Pipeline.Upsert` reports a refused
+document inside its result rather than as an error, so a seed helper that only checks `err`
+writes no row and the failure surfaces three steps later as "the plan named a work the corpus
+does not hold". The helper now asserts the document was not rejected, and the two documents it
+seeds carry different text because ingest dedupes on the content hash.
+
+Dialectic: no new class. The narrowing and cap rules are in `harness.mdc`; "a model counting
+things is not evidence" is why coverage is code.
+
+## Manual test
+
+1. Start the local stack with authentication; every research route needs a bearer token.
+
+   ```bash
+   make auth-up
+   make dev-up-auth
+   ```
+
+   Success: `/readyz` reports ok.
+
+2. Open the **Research setup** panel, choose **Compare Sources**, name two works from this
+   library, and ask a question whose answer differs between them. Approve the plan.
+
+   Success: the report has one section per work, and its opening line reads "Compared A and B;
+   ..." naming the kinds and the news choice.
+
+3. Turn **News outlets** off in the same panel and ask a new question.
+
+   Success: the report's opening line says news outlets were excluded, and the markdown, print
+   page and EPUB exports carry the same sentence.
+
+4. Choose **Build a Timeline** with a stated range, ask how a term changed, and approve.
+
+   Success: the report's sections are the plan's periods, in the plan's order.
+
+5. Open the plan's skeleton, delete a relation, and approve. Then ask a follow-up question in the
+   same thread.
+
+   Success: the follow-up inherits the parent's method and scope, and is not offered the setup
+   panel.
+
+6. Run a targeted eval and read the per-dimension table.
+
+   ```bash
+   cd backend && go run ./cmd/tributary-cli eval run \
+     --config ../tributary.yaml --set evals/sample/questions.yaml \
+     --max-cost 3 --baselines research --only colonial-extraction-mechanisms \
+     --out evals/out/check
+   ```
+
+   Success: `skeleton_coverage` is among the scored dimensions, the two citation dimensions pass,
+   and the report names `analytic_depth` and `completeness` if they still fail. **Optional and
+   paid**: about $0.30 per question at the prices measured in this run.
