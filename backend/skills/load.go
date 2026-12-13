@@ -33,7 +33,24 @@ type Method struct {
 	Glossary  map[string]string
 	Requires  Requirements
 	WorksMode string
+	Sections  Sections
 }
+
+// Sections is what one method tells each stage. A method whose body has no
+// headings gives the same text to all three, so an operator's existing file keeps
+// working and no stage is ever left without an instruction.
+type Sections struct {
+	Plan    string
+	Harvest string
+	Write   string
+}
+
+// Stage headings a method body may carry.
+const (
+	HeadingPlan    = "## Plan"
+	HeadingHarvest = "## Harvest"
+	HeadingWrite   = "## Write"
+)
 
 // Works control modes a method may declare: WorksFilter confines the search to
 // the chosen works, WorksAdd reads them in addition to the corpus.
@@ -219,6 +236,7 @@ func parseMethod(path string, raw []byte) (Method, error) {
 		Glossary:  fm.Glossary,
 		Requires:  requires,
 		WorksMode: works,
+		Sections:  sectionsOf(string(body)),
 	}
 	if err := checkField(path, "name", method.Name, 200); err != nil {
 		return Method{}, err
@@ -315,6 +333,61 @@ func decodeRequires(path string, node yaml.Node) (Requirements, error) {
 		return Requirements{}, fmt.Errorf("skills: %s: requires.message must not contain a colon", path)
 	}
 	return out, nil
+}
+
+func sectionsOf(body string) Sections {
+	trimmed := strings.TrimSpace(body)
+	type marker struct {
+		heading string
+		at      int
+	}
+	var found []marker
+	for _, heading := range []string{HeadingPlan, HeadingHarvest, HeadingWrite} {
+		if at := headingIndex(trimmed, heading); at >= 0 {
+			found = append(found, marker{heading: heading, at: at})
+		}
+	}
+	if len(found) == 0 {
+		return Sections{Plan: trimmed, Harvest: trimmed, Write: trimmed}
+	}
+	slices.SortFunc(found, func(a, b marker) int { return a.at - b.at })
+	out := Sections{}
+	for i, m := range found {
+		from := m.at + len(m.heading)
+		to := len(trimmed)
+		if i+1 < len(found) {
+			to = found[i+1].at
+		}
+		text := strings.TrimSpace(trimmed[from:to])
+		switch m.heading {
+		case HeadingPlan:
+			out.Plan = text
+		case HeadingHarvest:
+			out.Harvest = text
+		case HeadingWrite:
+			out.Write = text
+		}
+	}
+	if out.Plan == "" {
+		out.Plan = trimmed
+	}
+	if out.Harvest == "" {
+		out.Harvest = trimmed
+	}
+	if out.Write == "" {
+		out.Write = trimmed
+	}
+	return out
+}
+
+func headingIndex(body, heading string) int {
+	if at := strings.Index(body, "\n"+heading); at >= 0 {
+		return at + 1
+	}
+	if strings.HasPrefix(body, heading) {
+		return 0
+	}
+	return -1
 }
 
 func checkField(path, field, value string, maxRunes int) error {

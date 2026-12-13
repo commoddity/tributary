@@ -177,3 +177,10 @@ Key files:
 
 - The method-shaped report (T73).
 - The panel rendering anything new (T70).
+
+## Commits
+
+| Sub | Subject | SHA |
+| --- | ------- | --- |
+| S1 | Record the per-stage instruction plan. | `df1bf1f` |
+| S2 | Split a method body into plan harvest and write sections. | — |
