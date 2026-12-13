@@ -322,3 +322,47 @@ The fix rewrites the claims like every other paragraph, tidies the gap a dropped
 and makes `citedClaim` keep a marker the claim already carries instead of appending a second.
 `TestAClaimCarryingItsOwnMarkerDoesNotLeakARawChunkID` reproduces the stored report's shape and
 fails on both counts before the change.
+
+### The second eval run: did the fix work?
+
+Yes on the thing it targeted, and the score did not move — which is the honest result.
+
+| Run | Fixed | Failed | Score |
+| --- | --- | --- | --- |
+| before the fix | `citation_precision`, `citation_mechanics`, `completeness`, `analytic_depth` | | 11/15 (73%) |
+| after the fix | `faithfulness`, `completeness`, `dialectical_structure`, `analytic_depth` | | 11/15 (73%) |
+
+Both citation dimensions moved from fail to pass, which is exactly what the fix targeted: the
+report no longer prints raw chunk ids beside rewritten footnote numbers. The judge's note before
+the fix named it — *"nonexistent [77] and [230]"* — and the note after it says citations "attach
+to relevant passages". `citation_mechanics` (counted in code) also passes now.
+
+Two things this run says that are worth keeping:
+
+**A single question cannot show an improvement in a score.** The total stayed at 11/15 while two
+dimensions changed from fail to pass and two others changed from pass to fail. At n=1 that is
+noise around the middle, not a regression and not an improvement. The per-dimension movement is
+the evidence; the total is not.
+
+**The four remaining failures are prompt-quality, not method-shape.** Their judge notes name
+concrete faults in the prose:
+
+- `faithfulness` — the report says officials exploited the "flow of silver" where the cited
+  passage says **gold**. A word-level substitution the prompt's "Never invent a specific" list
+  does not cover, because it is about a *specific noun* rather than a name, date or figure.
+- `analytic_depth` — the mechanism is named but not traced through cited steps.
+- `dialectical_structure` — the report relates claims but does not leave the disagreement open.
+- `completeness` — one point the question's own notes require is absent.
+
+The first is a one-line prompt fix and should be taken with the next prompt change: say that a
+detail restated from a passage keeps the passage's own word. The other three are what the writer
+prompt already asks for and the model partly does; they are the kind of finding F08 measures and
+F14's peer grading adjudicates, not something a method document can fix. Recorded here so the
+next prompt change starts from evidence rather than from a guess.
+
+**What the run could not tell us, and now can.** This run was the first to write a debug bundle
+per question (`out/<tag>/bundles/<question>.json`, 284 KB for one question): the plan, the 107
+evidence rows with their full chunk text, every report revision, the event log and the whole
+trace. The run before it kept only a score and the judge's sentences. Two of the four failures
+above could not be investigated at all from the earlier output; both were traced to a specific
+sentence and a specific passage from the bundle in minutes.
