@@ -13,6 +13,9 @@ const (
 	// claims. An answer that stacks retrieved points under headings fails it.
 	DimDialecticalStructure Dimension = "dialectical_structure"
 	DimSectionFidelity      Dimension = "section_fidelity"
+	// DimSkeletonCoverage asks whether the report makes an argument. It has no
+	// control set yet, so its number is a reading rather than a measurement.
+	DimSkeletonCoverage Dimension = "skeleton_coverage"
 	// DimSenseAccuracy asks whether a contested term is used in one declared
 	// sense, with incompatible senses kept apart.
 	DimSenseAccuracy Dimension = "sense_accuracy"
@@ -63,6 +66,7 @@ var AllDimensions = []Dimension{
 	DimAbstentionCorrectness,
 	DimProvenanceCompleteness,
 	DimSectionFidelity,
+	DimSkeletonCoverage,
 	DimSenseAccuracy,
 	DimContradictionIntegrity,
 	DimDialecticalStructure,
@@ -92,6 +96,7 @@ var researchDimensions = []Dimension{
 	DimAbstentionCorrectness,
 	DimProvenanceCompleteness,
 	DimSectionFidelity,
+	DimSkeletonCoverage,
 	DimSenseAccuracy,
 	DimContradictionIntegrity,
 	DimDialecticalStructure,
