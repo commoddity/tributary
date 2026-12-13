@@ -32,6 +32,7 @@ It comes last because it needs the field (T64), the job's scope (T65), the requi
 | 2026-12-12 | merged | Pending | Pending | Three proofs into one walk over one fixture | |
 | 2026-12-13 | started | Pending | InProgress | The walk, the scope proofs and the approved paid run | |
 | 2026-12-13 | completed | InProgress | Done | 14/16 at $0.2967, then 12/16 at $0.3073 after the reviewer fix; the review now returns verdicts and the cost is recorded | |
+| 2026-12-13 | gap recorded | Done | Done | The setup panel's Build a Timeline date controls were never built: `stated_range` passes silently because `rangeStated(nil)` reads as stated. Deferred by the operator, and the chosen default is All time on | |
 
 ## Requirements
 
@@ -53,7 +54,9 @@ It comes last because it needs the field (T64), the job's scope (T65), the requi
       `TestARequirementRefusesAPlanThatMissesIt` and `TestResolveScopeConfinesAQuestionToTheNamedWorks`.
 - [x] Method 2: `build-a-timeline` with All time untouched submits, and the stored job records
       that the reader chose All time rather than never answering.
-      `TestAStatedRangeRequirementIsCheckedWhereTheScopeIsKnown`.
+      `TestAStatedRangeRequirementIsCheckedWhereTheScopeIsKnown`. True of the API, not of a
+      reader: the panel has no date control, so this holds because `rangeStated(nil)` defaults to
+      stated. See the deferred note below.
 - [x] Method 3: each of the three stages receives only its own method section.
       `TestThePlannerReadsOnlyThePlanSection`, `...HarvestSection`, `...WriteSection`.
 - [x] Edit 1: a rewritten sub-question is searched with its regenerated queries, and its
@@ -123,6 +126,11 @@ It comes last because it needs the field (T64), the job's scope (T65), the requi
   read-only and follow from the ideas; only its claim is editable, which is the part a reader can
   judge. The drafted-alternatives chooser is gone, because choosing between whole arguments was
   more than a checkpoint should ask. T72's record carries the strike-through.
+- **Deferred: the setup panel's Build a Timeline date controls.** `build-a-timeline` declares
+  `stated_range: true`, but the panel has no date inputs and never sends `range_stated`, so
+  `rangeStated(nil)` reads as stated and the requirement passes without ever asking the reader.
+  The control's shape is decided and not built: **All time on, dates empty**, with the reader
+  opting into a range. Until it lands, a timeline question is silently recorded as all time.
 
 ## Execution plan (filled by /task-1-plan)
 
