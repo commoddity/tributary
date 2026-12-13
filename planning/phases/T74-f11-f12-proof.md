@@ -132,6 +132,11 @@ It comes last because it needs the field (T64), the job's scope (T65), the requi
   `rangeStated(nil)` reads as stated and the requirement passes without ever asking the reader.
   The control's shape is decided and not built: **All time on, dates empty**, with the reader
   opting into a range. Until it lands, a timeline question is silently recorded as all time.
+- **Known flake, not this task's:** `backend/corpus` fails intermittently with
+  `run_test.go:38: unexpected HEAD /` from `BookDownloadURL`. It failed 2 of 3 runs with this
+  task's changes stashed, and a single test passes alone, so it is order-dependent state in that
+  package rather than anything here. Found while running `make test-integration`; needs its own
+  fix.
 
 ## Execution plan (filled by /task-1-plan)
 
