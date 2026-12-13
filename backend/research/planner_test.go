@@ -127,11 +127,13 @@ type scriptModel struct {
 	// which happens later still carries the same context.
 	keepAllPrompts bool
 	allPrompts     []string
+	lastAllowShort bool
 }
 
 func (s *scriptModel) Generate(_ context.Context, req model.GenerateRequest) (model.GenerateResponse, error) {
 	s.calls++
 	s.lastReasoning = req.ReasoningEffort
+	s.lastAllowShort = req.AllowShort
 	if len(req.Messages) > 0 {
 		s.last = req.Messages[0].Content
 		if s.keepAllPrompts {

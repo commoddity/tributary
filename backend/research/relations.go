@@ -16,6 +16,9 @@ import (
 // relationsPromptFile is the instruction for redrafting the arrows of a changed plan.
 const relationsPromptFile = "research_plan_relations.prompt"
 
+// relationsMaxTokens leaves a reasoning model room to think before it writes the object.
+const relationsMaxTokens = 8_000
+
 func ideasOf(plan Plan) []Concept {
 	out := make([]Concept, 0, len(plan.Concepts))
 	for _, concept := range plan.Concepts {
@@ -86,14 +89,16 @@ func rederiveRelations(ctx context.Context, m model.Model, loader prompts.Loader
 	}
 	resp, err := m.Generate(ctx, model.GenerateRequest{
 		Messages:  []model.Message{{Role: "user", Content: prompt}},
-		MaxTokens: 1_500, Role: model.RoleUtility,
+		MaxTokens: relationsMaxTokens, Role: model.RoleUtility,
+		AllowShort: true, ReasoningEffort: model.ReasoningEffortLow,
 	})
 	if err != nil {
 		return plan, err
 	}
 	body, err := jsonObject(resp.Text)
 	if err != nil {
-		return plan, fmt.Errorf("research: the relation rewrite returned no object: %w", err)
+		return plan, fmt.Errorf("research: the relation rewrite returned no object (finish reason %q): %w%s",
+			resp.FinishReason, err, clip(resp.Text, 300))
 	}
 	var answer struct {
 		Relations []Relation `json:"relations"`

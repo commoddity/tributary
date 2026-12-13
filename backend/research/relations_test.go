@@ -111,6 +111,17 @@ func TestARedraftThatFailsReturnsTheIdeasAndTheError(t *testing.T) {
 	}
 }
 
+func TestTheRedraftAsksForAShortAnswerToBeAllowed(t *testing.T) {
+	plan := twoPeriodPlan()
+	m := &scriptModel{texts: []string{`{"relations":[]}`}}
+	if _, err := rederiveRelations(context.Background(), m, prompts.Loader{}, "q", plan); err != nil {
+		t.Fatal(err)
+	}
+	if !m.lastAllowShort {
+		t.Fatal("the redraft did not allow a short answer, so an empty relation list would be read as a failed provider")
+	}
+}
+
 func TestOneIdeaAloneMakesNoArrows(t *testing.T) {
 	plan := twoPeriodPlan()
 	plan.Concepts = plan.Concepts[:1]
