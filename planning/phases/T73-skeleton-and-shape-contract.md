@@ -1,6 +1,6 @@
 # T73 — Skeleton and method shape both bind the writer
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F12
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T72
@@ -41,31 +41,33 @@ reader's sub-question order under `literature-review`.
 | 2026-12-12 | created | — | Pending | Skeleton as contract, from the F15 intent | |
 | 2026-12-12 | merged | Pending | Pending | One task: both contracts bind the writer, checked in one place, scored by one rubric | |
 | 2026-12-13 | planned | Pending | Planned | The shape is on the draft, mapped onto `Section.ID`; a shape miss is repaired once then rejected; coverage is a set comparison in code | |
+| 2026-12-13 | started | Planned | InProgress | The section structs collapsed into one pair; the prompt and the check landed together | |
+| 2026-12-13 | completed | InProgress | Done | Nine slices; three defects found, the judge's missing plan recorded as a cut | |
 
 ## Requirements
 
-- [ ] The writer prompt receives the plan's concepts and relations, and the writer must answer
+- [x] The writer prompt receives the plan's concepts and relations, and the writer must answer
       the skeleton rather than only the sub-questions.
-- [ ] The reviewer flags a report that ignores a relation or a concept the plan declared, in
+- [x] The reviewer flags a report that ignores a relation or a concept the plan declared, in
       the same way it flags an unsupported claim, and names the concept or relation it missed.
       A gap sends the job back to harvest.
-- [ ] `compare-sources` gains a per-work section shape: each named work gets a section stating
+- [x] `compare-sources` gains a per-work section shape: each named work gets a section stating
       its position on the shared claim, cited like any other claim.
-- [ ] A `compare-sources` draft organised per sub-question instead is repaired once and then
+- [x] A `compare-sources` draft organised per sub-question instead is repaired once and then
       rejected. The check is a set comparison between the plan's named works and the draft's
       declared section works, not a guess at heading text.
-- [ ] `build-a-timeline` orders formulations by the plan's declared period sequence, and a
+- [x] `build-a-timeline` orders formulations by the plan's declared period sequence, and a
       draft that states two periods as one claim is repaired once and then rejected. Not a date
       parse: a period is whatever the source states.
-- [ ] The method constrains the section set; the reader orders within it. Under
+- [x] The method constrains the section set; the reader orders within it. Under
       `literature-review` the reader's sub-question order is the section order, unchanged.
-- [ ] Both shapes carry the same citation contract: every claim resolves to a verified passage,
+- [x] Both shapes carry the same citation contract: every claim resolves to a verified passage,
       and a per-work section with no evidence is dropped rather than printed empty.
-- [ ] `researchDimensions` gains a skeleton-coverage dimension with the same rubric machinery as
+- [x] `researchDimensions` gains a skeleton-coverage dimension with the same rubric machinery as
       the other report-level dimensions; no parallel harness. Its enum and question text are in
       scope; a control set proving it can fail is F17's, and this task must say so rather than
       print an unvalidated number.
-- [ ] `literature-review` output is unchanged, proved by a fixture comparison.
+- [x] `literature-review` output is unchanged, proved by a fixture comparison.
 
 ## Verification
 
@@ -289,3 +291,133 @@ Invariants that apply:
 - Running one question under several methods in the eval harness (T74's fixture).
 - Per-method retrieval tuning.
 - Teaching `build-a-timeline` to parse dates.
+
+## Commits
+
+| Sub | Subject | SHA |
+| --- | ------- | --- |
+| S1 | Record the skeleton and shape contract plan. | `8128f24` |
+| S2 | Send the writer the plan's skeleton. | `009d6e1` |
+| S3 | Let a section declare the work or period it answers for. | `50d3b30` |
+| S4 | Report a comparison per work. | `a5d096c` |
+| S5 | Order a timeline by the plan's periods. | `a99e764` |
+| S6 | Treat an unanswered relation as a gap. | `a532648` |
+| S7 | Score skeleton coverage beside the other report dimensions. | `0e7d1eb` |
+| S8 | Prove a survey keeps its shape and document the shaped report. | `c19a8af` |
+| S9 | Order each shape by what the method constrains. | `d73cc1e` |
+| S10 | Record close-out for the skeleton and shape contract. | — |
+
+### Results
+
+| Gate | Result |
+| --- | --- |
+| `make verify` | green on the close-out commit |
+| `make verify-all` | green, including integration and the browser suite |
+| `yarn vitest run` | 68 files, 536 tests green |
+| Failing tests before each fix | `TestTheWriterIsSentThePlansSkeleton` (no skeleton in the prompt), `TestAComparisonReportedPerSubQuestionIsRepairedOnceThenRejected` (no shape check), `TestATimelineOrdersItsSectionsByThePlansPeriods` (no reordering), `TestAReportThatNeverNamesADeclaredRelationsTermsIsAGap` (no coverage), `TestSkeletonCoverageIsAReportLevelDimension` (the dimension was not in `AllDimensions`) |
+| Non-vacuity | returning `case methodCompareSources: return nil` makes the comparison test pass a wrongly shaped draft; deleting `orderSections` leaves the timeline sections in the writer's order |
+
+### What the task found and changed
+
+1. **The section struct was written out three times.** `writeDraft.Sections`, `looseDraft.Sections`
+   and the `toStrict` copy were three identical anonymous structs, so adding the shape fields
+   meant editing three places and a missed one would silently drop the field on whichever parse
+   path the model's answer happened to take. They are now one `draftSection` and one
+   `looseSection`, and `toStrict` carries the shape fields explicitly.
+2. **The reader's order was prose in two intents and nowhere in code.** F11's Decision 6 says the
+   method constrains the section set and the reader orders within it. Nothing implemented the
+   ordering half except by luck: the writer was trusted to keep the plan's order. `orderSections`
+   now sorts by the plan's works under a comparison, by the plan's periods under a timeline, and
+   by the reader's sub-question order under a survey.
+3. **A dimension in the rubric but not in `AllDimensions` is silently rejected.** Adding
+   `DimSkeletonCoverage` to `researchDimensions` alone made the judge return
+   `unknown dimension "skeleton_coverage"`, which fails every judged answer rather than dropping
+   one dimension. `AllDimensions` and `dimensionQuestion` are both required.
+
+### One cut, recorded rather than dropped
+
+**The judge is not sent the plan.** The `skeleton_coverage` rubric was first written to ask
+whether the report answered *the plan's declared relations*. The judge never receives the plan —
+`Runner.judge` builds its prompt from the question, the passages and the answer — so that text
+would have asked a model to judge something it could not see. Passing the plan through the eval
+harness is a change to `Question` and every baseline arm, which is T74's fixture work. The
+dimension now judges what the judge can see: whether the report makes an argument at all. The
+plan-specific check is `skeletonGaps`, in code.
+
+**The recorded floor is unmeasured for the new prompts.** `research_write.prompt` moved to v9 and
+`eval_judge.prompt` to v11, so the stored floor was set by different prompts. T74's approved paid
+run is what re-measures it.
+
+### Definition of done
+
+- Correctness: every acceptance criterion met; the three tests named in the quality bar exist and
+  are proved non-vacuous.
+- Security: no new input path. The shape check reads the draft the model returned and the plan the
+  reader approved, and the coverage check reads stored report prose.
+- Observability: Nothing new to watch — one repair call at most per job, already logged as a model
+  call with its prompt version.
+- Public interface: no route changed. The report's section set is now method-dependent, documented
+  on the concepts page.
+- Docs: `docs/src/content/docs/concepts/research.md` states the three shapes and the coverage
+  check in the same commit as the code.
+- No irreversible step.
+
+## Learnings
+
+**A rubric dimension has four homes, and three of them fail silently.** A `Dimension` constant, a
+place in `AllDimensions`, a place in the set that applies to a question shape, and a sentence a
+person can read in the contact sheet. Missing the first two makes the judge reject its own
+answer as an unknown dimension; missing the fourth makes a human moderator unable to score the
+sheet. Only the third fails loudly, because the dimension simply never appears.
+
+**A structural contract needs a writer that is told the structure.** The first draft of the shape
+check ran over a prompt that said nothing about works or periods, so a model writing a correct
+report had no way to declare either and the check rejected it. The prompt and the check are one
+change: the rule the code enforces has to be a rule the model was given.
+
+Dialectic: no new class. The narrowing and cap rules are in `harness.mdc`; "a model counting
+things is not evidence" is the same reasoning that keeps citation verification out of the judge.
+
+## Manual test
+
+1. Start the local stack with authentication; every research route needs a bearer token.
+
+   ```bash
+   make auth-up
+   make dev-up-auth
+   ```
+
+   Success: `/readyz` reports ok.
+
+2. Choose **Compare Sources** on the start screen, name two works, and ask a question whose
+   answer differs between them. Approve the plan.
+
+   Success: the finished report has one section per work, each stating that work's position, and
+   the section order follows the works as the plan lists them.
+
+3. Choose **Build a Timeline** with a stated range, ask how a term changed, and approve.
+
+   Success: the report has one section per period the plan declares, in the plan's period order
+   even when the writer returned them out of order.
+
+4. Ask a plain survey question and approve it.
+
+   Success: one section per sub-question, in the order the plan shows. Reorder two sub-questions
+   at the checkpoint before approving and the sections follow the new order.
+
+5. Open the plan's skeleton at the checkpoint, delete a relation, and approve.
+
+   Success: the reviewer's round reports the removed relation is no longer required; keeping a
+   relation the report never mentions sends the job back to harvest once, naming the relation.
+
+6. Run a targeted eval and read the per-dimension table.
+
+   ```bash
+   cd backend && go run ./cmd/tributary-cli eval run \
+     --config ../tributary.yaml --set evals/sample/questions.yaml \
+     --max-cost 3 --baselines research --only colonial-extraction-mechanisms \
+     --out evals/out/shape
+   ```
+
+   Success: `skeleton_coverage` appears among the scored dimensions, and its number is reported as
+   a reading rather than a validated floor.
