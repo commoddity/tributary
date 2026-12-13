@@ -5,7 +5,8 @@ import { expect, type Page } from '@playwright/test'
  * than by a hardcoded conversation id that exists on one machine only.
  */
 
-/** signIn completes the PKCE exchange once, so a spec can navigate afterwards. */
+/** signIn completes the PKCE exchange once. It fails with its own sentence when the auth
+ * server does not let the run through, rather than timing out later on a plan card. */
 export async function signIn(page: Page) {
   await page.goto('/')
   const button = page.getByRole('button', { name: /sign in/i })
@@ -16,7 +17,14 @@ export async function signIn(page: Page) {
   await page.locator('input[name=username]').fill('admin@example.test')
   await page.locator('input[name=password]').fill('Local-Admin-Password-1')
   await page.getByRole('button', { name: /continue|sign in|submit/i }).last().click()
-  await page.waitForURL((url) => !url.href.includes(':8443'), { timeout: 30_000 })
+  try {
+    await page.waitForURL((url) => !url.href.includes(':8443'), { timeout: 30_000 })
+  } catch {
+    const shown = await page.locator('body').innerText().catch(() => '')
+    throw new Error(
+      `sign-in did not return from the auth server; the page still says: ${shown.slice(0, 200)}`,
+    )
+  }
   await page.locator('textarea[name="message"]').waitFor({ timeout: 30_000 })
 }
 
