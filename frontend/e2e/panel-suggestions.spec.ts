@@ -33,6 +33,8 @@ test('the panel offers the previewed works as one-click sources', async ({ page 
     }
   }
 
+  await page.getByTestId('plan-section-works-trigger').click()
+
   const suggestions = page.getByTestId('research-plan-suggestions')
   await expect(suggestions).toBeVisible({ timeout: 30_000 })
   const buttons = suggestions.locator('button')
@@ -44,7 +46,9 @@ test('the panel offers the previewed works as one-click sources', async ({ page 
   const first = titles[0]!.replace(/^\+\s*/, '').trim()
   await buttons.first().click()
 
-  await expect(page.getByText('(will be added)').first()).toBeVisible({ timeout: 10_000 })
+  await expect(page.getByTestId('research-plan-added-source').filter({ hasText: first })).toBeVisible({
+    timeout: 10_000,
+  })
   await expect(page.getByTestId('research-plan-suggestions')).not.toContainText(first, {
     timeout: 10_000,
   })
