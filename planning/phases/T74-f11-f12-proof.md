@@ -302,6 +302,37 @@ The recorded floor was measured by earlier prompts (`research_write.prompt` v8, 
 v10). This run used v9 and v11, so **the floor is unmeasured for the current prompts** and the
 14 of 16 above is a first reading, not a comparison.
 
+### The manual test found the startup was broken
+
+Handing the operator a flow to follow is what surfaced this, and it is the reason the flow is
+part of the task rather than a formality.
+
+Two commands existed, `make dev-up` and `make dev-up-auth`, and **both were broken in different
+ways**:
+
+1. **`make dev-up` never came up at all.** It exported `TRIBUTARY_DB_NAME` for Compose's
+   interpolation and then ran the migrate step in the same environment. The config loader rejects
+   any `TRIBUTARY_*` variable it does not know, so migrate exited with `unknown environment
+   variable "TRIBUTARY_DB_NAME"` before the API started. The variable has been there since the
+   database-name change in F08; the reason nobody noticed is that the auth script was the one
+   people ran.
+2. **`make dev-up-auth` never migrated.** It was a separate script that skipped the migrate step
+   entirely, so a pulled migration left the API on a stale schema. That is exactly the 503
+   `migrations_pending` the operator hit when following T74's manual test, and it was already
+   recorded as a wart in `local-stack.mdc` rather than fixed.
+
+The fix is one script. `dev-up.sh` now starts the database, migrates, starts the auth server, then
+the API and Vite; `dev-up-auth.sh` is deleted; the `dev-up-auth` Make target is gone. There is no
+`--no-auth` flag because there is nothing to disable: `serve` refuses to start without
+`identity.issuer`, and the only place those settings exist is the auth overlay, so a dev stack
+without auth cannot come up at all. `TRIBUTARY_DB_NAME` is now stripped from the migrate
+process's environment with `env -u`.
+
+Verified by tearing the auth stack down (`make auth-down`, which removes the network) and
+bringing everything up with one `make dev-up`: readyz 200, all four containers healthy. The
+quickstart's own auth and migrate steps were collapsed into the single `dev-up` call for the same
+reason — they were duplicating work the merged script now does.
+
 ### Definition of done
 
 - Correctness: every acceptance criterion met or traced to the task that proved it; the three
@@ -335,8 +366,7 @@ things is not evidence" is why coverage is code.
 1. Start the local stack with authentication; every research route needs a bearer token.
 
    ```bash
-   make auth-up
-   make dev-up-auth
+   make dev-up
    ```
 
    Success: `/readyz` reports ok.

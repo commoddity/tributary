@@ -337,8 +337,7 @@ states.
 1. Start the local stack with authentication; every research route needs a bearer token.
 
    ```bash
-   make auth-up
-   make dev-up-auth
+   make dev-up
    ```
 
    Success: `/readyz` reports ok and the web app renders a sign-in button.

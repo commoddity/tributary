@@ -68,10 +68,10 @@ make db-list        # which databases exist, and how much is in each
 make db-which       # which database evals read and which development uses
 ```
 
-`make dev-up` and `scripts/dev-up-auth.sh` point the API at `development`. The
+`make dev-up` points the API at `development`. The
 name comes from `TRIBUTARY_DB_NAME` (default `development`), which the host-side
 migration in `dev-up.sh` and the Compose container both read, so the two cannot
-end up on different databases. It is a shell variable for the scripts, not a
+end up on different databases. It is a shell variable for the script, not a
 config key: `TRIBUTARY_DB__URL` in a config file or environment still overrides
 the connection string outright.
 

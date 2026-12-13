@@ -17,7 +17,7 @@
 #   scripts/rerank-probe.sh questions.txt        # one question per line
 #   TRIBUTARY_TOKEN=... scripts/rerank-probe.sh   # skip sign-in
 #
-# Requires a running stack (`make dev-up-auth`) with a reranker configured
+# Requires a running stack (`make dev-up`) with a reranker configured
 # (`rerank.provider` set, plus TRIBUTARY_RERANK__API_KEY). Exits non-zero when no
 # reranker is configured, because a comparison against nothing is not a result.
 set -euo pipefail
@@ -35,7 +35,7 @@ if ! command -v jq >/dev/null 2>&1; then
 fi
 
 if ! curl -sf "$API/healthz" >/dev/null 2>&1; then
-	echo "rerank-probe: no API at $API (start it with 'make dev-up-auth')" >&2
+	echo "rerank-probe: no API at $API (start it with 'make dev-up')" >&2
 	exit 1
 fi
 

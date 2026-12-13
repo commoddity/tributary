@@ -24,7 +24,7 @@ GOARCH_LIST ?= amd64 arm64
 
 .PHONY: help lint lint-comments lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live vet fmt test test-integration test-e2e web-test web-lint web-typecheck build build-binary build-all web-build verify verify-all clean \
 	install-hooks docs samples-push check-private-terms stack-up stack-down dev-up dev-down sqlc sqlc-generate sqlc-check erd erd-check \
-	auth-up auth-down auth-status auth-certs auth-trust-system dev-up-auth quickstart \
+	auth-up auth-down auth-status auth-certs auth-trust-system quickstart \
 	db-create db-use db-list db-which db-count eval-retrieval eval-run eval-floor
 
 help:
@@ -53,14 +53,13 @@ help:
 	@echo "  make stack-up/down      - start/stop full Compose stack (db + container app)"
 	@echo "  make stack-db           - start ParadeDB only (for source serve / dev-up)"
 	@echo "  make quickstart         - ask for API keys, then start Tributary with the sample library"
-	@echo "  make dev-up             - DB + migrate + fakeembed + API + Vite + samples (one command)"
+	@echo "  make dev-up             - DB + migrate + auth + fakeembed + API + Vite + samples (one command)"
 	@echo "  make dev-down           - stop the API, Vite, and fakeembed (keeps the database)"
 	@echo "  make auth-certs         - create the local dev CA and server certificate (once)"
 	@echo "  make auth-trust-system  - trust the CA system-wide (needs sudo; fixes every browser)"
-	@echo "  make auth-up            - start the optional local auth server (zeroauthy) and assign roles"
+	@echo "  make auth-up            - start the local auth server (zeroauthy) alone; dev-up does this for you"
 	@echo "  make auth-down          - stop the auth server and discard its data"
 	@echo "  make auth-status        - show the auth server and the values .env.local needs"
-	@echo "  make dev-up-auth        - dev stack with authentication enabled (needs make auth-up)"
 	@echo "  make sqlc               - regenerate backend/database/sqlc and the schema ERD"
 	@echo "  make erd                - regenerate the Mermaid ERD on the docs schema page"
 	@echo "  make samples-push       - push the public-domain sample corpus to a running server"
@@ -513,14 +512,11 @@ auth-status:
 	@echo "  TRIBUTARY_WEB_AUTH__LOGOUT_REDIRECT_URI=http://127.0.0.1:5173/"
 	@echo ""
 	@echo "docker/compose/compose.auth.yaml already sets all of these, so"
-	@echo "'make dev-up-auth' is enough. .env.local is only for overrides."
+	@echo "'make dev-up' is enough. .env.local is only for overrides."
 	@echo ""
 	@echo "Signed-in users created by the seed (recreated on every auth start):"
 	@echo "  reader@example.test  Local-Reader-Password-1  (chat:use)"
 	@echo "  admin@example.test   Local-Admin-Password-1   (chat, research, admin)"
-
-dev-up-auth:
-	scripts/dev-up-auth.sh
 
 quickstart:
 	@scripts/quickstart.sh
