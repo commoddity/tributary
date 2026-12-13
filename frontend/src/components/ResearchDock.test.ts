@@ -101,6 +101,22 @@ describe('ResearchDock', () => {
     wrapper.unmount()
   })
 
+  it('rises above its own blur, because a strip left under it cannot be clicked', async () => {
+    const wrapper = mountDock({ raised: true })
+    await wrapper.get('[data-testid="dock-toggle"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="dock-strip"]').classes()).toContain('z-40')
+    wrapper.unmount()
+  })
+
+  it('stays under the blur when the panel carries its own submit', async () => {
+    const wrapper = mountDock()
+    await wrapper.get('[data-testid="dock-toggle"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="dock-strip"]').classes()).not.toContain('z-40')
+    wrapper.unmount()
+  })
+
   it('carries actions in the strip, above the full-area toggle', () => {
     const wrapper = mount(ResearchDock, {
       slots: { actions: '<button data-testid="strip-action">Start</button>' },

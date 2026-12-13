@@ -366,6 +366,7 @@ function confirmStartDiscarding() {
     :busy="busy"
     :help="HELP"
     :attached="false"
+    raised
     keep-mounted
     @update:open="setOpen"
     @close="closePanel"

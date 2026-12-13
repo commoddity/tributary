@@ -27,6 +27,9 @@ const props = withDefaults(defineProps<{
   keepMounted?: boolean
   /** attached says the band sits on a prompt box below it; a band alone is a card. */
   attached?: boolean
+  /** raised lifts the band above the blur, for a context whose submit lives in the band
+   * rather than in the panel. A band under the blur cannot be clicked at all. */
+  raised?: boolean
 }>(), {
   line: '',
   open: false,
@@ -34,6 +37,7 @@ const props = withDefaults(defineProps<{
   closable: true,
   keepMounted: false,
   attached: true,
+  raised: false,
 })
 
 const emit = defineEmits<{
@@ -195,7 +199,7 @@ const panelMaxHeight = computed(() => {
     <div
       ref="anchorRef"
       class="border-border bg-muted/60 hover:bg-muted relative flex items-center gap-2 border px-3 py-2 transition-colors"
-      :class="[attached ? 'rounded-t-lg border-b' : 'rounded-lg', busy ? 'opacity-50' : '']"
+      :class="[attached ? 'rounded-t-lg border-b' : 'rounded-lg', busy ? 'opacity-50' : '', raised && expanded ? 'z-40' : '']"
       :data-testid="`${testid}-strip`"
     >
       <button
