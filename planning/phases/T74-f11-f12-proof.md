@@ -122,10 +122,11 @@ It comes last because it needs the field (T64), the job's scope (T65), the requi
   top of the panel and the rest became four collapsible blocks, one open at a time. Focus works
   list the plan's own works above the reader's and open the same search dialog the setup uses.
   The idea editor asks for a term and its meaning only: the diagram label is derived from the
-  meaning, so a blank gloss is filled rather than refused. An arrow's endpoints and predicate are
-  read-only and follow from the ideas; only its claim is editable, which is the part a reader can
-  judge. The drafted-alternatives chooser is gone, because choosing between whole arguments was
-  more than a checkpoint should ask. T72's record carries the strike-through.
+  meaning, so a blank gloss is filled rather than refused. An arrow is a derived claim and is
+  read-only in the panel: its endpoints, predicate and one-line claim are text, and changing the
+  ideas makes the server redraft the arrows. The drafted-alternatives chooser is gone, because
+  choosing between whole arguments was more than a checkpoint should ask. T72's record carries
+  the strike-through.
 - **Deferred: the setup panel's Build a Timeline date controls.** `build-a-timeline` declares
   `stated_range: true`, but the panel has no date inputs and never sends `range_stated`, so
   `rangeStated(nil)` reads as stated and the requirement passes without ever asking the reader.

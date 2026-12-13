@@ -46,14 +46,16 @@ and it costs two utility calls at the point where they are cheapest.
       existing work convention. — the gloss field became derived on 2026-12-13: the editor asks for
       a term and its meaning, and the server labels the diagram node from the meaning.
 - [x] A relation can be added from the closed enum of seven predicates with its `why`, and edited or
-      deleted. An unknown predicate is refused with a reason. — narrowed on 2026-12-13: an arrow's
-      endpoints and predicate now follow from the ideas, and only its claim is editable, because a
-      reader choosing endpoints could point an arrow at anything.
+      deleted. An unknown predicate is refused with a reason. — withdrawn on 2026-12-13: an arrow
+      is a derived claim, so the panel shows it read-only and the server redrafts the arrows when
+      the ideas change. Authoring the argument stays the planner's work.
 - [x] Concepts and relations reorder, and the order is what the list renders. **The diagram does
       not follow the concept order**, and that is recorded as a cut: `buildGraph` ranks nodes by
       their relations, so a reader who moves an idea changes the list and the stored order, not
       the drawing. Making the drawing follow the reader would mean abandoning the layered layout
       that shows the argument, so the order is the list's and the next task's section order.
+      — ideas only since 2026-12-13: relations are derived, so their order is the order the
+      redraft returns rather than something the reader arranges.
 - [x] The caps do not change: 8 ideas, 12 sources, 6 relations. An edit that breaks one is refused
       with the rule named and nothing written.
 - [x] A duplicate term and sense is refused, as `Validate` already does for a drafted plan.
@@ -215,7 +217,8 @@ Invariants that apply:
 - `backend/api/research_test.go` — the new route answers 400 on a bad body and 409 on a job that
   is not awaiting review.
 - `frontend/src/components/ResearchModifyPlan.test.ts` — a sub-question rewrite; a concept edit;
-  a relation delete; a reorder; picking an alternative.
+  a reorder. (A relation delete and picking an alternative were here until 2026-12-13, when the
+  arrows became derived and the alternatives chooser was withdrawn.)
 
 ### Commit subjects
 
@@ -364,10 +367,10 @@ states.
 
 4. Open **The ideas**, edit one idea's meaning, and open **How they connect**.
 
-   Success: each arrow shows its endpoints and predicate as read-only text with an editable claim
-   under them; there is no control to point an arrow elsewhere. The header shows **unsaved**, and
-   **Modify plan** writes the result. Reloading the thread shows the same skeleton, with the
-   diagram node relabelled from the idea's meaning.
+   Success: each arrow shows its endpoints, predicate and one-line claim as read-only text; there
+   is nothing to type into. The header shows **unsaved**, and **Modify plan** writes the result.
+   The arrows are redrafted from the ideas, and reloading the thread shows the same skeleton with
+   the diagram node relabelled from the idea's meaning.
 
 5. Rewrite one of the questions in the **The questions** block and press **Apply**.
 
