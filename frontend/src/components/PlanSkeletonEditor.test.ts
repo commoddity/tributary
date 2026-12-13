@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it } from 'vitest'
 
 import PlanSkeletonEditor from './PlanSkeletonEditor.vue'
 
@@ -9,11 +9,18 @@ const concepts = [
   { id: 'c2', term: 'dependence', kind: 'concept', sense: 'the structure left behind', gloss: 'left behind' },
 ]
 
-function mountEditor(overrides: Record<string, unknown> = {}) {
+/** mountEditor attaches only when a test asks, because only the dialog tests need the
+ * component in the document: reka portals every dialog to the body. */
+function mountEditor(overrides: Record<string, unknown> = {}, attach = false) {
   return mount(PlanSkeletonEditor, {
     props: { concepts, ...overrides },
+    ...(attach ? { attachTo: document.body } : {}),
   })
 }
+
+afterEach(() => {
+  document.body.innerHTML = ''
+})
 
 function lastConcepts(wrapper: ReturnType<typeof mountEditor>) {
   const events = wrapper.emitted('update') as [typeof concepts][]
@@ -55,11 +62,35 @@ describe('PlanSkeletonEditor', () => {
     expect(lastConcepts(wrapper).map((concept) => concept.id)).toEqual(['c2', 'c1'])
   })
 
-  it('sends only the concepts when it removes one, leaving the arrows to the server', async () => {
-    const wrapper = mountEditor()
+  it('asks before removing an idea rather than dropping it on the click', async () => {
+    const wrapper = mountEditor({}, true)
     await wrapper.findAll('[data-testid="plan-skeleton-remove-concept"]')[0]!.trigger('click')
+    await flushPromises()
+    expect(wrapper.emitted('update')).toBeUndefined()
+    expect(document.querySelector('[data-testid="plan-skeleton-remove-confirm"]')).not.toBeNull()
+    wrapper.unmount()
+  })
+
+  it('drops the idea only when the reader confirms', async () => {
+    const wrapper = mountEditor({}, true)
+    await wrapper.findAll('[data-testid="plan-skeleton-remove-concept"]')[0]!.trigger('click')
+    await flushPromises()
+    const confirm = document.querySelector('[data-testid="plan-skeleton-remove-confirm"]') as HTMLElement
+    confirm.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await flushPromises()
     expect(lastConcepts(wrapper).map((concept) => concept.id)).toEqual(['c2'])
-    expect(wrapper.emitted('update')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('keeps the idea when the reader says so', async () => {
+    const wrapper = mountEditor({}, true)
+    await wrapper.findAll('[data-testid="plan-skeleton-remove-concept"]')[0]!.trigger('click')
+    await flushPromises()
+    const keep = document.querySelector('[data-testid="plan-skeleton-remove-cancel"]') as HTMLElement
+    keep.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await flushPromises()
+    expect(wrapper.emitted('update')).toBeUndefined()
+    wrapper.unmount()
   })
 
   it('adds an idea with an id the plan does not already use', async () => {

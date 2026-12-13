@@ -1,8 +1,16 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, XIcon } from '@lucide/vue'
 
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import type { ResearchConcept } from '@/lib/research'
 
 const KINDS = ['concept', 'period', 'place', 'actor', 'work']
@@ -55,11 +63,28 @@ function move(index: number, by: number) {
   commit(next)
 }
 
-/** removeConcept drops the idea. Its arrows go with it server-side, where they are
- * derived: an arrow between terms the reader cannot see is not a claim. */
-function removeConcept(index: number) {
-  if (!props.concepts[index]) return
-  commit(props.concepts.filter((_, at) => at !== index))
+/** pendingRemoval is the idea whose delete was pressed, awaiting a yes. Removing one
+ * takes its arrows with it, which is more than a reader pressing an X may expect. */
+const pendingRemoval = ref<{ id: string; term: string } | null>(null)
+
+function askRemove(index: number) {
+  const concept = props.concepts[index]
+  if (!concept) return
+  pendingRemoval.value = { id: concept.id ?? '', term: concept.term?.trim() || 'this idea' }
+}
+
+/** removeConcept drops the idea by id, so a row that moved while the dialog was open
+ * still removes the idea the reader pressed and not whatever is now in its place. */
+function removeConcept(id: string) {
+  if (id === '') return
+  commit(props.concepts.filter((concept) => concept.id !== id))
+}
+
+function confirmRemove() {
+  const pending = pendingRemoval.value
+  pendingRemoval.value = null
+  if (pending === null) return
+  removeConcept(pending.id)
 }
 
 function addConcept() {
@@ -144,7 +169,7 @@ const canMoveDown = (index: number) => rows.value[rows.value.length - 1]?.index 
             :disabled="busy === true"
             class="text-muted-foreground hover:text-foreground"
             data-testid="plan-skeleton-remove-concept"
-            @click="removeConcept(row.index)"
+            @click="askRemove(row.index)"
           >
             <XIcon class="size-3.5" aria-hidden="true" />
           </button>
@@ -161,5 +186,27 @@ const canMoveDown = (index: number) => rows.value[rows.value.length - 1]?.index 
         />
       </li>
     </ul>
+
+    <Dialog :open="pendingRemoval !== null" @update:open="pendingRemoval = null">
+      <DialogContent class="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Remove this idea from the plan?</DialogTitle>
+          <DialogDescription>
+            <span class="font-medium italic">{{ pendingRemoval?.term }}</span> will be taken out of
+            the plan when you press Modify plan or Start research. The plan's connections are
+            redrawn from the ideas that remain, so an arrow that depended on this one goes with it.
+            Nothing is written until then.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button type="button" variant="ghost" data-testid="plan-skeleton-remove-cancel" @click="pendingRemoval = null">
+            Keep it
+          </Button>
+          <Button type="button" variant="destructive" data-testid="plan-skeleton-remove-confirm" @click="confirmRemove">
+            Remove
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   </div>
 </template>

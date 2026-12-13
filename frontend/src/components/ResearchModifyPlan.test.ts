@@ -303,12 +303,25 @@ describe('ResearchModifyPlan edits', () => {
     const wrapper = mountPlan(plan)
     await openBlock('ideas')
     await click('plan-skeleton-remove-concept')
+    await click('plan-skeleton-remove-confirm')
     await click('research-plan-modify-apply')
 
     const emitted = wrapper.emitted('modify') as [[{ skeleton: { concepts: { id: string }[] } | null }]]
     const ids = (emitted[0][0].skeleton?.concepts ?? []).map((concept) => concept.id)
     expect(ids).not.toContain('c2')
     expect(ids).toContain('c3')
+    wrapper.unmount()
+  })
+
+  it('stages nothing when the reader presses the idea delete and says no', async () => {
+    const wrapper = mountPlan(plan)
+    await openBlock('ideas')
+    await click('plan-skeleton-remove-concept')
+    await click('plan-skeleton-remove-cancel')
+
+    expect(has('research-plan-dirty')).toBe(false)
+    await click('research-plan-modify-apply')
+    expect(wrapper.emitted('modify')).toBeUndefined()
     wrapper.unmount()
   })
 
