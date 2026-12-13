@@ -801,7 +801,7 @@ func (q *Queries) ResolveDocumentByTitle(ctx context.Context, title string) (Res
 	return i, err
 }
 
-const searchDocumentsByTitle = `-- name: SearchDocumentsByTitle :many
+const searchDocuments = `-- name: SearchDocuments :many
 SELECT d.id,
   d.title,
   d.authors,
@@ -810,19 +810,31 @@ SELECT d.id,
   COALESCE(s.name, '')::text AS source_name
 FROM documents d
 LEFT JOIN sources s ON s.id = d.source_id
-WHERE d.title ILIKE '%' || $1::text || '%'
-  AND (cardinality($2::text[]) = 0 OR d.kind = ANY($2::text[]))
-ORDER BY d.title, d.id
+WHERE (
+    d.title ILIKE '%' || $1::text || '%'
+    OR array_to_string(d.authors, ' ') ILIKE '%' || $1::text || '%'
+    OR COALESCE(s.name, '') ILIKE '%' || $1::text || '%'
+    OR EXISTS (
+      SELECT 1
+      FROM document_topics dt
+      JOIN topics t ON t.id = dt.topic_id
+      WHERE dt.document_id = d.id
+        AND (t.name ILIKE '%' || $1::text || '%'
+             OR t.slug ILIKE '%' || $1::text || '%')
+    )
+  )
+  AND (COALESCE(cardinality($2::text[]), 0) = 0 OR d.kind = ANY($2::text[]))
+ORDER BY (d.title ILIKE '%' || $1::text || '%') DESC, d.title, d.id
 LIMIT $3::int
 `
 
-type SearchDocumentsByTitleParams struct {
+type SearchDocumentsParams struct {
 	Q        string
 	Kinds    []string
 	RowLimit int32
 }
 
-type SearchDocumentsByTitleRow struct {
+type SearchDocumentsRow struct {
 	ID            int64
 	Title         string
 	Authors       []string
@@ -831,13 +843,17 @@ type SearchDocumentsByTitleRow struct {
 	SourceName    string
 }
 
-// Finds works by title for the plan checkpoint's Sources control.
+// Finds works for the plan checkpoint's Sources control.
 //
 // Distinct from ResolveDocumentByTitle, and deliberately so. That one is an
 // exact case-insensitive match used to scope a sub-question to a work the
 // question named; a fuzzy match there would silently scope a question to the
 // wrong book. Here the reader is choosing from a list, so a substring match is
 // what they expect, and a wrong hit is visible and rejected.
+//
+// A reader types what they remember, which is as often an author or a subject as
+// a title, so all three are searched. Topics are matched through EXISTS rather
+// than a join so one work with two matching subjects is listed once.
 //
 // `documents` has no index, so this is a sequential scan. On a local corpus of a
 // few thousand rows that is well under a millisecond; it is the right trade
@@ -848,16 +864,18 @@ type SearchDocumentsByTitleRow struct {
 // title, which a bare title list cannot.
 //
 // An empty kinds array searches the whole library: a picker with no filter
-// selected must still find works.
-func (q *Queries) SearchDocumentsByTitle(ctx context.Context, arg SearchDocumentsByTitleParams) ([]SearchDocumentsByTitleRow, error) {
-	rows, err := q.db.Query(ctx, searchDocumentsByTitle, arg.Q, arg.Kinds, arg.RowLimit)
+// selected must still find works. COALESCE is load-bearing: a caller that passes no
+// kinds at all gives cardinality a NULL, and `NULL = 0` is not true, so without it
+// every search with an unfiltered picker returned nothing.
+func (q *Queries) SearchDocuments(ctx context.Context, arg SearchDocumentsParams) ([]SearchDocumentsRow, error) {
+	rows, err := q.db.Query(ctx, searchDocuments, arg.Q, arg.Kinds, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []SearchDocumentsByTitleRow
+	var items []SearchDocumentsRow
 	for rows.Next() {
-		var i SearchDocumentsByTitleRow
+		var i SearchDocumentsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Title,

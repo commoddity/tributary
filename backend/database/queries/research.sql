@@ -244,14 +244,18 @@ UPDATE research_jobs
 SET attempts = 0, attempt_state = ''
 WHERE id = sqlc.arg(id);
 
--- name: SearchDocumentsByTitle :many
--- Finds works by title for the plan checkpoint's Sources control.
+-- name: SearchDocuments :many
+-- Finds works for the plan checkpoint's Sources control.
 --
 -- Distinct from ResolveDocumentByTitle, and deliberately so. That one is an
 -- exact case-insensitive match used to scope a sub-question to a work the
 -- question named; a fuzzy match there would silently scope a question to the
 -- wrong book. Here the reader is choosing from a list, so a substring match is
 -- what they expect, and a wrong hit is visible and rejected.
+--
+-- A reader types what they remember, which is as often an author or a subject as
+-- a title, so all three are searched. Topics are matched through EXISTS rather
+-- than a join so one work with two matching subjects is listed once.
 --
 -- `documents` has no index, so this is a sequential scan. On a local corpus of a
 -- few thousand rows that is well under a millisecond; it is the right trade
@@ -262,7 +266,9 @@ WHERE id = sqlc.arg(id);
 -- title, which a bare title list cannot.
 --
 -- An empty kinds array searches the whole library: a picker with no filter
--- selected must still find works.
+-- selected must still find works. COALESCE is load-bearing: a caller that passes no
+-- kinds at all gives cardinality a NULL, and `NULL = 0` is not true, so without it
+-- every search with an unfiltered picker returned nothing.
 SELECT d.id,
   d.title,
   d.authors,
@@ -271,7 +277,19 @@ SELECT d.id,
   COALESCE(s.name, '')::text AS source_name
 FROM documents d
 LEFT JOIN sources s ON s.id = d.source_id
-WHERE d.title ILIKE '%' || sqlc.arg(q)::text || '%'
-  AND (cardinality(sqlc.arg(kinds)::text[]) = 0 OR d.kind = ANY(sqlc.arg(kinds)::text[]))
-ORDER BY d.title, d.id
+WHERE (
+    d.title ILIKE '%' || sqlc.arg(q)::text || '%'
+    OR array_to_string(d.authors, ' ') ILIKE '%' || sqlc.arg(q)::text || '%'
+    OR COALESCE(s.name, '') ILIKE '%' || sqlc.arg(q)::text || '%'
+    OR EXISTS (
+      SELECT 1
+      FROM document_topics dt
+      JOIN topics t ON t.id = dt.topic_id
+      WHERE dt.document_id = d.id
+        AND (t.name ILIKE '%' || sqlc.arg(q)::text || '%'
+             OR t.slug ILIKE '%' || sqlc.arg(q)::text || '%')
+    )
+  )
+  AND (COALESCE(cardinality(sqlc.arg(kinds)::text[]), 0) = 0 OR d.kind = ANY(sqlc.arg(kinds)::text[]))
+ORDER BY (d.title ILIKE '%' || sqlc.arg(q)::text || '%') DESC, d.title, d.id
 LIMIT sqlc.arg(row_limit)::int;

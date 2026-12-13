@@ -584,7 +584,7 @@ func (s *Store) SearchDocuments(ctx context.Context, query string, kinds []strin
 	if limit <= 0 || limit > maxSourceSearch {
 		limit = maxSourceSearch
 	}
-	rows, err := db.New(s.pool).SearchDocumentsByTitle(ctx, db.SearchDocumentsByTitleParams{
+	rows, err := db.New(s.pool).SearchDocuments(ctx, db.SearchDocumentsParams{
 		Q: query, Kinds: kinds, RowLimit: int32(limit),
 	})
 	if err != nil {

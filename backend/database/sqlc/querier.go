@@ -172,13 +172,17 @@ type Querier interface {
 	ResolveDocumentByTitle(ctx context.Context, title string) (ResolveDocumentByTitleRow, error)
 	SearchChunksBM25(ctx context.Context, arg SearchChunksBM25Params) ([]SearchChunksBM25Row, error)
 	SearchChunksByCosine(ctx context.Context, arg SearchChunksByCosineParams) ([]SearchChunksByCosineRow, error)
-	// Finds works by title for the plan checkpoint's Sources control.
+	// Finds works for the plan checkpoint's Sources control.
 	//
 	// Distinct from ResolveDocumentByTitle, and deliberately so. That one is an
 	// exact case-insensitive match used to scope a sub-question to a work the
 	// question named; a fuzzy match there would silently scope a question to the
 	// wrong book. Here the reader is choosing from a list, so a substring match is
 	// what they expect, and a wrong hit is visible and rejected.
+	//
+	// A reader types what they remember, which is as often an author or a subject as
+	// a title, so all three are searched. Topics are matched through EXISTS rather
+	// than a join so one work with two matching subjects is listed once.
 	//
 	// `documents` has no index, so this is a sequential scan. On a local corpus of a
 	// few thousand rows that is well under a millisecond; it is the right trade
@@ -189,8 +193,10 @@ type Querier interface {
 	// title, which a bare title list cannot.
 	//
 	// An empty kinds array searches the whole library: a picker with no filter
-	// selected must still find works.
-	SearchDocumentsByTitle(ctx context.Context, arg SearchDocumentsByTitleParams) ([]SearchDocumentsByTitleRow, error)
+	// selected must still find works. COALESCE is load-bearing: a caller that passes no
+	// kinds at all gives cardinality a NULL, and `NULL = 0` is not true, so without it
+	// every search with an unfiltered picker returned nothing.
+	SearchDocuments(ctx context.Context, arg SearchDocumentsParams) ([]SearchDocumentsRow, error)
 	SetConversationArchived(ctx context.Context, arg SetConversationArchivedParams) (SetConversationArchivedRow, error)
 	SetEmbeddingState(ctx context.Context, arg SetEmbeddingStateParams) error
 	SetResearchPlan(ctx context.Context, arg SetResearchPlanParams) error
