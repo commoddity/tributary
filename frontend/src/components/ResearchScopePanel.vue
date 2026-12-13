@@ -454,7 +454,8 @@ function chooseMethod(name: string) {
         {{ blocked }}
       </p>
 
-      <div v-if="staging" class="border-border flex items-center justify-end gap-2 border-t pt-3">        <span v-if="dropWarning !== ''" class="text-amber-700 dark:text-amber-300 mr-auto text-xs" data-testid="scope-drop-warning">
+      <div v-if="staging" class="border-border flex items-center justify-end gap-2 border-t pt-3">
+        <span v-if="dropWarning !== ''" class="text-amber-700 dark:text-amber-300 mr-auto text-xs" data-testid="scope-drop-warning">
           {{ dropWarning }}
         </span>
         <span v-else-if="dirty" class="text-muted-foreground mr-auto text-xs italic" data-testid="scope-dirty">
