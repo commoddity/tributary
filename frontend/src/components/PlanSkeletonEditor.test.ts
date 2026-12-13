@@ -98,4 +98,16 @@ describe('PlanSkeletonEditor', () => {
       .map((option) => option.element.textContent?.trim())
     expect(from).toContain('A Study of Uneven Growth')
   })
+
+  it('moves a relation up and keeps the rest of the order', async () => {
+    const wrapper = mountEditor({
+      relations: [
+        ...relations,
+        { from: 'c2', to: 'c1', relation: 'presupposes', why: 'The second reads the first back.' },
+      ],
+    })
+    await wrapper.findAll('[data-testid="plan-skeleton-relation-up"]')[1]!.trigger('click')
+    const emitted = lastSkeleton(wrapper)
+    expect(emitted.relations.map((rel) => rel.relation)).toEqual(['presupposes', 'determines'])
+  })
 })

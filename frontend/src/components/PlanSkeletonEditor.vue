@@ -86,6 +86,16 @@ function removeRelation(index: number) {
   commit(props.concepts, props.relations.filter((_, at) => at !== index))
 }
 
+function moveRelation(index: number, by: number) {
+  const next = [...props.relations]
+  const to = index + by
+  if (to < 0 || to >= next.length) return
+  const [taken] = next.splice(index, 1)
+  if (!taken) return
+  next.splice(to, 0, taken)
+  commit(props.concepts, next)
+}
+
 function addRelation() {
   const first = rows.value[0]?.concept
   const second = rows.value[1]?.concept ?? first
@@ -261,6 +271,26 @@ const canMoveDown = (index: number) => rows.value[rows.value.length - 1]?.index 
                 {{ concept.term }}
               </option>
             </select>
+            <button
+              type="button"
+              :aria-label="`Move relation ${index + 1} up`"
+              :disabled="busy === true || index === 0"
+              class="text-muted-foreground hover:text-foreground disabled:opacity-40"
+              data-testid="plan-skeleton-relation-up"
+              @click="moveRelation(index, -1)"
+            >
+              <ArrowUpIcon class="size-3.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              :aria-label="`Move relation ${index + 1} down`"
+              :disabled="busy === true || index === props.relations.length - 1"
+              class="text-muted-foreground hover:text-foreground disabled:opacity-40"
+              data-testid="plan-skeleton-relation-down"
+              @click="moveRelation(index, 1)"
+            >
+              <ArrowDownIcon class="size-3.5" aria-hidden="true" />
+            </button>
             <button
               type="button"
               :aria-label="`Remove relation ${index + 1}`"
