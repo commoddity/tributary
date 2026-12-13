@@ -40,7 +40,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   (e: 'update:open', value: boolean): void
   (e: 'update:selectedKinds', kinds: string[]): void
-  (e: 'add-work', title: string): void
+  (e: 'add-work', work: SourceOption): void
   (e: 'remove-work', title: string): void
   (e: 'search', query: string): void
 }>()
@@ -98,8 +98,8 @@ const selectable = computed(() => props.sourceResults.filter((s) => !props.works
 
 const noneHeld = computed(() => props.selectedKinds.length === 0)
 
-function choose(title: string) {
-  emit('add-work', title)
+function choose(option: SourceOption) {
+  emit('add-work', option)
 }
 
 function close() {
@@ -219,7 +219,7 @@ function close() {
               type="button"
               class="hover:bg-muted flex w-full items-start gap-2 rounded px-2 py-1.5 text-left"
               data-testid="works-dialog-result"
-              @click="choose(option.title)"
+              @click="choose(option)"
             >
               <PlusIcon aria-hidden="true" class="text-muted-foreground mt-1 size-3.5 shrink-0" />
               <span class="min-w-0 flex-1">

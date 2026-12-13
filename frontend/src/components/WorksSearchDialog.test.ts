@@ -120,10 +120,12 @@ describe('WorksSearchDialog', () => {
   })
 
   it('adds a work when a result is picked', async () => {
-    const wrapper = await mountDialog({ sourceResults: [{ id: 7, title: 'Economic Development' }] })
+    const wrapper = await mountDialog({ sourceResults: [{ id: 7, title: 'Economic Development', kind: 'book' }] })
     await type('development')
     ;(body('works-dialog-result') as HTMLElement).click()
-    expect(wrapper.emitted('add-work')?.[0]).toEqual(['Economic Development'])
+    expect(wrapper.emitted('add-work')?.[0]).toEqual([
+      { id: 7, title: 'Economic Development', kind: 'book' },
+    ])
     wrapper.unmount()
   })
 

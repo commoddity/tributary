@@ -149,6 +149,9 @@ const scopeKinds = ref<{ kind: string; count: number }[]>([])
 const scopeKindsOn = ref<string[]>([])
 const scopeIncludeNews = ref(true)
 const scopeWorks = ref<string[]>([])
+/** scopeWorkKinds is each chosen work's media type, so the panel can warn before a
+ * deselected pill takes a work away. */
+const scopeWorkKinds = ref<Record<string, string>>({})
 /** scopeOpen disables the composer beside it, so one open panel cannot leave two ways in. */
 const scopeOpen = ref(false)
 /** planStagedMethod is the method the strip picked for a plan awaiting review. */
@@ -650,11 +653,25 @@ async function searchScopeSources(query: string, kinds: string[]) {
 }
 
 /** saveScope adopts what the reader saved in the panel. */
-function saveScope(choice: { method: string; selectedKinds: string[]; includeNews: boolean; works: string[] }) {
+function saveScope(choice: {
+  method: string
+  selectedKinds: string[]
+  includeNews: boolean
+  works: string[]
+  workKinds: Record<string, string>
+}) {
   scopeMethod.value = choice.method
   scopeKindsOn.value = choice.selectedKinds
   scopeIncludeNews.value = choice.includeNews
   scopeWorks.value = choice.works
+  // Only the works still chosen need a media type: a dropped work's kind would
+  // warn about a work the question does not name.
+  const kept: Record<string, string> = {}
+  for (const title of choice.works) {
+    const kind = choice.workKinds[title]
+    if (kind !== undefined) kept[title] = kind
+  }
+  scopeWorkKinds.value = kept
 }
 
 /** threadScope is what the running job may read, from its newest plan turn or a fetched job. */
@@ -1495,6 +1512,7 @@ function answerError(message: string): string {
                   :selected-kinds="scopeKindsOn"
                   :include-news="scopeIncludeNews"
                   :works="scopeWorks"
+                  :work-kinds="scopeWorkKinds"
                   :source-results="scopeSourceResults"
                   :source-searching="scopeSourceSearching"
                   @save="saveScope"

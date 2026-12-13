@@ -166,7 +166,13 @@ describe('ResearchScopePanel', () => {
     ;(body('scope-save') as HTMLElement).click()
     await flushPromises()
     expect(wrapper.emitted('save')?.[0]).toEqual([
-      { method: 'literature-review', selectedKinds: ['article'], includeNews: true, works: [] },
+      {
+        method: 'literature-review',
+        selectedKinds: ['article'],
+        includeNews: true,
+        works: [],
+        workKinds: {},
+      },
     ])
     expect(wrapper.emitted('update:open')?.at(-1)).toEqual([false])
     wrapper.unmount()
@@ -295,6 +301,92 @@ describe('ResearchScopePanel', () => {
     await flushPromises()
     expect(wrapper.emitted('save')).toBeUndefined()
     expect(body('scope-works-chosen')?.textContent).toContain('A Study of Uneven Growth')
+    wrapper.unmount()
+  })
+
+  it('warns that a chosen book goes when Books is deselected', async () => {
+    const wrapper = mountPanel({ method: 'literature-review' })
+    await openPanel(wrapper)
+    ;(body('scope-choose-works') as HTMLElement).click()
+    await flushPromises()
+    await wrapper.setProps({ sourceResults: [{ id: 9, title: 'A Book Of Essays', kind: 'book' }] })
+    await flushPromises()
+    const search = body('works-dialog-search') as HTMLInputElement
+    search.value = 'essays'
+    search.dispatchEvent(new Event('input'))
+    await vi.waitFor(() => expect(wrapper.emitted('searchSources')).toBeTruthy())
+    ;(body('works-dialog-result') as HTMLElement).click()
+    await flushPromises()
+    ;(body('works-dialog-done') as HTMLElement).click()
+    await flushPromises()
+
+    const books = Array.from(document.querySelectorAll('[data-testid="scope-kind-pill"]'))
+      .find((pill) => pill.textContent?.trim() === 'Books') as HTMLElement
+    books.click()
+    await flushPromises()
+
+    const warning = body('scope-drop-warning')
+    expect(warning).not.toBeNull()
+    expect(warning?.textContent).toContain('1 chosen work will be removed')
+    expect(warning?.textContent).toContain('Books are deselected')
+    expect(warning?.className).toContain('text-amber-700')
+    expect(body('scope-dirty')).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('warns about the media type on the other side too, so articles get the same sentence', async () => {
+    const wrapper = mountPanel({ method: 'literature-review' })
+    await openPanel(wrapper)
+    ;(body('scope-choose-works') as HTMLElement).click()
+    await flushPromises()
+    await wrapper.setProps({ sourceResults: [{ id: 11, title: 'A News Piece', kind: 'article' }] })
+    await flushPromises()
+    const search = body('works-dialog-search') as HTMLInputElement
+    search.value = 'piece'
+    search.dispatchEvent(new Event('input'))
+    await vi.waitFor(() => expect(wrapper.emitted('searchSources')).toBeTruthy())
+    ;(body('works-dialog-result') as HTMLElement).click()
+    await flushPromises()
+    ;(body('works-dialog-done') as HTMLElement).click()
+    await flushPromises()
+
+    const articles = Array.from(document.querySelectorAll('[data-testid="scope-kind-pill"]'))
+      .find((pill) => pill.textContent?.trim() === 'Articles') as HTMLElement
+    articles.click()
+    await flushPromises()
+
+    expect(body('scope-drop-warning')?.textContent).toContain('Articles are deselected')
+    wrapper.unmount()
+  })
+
+  it('drops the work a deselected media type cannot search when saving', async () => {
+    const wrapper = mountPanel({
+      method: 'literature-review',
+      works: ['A Book Of Essays'],
+      workKinds: { 'A Book Of Essays': 'book' },
+    })
+    await openPanel(wrapper)
+    const books = Array.from(document.querySelectorAll('[data-testid="scope-kind-pill"]'))
+      .find((pill) => pill.textContent?.trim() === 'Books') as HTMLElement
+    books.click()
+    await flushPromises()
+    expect(body('scope-drop-warning')).not.toBeNull()
+
+    ;(body('scope-save') as HTMLElement).click()
+    await flushPromises()
+    const emitted = wrapper.emitted('save') as [[{ works: string[] }]]
+    expect(emitted[0][0].works).toEqual([])
+    wrapper.unmount()
+  })
+
+  it('says nothing about removal while every chosen work keeps its media type', async () => {
+    const wrapper = mountPanel({
+      method: 'literature-review',
+      works: ['A Book Of Essays'],
+      workKinds: { 'A Book Of Essays': 'book' },
+    })
+    await openPanel(wrapper)
+    expect(body('scope-drop-warning')).toBeNull()
     wrapper.unmount()
   })
 

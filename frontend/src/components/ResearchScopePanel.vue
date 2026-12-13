@@ -27,6 +27,8 @@ export type StagedScope = {
   selectedKinds: string[]
   includeNews: boolean
   works: string[]
+  /** workKinds is each chosen work's media type, which a deselected pill can invalidate. */
+  workKinds: Record<string, string>
 }
 
 /** ThreadScope is what a job was created with, for the strip in a thread. It is the
@@ -46,6 +48,8 @@ const props = withDefaults(defineProps<{
   selectedKinds: string[]
   includeNews: boolean
   works: string[]
+  /** workKinds is each chosen work's media type, when the view knows it. */
+  workKinds?: Record<string, string>
   sourceResults?: SourceOption[]
   sourceSearching?: boolean
   /** open is the view's, because an open panel disables the composer beside it. */
@@ -63,6 +67,7 @@ const props = withDefaults(defineProps<{
   sourceResults: () => [],
   sourceSearching: false,
   threadScope: undefined,
+  workKinds: () => ({}),
 })
 
 const emit = defineEmits<{
@@ -106,6 +111,9 @@ const draftMethod = ref(props.method)
 const draftKinds = ref<string[]>([...props.selectedKinds])
 const draftNews = ref(props.includeNews)
 const draftWorks = ref<string[]>([...props.works])
+/** draftKindsByWork remembers each picked work's media type, which a deselected
+ * pill silently invalidates. Only works picked in this panel are known. */
+const draftWorkKinds = ref<Record<string, string>>({ ...props.workKinds })
 
 /** adopt copies the saved answer into the draft, which is the state Discard restores. */
 function adopt() {
@@ -113,10 +121,11 @@ function adopt() {
   draftKinds.value = [...props.selectedKinds]
   draftNews.value = props.includeNews
   draftWorks.value = [...props.works]
+  draftWorkKinds.value = { ...props.workKinds }
 }
 
 watch(
-  () => [props.method, props.selectedKinds, props.includeNews, props.works],
+  () => [props.method, props.selectedKinds, props.includeNews, props.works, props.workKinds],
   adopt,
   { deep: true },
 )
@@ -188,14 +197,55 @@ function searchWorks(query: string) {
   if (query.trim() !== '') emit('searchSources', query, [...shownKinds.value])
 }
 
-function addWork(title: string) {
-  if (draftWorks.value.includes(title)) return
+function addWork(option: SourceOption) {
+  const title = option.title.trim()
+  if (title === '' || draftWorks.value.includes(title)) return
   draftWorks.value = [...draftWorks.value, title]
+  if (option.kind) {
+    draftWorkKinds.value = { ...draftWorkKinds.value, [title]: option.kind }
+  }
 }
 
 function removeWork(title: string) {
   draftWorks.value = draftWorks.value.filter((work) => work !== title)
+  const { [title]: _gone, ...rest } = draftWorkKinds.value
+  draftWorkKinds.value = rest
 }
+
+/**
+ * droppedByKind names the chosen works a deselected media type would take away.
+ * The search confines itself to the selected kinds, so such a work can never be read.
+ */
+const droppedByKind = computed(() => {
+  const held = new Set(shownKinds.value)
+  return shownWorks.value.filter((title) => {
+    const kind = draftWorkKinds.value[title]
+    return kind !== undefined && !held.has(kind)
+  })
+})
+
+/** droppedKinds are the media types those works belong to, in the reader's pill order. */
+const droppedKinds = computed(() => {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const title of droppedByKind.value) {
+    const kind = draftWorkKinds.value[title]
+    if (kind !== undefined && !seen.has(kind)) {
+      seen.add(kind)
+      out.push(kind)
+    }
+  }
+  return out
+})
+
+/** dropWarning is the sentence beside "Unsaved changes", empty when nothing is at risk. */
+const dropWarning = computed(() => {
+  if (droppedByKind.value.length === 0) return ''
+  const held = droppedKinds.value.map(kindLabel)
+  const types = held.length === 1 ? held[0] : held.join(' and ')
+  const noun = droppedByKind.value.length === 1 ? 'work' : 'works'
+  return `${droppedByKind.value.length} chosen ${noun} will be removed: ${types} are deselected.`
+})
 
 /** setKinds is the dialog's filter writing through to the setup's own choice. */
 function setKinds(kinds: string[]) {
@@ -231,11 +281,15 @@ function requestClose() {
 
 function save() {
   if (blocked.value !== '') return
+  // A work of a deselected media type cannot be read, so saving drops it rather
+  // than sending a work the search will never return. The warning said so first.
+  const kept = draftWorks.value.filter((title) => !droppedByKind.value.includes(title))
   emit('save', {
     method: draftMethod.value,
     selectedKinds: [...draftKinds.value],
     includeNews: draftNews.value,
-    works: [...draftWorks.value],
+    works: kept,
+    workKinds: { ...draftWorkKinds.value },
   })
   setOpen(false)
 }
@@ -522,8 +576,10 @@ const panelStyle = computed(() => {
                 {{ blocked }}
               </p>
 
-              <div v-if="staging" class="border-border flex items-center justify-end gap-2 border-t pt-3">
-                <span v-if="dirty" class="text-muted-foreground mr-auto text-xs italic" data-testid="scope-dirty">
+              <div v-if="staging" class="border-border flex items-center justify-end gap-2 border-t pt-3">                <span v-if="dropWarning !== ''" class="text-amber-700 dark:text-amber-300 mr-auto text-xs" data-testid="scope-drop-warning">
+                  {{ dropWarning }}
+                </span>
+                <span v-else-if="dirty" class="text-muted-foreground mr-auto text-xs italic" data-testid="scope-dirty">
                   Unsaved changes
                 </span>
                 <Button
