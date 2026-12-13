@@ -20,9 +20,9 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-function mountDock(props: Record<string, unknown> = {}) {
+function mountDock(props: Record<string, unknown> = {}, slots: Record<string, string> = {}) {
   return mount(ResearchDock, {
-    slots: { default: '<p data-testid="body-content">the body</p>' },
+    slots: { default: '<p data-testid="body-content">the body</p>', ...slots },
     props: {
       testid: 'dock',
       title: 'Research setup',
@@ -30,6 +30,12 @@ function mountDock(props: Record<string, unknown> = {}) {
       ...props,
     } as never,
   })
+}
+
+const methodLabel = { label: '<span data-testid="dock-label">Literature Review</span>' }
+
+function bodyHeader(wrapper: Awaited<ReturnType<typeof mountDock>>): HTMLElement {
+  return wrapper.get('#dock-body').element.firstElementChild as HTMLElement
 }
 
 describe('ResearchDock', () => {
@@ -124,6 +130,38 @@ describe('ResearchDock', () => {
     })
     expect(wrapper.get('[data-testid="dock-strip"]').text()).toContain('Modify research plan')
     expect(wrapper.get('[data-testid="strip-action"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('names the label slot in the strip and again in the panel header', async () => {
+    const wrapper = mountDock({ open: true }, methodLabel)
+    await flushPromises()
+    const labels = wrapper.findAll('[data-testid="dock-label"]')
+    expect(labels).toHaveLength(2)
+    const header = bodyHeader(wrapper)
+    expect(wrapper.get('[data-testid="dock-strip"]').element.contains(labels[0].element)).toBe(true)
+    expect(header.contains(labels[1].element)).toBe(true)
+    expect(header.textContent).toContain('Literature Review')
+    wrapper.unmount()
+  })
+
+  it('draws no label in the header when the dock passes none', async () => {
+    const wrapper = mountDock({ open: true })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="dock-label"]').exists()).toBe(false)
+    expect(bodyHeader(wrapper).textContent).toContain('Research setup')
+    wrapper.unmount()
+  })
+
+  it('keeps the close button last in the header, right of the label', async () => {
+    const wrapper = mountDock({ open: true }, methodLabel)
+    await flushPromises()
+    const header = bodyHeader(wrapper)
+    const interactive = header.querySelectorAll('button, [href], input, select, textarea')
+    expect(interactive).toHaveLength(1)
+    expect(interactive[0]).toBe(wrapper.get('[data-testid="dock-close"]').element)
+    const label = wrapper.findAll('[data-testid="dock-label"]')[1].element
+    expect(label.compareDocumentPosition(interactive[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     wrapper.unmount()
   })
 })

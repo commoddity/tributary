@@ -265,7 +265,15 @@ const panelMaxHeight = computed(() => {
           <!-- Sticky, so the way out is on screen however far the body is
                scrolled: the panel can be taller than the window. -->
           <div class="border-border bg-popover sticky top-0 z-10 flex items-center justify-between gap-2 border-b px-4 py-2">
-            <span class="font-display text-xs tracking-[0.14em] uppercase">{{ title }}</span>
+            <!-- Named here as well as on the strip: the panel can be scrolled far
+                 enough that the strip is gone, and the method must read where the
+                 reader is working. One slot, so the two cannot disagree. -->
+            <div class="flex min-w-0 items-center gap-2">
+              <span class="font-display text-xs tracking-[0.14em] uppercase">{{ title }}</span>
+              <span v-if="$slots.label" class="shrink-0">
+                <slot name="label" />
+              </span>
+            </div>
             <button
               v-if="closable"
               type="button"
