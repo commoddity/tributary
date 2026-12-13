@@ -261,7 +261,8 @@ and the plan's own commit is folded into the close-out.
 | S5 | Record the F12 study note. | `5378e98` |
 | S6 | Test the three claims the note makes. | `6849a10` |
 | S7 | Ask the reviewer for shallow reasoning so its verdict fits. | `1e17da7` |
-| S8 | Record what the reviewer fix cost. | the close-out update below |
+| S8 | Record what the reviewer fix cost the eval. | `8509551` |
+| S9 | Point the study note at the code the reviewer fix shipped. | `5c9ed8f` |
 
 ### Results
 
