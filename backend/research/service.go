@@ -956,10 +956,10 @@ func (s *Service) List(ctx context.Context, owner string, limit int) ([]Summary,
 	return out, nil
 }
 
-func (s *Service) MethodSummaries() []map[string]string {
-	out := make([]map[string]string, 0, len(s.MethodNames))
+func (s *Service) MethodSummaries() []map[string]any {
+	out := make([]map[string]any, 0, len(s.MethodNames))
 	for _, name := range s.MethodNames {
-		entry := map[string]string{"name": name}
+		entry := map[string]any{"name": name}
 		if s.Methods != nil {
 			if method, err := s.Methods.Get(name); err == nil {
 				if method.Description != "" {
@@ -970,6 +970,9 @@ func (s *Service) MethodSummaries() []map[string]string {
 				}
 				if method.WorksMode != "" {
 					entry["works_mode"] = method.WorksMode
+				}
+				if method.Requires.StatedRange {
+					entry["needs_range"] = true
 				}
 				if !method.Requires.Empty() {
 					entry["requirement"] = requirementSummary(method.Requires)
@@ -982,6 +985,9 @@ func (s *Service) MethodSummaries() []map[string]string {
 }
 
 func requirementSummary(req skills.Requirements) string {
+	if req.Summary != "" {
+		return req.Summary
+	}
 	var parts []string
 	if req.MinWorks > 0 {
 		parts = append(parts, fmt.Sprintf("At least %d works", req.MinWorks))
@@ -1293,6 +1299,26 @@ func (s *Service) Cancel(ctx context.Context, owner string, id uuid.UUID) (View,
 		return viewOf(job), nil
 	}
 	if err := s.Engine.Cancel(ctx, id, owner); err != nil {
+		return View{}, err
+	}
+	return s.Get(ctx, owner, id)
+}
+
+// Stop pauses a running job and puts its plan back under review. Unlike Cancel it
+// leaves the job alive, because a reader who stops a run usually wants to change
+// the plan rather than throw the question away.
+func (s *Service) Stop(ctx context.Context, owner string, id uuid.UUID) (View, error) {
+	job, err := s.ownJob(ctx, owner, id)
+	if err != nil {
+		return View{}, err
+	}
+	switch state := State(job.State); {
+	case state == AwaitingReview:
+		return viewOf(job), nil
+	case Terminal(state):
+		return View{}, store.ErrWrongState
+	}
+	if err := s.Engine.Stop(ctx, id, owner); err != nil {
 		return View{}, err
 	}
 	return s.Get(ctx, owner, id)

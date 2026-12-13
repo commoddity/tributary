@@ -22,6 +22,7 @@ func TestMethodRequirementDeclaration(t *testing.T) {
 		wantPeriods int
 		wantRange   bool
 		wantMode    string
+		wantSummary string
 		wantErr     string
 	}{
 		{
@@ -50,6 +51,13 @@ func TestMethodRequirementDeclaration(t *testing.T) {
 			body: "---\nname: bad\ndescription: d\nwhen_to_use: w\n" +
 				"requires:\n  min_citations: 3\n---\nBody.\n",
 			wantErr: "min_citations",
+		},
+		{
+			name: "a summary that replaces the composed line",
+			body: "---\nname: ordered3\ndescription: d\nwhen_to_use: w\n" +
+				"requires:\n  stated_range: true\n  message: choose a period or all time\n" +
+				"  summary: Choose a period or all time.\n---\nBody.\n",
+			wantRange: true, wantSummary: "Choose a period or all time.",
 		},
 		{
 			name: "a period count with its own sentence",
@@ -122,6 +130,9 @@ func TestMethodRequirementDeclaration(t *testing.T) {
 			if got.WorksMode != tt.wantMode {
 				t.Fatalf("WorksMode = %q, want %q", got.WorksMode, tt.wantMode)
 			}
+			if got.Requires.Summary != tt.wantSummary {
+				t.Fatalf("Summary = %q, want %q", got.Requires.Summary, tt.wantSummary)
+			}
 		})
 	}
 }
@@ -165,6 +176,9 @@ func TestShippedMethodsDeclareWhatTheyNeed(t *testing.T) {
 	}
 	if timeline.Requires.PeriodMessage == "" || timeline.Requires.PeriodMessage == timeline.Requires.Message {
 		t.Fatal("build-a-timeline's period requirement has no sentence of its own")
+	}
+	if timeline.Requires.Summary == "" {
+		t.Fatal("build-a-timeline composes its requirement line instead of stating it")
 	}
 	survey, err := cat.Get("literature-review")
 	if err != nil {

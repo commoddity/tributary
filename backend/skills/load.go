@@ -62,13 +62,14 @@ const (
 
 // Requirements is what a method declares a plan must satisfy. Message and
 // PeriodMessage are what a reader sees when each is unmet; a method can declare
-// both, and they are refused at different moments.
+// both, refused at different moments. Summary replaces the composed list.
 type Requirements struct {
 	MinWorks      int
 	MinPeriods    int
 	StatedRange   bool
 	Message       string
 	PeriodMessage string
+	Summary       string
 }
 
 // Empty reports whether the method declares nothing.
@@ -341,6 +342,12 @@ func decodeRequires(path string, node yaml.Node) (Requirements, error) {
 				return Requirements{}, fmt.Errorf("skills: %s: requires.message must be a string", path)
 			}
 			out.Message = strings.TrimSpace(s)
+		case "summary":
+			var s string
+			if err := value.Decode(&s); err != nil {
+				return Requirements{}, fmt.Errorf("skills: %s: requires.summary must be a string", path)
+			}
+			out.Summary = strings.TrimSpace(s)
 		default:
 			return Requirements{}, fmt.Errorf("skills: %s: requires: unknown key %q", path, key)
 		}

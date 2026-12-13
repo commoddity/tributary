@@ -7,6 +7,7 @@ requires:
   message: Build a timeline needs a period chosen or all time stated before the research begins
   min_periods: 2
   periods_message: Build a timeline needs at least two periods in the plan, or there is nothing to order
+  summary: Choose a period or all time, and name at least two periods in the plan.
 ---
 ## Plan
 
