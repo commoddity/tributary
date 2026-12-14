@@ -34,7 +34,8 @@ the intent, follow the intent and fix the rule.
 ## Gate and tooling
 
 - `make verify` = golangci-lint (`.golangci.yml`) + the comment, boundary, commit-subject and e2e checks + `go test ./...` + web lint and build + build. `verify-fast` (~13s) runs on every commit and the full `verify` on every push; lefthook (`lefthook.yml`) runs each beside the private-term and fixture-term scans. CI runs the full target.
-- `verify-all` before a pull request. `pre-push` verifies the working tree, not the pushed objects, so a push can pass while a pushed commit is broken; CI stays the authority.
+- `verify-all` before a pull request. `pre-push` verifies the working tree, not the pushed objects, so a push can pass while a pushed commit is broken; CI reports on what was pushed.
+- **A push ends the slice; it is not a wait.** Local `verify` / `verify-all` is the gate an agent acts on. CI runs afterwards, on the pushed commit, and its result is read when someone asks or when a red check is reported — never by polling, and never as a condition for starting the next task. A CI wait stalls work on a queue the agent cannot influence, and the same checks already ran locally.
 - `enforcement.mdc` pairs each rule a command can refuse with that command. A rule that only restates its check is deleted.
 - DB tests: `//go:build integration`, `make test-integration`, local Compose DB only.
 - Behavior change → write the test, see it fail for the right reason, then fix.
