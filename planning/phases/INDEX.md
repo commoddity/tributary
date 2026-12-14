@@ -30,7 +30,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | F15 | Diagrams of the running system | horizontal layers (pinned renderer → architecture picture → lifecycle picture → schema check → close-out hook) | [`planning/intents/F15.md`](../intents/F15.md) | T81–T86 |
 | F16 | Ingest your own sources | vertical user paths (missing work → add it → cite it) | [`planning/intents/F16.md`](../intents/F16.md) | T87–T89 |
 | F17 | Research quality judged by people who asked the questions | vertical user paths (peer asks → report runs → peer grades → agreement published) | [`planning/intents/F17.md`](../intents/F17.md) | T90–T92 |
-| F18 | Two methods get a view worth their name | vertical user paths (comparison side by side; periods on an axis; survey unchanged) | [`planning/intents/F18.md`](../intents/F18.md) | T93–T95 |
+| F18 | Two methods get a view worth their name | vertical user paths (comparison side by side; periods on an axis; survey unchanged) | [`planning/intents/F18.md`](../intents/F18.md) | T93–T96 |
 
 ## Tasks
 
@@ -130,7 +130,8 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T92 | F17 | [F17 proof](./T92-f17-proof.md) | Pending | T91 | — | L8 | 30 human grades published as calibrated agreement, plus a preference recorded over a report pair |
 | T93 | F18 | [A comparison sets its works side by side](./T93-compare-view.md) | ✅ | T74 | T94 | L7 | Path: a comparison → the works beside each other → each disagreement names its pair. Section identity on the payload; per-work columns |
 | T94 | F18 | [A timeline shows the dates its evidence states](./T94-timeline-view.md) | ✅ | T93 | T95 | L7 | Path: a timeline → the plan's periods on an axis → the dates each one's evidence states, or that it states none |
-| T95 | F18 | [The two views, proved against a survey that did not change](./T95-two-views-proof.md) | ✅ | T94 | — | L8 | One question, three methods, three renderings; exports byte-identical |
+| T95 | F18 | [The two views, proved against a survey that did not change](./T95-two-views-proof.md) | ✅ | T94 | T96 | L8 | One question, three methods, three renderings; exports byte-identical |
+| T96 | F18 | [The examples name the method they are for](./T96-method-examples.md) | Planned | T95 | — | L7 | Path: a new chat → pick a method beside the examples → click one → the question is staged with that method. Three pools, a three-way control, a click that starts no job |
 
 ## Slice shape
 
