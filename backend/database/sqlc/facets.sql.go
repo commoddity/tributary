@@ -252,7 +252,7 @@ SELECT title,
        date_part('year', published_at)::int AS year,
        kind
 FROM documents
-WHERE title <> '' AND published_at IS NOT NULL AND summary IS NOT NULL AND summary <> ''
+WHERE title <> '' AND published_at IS NOT NULL
 ORDER BY kind, title, id
 `
 
@@ -264,9 +264,11 @@ type FacetWorkCatalogueRow struct {
 	Kind    string
 }
 
-// Every work a comparison could name, with its one-line summary. The whole catalogue rather
-// than a capped page: the caller samples across kinds, and a SQL LIMIT ordered by title is
-// what silently made this the 'A' section of the shelf, where 87 titles begin with "A ".
+// Every work a comparison could name, with its one-line summary where the corpus records
+// one. The whole catalogue rather than a capped page: the caller samples across kinds, and a
+// SQL LIMIT ordered by title is what silently made this the 'A' section of the shelf, where
+// 87 titles begin with "A ". A work with no summary stays nameable; the writer simply has
+// less to judge it by.
 func (q *Queries) FacetWorkCatalogue(ctx context.Context) ([]FacetWorkCatalogueRow, error) {
 	rows, err := q.db.Query(ctx, facetWorkCatalogue)
 	if err != nil {

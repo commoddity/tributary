@@ -81,9 +81,11 @@ type Querier interface {
 	FacetMonths(ctx context.Context) ([]FacetMonthsRow, error)
 	FacetSources(ctx context.Context) ([]FacetSourcesRow, error)
 	FacetTopics(ctx context.Context) ([]FacetTopicsRow, error)
-	// Every work a comparison could name, with its one-line summary. The whole catalogue rather
-	// than a capped page: the caller samples across kinds, and a SQL LIMIT ordered by title is
-	// what silently made this the 'A' section of the shelf, where 87 titles begin with "A ".
+	// Every work a comparison could name, with its one-line summary where the corpus records
+	// one. The whole catalogue rather than a capped page: the caller samples across kinds, and a
+	// SQL LIMIT ordered by title is what silently made this the 'A' section of the shelf, where
+	// 87 titles begin with "A ". A work with no summary stays nameable; the writer simply has
+	// less to judge it by.
 	FacetWorkCatalogue(ctx context.Context) ([]FacetWorkCatalogueRow, error)
 	FindDocument(ctx context.Context, arg FindDocumentParams) (int64, error)
 	FinishIngestRun(ctx context.Context, arg FinishIngestRunParams) error
