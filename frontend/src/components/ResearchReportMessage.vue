@@ -5,6 +5,7 @@ import CitedAnswer from '@/components/CitedAnswer.vue'
 import CitationMark from '@/components/CitationMark.vue'
 import ComparisonView from '@/components/ComparisonView.vue'
 import SectionHeading from '@/components/SectionHeading.vue'
+import TimelineView from '@/components/TimelineView.vue'
 import type { CitationPayload, ResearchTurnPayload } from '@/lib/api'
 import { citationContextKey, citeHref, type CitationContext } from '@/lib/citation-context'
 import { proseWithoutSections, reportView } from '@/lib/report-view'
@@ -110,7 +111,7 @@ const prose = computed(() => proseWithoutSections(props.payload))
     />
 
     <CitedAnswer
-      v-if="view !== 'comparison' && content"
+      v-if="view === 'prose' && content"
       :content="content"
       :citations="citations"
       @open="(citation: CitationPayload) => emit('open', citation)"
@@ -121,7 +122,7 @@ const prose = computed(() => proseWithoutSections(props.payload))
          come through here: the summary and the synthesis. CitedAnswer is kept even
          when those are empty, because the copy action and the cited-works list live
          in it and its copy emits the whole report, not just this prose. -->
-    <template v-else>
+    <template v-else-if="view !== 'prose'">
       <CitedAnswer
         :content="prose"
         :citations="citations"
@@ -129,6 +130,13 @@ const prose = computed(() => proseWithoutSections(props.payload))
         @copy="emit('copy')"
       />
       <ComparisonView
+        v-if="view === 'comparison'"
+        :payload="payload"
+        :citations="citations"
+        @open="(citation: CitationPayload) => emit('open', citation)"
+      />
+      <TimelineView
+        v-else-if="view === 'timeline'"
         :payload="payload"
         :citations="citations"
         @open="(citation: CitationPayload) => emit('open', citation)"

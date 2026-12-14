@@ -76,8 +76,8 @@ the dates beside it without ever reading them as the order.
 | Sub | Subject | SHA |
 | --- | ------- | --- |
 | S1 | Record the timeline view plan. | `010a435` |
-| S2 | Read the dates a period's evidence states. | — |
-| S3 | Set a timeline's periods on an axis. | — |
+| S2 | Read the dates a period's evidence states. | `9b489b2` |
+| S3 | Set a timeline's periods on an axis. | `69c828d` |
 | S4 | Prove the three methods draw three shapes. | — |
 | S5 | Say what a timeline looks like in the web app. | — |
 

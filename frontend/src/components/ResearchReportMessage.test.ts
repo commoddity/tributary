@@ -186,16 +186,49 @@ describe('ResearchReportMessage', () => {
     expect(wrapper.find('[data-testid="comparison-view"]').exists()).toBe(false)
   })
 
-  it('keeps a timeline in prose until it has a view of its own', async () => {
+  it('draws a timeline as an axis and no comparison columns', async () => {
     const wrapper = await mountSettled(
       {
-        payload: { ...payload, method: 'build-a-timeline' },
+        payload: {
+          job_id: 'job-1',
+          method: 'build-a-timeline',
+          sections: [
+            {
+              identity: 'after independence',
+              identity_kind: 'period',
+              title: 'What changed',
+              blocks: [{ text: 'It turned [1].', footnotes: [1] }],
+            },
+          ],
+          contradictions: [],
+        },
         citations,
-        content: 'The term narrowed [1].',
+        content: 'It turned [1].',
       },
+      'It turned',
+    )
+    expect(wrapper.find('[data-testid="timeline-view"]').exists()).toBe(true)
+    expect(wrapper.findAll('[data-testid="timeline-period"]')).toHaveLength(1)
+    expect(wrapper.find('[data-testid="comparison-view"]').exists()).toBe(false)
+    expect(wrapper.text().match(/It turned/g) ?? []).toHaveLength(1)
+  })
+
+  it('draws no axis for a comparison or a survey', async () => {
+    const comparison = await mountSettled(
+      {
+        payload: { ...payload, method: 'compare-sources', sections: [] },
+        citations,
+        content: 'It narrowed.',
+      },
+      'Compared side by side',
+    )
+    expect(comparison.find('[data-testid="timeline-view"]').exists()).toBe(false)
+
+    const survey = await mountSettled(
+      { payload: { ...payload, method: 'literature-review' }, citations, content: 'The term narrowed [1].' },
       'The term narrowed',
     )
-    expect(wrapper.find('[data-testid="comparison-view"]').exists()).toBe(false)
+    expect(survey.find('[data-testid="timeline-view"]').exists()).toBe(false)
   })
 
   it('keeps the copy action on a comparison whose prose is only its sections', async () => {
