@@ -382,8 +382,21 @@ and the plan's own commit is folded into the close-out.
 | S77 | Let a method state its requirement line instead of composing one. | `dc45ca2` |
 | S78 | Return a stopped job to review instead of ending it. | `c4b0ddd` |
 | S79 | Let the setup ask for a period and the composer ask before it stops. | `12fcd45` |
+| S80 | Say a stop pauses a job and a method may state its own requirement. | `9837c19` |
+| S81 | Keep the always-on rules and the comment spoke under their caps. | `55fefa9` |
+| S82 | Name the plan's method in the strip instead of its summary. | `d94a36e` |
+| S83 | Ask the shortlist for shallow reasoning and keep a truncated answer's ids. | `9bc32a7` |
+| S84 | Name one work in a sub-question and the rest by count and kind. | `d3c47c3` |
+| S85 | Name the modify plan method in the panel header too. | `ca03670` |
 | S85 | Let a plan edit add or remove a question and write a new line's searches. | `f7ff771` |
+| S86 | Let a verdict record the gap the plan's relations leave. | `351f80a` |
+| S87 | Give the dock summary its own full width row under the title. | `c2b1996` |
 | S89 | Add and remove questions in the modify plan panel, staged until save. | `9ad1df1` |
+| S90 | Name the question slices in the commit table. | `71bdd3b` |
+| S91 | Wear each research strip's method as a badge beside its title. | `316ac3a` |
+
+S85 names two commits. They were written in the same minute by two agents that each
+found the number free, and history is not rewritten to renumber a slice.
 
 The table stops at S11 and picks up again at S63; slices S13 to S62 are recorded in the branch's own
 history and were never copied into it. S12 was never used, so the count is not the gap's size.
