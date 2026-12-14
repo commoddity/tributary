@@ -394,6 +394,8 @@ and the plan's own commit is folded into the close-out.
 | S89 | Add and remove questions in the modify plan panel, staged until save. | `9ad1df1` |
 | S90 | Name the question slices in the commit table. | `71bdd3b` |
 | S91 | Wear each research strip's method as a badge beside its title. | `316ac3a` |
+| S92 | Record every slice this turn wrote in the commit table. | `36015c3` |
+| S93 | Key the rewrite fakes on the marker the prompt actually sends. | `88d3907` |
 
 S85 names two commits. They were written in the same minute by two agents that each
 found the number free, and history is not rewritten to renumber a slice.
