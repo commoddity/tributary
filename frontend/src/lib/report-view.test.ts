@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  axisOutOfOrder,
   columnWork,
   groupByWork,
+  periodRanges,
   placeDisagreements,
   proseWithoutSections,
   readDisagreements,
@@ -36,6 +38,93 @@ const pair = (a: number, b: number) => ({
   claim_b: 'It fell.',
   evidence_b: b,
   note: '',
+})
+
+describe('periodRanges', () => {
+  const dated = [
+    { n: 1, quote: 'a', title: 'A Study', published_at: '1990-05-01T00:00:00Z' },
+    { n: 2, quote: 'b', title: 'A Study', published_at: '1975-03-02T00:00:00Z' },
+    { n: 3, quote: 'c', title: 'A Study' },
+    { n: 4, quote: 'd', title: 'Another Study', published_at: '2010-01-01T00:00:00Z' },
+  ]
+
+  const section = (identity: string, footnotes: number[], title = identity): ReportSection => ({
+    identity,
+    identity_kind: 'period',
+    title,
+    blocks: [{ text: `What changed [${footnotes[0] ?? 0}].`, footnotes }],
+  })
+
+  it('states the earliest and latest date its own evidence carries', () => {
+    const [range] = periodRanges([section('after independence', [1, 2])], dated)
+    expect(range?.earliest).toBe('1975-03-02T00:00:00Z')
+    expect(range?.latest).toBe('1990-05-01T00:00:00Z')
+    expect(range?.dated).toBe(true)
+  })
+
+  it('makes a range of one from a single date', () => {
+    const [range] = periodRanges([section('after independence', [4])], dated)
+    expect(range?.earliest).toBe('2010-01-01T00:00:00Z')
+    expect(range?.latest).toBe('2010-01-01T00:00:00Z')
+    expect(range?.dated).toBe(true)
+  })
+
+  it('says a period whose evidence carries no date states none', () => {
+    const [range] = periodRanges([section('after independence', [3])], dated)
+    expect(range?.dated).toBe(false)
+    expect(range?.earliest).toBe('')
+    expect(range?.latest).toBe('')
+  })
+
+  it('reads only the period\'s own footnotes and never a neighbour\'s date', () => {
+    const ranges = periodRanges(
+      [section('first', [3]), section('second', [4])],
+      dated,
+    )
+    expect(ranges[0]?.dated).toBe(false)
+    expect(ranges[1]?.earliest).toBe('2010-01-01T00:00:00Z')
+  })
+
+  it('keeps the payload order, which is the plan\'s period order', () => {
+    const ranges = periodRanges(
+      [section('later period', [4]), section('earlier period', [1, 2])],
+      dated,
+    )
+    expect(ranges[0]?.period).toBe('later period')
+    expect(ranges[1]?.period).toBe('earlier period')
+  })
+
+  it('ignores a footnote that resolves to no citation', () => {
+    const [range] = periodRanges([section('after independence', [99])], dated)
+    expect(range?.dated).toBe(false)
+  })
+})
+
+describe('axisOutOfOrder', () => {
+  const at = (period: string, earliest: string, dated = true) => ({ period, earliest, latest: earliest, dated })
+
+  it('names a period whose evidence starts before the one above it', () => {
+    const marked = axisOutOfOrder([at('first', '1990-01-01T00:00:00Z'), at('second', '1975-01-01T00:00:00Z')])
+    expect(marked).toEqual(['second'])
+  })
+
+  it('marks nothing when the dates agree with the plan\'s order', () => {
+    const marked = axisOutOfOrder([at('first', '1975-01-01T00:00:00Z'), at('second', '1990-01-01T00:00:00Z')])
+    expect(marked).toEqual([])
+  })
+
+  it('does not mark across a period whose evidence has no date', () => {
+    const marked = axisOutOfOrder([
+      at('first', '1975-01-01T00:00:00Z'),
+      at('undated', '', false),
+      at('third', '1990-01-01T00:00:00Z'),
+    ])
+    expect(marked).toEqual([])
+  })
+
+  it('leaves a single undated period unmarked', () => {
+    expect(axisOutOfOrder([at('undated', '', false)])).toEqual([])
+  })
 })
 
 describe('reportView', () => {

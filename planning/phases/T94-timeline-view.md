@@ -75,7 +75,7 @@ the dates beside it without ever reading them as the order.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | Record the timeline view plan. | — |
+| S1 | Record the timeline view plan. | `010a435` |
 | S2 | Read the dates a period's evidence states. | — |
 | S3 | Set a timeline's periods on an axis. | — |
 | S4 | Prove the three methods draw three shapes. | — |

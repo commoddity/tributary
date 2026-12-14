@@ -126,3 +126,53 @@ export function placeDisagreements(
   }
   return out
 }
+
+/** One period's stated dates, read from the footnotes its own blocks cite. */
+export type PeriodRange = {
+  period: string
+  /** The earliest and latest `published_at` its own evidence states, or empty. */
+  earliest: string
+  latest: string
+  dated: boolean
+}
+
+/** periodRanges reads each period's own date range, in payload order. A period's
+ * range is over its own footnotes only, so an undated period never borrows a
+ * neighbour's date. Nothing here reads prose: only `published_at` counts. */
+export function periodRanges(
+  sections: ReportSection[],
+  citations: CitationPayload[],
+): PeriodRange[] {
+  const dateOf = new Map<number, string>()
+  for (const citation of citations) {
+    if (citation.published_at) dateOf.set(citation.n, citation.published_at)
+  }
+  return sections.map((section) => {
+    const period = columnWork(section)
+    let earliest = ''
+    let latest = ''
+    for (const block of section.blocks) {
+      for (const n of block.footnotes) {
+        const date = dateOf.get(n)
+        if (!date) continue
+        if (!earliest || date < earliest) earliest = date
+        if (!latest || date > latest) latest = date
+      }
+    }
+    return { period, earliest, latest, dated: earliest !== '' }
+  })
+}
+
+/** axisOutOfOrder names the periods whose evidence starts before the period above
+ * them. The axis keeps the plan's order and the disagreement is shown, not fixed:
+ * a period is what a source states, which code cannot re-sort. */
+export function axisOutOfOrder(ranges: PeriodRange[]): string[] {
+  const marked: string[] = []
+  let previous = ''
+  for (const range of ranges) {
+    if (!range.dated) continue
+    if (previous && range.earliest < previous) marked.push(range.period)
+    if (!previous || range.earliest > previous) previous = range.earliest
+  }
+  return marked
+}
