@@ -1,6 +1,26 @@
 package research
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
+
+// UnresolvedSentence says a report finished while its review still had work to do.
+func UnresolvedSentence(gaps []string) string {
+	const most = 3
+	shown, more := gaps, 0
+	if len(shown) > most {
+		shown, more = shown[:most], len(gaps)-most
+	}
+	var b strings.Builder
+	b.WriteString("The report is written, but its own review would have searched again and a plan gets two review rounds. Still open: ")
+	b.WriteString(strings.Join(shown, " "))
+	if more > 0 {
+		fmt.Fprintf(&b, " (and %d more)", more)
+	}
+	b.WriteString(".")
+	return b.String()
+}
 
 // FailureSentence turns an engine error into a sentence a reader can act on.
 func FailureSentence(method, reason string) string {

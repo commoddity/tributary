@@ -162,3 +162,56 @@ func TestALastRoundSkeletonGapIsRecordedRatherThanFinishingAsACleanReview(t *tes
 		t.Fatal("the verdict recorded no unresolved gap on the round it stopped at")
 	}
 }
+
+func TestAReportThatStopsAtTheRoundCapTellsTheReader(t *testing.T) {
+	_, trace := newTraceSink()
+	turns := &fakeTurns{conv: uuid.New(), attached: true}
+	svc := &Service{
+		Writer: WriteDeps{
+			Model:  &reviewModel{reply: `{"unsupported":[],"gaps":[]}`},
+			Loader: prompts.Loader{},
+			Store:  &reviewStore{rep: report.Report{Question: "Q"}},
+		},
+		Trace: trace, Conversations: turns,
+	}
+	job := reviewJobWithPlan(t)
+	job.ReviewRounds = 2
+
+	if _, err := svc.reviewStep(context.Background(), job); err != nil {
+		t.Fatalf("reviewStep: %v", err)
+	}
+
+	var said string
+	for _, turn := range turns.turns {
+		if turn.Kind == store.MessageKindResearchProgress {
+			said = turn.Content
+		}
+	}
+	if said == "" {
+		t.Fatal("the thread said nothing: a report that finished with open gaps read as a clean review")
+	}
+	if !strings.Contains(said, "Still open") {
+		t.Fatalf("the sentence does not name what is left: %q", said)
+	}
+	if !strings.Contains(said, "two review rounds") {
+		t.Fatalf("the sentence does not say why it stopped: %q", said)
+	}
+}
+
+func TestAnUnresolvedSentenceNamesAtMostThreeGaps(t *testing.T) {
+	gaps := []string{"one", "two", "three", "four", "five"}
+	said := UnresolvedSentence(gaps)
+	for _, want := range []string{"one", "two", "three"} {
+		if !strings.Contains(said, want) {
+			t.Fatalf("the sentence drops %q: %s", want, said)
+		}
+	}
+	for _, unwanted := range []string{"four", "five"} {
+		if strings.Contains(said, unwanted) {
+			t.Fatalf("the sentence lists %q past the third: %s", unwanted, said)
+		}
+	}
+	if !strings.Contains(said, "and 2 more") {
+		t.Fatalf("the sentence does not count the rest: %s", said)
+	}
+}

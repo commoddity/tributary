@@ -525,6 +525,21 @@ func (s *Service) progressTurn(ctx context.Context, job store.ResearchJob, line 
 	})
 }
 
+func (s *Service) noteUnresolved(ctx context.Context, job store.ResearchJob, gaps []string) {
+	if s.Conversations == nil || len(gaps) == 0 {
+		return
+	}
+	conv, ok := s.Conversations.ResearchJobConversation(ctx, job.ID)
+	if !ok {
+		return
+	}
+	_, _ = s.Conversations.AppendResearchTurn(ctx, store.ResearchTurn{
+		ConversationID: conv, Kind: store.MessageKindResearchProgress,
+		Content: UnresolvedSentence(gaps),
+		Payload: progressPayload{JobID: job.ID.String()},
+	})
+}
+
 // noteFailure records in the thread that a job stopped, and why.
 func (s *Service) noteFailure(ctx context.Context, job store.ResearchJob, reason string) {
 	if s.Conversations == nil {

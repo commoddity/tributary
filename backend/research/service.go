@@ -761,6 +761,7 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 		if job.ReviewRounds >= 2 || job.SpendUSD >= job.BudgetUSD {
 			step.Reason = reasonReviewGapsUnresolved
 			payload["unresolved"] = gaps
+			s.noteUnresolved(ctx, job, gaps)
 		} else {
 			step = StepResult{Next: Harvesting, Reason: reasonReviewGaps}
 			s.nextGaps = gaps

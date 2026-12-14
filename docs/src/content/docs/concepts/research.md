@@ -32,6 +32,8 @@ A worker claims `planning`, `harvesting`, `writing`, and `reviewing`. It does no
 
 `reviewing` may return to `harvesting` twice. A third return is refused. The other way out of `reviewing` is `done`.
 
+**A report that stops at the cap says so.** When the review has gaps left and both rounds are spent (or the budget is), the job still finishes as `done` — the report is written and is not partial — but the thread gains a line naming what the review would have searched for again, up to three gaps and a count of the rest. Without it a job that ran out of rounds read exactly like one whose review found nothing. The same gap list goes on the `review_verdict` trace row as `unresolved`, and the reviewer's own list stays beside it as `reviewer_gaps`, so a check that fired can be told from one that did not.
+
 ## One step at a time
 
 A worker claims a job by setting a lease (`research.lease_ttl`, default 30 seconds). The claim is one short update. The step then runs. Its output, the transition, and a usage row are committed together. If the worker is stopped during the step, the lease is released and nothing is written. Another worker can run the same step. A crash that does not release the lease waits until the lease expires, then the job can be claimed again.
