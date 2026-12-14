@@ -94,6 +94,8 @@ questions of one shape: `between YYYY and YYYY`.
 | S12 | Forward the sampling temperature the pool needs. | `f48b7a4` |
 | S13 | Serve deepseek through the plugin that takes a thinking switch. | `fe81ba7` |
 | S14 | Leave the wire to the provider declaration. | `89fcdf0` |
+| S15 | Record what switching the wire off thinking won. | `378d239` |
+| S16 | Read the works and claim a comparison carries. | `49b8cbc` |
 
 S12 was inert until S13: temperature is ignored in thinking mode, so forwarding it did nothing
 until thinking was off. S14 is the one that made S13 real — the config default meant the new wire
