@@ -488,9 +488,9 @@ async function askResearch(text: string, followUpOf = '', requestedMethod = '', 
       : {}
     const chosenWorks = firstQuestion ? scopeWorks.value : works
     // Two things confine a first question's search to named works, and both are the
-    // reader's answer: the comparison method, whose works ARE the question, and the
-    // setup's include-only switch. With no works chosen there is nothing to confine.
-    const filterMethod = method === 'compare-sources'
+    // reader's answer: a method whose works ARE the question (`works_mode: filter`), and
+    // the setup's include-only switch. With no works there is nothing to confine.
+    const filterMethod = researchMethods.value.find((item) => item.name === method)?.works_mode === 'filter'
     const confine = firstQuestion
       ? chosenWorks.length > 0 && (filterMethod || scopeFocusOnly.value)
       : focusOnly

@@ -308,6 +308,78 @@ describe('ChatView', () => {
     wrapper.unmount()
   })
 
+  it('confines the search when the method declares its works as a filter', async () => {
+    stubStorage()
+    const bodies: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const target = String(url)
+      if (target.startsWith('/v1/runtime')) return runtimeResponse()
+      if (target.startsWith('/v1/facets')) return facetsResponse()
+      if (target.startsWith('/v1/research/sources')) {
+        return new Response(JSON.stringify({
+          sources: [
+            { id: 7, title: 'How Europe Underdeveloped Africa', kind: 'book', year: 1972 },
+            { id: 8, title: 'Class Struggles in Tanzania', kind: 'book', year: 1975 },
+          ],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.startsWith('/v1/research/methods')) {
+        return new Response(JSON.stringify({
+          methods: [
+            { name: 'literature-review', description: 'Survey.', works_mode: 'add' },
+            { name: 'compare-sources', description: 'Set sources beside each other.', works_mode: 'filter' },
+          ],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+        bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
+        return new Response(JSON.stringify({
+          id: 'job-1', question: 'q', state: 'planning', method: 'compare-sources',
+          conversation_id: 'c1', plan: {},
+        }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.includes('/v1/research/job-1/events')) return sse([])
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    await wrapper.get('[data-testid="scope-panel-toggle"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="method-picker"] select').setValue('compare-sources')
+    await flushPromises()
+    ;(document.querySelector('[data-testid="scope-choose-works"]') as HTMLElement).click()
+    await flushPromises()
+
+    const search = document.querySelector('[data-testid="works-dialog-search"]') as HTMLInputElement
+    search.value = 'underdeveloped'
+    search.dispatchEvent(new Event('input'))
+    await flushPromises()
+    ;(document.querySelector('[data-testid="works-dialog-search-button"]') as HTMLElement).click()
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-testid="works-dialog-result"]')).not.toBeNull()
+    })
+    for (let i = 0; i < 2; i++) {
+      const next = document.querySelector('[data-testid="works-dialog-result"]') as HTMLElement | null
+      expect(next).not.toBeNull()
+      next!.click()
+      await flushPromises()
+    }
+    ;(document.querySelector('[data-testid="works-dialog-done"]') as HTMLElement).click()
+    await flushPromises()
+    ;(document.querySelector('[data-testid="scope-save"]') as HTMLElement).click()
+    await flushPromises()
+
+    await wrapper.get('[data-testid="new-research-session"] textarea').setValue('q')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    const body = bodies[0]
+    expect(body).toBeDefined()
+    expect(body!.method).toBe('compare-sources')
+    expect(body!.focus_works).toEqual(['How Europe Underdeveloped Africa', 'Class Struggles in Tanzania'])
+    expect(body!.focus_only).toBe(true)
+    wrapper.unmount()
+  })
+
   it('offers a right-aligned Start research button with the enter mark', async () => {
     stubStorage()
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
