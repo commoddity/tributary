@@ -91,7 +91,13 @@ questions of one shape: `between YYYY and YYYY`.
 | S9 | Refuse a pair that repeats an author or a title word. | `842762d` |
 | S10 | Ask a general question and store the claim it rests on. | `facef7a` |
 | S11 | Caption each comparison with both works and their credits. | `afd1a0d` |
-| S12 | Forward the sampling temperature the pool needs. | pending |
+| S12 | Forward the sampling temperature the pool needs. | `f48b7a4` |
+| S13 | Serve deepseek through the plugin that takes a thinking switch. | `fe81ba7` |
+| S14 | Leave the wire to the provider declaration. | `89fcdf0` |
+
+S12 was inert until S13: temperature is ignored in thinking mode, so forwarding it did nothing
+until thinking was off. S14 is the one that made S13 real — the config default meant the new wire
+was never selected, and only a regeneration showed it.
 
 S4 and S5 came out of running the regeneration: the first catalogue excluded every work without a
 summary, and the 150-character cap made the writer answer with nothing. Both were found by the
@@ -153,21 +159,26 @@ with the pair carried as data.
 
 ## Notes
 
-**The suggestion writer's reasoning is 91% of its spend, and cannot be switched off on this wire.**
-Measured across one regeneration: 29,696 reasoning tokens against 2,815 output, and the first call
-returned **zero** output with its whole 12,000-token budget spent deliberating. `reasoning_effort:
+**The suggestion writer's reasoning is 91% of its spend, and can now be switched off.** Measured
+across one regeneration before the fix: 29,696 reasoning tokens against 2,815 output, and the first
+call returned **zero** output with its whole 12,000-token budget spent deliberating. `reasoning_effort:
 low` was already being sent — DeepSeek's default is `high`, so that is the floor it offers.
 
-The plugin we depend on exposes `ThinkingTypeDisabled`, so sending `thinking: {type: disabled}` is
-the obvious fix, and it does not work here: the generic `compat_oai.OpenAICompatible` plugin (the
-one `wire.go` builds for every kind, `deepseek` included) validates its config against a closed
-schema and refuses the field — `additional property thinking is not allowed`. A probe against the
-dedicated `plugins/compat_oai/deepseek` plugin accepted it and sent
-`"thinking":{"type":"disabled"}` on the wire, but that plugin takes camelCase config
-(`maxOutputTokens`, `reasoningEffort`) and rejects the `max_tokens` we send, so switching it is not
-a local change: it is a second config dialect in `genkit.go`, or a per-provider plugin selection in
-`wire.go`. Recorded rather than attempted, because the pool now generates correctly and this is a
-cost-and-latency concern rather than a correctness one.
+Two things were needed, and the second was only found by running it:
+
+1. **The dedicated `plugins/compat_oai/deepseek` plugin**, because the generic
+   `compat_oai.OpenAICompatible` validates its config against a closed schema and refuses
+   `thinking` (`additional property thinking is not allowed`). `RequestConfig.Extra`, the docs'
+   documented escape hatch for undeclared fields, is refused there too. The dedicated plugin takes
+   camelCase config (`maxOutputTokens`, `reasoningEffort`) and its typed `ChatConfig` carries
+   `Thinking`, so `genkit.go` now has two config dialects and `providers.go` a `WireDeepSeek`.
+2. **Leaving `implementation` unset in config.** `config/models.go` defaulted it to `"genkit"`, so
+   `wire.go` never saw an empty value and never consulted the provider declaration — the new wire
+   was unreachable and production kept the old plugin. The fix accepts `deepseek` as a third value
+   and defaults to nothing, which is what makes the declaration authoritative.
+
+After the fix, one call: **6,630 input, 2,788 output, 0 reasoning**, no retry. The pool is 23
+questions, average 93 characters, longest 109, every one with a claim.
 
 **The sampling temperature was inert.** `genkit.go` built its config from `max_tokens` and
 `reasoning_effort` only, so the `suggestionTemperature` of 0.9 — whose own comment explains the
