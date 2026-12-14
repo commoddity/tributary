@@ -114,6 +114,12 @@ func compareSuggestions(ctx context.Context, d SuggestionsDeps, prompt string, w
 		if len(named) < minComparisonWorks {
 			continue
 		}
+		if reason := pairRejection(named[0], named[1]); reason != "" {
+			if d.Log != nil {
+				d.Log("suggestion_pair_refused", "reason", reason, "first", named[0].Title, "second", named[1].Title)
+			}
+			continue
+		}
 		titles := []string{named[0].Title, named[1].Title}
 		if !namesBoth(question, titles) || !fitsBubble(question) {
 			continue

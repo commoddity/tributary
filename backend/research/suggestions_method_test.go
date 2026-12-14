@@ -92,7 +92,7 @@ func TestGenerateSuggestionsAcceptsATitleTheOldRulesRefused(t *testing.T) {
 		name  string
 		works []string
 	}{
-		{name: "a subtitle", works: []string{"The Social Cancer", "The Philippines a Century Hence: A Forecast"}},
+		{name: "a subtitle", works: []string{"What Is Property?", "The Philippines a Century Hence: A Forecast"}},
 		{name: "a question", works: []string{"The Social Cancer", "What Is Property?"}},
 		{name: "one word", works: []string{"The Social Cancer", "Nationalism"}},
 	}
@@ -118,6 +118,17 @@ func TestGenerateSuggestionsAcceptsFewerThanThePoolCeiling(t *testing.T) {
 	}
 	if len(got) != 1 {
 		t.Fatalf("got %d examples, want the one the model wrote: a short pool is not an error", len(got))
+	}
+}
+
+func TestGenerateSuggestionsDropsAPairItMustNotCompare(t *testing.T) {
+	deps := compareDeps(compareAnswer(named("The Social Cancer", "Nationalism"), "The Social Cancer", "Nationalism"))
+	works := []search.Work{
+		{Title: "The Social Cancer", Authors: []string{"J. Rizal"}, Year: 1912, Kind: "book"},
+		{Title: "Nationalism", Authors: []string{"J. Rizal"}, Year: 1917, Kind: "article"},
+	}
+	if _, err := GenerateSuggestions(t.Context(), deps, methodCompareSources, search.Facets{}, works); err == nil {
+		t.Fatal("a pair sharing an author was accepted")
 	}
 }
 
