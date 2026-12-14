@@ -70,7 +70,7 @@ dates, the unchanged survey, and the exports byte-identical for all three.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | Record the two-view proof plan. | — |
+| S1 | Record the two-view proof plan. | `0aa4ffe` |
 | S2 | Prove a section's kind changes no export. | — |
 | S3 | Prove each method's payload names what its sections are. | — |
 | S4 | Prove a browser draws three shapes from one thread. | — |
