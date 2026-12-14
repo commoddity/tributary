@@ -763,7 +763,7 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 	}
 	reviewVersion, _ := s.Writer.Loader.Version(reviewPromptFile)
 	payload := map[string]any{
-		"unsupported": draft.Unsupported, "gaps": draft.Gaps, "reviewer_gaps": draft.Gaps,
+		"unsupported": draft.Unsupported, "gaps": draft.Gaps,
 		"draft_notes": draftNotes, "rounds": job.ReviewRounds, "prompt_version": reviewVersion,
 	}
 	step := StepResult{Next: Done}

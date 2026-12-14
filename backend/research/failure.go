@@ -5,7 +5,9 @@ import (
 	"strings"
 )
 
-// UnresolvedSentence says a report finished while its review still had work to do.
+// UnresolvedSentence says a report finished while its review still had work to do. It does
+// not say what the remedy would have been: the list mixes gaps a search could fill with
+// drafting faults a rewrite would fix, so naming either one misdescribes the other.
 func UnresolvedSentence(gaps []string) string {
 	const most = 3
 	shown, more := gaps, 0
@@ -13,7 +15,7 @@ func UnresolvedSentence(gaps []string) string {
 		shown, more = shown[:most], len(gaps)-most
 	}
 	var b strings.Builder
-	b.WriteString("The report is written, but its own review would have searched again and a plan gets two review rounds. Still open: ")
+	b.WriteString("The report is written, but its own review still had work to do and a plan gets two review rounds. Still open: ")
 	b.WriteString(strings.Join(shown, " "))
 	if more > 0 {
 		fmt.Fprintf(&b, " (and %d more)", more)

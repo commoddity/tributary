@@ -216,3 +216,16 @@ func TestAnUnresolvedSentenceNamesAtMostThreeGaps(t *testing.T) {
 		t.Fatalf("the sentence does not count the rest: %s", said)
 	}
 }
+
+func TestAnUnresolvedSentenceDoesNotPromiseASearch(t *testing.T) {
+	said := UnresolvedSentence([]string{"a claim the evidence does not carry"})
+	for _, wrong := range []string{"searched again", "search again", "will search"} {
+		if strings.Contains(said, wrong) {
+			t.Fatalf("the sentence says %q, but the list mixes gaps a search could fill with "+
+				"drafting faults a rewrite would fix: %s", wrong, said)
+		}
+	}
+	if !strings.Contains(said, "still had work to do") {
+		t.Fatalf("the sentence does not say the review had work left: %s", said)
+	}
+}
