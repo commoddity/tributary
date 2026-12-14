@@ -394,6 +394,8 @@ describe('ChatView', () => {
     expect(start.text()).toContain('Start research')
     expect(start.classes()).toContain('rounded-md')
     expect(start.classes()).not.toContain('rounded-full')
+    expect(start.classes()).toContain('bg-start')
+    expect(start.classes()).not.toContain('font-display')
     expect(start.find('svg').exists()).toBe(true)
     const stripe = start.element.parentElement!
     expect(stripe.className).toContain('justify-end')
@@ -1207,6 +1209,47 @@ describe('ChatView', () => {
       wrapper.unmount()
     })
 
+    it('renders the line a review round wrote, so a rewrite has a stated reason', async () => {
+      stubStorage()
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target.startsWith('/v1/facets')) return facetsResponse()
+        if (target.includes('/v1/conversations/c1')) {
+          return new Response(JSON.stringify({
+            id: 'c1',
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-02T00:00:00Z',
+            messages: [
+              { id: 'm0', role: 'user', content: 'q', created_at: '2026-01-01T00:00:00Z' },
+              {
+                id: 'm1', role: 'assistant', kind: 'research_progress',
+                content: 'The draft is written, and its own review found 9 points it would search again for.',
+                payload: { job_id: 'job-1' },
+                created_at: '2026-01-01T00:00:01Z',
+              },
+              {
+                id: 'm2', role: 'assistant', content: 'It narrowed [1].', kind: 'research_report',
+                payload: { job_id: 'job-1', question: 'q', exports: {}, revision: 2 },
+                created_at: '2026-01-01T00:00:02Z',
+              },
+            ],
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-report"]').exists()).toBe(true)
+      })
+      const line = wrapper.get('[data-testid="research-progress"]')
+      expect(line.text()).toContain('its own review found 9 points')
+      expect(wrapper.get('[data-testid="research-report-revision"]').text()).toContain('Version 2')
+      wrapper.unmount()
+    })
+
     function reportThread(reports = 1, reportPayload: Record<string, unknown> = {}) {
       const messages: unknown[] = []
       for (let i = 0; i < reports; i++) {
@@ -1257,6 +1300,18 @@ describe('ChatView', () => {
       })
       return wrapper
     }
+
+    it('drops the composer top rounding when a strip sits above it', async () => {
+      const wrapper = await mountReportThread(async () => listResponse())
+
+      const groups = wrapper.findAll('[data-slot="input-group"]')
+      const joined = groups.filter((group) => group.classes().includes('rounded-t-none'))
+      expect(joined.length).toBeGreaterThan(0)
+      for (const group of joined) {
+        expect(group.classes()).toContain('border-t-0')
+      }
+      wrapper.unmount()
+    })
 
     it('caps what a clarification may take and lets research further take every gap', async () => {
       const wrapper = await mountReportThread(async () => listResponse())

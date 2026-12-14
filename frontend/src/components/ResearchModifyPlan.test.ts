@@ -240,7 +240,9 @@ describe('ResearchModifyPlan layout', () => {
     for (const name of ['change', 'questions', 'works', 'ideas']) {
       const trigger = el(`plan-section-${name}-trigger`)
       expect(trigger.textContent).toMatch(/\S/)
-      expect(trigger.querySelector('.font-display')?.className).toContain('uppercase')
+      const heading = trigger.querySelector('span > span')
+      expect(heading?.className).toContain('uppercase')
+      expect(heading?.className).not.toContain('font-display')
     }
     expect(el('plan-section-change-trigger').textContent).toContain('rewrites the plan to match')
     wrapper.unmount()

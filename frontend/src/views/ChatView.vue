@@ -148,8 +148,13 @@ const researchFinished = ref(0)
 const researchStatusError = ref('')
 /** The sub-question the job is on now, when the stream named one. */
 const researchCurrent = ref('')
+
 /** The question last asked in this thread. */
 const researchQuestion = ref('')
+/** The plan lines from the create response, held until the plan turn arrives in the
+ * thread. A reader watching the first minutes of a job has a bar and a count, and the
+ * questions behind them are the ones this holds. */
+const startedQuestions = ref<string[]>([])
 /** The methods the server will accept, for the plan card's picker. */
 const researchMethods = ref<ResearchMethod[]>([])
 /** The pre-question setup, staged in the browser: nothing server-side exists until a job does. */
@@ -499,6 +504,7 @@ async function askResearch(text: string, followUpOf = '', requestedMethod = '', 
     researchState.value = job.state
     researchFinished.value = 0
     researchTotal.value = job.plan?.sub_questions?.length ?? 0
+    startedQuestions.value = (job.plan?.sub_questions ?? []).map((line) => line.text)
     if (!conversationId.value && job.conversation_id) {
       conversationId.value = job.conversation_id
       // Put the thread in the URL, so a reload lands on this conversation
@@ -1088,6 +1094,40 @@ function researchJobToCancel(): string {
   return activePlan.value?.payload?.job_id ?? ''
 }
 
+/** runningQuestions are the plan's lines for the job on screen, so a node can say which
+ * question it stands for. The create response carries them before the plan turn lands. */
+const runningQuestions = computed<string[]>(() => {
+  const jobId = researchJobId.value
+  if (jobId === '') {
+    return []
+  }
+  for (const message of messages.value) {
+    if (message.kind === 'research_plan' && message.payload?.job_id === jobId) {
+      return (message.payload.sub_questions ?? []).map((line) => line.text)
+    }
+  }
+  return startedQuestions.value
+})
+
+/** runningRevision is which write of the report to name. Counting turns cannot work: a
+ * revision replaces its turn, so the thread always holds exactly one. */
+const runningRevision = computed(() => {
+  const jobId = researchJobId.value
+  if (jobId === '') {
+    return 1
+  }
+  let stored = 0
+  for (const message of messages.value) {
+    if (message.kind === 'research_report' && message.payload?.job_id === jobId) {
+      stored = Math.max(stored, message.payload.revision ?? 1)
+    }
+  }
+  if (researchState.value === 'reviewing') {
+    return Math.max(stored, 1)
+  }
+  return stored + 1
+})
+
 /** requestStop runs from the composer while streaming. A running research job asks
  * before it cancels; everything else just drops the in-flight call. */
 function requestStop() {
@@ -1462,8 +1502,18 @@ watch(compareTitles, (titles) => {
 
 const comparing = computed(() => compareTitles.value.length === 2)
 
+const submitting = computed(() => streaming.value || clarifying.value)
+
+/** submitTone is the submit button's colour: Stop is destructive, every other label
+ * starts work, so the two differ by hue as well as by the word on them. */
+const submitTone = computed(() =>
+  submitting.value
+    ? 'bg-stop text-stop-foreground hover:bg-stop/90'
+    : 'bg-start text-start-foreground hover:bg-start/90',
+)
+
 const submitLabel = computed(() => {
-  if (streaming.value || clarifying.value) {
+  if (submitting.value) {
     return 'Stop'
   }
   if (latestReportJobId.value === '') {
@@ -1712,7 +1762,7 @@ function answerError(message: string): string {
                     </span>
                     <button
                       type="submit"
-                      class="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 font-display inline-flex items-center gap-2 rounded-md px-5 py-1.5 text-sm"
+                      class="bg-start text-start-foreground hover:bg-start/90 disabled:opacity-50 inline-flex items-center gap-2 rounded-md px-5 py-1.5 text-sm"
                       :disabled="composerLocked"
                       data-testid="start-research"
                     >
@@ -1762,6 +1812,18 @@ function answerError(message: string): string {
                     @copy="copyAnswer(message.content, message.citations)"
                     @export="(kind) => runExport(message.payload!, kind)"
                   />
+                  <!-- A progress line is what the job said while it worked: the review
+                       found more to read, or it rewrote the report. It was written to the
+                       thread and never rendered, so a review round looked like the same
+                       research turn running twice with no explanation. -->
+                  <p
+                    v-else-if="message.kind === 'research_progress'"
+                    class="border-border text-muted-foreground border-l-2 pl-3 text-sm"
+                    :class="message.payload?.failed ? 'text-destructive border-destructive/50' : ''"
+                    :data-testid="message.payload?.failed ? 'research-progress-failed' : 'research-progress'"
+                  >
+                    {{ message.content }}
+                  </p>
                   <template v-else>
                     <AnswerWaiting
                       v-if="message.streaming && message.content === ''"
@@ -1842,6 +1904,8 @@ function answerError(message: string): string {
           :finished="researchFinished"
           :total="researchTotal"
           :current="researchCurrent"
+          :questions="runningQuestions"
+          :revision="runningRevision"
           :error="researchStatusError"
           class="mb-2"
         />
@@ -1900,6 +1964,7 @@ function answerError(message: string): string {
           />
           <PromptInput
             :draft="composerDraft"
+            :group-class="dockContext === 'none' ? '' : 'rounded-t-none border-t-0'"
             @submit="onSubmit"
           >
             <!-- min-h-12 rather than the component's min-h-16: the action row no longer
@@ -2019,7 +2084,10 @@ function answerError(message: string): string {
                 :status="streaming || clarifying ? 'streaming' : 'ready'"
                 :label="submitLabel"
                 size="sm"
-                class="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 font-display inline-flex h-7 w-[12.5rem] shrink-0 items-center justify-center gap-2 rounded-full pl-5 pr-4 text-sm"
+                :class="[
+                  submitTone,
+                  'disabled:opacity-50 inline-flex h-7 w-[12.5rem] shrink-0 items-center justify-center gap-2 rounded-full pl-5 pr-4 text-sm',
+                ]"
               /></PromptInputFooter>
           </PromptInput>
         </template>
@@ -2044,6 +2112,7 @@ function answerError(message: string): string {
               <Button
                 type="button"
                 variant="destructive"
+                class="bg-stop text-stop-foreground hover:bg-stop/90"
                 data-testid="research-cancel-confirm"
                 @click="cancelRunningResearch"
               >

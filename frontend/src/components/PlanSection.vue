@@ -4,8 +4,8 @@ import { ChevronDownIcon } from '@lucide/vue'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 
 /**
- * PlanSection is one collapsible block of the plan editor: an Aboreto heading, a Chivo
- * note saying what the block is for, and a body that stays out of the way until asked.
+ * PlanSection is one collapsible block: a heading, a note saying what it is for, and a
+ * body kept out of the way. The heading is the trigger, so it uses the body face.
  */
 defineProps<{
   /** name is what the strip tells its owner when this section is opened. */
@@ -32,7 +32,7 @@ const emit = defineEmits<{ open: [name: string] }>()
         class="text-muted-foreground mt-0.5 size-4 shrink-0 transition-transform duration-200 group-data-[state=open]:rotate-180 motion-reduce:transition-none"
       />
       <span class="flex min-w-0 flex-1 flex-col">
-        <span class="font-display text-xs tracking-[0.14em] uppercase">{{ title }}</span>
+        <span class="text-xs tracking-[0.14em] uppercase">{{ title }}</span>
         <span v-if="note" class="text-muted-foreground text-xs">{{ note }}</span>
       </span>
       <span v-if="count !== undefined" class="text-muted-foreground shrink-0 text-xs tabular-nums">

@@ -33,7 +33,7 @@ const expanded = computed(() => !props.collapsed)
         data-testid="research-question-toggle"
         @click="emit('update:collapsed', expanded)"
       >
-        <span class="font-display text-xs tracking-[0.14em] uppercase">Research question</span>
+        <span class="text-xs tracking-[0.14em] uppercase">Research question</span>
         <ChevronDownIcon
           aria-hidden="true"
           class="size-3.5 shrink-0 transition-transform duration-200"

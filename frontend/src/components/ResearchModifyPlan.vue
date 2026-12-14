@@ -539,6 +539,7 @@ function confirmStartDiscarding() {
       <Button
         type="button"
         size="sm"
+        class="bg-start text-start-foreground hover:bg-start/90"
         :disabled="busy || blocked !== ''"
         data-testid="research-plan-start"
         @click="onStartClick"
@@ -562,12 +563,18 @@ function confirmStartDiscarding() {
             <Button
               type="button"
               variant="outline"
+              class="hover:bg-start/10 hover:text-start"
               data-testid="research-plan-start-discard"
               @click="confirmStartDiscarding"
             >
               Start without applying
             </Button>
-            <Button type="button" data-testid="research-plan-start-confirm" @click="confirmStartAndStart">
+            <Button
+              type="button"
+              class="bg-start text-start-foreground hover:bg-start/90"
+              data-testid="research-plan-start-confirm"
+              @click="confirmStartAndStart"
+            >
               Apply and start
             </Button>
           </div>
