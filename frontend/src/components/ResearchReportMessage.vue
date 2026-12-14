@@ -3,9 +3,11 @@ import { computed, provide } from 'vue'
 
 import CitedAnswer from '@/components/CitedAnswer.vue'
 import CitationMark from '@/components/CitationMark.vue'
+import ComparisonView from '@/components/ComparisonView.vue'
 import SectionHeading from '@/components/SectionHeading.vue'
 import type { CitationPayload, ResearchTurnPayload } from '@/lib/api'
 import { citationContextKey, citeHref, type CitationContext } from '@/lib/citation-context'
+import { proseWithoutSections, reportView } from '@/lib/report-view'
 
 const props = defineProps<{
   payload: ResearchTurnPayload
@@ -49,6 +51,11 @@ const revisedNote = computed(() => {
   if (revision <= 1) return ''
   return `Version ${revision} of this report. Its own review found more to read after each pass, so the report was rewritten; this is the final version.`
 })
+
+/** view is the shape the method asked for. A survey keeps the prose it has always had. */
+const view = computed(() => reportView(props.payload))
+
+const prose = computed(() => proseWithoutSections(props.payload))
 </script>
 
 <template>
@@ -103,15 +110,33 @@ const revisedNote = computed(() => {
     />
 
     <CitedAnswer
-      v-if="content"
+      v-if="view !== 'comparison' && content"
       :content="content"
       :citations="citations"
       @open="(citation: CitationPayload) => emit('open', citation)"
       @copy="emit('copy')"
     />
 
+    <!-- A shaped view draws the sections itself, so only the words outside them
+         come through here: the summary and the synthesis. CitedAnswer is kept even
+         when those are empty, because the copy action and the cited-works list live
+         in it and its copy emits the whole report, not just this prose. -->
+    <template v-else>
+      <CitedAnswer
+        :content="prose"
+        :citations="citations"
+        @open="(citation: CitationPayload) => emit('open', citation)"
+        @copy="emit('copy')"
+      />
+      <ComparisonView
+        :payload="payload"
+        :citations="citations"
+        @open="(citation: CitationPayload) => emit('open', citation)"
+      />
+    </template>
+
     <SectionHeading
-      v-if="contradictions.length > 0"
+      v-if="contradictions.length > 0 && view !== 'comparison'"
       title="Where the sources disagree"
       note="Left open on purpose: the passages conflict and neither settles the other."
     >

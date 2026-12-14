@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
-import { columnWork, groupByWork, reportView, type ReportSection } from './report-view'
+import {
+  columnWork,
+  groupByWork,
+  placeDisagreements,
+  proseWithoutSections,
+  readDisagreements,
+  reportView,
+  type ReportSection,
+} from './report-view'
 
 const work = (identity: string, title: string): ReportSection => ({
   identity,
@@ -14,6 +22,20 @@ const period = (identity: string, title: string): ReportSection => ({
   identity_kind: 'period',
   title,
   blocks: [{ text: `What ${identity} changed [2].`, footnotes: [2] }],
+})
+
+const citations = [
+  { n: 1, quote: 'It rose.', title: 'A Study' },
+  { n: 2, quote: 'It fell.', title: 'Another Study' },
+  { n: 3, quote: 'It stood.', title: 'A Third Study' },
+]
+
+const pair = (a: number, b: number) => ({
+  claim_a: 'It rose.',
+  evidence_a: a,
+  claim_b: 'It fell.',
+  evidence_b: b,
+  note: '',
 })
 
 describe('reportView', () => {
@@ -85,5 +107,80 @@ describe('columnWork', () => {
 
   it('falls back to the title when the payload predates the identity', () => {
     expect(columnWork({ title: 'Older work', blocks: [] })).toBe('Older work')
+  })
+})
+
+describe('readDisagreements', () => {
+  it('names each side by the work its citation belongs to', () => {
+    const [item] = readDisagreements([pair(1, 2)], citations)
+    expect(item?.work).toBe('A Study')
+    expect(item?.otherWork).toBe('Another Study')
+    expect(item?.claim).toBe('It rose.')
+    expect(item?.otherClaim).toBe('It fell.')
+  })
+
+  it('leaves a side unnamed when its number has no citation', () => {
+    const [item] = readDisagreements([pair(1, 99)], citations)
+    expect(item?.work).toBe('A Study')
+    expect(item?.otherWork).toBe('')
+  })
+
+  it('keeps the note so an open disagreement can say so', () => {
+    const [item] = readDisagreements([{ ...pair(1, 2), note: 'Both survive.' }], citations)
+    expect(item?.note).toBe('Both survive.')
+  })
+})
+
+describe('proseWithoutSections', () => {
+  it('keeps the summary and the synthesis', () => {
+    const body = proseWithoutSections({
+      summary: 'It narrowed.',
+      synthesis: [{ text: 'Both hold.', footnotes: [1] }],
+    })
+    expect(body).toBe('It narrowed.\n\nBoth hold.')
+  })
+
+  it('drops the sections, because a shaped view draws them itself', () => {
+    const body = proseWithoutSections({
+      summary: 'It narrowed.',
+      sections: [work('A Study', 'Its position')],
+    })
+    expect(body).toBe('It narrowed.')
+    expect(body).not.toContain('What A Study holds')
+  })
+
+  it('is empty when the report has nothing outside its sections', () => {
+    expect(proseWithoutSections({ sections: [work('A Study', 'Its position')] })).toBe('')
+  })
+})
+
+describe('placeDisagreements', () => {
+  const columns = groupByWork([
+    work('A Study', 'Its position'),
+    work('Another Study', 'Its position'),
+    work('A Third Study', 'Its position'),
+  ])
+
+  it('files a pair under the column that comes first', () => {
+    const placed = placeDisagreements(readDisagreements([pair(3, 1)], citations), columns)
+    expect([...placed.byWork.keys()]).toEqual(['A Study'])
+  })
+
+  it('draws a pair once, not once per side', () => {
+    const placed = placeDisagreements(readDisagreements([pair(1, 2)], citations), columns)
+    const total = [...placed.byWork.values()].reduce((sum, held) => sum + held.length, 0)
+    expect(total).toBe(1)
+  })
+
+  it('keeps a pair that names no column out of every work, rather than blaming one', () => {
+    const placed = placeDisagreements(readDisagreements([pair(98, 99)], citations), columns)
+    expect([...placed.byWork.keys()]).toEqual([])
+    expect(placed.unplaced).toHaveLength(1)
+  })
+
+  it('files a pair naming one known work under that work', () => {
+    const placed = placeDisagreements(readDisagreements([pair(98, 2)], citations), columns)
+    expect([...placed.byWork.keys()]).toEqual(['Another Study'])
+    expect(placed.unplaced).toHaveLength(0)
   })
 })

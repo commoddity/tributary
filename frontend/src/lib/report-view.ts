@@ -1,6 +1,7 @@
-import type { ResearchTurnPayload } from './api'
+import type { CitationPayload, ResearchTurnPayload } from './api'
 
 export type ReportSection = NonNullable<ResearchTurnPayload['sections']>[number]
+export type ReportContradiction = NonNullable<ResearchTurnPayload['contradictions']>[number]
 
 export type ReportView = 'comparison' | 'timeline' | 'prose'
 
@@ -10,6 +11,17 @@ export type WorkColumn = {
   /** Which of those it is, so a view can word the heading for what it holds. */
   kind: string
   sections: ReportSection[]
+}
+
+/** One disagreement, read with the work on each side and that side's own claim. */
+export type Disagreement = {
+  work: string
+  claim: string
+  evidence: number
+  otherWork: string
+  otherClaim: string
+  otherEvidence: number
+  note: string
 }
 
 /** reportView reads the shape off the job's method, never off the sections, because
@@ -46,4 +58,71 @@ export function groupByWork(sections: ReportSection[]): WorkColumn[] {
     column.sections.push(section)
   }
   return columns
+}
+
+/** readDisagreements names each side of a disagreement by the work its citation
+ * belongs to. That lookup is the only attribution the payload supports. */
+export function readDisagreements(
+  contradictions: ReportContradiction[],
+  citations: CitationPayload[],
+): Disagreement[] {
+  const titleOf = (n: number) => (citations.find((item) => item.n === n)?.title ?? '').trim()
+  return contradictions.map((item) => ({
+    work: titleOf(item.evidence_a),
+    claim: item.claim_a,
+    evidence: item.evidence_a,
+    otherWork: titleOf(item.evidence_b),
+    otherClaim: item.claim_b,
+    otherEvidence: item.evidence_b,
+    note: item.note,
+  }))
+}
+
+export type DisagreementPlacement = {
+  /** Filed under the column of whichever side comes first, so a pair is drawn once. */
+  byWork: Map<string, Disagreement[]>
+  /** A pair naming no column at all, which belongs to no work's column. */
+  unplaced: Disagreement[]
+}
+
+/** proseWithoutSections is the report's words outside its sections: the summary
+ * and the synthesis. A shaped view draws the sections itself, so passing the
+ * whole body would print every section twice. */
+export function proseWithoutSections(payload: ResearchTurnPayload): string {
+  const parts: string[] = []
+  const summary = (payload.summary ?? '').trim()
+  if (summary) parts.push(summary)
+  for (const block of payload.synthesis ?? []) {
+    if (block.text.trim()) parts.push(block.text)
+  }
+  return parts.join('\n\n')
+}
+
+/** placeDisagreements files each pair under the column of whichever side comes
+ * first. A pair naming neither side is left out rather than filed under an
+ * innocent work, which would read as a disagreement that work does not hold. */
+export function placeDisagreements(
+  items: Disagreement[],
+  columns: WorkColumn[],
+): DisagreementPlacement {
+  const out: DisagreementPlacement = { byWork: new Map(), unplaced: [] }
+  const at = (work: string) =>
+    columns.findIndex((column) => column.work.trim().toLowerCase() === work.trim().toLowerCase())
+  for (const item of items) {
+    const sideA = at(item.work)
+    const sideB = at(item.otherWork)
+    let home: number
+    if (sideA < 0 && sideB < 0) {
+      out.unplaced.push(item)
+      continue
+    } else if (sideA < 0) home = sideB
+    else if (sideB < 0) home = sideA
+    else home = Math.min(sideA, sideB)
+    const column = columns[home]
+    if (!column) continue
+    const held = out.byWork.get(column.work) ?? []
+    held.push(item)
+    out.byWork.set(column.work, held)
+  }
+  return out
 }
