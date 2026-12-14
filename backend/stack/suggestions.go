@@ -11,6 +11,7 @@ import (
 	"github.com/commoddity/tributary/backend/prompts"
 	"github.com/commoddity/tributary/backend/research"
 	"github.com/commoddity/tributary/backend/search"
+	"github.com/commoddity/tributary/backend/usage"
 )
 
 // suggestionTemperature is warmer than planning. The pool exists to be varied, and a
@@ -24,13 +25,21 @@ const suggestionTemperature = 0.9
 const suggestionWorksLimit = 120
 
 // NewSuggestionPool wires the pool of example questions the empty state draws from.
-func NewSuggestionPool(st *store.Store, retriever search.Retriever, chain *model.Chain, handler slog.Handler) *research.SuggestionsDeps {
+//
+// A nil limiter leaves generation unmetered, which only a test or an unconfigured instance
+// does: production passes the same limiter the request path uses, so the pool is charged
+// against the instance cap.
+func NewSuggestionPool(st *store.Store, retriever search.Retriever, chain *model.Chain, limiter *usage.Limiter, handler slog.Handler) *research.SuggestionsDeps {
 	if st == nil || retriever == nil || chain == nil {
 		return nil
 	}
 	temperature := suggestionTemperature
+	log := func(msg string, args ...any) {
+		logx.WithComponent(handler, "research").Info(msg, args...)
+	}
+	generator := suggestionGenerator(chain, limiter, &temperature, log)
 	return &research.SuggestionsDeps{
-		Model:  model.WithSampling(chain, &temperature, nil),
+		Model:  generator,
 		Loader: prompts.Loader{},
 		Store:  st,
 		Facets: func(ctx context.Context) (search.Facets, error) {
@@ -43,10 +52,16 @@ func NewSuggestionPool(st *store.Store, retriever search.Retriever, chain *model
 			}
 			return source.Works(ctx, suggestionWorksLimit)
 		},
-		Log: func(msg string, args ...any) {
-			logx.WithComponent(handler, "research").Info(msg, args...)
-		},
+		Log: log,
 	}
+}
+
+func suggestionGenerator(chain *model.Chain, limiter *usage.Limiter, temperature *float64, log func(msg string, args ...any)) model.Model {
+	sampled := model.WithSampling(chain, temperature, nil)
+	if limiter == nil {
+		return sampled
+	}
+	return meteredModel{inner: sampled, limiter: limiter, log: log}
 }
 
 // SuggestionRefresher keeps the stored pool in step with the corpus.

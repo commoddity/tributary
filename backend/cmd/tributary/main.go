@@ -337,7 +337,7 @@ func buildServer(
 		}
 		// The empty state's examples: a stored pool, generated in the background so a new
 		// chat never waits for a model call.
-		pool := stack.NewSuggestionPool(st, retriever, chain, handler)
+		pool := stack.NewSuggestionPool(st, retriever, chain, limiter, handler)
 		routes.Research = &server.ResearchDeps{
 			Runner:      svc,
 			Suggestions: &research.Suggester{Store: st},
