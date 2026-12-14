@@ -50,7 +50,7 @@ async function fulfill(route: Route) {
         methods: [
           { name: 'literature-review', description: 'Survey the range of positions.', works_mode: 'add', requirement: '' },
           { name: 'compare-sources', description: 'Set sources beside each other.', works_mode: 'filter', requirement: 'At least 2 works' },
-          { name: 'build-a-timeline', description: 'Order by period.', needs_range: true, requirement: 'Choose a period or all time.' },
+          { name: 'build-a-timeline', description: 'Order by period.', needs_range: true, requirement: 'Build a timeline of events in chronological order with an optional date range.' },
         ],
       }))
       return

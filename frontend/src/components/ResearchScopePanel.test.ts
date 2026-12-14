@@ -126,9 +126,31 @@ describe('ResearchScopePanel', () => {
     const wrapper = mountPanel()
     await openPanel(wrapper)
     const text = body('scope-kinds')?.textContent ?? ''
-    expect(text).toContain('Media types')
+    expect(text).toContain('Media Types')
     expect(text).toContain('What media types to include in the research')
     expect(text).toContain('Deselected media types will be excluded')
+    wrapper.unmount()
+  })
+
+  it('names the current media-type selection as the pills change', async () => {
+    const wrapper = mountPanel()
+    await openPanel(wrapper)
+    expect(body('scope-kinds-status')?.textContent?.trim()).toBe('All media types')
+
+    const books = Array.from(document.querySelectorAll('[data-testid="scope-kind-pill"]'))
+      .find((pill) => pill.textContent?.trim() === 'Books') as HTMLElement
+    books.click()
+    await flushPromises()
+    expect(body('scope-kinds-status')?.textContent?.trim()).toBe('Articles only')
+
+    expect(wrapper.emitted('save')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('shows the media-type selection read-only in a thread', async () => {
+    const wrapper = mountPanel({ mode: 'thread', selectedKinds: ['book'] })
+    await openPanel(wrapper)
+    expect(body('scope-kinds-status')?.textContent?.trim()).toBe('Books only')
     wrapper.unmount()
   })
 
@@ -292,9 +314,9 @@ describe('ResearchScopePanel', () => {
     await openPanel(wrapper)
     const options = Array.from((body('scope-news-select') as HTMLSelectElement).options)
     expect(options.map((o) => o.textContent?.trim())).toEqual([
-      'All outlets',
+      'All',
       'News only',
-      'Exclude news',
+      'Exclude News',
     ])
     wrapper.unmount()
   })

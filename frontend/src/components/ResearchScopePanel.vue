@@ -300,6 +300,19 @@ function toggleKindOn(kind: string): boolean {
   return shownKinds.value.includes(kind)
 }
 
+/** kindsStatus names the pills that are on, in the reader's own order, or is empty
+ * when nothing is selected because the blocked sentence already says what to do. */
+const kindsStatus = computed(() => {
+  const held = offerable.value.filter((kind) => shownKinds.value.includes(kind.kind))
+  if (held.length === 0) return ''
+  if (offerable.value.length > 0 && held.length === offerable.value.length) {
+    return 'All media types'
+  }
+  const labels = held.map((kind) => kindLabel(kind.kind))
+  if (labels.length === 1) return `${labels[0]} only`
+  return labels.join(', ')
+})
+
 /** sourceQuery is what the reader typed; the works dialog owns it now. */
 const worksOpen = ref(false)
 
@@ -468,7 +481,7 @@ function chooseMethod(name: string) {
       />
 
       <div class="flex flex-col gap-1.5" data-testid="scope-kinds">
-        <span class="text-xs font-medium">Media types</span>
+        <span class="text-xs font-medium">Media Types</span>
         <p class="text-muted-foreground text-xs">
           What media types to include in the research. Deselected media types will be
           excluded.
@@ -488,6 +501,16 @@ function chooseMethod(name: string) {
             {{ kindLabel(kind.kind) }}
           </button>
         </div>
+        <!-- Read as the pills change, not on Save: the reader is choosing, and a row
+             that only updated afterwards would be a receipt rather than a state. -->
+        <p
+          v-if="kindsStatus !== ''"
+          class="text-muted-foreground text-xs"
+          aria-live="polite"
+          data-testid="scope-kinds-status"
+        >
+          {{ kindsStatus }}
+        </p>
       </div>
 
       <div class="flex flex-col gap-1.5" data-testid="scope-news">
@@ -500,9 +523,9 @@ function chooseMethod(name: string) {
           data-testid="scope-news-select"
           @change="draftNews = ($event.target as HTMLSelectElement).value as NewsMode"
         >
-          <option value="all">All outlets</option>
+          <option value="all">All</option>
           <option value="only">News only</option>
-          <option value="exclude">Exclude news</option>
+          <option value="exclude">Exclude News</option>
         </select>
         <!-- One sentence that answers the choice just made, so the control explains
              itself rather than relying on the reader to infer it from a label. -->

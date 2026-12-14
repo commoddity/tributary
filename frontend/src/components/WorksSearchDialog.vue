@@ -236,7 +236,7 @@ function close() {
         </div>
 
         <div v-if="filterable" class="flex flex-wrap items-center gap-1.5" data-testid="works-dialog-kinds">
-          <span class="text-muted-foreground text-xs">Media types</span>
+          <span class="text-muted-foreground text-xs">Media Types</span>
           <button
             v-for="kind in offerable"
             :key="kind.kind"
