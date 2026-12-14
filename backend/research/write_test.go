@@ -285,6 +285,40 @@ func TestWriteKeepsTheMarkerAfterItsClaim(t *testing.T) {
 	}
 }
 
+func TestALengthStopAtTheCeilingIsNotRetriedIdentically(t *testing.T) {
+	fake := &lengthModel{}
+	deps := WriteDeps{Model: fake, Loader: prompts.Loader{}, Store: &bigEvidenceStore{}}
+	job := store.ResearchJob{ID: uuid.New(), Question: "Q"}
+	_, _ = Write(context.Background(), job, samplePlan(), 1, deps)
+	if fake.calls != 1 {
+		t.Fatalf("calls = %d, want 1: a retry at the ceiling resends the identical request, so it cannot differ", fake.calls)
+	}
+}
+
+type bigEvidenceStore struct{ reviewStore }
+
+func (bigEvidenceStore) EvidenceRows(context.Context, uuid.UUID) ([]store.EvidenceRow, error) {
+	rows := make([]store.EvidenceRow, 0, 20)
+	for i := 0; i < 20; i++ {
+		rows = append(rows, store.EvidenceRow{
+			ChunkID: int64(100 + i), DocumentID: 42, Title: "River Notes", SourceName: "Example",
+			Quote: strings.Repeat("a passage of evidence about the river. ", 60), Kind: "article",
+		})
+	}
+	return rows, nil
+}
+
+type lengthModel struct{ calls int }
+
+func (m *lengthModel) Generate(context.Context, model.GenerateRequest) (model.GenerateResponse, error) {
+	m.calls++
+	return model.GenerateResponse{Text: "", FinishReason: "length"}, nil
+}
+
+func (m *lengthModel) Stream(context.Context, model.GenerateRequest) (model.Stream, error) {
+	return nil, model.ErrNotConfigured
+}
+
 // TestTheWriterBudgetGrowsWithItsPrompt is the third fault in one path.
 func TestTheWriterBudgetGrowsWithItsPrompt(t *testing.T) {
 	small := writeTokens(2_000)
