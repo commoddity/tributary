@@ -123,7 +123,7 @@ watch(
 )
 
 function stage(suggestion: Suggestion) {
-  emit('stage', suggestion.question, active.value, suggestion.works ?? [])
+  emit('stage', suggestion.question, active.value, (suggestion.works ?? []).map((work) => work.title))
 }
 </script>
 

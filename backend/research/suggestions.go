@@ -97,25 +97,40 @@ func compareSuggestions(ctx context.Context, d SuggestionsDeps, prompt string, w
 		if question == "" {
 			continue
 		}
-		named := make([]string, 0, len(item.Works))
+		named := make([]search.Work, 0, len(item.Works))
 		seen := make(map[string]bool, len(item.Works))
 		for _, title := range item.Works {
-			canonical, ok := held[strings.ToLower(strings.TrimSpace(title))]
-			if !ok || seen[canonical] {
+			work, ok := held[strings.ToLower(strings.TrimSpace(title))]
+			if !ok {
 				continue
 			}
-			seen[canonical] = true
-			named = append(named, canonical)
+			key := strings.ToLower(strings.TrimSpace(work.Title))
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			named = append(named, work)
 		}
 		if len(named) < minComparisonWorks {
 			continue
 		}
-		if !namesBoth(question, named) || !fitsBubble(question) {
+		titles := []string{named[0].Title, named[1].Title}
+		if !namesBoth(question, titles) || !fitsBubble(question) {
 			continue
 		}
-		out = append(out, store.Suggestion{Question: question, Works: named[:2]})
+		out = append(out, store.Suggestion{Question: question, Works: suggestionWorks(named[:2])})
 	}
 	return cleanSuggestionDupes(out, SuggestionPoolSize), nil
+}
+
+func suggestionWorks(works []search.Work) []store.SuggestionWork {
+	out := make([]store.SuggestionWork, 0, len(works))
+	for _, work := range works {
+		out = append(out, store.SuggestionWork{
+			Title: work.Title, Authors: work.Authors, Year: work.Year, Kind: work.Kind,
+		})
+	}
+	return out
 }
 
 func plainSuggestions(ctx context.Context, d SuggestionsDeps, prompt, facetBlock string, facets search.Facets, capNames bool) ([]store.Suggestion, error) {
@@ -219,28 +234,11 @@ func GenerateSuggestions(ctx context.Context, d SuggestionsDeps, method string, 
 // minComparisonWorks is the method's own requirement.
 const minComparisonWorks = 2
 
-// maxTitleRunes is where a title costs a bubble its whole height.
-const maxTitleRunes = 60
-
 // maxBubbleRunes is the four-line bubble's measured capacity (180 at 1512px, 173 at 1440px).
 const maxBubbleRunes = 180
 
 func nameableTitle(title string) bool {
-	trimmed := strings.TrimSpace(title)
-	if trimmed == "" || len([]rune(trimmed)) > maxTitleRunes {
-		return false
-	}
-	if strings.ContainsAny(trimmed, ":?") {
-		return false
-	}
-	if holdsConjunction(trimmed) {
-		return false
-	}
-	return len(strings.Fields(trimmed)) > 1
-}
-
-func holdsConjunction(title string) bool {
-	return strings.Contains(strings.ToLower(" "+title+" "), " and ")
+	return strings.TrimSpace(title) != ""
 }
 
 func namesBoth(question string, named []string) bool {
@@ -253,13 +251,13 @@ func namesBoth(question string, named []string) bool {
 	return true
 }
 
-func heldTitles(works []search.Work) map[string]string {
-	held := make(map[string]string, len(works))
+func heldTitles(works []search.Work) map[string]search.Work {
+	held := make(map[string]search.Work, len(works))
 	for _, work := range works {
 		if !nameableTitle(work.Title) {
 			continue
 		}
-		held[strings.ToLower(strings.TrimSpace(work.Title))] = strings.TrimSpace(work.Title)
+		held[strings.ToLower(strings.TrimSpace(work.Title))] = work
 	}
 	return held
 }

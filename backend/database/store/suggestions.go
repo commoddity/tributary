@@ -2,17 +2,29 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"strings"
 
 	db "github.com/commoddity/tributary/backend/database/sqlc"
 )
 
-// Suggestion is one example question, and the works a comparison's question names.
+// SuggestionWork is one work a comparison pairs, with the credits the card needs to
+// caption it: a title alone cannot say who wrote it or when.
+type SuggestionWork struct {
+	Title   string   `json:"title"`
+	Authors []string `json:"authors"`
+	Year    int      `json:"year"`
+	Kind    string   `json:"kind"`
+}
+
+// Suggestion is one example question, and the works a comparison's question pairs.
 //
-// Works is empty for a survey or a timeline. The click prefills the picker from them.
+// Works is empty for a survey or a timeline. The click prefills the picker from them, and
+// the card reads their credits for the caption.
 type Suggestion struct {
 	Question string
-	Works    []string
+	Works    []SuggestionWork
 }
 
 // CorpusFingerprint is a value that changes when the corpus does.
@@ -43,13 +55,23 @@ func (s *Store) ReplaceSuggestions(ctx context.Context, fingerprint, method stri
 				Question:    question.Question,
 				Fingerprint: fingerprint,
 				Method:      method,
-				Works:       nonNilStrings(question.Works),
+				Works:       nonNilStrings(workTitles(question.Works)),
 			}); err != nil {
 				return fmt.Errorf("store: insert suggestion: %w", err)
 			}
 		}
 		return nil
 	})
+}
+
+func workTitles(works []SuggestionWork) []string {
+	out := make([]string, 0, len(works))
+	for _, work := range works {
+		if work.Title != "" {
+			out = append(out, work.Title)
+		}
+	}
+	return out
 }
 
 // Suggestions returns every pool stored for a fingerprint, keyed by method.
@@ -63,10 +85,25 @@ func (s *Store) Suggestions(ctx context.Context, fingerprint string) (map[string
 	}
 	out := make(map[string][]Suggestion, 3)
 	for _, row := range rows {
+		works, err := decodeSuggestionWorks(row.Works)
+		if err != nil {
+			return nil, fmt.Errorf("store: suggestion works: %w", err)
+		}
 		out[row.Method] = append(out[row.Method], Suggestion{
 			Question: row.Question,
-			Works:    row.Works,
+			Works:    works,
 		})
 	}
 	return out, nil
+}
+
+func decodeSuggestionWorks(raw string) ([]SuggestionWork, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+	var works []SuggestionWork
+	if err := json.Unmarshal([]byte(raw), &works); err != nil {
+		return nil, fmt.Errorf("store: decode works: %w", err)
+	}
+	return works, nil
 }

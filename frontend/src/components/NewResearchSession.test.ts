@@ -17,10 +17,34 @@ const survey = [
 ]
 
 const compare = [
-  { question: 'Which account leaves out the years the other covers?', works: ['The Social Cancer', 'The Underdogs'] },
-  { question: 'What does the reply overturn, and what does it keep?', works: ['Sadhana', 'Nationalism'] },
-  { question: 'What does the second assume about property?', works: ['The Underdogs', 'Sadhana'] },
-  { question: 'Where do the two accounts of the reform diverge?', works: ['Nationalism', 'The Social Cancer'] },
+  {
+    question: 'Which account leaves out the years the other covers?',
+    works: [
+      { title: 'The Social Cancer', authors: ['J. Rizal'], year: 1912, kind: 'book' },
+      { title: 'The Underdogs', authors: ['M. Azuela'], year: 1915, kind: 'book' },
+    ],
+  },
+  {
+    question: 'What does the reply overturn, and what does it keep?',
+    works: [
+      { title: 'Sadhana', authors: ['R. Tagore'], year: 1916, kind: 'article' },
+      { title: 'Nationalism', authors: ['R. Tagore'], year: 1917, kind: 'article' },
+    ],
+  },
+  {
+    question: 'What does the second assume about property?',
+    works: [
+      { title: 'The Underdogs', authors: ['M. Azuela'], year: 1915, kind: 'book' },
+      { title: 'Sadhana', authors: ['R. Tagore'], year: 1916, kind: 'article' },
+    ],
+  },
+  {
+    question: 'Where do the two accounts of the reform diverge?',
+    works: [
+      { title: 'Nationalism', authors: ['R. Tagore'], year: 1917, kind: 'article' },
+      { title: 'The Social Cancer', authors: ['J. Rizal'], year: 1912, kind: 'book' },
+    ],
+  },
 ]
 
 const pools: SuggestionPools = {
@@ -381,7 +405,7 @@ describe('NewResearchSession', () => {
     const chosen = compare.find((item) => item.question === bubbles[0]!.text())!
     expect(staged?.[0]).toBe(bubbles[0]!.text())
     expect(staged?.[1]).toBe('compare-sources')
-    expect(staged?.[2]).toEqual(chosen.works)
+    expect(staged?.[2]).toEqual(chosen.works.map((work) => work.title))
     expect(wrapper.emitted('ask')).toBeUndefined()
     wrapper.unmount()
   })

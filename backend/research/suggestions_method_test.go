@@ -82,12 +82,12 @@ func TestGenerateSuggestionsKeepsTheCorpusSpellingOfEachWork(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("got %d examples, want one", len(got))
 	}
-	if got[0].Works[0] != "The Social Cancer" || got[0].Works[1] != "The Underdogs" {
+	if got[0].Works[0].Title != "The Social Cancer" || got[0].Works[1].Title != "The Underdogs" {
 		t.Fatalf("works = %v, want the catalogue's own spelling", got[0].Works)
 	}
 }
 
-func TestGenerateSuggestionsDropsATitleThatDoesNotReadAsAName(t *testing.T) {
+func TestGenerateSuggestionsAcceptsATitleTheOldRulesRefused(t *testing.T) {
 	cases := []struct {
 		name  string
 		works []string
@@ -95,13 +95,16 @@ func TestGenerateSuggestionsDropsATitleThatDoesNotReadAsAName(t *testing.T) {
 		{name: "a subtitle", works: []string{"The Social Cancer", "The Philippines a Century Hence: A Forecast"}},
 		{name: "a question", works: []string{"The Social Cancer", "What Is Property?"}},
 		{name: "one word", works: []string{"The Social Cancer", "Nationalism"}},
-		{name: "its own conjunction", works: []string{"The Social Cancer", "Abolish the Police and Accept the Consequence"}},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
-			deps := compareDeps(compareAnswer("Which account leaves out the years?", tt.works...))
-			if _, err := GenerateSuggestions(t.Context(), deps, methodCompareSources, search.Facets{}, compareCatalogue()); err == nil {
-				t.Fatalf("a question naming %v was accepted", tt.works)
+			deps := compareDeps(compareAnswer(named(tt.works[0], tt.works[1]), tt.works...))
+			got, err := GenerateSuggestions(t.Context(), deps, methodCompareSources, search.Facets{}, compareCatalogue())
+			if err != nil {
+				t.Fatalf("a question naming %v was refused: %v", tt.works, err)
+			}
+			if len(got) != 1 {
+				t.Fatalf("got %d examples, want one", len(got))
 			}
 		})
 	}
@@ -197,8 +200,8 @@ func TestGenerateSuggestionsNamesTheWorksItMayUseForAComparison(t *testing.T) {
 			t.Fatalf("the catalogue the prompt carried omits %q:\n%s", want, fake.last)
 		}
 	}
-	if strings.Contains(fake.last, "A Forecast") {
-		t.Fatalf("an unnameable title reached the prompt:\n%s", fake.last)
+	if !strings.Contains(fake.last, "A Forecast") {
+		t.Fatalf("a long subtitle-bearing title is usable now, and the prompt omits it:\n%s", fake.last)
 	}
 }
 

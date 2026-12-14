@@ -153,10 +153,24 @@ components:
         works:
           type: array
           description: |
-            The two works a comparison's question names, in the corpus's own spelling, so
-            the click can prefill the picker. Absent for a survey or a timeline, which
-            name none.
+            The two works a comparison pairs, with the credits the card captions them by,
+            so the click can prefill the picker and the example can say what is being
+            compared without those titles sitting inside the question. Absent for a survey
+            or a timeline, which pair none.
+          items: {$ref: '#/components/schemas/ResearchSuggestionWork'}
+    ResearchSuggestionWork:
+      type: object
+      required: [title]
+      properties:
+        title: {type: string}
+        authors:
+          type: array
           items: {type: string}
+          description: |
+            Who wrote it, as the catalogue spells it. Empty when the corpus records no
+            author, in which case the card shows no credit for this work.
+        year: {type: integer}
+        kind: {type: string}
     ResearchReport:
       type: object
       required: [summary, sections, sources]

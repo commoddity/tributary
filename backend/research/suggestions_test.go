@@ -244,9 +244,13 @@ func TestEnsurePoolNeedsAStoreAndAFacetSource(t *testing.T) {
 
 func TestSuggesterReturnsEveryMethodPool(t *testing.T) {
 	p := newMemPool("f1")
+	compare := store.Suggestion{
+		Question: "Which account leaves out the years?",
+		Works:    []store.SuggestionWork{{Title: "A Work"}, {Title: "B Work"}},
+	}
 	p.byFingerprint["f1"] = map[string][]store.Suggestion{
 		methodLiteratureReview: suggestionsOf(50),
-		methodCompareSources:   {{Question: "Which account leaves out the years?", Works: []string{"A", "B"}}},
+		methodCompareSources:   {compare},
 	}
 	s := &Suggester{Store: p}
 	got, err := s.Suggestions(context.Background())

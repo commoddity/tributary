@@ -158,6 +158,13 @@ type Querier interface {
 	ListResearchReports(ctx context.Context, jobID pgtype.UUID) ([]ListResearchReportsRow, error)
 	// Every pool for one corpus state, in question order so a reader who reloads twice sees the
 	// same lists rather than reshuffled ones.
+	//
+	// A comparison's works are joined back to the catalogue here rather than stored with the
+	// suggestion: the author, year and kind are document facts that an edit in place would
+	// otherwise leave stale on the example. The join takes one document per title, because two
+	// works can share a title and a duplicated row would print the same work twice on the card.
+	// `COALESCE` keeps a survey's or timeline's empty works as `[]` rather than NULL, which json
+	// unmarshalling would refuse.
 	ListResearchSuggestions(ctx context.Context, fingerprint string) ([]ListResearchSuggestionsRow, error)
 	ListResearchTrace(ctx context.Context, jobID pgtype.UUID) ([]ListResearchTraceRow, error)
 	// Candidate documents for a title the plan named loosely.

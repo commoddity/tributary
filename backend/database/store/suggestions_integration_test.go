@@ -76,8 +76,10 @@ func TestSuggestionsKeepTheWorksAComparisonNames(t *testing.T) {
 	})
 
 	compare := []Suggestion{
-		{Question: "Which of the two accounts the famine leaves out?", Works: []string{"The Social Cancer", "The Underdogs"}},
-		{Question: "What does one overturn in the other?", Works: []string{"Sadhana"}},
+		{Question: "Which of the two accounts the famine leaves out?", Works: []SuggestionWork{
+			{Title: "The Social Cancer"}, {Title: "The Underdogs"},
+		}},
+		{Question: "What does one overturn in the other?", Works: []SuggestionWork{{Title: "Sadhana"}}},
 	}
 	if err := testStore.ReplaceSuggestions(ctx, fingerprint, "compare-sources", compare); err != nil {
 		t.Fatal(err)
@@ -95,14 +97,64 @@ func TestSuggestionsKeepTheWorksAComparisonNames(t *testing.T) {
 	if len(pool) != 2 {
 		t.Fatalf("compare pool holds %d examples, want 2: %v", len(pool), pool)
 	}
-	if len(pool[0].Works) != 2 || pool[0].Works[0] != "The Social Cancer" || pool[0].Works[1] != "The Underdogs" {
+	if len(pool[0].Works) != 2 || pool[0].Works[0].Title != "The Social Cancer" || pool[0].Works[1].Title != "The Underdogs" {
 		t.Fatalf("the first example's works = %v, want both titles", pool[0].Works)
 	}
-	if len(pool[1].Works) != 1 || pool[1].Works[0] != "Sadhana" {
+	if len(pool[1].Works) != 1 || pool[1].Works[0].Title != "Sadhana" {
 		t.Fatalf("the second example's works = %v, want the one title", pool[1].Works)
 	}
 	if timeline := got["build-a-timeline"]; len(timeline) != 1 || len(timeline[0].Works) != 0 {
 		t.Fatalf("timeline pool = %v, want one example naming no works", timeline)
+	}
+}
+
+func TestSuggestionsReadTheWorksCreditsOncePerTitle(t *testing.T) {
+	ctx := t.Context()
+	const fingerprint = "fingerprint-credits"
+	t.Cleanup(func() {
+		if _, err := testStore.pool.Exec(context.Background(), "DELETE FROM research_suggestions WHERE fingerprint = $1", fingerprint); err != nil {
+			t.Errorf("discard suggestions: %v", err)
+		}
+	})
+
+	p := newProvider(t)
+	const workTitle = "A Ledger of Salt and Rope"
+	doc := textDoc(p, "work-credits", workTitle+" is a work.")
+	doc.Doc.Title = workTitle
+	doc.Doc.Authors = []string{"M. Azuela"}
+	doc.Doc.Kind = "book"
+	doc.Chunks[0].Header = "book | " + workTitle
+	if _, err := testStore.CreateDocument(ctx, doc); err != nil {
+		t.Fatal(err)
+	}
+	second := textDoc(p, "work-credits-second", workTitle+" is a work again.")
+	second.Doc.Title = workTitle
+	second.Doc.Authors = []string{"M. Azuela"}
+	second.Doc.Kind = "book"
+	second.Chunks[0].Header = "book | " + workTitle
+	if _, err := testStore.CreateDocument(ctx, second); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := testStore.ReplaceSuggestions(ctx, fingerprint, "compare-sources", []Suggestion{
+		{Question: "Which account leaves out the years?", Works: []SuggestionWork{{Title: workTitle}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := testStore.Suggestions(ctx, fingerprint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	works := got["compare-sources"][0].Works
+	if len(works) != 1 {
+		t.Fatalf("works = %v, want one", works)
+	}
+	if len(works[0].Authors) != 1 || works[0].Authors[0] != "M. Azuela" {
+		t.Fatalf("authors = %v, want the catalogue's author", works[0].Authors)
+	}
+	if works[0].Kind != "book" || works[0].Year == 0 {
+		t.Fatalf("work = %+v, want the catalogue's kind and year", works[0])
 	}
 }
 
@@ -120,11 +172,11 @@ func TestReplacingOneMethodLeavesTheOthers(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := testStore.ReplaceSuggestions(ctx, fingerprint, "compare-sources",
-		[]Suggestion{{Question: "Which account leaves out the years?", Works: []string{"A", "B"}}}); err != nil {
+		[]Suggestion{{Question: "Which account leaves out the years?", Works: []SuggestionWork{{Title: "A Work"}, {Title: "B Work"}}}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := testStore.ReplaceSuggestions(ctx, fingerprint, "compare-sources",
-		[]Suggestion{{Question: "What does the reply overturn?", Works: []string{"C", "D"}}}); err != nil {
+		[]Suggestion{{Question: "What does the reply overturn?", Works: []SuggestionWork{{Title: "C Work"}, {Title: "D Work"}}}}); err != nil {
 		t.Fatal(err)
 	}
 

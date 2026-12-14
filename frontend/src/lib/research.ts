@@ -290,11 +290,34 @@ export async function listMethods(): Promise<ResearchMethod[]> {
   return (body.methods ?? []).filter((item) => typeof item.name === 'string' && item.name !== '')
 }
 
-/** Suggestion is one example question, and the works a comparison's question names. */
+/** SuggestionWork is one work a comparison pairs, with the credits the card captions by. */
+export type SuggestionWork = {
+  title: string
+  /** authors is empty when the corpus records none, and the caption then shows nothing. */
+  authors?: string[]
+  year?: number
+  kind?: string
+}
+
+/** Suggestion is one example question, and the works a comparison pairs. */
 export type Suggestion = {
   question: string
   /** works is present only for a comparison, which sets two works against each other. */
-  works?: string[]
+  works?: SuggestionWork[]
+}
+
+/** suggestionWorks keeps only the entries that carry a title, since that is what a tooltip
+ * and the picker prefill both need; a stray object without one would render as a blank. */
+function suggestionWorks(raw: unknown): SuggestionWork[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const kept: SuggestionWork[] = []
+  for (const item of raw) {
+    if (typeof item !== 'object' || item === null) continue
+    const work = item as SuggestionWork
+    if (typeof work.title !== 'string' || work.title.trim() === '') continue
+    kept.push(work)
+  }
+  return kept.length > 0 ? kept : undefined
 }
 
 /** SuggestionPools is every method's pool, keyed by method slug. A missing method has none. */

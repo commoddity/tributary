@@ -35,7 +35,10 @@ func TestSuggestionsAnswersOnePoolPerMethod(t *testing.T) {
 	code, body := getSuggestions(t, fakeSuggestionReader{pools: map[string][]store.Suggestion{
 		"literature-review": {{Question: "Did enclosure change tenure?"}},
 		"compare-sources": {
-			{Question: "Which account leaves out the years?", Works: []string{"The Social Cancer", "The Underdogs"}},
+			{Question: "Which account leaves out the years?", Works: []store.SuggestionWork{
+				{Title: "The Social Cancer", Authors: []string{"J. Rizal"}, Year: 1912, Kind: "book"},
+				{Title: "The Underdogs", Authors: []string{"M. Azuela"}, Year: 1915, Kind: "book"},
+			}},
 		},
 	}})
 	if code != http.StatusOK {
@@ -58,8 +61,19 @@ func TestSuggestionsAnswersOnePoolPerMethod(t *testing.T) {
 	}
 	first, _ := compare[0].(map[string]any)
 	works, ok := first["works"].([]any)
-	if !ok || len(works) != 2 || works[0] != "The Social Cancer" {
-		t.Fatalf("the comparison's works = %v, want both titles", first["works"])
+	if !ok || len(works) != 2 {
+		t.Fatalf("the comparison's works = %v, want both works", first["works"])
+	}
+	named, _ := works[0].(map[string]any)
+	if named["title"] != "The Social Cancer" {
+		t.Fatalf("works[0] = %v, want its title", works[0])
+	}
+	if named["year"] != float64(1912) {
+		t.Fatalf("works[0].year = %v, want the catalogue's year", named["year"])
+	}
+	authors, _ := named["authors"].([]any)
+	if len(authors) != 1 || authors[0] != "J. Rizal" {
+		t.Fatalf("works[0].authors = %v, want the catalogue's author", named["authors"])
 	}
 	if _, hasWorks := survey[0].(map[string]any)["works"]; hasWorks {
 		t.Fatalf("a survey example carries a works list: %v", survey[0])
