@@ -1,10 +1,10 @@
 # T97 — Background generation is charged, not free
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F18
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T96
-**Next**: —
+**Next**: T98
 **Layer**: L4
 **Behavior change**: yes
 **Irreversible**: no
@@ -15,6 +15,7 @@
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-14 | created | — | Pending | Found while generating T96's pools: the refresher called the model outside the limiter | |
 | 2026-12-14 | planned | Pending | Planned | One wrapper on the generation model; the reservation table must admit a third kind | |
+| 2026-12-14 | completed | Planned | Done | S1 wires the meter; S2 and S3 carry the compare pool's prompt quality, recorded here because the commit subjects are fixed | |
 
 ## Description
 
@@ -84,3 +85,10 @@ two new pools waits on this task, so the run that writes them is itself metered.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
+| S1 | Charge background generation against the instance cap. | `b54bd1f` |
+| S2 | Vary a comparison's opening and refuse a title holding and. | `3a3ec92` |
+| S3 | Correct the count of shapes the prompt shows. | `0889208` |
+
+S2 and S3 carry the compare pool's prompt quality, not metering: they were written under this
+task's numbering before the pool work had its own place, and they are recorded here rather than
+renumbered because the commit subjects are fixed.

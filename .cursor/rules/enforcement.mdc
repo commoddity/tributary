@@ -28,6 +28,9 @@ needs no prose, and a bullet that only restates its check is deleted.
 | No corpus vocabulary in code or fixtures | `make fixture-terms` |
 | Every face the first screen draws is preloaded | `frontend/src/fonts.test.ts` |
 | The critical CSS copy matches the token | `frontend/src/style.test.ts` |
+| A catalogue sample spans every kind and the whole alphabet | `TestSampleAcrossKindsReachesEveryKind`, `TestSampleAcrossKindsSpreadsThroughTheAlphabet` |
+| A comparison names two titles, never a writer or a clamped question | `TestGenerateSuggestionsDropsAComparisonNamingAWriterInsteadOfATitle`, `TestGenerateSuggestionsDropsAQuestionThatWouldBeClamped` |
+| A collapsed panel keeps every width and animates its height | `NewResearchSession.test.ts` (`holds its own width`, `closes the body by animating its height`, `holds the top rule to the prompt box's measure`, `wraps the copy at the box's edge rather than balancing it inside`) |
 | A live-stack e2e spec is behind `TRIBUTARY_E2E_LIVE` | `scripts/lint-e2e-live.py` |
 | `playwright install --with-deps` follows `apt-get update` | `make test-e2e` |
 | A typecheck names its project | `make web-typecheck` |

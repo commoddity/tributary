@@ -39,8 +39,8 @@ fills the composer and points at the two next actions.
       generation drops any example whose works the corpus does not hold.
 - [x] The timeline prompt asks for questions whose period is stated in the question's own words,
       because the plan derives its periods from them.
-- [x] The empty state draws one control for the three methods and a reshuffle, and each method
-      keeps its own three for the session.
+- [x] The empty state draws one control for the three methods, and each method keeps its own
+      three for the session.
 - [x] A click sets the method, prefills the composer, pulses Start research and explains the two
       next actions; it starts no job.
 - [x] The research setup puts the method's required input directly under the method picker, and
@@ -63,7 +63,7 @@ fills the composer and points at the two next actions.
 | Its own prompt per method | `TestGenerateSuggestionsAsksThePromptWrittenForTheMethod`, one case per method, each asserting a sentence only that file carries |
 | Two real works, and no invented title | `TestGenerateSuggestionsDropsAComparisonNamingAnUnknownWork`, `…NamingOneWork`, `…KeepsTheCorpusSpellingOfEachWork`, `…DropsATitleThatDoesNotReadAsAName` (subtitle, question, one word) |
 | A stated period in the question | The timeline prompt's own text, pinned by `TestGenerateSuggestionsAsksThePromptWrittenForTheMethod`; the pool is read by hand at close-out because the suggestion writer has no eval baseline |
-| The control, and each method's three | `NewResearchSession.test.ts`: segment order, a disabled segment for an unwritten pool, per-method memory across a round trip, and a reshuffle that avoids what is on screen |
+| The control, and each method's three | `NewResearchSession.test.ts`: segment order, a disabled segment for an unwritten pool, per-method memory across a round trip, and a fixed bubble height that keeps a longer question from moving the composer |
 | A click stages | `NewResearchSession.test.ts` for the event's three parts, `ChatView.test.ts` for the composer, the tip and the absent request |
 | The required input under its method | `ResearchScopePanel.test.ts`: the works card and the period card each directly after the picker, the accent card's classes and caption, and the draft-derived order proved by reverting `methodName` to `props.method` and watching it fail |
 
@@ -123,11 +123,17 @@ dead. The plan therefore carries twelve slices rather than widening into a secon
    breaking change to a published schema, recorded here as the decision; docs and e2e stubs move
    with it.
 4. **Each pool travels whole; the client chooses.** Three-at-a-time and reshuffling become client
-   operations, which is what makes per-method memory and "do not reshuffle on return" possible
+   operations, which is what makes per-method memory and "the same three on return" possible
    without a request. `PickSuggestions` and `SuggestionPick` lose their caller and are deleted.
-5. **No dates in the payload.** The timeline's period lives in the question's own words. The
-   period picker filters works by their *own* publication date
-   (`filter_published_at`), so prefilling 1955–1975 would exclude every later history of the war.
+5. **No dates in the payload; the picker adopts the years the question states.** The pool carries
+   no `from`/`to` — the period lives in the question's own words, and `yearsIn` reads it in the
+   client on selection. **Reversed during close-out:** the first version left the picker on All
+   time, and the operator reported a timeline example that says "between 1960 and 1991" showing
+   All time, which contradicts the question in the box. The picker now adopts those two years as
+   whole-day bounds. The original worry stands and is accepted: `filter_published_at` compares a
+   work's *own* publication date, so a stated 1960–1991 period does not search works written later
+   about that era. The reader sees the period, can change it, and the sentence in the box says the
+   same thing the control does.
 6. **Generation is per method and fills only what is missing**, on the existing corpus
    fingerprint. The survey's hundred are never rewritten by this task.
 7. **The compare prompt asks for four shapes**: shared claim with opposite conclusions; a reply;
@@ -256,13 +262,11 @@ Invariants that apply:
    `yarn -C frontend typecheck` reports no error (it must be run with `-p tsconfig.app.json`).
 
 8. **S8 — the empty state picks a method.** `NewResearchSession.vue` gains the conjoined
-   three-part control from a `methods` prop (hardcoded three, `METHOD_ORDER`) with a reshuffle
-   button beside it, under the Example questions subheader; the hint is trimmed to one line
-   beneath them. It owns the per-method three (`Record<string, string[]>`), draws from a method's
-   pool only when that method has no three yet, and reshuffles by excluding the three on screen
-   (a pool of six or fewer reorders instead). A method with an empty pool shows its segment
+   three-part control from a `methods` prop (hardcoded three, `METHOD_ORDER`) under the Example
+   questions subheader. It owns the per-method three (`Record<string, string[]>`), and draws from
+   a method's pool only when that method has no three yet. A method with an empty pool shows its segment
    disabled with a tooltip; all three empty renders no examples section at all. Tests: switching
-   and returning keeps the three; reshuffle changes them; an empty pool disables its segment.
+   and returning keeps the three; an empty pool disables its segment.
    → verify: `yarn -C frontend vitest run src/components/NewResearchSession.test.ts` green.
 
 9. **S9 — a chosen example is staged, not sent.** `ChatView.vue` replaces the empty state's
@@ -271,7 +275,7 @@ Invariants that apply:
    `researchMethods`), fills the composer through `composerDraft` (silently when empty, otherwise
    behind a confirm), sets a `stagedPulse` flag and opens a `stagedTip` tooltip anchored to the
    Start research button. Both clear on any of: a keystroke in the composer, opening the setup
-   strip, submit, Escape, another example or reshuffle. The pulse is a keyframe in `style.css`
+   strip, submit, Escape, or another example. The pulse is a keyframe in `style.css`
    gated on `prefers-reduced-motion`. A test asserts no `POST /v1/research` leaves the page on a
    click, and that the composer holds the question. → verify: `yarn -C frontend vitest run
    src/views/ChatView.test.ts` green.
@@ -312,7 +316,7 @@ Invariants that apply:
 - `backend/research/suggestions_test.go` — works resolved, one-work and unknown-work dropped, the
   three title rules, a short pool accepted, naming capped for the survey only.
 - `backend/api/suggestions_test.go` — the per-method body, empty pools included.
-- `frontend/src/components/NewResearchSession.test.ts` — per-method memory, reshuffle, empty pool.
+- `frontend/src/components/NewResearchSession.test.ts` — per-method memory, empty pool, reserved heights.
 - `frontend/src/views/ChatView.test.ts` — a staged click sends nothing, sets the method, keeps
   works only under a method that offers them, and the composer refuses an unmet requirement.
 - `frontend/src/components/ResearchScopePanel.test.ts` — draft-derived order, accent card, edge.
@@ -371,7 +375,7 @@ and the overlay proof that trim forced, neither of which this plan foresaw.
 ### Out of scope
 
 - A fourth method, and any example pool for an operator-defined method.
-- Prefilling the timeline's period picker.
+- Storing a period in the example payload: the years are read from the question in the client.
 - Regenerating the survey's existing hundred examples.
 - Any change to the survey prompt, `limitNaming`'s caps, or the planner, writer or reviewer.
 
@@ -396,6 +400,8 @@ and the overlay proof that trim forced, neither of which this plan foresaw.
 | S16 | Record the F18 study note's method-example flow. | `9a01156` |
 | S17 | Prove the method column refuses a method it does not name. | `de26e68` |
 | S18 | Prove a timeline example inherits no comparison works. | `9427b22` |
+| S19 | Name every slice in the task's own record. | `4dca1a1` |
+| S20 | Offer a month and year beside the calendar's grid. | `424230a` |
 
 ## Learnings
 
@@ -435,13 +441,13 @@ measure in the scroll container's coordinates, because a click can scroll the pa
 2. Open a new chat and read the examples panel.
 
    Success: a bordered area on a muted surface, open by default, with a chevron that folds it
-   away; a three-part control naming Literature Review, Compare Sources and Build A Timeline; a
-   **Shuffle** button beside it; and three questions.
+   away; a three-part control naming Literature Review, Compare Sources and Build A Timeline; and
+   three questions.
 
 3. Choose **Compare Sources**, then **Literature Review**, then **Compare Sources** again.
 
-   Success: the second visit shows the same three comparison questions as the first. Press
-   **Shuffle** and all three change.
+   Success: the second visit shows the same three comparison questions as the first, and the
+   composer has not moved.
 
 4. Click a comparison question.
 
