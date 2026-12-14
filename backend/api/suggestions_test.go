@@ -35,10 +35,14 @@ func TestSuggestionsAnswersOnePoolPerMethod(t *testing.T) {
 	code, body := getSuggestions(t, fakeSuggestionReader{pools: map[string][]store.Suggestion{
 		"literature-review": {{Question: "Did enclosure change tenure?"}},
 		"compare-sources": {
-			{Question: "Which account leaves out the years?", Works: []store.SuggestionWork{
-				{Title: "The Social Cancer", Authors: []string{"J. Rizal"}, Year: 1912, Kind: "book"},
-				{Title: "The Underdogs", Authors: []string{"M. Azuela"}, Year: 1915, Kind: "book"},
-			}},
+			{
+				Question: "Is the fault in the crisis or in the response that met it?",
+				Claim:    "Whether a crisis causes a policy or follows from it.",
+				Works: []store.SuggestionWork{
+					{Title: "The Social Cancer", Authors: []string{"J. Rizal"}, Year: 1912, Kind: "book"},
+					{Title: "The Underdogs", Authors: []string{"M. Azuela"}, Year: 1915, Kind: "book"},
+				},
+			},
 		},
 	}})
 	if code != http.StatusOK {
@@ -77,6 +81,12 @@ func TestSuggestionsAnswersOnePoolPerMethod(t *testing.T) {
 	}
 	if _, hasWorks := survey[0].(map[string]any)["works"]; hasWorks {
 		t.Fatalf("a survey example carries a works list: %v", survey[0])
+	}
+	if first["claim"] != "Whether a crisis causes a policy or follows from it." {
+		t.Fatalf("the comparison's claim = %v, want the stored one", first["claim"])
+	}
+	if _, hasClaim := survey[0].(map[string]any)["claim"]; hasClaim {
+		t.Fatalf("a survey example carries a claim: %v", survey[0])
 	}
 }
 

@@ -7,6 +7,8 @@ package db
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const corpusFingerprint = `-- name: CorpusFingerprint :one
@@ -52,12 +54,13 @@ func (q *Queries) DeleteStaleResearchSuggestions(ctx context.Context, fingerprin
 }
 
 const insertResearchSuggestion = `-- name: InsertResearchSuggestion :exec
-INSERT INTO research_suggestions (question, fingerprint, method, works)
-VALUES ($1, $2, $3, $4::text[])
+INSERT INTO research_suggestions (question, claim, fingerprint, method, works)
+VALUES ($1, $2, $3, $4, $5::text[])
 `
 
 type InsertResearchSuggestionParams struct {
 	Question    string
+	Claim       pgtype.Text
 	Fingerprint string
 	Method      string
 	Works       []string
@@ -66,6 +69,7 @@ type InsertResearchSuggestionParams struct {
 func (q *Queries) InsertResearchSuggestion(ctx context.Context, arg InsertResearchSuggestionParams) error {
 	_, err := q.db.Exec(ctx, insertResearchSuggestion,
 		arg.Question,
+		arg.Claim,
 		arg.Fingerprint,
 		arg.Method,
 		arg.Works,
@@ -77,6 +81,7 @@ const listResearchSuggestions = `-- name: ListResearchSuggestions :many
 SELECT rs.id,
        rs.method,
        rs.question,
+       COALESCE(rs.claim, '')::text AS claim,
        COALESCE(
          json_agg(json_build_object(
            'title', w.title,
@@ -96,7 +101,7 @@ LEFT JOIN LATERAL (
   LIMIT 1
 ) d ON true
 WHERE rs.fingerprint = $1
-GROUP BY rs.id, rs.method, rs.question
+GROUP BY rs.id, rs.method, rs.question, rs.claim
 ORDER BY rs.method, rs.id
 `
 
@@ -104,6 +109,7 @@ type ListResearchSuggestionsRow struct {
 	ID       int64
 	Method   string
 	Question string
+	Claim    string
 	Works    string
 }
 
@@ -129,6 +135,7 @@ func (q *Queries) ListResearchSuggestions(ctx context.Context, fingerprint strin
 			&i.ID,
 			&i.Method,
 			&i.Question,
+			&i.Claim,
 			&i.Works,
 		); err != nil {
 			return nil, err

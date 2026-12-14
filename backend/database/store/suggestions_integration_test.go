@@ -76,9 +76,13 @@ func TestSuggestionsKeepTheWorksAComparisonNames(t *testing.T) {
 	})
 
 	compare := []Suggestion{
-		{Question: "Which of the two accounts the famine leaves out?", Works: []SuggestionWork{
-			{Title: "The Social Cancer"}, {Title: "The Underdogs"},
-		}},
+		{
+			Question: "Which of the two accounts the famine leaves out?",
+			Claim:    "Whether the famine was a failure of the market or of the state.",
+			Works: []SuggestionWork{
+				{Title: "The Social Cancer"}, {Title: "The Underdogs"},
+			},
+		},
 		{Question: "What does one overturn in the other?", Works: []SuggestionWork{{Title: "Sadhana"}}},
 	}
 	if err := testStore.ReplaceSuggestions(ctx, fingerprint, "compare-sources", compare); err != nil {
@@ -105,6 +109,12 @@ func TestSuggestionsKeepTheWorksAComparisonNames(t *testing.T) {
 	}
 	if timeline := got["build-a-timeline"]; len(timeline) != 1 || len(timeline[0].Works) != 0 {
 		t.Fatalf("timeline pool = %v, want one example naming no works", timeline)
+	}
+	if pool[0].Claim != "Whether the famine was a failure of the market or of the state." {
+		t.Fatalf("claim = %q, want the one written", pool[0].Claim)
+	}
+	if pool[1].Claim != "" {
+		t.Fatalf("an example without a claim came back holding %q", pool[1].Claim)
 	}
 }
 

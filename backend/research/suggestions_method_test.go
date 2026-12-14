@@ -19,17 +19,19 @@ func compareCatalogue() []search.Work {
 	}
 }
 
-func compareAnswer(question string, works ...string) string {
+func compareAnswer(claim, question string, works ...string) string {
 	quoted := make([]string, 0, len(works))
 	for _, work := range works {
 		quoted = append(quoted, `"`+work+`"`)
 	}
-	return `{"questions":[{"question":"` + question + `","works":[` + strings.Join(quoted, ",") + `]}]}`
+	return `{"questions":[{"question":"` + question + `","claim":"` + claim + `","works":[` +
+		strings.Join(quoted, ",") + `]}]}`
 }
 
-func named(first, second string) string {
-	return "What do " + first + " and " + second + " each argue about the same reform?"
-}
+// aGeneralQuestion names no work, as the card requires now that the pair travels beside it.
+const aGeneralQuestion = "Is the fault in the crisis or in the response that met it?"
+
+const aClaim = "Whether a crisis causes a policy or follows from it."
 
 func compareDeps(answer string) SuggestionsDeps {
 	deps := suggestionDeps(newMemPool("f1"), answer)
@@ -37,44 +39,50 @@ func compareDeps(answer string) SuggestionsDeps {
 	return deps
 }
 
-func TestGenerateSuggestionsDropsAComparisonWhoseWorksAreNotBothNamed(t *testing.T) {
-	deps := compareDeps(compareAnswer(
-		"One of these two finds the cause in the crisis, the other in the response: which account does the evidence support?",
-		"The Social Cancer", "The Underdogs"))
-	if _, err := GenerateSuggestions(t.Context(), deps, methodCompareSources, search.Facets{}, compareCatalogue()); err == nil {
-		t.Fatal("a question naming neither work in its text was accepted")
+func TestMentionsAWorkMatchesAWriterAsAWholeWord(t *testing.T) {
+	works := []search.Work{{Title: "The Quiet Century", Authors: []string{"A. Lenning"}}}
+	if !mentionsAWork("What did Lenning argue about the long peace?", works) {
+		t.Fatal("a writer's name inside the question went unnoticed")
+	}
+	if mentionsAWork("How did Lenningism spread across the provinces?", works) {
+		t.Fatal("a surname inside an adjective was read as a mention")
 	}
 }
 
-func TestGenerateSuggestionsDropsAComparisonNamingAWriterInsteadOfATitle(t *testing.T) {
-	works := []search.Work{
-		{Title: "A Contribution to the Critique of Political Economy", Authors: []string{"Karl Marx"}, Year: 1859, Kind: "book"},
-		{Title: "The Underdogs", Authors: []string{"M. Azuela"}, Year: 1915, Kind: "book"},
+func TestGenerateSuggestionsDropsAComparisonWhoseQuestionNamesAWork(t *testing.T) {
+	deps := compareDeps(compareAnswer(aClaim,
+		"What does The Underdogs assume about the reform that the other account denies?",
+		"The Social Cancer", "The Underdogs"))
+	if _, err := GenerateSuggestions(t.Context(), deps, methodCompareSources, search.Facets{}, compareCatalogue()); err == nil {
+		t.Fatal("a question with a title inside it was accepted")
 	}
-	deps := compareDeps(compareAnswer(
-		"How did Karl Marx and M. Azuela each explain a crisis of production?",
-		"A Contribution to the Critique of Political Economy", "The Underdogs"))
-	if _, err := GenerateSuggestions(t.Context(), deps, methodCompareSources, search.Facets{}, works); err == nil {
-		t.Fatal("a question naming writers instead of titles was accepted")
+}
+
+func TestGenerateSuggestionsDropsAQuestionNamingTheWriterInsteadOfTheWork(t *testing.T) {
+	deps := compareDeps(compareAnswer(aClaim,
+		"How did J. Rizal and M. Azuela each explain a crisis of production?",
+		"The Social Cancer", "The Underdogs"))
+	if _, err := GenerateSuggestions(t.Context(), deps, methodCompareSources, search.Facets{}, compareCatalogue()); err == nil {
+		t.Fatal("a question naming writers was accepted")
 	}
 }
 
 func TestGenerateSuggestionsDropsAComparisonNamingAnUnknownWork(t *testing.T) {
-	deps := compareDeps(compareAnswer("Which account leaves out the years?", "The Social Cancer", "A Book Nobody Holds"))
+	deps := compareDeps(compareAnswer(aClaim, aGeneralQuestion, "The Social Cancer", "A Book Nobody Holds"))
 	if _, err := GenerateSuggestions(t.Context(), deps, methodCompareSources, search.Facets{}, compareCatalogue()); err == nil {
 		t.Fatal("a comparison naming a work the corpus lacks was accepted")
 	}
 }
 
 func TestGenerateSuggestionsDropsAComparisonNamingOneWork(t *testing.T) {
-	deps := compareDeps(compareAnswer("What does the one book argue?", "The Social Cancer"))
+	deps := compareDeps(compareAnswer(aClaim, "What does the one book argue?", "The Social Cancer"))
 	if _, err := GenerateSuggestions(t.Context(), deps, methodCompareSources, search.Facets{}, compareCatalogue()); err == nil {
 		t.Fatal("a single-work question was accepted as a comparison")
 	}
 }
 
 func TestGenerateSuggestionsKeepsTheCorpusSpellingOfEachWork(t *testing.T) {
-	deps := compareDeps(compareAnswer(named("the social cancer", "THE UNDERDOGS"), "the social cancer", "THE UNDERDOGS"))
+	deps := compareDeps(compareAnswer(aClaim, aGeneralQuestion, "the social cancer", "THE UNDERDOGS"))
 	got, err := GenerateSuggestions(t.Context(), deps, methodCompareSources, search.Facets{}, compareCatalogue())
 	if err != nil {
 		t.Fatal(err)
@@ -84,6 +92,17 @@ func TestGenerateSuggestionsKeepsTheCorpusSpellingOfEachWork(t *testing.T) {
 	}
 	if got[0].Works[0].Title != "The Social Cancer" || got[0].Works[1].Title != "The Underdogs" {
 		t.Fatalf("works = %v, want the catalogue's own spelling", got[0].Works)
+	}
+}
+
+func TestGenerateSuggestionsKeepsTheClaimBesideTheQuestion(t *testing.T) {
+	deps := compareDeps(compareAnswer(aClaim, aGeneralQuestion, "The Social Cancer", "The Underdogs"))
+	got, err := GenerateSuggestions(t.Context(), deps, methodCompareSources, search.Facets{}, compareCatalogue())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Claim != aClaim {
+		t.Fatalf("claim = %q, want the one the writer stated", got[0].Claim)
 	}
 }
 
@@ -98,10 +117,10 @@ func TestGenerateSuggestionsAcceptsATitleTheOldRulesRefused(t *testing.T) {
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
-			deps := compareDeps(compareAnswer(named(tt.works[0], tt.works[1]), tt.works...))
+			deps := compareDeps(compareAnswer(aClaim, aGeneralQuestion, tt.works...))
 			got, err := GenerateSuggestions(t.Context(), deps, methodCompareSources, search.Facets{}, compareCatalogue())
 			if err != nil {
-				t.Fatalf("a question naming %v was refused: %v", tt.works, err)
+				t.Fatalf("a pair of %v was refused: %v", tt.works, err)
 			}
 			if len(got) != 1 {
 				t.Fatalf("got %d examples, want one", len(got))
@@ -111,7 +130,7 @@ func TestGenerateSuggestionsAcceptsATitleTheOldRulesRefused(t *testing.T) {
 }
 
 func TestGenerateSuggestionsAcceptsFewerThanThePoolCeiling(t *testing.T) {
-	deps := compareDeps(compareAnswer(named("The Social Cancer", "The Underdogs"), "The Social Cancer", "The Underdogs"))
+	deps := compareDeps(compareAnswer(aClaim, aGeneralQuestion, "The Social Cancer", "The Underdogs"))
 	got, err := GenerateSuggestions(t.Context(), deps, methodCompareSources, search.Facets{}, compareCatalogue())
 	if err != nil {
 		t.Fatal(err)
@@ -122,7 +141,7 @@ func TestGenerateSuggestionsAcceptsFewerThanThePoolCeiling(t *testing.T) {
 }
 
 func TestGenerateSuggestionsDropsAPairItMustNotCompare(t *testing.T) {
-	deps := compareDeps(compareAnswer(named("The Social Cancer", "Nationalism"), "The Social Cancer", "Nationalism"))
+	deps := compareDeps(compareAnswer(aClaim, aGeneralQuestion, "The Social Cancer", "Nationalism"))
 	works := []search.Work{
 		{Title: "The Social Cancer", Authors: []string{"J. Rizal"}, Year: 1912, Kind: "book"},
 		{Title: "Nationalism", Authors: []string{"J. Rizal"}, Year: 1917, Kind: "article"},
@@ -173,8 +192,8 @@ func TestGenerateSuggestionsAsksThePromptWrittenForTheMethod(t *testing.T) {
 		},
 		{
 			method: methodCompareSources,
-			want:   "disputants",
-			answer: compareAnswer(named("The Social Cancer", "The Underdogs"), "The Social Cancer", "The Underdogs"),
+			want:   "claim",
+			answer: compareAnswer(aClaim, aGeneralQuestion, "The Social Cancer", "The Underdogs"),
 		},
 		{
 			method: methodTimeline,
@@ -199,7 +218,7 @@ func TestGenerateSuggestionsAsksThePromptWrittenForTheMethod(t *testing.T) {
 }
 
 func TestGenerateSuggestionsNamesTheWorksItMayUseForAComparison(t *testing.T) {
-	fake := &scriptModel{texts: []string{compareAnswer(named("The Social Cancer", "The Underdogs"), "The Social Cancer", "The Underdogs")}}
+	fake := &scriptModel{texts: []string{compareAnswer(aClaim, aGeneralQuestion, "The Social Cancer", "The Underdogs")}}
 	deps := suggestionDeps(newMemPool("f1"), "")
 	deps.Model = fake
 	deps.Works = func(context.Context) ([]search.Work, error) { return compareCatalogue(), nil }
@@ -237,12 +256,12 @@ func TestEnsurePoolFillsOnlyTheMethodsThatAreMissing(t *testing.T) {
 		t.Fatalf("the pools a missing corpus description did not block are absent: %v", p.byFingerprint)
 	}
 	if len(p.pool(methodCompareSources)) != 0 {
-		t.Fatalf("a compare pool was written with no catalogue to name works from: %v", p.pool(methodCompareSources))
+		t.Fatalf("a compare pool was written with no catalogue to pair works from: %v", p.pool(methodCompareSources))
 	}
 
 	writes := p.writes
 	deps.Works = func(context.Context) ([]search.Work, error) { return compareCatalogue(), nil }
-	deps.Model = &scriptModel{repeat: compareAnswer(named("The Social Cancer", "The Underdogs"), "The Social Cancer", "The Underdogs")}
+	deps.Model = &scriptModel{repeat: compareAnswer(aClaim, aGeneralQuestion, "The Social Cancer", "The Underdogs")}
 	if generated, err := EnsurePool(context.Background(), deps); err != nil || !generated {
 		t.Fatalf("generated = %v, err = %v; want the compare pool filled", generated, err)
 	}
@@ -273,11 +292,11 @@ func TestEnsurePoolKeepsTheMethodsThatSucceeded(t *testing.T) {
 }
 
 func TestGenerateSuggestionsDropsAQuestionThatWouldBeClamped(t *testing.T) {
-	long := named("The Social Cancer", "The Underdogs") + strings.Repeat(" and what did each make of the years that followed", 3)
+	long := aGeneralQuestion + strings.Repeat(" and what did each make of the years that followed", 3)
 	if len([]rune(long)) <= maxBubbleRunes {
 		t.Fatalf("the fixture is %d runes, short enough to survive", len([]rune(long)))
 	}
-	deps := compareDeps(compareAnswer(long, "The Social Cancer", "The Underdogs"))
+	deps := compareDeps(compareAnswer(aClaim, long, "The Social Cancer", "The Underdogs"))
 	if _, err := GenerateSuggestions(t.Context(), deps, methodCompareSources, search.Facets{}, compareCatalogue()); err == nil {
 		t.Fatal("a question longer than the bubble holds was accepted")
 	}
@@ -288,7 +307,7 @@ func TestGenerateSuggestionsDescribesEachWorkByItsSummary(t *testing.T) {
 		{Title: "The Social Cancer", Authors: []string{"J. Rizal"}, Year: 1912, Kind: "book", Summary: "A novel of colonial abuse and its reckoning."},
 		{Title: "The Underdogs", Authors: []string{"M. Azuela"}, Year: 1915, Kind: "book", Summary: "A soldier's account of a revolution that outlived its cause."},
 	}
-	fake := &scriptModel{texts: []string{compareAnswer(named("The Social Cancer", "The Underdogs"), "The Social Cancer", "The Underdogs")}}
+	fake := &scriptModel{texts: []string{compareAnswer(aClaim, aGeneralQuestion, "The Social Cancer", "The Underdogs")}}
 	deps := suggestionDeps(newMemPool("f1"), "")
 	deps.Model = fake
 	deps.Works = func(context.Context) ([]search.Work, error) { return works, nil }
@@ -304,7 +323,7 @@ func TestGenerateSuggestionsDescribesEachWorkByItsSummary(t *testing.T) {
 
 func TestGenerateSuggestionsRetriesACallThatAnsweredNothing(t *testing.T) {
 	deps := compareDeps("")
-	deps.Model = &scriptModel{texts: []string{"", compareAnswer(named("The Social Cancer", "The Underdogs"), "The Social Cancer", "The Underdogs")}}
+	deps.Model = &scriptModel{texts: []string{"", compareAnswer(aClaim, aGeneralQuestion, "The Social Cancer", "The Underdogs")}}
 	got, err := GenerateSuggestions(t.Context(), deps, methodCompareSources, search.Facets{}, compareCatalogue())
 	if err != nil {
 		t.Fatalf("an empty first answer was not retried: %v", err)

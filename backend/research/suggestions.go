@@ -59,11 +59,12 @@ type generatedPool struct {
 	Questions []string `json:"questions"`
 }
 
-// GeneratedComparison is the compare prompt's answer: each question beside the two works it
-// names, so a title can be checked against the catalogue before it is stored.
+// GeneratedComparison is the compare prompt's answer: a general question, the claim it
+// rests on, and the two works it pairs. The question names neither work.
 type GeneratedComparison struct {
 	Questions []struct {
 		Question string   `json:"question"`
+		Claim    string   `json:"claim"`
 		Works    []string `json:"works"`
 	} `json:"questions"`
 }
@@ -120,11 +121,14 @@ func compareSuggestions(ctx context.Context, d SuggestionsDeps, prompt string, w
 			}
 			continue
 		}
-		titles := []string{named[0].Title, named[1].Title}
-		if !namesBoth(question, titles) || !fitsBubble(question) {
+		if mentionsAWork(question, named) || !fitsBubble(question) {
 			continue
 		}
-		out = append(out, store.Suggestion{Question: question, Works: suggestionWorks(named[:2])})
+		out = append(out, store.Suggestion{
+			Question: question,
+			Claim:    strings.TrimSpace(item.Claim),
+			Works:    suggestionWorks(named[:2]),
+		})
 	}
 	return cleanSuggestionDupes(out, SuggestionPoolSize), nil
 }
@@ -240,21 +244,51 @@ func GenerateSuggestions(ctx context.Context, d SuggestionsDeps, method string, 
 // minComparisonWorks is the method's own requirement.
 const minComparisonWorks = 2
 
-// maxBubbleRunes is the four-line bubble's measured capacity (180 at 1512px, 173 at 1440px).
+// maxBubbleRunes is the four-line bubble's measured capacity, a looser backstop than the 120 the prompt asks for.
 const maxBubbleRunes = 180
 
 func nameableTitle(title string) bool {
 	return strings.TrimSpace(title) != ""
 }
 
-func namesBoth(question string, named []string) bool {
+func mentionsAWork(question string, works []search.Work) bool {
 	lowered := strings.ToLower(question)
-	for _, title := range named {
-		if !strings.Contains(lowered, strings.ToLower(title)) {
-			return false
+	for _, work := range works {
+		if title := strings.ToLower(strings.TrimSpace(work.Title)); title != "" && strings.Contains(lowered, title) {
+			return true
+		}
+		for _, author := range work.Authors {
+			name := strings.ToLower(strings.TrimSpace(author))
+			if name != "" && containsPhrase(lowered, name) {
+				return true
+			}
+			if surname := surnameIn(author); surname != "" && containsPhrase(lowered, surname) {
+				return true
+			}
 		}
 	}
-	return true
+	return false
+}
+
+func containsPhrase(haystack, phrase string) bool {
+	index := strings.Index(haystack, phrase)
+	for index >= 0 {
+		before := index == 0 || !isWordRune(rune(haystack[index-1]))
+		after := index+len(phrase) == len(haystack) || !isWordRune(rune(haystack[index+len(phrase)]))
+		if before && after {
+			return true
+		}
+		next := strings.Index(haystack[index+1:], phrase)
+		if next < 0 {
+			return false
+		}
+		index += next + 1
+	}
+	return false
+}
+
+func isWordRune(r rune) bool {
+	return (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '\''
 }
 
 func heldTitles(works []search.Work) map[string]search.Work {

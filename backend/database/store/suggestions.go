@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	db "github.com/commoddity/tributary/backend/database/sqlc"
 )
 
@@ -20,10 +22,11 @@ type SuggestionWork struct {
 
 // Suggestion is one example question, and the works a comparison's question pairs.
 //
-// Works is empty for a survey or a timeline. The click prefills the picker from them, and
-// the card reads their credits for the caption.
+// Works and Claim are empty for a survey or a timeline. Claim is the shared subject both
+// works address, which proves the question belongs to its pair.
 type Suggestion struct {
 	Question string
+	Claim    string
 	Works    []SuggestionWork
 }
 
@@ -53,6 +56,7 @@ func (s *Store) ReplaceSuggestions(ctx context.Context, fingerprint, method stri
 		for _, question := range questions {
 			if err := q.InsertResearchSuggestion(ctx, db.InsertResearchSuggestionParams{
 				Question:    question.Question,
+				Claim:       claimOf(question.Claim),
 				Fingerprint: fingerprint,
 				Method:      method,
 				Works:       nonNilStrings(workTitles(question.Works)),
@@ -62,6 +66,11 @@ func (s *Store) ReplaceSuggestions(ctx context.Context, fingerprint, method stri
 		}
 		return nil
 	})
+}
+
+func claimOf(claim string) pgtype.Text {
+	trimmed := strings.TrimSpace(claim)
+	return pgtype.Text{String: trimmed, Valid: trimmed != ""}
 }
 
 func workTitles(works []SuggestionWork) []string {
@@ -91,6 +100,7 @@ func (s *Store) Suggestions(ctx context.Context, fingerprint string) (map[string
 		}
 		out[row.Method] = append(out[row.Method], Suggestion{
 			Question: row.Question,
+			Claim:    row.Claim,
 			Works:    works,
 		})
 	}

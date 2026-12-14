@@ -7,8 +7,8 @@ SELECT (count(*)::bigint::text || ':' ||
 FROM documents;
 
 -- name: InsertResearchSuggestion :exec
-INSERT INTO research_suggestions (question, fingerprint, method, works)
-VALUES (sqlc.arg(question), sqlc.arg(fingerprint), sqlc.arg(method), sqlc.arg(works)::text[]);
+INSERT INTO research_suggestions (question, claim, fingerprint, method, works)
+VALUES (sqlc.arg(question), sqlc.arg(claim), sqlc.arg(fingerprint), sqlc.arg(method), sqlc.arg(works)::text[]);
 
 -- name: ListResearchSuggestions :many
 -- Every pool for one corpus state, in question order so a reader who reloads twice sees the
@@ -23,6 +23,7 @@ VALUES (sqlc.arg(question), sqlc.arg(fingerprint), sqlc.arg(method), sqlc.arg(wo
 SELECT rs.id,
        rs.method,
        rs.question,
+       COALESCE(rs.claim, '')::text AS claim,
        COALESCE(
          json_agg(json_build_object(
            'title', w.title,
@@ -42,7 +43,7 @@ LEFT JOIN LATERAL (
   LIMIT 1
 ) d ON true
 WHERE rs.fingerprint = $1
-GROUP BY rs.id, rs.method, rs.question
+GROUP BY rs.id, rs.method, rs.question, rs.claim
 ORDER BY rs.method, rs.id;
 
 -- name: DeleteResearchSuggestions :exec

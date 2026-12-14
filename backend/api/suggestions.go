@@ -28,6 +28,7 @@ func NewSuggestions(reader SuggestionReader) SuggestionsHandler {
 
 type suggestionPayload struct {
 	Question string                  `json:"question"`
+	Claim    string                  `json:"claim,omitempty"`
 	Works    []suggestionPayloadWork `json:"works,omitempty"`
 }
 
@@ -63,7 +64,11 @@ func (h SuggestionsHandler) Get(w http.ResponseWriter, r *http.Request) {
 		for method, questions := range got {
 			payload := make([]suggestionPayload, 0, len(questions))
 			for _, question := range questions {
-				payload = append(payload, suggestionPayload{Question: question.Question, Works: worksPayload(question.Works)})
+				payload = append(payload, suggestionPayload{
+					Question: question.Question,
+					Claim:    question.Claim,
+					Works:    worksPayload(question.Works),
+				})
 			}
 			if len(payload) > 0 {
 				pools[method] = payload

@@ -302,6 +302,8 @@ export type SuggestionWork = {
 /** Suggestion is one example question, and the works a comparison pairs. */
 export type Suggestion = {
   question: string
+  /** claim is the shared subject a comparison's two works both address, absent elsewhere. */
+  claim?: string
   /** works is present only for a comparison, which sets two works against each other. */
   works?: SuggestionWork[]
 }

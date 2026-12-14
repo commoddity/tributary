@@ -150,6 +150,12 @@ components:
       required: [question]
       properties:
         question: {type: string}
+        claim:
+          type: string
+          description: |
+            The shared subject a comparison's two works both address, in plain declarative
+            form, naming neither. Present only for a comparison, and stored so a later
+            reader can check that the question really belongs to its pair.
         works:
           type: array
           description: |

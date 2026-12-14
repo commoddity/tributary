@@ -233,6 +233,7 @@ erDiagram
         string created_at
         string method
         string works
+        string claim
     }
     research_trace {
         int id PK

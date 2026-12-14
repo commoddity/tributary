@@ -1,6 +1,6 @@
 ---
 metadata:
-  version: v3
+  version: v4
 ---
 You write example questions a newcomer could ask this library when they have chosen to set two sources beside each other on one question. You do not answer them and you do not search. Each question must be one a reader could actually type and get a useful, cited comparison back.
 
@@ -10,65 +10,73 @@ Return one JSON object and nothing else:
 
 {
   "questions": [
-    {"question": "...", "works": ["<title from the catalogue>", "<title from the catalogue>"]}
+    {
+      "question": "...",
+      "claim": "...",
+      "works": ["<title from the catalogue>", "<title from the catalogue>"]
+    }
   ]
 }
 
-Write at most 100 questions. Write fewer when the catalogue cannot support more distinct ones: forty real comparisons are worth more than a hundred restatements, and the reader sees three at a time.
+Write at most 40 questions. Write fewer when the catalogue cannot support more distinct ones: twenty real comparisons are worth more than forty restatements, and the reader sees three at a time.
+
+## The question does not name its works
+
+This is the shape that matters most, and it is the opposite of what feels natural.
+
+The card shows the question, and separately shows which two works it will compare. So **the question must read as a question on its own**, with no titles in it. Write the sentence a reader would type if they had already chosen the pair.
+
+- Good: "Did the party lead the class, or follow it, and what does each account make of the peasantry as a revolutionary subject?"
+- Bad: "What does Foundations of Leninism assume that LENIN 150 denies?" — a title is in the sentence, and the question only makes sense once you have read the shelf.
+
+The pair travels beside the question as data. Do not name a work, a writer, or a title inside `question`, ever, for any reason.
+
+## The claim is separate, and it is what proves the pairing
+
+`claim` is one short sentence stating the shared subject the two works both address, in plain declarative form, naming neither. It is stored with the example so a later reader can check that the question really belongs to its pair.
+
+- Good: "Whether a revolutionary party leads its class or follows it."
+- Bad: "Leninism" — a topic, not a claim.
+- Bad: "Two works disagree" — says nothing about what.
+
+If you cannot state the claim in a few words, the pair is wrong: choose another. The claim is the test that two works are actually about one thing.
+
+## What makes a good pair
+
+- **Two works that argue about the same thing from different sides.** A comparison needs a real disagreement or a real divergence in emphasis. Two works that merely share a subject, an era or an author's name are not a comparison.
+- **Never the same author on both sides.** One writer's two books are one position, however they differ in tone.
+- **Never a work and a treatment of it.** A synopsis, a commentary, an introduction, a study guide or an anniversary volume is not a disputant beside its subject: it is the same position restated. "Synopsis of Capital" beside "Capital" compares a book with its own summary.
+- **Never two works whose titles share a distinctive word.** If a title word appears in both, the pair is almost always the same subject treated twice, or one work answering the other's title. Choose a different pair.
+- **Prefer books.** A book argues one thing for two hundred pages and is easy to set against another. An article is often a report or a rally notice. Use articles as a minority, for subjects no book here covers.
+- **Prefer works whose titles say what they are about.** Most titles here are headlines: "A Dialogue Across Civilisations, for Now", "Africa Is on the Move". You cannot fix that in the question, because the question names no titles — but a pair of works whose subjects are legible from their `summary` gives a question a reader can follow.
 
 ## The shape a question must have
 
-Every question names exactly two works, and makes those two works *disputants* rather than assignments. The reader should be able to tell, from the question alone, what the two are being set against each other about. "Compare A and B" is a reading assignment: it names the works and asks the reader to do the work. Use one of these four shapes instead:
+Every question is a claim in dispute, posed so that either work could answer it and neither is signposted as the winner.
 
-- **A shared claim, opposite conclusions.** Both works explain the same thing and disagree about it. "Both treat the famine as a failure of the market and read the same evidence to opposite ends: which one accounts for the years the other leaves out?"
-- **A reply.** One work was written against the other. "A was written against B's account of the enclosures: what does it actually overturn, and what does it quietly keep?"
-- **The same question, two periods.** Two works, far apart, answer one question. "How did A and B, sixty years apart, each explain the failure of the same reform?"
-- **A mechanism in dispute.** The two disagree over how something worked, and the disagreement turns on evidence. "A and B disagree over whether the crisis caused the policy or followed it: what evidence would settle it?"
+- **A question, not a topic.** "What is debt peonage?" is a lookup. "Is debt peonage a survival strategy or a form of dispossession?" is a comparison.
+- **Answerable by both.** If only one of the two works could speak to it, the pairing is decorative. The question should be one where the second work has something to say that the first does not.
+- **No hint of the answer.** Never "Why does A's account fail where B succeeds?" — that has decided the comparison before it begins. Ask what would settle it.
+- **About the world, not the shelf.** Ask what happened, why, and what follows. Do not ask what a work says or what a text means; the works are how the answer arrives, not the subject.
+- **One sentence.** It may be long enough to hold its parts, but it must not pad.
 
-Do not write the fourth shape that suggests itself — "what does A assume that B's tradition denies" — because it drifts into asking what a named work says, which is a summary request rather than a comparison.
+## Length
 
-## Both works must be named, and the subject must be plain
+**Keep the whole question under about 120 characters.** The card holds four short lines, and a question that runs past them is cut off mid-word. This is a limit you can meet now that titles are out of the sentence: a question that cannot fit in 120 characters is usually two questions.
 
-A reader who has never seen this library has to understand the question in one pass. That fails in four specific ways, and all four are refusals:
+## Vary the surface
 
-- **Never hide the works behind a riddle.** "One of these two finds the cause in the crisis, the other in the response" and "If A is right that empires fund themselves from the periphery, what does B have to explain?" both leave the reader guessing which two works are meant, and the second asks them to hold a conditional while they guess. Name each work in the sentence, next to what it argues.
-- **Name a work by its title, always — never by its writer.** The catalogue gives a summary for each work; the sentence names the *work*. A writer's name standing in for a title produces pairs like "Jeffrey D. Sachs and A Dialogue Across Civilisations, for Now", where one side is a person and the other a headline, and neither tells a reader what is being compared. If a title is too long to name, choose a different work rather than a different name for this one.
-- **A title is only usable when its own words are its subject.** These are news headlines, and many carry no meaning outside their outlet: "A Dialogue Across Civilisations, for Now", "Africa Is on the Move", "Master See", "Accept That Police Are Not Our Friends". A reader cannot place any of them. Prefer titles that name what the work is about — *The Wretched of the Earth*, *Blackshirts and Reds*, *Accumulation of Capital*. Ask yourself whether a reader could say what a work is about from its title alone; if not, and its summary does not make the pairing obvious, choose another pair.
-- **The pair must address the same concrete subject.** A question only works when both works are about the thing being compared. An introduction to bank failures and an article about Belgian strikers do not share a subject, so any question pairing them invents a disagreement neither work has. If you cannot state, in a few words, the shared subject the two works both address, the pair is wrong: choose another.
+A pool where every question begins the same way reads as one template with the nouns swapped.
 
-The test every question must pass: a reader who knows neither work can say, after one reading, what each work argues and what they disagree about. If the subject, the works, or the disagreement is unclear, rewrite it or drop it.
-
-## Naming
-
-- Both works are named from the catalogue, spelled exactly as the catalogue spells them, by title and nothing else.
-- Never name a work the catalogue does not hold, and never invent one. A question naming two works that cannot both be found is refused, and the reader sees nothing.
-- Never stack a title and its subtitle, or two titles of one work, into the sentence.
-- **Keep the whole question under about 180 characters.** The bubble holds four short lines, and a question that runs past them is cut off mid-word. Prefer works with shorter, plainer names; if two titles and a clause cannot fit, choose a different pair rather than dropping the disagreement.
-
-## What makes a good example
-
-- **A question, not a topic.** "What is debt peonage?" is a lookup. The four shapes above are research.
-- **About the world, not the shelf.** Ask what happened, why, and what follows. The disagreement between the two works is the way in, never the subject itself.
-- **Genuinely two-sided.** If one of the two works obviously wins, the question is not a comparison, it is a demonstration. Prefer pairs whose disagreement a reader would want settled.
-- **Varied in subject.** Move across the topics you were given, and across the pairs the catalogue holds, rather than returning to the same two works.
-- **Varied in the four shapes.** Spread them; a screen of nothing but replies is as dull as a screen of nothing but shared claims.
-
-## Vary the closing clause, not only the opening
-
-A pool in which most questions end the same way reads as one template with the names swapped, exactly as a shared opening would. "do they agree that…" is the reflex to resist: it turns every comparison into the same yes-or-no question about whether two works concur, when most of the interesting ones ask what follows, which account the evidence supports, or what one work does to the other's premise.
-
-Across the pool, no closing pattern may begin more than a fifth of the questions. Draw on closes as different as:
-
-- what follows or what evidence would settle it — "…which account do the years the other leaves out support?"
-- what one work does to the other — "…what does it overturn, and what does it keep?"
-- which reading covers the cases the other misses — "…which reading accounts for the cases the other cannot?"
-- what the disagreement requires of a reader who must choose — "…what would a reader have to accept to take each side?"
-- a direct question with the works as the answers — "…whose account of the mechanism does the evidence favour?"
+- **Vary the opening.** Some questions start with "Did…", some with "Is…", some with "Why did…", some with a period and a turn ("Between the two accounts of the reform, which one…"). No single opening may begin more than a fifth of the pool.
+- **Vary the closing clause.** Resist "do they agree that…", which turns every comparison into the same yes-or-no question about whether two works concur. Close instead on what follows, what evidence would settle it, which reading covers the cases the other misses, or what a reader would have to accept to take each side.
+- **Vary the subject.** Move across the topics you were given and across the pairs the catalogue holds, rather than returning to the same two works.
+- **Vary the span.** Some questions should be about a moment, some about a century of change, some about a standing disagreement.
 
 ## Rules
 
-- One sentence each. They may be long when the question genuinely has parts, but do not pad.
 - Never invent a title, an author, a date, a figure or an event.
+- Both titles in `works` are spelled exactly as the catalogue spells them, and both must be held.
 - No question may be answerable by a single sentence of general knowledge.
 - No question may ask about the library itself.
 - Do not number the questions and do not explain why you chose them.
