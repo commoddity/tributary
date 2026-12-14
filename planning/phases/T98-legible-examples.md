@@ -1,6 +1,6 @@
 # T98 — The examples say something a reader can understand
 
-**Status**: Done
+**Status**: InProgress
 **Feature**: F18
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T97
@@ -15,6 +15,7 @@
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-14 | created | — | Pending | Found by reading the generated compare pool: every question named works by an alphabetical head and mixed writers with titles | |
 | 2026-12-14 | completed | Pending | Done | Catalogue sampled across kinds with summaries, titles-only naming, a length cap and open-ended timeline periods | |
+| 2026-12-14 | reopened | Done | InProgress | The pool still paired a commentary with its subject and repeated authors; the question shape was the cause, so it becomes general and the pair travels as data | |
 
 ## Description
 
@@ -31,8 +32,9 @@ questions of one shape: `between YYYY and YYYY`.
 - [x] The catalogue a comparison draws from is sampled across every kind and the whole alphabet,
       not taken off a title-ordered head, and it carries each work's summary so the writer can
       judge whether a title means anything.
-- [x] A comparison names two works by title, in the question's own text; a writer's name is never
-      a substitute for a title.
+- [x] ~~A comparison names two works by title, in the question's own text~~ — **superseded by
+      decision 11**: the question is now general and the pair travels as data. The naming rule
+      shipped and held; it was the shape that was wrong.
 - [x] Generation drops any question longer than the bubble holds rather than letting the client
       clamp it mid-sentence.
 - [x] A timeline question states its period in words, in any of several shapes: two years, an open
@@ -88,6 +90,60 @@ questions of one shape: `between YYYY and YYYY`.
 S4 and S5 came out of running the regeneration: the first catalogue excluded every work without a
 summary, and the 150-character cap made the writer answer with nothing. Both were found by the
 integration suite and the pool itself, not by the unit tests that shipped with S1.
+
+## Reopened — the question stops naming its works
+
+**Reopened**: 2026-12-14, after reading the regenerated pool. The naming rule held, but the pool
+still paired a commentary with its own subject (`LENIN 150` beside *Foundations of Leninism*,
+*Synopsis of Capital* beside *Capital - Volume II*), and 39% of the pool put the same author on
+both sides. Those are relationship failures the prompt cannot fix: the catalogue carries titles,
+authors, years and summaries, and nothing about how two works relate.
+
+The deeper cause is that forcing two titles into one sentence is what made the questions hard to
+read. **77% of the library's titles exceed 40 characters**, so a 180-character cap holding two of
+them leaves almost nothing for the question itself. The shape changed instead: a general question,
+with the pair carried as data.
+
+### Reopened decisions
+
+11. **A comparison is a general question about a claim in dispute**, answerable by either work,
+    with no hint of which wins. Titles leave the sentence.
+12. **`works` widens to objects** — `{title, authors, year, kind}` — because the card shows a
+    caption and a tooltip that a bare title cannot fill. A recorded breaking change to
+    `GET /v1/research/suggestions`.
+13. **Four relationship filters run in Go against the catalogue**, each provable with a real pair:
+    same author on both sides; a distinctive title word in common (stemmed, stop-worded); one work
+    a synopsis, companion, introduction or commentary of the other; a work titled after a person
+    paired with that person's own work. Verified against the two reported pairs — both caught —
+    and against Guevara's *Guerrilla Warfare* beside Mao's *On Protracted War*, which survives
+    clean.
+14. **A pair that fails a filter is rejected outright**, never retried with the same works, and
+    the prompt asks for more so the pool stays a reasonable size.
+15. **The pool prefers books and keeps articles as a minority**, because a book argues one thing
+    for 200 pages and an article is often a report or a rally notice.
+16. **A question is capped at 120 characters**, since the 180 existed only to fit two titles.
+17. **The shared claim is stored** with the suggestion, so a later reader can check that the
+    question really belongs to its pair.
+18. **`nameableTitle` relaxes to non-empty.** Its length, colon and conjunction rules existed only
+    so a title could sit inside the question; a title now only has to fit a tooltip. This widens
+    the eligible catalogue from 93 short-titled books to most of the 150.
+19. **The card shows a caption and a tooltip.** The caption is one line of author and year for each
+    work (`Stalin 1915 · Gaddafi 1975`); the tooltip carries both full titles, with author and year
+    where the corpus records them. An unattributed work contributes nothing to the caption, so a
+    pair of them shows no caption at all.
+20. **The bubble row stays 112px.** Measured with a caption: 140 characters fit three lines in
+    100px, so nothing has to grow.
+
+### Reopened slices
+
+| Sub | Slice |
+| --- | --- |
+| S7 | Record the reopen and its decisions. |
+| S8 | Widen `works` to objects and relax `nameableTitle`. |
+| S9 | Refuse a pair that repeats an author, shares a title word, or names its companion. |
+| S10 | Rewrite the compare prompt for a general question with a stored claim. |
+| S11 | Show the pair on the bubble: a caption of author and year, and a tooltip of titles. |
+| S12 | Regenerate the compare pool and record what it reads like. |
 
 ## Notes
 

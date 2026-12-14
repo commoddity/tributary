@@ -16,6 +16,12 @@ skill runs. The output is a **confirmed intent file** at
 `planning/intents/Fnn.md`. Every decision is made or deliberately deferred.
 Nothing is silently assumed.
 
+## The one hard rule
+
+**Every round goes through the `AskQuestion` tool. No exceptions.** That is the popup dialog, not prose. A round written only as text is not a round: it is an unasked question, and it does not count as done. This holds even when the questions look open-ended, even when there is a single question, and even when you already gave a recommendation in the message — the dialog is the record and the answer you read back.
+
+If you catch yourself writing a round and not calling the tool in the same turn, stop and call it before sending.
+
 **You do not write phase stubs, execution plans, or code.** You interview until
 the frontier is empty, restate, and wait for an explicit yes. Then you write
 the intent file and **stop the turn**.
@@ -188,6 +194,7 @@ path of the intent file and that `/setup-tasks Fnn` consumes it (then
 ## Red flags
 
 - Recording a ➡️ recommendation the human never answered
+- A round written as prose without an `AskQuestion` call in the same turn
 - Three rounds with confidence unchanged and no reframing
 - A summary missing Out of scope or Slice shape
 - Writing `planning/intents/Fnn.md` before yes

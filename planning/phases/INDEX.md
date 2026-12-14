@@ -133,7 +133,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T95 | F18 | [The two views, proved against a survey that did not change](./T95-two-views-proof.md) | ✅ | T94 | T96 | L8 | One question, three methods, three renderings; exports byte-identical |
 | T96 | F18 | [The examples name the method they are for](./T96-method-examples.md) | ✅ | T95 | T97 | L7 | Path: a new chat → pick a method beside the examples → click one → the question is staged with that method. Three pools, a three-way control, a click that starts no job |
 | T97 | F18 | [Background generation is charged, not free](./T97-metered-generation.md) | ✅ | T96 | T98 | L4 | Path: a corpus change → the refresher reserves against the cap → the model runs → the cost is settled. A refused reservation reaches no model |
-| T98 | F18 | [The examples say something a reader can understand](./T98-legible-examples.md) | ✅ | T97 | T99 | L6 | Path: a new chat → three comparison examples → every question names two works whose subjects are legible from their own words |
+| T98 | F18 | [The examples say something a reader can understand](./T98-legible-examples.md) | InProgress | T97 | T99 | L6 | Path: a new chat → three comparison examples → a general question about a claim in dispute, with its two works carried as data |
 | T99 | F18 | [The running status takes only the room it needs](./T99-tight-status-band.md) | ✅ | T98 | — | L6 | Path: a job starts → the status band holds its height without reserving empty lines above the composer |
 
 ## Slice shape
