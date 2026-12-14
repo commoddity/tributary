@@ -68,7 +68,7 @@ the client sees it: `report.Section.ID` carries it (`backend/research/write.go:1
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | Record the operating files and phase stubs. | — |
+| S1 | Record the operating files and phase stubs. | `2c9c4bd` |
 | S2 | Send the work a section speaks for with the report. | — |
 | S3 | Read the report's view off its method. | — |
 | S4 | Set a comparison's works side by side. | — |

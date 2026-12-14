@@ -98,7 +98,7 @@ func (s *Service) compiledPayload(job store.ResearchJob, combined report.Report)
 		},
 	}
 	for _, section := range combined.Sections {
-		entry := reportSectionPayload{Title: section.Title}
+		entry := reportSectionPayload{Title: section.Title, Identity: section.ID, Kind: section.Kind}
 		for _, block := range section.Blocks {
 			entry.Blocks = append(entry.Blocks, reportBlockPayload{Text: block.Text, Footnotes: block.Footnotes})
 		}
@@ -174,7 +174,9 @@ func turnOf(question string, payload reportPayload, citations []store.StoredCita
 		for _, block := range section.Blocks {
 			blocks = append(blocks, report.Block{Text: block.Text, Footnotes: block.Footnotes})
 		}
-		turn.Sections = append(turn.Sections, report.Section{Title: section.Title, Blocks: blocks})
+		turn.Sections = append(turn.Sections, report.Section{
+			ID: section.Identity, Kind: section.Kind, Title: section.Title, Blocks: blocks,
+		})
 	}
 	for _, block := range payload.Synthesis {
 		turn.Synthesis = append(turn.Synthesis, report.Block{Text: block.Text, Footnotes: block.Footnotes})

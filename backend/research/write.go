@@ -108,6 +108,13 @@ func (l looseDraft) toStrict() writeDraft {
 	return out
 }
 
+// The kinds of thing a report section can stand for.
+const (
+	sectionKindWork        = "work"
+	sectionKindPeriod      = "period"
+	sectionKindSubQuestion = "sub_question"
+)
+
 func sectionIdentity(section draftSection) string {
 	if work := strings.TrimSpace(section.Work); work != "" {
 		return work
@@ -116,6 +123,16 @@ func sectionIdentity(section draftSection) string {
 		return period
 	}
 	return section.SubQuestionID
+}
+
+func sectionKind(section draftSection) string {
+	if strings.TrimSpace(section.Work) != "" {
+		return sectionKindWork
+	}
+	if strings.TrimSpace(section.Period) != "" {
+		return sectionKindPeriod
+	}
+	return sectionKindSubQuestion
 }
 
 // WriteDeps is what the writer needs.
@@ -526,7 +543,9 @@ func assemble(job store.ResearchJob, plan Plan, draft writeDraft, rows map[int64
 		if title == "" {
 			title = titles[section.SubQuestionID]
 		}
-		rep.Sections = append(rep.Sections, report.Section{ID: sectionIdentity(section), Title: title, Blocks: blocks})
+		rep.Sections = append(rep.Sections, report.Section{
+			ID: sectionIdentity(section), Kind: sectionKind(section), Title: title, Blocks: blocks,
+		})
 	}
 	if len(draft.Synthesis.Paragraphs) > 0 {
 		blocks, used := buildBlocks(draft.Synthesis.Paragraphs, draft.Synthesis.Evidence, c)

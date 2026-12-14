@@ -41,6 +41,8 @@ func Combine(turns []Turn) Report {
 		}
 		for _, section := range part.Sections {
 			out.Sections = append(out.Sections, Section{
+				ID:     section.ID,
+				Kind:   section.Kind,
 				Title:  fmt.Sprintf("Turn %d · %s", i+1, section.Title),
 				Blocks: section.Blocks,
 			})

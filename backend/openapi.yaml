@@ -153,6 +153,13 @@ components:
             properties:
               id: {type: string}
               title: {type: string}
+              identity:
+                type: string
+                description: The work or period this section speaks for, or the sub-question id. Absent on a stored turn written before it was sent.
+              identity_kind:
+                type: string
+                enum: [work, period, sub_question]
+                description: Which field `identity` was read from, so a client groups sections without parsing a heading.
               blocks:
                 type: array
                 items:

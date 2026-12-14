@@ -296,8 +296,10 @@ type reportPayload struct {
 }
 
 type reportSectionPayload struct {
-	Title  string               `json:"title"`
-	Blocks []reportBlockPayload `json:"blocks"`
+	Title    string               `json:"title"`
+	Identity string               `json:"identity,omitempty"`
+	Kind     string               `json:"identity_kind,omitempty"`
+	Blocks   []reportBlockPayload `json:"blocks"`
 }
 
 type reportBlockPayload struct {
@@ -346,7 +348,7 @@ func (s *Service) reportTurn(ctx context.Context, job store.ResearchJob, rep rep
 		}
 	}
 	for _, section := range rep.Sections {
-		entry := reportSectionPayload{Title: section.Title}
+		entry := reportSectionPayload{Title: section.Title, Identity: section.ID, Kind: section.Kind}
 		for _, block := range section.Blocks {
 			entry.Blocks = append(entry.Blocks, reportBlockPayload{Text: block.Text, Footnotes: block.Footnotes})
 		}
@@ -443,7 +445,9 @@ func shiftReportFootnotes(payload reportPayload, offset int) reportPayload {
 		for _, block := range section.Blocks {
 			blocks = append(blocks, shiftBlock(block))
 		}
-		out.Sections = append(out.Sections, reportSectionPayload{Title: section.Title, Blocks: blocks})
+		out.Sections = append(out.Sections, reportSectionPayload{
+			Title: section.Title, Identity: section.Identity, Kind: section.Kind, Blocks: blocks,
+		})
 	}
 	for _, block := range payload.Synthesis {
 		out.Synthesis = append(out.Synthesis, shiftBlock(block))

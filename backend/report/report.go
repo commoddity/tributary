@@ -64,6 +64,7 @@ type Block struct {
 type Section struct {
 	ID      string
 	Title   string
+	Kind    string
 	Blocks  []Block
 	Partial bool
 }

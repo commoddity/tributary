@@ -402,6 +402,73 @@ func TestReportContentLeavesTheContinuationToTheCard(t *testing.T) {
 	}
 }
 
+func TestASectionKnowsWhatItStandsFor(t *testing.T) {
+	cases := []struct {
+		name     string
+		section  draftSection
+		identity string
+		kind     string
+	}{
+		{
+			name:     "a declared work",
+			section:  draftSection{Work: "A Study of Uneven Growth", SubQuestionID: "q1"},
+			identity: "A Study of Uneven Growth",
+			kind:     sectionKindWork,
+		},
+		{
+			name:     "a declared period",
+			section:  draftSection{Period: "after independence", SubQuestionID: "q2"},
+			identity: "after independence",
+			kind:     sectionKindPeriod,
+		},
+		{
+			name:     "a plain survey section",
+			section:  draftSection{SubQuestionID: "q3"},
+			identity: "q3",
+			kind:     sectionKindSubQuestion,
+		},
+		{
+			name:     "a section that declares nothing",
+			section:  draftSection{},
+			identity: "",
+			kind:     sectionKindSubQuestion,
+		},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := sectionIdentity(tt.section); got != tt.identity {
+				t.Fatalf("identity = %q, want %q", got, tt.identity)
+			}
+			if got := sectionKind(tt.section); got != tt.kind {
+				t.Fatalf("kind = %q, want %q", got, tt.kind)
+			}
+		})
+	}
+}
+
+func TestTheSectionPayloadKeepsItsIdentity(t *testing.T) {
+	payload := reportPayload{
+		Method: methodCompareSources,
+		Sections: []reportSectionPayload{
+			{Identity: "A Study of Uneven Growth", Kind: sectionKindWork, Title: "What it argues"},
+			{Identity: "after independence", Kind: sectionKindPeriod, Title: "What changed"},
+			{Identity: "q1", Kind: sectionKindSubQuestion, Title: "The survey line"},
+		},
+	}
+	shifted := shiftReportFootnotes(payload, 5)
+	for i, section := range shifted.Sections {
+		if section.Identity != payload.Sections[i].Identity {
+			t.Fatalf("section %d lost its identity: %q", i, section.Identity)
+		}
+		if section.Kind != payload.Sections[i].Kind {
+			t.Fatalf("section %d lost its kind: %q", i, section.Kind)
+		}
+	}
+	if shifted.Method != methodCompareSources {
+		t.Fatalf("the payload lost its method: %q", shifted.Method)
+	}
+}
+
 func TestReportCitationCarriesTheDocumentID(t *testing.T) {
 	writer := &fakeTurns{conv: uuid.New(), attached: true}
 	svc := &Service{Conversations: writer}
