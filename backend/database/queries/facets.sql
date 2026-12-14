@@ -61,7 +61,7 @@ ORDER BY published_at ASC;
 -- less to judge it by.
 SELECT title,
        authors,
-       left(coalesce(summary, ''), 240)::text AS summary,
+       left(coalesce(summary, ''), 120)::text AS summary,
        date_part('year', published_at)::int AS year,
        kind
 FROM documents

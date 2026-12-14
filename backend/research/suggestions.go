@@ -145,10 +145,17 @@ func fitsBubble(question string) bool {
 	return len([]rune(strings.TrimSpace(question))) <= maxBubbleRunes
 }
 
+// suggestionMaxTokens and suggestionRetryTokens bound one call; reasoning shares that budget
+// on some providers, so a retry buys room rather than repeating the same wall.
+const (
+	suggestionMaxTokens   = 12_000
+	suggestionRetryTokens = 32_000
+)
+
 func (d SuggestionsDeps) complete(ctx context.Context, prompt string) (string, error) {
 	resp, err := d.Model.Generate(ctx, model.GenerateRequest{
 		Messages:        []model.Message{{Role: "user", Content: prompt}},
-		MaxTokens:       10_000,
+		MaxTokens:       suggestionMaxTokens,
 		Role:            model.RoleUtility,
 		AllowShort:      true,
 		ReasoningEffort: model.ReasoningEffortLow,
@@ -156,12 +163,13 @@ func (d SuggestionsDeps) complete(ctx context.Context, prompt string) (string, e
 	if err != nil {
 		return "", err
 	}
-	if resp.FinishReason == "length" {
-		if again, serr := d.Model.Generate(ctx, model.GenerateRequest{
+	if resp.FinishReason == "length" || strings.TrimSpace(resp.Text) == "" {
+		again, serr := d.Model.Generate(ctx, model.GenerateRequest{
 			Messages:  []model.Message{{Role: "user", Content: prompt}},
-			MaxTokens: 20_000, Role: model.RoleUtility, AllowShort: true,
+			MaxTokens: suggestionRetryTokens, Role: model.RoleUtility, AllowShort: true,
 			ReasoningEffort: model.ReasoningEffortLow,
-		}); serr == nil && again.FinishReason != "length" {
+		})
+		if serr == nil && again.FinishReason != "length" && strings.TrimSpace(again.Text) != "" {
 			resp = again
 		}
 	}
@@ -214,8 +222,8 @@ const minComparisonWorks = 2
 // maxTitleRunes is where a title costs a bubble its whole height.
 const maxTitleRunes = 60
 
-// maxBubbleRunes is what four bubble lines hold at a common window width (180 at 1512px).
-const maxBubbleRunes = 150
+// maxBubbleRunes is the four-line bubble's measured capacity (180 at 1512px, 173 at 1440px).
+const maxBubbleRunes = 180
 
 func nameableTitle(title string) bool {
 	trimmed := strings.TrimSpace(title)

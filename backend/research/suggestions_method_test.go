@@ -287,3 +287,18 @@ func TestGenerateSuggestionsDescribesEachWorkByItsSummary(t *testing.T) {
 		}
 	}
 }
+
+func TestGenerateSuggestionsRetriesACallThatAnsweredNothing(t *testing.T) {
+	deps := compareDeps("")
+	deps.Model = &scriptModel{texts: []string{"", compareAnswer(named("The Social Cancer", "The Underdogs"), "The Social Cancer", "The Underdogs")}}
+	got, err := GenerateSuggestions(t.Context(), deps, methodCompareSources, search.Facets{}, compareCatalogue())
+	if err != nil {
+		t.Fatalf("an empty first answer was not retried: %v", err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("got %d examples, want one", len(got))
+	}
+	if calls := deps.Model.(*scriptModel).calls; calls != 2 {
+		t.Fatalf("the call was made %d times, want one retry", calls)
+	}
+}
