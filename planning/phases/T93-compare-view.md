@@ -71,7 +71,7 @@ the client sees it: `report.Section.ID` carries it (`backend/research/write.go:1
 | S1 | Record the operating files and phase stubs. | `2c9c4bd` |
 | S2 | Send the work a section speaks for with the report. | `6e3833a` |
 | S3 | Read the report's view off its method. | `1c1a27e` |
-| S4 | Set a comparison's works side by side. | — |
+| S4 | Set a comparison's works side by side. | `4602cef` |
 | S5 | Say what a comparison looks like in the web app. | — |
 
 ## Execution plan (filled by /task-1-plan)
