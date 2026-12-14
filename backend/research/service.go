@@ -337,8 +337,9 @@ type Service struct {
 	Log  *slog.Logger
 	once sync.Once
 	// nextGaps carries a self-review's gaps into the next harvest.
-	nextGaps    []string
-	lastGapText map[string]string
+	nextGaps       []string
+	lastGapText    map[string]string
+	nextDraftNotes []string
 	// lastUnanswered names the sub-questions the last harvest could not fill,
 	// so the writer can mark them in the report.
 	lastUnanswered    []string
@@ -639,6 +640,8 @@ func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepRes
 	deps := s.Writer
 	deps.Partial = job.State == string(Writing) && job.Error == "budget_exhausted"
 	deps.Unanswered = s.unansweredNames(job.ID, plan)
+	deps.DraftNotes = s.nextDraftNotes
+	s.nextDraftNotes = nil
 	deps.Continues = s.continuationOf(ctx, job)
 	deps.Model = s.Trace.traced(ctx, s.Log, job.ID, TraceEvent{Stage: string(Writing), Kind: "write"}, deps.Model)
 	rep, err := Write(ctx, job, plan, job.ReviewRounds+1, deps)
@@ -752,29 +755,31 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 		return s.skipReview(ctx, job, err)
 	}
 	relationGaps := skeletonGaps(plan, rep)
-	gaps := append([]string{}, draft.Gaps...)
-	gaps = append(gaps, relationGaps...)
+	draftNotes := append([]string{}, relationGaps...)
 	for _, claim := range draft.Unsupported {
 		if trimmed := strings.TrimSpace(claim); trimmed != "" {
-			gaps = append(gaps, "The evidence does not support this claim; find support or drop it: "+trimmed)
+			draftNotes = append(draftNotes, "The evidence does not support this claim; drop it or support it from evidence already cited: "+trimmed)
 		}
 	}
 	reviewVersion, _ := s.Writer.Loader.Version(reviewPromptFile)
 	payload := map[string]any{
-		"unsupported": draft.Unsupported, "gaps": gaps, "reviewer_gaps": draft.Gaps,
-		"rounds": job.ReviewRounds, "prompt_version": reviewVersion,
+		"unsupported": draft.Unsupported, "gaps": draft.Gaps, "reviewer_gaps": draft.Gaps,
+		"draft_notes": draftNotes, "rounds": job.ReviewRounds, "prompt_version": reviewVersion,
 	}
 	step := StepResult{Next: Done}
-	if len(gaps) > 0 {
-		if job.ReviewRounds >= 2 || job.SpendUSD >= job.BudgetUSD {
-			step.Reason = reasonReviewGapsUnresolved
-			payload["unresolved"] = gaps
-			s.noteUnresolved(ctx, job, gaps)
-		} else {
-			step = StepResult{Next: Harvesting, Reason: reasonReviewGaps}
-			s.nextGaps = gaps
-			s.noteReviewLoop(ctx, job, gaps)
-		}
+	switch {
+	case len(draft.Gaps) > 0 && job.ReviewRounds < 2 && job.SpendUSD < job.BudgetUSD:
+		step = StepResult{Next: Harvesting, Reason: reasonReviewGaps}
+		s.nextGaps = draft.Gaps
+		s.noteReviewLoop(ctx, job, draft.Gaps)
+	case len(draftNotes) > 0 && job.ReviewRounds < 1:
+		step = StepResult{Next: Writing, Reason: reasonReviewRewrite}
+		s.nextDraftNotes = draftNotes
+		s.noteRewrite(ctx, job, draftNotes)
+	case len(draft.Gaps)+len(draftNotes) > 0:
+		step.Reason = reasonReviewGapsUnresolved
+		payload["unresolved"] = append(append([]string{}, draft.Gaps...), draftNotes...)
+		s.noteUnresolved(ctx, job, append(append([]string{}, draft.Gaps...), draftNotes...))
 	}
 	s.Trace.record(ctx, s.Log, job.ID, TraceEvent{
 		Stage: string(Reviewing), Kind: "review_verdict", Payload: payload,
@@ -797,6 +802,8 @@ const reasonFocusWorksUnavailable = "focus_works_unavailable"
 
 // reasonReviewGaps is the transition a review takes back to harvest with work left.
 const reasonReviewGaps = "review_gaps"
+
+const reasonReviewRewrite = "review_rewrite"
 
 // reasonReviewGapsUnresolved marks a report that finished with a gap the review would have harvested again.
 const reasonReviewGapsUnresolved = "review_gaps_unresolved"

@@ -54,12 +54,16 @@ func TestService_reviewStep_actsOnAnUnsupportedClaim(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reviewStep: %v", err)
 	}
-	if step.Next != Harvesting {
-		t.Fatalf("an unsupported claim did not send the job back to harvest: next=%v reason=%q",
+	if step.Next != Writing {
+		t.Fatalf("an unsupported claim did not send the job back to rewrite: next=%v reason=%q",
 			step.Next, step.Reason)
 	}
-	if len(svc.nextGaps) != 1 || !strings.Contains(svc.nextGaps[0], "1975 coup") {
-		t.Fatalf("the unsupported claim was not carried into the next harvest: %+v", svc.nextGaps)
+	if len(svc.nextDraftNotes) != 1 || !strings.Contains(svc.nextDraftNotes[0], "1975 coup") {
+		t.Fatalf("the unsupported claim was not carried into the rewrite: %+v", svc.nextDraftNotes)
+	}
+	if len(svc.nextGaps) != 0 {
+		t.Fatalf("drafting findings were queued as harvest gaps: %+v: a search cannot make a "+
+			"citation support a sentence it does not support", svc.nextGaps)
 	}
 }
 

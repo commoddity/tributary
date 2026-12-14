@@ -571,6 +571,21 @@ func (s *Service) noteReviewLoop(ctx context.Context, job store.ResearchJob, gap
 	})
 }
 
+func (s *Service) noteRewrite(ctx context.Context, job store.ResearchJob, notes []string) {
+	if s.Conversations == nil || len(notes) == 0 {
+		return
+	}
+	conv, ok := s.Conversations.ResearchJobConversation(ctx, job.ID)
+	if !ok {
+		return
+	}
+	_, _ = s.Conversations.AppendResearchTurn(ctx, store.ResearchTurn{
+		ConversationID: conv, Kind: store.MessageKindResearchProgress,
+		Content: RewriteSentence(notes),
+		Payload: progressPayload{JobID: job.ID.String()},
+	})
+}
+
 // noteFailure records in the thread that a job stopped, and why.
 func (s *Service) noteFailure(ctx context.Context, job store.ResearchJob, reason string) {
 	if s.Conversations == nil {

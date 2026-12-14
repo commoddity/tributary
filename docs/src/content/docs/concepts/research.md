@@ -30,9 +30,11 @@ The edges live in one table, `research.Transitions`, and `Allowed` refuses anyth
 
 A worker claims `planning`, `harvesting`, `writing`, and `reviewing`. It does not claim `awaiting_review`. That state waits for a person to approve the plan or cancel the job. Approving moves the job to `harvesting`.
 
-`reviewing` may return to `harvesting` twice. A third return is refused. The other way out of `reviewing` is `done`.
+`reviewing` has two exits besides `done`. It may return to `harvesting` when the reviewer named something a search could find — at most twice. It may return to `writing` once, to rewrite the draft from the evidence already gathered. A third return to either is refused.
 
-**A report that stops at the cap says so.** When the review has gaps left and both rounds are spent (or the budget is), the job still finishes as `done` — the report is written and is not partial — but the thread gains a line naming what the review would have searched for again, up to three gaps and a count of the rest. Without it a job that ran out of rounds read exactly like one whose review found nothing. The same gap list goes on the `review_verdict` trace row as `unresolved`, and the reviewer's own list stays beside it as `reviewer_gaps`, so a check that fired can be told from one that did not.
+**Only a findable gap goes back to search.** The reviewer reports two different things, and they need different remedies. `gaps` are sub-questions the draft leaves unaddressed that another search could fill; those return the job to `harvesting`. `unsupported` names claims the cited evidence does not carry, and an arrow the report never answers is the same kind of defect: no search makes a citation support a sentence that misread it, so those send the job to `writing` with the reviewer's sentences in the prompt, and the reader is told no new search was made. Treating both as search gaps made every review round re-harvest for a drafting fault — measured on one run, 19 of 25 first-round findings were drafting, the rewrite produced nine more, and the loop always spent its full cap on three reports.
+
+**A report that stops with findings says so.** When the review has work left and its rounds are spent (or the budget is), the job still finishes as `done` — the report is written and is not partial — but the thread gains a line naming what remains, up to three items and a count of the rest. Without it a job that ran out of rounds read exactly like one whose review found nothing. The same list goes on the `review_verdict` trace row as `unresolved`, and the reviewer's own list stays beside it as `reviewer_gaps`, so a check that fired can be told from one that did not.
 
 ## One step at a time
 
@@ -145,6 +147,8 @@ The three routes authenticate with a bearer token, so a plain link cannot fetch 
 ## In the chat
 
 A finished report is a turn in the conversation, rendered as a chat answer with the same citation chips and the same source list. Below it are three export buttons: Markdown, a print page (browser print or save as PDF), and EPUB. A report that could not answer every sub-question says so at the top, naming them; a report cut short by the budget is marked partial.
+
+**A thread holds one report per job, however many times the loop rewrote it.** A review round replaces the job's report turn and swaps its citations, so the reader gets the final answer rather than three answers stacked down the page — and a report whose text was replaced says which version it is, because otherwise an answer quietly changes under a reader who has already read it. The final revision is the one citing the most evidence, then the newest: a later pass can write a narrower report than the pass before it, and shipping that one discards evidence the job already paid to read. One run's third revision cited 30 sources where its second cited 44. A narrower revision leaves the wider report standing, and a first report is appended rather than replacing nothing.
 
 When the report lands, the composer carries the **Follow-up** actions. A report is an answer, not the end of the thread: the next question goes to whichever action is selected, and the choices differ by orders of magnitude in cost.
 

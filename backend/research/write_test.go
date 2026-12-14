@@ -293,7 +293,7 @@ func TestTheWriterBudgetGrowsWithItsPrompt(t *testing.T) {
 	if large <= small {
 		t.Fatalf("a longer prompt got no more room: %d then %d", small, large)
 	}
-	if got := writeTokens(10_000_000); got != 16_000 {
+	if got := writeTokens(10_000_000); got != 32_000 {
 		t.Fatalf("uncapped: %d", got)
 	}
 	if small < 8_000 {

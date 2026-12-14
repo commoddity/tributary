@@ -130,6 +130,7 @@ type WriteDeps struct {
 	// Unanswered names sub-questions the harvest could not fill. They are
 	// carried into the report so a thin report says why it is thin.
 	Unanswered []string
+	DraftNotes []string
 	Method     func(name string) (sections skills.Sections)
 	// PassageText resolves a cited chunk to the text the writer should read.
 	PassageText func(ctx context.Context, chunkID int64) (string, bool)
@@ -271,6 +272,12 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 		}
 	}
 	b.WriteString(skeletonBlock(plan))
+	if len(d.DraftNotes) > 0 {
+		b.WriteString("\n\nIts own review rejected the previous draft for these reasons. Fix each one using only the evidence below:\n")
+		for _, note := range d.DraftNotes {
+			fmt.Fprintf(&b, "- %s\n", note)
+		}
+	}
 	b.WriteString("\n\nSub-questions:\n")
 	for _, sub := range plan.SubQuestions {
 		fmt.Fprintf(&b, "- %s: %s\n", sub.ID, sub.Text)
@@ -410,11 +417,14 @@ func Review(ctx context.Context, job store.ResearchJob, plan Plan, rep report.Re
 	return draft, nil
 }
 
-// writeTokens sizes the writer's output budget from its prompt.
+// writeTokens sizes the writer's output budget from its prompt. The ceiling is 32_000
+// because a reasoning model spends thousands of tokens thinking before it writes a word:
+// measured, a 16_000 ceiling was consumed entirely by reasoning and returned no draft, so
+// every revision paid for a second call.
 func writeTokens(promptChars int) int {
 	n := 8_000 + promptChars
-	if n > 16_000 {
-		return 16_000
+	if n > 32_000 {
+		return 32_000
 	}
 	return n
 }

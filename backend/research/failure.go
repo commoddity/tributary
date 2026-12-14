@@ -32,6 +32,16 @@ func ReviewLoopSentence(gaps []string) string {
 	)
 }
 
+// RewriteSentence is the line shown before a review round rewrites the draft from evidence
+// it already has, so a report that changes afterwards has a stated reason in the thread.
+func RewriteSentence(notes []string) string {
+	return fmt.Sprintf(
+		"The draft is written, and its own review found %d %s where it claimed more than the evidence "+
+			"supports. Rewriting it from the evidence already gathered; no new search.",
+		len(notes), plural(len(notes), "place", "places"),
+	)
+}
+
 // FailureSentence turns an engine error into a sentence a reader can act on.
 func FailureSentence(method, reason string) string {
 	lower := strings.ToLower(reason)

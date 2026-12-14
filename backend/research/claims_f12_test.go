@@ -115,7 +115,7 @@ func TestASkeletonGapReachesTheVerdictAndNotOnlyTheReviewersOwnList(t *testing.T
 	if !ok {
 		t.Fatalf("trace = %v, want a review_verdict row", sink.kinds())
 	}
-	recorded, _ := tracePayloadOf(t, record)["gaps"].([]any)
+	recorded, _ := tracePayloadOf(t, record)["draft_notes"].([]any)
 	joined := ""
 	for _, gap := range recorded {
 		text, _ := gap.(string)
@@ -125,8 +125,9 @@ func TestASkeletonGapReachesTheVerdictAndNotOnlyTheReviewersOwnList(t *testing.T
 		t.Fatalf("the verdict recorded %q, want the plan's unanswered relation: a gap the trace omits "+
 			"cannot be told from a review that found nothing", joined)
 	}
-	if step.Next != Harvesting {
-		t.Fatalf("next = %v, want harvesting", step.Next)
+	if step.Next != Writing {
+		t.Fatalf("next = %v, want writing: an unaddressed arrow is a drafting defect, so a search "+
+			"cannot find the answer", step.Next)
 	}
 }
 

@@ -243,7 +243,7 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 		reason = "budget_exhausted"
 	}
 	rounds := job.ReviewRounds
-	if State(job.State) == Reviewing && next == Harvesting {
+	if State(job.State) == Reviewing && (next == Harvesting || next == Writing) {
 		rounds = job.ReviewRounds + 1
 	}
 	if err := Allowed(State(job.State), next, job.ReviewRounds, job.FollowUpOf != uuid.Nil); err != nil {
