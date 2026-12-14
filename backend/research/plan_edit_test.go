@@ -190,12 +190,11 @@ func TestAPlanEditIsRefusedWhenTheArrowsCannotBeRedrawn(t *testing.T) {
 	stored.Relations = []Relation{
 		{From: "p1", To: "p2", Relation: "determines", Why: "The first period sets the second."},
 	}
-	m := &scriptModel{texts: []string{`{"queries":["the first formulation"],"rationale":"Locates it."}`}}
-	svc, jobID := editServiceWithModel(t, stored, checkpoint, m)
+	svc, jobID := editServiceWithModel(t, stored, checkpoint, &scriptModel{})
 
 	incoming := twoPeriodPlan()
 	incoming.Relations = stored.Relations
-	incoming.SubQuestions[0].Text = "A rewritten line of inquiry"
+	incoming.Concepts[0].Sense = "the first formulation, as the reader now reads it"
 	_, err := svc.UpdatePlan(context.Background(), "owner", jobID, 1, incoming)
 	if !errors.Is(err, ErrRelationsUnderived) {
 		t.Fatalf("err = %v, want ErrRelationsUnderived: an edit whose arrows cannot be redrawn is refused", err)

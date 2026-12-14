@@ -40,12 +40,29 @@ func TestARedescribedIdeaRedraftsTheArrows(t *testing.T) {
 	}
 }
 
-func TestARewrittenQuestionRedraftsTheArrows(t *testing.T) {
+func TestNoQuestionEditRedraftsTheArrows(t *testing.T) {
 	stored := samplePlan()
-	changed := samplePlan()
-	changed.SubQuestions[0].Text = "A rewritten line"
-	if !planChanged(stored, changed) {
-		t.Fatal("a question rewrite left the arrows alone; it changes what the argument should claim")
+
+	rewritten := samplePlan()
+	rewritten.SubQuestions[0].Text = "A rewritten line"
+	if planChanged(stored, rewritten) {
+		t.Fatal("a question rewrite redrafted the arrows, but the redraft prompt is built from the ideas, " +
+			"the question and the method: it never reads a sub-question, so the call could not differ")
+	}
+
+	added := samplePlan()
+	added.SubQuestions = append(added.SubQuestions, SubQuestion{
+		ID: "sq_reader_1", Text: "A line the reader added", Queries: []string{"a"},
+		Rationale: "A line the reader added to the plan.",
+	})
+	if planChanged(stored, added) {
+		t.Fatal("an added question redrafted the arrows; a question is not a concept")
+	}
+
+	removed := samplePlan()
+	removed.SubQuestions = removed.SubQuestions[:2]
+	if planChanged(stored, removed) {
+		t.Fatal("a removed question redrafted the arrows; a question is not a concept")
 	}
 }
 
@@ -65,23 +82,6 @@ func TestAnUnchangedPlanRedraftsNothing(t *testing.T) {
 	stored := samplePlan()
 	if planChanged(stored, samplePlan()) {
 		t.Fatal("an unchanged plan was treated as an edit, so a save would cost a model call")
-	}
-}
-
-func TestAQuestionAddedOrRemovedLeavesTheArrowsAlone(t *testing.T) {
-	stored := samplePlan()
-	added := samplePlan()
-	added.SubQuestions = append(added.SubQuestions, SubQuestion{
-		ID: "sq_reader_1", Text: "A line the reader added", Queries: []string{"a"},
-		Rationale: "A line the reader added to the plan.",
-	})
-	if planChanged(stored, added) {
-		t.Fatal("an added question redrafted the arrows; a question is not a concept")
-	}
-	removed := samplePlan()
-	removed.SubQuestions = removed.SubQuestions[:2]
-	if planChanged(stored, removed) {
-		t.Fatal("a removed question redrafted the arrows; a question is not a concept")
 	}
 }
 
