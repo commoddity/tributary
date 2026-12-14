@@ -49,6 +49,38 @@ func TestAWiderRevisionReplacesTheEarlierReportInTheThread(t *testing.T) {
 	}
 }
 
+func TestARewriteOfTheSameWidthStillReplaces(t *testing.T) {
+	writer := &fakeTurns{conv: uuid.New(), attached: true}
+	svc := &Service{Conversations: writer}
+	job := store.ResearchJob{ID: uuid.New(), Method: "literature-review"}
+
+	first := report.Report{Summary: "The first answer [1].", Sources: []report.Source{{
+		ChunkID: 11, DocumentID: 42, Title: "River Notes", Kind: "book", Quote: "One.",
+	}}}
+	if err := svc.reportTurn(context.Background(), job, first); err != nil {
+		t.Fatal(err)
+	}
+	rewarded := report.Report{Summary: "The corrected answer [1].", Sources: []report.Source{{
+		ChunkID: 11, DocumentID: 42, Title: "River Notes", Kind: "book", Quote: "One, quoted fairly.",
+	}}}
+	job.ReviewRounds = 1
+	if err := svc.reportTurn(context.Background(), job, rewarded); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(writer.turns) != 1 {
+		t.Fatalf("the thread holds %d reports, want 1", len(writer.turns))
+	}
+	payload, ok := writer.turns[0].Payload.(reportPayload)
+	if !ok {
+		t.Fatalf("payload = %T", writer.turns[0].Payload)
+	}
+	if !strings.Contains(payload.Summary, "corrected") {
+		t.Fatalf("summary = %q, want the rewrite: a drafting fix keeps the same citations, so "+
+			"refusing it on a tie discards the correction", payload.Summary)
+	}
+}
+
 func TestANarrowerRevisionLeavesTheWiderReportStanding(t *testing.T) {
 	writer := &fakeTurns{conv: uuid.New(), attached: true}
 	svc := &Service{Conversations: writer}

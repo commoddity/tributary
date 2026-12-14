@@ -115,7 +115,7 @@ func (s *Store) ReplaceResearchReportTurn(ctx context.Context, turn ResearchTurn
 			return fmt.Errorf("store: read report turn: %w", err)
 		}
 		found = true
-		if existing >= int32(len(turn.Citations)) {
+		if existing > int32(len(turn.Citations)) {
 			return nil
 		}
 		messageID, err := q.UpdateResearchReportTurn(ctx, db.UpdateResearchReportTurnParams{

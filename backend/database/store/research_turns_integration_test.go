@@ -187,6 +187,67 @@ func TestReplacingAReportTurnRewritesItAndItsCitations(t *testing.T) {
 	}
 }
 
+func TestARewriteOfTheSameWidthReplacesTheReportTurn(t *testing.T) {
+	ctx := context.Background()
+	st := testStore
+	restore := allowUsage(t, st)
+	defer restore()
+	owner := "same-width-" + uuid.NewString()
+	t.Cleanup(func() {
+		_, _ = st.ExecForTest(ctx, "DELETE FROM usage_reservations WHERE subject = $1", owner)
+		_, _ = st.ExecForTest(ctx, "DELETE FROM conversations WHERE owner_subject = $1", owner)
+	})
+
+	conv, err := st.StartResearchThread(ctx, owner, "q")
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobID := uuid.New()
+	first := ResearchTurn{
+		ConversationID: conv, Kind: MessageKindResearchReport, Content: "the first report",
+		Payload: map[string]any{"job_id": jobID.String()},
+		Citations: []StoredCitation{
+			{N: 1, ChunkID: 11, DocumentID: 42, Title: "A", Kind: "book", Quote: "quoted loosely"},
+		},
+	}
+	if _, err := st.AppendResearchTurn(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	corrected := ResearchTurn{
+		ConversationID: conv, Kind: MessageKindResearchReport, Content: "the corrected report",
+		Payload: map[string]any{"job_id": jobID.String()},
+		Citations: []StoredCitation{
+			{N: 1, ChunkID: 11, DocumentID: 42, Title: "A", Kind: "book", Quote: "quoted fairly"},
+		},
+	}
+	found, replaced, err := st.ReplaceResearchReportTurn(ctx, corrected, jobID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !found || !replaced {
+		t.Fatalf("found = %v replaced = %v: a drafting fix keeps the same citations, so a tie "+
+			"must still replace", found, replaced)
+	}
+
+	detail, err := st.GetConversation(ctx, owner, conv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, msg := range detail.Messages {
+		if msg.Kind != MessageKindResearchReport {
+			continue
+		}
+		if msg.Content != "the corrected report" {
+			t.Fatalf("content = %q, want the correction", msg.Content)
+		}
+		for _, c := range msg.Citations {
+			if c.Quote != "quoted fairly" {
+				t.Fatalf("citation quote = %q, want the corrected one", c.Quote)
+			}
+		}
+	}
+}
+
 func TestTheCitationOffsetIgnoresTheReportsOwnOldNumbers(t *testing.T) {
 	ctx := context.Background()
 	st := testStore
