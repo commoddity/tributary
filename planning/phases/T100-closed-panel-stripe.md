@@ -34,8 +34,8 @@ part of the column the reader types in.
       across the foot of the closed stripe.
 - [x] The body's padding goes to zero with the height: border-box height 0 still pays for padding,
       so `pt-2` alone survived the collapse as a band under the stripe.
-- [x] Both the panel's border and the header's go transparent while closed, and the surface moves to
-      the header, so the stripe is one colour edge to edge.
+- [x] The panel keeps its own border and corner in both states, so the stripe reads as the same
+      kind of box the reader types in; only the divider inside it goes transparent while closed.
 - [x] The section remembers being put away, so a reload does not reopen it.
 - [x] The prompt rule carries no margin of its own: the panel's gap spaces it evenly.
 
@@ -63,9 +63,11 @@ different panels — would swap one for the other and the reader would see a jum
 `max-w` on the transition and the same element kept, the width eases alongside the height already
 being animated, so a single click reads as one motion.
 
-The border and the padding both had to go for the closed stripe to be clean, and both failed the
-same way: removing them from the layout would have changed the stripe's height by a pixel, so each
-is kept and made transparent or zero instead.
+The divider between the header and the bubbles had to go for the closed stripe to be clean, and it
+failed in the way a removed border always does: taking it out of the layout would have changed the
+stripe's height by a pixel, so it stays in the box and turns transparent instead. The panel's own
+outer border is kept in both states, because it is what makes the stripe read as the same kind of
+box the reader types in.
 
 ## Commits
 
@@ -78,6 +80,8 @@ is kept and made transparent or zero instead.
 | S5 | Space the prompt rule evenly above and below. | `d34a4c1` |
 | S6 | Match the panel's border and corner to the prompt box. | `0093b4e` |
 | S7 | Keep the stripe's own border in both states. | `78d4099` |
+| S8 | Name every slice the stripe work added. | `79795da` |
+| S9 | Describe the stripe a closed panel leaves. | `97cbab5` |
 
 S3 arrived because the header's border was not the only edge: the panel's own border stayed
 coloured along the stripe, so both borders now go transparent together and the surface moves to
