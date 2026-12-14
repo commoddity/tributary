@@ -68,6 +68,9 @@ func (b *GenkitBackend) opts(modelID string, req GenerateRequest) []ai.GenerateO
 	if req.ReasoningEffort != "" {
 		config["reasoning_effort"] = string(req.ReasoningEffort)
 	}
+	if req.Temperature != nil {
+		config["temperature"] = *req.Temperature
+	}
 	if len(config) > 0 {
 		opts = append(opts, ai.WithConfig(config))
 	}

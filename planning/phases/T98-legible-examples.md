@@ -86,6 +86,12 @@ questions of one shape: `between YYYY and YYYY`.
 | S3 | Record the legible-example rules and describe what ships. | `2b05790` |
 | S4 | Keep a work with no summary in the catalogue. | `669d2a4` |
 | S5 | Buy room when a generation call answers nothing. | `0d2eb45` |
+| S7 | Record the reopen and its decisions. | `bb302a1` |
+| S8 | Carry a comparison's works with their credits. | `7207348` |
+| S9 | Refuse a pair that repeats an author or a title word. | `842762d` |
+| S10 | Ask a general question and store the claim it rests on. | `facef7a` |
+| S11 | Caption each comparison with both works and their credits. | `afd1a0d` |
+| S12 | Forward the sampling temperature the pool needs. | pending |
 
 S4 and S5 came out of running the regeneration: the first catalogue excluded every work without a
 summary, and the 150-character cap made the writer answer with nothing. Both were found by the
@@ -146,6 +152,34 @@ with the pair carried as data.
 | S12 | Regenerate the compare pool and record what it reads like. |
 
 ## Notes
+
+**The suggestion writer's reasoning is 91% of its spend, and cannot be switched off on this wire.**
+Measured across one regeneration: 29,696 reasoning tokens against 2,815 output, and the first call
+returned **zero** output with its whole 12,000-token budget spent deliberating. `reasoning_effort:
+low` was already being sent — DeepSeek's default is `high`, so that is the floor it offers.
+
+The plugin we depend on exposes `ThinkingTypeDisabled`, so sending `thinking: {type: disabled}` is
+the obvious fix, and it does not work here: the generic `compat_oai.OpenAICompatible` plugin (the
+one `wire.go` builds for every kind, `deepseek` included) validates its config against a closed
+schema and refuses the field — `additional property thinking is not allowed`. A probe against the
+dedicated `plugins/compat_oai/deepseek` plugin accepted it and sent
+`"thinking":{"type":"disabled"}` on the wire, but that plugin takes camelCase config
+(`maxOutputTokens`, `reasoningEffort`) and rejects the `max_tokens` we send, so switching it is not
+a local change: it is a second config dialect in `genkit.go`, or a per-provider plugin selection in
+`wire.go`. Recorded rather than attempted, because the pool now generates correctly and this is a
+cost-and-latency concern rather than a correctness one.
+
+**The sampling temperature was inert.** `genkit.go` built its config from `max_tokens` and
+`reasoning_effort` only, so the `suggestionTemperature` of 0.9 — whose own comment explains the
+pool must be varied — never reached the provider on this path. Now forwarded, and
+`TestTemperatureReachesTheProvider` fails with `temperature = <nil>` when the line is removed.
+
+**The question stops naming its works.** Forcing two titles into one sentence is what made these
+questions hard to read: 77% of the library's titles exceed 40 characters, so a 180-character cap
+holding two of them left almost nothing for the question. The card now carries the pair as data —
+author and year in a caption, both full titles in the tooltip — and the question is free to be a
+question. `namesBoth` was inverted to `mentionsAWork`, which refuses a title or a writer's name
+inside the sentence and matches a surname as a whole word so "Leninist" is not read as a mention.
 
 **The generated pools, read by hand at close-out.** Neither writer has an eval baseline, so the
 pool is judged by reading it. Against the defects that prompted this task:
