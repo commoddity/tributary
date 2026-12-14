@@ -52,3 +52,13 @@ SELECT title, authors, date_part('year', published_at)::int AS year
 FROM documents
 WHERE kind = 'book' AND title <> '' AND published_at IS NOT NULL
 ORDER BY published_at ASC;
+
+-- name: FacetWorks :many
+-- The catalogue a comparison draws its two works from: every kind, not only books, because
+-- this corpus holds more articles than books. Ordered by title so a prompt built from it is
+-- the same on two calls for the same corpus.
+SELECT title, authors, date_part('year', published_at)::int AS year, kind
+FROM documents
+WHERE title <> '' AND published_at IS NOT NULL
+ORDER BY title
+LIMIT sqlc.arg(max_works)::int;

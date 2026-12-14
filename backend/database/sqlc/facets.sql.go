@@ -244,3 +244,46 @@ func (q *Queries) FacetTopics(ctx context.Context) ([]FacetTopicsRow, error) {
 	}
 	return items, nil
 }
+
+const facetWorks = `-- name: FacetWorks :many
+SELECT title, authors, date_part('year', published_at)::int AS year, kind
+FROM documents
+WHERE title <> '' AND published_at IS NOT NULL
+ORDER BY title
+LIMIT $1::int
+`
+
+type FacetWorksRow struct {
+	Title   string
+	Authors []string
+	Year    int32
+	Kind    string
+}
+
+// The catalogue a comparison draws its two works from: every kind, not only books, because
+// this corpus holds more articles than books. Ordered by title so a prompt built from it is
+// the same on two calls for the same corpus.
+func (q *Queries) FacetWorks(ctx context.Context, maxWorks int32) ([]FacetWorksRow, error) {
+	rows, err := q.db.Query(ctx, facetWorks, maxWorks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FacetWorksRow
+	for rows.Next() {
+		var i FacetWorksRow
+		if err := rows.Scan(
+			&i.Title,
+			&i.Authors,
+			&i.Year,
+			&i.Kind,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

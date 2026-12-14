@@ -81,6 +81,10 @@ type Querier interface {
 	FacetMonths(ctx context.Context) ([]FacetMonthsRow, error)
 	FacetSources(ctx context.Context) ([]FacetSourcesRow, error)
 	FacetTopics(ctx context.Context) ([]FacetTopicsRow, error)
+	// The catalogue a comparison draws its two works from: every kind, not only books, because
+	// this corpus holds more articles than books. Ordered by title so a prompt built from it is
+	// the same on two calls for the same corpus.
+	FacetWorks(ctx context.Context, maxWorks int32) ([]FacetWorksRow, error)
 	FindDocument(ctx context.Context, arg FindDocumentParams) (int64, error)
 	FinishIngestRun(ctx context.Context, arg FinishIngestRunParams) error
 	FinishResearchHarvest(ctx context.Context, arg FinishResearchHarvestParams) error

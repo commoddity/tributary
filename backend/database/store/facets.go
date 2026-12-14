@@ -44,6 +44,14 @@ type FoundationalFacet struct {
 	Year    int
 }
 
+// WorkFacet is one work a comparison may name, of any kind rather than books alone.
+type WorkFacet struct {
+	Title   string
+	Authors []string
+	Year    int
+	Kind    string
+}
+
 // CountDocuments returns the number of stored documents.
 func (s *Store) CountDocuments(ctx context.Context) (int64, error) {
 	n, err := db.New(s.pool).CountDocuments(ctx)
@@ -136,6 +144,19 @@ func (s *Store) FacetFoundational(ctx context.Context) ([]FoundationalFacet, err
 	out := make([]FoundationalFacet, len(rows))
 	for i, row := range rows {
 		out[i] = FoundationalFacet{Title: row.Title, Authors: row.Authors, Year: int(row.Year)}
+	}
+	return out, nil
+}
+
+// FacetWorks returns the works a comparison may name, by title, up to max.
+func (s *Store) FacetWorks(ctx context.Context, max int) ([]WorkFacet, error) {
+	rows, err := db.New(s.pool).FacetWorks(ctx, int32(max))
+	if err != nil {
+		return nil, fmt.Errorf("store: facet works: %w", err)
+	}
+	out := make([]WorkFacet, len(rows))
+	for i, row := range rows {
+		out[i] = WorkFacet{Title: row.Title, Authors: row.Authors, Year: int(row.Year), Kind: row.Kind}
 	}
 	return out, nil
 }
