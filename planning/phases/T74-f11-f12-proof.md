@@ -418,6 +418,11 @@ and the plan's own commit is folded into the close-out.
 | S91 | Wear each research strip's method as a badge beside its title. | `316ac3a` |
 | S92 | Record every slice this turn wrote in the commit table. | `36015c3` |
 | S93 | Key the rewrite fakes on the marker the prompt actually sends. | `88d3907` |
+| S94 | Name the last two slices in the commit table. | `debc5b2` |
+| S95 | Record the three defects the live walk found. | `55048cc` |
+
+The last row a table can carry is always one short of the newest commit, because writing its
+own row is itself a commit. `git log` is the record below S95.
 
 S85 names two commits. They were written in the same minute by two agents that each
 found the number free, and history is not rewritten to renumber a slice.
