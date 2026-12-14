@@ -35,7 +35,7 @@ pre-push:
 post-commit:
   commands:
     graphify-update:
-      # The graph holds Go and TypeScript, so a docs or planning commit has nothing
-      # to update and was paying 4.3s for the check.
-      glob: "*.{go,ts,vue}"
-      run: GRAPHIFY_BACKEND=none graphify update .
+      # The graph holds Go and TypeScript and nothing else. `glob` cannot filter a
+      # post-commit hook, because the index is empty by then, so the guard reads the
+      # commit itself; a docs or planning commit would otherwise pay 9s for nothing.
+      run: git show --name-only --format= HEAD | grep -qE '\.(go|ts|vue)$' && GRAPHIFY_BACKEND=none graphify update . || true
