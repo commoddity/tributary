@@ -48,7 +48,8 @@ func (s *Store) SaveReport(ctx context.Context, jobID uuid.UUID, revision int, r
 	})
 }
 
-// LatestReport reads the newest stored revision.
+// LatestReport reads the job's final revision: the one citing the most evidence, then the
+// newest. A review round can write a narrower report than the pass before it.
 func (s *Store) LatestReport(ctx context.Context, jobID uuid.UUID) (report.Report, error) {
 	row, err := db.New(s.pool).LatestResearchReport(ctx, pgUUID(jobID))
 	if errors.Is(err, pgx.ErrNoRows) {

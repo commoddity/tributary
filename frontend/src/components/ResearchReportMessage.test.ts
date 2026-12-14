@@ -102,6 +102,22 @@ describe('ResearchReportMessage', () => {
     expect(wrapper.find('[data-testid="research-report-continues"]').exists()).toBe(false)
   })
 
+  it('says a revised report was rewritten', () => {
+    const wrapper = mountReport({
+      payload: { ...payload, revision: 3 },
+      citations,
+      content: 'x [1].',
+    })
+    const note = wrapper.get('[data-testid="research-report-revision"]').text()
+    expect(note).toContain('Version 3')
+    expect(note).toMatch(/rewritten|review/i)
+  })
+
+  it('says nothing about revisions on a first report', () => {
+    const wrapper = mountReport({ payload, citations, content: 'x [1].' })
+    expect(wrapper.find('[data-testid="research-report-revision"]').exists()).toBe(false)
+  })
+
   it('heads a compiled report as one', () => {
     const wrapper = mountReport({ payload: { ...payload, compiled: true }, citations, content: 'x [1].' })
     const heading = wrapper.text()

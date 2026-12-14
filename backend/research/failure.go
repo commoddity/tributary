@@ -22,6 +22,16 @@ func UnresolvedSentence(gaps []string) string {
 	return b.String()
 }
 
+// ReviewLoopSentence is the line shown before a review round's work, so a report that
+// changes afterwards has a stated reason in the thread above it.
+func ReviewLoopSentence(gaps []string) string {
+	return fmt.Sprintf(
+		"The draft is written, and its own review found %d %s it would search again for. "+
+			"Reading for those now, then the report is rewritten.",
+		len(gaps), plural(len(gaps), "point", "points"),
+	)
+}
+
 // FailureSentence turns an engine error into a sentence a reader can act on.
 func FailureSentence(method, reason string) string {
 	lower := strings.ToLower(reason)

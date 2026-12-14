@@ -100,6 +100,11 @@ type Querier interface {
 	// answer that restarts at [1] makes every earlier marker ambiguous. A new answer
 	// starts from this value plus one.
 	HighestCitationNumber(ctx context.Context, conversationID pgtype.UUID) (int32, error)
+	// The highest citation number in a conversation, ignoring the report one job wrote.
+	// A revision replaces that report, so its own old numbers must not raise the offset:
+	// counting them renumbered a 44-source revision to start at [31] and left the first
+	// thirty unused.
+	HighestCitationNumberExcludingJob(ctx context.Context, arg HighestCitationNumberExcludingJobParams) (int32, error)
 	InsertChunk(ctx context.Context, arg InsertChunkParams) (int64, error)
 	InsertChunkEmbedding(ctx context.Context, arg InsertChunkEmbeddingParams) (int64, error)
 	InsertConversation(ctx context.Context, arg InsertConversationParams) (InsertConversationRow, error)
@@ -120,6 +125,10 @@ type Querier interface {
 	InsertSection(ctx context.Context, arg InsertSectionParams) error
 	InsertSegment(ctx context.Context, arg InsertSegmentParams) error
 	InsertUsageEvent(ctx context.Context, arg InsertUsageEventParams) error
+	// The final report for a job: the one citing the most evidence, then the newest. A review
+	// round can write a narrower report than the pass before it, and shipping that one threw
+	// away evidence the job had already read — one run's third revision cited 30 sources where
+	// its second cited 44.
 	LatestResearchReport(ctx context.Context, jobID pgtype.UUID) (LatestResearchReportRow, error)
 	ListChunkTexts(ctx context.Context, dollar_1 []int64) ([]ListChunkTextsRow, error)
 	ListChunkVectorsByDocument(ctx context.Context, arg ListChunkVectorsByDocumentParams) ([]ListChunkVectorsByDocumentRow, error)
@@ -171,6 +180,9 @@ type Querier interface {
 	// A step that outlives the lease would be reclaimed and restarted while it is
 	// still working. The worker extends its own lease while the step runs.
 	RenewResearchLease(ctx context.Context, arg RenewResearchLeaseParams) (int64, error)
+	// How many citations the job's report turn currently holds. A revision that cites fewer is
+	// dropped, so a later pass cannot replace a wider report with a narrower one.
+	ResearchReportTurnForJob(ctx context.Context, arg ResearchReportTurnForJobParams) (int32, error)
 	// The guard is evaluated in the same statement as the insert, so a concurrent
 	// request cannot slip past a check made a moment earlier.
 	ReserveUsage(ctx context.Context, arg ReserveUsageParams) (UsageReservation, error)
@@ -267,6 +279,13 @@ type Querier interface {
 	// Scoped by job id rather than message id: the caller knows which job it edited,
 	// and looking the message up by that job is one statement instead of two.
 	UpdateResearchPlanTurn(ctx context.Context, arg UpdateResearchPlanTurnParams) (int64, error)
+	// Rewrites the report turn a job already wrote, so a review round updates the
+	// reader's report instead of appending a second one below it.
+	//
+	// The thread keeps one report per job: three review rounds showed three blocks,
+	// and the reader could not tell which was the answer or whether the last was
+	// better than the one before it.
+	UpdateResearchReportTurn(ctx context.Context, arg UpdateResearchReportTurnParams) (pgtype.UUID, error)
 	UpdateUsageSettings(ctx context.Context, arg UpdateUsageSettingsParams) error
 	UpsertProvider(ctx context.Context, slug string) (int64, error)
 	UpsertResearchEvidence(ctx context.Context, arg UpsertResearchEvidenceParams) error

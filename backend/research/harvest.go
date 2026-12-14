@@ -153,7 +153,7 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 		subs = make([]SubQuestion, 0, len(d.Gaps))
 		for i, gap := range d.Gaps {
 			subs = append(subs, SubQuestion{
-				ID: fmt.Sprintf("gap-%d", i+1), Text: gap, Queries: []string{gap},
+				ID: gapIDForReviewPass(job, i), Text: gap, Queries: []string{gap},
 				Rationale: "The self-review found the report does not answer this.",
 			})
 		}
@@ -329,6 +329,10 @@ func (d HarvestDeps) selectedWorkHits(ctx context.Context, job store.ResearchJob
 		perWork = append(perWork, kept)
 	}
 	return roundRobin(perWork)
+}
+
+func gapIDForReviewPass(job store.ResearchJob, i int) string {
+	return fmt.Sprintf("gap-r%d-%d", job.ReviewRounds, i+1)
 }
 
 func roundRobin(perWork [][]search.Hit) []search.Hit {

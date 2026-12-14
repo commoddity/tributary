@@ -35,6 +35,24 @@ func (f *fakeTurns) AppendResearchTurn(_ context.Context, turn store.ResearchTur
 	return uuid.New(), nil
 }
 
+func (f *fakeTurns) ReplaceResearchReportTurn(_ context.Context, turn store.ResearchTurn, jobID uuid.UUID) (bool, bool, error) {
+	for i, existing := range f.turns {
+		if existing.Kind != store.MessageKindResearchReport || existing.Payload == nil {
+			continue
+		}
+		payload, ok := existing.Payload.(reportPayload)
+		if !ok || payload.JobID != jobID.String() {
+			continue
+		}
+		if len(existing.Citations) >= len(turn.Citations) {
+			return true, false, nil
+		}
+		f.turns[i] = turn
+		return true, true, nil
+	}
+	return false, false, nil
+}
+
 func (f *fakeTurns) ResearchJobConversation(context.Context, uuid.UUID) (uuid.UUID, bool) {
 	return f.conv, f.attached
 }

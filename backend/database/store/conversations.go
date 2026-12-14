@@ -176,6 +176,18 @@ func (s *Store) HighestCitationNumber(ctx context.Context, conversationID uuid.U
 	return int(n), nil
 }
 
+// HighestCitationNumberExcluding is HighestCitationNumber without the report one job wrote,
+// so a revision that replaces that report does not inherit its own old numbers.
+func (s *Store) HighestCitationNumberExcluding(ctx context.Context, conversationID, jobID uuid.UUID) (int, error) {
+	n, err := db.New(s.pool).HighestCitationNumberExcludingJob(ctx, db.HighestCitationNumberExcludingJobParams{
+		ConversationID: pgUUID(conversationID), JobID: jobID.String(),
+	})
+	if err != nil {
+		return 0, fmt.Errorf("store: highest citation number excluding job: %w", err)
+	}
+	return int(n), nil
+}
+
 // AppendUserTurn writes one user message into a thread the owner already has.
 // It returns ErrConversationNotFound when the thread is missing or belongs to
 // someone else, so a caller cannot write into a thread it does not own.

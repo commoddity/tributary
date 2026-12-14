@@ -73,7 +73,7 @@ SELECT revision, summary, sections, synthesis, contradictions, open_questions,
   sources, markdown, partial, created_at
 FROM research_reports
 WHERE job_id = $1
-ORDER BY revision DESC
+ORDER BY jsonb_array_length(sources) DESC, revision DESC
 LIMIT 1
 `
 
@@ -90,6 +90,10 @@ type LatestResearchReportRow struct {
 	CreatedAt      pgtype.Timestamptz
 }
 
+// The final report for a job: the one citing the most evidence, then the newest. A review
+// round can write a narrower report than the pass before it, and shipping that one threw
+// away evidence the job had already read — one run's third revision cited 30 sources where
+// its second cited 44.
 func (q *Queries) LatestResearchReport(ctx context.Context, jobID pgtype.UUID) (LatestResearchReportRow, error) {
 	row := q.db.QueryRow(ctx, latestResearchReport, jobID)
 	var i LatestResearchReportRow

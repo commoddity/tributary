@@ -116,6 +116,8 @@ export type ResearchTurnPayload = {
   continues?: string;
   /** True on a report that merges every earlier report in the thread. */
   compiled?: boolean;
+  /** Which write produced this report. Above one, the turn replaced an earlier revision. */
+  revision?: number;
   focus_works?: string[];
 };
 

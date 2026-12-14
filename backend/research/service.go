@@ -337,7 +337,8 @@ type Service struct {
 	Log  *slog.Logger
 	once sync.Once
 	// nextGaps carries a self-review's gaps into the next harvest.
-	nextGaps []string
+	nextGaps    []string
+	lastGapText map[string]string
 	// lastUnanswered names the sub-questions the last harvest could not fill,
 	// so the writer can mark them in the report.
 	lastUnanswered    []string
@@ -772,6 +773,7 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 		} else {
 			step = StepResult{Next: Harvesting, Reason: reasonReviewGaps}
 			s.nextGaps = gaps
+			s.noteReviewLoop(ctx, job, gaps)
 		}
 	}
 	s.Trace.record(ctx, s.Log, job.ID, TraceEvent{
@@ -823,6 +825,10 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 	if len(s.nextGaps) > 0 {
 		deps.Gaps = s.nextGaps
 		s.nextGaps = nil
+		s.lastGapText = make(map[string]string, len(deps.Gaps))
+		for i, gap := range deps.Gaps {
+			s.lastGapText[gapIDForReviewPass(job, i)] = gap
+		}
 	}
 	deps.Method = s.methodSections()
 	if resolver, ok := s.Harvest.Store.(titleResolver); ok {
@@ -862,13 +868,18 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 
 // unansweredNames turns the harvest's unanswered sub-question ids into the
 // sentences from the plan, so the report names the question rather than "sq4".
+// A gap id is internal: the plan does not hold it, so its sentence comes from the
+// review that named it. Printing the id told a reader "gap-5".
 func (s *Service) unansweredNames(jobID uuid.UUID, plan Plan) []string {
 	if len(s.lastUnanswered) == 0 || s.lastUnansweredJob != jobID {
 		return nil
 	}
-	text := make(map[string]string, len(plan.SubQuestions))
+	text := make(map[string]string, len(plan.SubQuestions)+len(s.lastGapText))
 	for _, sub := range plan.SubQuestions {
 		text[sub.ID] = sub.Text
+	}
+	for id, gap := range s.lastGapText {
+		text[id] = gap
 	}
 	out := make([]string, 0, len(s.lastUnanswered))
 	for _, id := range s.lastUnanswered {

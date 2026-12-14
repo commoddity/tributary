@@ -292,6 +292,7 @@ type reportPayload struct {
 	// Compiled marks a report that merges every earlier report in the thread. Its
 	// exports are the thread's, not one job's.
 	Compiled bool `json:"compiled,omitempty"`
+	Revision int  `json:"revision,omitempty"`
 }
 
 type reportSectionPayload struct {
@@ -324,7 +325,8 @@ func (s *Service) reportTurn(ctx context.Context, job store.ResearchJob, rep rep
 	}
 	payload := reportPayload{
 		JobID: job.ID.String(), Partial: rep.Partial, Unanswered: rep.Unanswered,
-		Summary: rep.Summary, OpenQuestions: rep.OpenQuestions,
+		Revision: job.ReviewRounds + 1,
+		Summary:  rep.Summary, OpenQuestions: rep.OpenQuestions,
 		Method: job.Method,
 		Exports: map[string]string{
 			"markdown": fmt.Sprintf("/v1/research/%s/export.md", job.ID),
@@ -362,6 +364,12 @@ func (s *Service) reportTurn(ctx context.Context, job store.ResearchJob, rep rep
 
 	offset := 0
 	if h, ok := s.Conversations.(interface {
+		HighestCitationNumberExcluding(ctx context.Context, conversationID, jobID uuid.UUID) (int, error)
+	}); ok {
+		if highest, err := h.HighestCitationNumberExcluding(ctx, conv, job.ID); err == nil {
+			offset = highest
+		}
+	} else if h, ok := s.Conversations.(interface {
 		HighestCitationNumber(ctx context.Context, conversationID uuid.UUID) (int, error)
 	}); ok {
 		if highest, err := h.HighestCitationNumber(ctx, conv); err == nil {
@@ -379,14 +387,22 @@ func (s *Service) reportTurn(ctx context.Context, job store.ResearchJob, rep rep
 		})
 	}
 	payload = shiftReportFootnotes(payload, offset)
-	raw, err := json.Marshal(payload)
-	if err != nil {
-		return err
-	}
-	_, err = s.Conversations.AppendResearchTurn(ctx, store.ResearchTurn{
+	turn := store.ResearchTurn{
 		ConversationID: conv, Kind: store.MessageKindResearchReport,
-		Content: reportContent(payload), Payload: json.RawMessage(raw), Citations: citations,
-	})
+		Content: reportContent(payload), Payload: payload, Citations: citations,
+	}
+	if r, ok := s.Conversations.(interface {
+		ReplaceResearchReportTurn(ctx context.Context, turn store.ResearchTurn, jobID uuid.UUID) (found, replaced bool, err error)
+	}); ok {
+		found, _, err := r.ReplaceResearchReportTurn(ctx, turn, job.ID)
+		if err != nil {
+			return err
+		}
+		if found {
+			return nil
+		}
+	}
+	_, err := s.Conversations.AppendResearchTurn(ctx, turn)
 	return err
 }
 
@@ -536,6 +552,21 @@ func (s *Service) noteUnresolved(ctx context.Context, job store.ResearchJob, gap
 	_, _ = s.Conversations.AppendResearchTurn(ctx, store.ResearchTurn{
 		ConversationID: conv, Kind: store.MessageKindResearchProgress,
 		Content: UnresolvedSentence(gaps),
+		Payload: progressPayload{JobID: job.ID.String()},
+	})
+}
+
+func (s *Service) noteReviewLoop(ctx context.Context, job store.ResearchJob, gaps []string) {
+	if s.Conversations == nil || len(gaps) == 0 {
+		return
+	}
+	conv, ok := s.Conversations.ResearchJobConversation(ctx, job.ID)
+	if !ok {
+		return
+	}
+	_, _ = s.Conversations.AppendResearchTurn(ctx, store.ResearchTurn{
+		ConversationID: conv, Kind: store.MessageKindResearchProgress,
+		Content: ReviewLoopSentence(gaps),
 		Payload: progressPayload{JobID: job.ID.String()},
 	})
 }
