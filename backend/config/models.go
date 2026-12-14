@@ -75,8 +75,9 @@ type PriceWindow struct {
 }
 
 const (
-	implGenkit = "genkit"
-	implRaw    = "raw"
+	implGenkit   = "genkit"
+	implDeepSeek = "deepseek"
+	implRaw      = "raw"
 )
 
 var modelsTopKeys = []string{"chat_chain", "utility_chain", "providers", "limits", "prices", "price_windows"}
@@ -240,10 +241,7 @@ func parseProvider(n *yaml.Node, path string) (ProviderConfig, error) {
 	if strings.TrimSpace(kind) == "" {
 		return ProviderConfig{}, fmt.Errorf("config: invalid %s.kind", path)
 	}
-	if impl == "" {
-		impl = implGenkit
-	}
-	if impl != implGenkit && impl != implRaw {
+	if impl != "" && impl != implGenkit && impl != implDeepSeek && impl != implRaw {
 		return ProviderConfig{}, fmt.Errorf("config: invalid %s.implementation", path)
 	}
 	if baseURL != "" {
