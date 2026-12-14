@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 
 import NewResearchSession from './NewResearchSession.vue'
 import type { SuggestionPools } from '@/lib/research'
+
+// The panel's open state persists, so one test's closed panel would open the next one shut.
+beforeEach(() => localStorage.clear())
 
 const survey = [
   'How did enclosure change land tenure in the eighteenth century?',
@@ -260,6 +263,47 @@ describe('NewResearchSession', () => {
     await toggle.trigger('click')
     expect(toggle.attributes('aria-expanded')).toBe('true')
     wrapper.unmount()
+  })
+
+  it('remembers a panel that was put away, so the next visit keeps it shut', async () => {
+    const first = mountSession()
+    await first.get('[data-testid="examples-toggle"]').trigger('click')
+    expect(localStorage.getItem('tributary.examples_open')).toBe('false')
+    first.unmount()
+
+    const second = mountSession()
+    expect(second.get('[data-testid="examples-toggle"]').attributes('aria-expanded')).toBe('false')
+    expect(second.get('[data-testid="examples-panel"]').classes()).toContain('max-w-2xl')
+    second.unmount()
+  })
+
+  it('remembers a panel that was opened again, not only that it was closed once', async () => {
+    const first = mountSession()
+    const toggle = () => first.get('[data-testid="examples-toggle"]')
+    await toggle().trigger('click')
+    await toggle().trigger('click')
+    expect(localStorage.getItem('tributary.examples_open')).toBe('true')
+    first.unmount()
+
+    const second = mountSession()
+    expect(second.get('[data-testid="examples-toggle"]').attributes('aria-expanded')).toBe('true')
+    second.unmount()
+  })
+
+  it('opens a section nothing has been remembered about, and on storage it cannot read', () => {
+    expect(mountSession().get('[data-testid="examples-toggle"]').attributes('aria-expanded')).toBe('true')
+
+    const read = Storage.prototype.getItem
+    Storage.prototype.getItem = () => {
+      throw new Error('storage disabled')
+    }
+    try {
+      const wrapper = mountSession()
+      expect(wrapper.get('[data-testid="examples-toggle"]').attributes('aria-expanded')).toBe('true')
+      wrapper.unmount()
+    } finally {
+      Storage.prototype.getItem = read
+    }
   })
 
   it('draws no examples section when no method has a pool', () => {

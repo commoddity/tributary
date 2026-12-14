@@ -134,8 +134,29 @@ function choose(method: string) {
 
 const current = computed<Suggestion[]>(() => shown.value[active.value] ?? [])
 
+/** EXAMPLES_OPEN_KEY defaults to open: a reader who has never seen the examples needs them. */
+const EXAMPLES_OPEN_KEY = 'tributary.examples_open'
+
 /** open is the section's own state: a reader who has seen the examples can put them away. */
-const open = ref(true)
+const open = ref(readOpen())
+
+function readOpen(): boolean {
+  try {
+    return localStorage.getItem(EXAMPLES_OPEN_KEY) !== 'false'
+  } catch {
+    return true
+  }
+}
+
+watch(open, rememberOpen)
+
+function rememberOpen(value: boolean): void {
+  try {
+    localStorage.setItem(EXAMPLES_OPEN_KEY, String(value))
+  } catch {
+    // Storage can be unavailable (private mode, quota); the section still toggles.
+  }
+}
 
 watch(
   () => props.pools,
@@ -206,25 +227,21 @@ function stage(suggestion: Suggestion) {
     <div class="feathered-rule h-px w-full max-w-2xl" aria-hidden="true" data-testid="rule-explanation" />
 
     <!-- The examples are one bordered area on an off-colour surface rather than loose
-         bubbles on the page: they are a set of suggestions, and the panel says so before
-         the reader has to work it out from their shape. Open by default, because a reader
-         who has never seen them needs them; the header puts them away once they have.
+         bubbles on the page, so the panel says they are a set of suggestions. Open by
+         default; the header puts them away once a reader has seen them.
 
-         Put away, the panel narrows to the column the reader types in: what is left is one
-         stripe naming the set, and a stripe as wide as the bubble row would read as the
-         screen's own edge. `max-w` is what animates, so the two states are one element and
-         the width moves with the height rather than being swapped. -->
+         Closed, it narrows to the column the reader types in: a stripe as wide as the
+         bubble row would read as the screen's own edge. The width is animated through
+         `max-w`, so both states are one element rather than a swap. -->
     <section
       v-if="hasAny"
       class="mx-auto w-full overflow-hidden rounded-xl border transition-[max-width,border-color,background-color] duration-300 ease-out motion-reduce:transition-none"
       :class="open ? 'max-w-6xl border-border bg-muted/30' : 'max-w-2xl border-transparent bg-muted/60'"
       data-testid="examples-panel"
     >
-      <!-- Both borders stay in the box and go transparent while the panel is closed. A
-           1px border left coloured is the darker line that survived along the stripe's
-           edge; removed instead of recoloured, the stripe would also lose a pixel of
-           height as it shut. The surface then moves from the panel to the header, so the
-           pixel the border still occupies is painted the same colour as the stripe. -->
+      <!-- Both borders stay in the box and go transparent rather than being removed, so the
+           stripe cannot lose a pixel of height as it shuts. The surface moves from the header
+           to the panel, which paints the transparent border the stripe's own colour. -->
       <button
         type="button"
         data-display-face
