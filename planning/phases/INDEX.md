@@ -1,7 +1,7 @@
 # MVP Phase Index
 
 **Product**: Tributary
-**Feature**: F01 (initial product) · later features F02–F17 appended by `/setup-tasks`
+**Feature**: F01 (initial product) · later features F02–F18 appended by `/setup-tasks`
 **Slice shape**: horizontal layers (F01) — per-feature slice shapes in the Features table below
 **Method**: `/task-1-plan` → `/task-2-execute` → `/task-3-complete` per task, or `/build-entire-feature Fnn` for all of a feature's tasks
 **Rule**: Only one task `InProgress` unless the human approves more.
@@ -30,6 +30,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | F15 | Diagrams of the running system | horizontal layers (pinned renderer → architecture picture → lifecycle picture → schema check → close-out hook) | [`planning/intents/F15.md`](../intents/F15.md) | T81–T86 |
 | F16 | Ingest your own sources | vertical user paths (missing work → add it → cite it) | [`planning/intents/F16.md`](../intents/F16.md) | T87–T89 |
 | F17 | Research quality judged by people who asked the questions | vertical user paths (peer asks → report runs → peer grades → agreement published) | [`planning/intents/F17.md`](../intents/F17.md) | T90–T92 |
+| F18 | Two methods get a view worth their name | vertical user paths (comparison side by side; periods on an axis; survey unchanged) | [`planning/intents/F18.md`](../intents/F18.md) | T93–T95 |
 
 ## Tasks
 
@@ -127,6 +128,9 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T90 | F17 | [Peer question intake](./T90-peer-question-intake.md) | Pending | T89 | T91 | L4 | A peer's question enters the set with its own words |
 | T91 | F17 | [Unanchored grading](./T91-unanchored-grading.md) | Pending | T90 | T92 | L7 | A grade, or a preference between two reports, is recorded before any verdict is visible |
 | T92 | F17 | [F17 proof](./T92-f17-proof.md) | Pending | T91 | — | L8 | 30 human grades published as calibrated agreement, plus a preference recorded over a report pair |
+| T93 | F18 | [A comparison sets its works side by side](./T93-compare-view.md) | InProgress | T74 | T94 | L7 | Path: a comparison → the works beside each other → each disagreement names its pair. Section identity on the payload; per-work columns |
+| T94 | F18 | [A timeline shows the dates its evidence states](./T94-timeline-view.md) | Pending | T93 | T95 | L7 | Path: a timeline → the plan's periods on an axis → the dates each one's evidence states, or that it states none |
+| T95 | F18 | [The two views, proved against a survey that did not change](./T95-two-views-proof.md) | Pending | T94 | — | L8 | One question, three methods, three renderings; exports byte-identical |
 
 ## Slice shape
 
@@ -201,4 +205,6 @@ One commit predates the renumber and keeps its original subject: `74f9af9 F18 T8
 3. `/task-3-complete T01` → lint and tests green, close-out commit, push, manual test. Stays on `T01-skeleton`.
 4. Repeat. `/build-entire-feature F01` does this for every F01 task, then opens a pull request into `main`. The next feature starts only after that pull request is merged.
 
-Confirmed intents: `planning/intents/F01.md` … `planning/intents/F17.md` (F13, F14, F16 and F17 proposed; F11, F12 and F15 confirmed). F11's absorbed predecessors are in `planning/intents/absorbed/` and are not features.
+Confirmed intents: `planning/intents/F01.md` … `planning/intents/F18.md` (F13, F14, F16, F17 and F18 proposed; F11, F12 and F15 confirmed). F11's absorbed predecessors are in `planning/intents/absorbed/` and are not features.
+
+On 2026-12-14 **F18** was appended as T93–T95. It was requested as "F12a — Compare Sources" and "F12b — Build a Timeline"; the commit gate requires `^F[0-9]{2,} T[0-9]{2,} S…`, so the pair is one numeric feature rather than two `F12a`/`F12b` ids. Its intent records that, and its first task depends on `T74` because it continues F12's report work rather than waiting for peer grading.
