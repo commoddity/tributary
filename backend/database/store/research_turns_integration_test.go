@@ -5,6 +5,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
@@ -329,5 +330,94 @@ func TestTheWidestRevisionIsTheFinalReport(t *testing.T) {
 	}
 	if len(got.Sources) != 2 {
 		t.Fatalf("sources = %d, want the wider set", len(got.Sources))
+	}
+}
+
+func reportTurnWith(conv, jobID uuid.UUID, summary string, width int) ResearchTurn {
+	cites := make([]StoredCitation, 0, width)
+	for i := 0; i < width; i++ {
+		cites = append(cites, StoredCitation{
+			N: i + 1, ChunkID: int64(1000 + i), DocumentID: int64(500 + i),
+			Title: "Work " + summary, Kind: "book", Quote: "quoted",
+		})
+	}
+	return ResearchTurn{
+		ConversationID: conv, Kind: MessageKindResearchReport, Content: summary,
+		Payload: map[string]any{"job_id": jobID.String(), "summary": summary}, Citations: cites,
+	}
+}
+
+func TestTheReportTurnAndTheFinalReportAgree(t *testing.T) {
+	ctx := context.Background()
+	st := testStore
+	restore := allowUsage(t, st)
+	defer restore()
+	owner := "agreement-" + uuid.NewString()
+	t.Cleanup(func() {
+		_, _ = st.ExecForTest(ctx, "DELETE FROM usage_reservations WHERE subject = $1", owner)
+		_, _ = st.ExecForTest(ctx, "DELETE FROM conversations WHERE owner_subject = $1", owner)
+	})
+
+	job, err := st.CreateResearchJob(ctx, owner, "q", "literature-review", uuid.Nil, nil, 1, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	conv, err := st.StartResearchThread(ctx, owner, "q")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	widths := []int{30, 44, 30}
+	for i, width := range widths {
+		summary := fmt.Sprintf("revision %d", i+1)
+		sources := make([]report.Source, 0, width)
+		for j := 0; j < width; j++ {
+			sources = append(sources, report.Source{
+				ChunkID: int64(1000 + j), DocumentID: int64(500 + j),
+				Title: "Work", Kind: "book", Quote: "quoted",
+			})
+		}
+		if err := st.SaveReport(ctx, job.ID, i+1, report.Report{Summary: summary, Sources: sources}, "", ""); err != nil {
+			t.Fatalf("save revision %d: %v", i+1, err)
+		}
+
+		turn := reportTurnWith(conv, job.ID, summary, width)
+		if i == 0 {
+			if _, err := st.AppendResearchTurn(ctx, turn); err != nil {
+				t.Fatalf("append: %v", err)
+			}
+			continue
+		}
+		if _, _, err := st.ReplaceResearchReportTurn(ctx, turn, job.ID); err != nil {
+			t.Fatalf("replace revision %d: %v", i+1, err)
+		}
+	}
+
+	final, err := st.LatestReport(ctx, job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	detail, err := st.GetConversation(ctx, owner, conv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var turnSummary string
+	reports := 0
+	for _, msg := range detail.Messages {
+		if msg.Kind != MessageKindResearchReport {
+			continue
+		}
+		reports++
+		turnSummary = msg.Content
+	}
+	if reports != 1 {
+		t.Fatalf("the thread holds %d reports, want 1", reports)
+	}
+	if turnSummary != final.Summary {
+		t.Fatalf("the thread shows %q but the export is %q: a reader would read one report and "+
+			"download another", turnSummary, final.Summary)
+	}
+	if final.Summary != "revision 2" {
+		t.Fatalf("final = %q, want the widest revision", final.Summary)
 	}
 }
