@@ -76,6 +76,8 @@ is kept and made transparent or zero instead.
 | S3 | Paint the whole stripe one colour when the panel is shut. | `e83f464` |
 | S4 | Remember whether the examples were put away. | `51fd6ac` |
 | S5 | Space the prompt rule evenly above and below. | `d34a4c1` |
+| S6 | Match the panel's border and corner to the prompt box. | `0093b4e` |
+| S7 | Keep the stripe's own border in both states. | `78d4099` |
 
 S3 arrived because the header's border was not the only edge: the panel's own border stayed
 coloured along the stripe, so both borders now go transparent together and the surface moves to
