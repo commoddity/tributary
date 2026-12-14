@@ -235,6 +235,21 @@ It comes last because it needs the field (T64), the job's scope (T65), the requi
   which no `make verify` covers because it does not run the integration suite. `make verify-all`
   caught it as `TestResearchPath`. The marker is now one constant (`queryRewriteMarker`) that
   both the prompt and the fakes read, so the next rewording cannot silently mute a fake.
+- **The commit gate was slow enough to cause the corrupt history.** Measured: 25 commits,
+  median ~58s, max 121s. A gate that slow looks hung, so it got backgrounded, and two commits
+  then raced one index — which is what produced the duplicate `S85`, three re-commits of `S86`,
+  two of `S89`, and `S88` discarded by `reset HEAD~1`. `pre-commit` now runs `verify-fast`
+  (~13s) and `pre-push` the full `verify`. Two free wins sit beside the split: `yarn install`
+  ran four times per gate and now runs once behind a lockfile stamp, and the term and comment
+  scans ran twice per commit (`--staged` in the hook, then `--all` inside `verify`) and now run
+  once. `graphify update` is 9.4s and ran on every commit including docs-only ones; a
+  `post-commit` hook cannot use lefthook's `glob`, because the index is empty by then, so the
+  guard reads `git show --name-only HEAD` instead.
+- **A linter message that names the wrong cap costs more than the rule it enforces.** A file
+  header allows 6 lines and 600 chars; the generic comment allows 3 and 240. A header past its
+  allowance fell through to the generic rule and reported "cap is 3 lines and 240 chars", so
+  six rewrites in a row chased a limit that was never the one applying. `lint-comments.py` now
+  reports the header's own cap, and the selftest asserts the message names it.
 - **Known flake, not this task's:** `backend/corpus` fails intermittently with
   `run_test.go:38: unexpected HEAD /` from `BookDownloadURL`. It failed 2 of 3 runs with this
   task's changes stashed, and a single test passes alone, so it is order-dependent state in that
@@ -420,9 +435,18 @@ and the plan's own commit is folded into the close-out.
 | S93 | Key the rewrite fakes on the marker the prompt actually sends. | `88d3907` |
 | S94 | Name the last two slices in the commit table. | `debc5b2` |
 | S95 | Record the three defects the live walk found. | `55048cc` |
+| S96 | Name the last two slices and say why the table stops short. | `58dcec3` |
+| S97 | Say why S88 has no row. | `3a7c43b` |
+| S98 | Point the study note at the code the panel actually has. | `ae058ab` |
+| S99 | Stop charging a model call for a question edit that cannot change an arrow. | `fcc8891` |
+| S100 | Tell the reader when a report stops at the review cap with gaps open. | `977e08a` |
+| S101 | Run a fast gate on commit and the full one on push. | `615299f` |
+| S102 | Report the cap a header actually has, not the generic one. | `abbaa03` |
+| S103 | Skip the code graph on a commit that changed no code. | `21eb56f` |
+| S104 | Name the media types as they change, and say a timeline in one line. | `81aedb5` |
 
 The last row a table can carry is always one short of the newest commit, because writing its
-own row is itself a commit. `git log` is the record below S95.
+own row is itself a commit. `git log` is the record below S104.
 
 S85 names two commits. They were written in the same minute by two agents that each
 found the number free, and history is not rewritten to renumber a slice. S88 is absent because
