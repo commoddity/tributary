@@ -174,11 +174,33 @@ describe('NewResearchSession', () => {
     const panel = () => wrapper.get('[data-testid="examples-panel"]')
     expect(panel().classes()).toContain('max-w-6xl')
     expect(panel().classes()).toContain('mx-auto')
-    expect(panel().classes().join(' ')).toContain('transition-[max-width]')
+    expect(panel().classes().join(' ')).toContain('transition-[max-width')
 
     await wrapper.get('[data-testid="examples-toggle"]').trigger('click')
     expect(panel().classes()).toContain('max-w-2xl')
     expect(panel().classes()).not.toContain('max-w-6xl')
+    wrapper.unmount()
+  })
+
+  it('drops the panel\'s own border when closed, so the stripe has no darker edge', async () => {
+    const wrapper = mountSession()
+    const panel = () => wrapper.get('[data-testid="examples-panel"]')
+    expect(panel().classes()).toContain('border-border')
+
+    await wrapper.get('[data-testid="examples-toggle"]').trigger('click')
+    expect(panel().classes()).toContain('border-transparent')
+    expect(panel().classes()).not.toContain('border-border')
+    wrapper.unmount()
+  })
+
+  it('collapses the body\'s padding with its height, so no band survives under the stripe', async () => {
+    const wrapper = mountSession()
+    const inner = () => wrapper.get('#examples-body').get('div')
+    expect(inner().classes()).toContain('py-2')
+
+    await wrapper.get('[data-testid="examples-toggle"]').trigger('click')
+    expect(inner().classes()).toContain('py-0')
+    expect(inner().classes()).not.toContain('py-2')
     wrapper.unmount()
   })
 

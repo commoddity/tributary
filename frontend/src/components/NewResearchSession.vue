@@ -216,19 +216,20 @@ function stage(suggestion: Suggestion) {
          the width moves with the height rather than being swapped. -->
     <section
       v-if="hasAny"
-      class="bg-muted/30 border-border mx-auto w-full overflow-hidden rounded-xl border transition-[max-width] duration-300 ease-out motion-reduce:transition-none"
-      :class="open ? 'max-w-6xl' : 'max-w-2xl'"
+      class="mx-auto w-full overflow-hidden rounded-xl border transition-[max-width,border-color,background-color] duration-300 ease-out motion-reduce:transition-none"
+      :class="open ? 'max-w-6xl border-border bg-muted/30' : 'max-w-2xl border-transparent bg-muted/60'"
       data-testid="examples-panel"
     >
-      <!-- The border under the header is the divider between the header and the bubbles. It
-           stays in the box and turns transparent while the panel is closed: removing it
-           would shrink the stripe by a pixel as it shut, and a visible one left a darker
-           line across the foot of the closed stripe. -->
+      <!-- Both borders stay in the box and go transparent while the panel is closed. A
+           1px border left coloured is the darker line that survived along the stripe's
+           edge; removed instead of recoloured, the stripe would also lose a pixel of
+           height as it shut. The surface then moves from the panel to the header, so the
+           pixel the border still occupies is painted the same colour as the stripe. -->
       <button
         type="button"
         data-display-face
-        class="bg-muted/60 hover:bg-muted flex w-full items-center justify-center gap-2 border-b px-4 py-2 text-center transition-colors"
-        :class="open ? 'border-border' : 'border-transparent'"
+        class="hover:bg-muted flex w-full items-center justify-center gap-2 border-b px-4 py-2 text-center transition-colors"
+        :class="open ? 'border-border bg-muted/60' : 'border-transparent bg-transparent'"
         :aria-expanded="open"
         aria-controls="examples-body"
         data-testid="examples-toggle"
