@@ -72,6 +72,14 @@ const plan = {
   ],
 }
 
+const planThree = {
+  ...plan,
+  subQuestions: [
+    ...plan.subQuestions,
+    { id: 'sq3', text: 'Where did the two readings disagree?', rationale: 'Tests whether they argue.' },
+  ],
+}
+
 describe('ResearchModifyPlan strip', () => {
   it('names itself and the plan it edits, with start in the strip only', () => {
     const wrapper = mountPlan({ ...plan, works: [{ title: 'A Study of Uneven Growth', in_corpus: true }] })
@@ -79,7 +87,7 @@ describe('ResearchModifyPlan strip', () => {
     expect(strip.textContent).toContain('Modify research plan')
     expect(el('research-plan-method-label').textContent?.trim()).toBe('Literature Review')
     expect(strip.contains(el('research-plan-method-label'))).toBe(true)
-    expect(el('research-plan-modify-summary').textContent).toBe('1 source · include these works')
+    expect(el('research-plan-modify-summary').textContent).toBe('2 questions · 1 source · include these works')
     expect(strip.contains(el('research-plan-modify-apply'))).toBe(false)
     expect(strip.contains(el('research-plan-start'))).toBe(true)
     expect(has('research-plan-modify-apply')).toBe(true)
@@ -346,6 +354,117 @@ describe('ResearchModifyPlan edits', () => {
     const lines = emitted[0][0].subQuestions
     expect(lines.find((line) => line.id === 'sq1')?.text).toBe('Which chapters describe the mines?')
     expect(lines.find((line) => line.id === 'sq2')?.text).toBe('What does independence change?')
+    wrapper.unmount()
+  })
+
+  it('adds an empty row the reader types into, with its own id', async () => {
+    const wrapper = mountPlan(plan)
+    await openBlock('questions')
+    await click('research-plan-add-question')
+
+    const fields = Array.from(document.querySelectorAll('[data-testid^="research-plan-subquestion-sq_reader_"]'))
+    expect(fields).toHaveLength(1)
+    const added = fields[0] as HTMLTextAreaElement
+    expect(added.value).toBe('')
+    added.value = 'What did the later reading add?'
+    added.dispatchEvent(new Event('input'))
+    await flushPromises()
+    await click('research-plan-modify-apply')
+
+    const emitted = wrapper.emitted('modify') as [[{ subQuestions: { id: string; text: string }[] }]]
+    expect(emitted[0][0].subQuestions.map((line) => line.text)).toEqual([
+      'Which chapters describe the colonial economy?',
+      'What does independence change?',
+      'What did the later reading add?',
+    ])
+    wrapper.unmount()
+  })
+
+  it('holds Save while an added row has no text', async () => {
+    const wrapper = mountPlan(plan)
+    await openBlock('questions')
+    await click('research-plan-add-question')
+
+    expect(el('research-plan-modify-apply').hasAttribute('disabled')).toBe(true)
+    expect(el('research-plan-questions-blocked').textContent).toContain('Every question needs its text')
+    wrapper.unmount()
+  })
+
+  it('removes a question only after the reader confirms', async () => {
+    const wrapper = mountPlan(planThree)
+    await openBlock('questions')
+    const [first] = Array.from(document.querySelectorAll('[data-testid="research-plan-remove-question"]'))
+    ;(first as HTMLElement).dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await flushPromises()
+
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Which chapters describe the colonial economy?')
+    await click('research-plan-remove-question-confirm')
+    await click('research-plan-modify-apply')
+
+    const emitted = wrapper.emitted('modify') as [[{ subQuestions: { id: string }[] }]]
+    expect(emitted[0][0].subQuestions.map((line) => line.id)).toEqual(['sq2', 'sq3'])
+    wrapper.unmount()
+  })
+
+  it('stages nothing when the reader keeps the question they asked to remove', async () => {
+    const wrapper = mountPlan(planThree)
+    await openBlock('questions')
+    const [first] = Array.from(document.querySelectorAll('[data-testid="research-plan-remove-question"]'))
+    ;(first as HTMLElement).dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await flushPromises()
+    await click('research-plan-remove-question-cancel')
+
+    expect(has('research-plan-unsaved')).toBe(false)
+    await click('research-plan-modify-apply')
+    expect(wrapper.emitted('modify')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('refuses to remove below the two questions the server stores', async () => {
+    const wrapper = mountPlan(plan)
+    await openBlock('questions')
+    expect(el('research-plan-remove-question').hasAttribute('disabled')).toBe(true)
+    expect(el('research-plan-question-floor').textContent).toContain('at least 2 questions')
+    wrapper.unmount()
+  })
+
+  it('allows a removal once a third question is added', async () => {
+    const wrapper = mountPlan(plan)
+    await openBlock('questions')
+    await click('research-plan-add-question')
+    expect(el('research-plan-remove-question').hasAttribute('disabled')).toBe(false)
+
+    await click('research-plan-remove-question')
+    await click('research-plan-remove-question-confirm')
+    expect(has('research-plan-subquestion-sq1')).toBe(false)
+    expect(has('research-plan-subquestion-sq2')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('puts the served questions back when the reader discards', async () => {
+    const wrapper = mountPlan(plan)
+    await openBlock('questions')
+    await click('research-plan-add-question')
+    const added = document.querySelector('[data-testid^="research-plan-subquestion-sq_reader_"]') as HTMLTextAreaElement
+    added.value = 'A line the reader typed'
+    added.dispatchEvent(new Event('input'))
+    await flushPromises()
+    const [first] = Array.from(document.querySelectorAll('[data-testid="research-plan-remove-question"]'))
+    ;(first as HTMLElement).dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await flushPromises()
+    await click('research-plan-remove-question-confirm')
+    expect(has('research-plan-unsaved')).toBe(true)
+
+    await click('research-plan-discard')
+    await click('research-plan-discard-confirm')
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+    await openBlock('questions')
+
+    const names = Array.from(document.querySelectorAll('[data-testid^="research-plan-subquestion-sq"]'))
+      .map((field) => field.getAttribute('data-testid'))
+    expect(names).toEqual(['research-plan-subquestion-sq1', 'research-plan-subquestion-sq2'])
+    expect(has('research-plan-unsaved')).toBe(false)
     wrapper.unmount()
   })
 

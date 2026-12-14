@@ -807,6 +807,66 @@ describe('ChatView', () => {
       wrapper.unmount()
     })
 
+    it('writes an added question and omits a removed one through the plan endpoint', async () => {
+      stubStorage()
+      const bodies: Record<string, unknown>[] = []
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target.startsWith('/v1/facets')) return facetsResponse()
+        if (target === '/v1/research/job-1/plan' && (init?.method ?? 'GET') === 'PATCH') {
+          bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'awaiting_review',
+            method: 'literature-review', conversation_id: 'c1', plan: {}, plan_revision: 2,
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target === '/v1/research/job-1') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'awaiting_review',
+            method: 'literature-review', conversation_id: 'c1', plan_revision: 1,
+            plan: {
+              version: 'v1', method: 'literature-review', concepts: [], relations: [],
+              sub_questions: planPayload.sub_questions,
+            },
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/conversations/c1')) return researchThread(planPayload)
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-plan"]').exists()).toBe(true)
+      })
+      await wrapper.get('[data-testid="research-plan-modify-toggle"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="plan-section-questions-trigger"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="research-plan-add-question"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid^="research-plan-subquestion-sq_reader_"]').setValue('Who revised the reading?')
+      const remove = wrapper.findAll('[data-testid="research-plan-remove-question"]')
+      await remove[0]!.trigger('click')
+      await flushPromises()
+      const confirmRemove = document.querySelector('[data-testid="research-plan-remove-question-confirm"]') as HTMLElement
+      confirmRemove.click()
+      await flushPromises()
+      await wrapper.get('[data-testid="research-plan-modify-apply"]').trigger('click')
+      await vi.waitFor(() => {
+        expect(bodies).toHaveLength(1)
+      })
+
+      const sent = (bodies[0]!.plan as { sub_questions: { id: string; text: string }[] }).sub_questions
+      expect(sent.map((line) => line.id)).toEqual(['sq2', expect.stringContaining('sq_reader_')])
+      expect(sent.map((line) => line.text)).toEqual([
+        'What did independence change?',
+        'Who revised the reading?',
+      ])
+      wrapper.unmount()
+    })
+
     it('does not offer Start on a job that has already stopped', async () => {      stubStorage()
       vi.stubGlobal('fetch', vi.fn(async (url: string) => {
         const target = String(url)

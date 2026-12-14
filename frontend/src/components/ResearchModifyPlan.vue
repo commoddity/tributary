@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Trash2Icon } from '@lucide/vue'
+import { PlusIcon, Trash2Icon } from '@lucide/vue'
 
 import PlanSection from '@/components/PlanSection.vue'
 import PlanSkeletonEditor from '@/components/PlanSkeletonEditor.vue'
@@ -157,6 +157,14 @@ const stagedFocusOnly = ref<boolean | null>(null)
  * keeps the text it had rather than being resent from a stale copy. */
 const stagedTexts = ref<Record<string, string>>({})
 
+/** stagedAdded is the reader's own lines, typed into the block and sent as the whole
+ * list on save. Nothing here is stored until Save modified plan. */
+const stagedAdded = ref<PlanSubQuestion[]>([])
+
+/** stagedRemoved is the stored lines the reader took out, kept by id so a row that
+ * was rewritten before it was removed still removes the line it names. */
+const stagedRemoved = ref<string[]>([])
+
 /** stagedConcepts is the ideas the reader shaped, or null when untouched. Arrows are not
  * staged: the server redrafts them when the ideas changed. */
 const stagedConcepts = ref<ResearchConcept[] | null>(null)
@@ -183,6 +191,8 @@ watch(planFingerprint, () => {
   removedStaged.value = []
   instruction.value = ''
   stagedTexts.value = {}
+  stagedAdded.value = []
+  stagedRemoved.value = []
   stagedConcepts.value = null
   stagedFocusOnly.value = null
 })
@@ -208,6 +218,87 @@ function stageText(id: string, text: string) {
   stagedTexts.value = { ...stagedTexts.value, [id]: text }
 }
 
+/** rows are the questions as the reader has them: the plan's own, less the ones taken
+ * out, with the staged text, then the lines the reader added at the end. */
+const rows = computed<PlanSubQuestion[]>(() => [
+  ...(props.subQuestions ?? [])
+    .filter((line) => !stagedRemoved.value.includes(line.id))
+    .map((line) => ({ ...line, text: textOf(line) })),
+  ...stagedAdded.value,
+])
+
+/** questionFloor is the plan validator's minimum, which a save below it cannot store. */
+const questionFloor = 2
+const questionCeiling = 20
+
+const atFloor = computed(() => rows.value.length <= questionFloor)
+const atCeiling = computed(() => rows.value.length >= questionCeiling)
+
+function stageRowText(id: string, text: string) {
+  if (stagedAdded.value.some((line) => line.id === id)) {
+    stagedAdded.value = stagedAdded.value.map((line) => (line.id === id ? { ...line, text } : line))
+    return
+  }
+  stageText(id, text)
+}
+
+function addQuestion() {
+  if (atCeiling.value) return
+  stagedAdded.value = [
+    ...stagedAdded.value,
+    { id: questionID([...(props.subQuestions ?? []), ...stagedAdded.value]), text: '', rationale: '' },
+  ]
+}
+
+/** pendingQuestion is the line whose delete was pressed, awaiting a yes. */
+const pendingQuestion = ref<PlanSubQuestion | null>(null)
+
+/** askRemoveQuestion only opens the confirmation: removing a question drops a section of
+ * the report, which is more than pressing an X may expect. */
+function askRemoveQuestion(line: PlanSubQuestion) {
+  if (atFloor.value) return
+  pendingQuestion.value = line
+}
+
+/** removeLabel names the line an icon delete takes out, which the icon cannot say. */
+function removeLabel(index: number, line: PlanSubQuestion): string {
+  const named = line.text.trim().slice(0, 60)
+  return named === '' ? `Remove question ${index + 1}` : `Remove question ${index + 1}: ${named}`
+}
+
+function confirmRemoveQuestion() {
+  const line = pendingQuestion.value
+  pendingQuestion.value = null
+  if (line === null) return
+  if (stagedAdded.value.some((added) => added.id === line.id)) {
+    stagedAdded.value = stagedAdded.value.filter((added) => added.id !== line.id)
+    return
+  }
+  if (!stagedRemoved.value.includes(line.id)) {
+    stagedRemoved.value = [...stagedRemoved.value, line.id]
+  }
+}
+
+/** blankLines are rows with no text, which the server's validator refuses. */
+const blankLines = computed(() => rows.value.filter((line) => line.text.trim() === ''))
+
+/** blocked is the sentence that holds Save while a row has no text. */
+const blocked = computed(() =>
+  blankLines.value.length > 0 ? 'Every question needs its text: type the one you left blank, or remove it.' : '',
+)
+
+/** questionID makes an id the plan validator accepts and cannot collide with. */
+function questionID(existing: { id: string }[]): string {
+  const taken = new Set(existing.map((line) => line.id))
+  let n = 1
+  while (taken.has(`sq_reader_${n}`)) n += 1
+  return `sq_reader_${n}`
+}
+
+const questionsChanged = computed(
+  () => stagedAdded.value.length > 0 || stagedRemoved.value.length > 0,
+)
+
 const stagedMethodChange = computed(() =>
   stagedMethod.value !== props.method ? stagedMethod.value : '',
 )
@@ -229,6 +320,7 @@ const dirty = computed(
     removedStaged.value.length > 0 ||
     instruction.value.trim() !== '' ||
     rewrittenLines.value.length > 0 ||
+    questionsChanged.value ||
     conceptsChanged.value ||
     focusOnlyChanged.value,
 )
@@ -311,10 +403,13 @@ function confirmRemove() {
   }
 }
 
-/** line is the strip summary: works, scope, and whether edits are pending. The
- * method is its own label, so it is not repeated here. */
+/** line is the strip summary: the questions, the works, and whether edits are pending. */
 const line = computed(() => {
   const parts: string[] = []
+  const questions = rows.value.length
+  if (questions > 0) {
+    parts.push(`${questions} question${questions === 1 ? '' : 's'}`)
+  }
   const held = heldWorks.value.length + addedSources.value.length
   if (held > 0) {
     parts.push(`${held} source${held === 1 ? '' : 's'}`)
@@ -334,7 +429,11 @@ function modification(thenApprove = false): PlanModification {
     addedSources: [...addedSources.value],
     removedSources: [...removedStaged.value],
     instruction: instruction.value.trim(),
-    subQuestions: (props.subQuestions ?? []).map((line) => ({ ...line, text: textOf(line) })),
+    subQuestions: rows.value.map((line) => ({
+      id: line.id,
+      text: line.text,
+      rationale: line.rationale ?? '',
+    })),
     skeleton: conceptsChanged.value
       ? { concepts: skeletonConcepts.value, relations: skeletonRelations.value }
       : null,
@@ -347,7 +446,7 @@ function modification(thenApprove = false): PlanModification {
 }
 
 function apply() {
-  if (!dirty.value) return
+  if (!dirty.value || blocked.value !== '') return
   emit('modify', modification())
 }
 
@@ -362,6 +461,8 @@ function clearStaged() {
   removedStaged.value = []
   instruction.value = ''
   stagedTexts.value = {}
+  stagedAdded.value = []
+  stagedRemoved.value = []
   stagedConcepts.value = null
   stagedFocusOnly.value = null
 }
@@ -387,7 +488,7 @@ function discardChanges() {
 function onStartClick() {
   // Refused, not only disabled. A control that merely looks disabled still fires
   // if the reader reaches it by accident, and this one starts a research job.
-  if (props.busy) return
+  if (props.busy || blocked.value !== '') return
   if (!dirty.value) {
     collapseForStart()
     emit('start')
@@ -442,7 +543,7 @@ function confirmStartDiscarding() {
       <Button
         type="button"
         size="sm"
-        :disabled="busy"
+        :disabled="busy || blocked !== ''"
         data-testid="research-plan-start"
         @click="onStartClick"
       >
@@ -515,35 +616,62 @@ function confirmStartDiscarding() {
         name="questions"
         title="The questions"
         note="The lines the research will read for."
-        :count="(subQuestions ?? []).length"
+        :count="rows.length"
         :open="openSection === 'questions'"
         @open="chooseSection"
       >
-        <div v-if="(subQuestions ?? []).length > 0" class="flex flex-col gap-1.5" data-testid="research-plan-subquestions">
+        <div class="flex flex-col gap-1.5" data-testid="research-plan-subquestions">
           <p class="text-muted-foreground text-xs">
-            Rewrite a line and only that line's searches are redrawn. Reordering or adding a line
-            is the box above.
+            Rewrite a line and only that line's searches are redrawn. A line you add has its
+            searches written when you save.
           </p>
           <div
-            v-for="(sub, index) in subQuestions"
+            v-for="(sub, index) in rows"
             :key="sub.id"
             class="flex items-start gap-1.5"
           >
             <span class="text-muted-foreground w-4 shrink-0 pt-1.5 text-xs">{{ index + 1 }}.</span>
             <textarea
-              :value="textOf(sub)"
+              :value="sub.text"
               :aria-label="`Question ${index + 1}`"
               :data-testid="`research-plan-subquestion-${sub.id}`"
               :disabled="busy"
               rows="1"
               class="border-input focus-visible:border-ring field-sizing-content min-h-8 w-full resize-y rounded-md border bg-transparent px-2 py-1.5 text-sm"
-              @input="stageText(sub.id, ($event.target as HTMLTextAreaElement).value)"
+              @input="stageRowText(sub.id, ($event.target as HTMLTextAreaElement).value)"
             />
+            <button
+              type="button"
+              class="text-muted-foreground hover:text-destructive mt-1.5 shrink-0 disabled:opacity-40"
+              :aria-label="removeLabel(index, sub)"
+              :disabled="busy === true || atFloor"
+              data-testid="research-plan-remove-question"
+              @click="askRemoveQuestion(sub)"
+            >
+              <Trash2Icon aria-hidden="true" class="size-3.5" />
+            </button>
           </div>
+          <p v-if="rows.length === 0" class="text-muted-foreground text-xs italic" data-testid="research-plan-subquestions-empty">
+            This plan has no questions yet. Add one below, or use the box above to ask for them.
+          </p>
+          <p v-if="rows.length > 0 && atFloor" class="text-muted-foreground text-xs italic" data-testid="research-plan-question-floor">
+            A plan reads for at least {{ questionFloor }} questions, so none can be removed below that.
+          </p>
+          <p v-if="atCeiling" class="text-muted-foreground text-xs italic" data-testid="research-plan-question-ceiling">
+            A plan reads for at most {{ questionCeiling }} questions, so no more can be added.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            class="self-start"
+            :disabled="busy === true || atCeiling"
+            data-testid="research-plan-add-question"
+            @click="addQuestion"
+          >
+            <PlusIcon class="size-3.5" aria-hidden="true" /> Add question
+          </Button>
         </div>
-        <p v-else class="text-muted-foreground text-xs italic" data-testid="research-plan-subquestions-empty">
-          This plan has no questions yet. Use the box above to ask for them.
-        </p>
       </PlanSection>
 
       <PlanSection
@@ -725,7 +853,15 @@ function confirmStartDiscarding() {
 
       <div class="border-border bg-popover sticky bottom-0 -mx-4 -mb-4 mt-1 flex items-center justify-between gap-2 border-t px-4 py-3">
         <span
-          v-if="dirty"
+          v-if="blocked !== ''"
+          class="text-destructive text-xs"
+          role="status"
+          data-testid="research-plan-questions-blocked"
+        >
+          {{ blocked }}
+        </span>
+        <span
+          v-else-if="dirty"
           class="text-muted-foreground text-xs italic"
           data-testid="research-plan-unsaved"
         >
@@ -741,7 +877,7 @@ function confirmStartDiscarding() {
           <Button
             type="button"
             size="sm"
-            :disabled="busy || !dirty"
+            :disabled="busy || !dirty || blocked !== ''"
             data-testid="research-plan-modify-apply"
             @click="apply"
           >
@@ -785,6 +921,27 @@ function confirmStartDiscarding() {
         <DialogFooter>
           <Button type="button" variant="ghost" @click="pendingRemoval = ''">Keep it</Button>
           <Button type="button" variant="destructive" data-testid="research-plan-remove-confirm" @click="confirmRemove">
+            Remove
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <Dialog :open="pendingQuestion !== null" @update:open="pendingQuestion = null">
+      <DialogContent class="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Remove this question from the plan?</DialogTitle>
+          <DialogDescription>
+            <span class="font-medium italic">{{ pendingQuestion?.text || 'This line' }}</span> will
+            be taken out of the plan when you press Save modified plan or Start research. The
+            report will no longer answer it. Nothing is written until then.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button type="button" variant="ghost" data-testid="research-plan-remove-question-cancel" @click="pendingQuestion = null">
+            Keep it
+          </Button>
+          <Button type="button" variant="destructive" data-testid="research-plan-remove-question-confirm" @click="confirmRemoveQuestion">
             Remove
           </Button>
         </DialogFooter>

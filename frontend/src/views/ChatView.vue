@@ -239,8 +239,9 @@ type PlanModificationEvent = {
   addedSources: string[]
   removedSources?: string[]
   instruction: string
-  /** subQuestions is every line with the reader's staged text, in plan order. */
-  subQuestions?: { id: string; text: string }[]
+  /** subQuestions is the reader's whole list — added, removed and rewritten — in plan
+   * order, so the write carries exactly what the panel shows. */
+  subQuestions?: { id: string; text: string; rationale?: string }[]
   /** skeleton is the concepts and relations the reader shaped, or null when untouched. */
   skeleton?: { concepts: ResearchPlan['concepts']; relations: ResearchPlan['relations'] } | null
   thenApprove?: boolean
@@ -614,13 +615,14 @@ async function applyPlanChange(jobId: string, change: PlanModificationEvent) {
 function applyDiff(job: ResearchJob, change: PlanModificationEvent): ResearchPlan | null {
   const focusOnly =
     change.focusOnly !== undefined ? change.focusOnly : (job.plan.focus_only ?? false)
+  const served = job.plan.sub_questions ?? []
   const plan: ResearchPlan = {
     version: job.plan.version,
     method: change.method !== '' ? change.method : job.plan.method,
     focus_only: focusOnly,
-    sub_questions: (job.plan.sub_questions ?? []).map((line) => {
-      const rewritten = change.subQuestions?.find((item) => item.id === line.id)
-      return rewritten && rewritten.text !== line.text ? { ...line, text: rewritten.text } : line
+    sub_questions: (change.subQuestions ?? served).map((line) => {
+      const known = served.find((item) => item.id === line.id)
+      return known ? { ...known, text: line.text, rationale: line.rationale ?? known.rationale } : { ...line }
     }),
     // A shaped skeleton is the whole set, so the work controls below edit it
     // rather than the plan the reader was looking at before they shaped it.
@@ -655,14 +657,16 @@ function applyDiff(job: ResearchJob, change: PlanModificationEvent): ResearchPla
       added_by_reader: true,
     } as ResearchPlan['concepts'][number])
   }
-  const rewrote = plan.sub_questions.some((line, at) => line.text !== (job.plan.sub_questions ?? [])[at]?.text)
+  const questionsChanged =
+    plan.sub_questions.length !== served.length ||
+    plan.sub_questions.some((line, at) => line.id !== served[at]?.id || line.text !== served[at]?.text)
   const focusChanged =
     change.focusOnly !== undefined && change.focusOnly !== (job.plan.focus_only ?? false)
   const changed =
     change.method !== '' ||
     gone.size > 0 ||
     change.addedSources.length > 0 ||
-    rewrote ||
+    questionsChanged ||
     change.skeleton != null ||
     focusChanged
   return changed ? plan : null
