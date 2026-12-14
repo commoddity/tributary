@@ -50,12 +50,23 @@ the dates beside it without ever reading them as the order.
 
 ## Notes
 
-- The dates are already on the payload: `PublishedAt` per citation
-  (`backend/research/conversation.go:384`). No backend date work belongs here, and none of it
-  belongs to a search.
+- **Reality note after T93:** every report section now carries `identity` and
+  `identity_kind` (`work`, `period`, `sub_question`), and `frontend/src/lib/report-view.ts`
+  owns `reportView(payload)`, which already answers `'timeline'` for a `build-a-timeline`
+  method — today that answer renders the prose path, because `ResearchReportMessage.vue`
+  switches only on `'comparison'`. This task adds the `'timeline'` branch and must not
+  re-derive the view rule.
+- The dates are already on the payload: `PublishedAt` per citation, set in `reportTurn`
+  (`backend/research/conversation.go`). No backend date work belongs here, and none of it belongs
+  to a search.
 - A year in prose is not a date. Only `published_at` counts, so the view cannot place a period
   by reading the report's own words.
-- `sortByPeriod` (`backend/research/shape.go:126`) already fixed the order on the server. The
+- `sortByPeriod` (`backend/research/shape.go:123`) already fixed the order on the server. The
   view renders that order; it does not re-derive it.
+- A shaped view draws the sections itself, so pass `proseWithoutSections(payload)` to the prose
+  renderer and never the whole `content`, or every section prints twice. Keeping `CitedAnswer`
+  mounted even when that prose is empty is what keeps the copy action and the cited-works list.
+- A test asserting on rendered markdown must `await flushPromises()` and then `vi.waitFor` on
+  the text, because `MessageResponse` parses on a promise (`vue.mdc`).
 
 ## Execution plan (filled by /task-1-plan)

@@ -128,7 +128,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T90 | F17 | [Peer question intake](./T90-peer-question-intake.md) | Pending | T89 | T91 | L4 | A peer's question enters the set with its own words |
 | T91 | F17 | [Unanchored grading](./T91-unanchored-grading.md) | Pending | T90 | T92 | L7 | A grade, or a preference between two reports, is recorded before any verdict is visible |
 | T92 | F17 | [F17 proof](./T92-f17-proof.md) | Pending | T91 | — | L8 | 30 human grades published as calibrated agreement, plus a preference recorded over a report pair |
-| T93 | F18 | [A comparison sets its works side by side](./T93-compare-view.md) | InProgress | T74 | T94 | L7 | Path: a comparison → the works beside each other → each disagreement names its pair. Section identity on the payload; per-work columns |
+| T93 | F18 | [A comparison sets its works side by side](./T93-compare-view.md) | ✅ | T74 | T94 | L7 | Path: a comparison → the works beside each other → each disagreement names its pair. Section identity on the payload; per-work columns |
 | T94 | F18 | [A timeline shows the dates its evidence states](./T94-timeline-view.md) | Pending | T93 | T95 | L7 | Path: a timeline → the plan's periods on an axis → the dates each one's evidence states, or that it states none |
 | T95 | F18 | [The two views, proved against a survey that did not change](./T95-two-views-proof.md) | Pending | T94 | — | L8 | One question, three methods, three renderings; exports byte-identical |
 

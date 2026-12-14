@@ -50,6 +50,13 @@ dates, the unchanged survey, and the exports byte-identical for all three.
   second corpus: ingest dedupes on the content hash, and a second walk proves the same sentence
   twice.
 - The survey's "unchanged" claim needs a fixture captured before the view work lands, or it
-  proves only that today's code agrees with today's code.
+  proves only that today's code agrees with today's code. **Reality note after T93:** capture that
+  fixture from `5867c24`, the commit before the comparison view, so the claim is about the survey
+  and not about itself.
+- **Reality note after T93:** the comparison's assertions exist as component tests
+  (`ComparisonView.test.ts`, `ResearchReportMessage.test.ts`). This task's job is the walk and the
+  browser spec, not a second unit test of the columns.
+- Disabling a view to prove the walk is non-vacuous means removing its call in
+  `ResearchReportMessage.vue`, as T93's own check did.
 
 ## Execution plan (filled by /task-1-plan)

@@ -1,6 +1,6 @@
 # T93 — A comparison sets its works side by side
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F18
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T74
@@ -16,8 +16,9 @@ names the two works that hold it.
 
 F12 T73 made `compare-sources` produce one section per work, and T74 proved the shape. The
 reader still gets one column of prose, because the work a section speaks for is dropped before
-the client sees it: `report.Section.ID` carries it (`backend/research/write.go:111`) and
-`reportSectionPayload` sends only `Title` and `Blocks` (`backend/research/conversation.go:296`).
+the client sees it: `report.Section.ID` carries it (`sectionIdentity` in
+`backend/research/write.go`) and `reportSectionPayload` sends only `Title` and `Blocks`
+(`backend/research/conversation.go`).
 
 ## Status History
 
@@ -27,22 +28,23 @@ the client sees it: `report.Section.ID` carries it (`backend/research/write.go:1
 | 2026-12-14 | depends-on | Pending | Pending | Off T74, not T92: this is F12's report work continued, and it does not touch peer grading | |
 | 2026-12-14 | planned | Pending | Planned | The identity and its kind travel as payload data; a `method` of `compare-sources` draws columns, every other method keeps today's rendering | |
 | 2026-12-14 | started | Planned | InProgress | The scaffold and the plan commit first, alone, as operating files | |
+| 2026-12-14 | completed | InProgress | Done | Five slices; the identity and its kind travel as payload data and the comparison draws columns, with one test class captured in `vue.mdc` | |
 
 ## Requirements
 
-- [ ] `reportSectionPayload` carries the section's identity and its kind (`work`, `period`,
+- [x] `reportSectionPayload` carries the section's identity and its kind (`work`, `period`,
       `sub_question`), derived where `sectionIdentity` derives it, in the write path and in
       `shiftReportFootnotes`.
-- [ ] The payload change is additive: a turn stored before this task still parses and renders.
-- [ ] A `compare-sources` report renders one column per work, in the payload's section order
+- [x] The payload change is additive: a turn stored before this task still parses and renders.
+- [x] A `compare-sources` report renders one column per work, in the payload's section order
       (which `sortByWork` already set to the plan's work order), each headed by the work and
       holding that work's own prose with live citations.
-- [ ] A disagreement names both works and cites both sides, and sits with the pair rather than
+- [x] A disagreement names both works and cites both sides, and sits with the pair rather than
       in one list below the report.
-- [ ] The view keys off the job's method, so a `literature-review` report that happens to
+- [x] The view keys off the job's method, so a `literature-review` report that happens to
       declare works still renders as a survey.
-- [ ] A narrow screen stacks the columns rather than scrolling a work off-screen.
-- [ ] The three exporters are untouched: Markdown, print page and EPUB stay byte-identical.
+- [x] A narrow screen stacks the columns rather than scrolling a work off-screen.
+- [x] The three exporters are untouched: Markdown, print page and EPUB stay byte-identical.
 
 ## Verification
 
@@ -53,13 +55,58 @@ the client sees it: `report.Section.ID` carries it (`backend/research/write.go:1
   renders under the works it names.
 - A test proves a `literature-review` payload renders no columns.
 
+**Gates run in this chat, at `c0a5eca`:** `make verify` green; `make test-integration` green
+(the whole `backend/...` tree, `research` 7.5s); `make test-e2e` green (12 specs, including
+`setup-panel.spec.ts`). Python comment scan clean; `vue-tsc -p tsconfig.app.json` clean, checked
+non-vacuous by appending a type error and watching it exit 2.
+
+**Definition of done.**
+
+- Correctness: every acceptance criterion met; four new test groups, each proved non-vacuous
+  (deleting `report-view.ts` fails the library suite; removing the `ComparisonView` call fails
+  two report-message cases).
+- Security: the change accepts no new input. Section identity comes from the writer's own draft,
+  is rendered through the same `escapeModelHtml` path as the rest of the prose, and no `v-html`
+  was added. No new dependency.
+- Observability: Nothing to observe — this is a rendering change on an existing path.
+- Public interface: additive only. `ResearchReport` in `backend/openapi.yaml` gains two optional
+  fields; a turn written before this task still parses and renders, proved by the
+  `proseWithoutSections` and pre-identity section tests. `TestRoutesMatchSpec` green.
+- Docs: `concepts/research.md` states what a comparison draws. No README or `planning/FUTURE.md`
+  sentence became false: the FUTURE items on a timeline view and cross-tradition comparison stay
+  accurate (T94 owns the axis, and neither becomes a built-in method feature).
+
+**Tests.** `TestASectionKnowsWhatItStandsFor` covers the identity rule for a work, a period, a survey
+section and an empty one; `TestTheSectionPayloadKeepsItsIdentity` covers the copy path through
+`shiftReportFootnotes`. `ComparisonView.test.ts` has eight cases, including one column per work
+in order, a live chip inside a column, a disagreement drawn once, and a section declaring no
+work keeping its own column. `ResearchReportMessage.test.ts` gains five: a comparison draws
+columns and never the same section twice, a survey with work identities stays prose, a timeline
+stays prose until T94, and the copy action survives a comparison whose prose is only its
+sections. Every new test was proved non-vacuous: deleting `report-view.ts` fails the library
+suite, and removing the `ComparisonView` call fails two report-message cases.
+
+## Files Modified
+
+- `backend/research/write.go` — the three section kinds; `sectionKind` beside `sectionIdentity`
+- `backend/report/report.go` — `Section.Kind`- `backend/report/synthesis.go` — the compile merge keeps identity and kind
+- `backend/research/conversation.go` — the payload fields and the two copy paths
+- `backend/research/compile.go` — the compile payload and `turnOf`
+- `backend/openapi.yaml` — `identity` and `identity_kind` on a report section
+- `frontend/src/lib/api.ts` — the section type
+- `frontend/src/lib/report-view.{ts,test.ts}` — the view rule, the column grouping and the disagreement placement
+- `frontend/src/components/ComparisonView.{vue,test.ts}` — the columns
+- `frontend/src/components/ResearchReportMessage.{vue,test.ts}` — the view switch
+- `docs/src/content/docs/concepts/research.md` — what a comparison renders
+
 ## Notes
 
-- `report.Section.ID` is the work, else the period, else the sub-question id
-  (`backend/research/write.go:111`). One helper derives the pair; two copies of it are the
-  defect this task exists to avoid.
-- Which work a contradiction side belongs to is a citation lookup:
-  `citations[n].document_id`, with the title as the label. `report.Contradiction` does not
+- `report.Section.ID` is the work, else the period, else the sub-question id, and `sectionKind`
+  beside `sectionIdentity` reads the same three fields in the same order. One helper derives the
+  pair; two copies of it are the defect this task exists to avoid.
+- Which work a contradiction side belongs to is a citation lookup: the citation at
+  `citations[n]`, matched to a column by its title, because a column is headed by the work's
+  name and the payload carries no document id per section. `report.Contradiction` does not
   grow a field for a view's convenience.
 - `shiftReportFootnotes` rebuilds every section, so a field added to the payload but not to
   that copy is dropped on any report whose thread already holds citations.
@@ -72,7 +119,88 @@ the client sees it: `report.Section.ID` carries it (`backend/research/write.go:1
 | S2 | Send the work a section speaks for with the report. | `6e3833a` |
 | S3 | Read the report's view off its method. | `1c1a27e` |
 | S4 | Set a comparison's works side by side. | `4602cef` |
-| S5 | Say what a comparison looks like in the web app. | — |
+| S5 | Say what a comparison looks like in the web app. | `c0a5eca` |
+| S6 | Record close-out for the comparison view. | — |
+
+## Learnings
+
+**The identity was already computed and thrown away one line before sending.** `assemble` had
+set `report.Section.ID` to the work or period since T73, for its own shape check. The payload
+builder copied `Title` and `Blocks` and dropped it, so the client could not tell a per-work
+section from a per-sub-question one and every method rendered the same way. The fix is a field
+copy in three places, and the interesting part is how many places copy it: the write path, the
+compile path, and `shiftReportFootnotes`, which rebuilds every section for any report whose
+thread already holds a citation. A field added to one and not the others works in the first
+thread a developer opens and silently disappears in the second.
+
+**One helper decides what a section stands for, and it returns the kind with it.** `sectionKind`
+reads the same three fields in the same order as `sectionIdentity`, so the two cannot disagree.
+The alternative — deriving the kind in the client by pattern-matching the heading — is a parse
+of prose, and it fails on the first section whose title is not its work.
+
+**A view keys off the method, never off the data.** A `literature-review` report whose writer
+happened to declare works is still a survey, and a compiled thread merges several jobs so one
+work can appear twice. Keying on "does this payload have work identities" would have drawn
+columns for a survey and drawn the same work twice in a compile.
+
+**Attribution by citation is a title match, and the mismatch is the honest case.** A column is
+headed by the work's name; a contradiction side carries a footnote number. Matching them goes
+through `citations[n].title`. When a side matches no column, filing it under the first one
+would print a claim against a work that may never make it, so the pair is printed below the
+comparison instead. The test for that case is what makes the placement a decision rather than
+a fallback.
+
+**A component test that asserts on rendered prose reads an empty container.** `MessageResponse`
+parses markdown on a promise, so a `mount` plus synchronous assertions runs before the prose
+exists; a chip counter returned `[]` against prose that plainly rendered. Two of this task's
+tests failed that way before the `flushPromises` plus `waitFor` pattern from
+`MessageResponse.test.ts` was applied. It is now a line in `vue.mdc`, because a second view
+built the same way will hit it.
+
+**A shaped view must not also draw the composed body.** The report turn carries `sections` and a
+`content` string composed from those same sections, because the chat body is what a reload and
+the copy action read. Rendering both prints every section twice, which the comparison tests pin.
+
+Dialectic: one class captured, into `vue.mdc` — a test asserting on rendered markdown must wait
+for the parse. The double-render trap is a comment beside the code that would cause it, not a
+spoke entry, because the shape of the payload is visible in the component that reads it.
+
+## Manual test
+
+1. Start the local stack with authentication; every research route needs a bearer token.
+
+   ```bash
+   make dev-up
+   ```
+
+   Success: `/readyz` reports ok.
+
+2. Open the **Research setup** panel, choose **Compare Sources**, name two works from this
+   library, and ask a question whose answer differs between them. Approve the plan.
+
+   Success: the finished report draws **Compared side by side** with one column per work, each
+   headed by the work's name and holding only that work's own prose. A citation number inside a
+   column opens the same popover its prose counterpart does.
+
+3. Where the two works disagree, read the bottom of the column.
+
+   Success: the disagreement says "Where <A> and <B> part", states each side's claim with its
+   own citation chip, and appears once — under the first of the two works, never in both.
+
+4. Choose **Literature Review** on a new question and approve the plan.
+
+   Success: the report renders exactly as before this change — one column of prose, then **Where
+   the sources disagree** as its own block.
+
+5. Narrow the window to a phone width with a comparison on screen.
+
+   Success: the columns stack and swipe one work at a time, and no work is half-visible between
+   two.
+
+6. Export the comparison as Markdown.
+
+   Success: the file has `## <title>` per section as it always did. The column identity is not
+   in it, so the export matches what the same report produced before this change.
 
 ## Execution plan (filled by /task-1-plan)
 
