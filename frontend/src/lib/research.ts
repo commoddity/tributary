@@ -340,7 +340,13 @@ export async function listSuggestions(): Promise<SuggestionPools> {
           typeof item === 'object' && item !== null && typeof (item as Suggestion).question === 'string'
           && (item as Suggestion).question.trim() !== '',
       )
-      if (kept.length > 0) pools[method] = kept
+      if (kept.length > 0) {
+        pools[method] = kept.map((item) => ({
+          question: item.question,
+          claim: typeof item.claim === 'string' && item.claim !== '' ? item.claim : undefined,
+          works: suggestionWorks(item.works),
+        }))
+      }
     }
     return pools
   } catch {

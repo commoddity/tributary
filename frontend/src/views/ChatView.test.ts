@@ -102,7 +102,7 @@ describe('ChatView', () => {
         return new Response(JSON.stringify({
           pools: {
             'literature-review': [{ question: 'What subjects are in the corpus?' }],
-            'compare-sources': [{ question: 'Which account leaves out the years?', works: ['A Work', 'B Work'] }],
+            'compare-sources': [{ question: 'Which account leaves out the years?', works: [{ title: 'A Work', authors: ['A Author'], year: 1900, kind: 'book' }, { title: 'B Work', authors: ['B Author'], year: 1901, kind: 'book' }] }],
           },
         }), { status: 200, headers: { 'Content-Type': 'application/json' } })
       }
@@ -143,7 +143,7 @@ describe('ChatView', () => {
     expect(badge(), 'choosing a segment alone must not set the setup\'s method').toBe('Literature Review')
 
     const suggestion = wrapper.findAll('[data-testid="suggestion-bubble"]')
-      .find((b) => b.text() === 'Which account leaves out the years?')
+      .find((b) => b.find('span').text() === 'Which account leaves out the years?')
     expect(suggestion).toBeTruthy()
     await suggestion!.trigger('click')
     await flushPromises()
@@ -565,8 +565,8 @@ describe('ChatView', () => {
       if (target.startsWith('/v1/research/suggestions')) {
         return new Response(JSON.stringify({
           pools: {
-            'compare-sources': [{ question: 'Which account leaves out the years?', works: ['A Work', 'B Work'] }],
-            'build-a-timeline': [{ question: 'How did the idea change between 1912 and 1921?', works: ['A Work', 'B Work'] }],
+            'compare-sources': [{ question: 'Which account leaves out the years?', works: [{ title: 'A Work', authors: ['A Author'], year: 1900, kind: 'book' }, { title: 'B Work', authors: ['B Author'], year: 1901, kind: 'book' }] }],
+            'build-a-timeline': [{ question: 'How did the idea change between 1912 and 1921?', works: [{ title: 'A Work', authors: ['A Author'], year: 1900, kind: 'book' }, { title: 'B Work', authors: ['B Author'], year: 1901, kind: 'book' }] }],
           },
         }), { status: 200, headers: { 'Content-Type': 'application/json' } })
       }
@@ -618,7 +618,7 @@ describe('ChatView', () => {
       if (target.startsWith('/v1/research/suggestions')) {
         return new Response(JSON.stringify({
           pools: {
-            'compare-sources': [{ question: 'Which account leaves out the years?', works: ['A Work', 'B Work'] }],
+            'compare-sources': [{ question: 'Which account leaves out the years?', works: [{ title: 'A Work', authors: ['A Author'], year: 1900, kind: 'book' }, { title: 'B Work', authors: ['B Author'], year: 1901, kind: 'book' }] }],
             'build-a-timeline': [{ question: 'How did the idea change between 1912 and 1921?' }],
           },
         }), { status: 200, headers: { 'Content-Type': 'application/json' } })
