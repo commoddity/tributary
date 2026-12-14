@@ -398,6 +398,47 @@ describe('ChatView', () => {
     wrapper.unmount()
   })
 
+  it('refuses a comparison with fewer than two works at the composer, and says why there', async () => {
+    stubStorage()
+    const bodies: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const target = String(url)
+      if (target.startsWith('/v1/runtime')) return runtimeResponse()
+      if (target.startsWith('/v1/facets')) return facetsResponse()
+      if (target.startsWith('/v1/research/methods')) {
+        return new Response(JSON.stringify({
+          methods: [
+            {
+              name: 'compare-sources',
+              description: 'Set sources beside each other.',
+              works_mode: 'filter',
+              requirement: 'Compare sources needs at least two works to compare.',
+            },
+          ],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+        bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
+        return new Response(JSON.stringify({
+          id: 'job-1', question: 'q', state: 'planning', method: 'compare-sources',
+          conversation_id: 'c1', plan: {},
+        }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.includes('/v1/research/job-1/events')) return sse([])
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+
+    const textarea = wrapper.get('[data-testid="new-research-session"] textarea')
+    expect(wrapper.get('[data-testid="start-requirement"]').text()).toContain('at least two works')
+
+    await textarea.setValue('q')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(bodies, 'the question must not reach the server without its works').toHaveLength(0)
+    wrapper.unmount()
+  })
+
   it('offers a right-aligned Start research button with the enter mark', async () => {
     stubStorage()
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {

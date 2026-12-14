@@ -92,6 +92,7 @@ import {
   type SuggestionPools,
 } from '@/lib/research'
 import { downloadExport, exportURL, type ExportKind } from '@/lib/export'
+import { dayOf, rangeProblem } from '@/lib/date-range'
 import { sourceHref } from '@/lib/reader-url'
 
 const route = useRoute()
@@ -871,6 +872,22 @@ const openJobState = computed(() => {
   return ''
 })
 
+/** firstTurnRequirement is the sentence that holds the first question, or empty when it can
+ * run. The method's own requirement is the source: the client keeps no rule of its own. */
+const firstTurnRequirement = computed(() => {
+  if (messages.value.length > 0) return ''
+  const method = researchMethods.value.find((item) => item.name === scopeMethod.value)
+  if (!method) return ''
+  if (method.works_mode === 'filter' && scopeWorks.value.length < 2) {
+    return method.requirement ?? 'This method needs at least two works.'
+  }
+  if (method.needs_range === true && !scopeAllTime.value) {
+    const problem = rangeProblem(dayOf(scopeFrom.value), dayOf(scopeTo.value))
+    if (problem !== '') return problem
+  }
+  return ''
+})
+
 const composerHint = computed(() => {
   switch (openJobState.value) {    case 'planning':
       return 'Drafting a plan for your question…'
@@ -889,6 +906,9 @@ const composerHint = computed(() => {
   }
   if (hasStoppedPlan.value) {
     return 'Ask the question again to start a fresh research plan.'
+  }
+  if (firstTurnRequirement.value !== '') {
+    return firstTurnRequirement.value
   }
   return 'What would you like to know?'
 })
@@ -1494,6 +1514,14 @@ function onSubmit(payload: { text: string }) {
     })
     return
   }
+  // The setup's method can require an input the reader has not given yet. Refusing here
+  // shows the method's own sentence in the composer, where it was chosen, rather than as a
+  // toast after a request the server would reject.
+  if (latestReportJobId.value === '' && firstTurnRequirement.value !== '') {
+    dockOpen.value = true
+    showToast({ message: firstTurnRequirement.value })
+    return
+  }
   const report = latestReportJobId.value
   const question = questionText(payload.text)
   if (report === '') {
@@ -1797,6 +1825,17 @@ function answerError(message: string): string {
                        field with a floating button on it. The field's own bottom padding
                        is dropped so the stripe reaches the rounded corners. -->
                   <PromptInputFooter class="bg-muted border-border relative justify-end border-t px-3 py-2">
+                    <!-- The method's own requirement, where the reader is about to press the
+                         button it would refuse: the server's sentence, not a rule of the
+                         client's own. -->
+                    <p
+                      v-if="firstTurnRequirement !== ''"
+                      class="text-destructive mr-auto self-center text-xs"
+                      role="status"
+                      data-testid="start-requirement"
+                    >
+                      {{ firstTurnRequirement }}
+                    </p>
                     <!-- The grip sits in the field's bottom-right corner, flush with the
                          border: it is about resizing the field, so it belongs to that area
                          rather than to the action row. `bottom-full` pins the button's
