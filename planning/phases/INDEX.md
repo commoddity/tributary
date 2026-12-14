@@ -130,7 +130,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T92 | F17 | [F17 proof](./T92-f17-proof.md) | Pending | T91 | — | L8 | 30 human grades published as calibrated agreement, plus a preference recorded over a report pair |
 | T93 | F18 | [A comparison sets its works side by side](./T93-compare-view.md) | ✅ | T74 | T94 | L7 | Path: a comparison → the works beside each other → each disagreement names its pair. Section identity on the payload; per-work columns |
 | T94 | F18 | [A timeline shows the dates its evidence states](./T94-timeline-view.md) | ✅ | T93 | T95 | L7 | Path: a timeline → the plan's periods on an axis → the dates each one's evidence states, or that it states none |
-| T95 | F18 | [The two views, proved against a survey that did not change](./T95-two-views-proof.md) | InProgress | T94 | — | L8 | One question, three methods, three renderings; exports byte-identical |
+| T95 | F18 | [The two views, proved against a survey that did not change](./T95-two-views-proof.md) | ✅ | T94 | — | L8 | One question, three methods, three renderings; exports byte-identical |
 
 ## Slice shape
 
