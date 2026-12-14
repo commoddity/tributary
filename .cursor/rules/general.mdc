@@ -33,7 +33,8 @@ the intent, follow the intent and fix the rule.
 
 ## Gate and tooling
 
-- `make verify` = golangci-lint (`.golangci.yml`) + the comment, boundary, commit-subject and e2e checks + `go test ./...` + web lint and build + build. Green on every commit; lefthook (`lefthook.yml`) runs it pre-commit beside the private-term and fixture-term scans. CI runs the same target.
+- `make verify` = golangci-lint (`.golangci.yml`) + the comment, boundary, commit-subject and e2e checks + `go test ./...` + web lint and build + build. `verify-fast` (~13s) runs on every commit and the full `verify` on every push; lefthook (`lefthook.yml`) runs each beside the private-term and fixture-term scans. CI runs the full target.
+- `verify-all` before a pull request. `pre-push` verifies the working tree, not the pushed objects, so a push can pass while a pushed commit is broken; CI stays the authority.
 - `enforcement.mdc` pairs each rule a command can refuse with that command. A rule that only restates its check is deleted.
 - DB tests: `//go:build integration`, `make test-integration`, local Compose DB only.
 - Behavior change → write the test, see it fail for the right reason, then fix.

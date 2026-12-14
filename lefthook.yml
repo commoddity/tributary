@@ -1,8 +1,8 @@
-# https://lefthook.dev/
-# Install once: make install-hooks (or: lefthook install)
-# Every check here is also a Makefile target, so the hook and `make verify`
-# cannot drift. The one exception is the commit subject, which only git can see.
-# The comment check joins them once the tree is swept.
+# https://lefthook.dev/ · install once: make install-hooks
+# Every check here is also a Makefile target, so the hook and `make verify` cannot
+# drift, except the commit subject, which only git can see.
+# pre-commit runs verify-fast (~13s) and pre-push the full `verify`: a gate slow
+# enough to look hung gets backgrounded, and two commits then race one index.
 # post-commit refreshes the local code graph. Do not install Graphify's own hooks.
 
 pre-commit:
@@ -14,8 +14,8 @@ pre-commit:
       run: scripts/check-fixture-terms.sh --staged
     comments:
       run: python3 scripts/lint-comments.py --staged
-    verify:
-      run: make verify
+    verify-fast:
+      run: make verify-fast
 
 commit-msg:
   commands:
@@ -29,8 +29,13 @@ pre-push:
     private-terms:
       run: scripts/check-private-terms.sh --push
       use_stdin: true
+    verify:
+      run: make verify
 
 post-commit:
   commands:
     graphify-update:
+      # The graph holds Go and TypeScript, so a docs or planning commit has nothing
+      # to update and was paying 4.3s for the check.
+      glob: "*.{go,ts,vue}"
       run: GRAPHIFY_BACKEND=none graphify update .
