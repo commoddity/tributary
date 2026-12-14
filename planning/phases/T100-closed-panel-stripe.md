@@ -67,4 +67,4 @@ is kept and made transparent or zero instead.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | Narrow a closed panel to the prompt box's column. | pending |
+| S1 | Narrow a closed panel to the prompt box's column. | `e051fc7` |
