@@ -30,7 +30,7 @@ func (c *citingWriter) Generate(_ context.Context, req model.GenerateRequest) (m
 	}
 	text := allIDsDraft(prompt)
 	switch {
-	case strings.Contains(prompt, "A reader rewrote one line of inquiry"):
+	case strings.Contains(prompt, queryRewriteMarker):
 		raw, _ := json.Marshal(map[string]any{"queries": []string{"trade"}, "rationale": "About trade."})
 		text = string(raw)
 	case strings.Contains(prompt, "You draft a research plan"), strings.Contains(prompt, "You revise a research plan"):

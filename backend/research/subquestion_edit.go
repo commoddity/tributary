@@ -65,12 +65,15 @@ func rationaleFromText(text string) string {
 	return "A line the reader added to the plan: " + clipRunes(strings.TrimSpace(text), maxDerivedRationaleRunes)
 }
 
+// queryRewriteMarker opens the re-query prompt and is what a test fake keys on.
+const queryRewriteMarker = "A reader set one line of inquiry"
+
 func regenerateQueries(ctx context.Context, m model.Model, loader prompts.Loader, text string) ([]string, string, error) {
 	text2, err := loader.Text(planPromptFile)
 	if err != nil {
 		return nil, "", err
 	}
-	prompt := text2 + "\n\nA reader set one line of inquiry. Return the search queries that line needs.\n" +
+	prompt := text2 + "\n\n" + queryRewriteMarker + ". Return the search queries that line needs.\n" +
 		"Answer with one JSON object and nothing else: {\"queries\": [\"...\", \"...\"], \"rationale\": \"one sentence\"}\n" +
 		"Give two or three queries that approach the line differently. Do not put the title of the work being studied in every query.\n\n" +
 		"Line: " + text
