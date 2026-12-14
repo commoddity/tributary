@@ -61,7 +61,12 @@ function mountSession(overrides: Partial<{
 }
 
 function bubbleTexts(wrapper: ReturnType<typeof mountSession>): string[] {
-  return wrapper.findAll('[data-testid="suggestion-bubble"]').map((bubble) => bubble.text())
+  return wrapper.findAll('[data-testid="suggestion-bubble"]')
+    .map((bubble) => bubble.find('span').text())
+}
+
+function bubbleCaptions(wrapper: ReturnType<typeof mountSession>): string[] {
+  return wrapper.findAll('[data-testid="suggestion-caption"]').map((caption) => caption.text())
 }
 
 describe('NewResearchSession', () => {
@@ -396,14 +401,73 @@ describe('NewResearchSession', () => {
     wrapper.unmount()
   })
 
+  it('captions each comparison with both works by author and year', () => {
+    const wrapper = mountSession({
+      pools: {
+        'compare-sources': [{
+          question: 'Is the fault in the crisis or in the response?',
+          works: [
+            { title: 'The Social Cancer', authors: ['J. Rizal'], year: 1912, kind: 'book' },
+            { title: 'The Underdogs', authors: ['M. Azuela'], year: 1915, kind: 'book' },
+          ],
+        }],
+      },
+    })
+    expect(bubbleCaptions(wrapper)).toEqual(['Rizal 1912 · Azuela 1915'])
+    wrapper.unmount()
+  })
+
+  it('names both works in full, with their authors, in the tooltip', async () => {
+    const wrapper = mountSession({
+      pools: {
+        'compare-sources': [{
+          question: 'Is the fault in the crisis or in the response?',
+          works: [
+            { title: 'The Social Cancer', authors: ['J. Rizal'], year: 1912, kind: 'book' },
+            { title: 'The Underdogs', authors: ['M. Azuela'], year: 1915, kind: 'book' },
+          ],
+        }],
+      },
+    })
+    const tip = wrapper.get('[data-testid="suggestion-bubble"]').attributes('title') ?? ''
+    expect(tip).toContain('The Social Cancer — J. Rizal')
+    expect(tip).toContain('The Underdogs — M. Azuela')
+    wrapper.unmount()
+  })
+
+  it('omits the caption for a survey, whose questions pair nothing', () => {
+    const wrapper = mountSession()
+    expect(wrapper.find('[data-testid="suggestion-caption"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('leaves an unattributed work out of the caption rather than printing a bare year', async () => {
+    const wrapper = mountSession({
+      pools: {
+        'compare-sources': [{
+          question: 'Is the fault in the crisis or in the response?',
+          works: [
+            { title: 'A Ledger of Salt', authors: ['M. Azuela'], year: 1915, kind: 'book' },
+            { title: 'A Weight of Salt', authors: [], year: 2026, kind: 'article' },
+          ],
+        }],
+      },
+    })
+    const caption = wrapper.get('[data-testid="suggestion-caption"]').text()
+    expect(caption).toBe('Azuela 1915')
+    expect(caption).not.toContain('2026')
+    wrapper.unmount()
+  })
+
   it('stages the question with its method and works on click, rather than asking it', async () => {
     const wrapper = mountSession()
     await wrapper.get('[data-testid="example-method-compare-sources"]').trigger('click')
     const bubbles = wrapper.findAll('[data-testid="suggestion-bubble"]')
     await bubbles[0]!.trigger('click')
     const staged = wrapper.emitted('stage')?.[0]
-    const chosen = compare.find((item) => item.question === bubbles[0]!.text())!
-    expect(staged?.[0]).toBe(bubbles[0]!.text())
+    const question = bubbles[0]!.find('span').text()
+    const chosen = compare.find((item) => item.question === question)!
+    expect(staged?.[0]).toBe(question)
     expect(staged?.[1]).toBe('compare-sources')
     expect(staged?.[2]).toEqual(chosen.works.map((work) => work.title))
     expect(wrapper.emitted('ask')).toBeUndefined()

@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { ChevronDownIcon } from '@lucide/vue'
 
 import { METHOD_ORDER, methodLabel } from '@/lib/method-label'
-import type { Suggestion, SuggestionPools } from '@/lib/research'
+import type { Suggestion, SuggestionPools, SuggestionWork } from '@/lib/research'
 
 const props = defineProps<{
   /** pools is every method's examples, keyed by method slug. A missing method has none. */
@@ -80,8 +80,34 @@ function segmentStyle(method: string, chosen: boolean) {
   }
 }
 
-function drawFrom(pool: Suggestion[]): Suggestion[] {
-  if (pool.length <= SuggestionPick) {
+/** credit is one work in a caption: the author's surname and the year, or whichever of the
+ * two the corpus records, so an unattributed work still says something or says nothing. */
+function credit(work: SuggestionWork): string {
+  const surname = (work.authors?.[0] ?? '').trim().split(/\s+/).pop() ?? ''
+  if (surname !== '' && work.year !== undefined && work.year > 0) return `${surname} ${work.year}`
+  return surname
+}
+
+/** caption names both works in one short line: a comparison's question states the claim, and
+ * this states which pair is set against it. Empty when neither work carries a credit. */
+function caption(suggestion: Suggestion): string {
+  const parts = (suggestion.works ?? []).map(credit).filter((part) => part !== '')
+  return parts.join(' · ')
+}
+
+/** pairTip is the tooltip: both full titles with their authors, which is where the detail
+ * lives because two titles cannot fit on a card that also holds a question. */
+function pairTip(suggestion: Suggestion): string {
+  const works = suggestion.works ?? []
+  if (works.length === 0) return suggestion.question
+  const described = works.map((work) => {
+    const authors = (work.authors ?? []).join(', ')
+    return authors === '' ? work.title : `${work.title} — ${authors}`
+  })
+  return described.join('\n')
+}
+
+function drawFrom(pool: Suggestion[]): Suggestion[] {  if (pool.length <= SuggestionPick) {
     return [...pool]
   }
   const shuffled = [...pool]
@@ -275,14 +301,23 @@ function stage(suggestion: Suggestion) {
               v-for="suggestion in current"
               :key="suggestion.question"
               type="button"
-              class="border-border bg-background hover:bg-muted focus-visible:ring-ring/50 flex items-center justify-center rounded-xl border px-4 py-3 text-center transition-colors focus-visible:ring-2 focus-visible:outline-none"
-              :title="suggestion.question"
+              class="border-border bg-background hover:bg-muted focus-visible:ring-ring/50 flex flex-col items-center justify-center gap-1.5 rounded-xl border px-4 py-3 text-center transition-colors focus-visible:ring-2 focus-visible:outline-none"
+              :title="pairTip(suggestion)"
               data-testid="suggestion-bubble"
               @click="stage(suggestion)"
             >
               <!-- The clamp lives on this span, inside the button's padding: on the button it
                    would clip against the border and eat the padding a long question needs. -->
               <span class="line-clamp-4 text-sm leading-snug text-balance">{{ suggestion.question }}</span>
+              <!-- The pair, because the question no longer names it. Author and year only: two
+                   full titles cannot share a card with a question, and they are in the tooltip. -->
+              <span
+                v-if="caption(suggestion) !== ''"
+                class="text-muted-foreground line-clamp-1 text-[0.7rem] leading-none tracking-wide"
+                data-testid="suggestion-caption"
+              >
+                {{ caption(suggestion) }}
+              </span>
             </button>
           </div>
         </div>
