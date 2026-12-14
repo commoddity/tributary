@@ -212,7 +212,14 @@ func nameableTitle(title string) bool {
 	if strings.ContainsAny(trimmed, ":?") {
 		return false
 	}
+	if holdsConjunction(trimmed) {
+		return false
+	}
 	return len(strings.Fields(trimmed)) > 1
+}
+
+func holdsConjunction(title string) bool {
+	return strings.Contains(strings.ToLower(" "+title+" "), " and ")
 }
 
 func heldTitles(works []search.Work) map[string]string {

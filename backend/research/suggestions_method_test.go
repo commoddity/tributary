@@ -69,6 +69,7 @@ func TestGenerateSuggestionsDropsATitleThatDoesNotReadAsAName(t *testing.T) {
 		{name: "a subtitle", works: []string{"The Social Cancer", "The Philippines a Century Hence: A Forecast"}},
 		{name: "a question", works: []string{"The Social Cancer", "What Is Property?"}},
 		{name: "one word", works: []string{"The Social Cancer", "Nationalism"}},
+		{name: "its own conjunction", works: []string{"The Social Cancer", "Abolish the Police and Accept the Consequence"}},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
