@@ -134,11 +134,28 @@ components:
           description: The page size the server used, so the client need not assume it.
     ResearchSuggestions:
       type: object
-      required: [questions]
+      required: [pools]
       properties:
-        questions:
+        pools:
+          type: object
+          description: |
+            One pool per method, keyed by the method's slug. A method with no pool is
+            absent rather than empty: the empty state draws its control from which keys
+            are present, and a method that is still being written has none.
+          additionalProperties:
+            type: array
+            items: {$ref: "#/components/schemas/ResearchSuggestion"}
+    ResearchSuggestion:
+      type: object
+      required: [question]
+      properties:
+        question: {type: string}
+        works:
           type: array
-          description: Always present. An empty array means the pool is not written yet, not that the request failed.
+          description: |
+            The two works a comparison's question names, in the corpus's own spelling, so
+            the click can prefill the picker. Absent for a survey or a timeline, which
+            name none.
           items: {type: string}
     ResearchReport:
       type: object
@@ -1348,13 +1365,15 @@ paths:
     get:
       summary: Example questions the empty state offers on a new chat.
       description: |
-        Reads a stored pool and picks a few at random, so two readers opening a
-        new chat see different ways in. Generation happens in the background
-        against the corpus, never on this request: an empty list is a success and
-        means the pool is not written yet, not that the request failed.
+        Reads the pools stored for the corpus as it is now, one per method, whole.
+        The client draws three from a pool and reshuffles without asking again, so
+        switching between methods and back shows the same three. Generation happens
+        in the background against the corpus, never on this request: an absent
+        method is a success and means its pool is not written yet, not that the
+        request failed.
       responses:
         "200":
-          description: Questions to show, possibly none.
+          description: One pool per method, possibly empty.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ResearchSuggestions"}

@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math/rand/v2"
+	"slices"
 	"strings"
 
 	"github.com/commoddity/tributary/backend/database/store"
@@ -13,8 +13,13 @@ import (
 	"github.com/commoddity/tributary/backend/search"
 )
 
-// suggestionsPromptFile writes the pool of example questions.
-const suggestionsPromptFile = "research_suggestions.prompt"
+// The prompt files, one per method: the survey's rations naming, a comparison mandates it,
+// and a timeline mandates a dated period, so they share a corpus brief and nothing else.
+const (
+	surveySuggestionsPrompt   = "research_suggestions.prompt"
+	compareSuggestionsPrompt  = "research_suggestions_compare.prompt"
+	timelineSuggestionsPrompt = "research_suggestions_timeline.prompt"
+)
 
 // SuggestionPoolSize is how many questions one generation call asks for.
 const SuggestionPoolSize = 100
@@ -22,13 +27,8 @@ const SuggestionPoolSize = 100
 // The pool names are the method slugs the client sends and the CHECK constraint allows.
 const (
 	methodLiteratureReview = "literature-review"
+	methodTimeline         = "build-a-timeline"
 )
-
-// SuggestionPick is how many the empty state shows at once.
-//
-// Three fits one row at 1.5x the transcript width without wrapping, which is what makes
-// them read as choices rather than a list.
-const SuggestionPick = 3
 
 // SuggestionStore is the persistence a pool needs.
 type SuggestionStore interface {
@@ -50,6 +50,7 @@ type SuggestionsDeps struct {
 	// Facets describes the corpus to the model. Nil leaves it with no description, and
 	// generation is skipped rather than asking for questions about an unknown library.
 	Facets func(ctx context.Context) (search.Facets, error)
+	Works  func(ctx context.Context) ([]search.Work, error)
 	Log    func(msg string, args ...any)
 }
 
@@ -58,16 +59,83 @@ type generatedPool struct {
 	Questions []string `json:"questions"`
 }
 
-// GenerateSuggestions asks the utility model for a pool of example questions.
-func GenerateSuggestions(ctx context.Context, d SuggestionsDeps, facets search.Facets) ([]string, error) {
-	if d.Model == nil {
-		return nil, fmt.Errorf("research: suggestions are not configured")
+// GeneratedComparison is the compare prompt's answer: each question beside the two works it
+// names, so a title can be checked against the catalogue before it is stored.
+type GeneratedComparison struct {
+	Questions []struct {
+		Question string   `json:"question"`
+		Works    []string `json:"works"`
+	} `json:"questions"`
+}
+
+func suggestionPromptFile(method string) (string, error) {
+	switch method {
+	case methodLiteratureReview:
+		return surveySuggestionsPrompt, nil
+	case methodCompareSources:
+		return compareSuggestionsPrompt, nil
+	case methodTimeline:
+		return timelineSuggestionsPrompt, nil
+	default:
+		return "", fmt.Errorf("research: no example prompt for the method %q", method)
 	}
-	text, err := d.Loader.Text(suggestionsPromptFile)
+}
+
+func compareSuggestions(ctx context.Context, d SuggestionsDeps, prompt string, works []search.Work) ([]store.Suggestion, error) {
+	text, err := d.complete(ctx, prompt+"\n\nWorks this library holds, by title:\n"+workCatalogueLines(works))
 	if err != nil {
 		return nil, err
 	}
-	prompt := text + "\n\nWhat the library holds:\n" + suggestionFacetLines(facets)
+	var pool GeneratedComparison
+	if err := decodeObject(text, &pool); err != nil {
+		return nil, err
+	}
+	held := heldTitles(works)
+	out := make([]store.Suggestion, 0, len(pool.Questions))
+	for _, item := range pool.Questions {
+		question := strings.TrimSpace(item.Question)
+		if question == "" {
+			continue
+		}
+		named := make([]string, 0, len(item.Works))
+		seen := make(map[string]bool, len(item.Works))
+		for _, title := range item.Works {
+			canonical, ok := held[strings.ToLower(strings.TrimSpace(title))]
+			if !ok || seen[canonical] {
+				continue
+			}
+			seen[canonical] = true
+			named = append(named, canonical)
+		}
+		if len(named) < minComparisonWorks {
+			continue
+		}
+		out = append(out, store.Suggestion{Question: question, Works: named[:2]})
+	}
+	return cleanSuggestionDupes(out, SuggestionPoolSize), nil
+}
+
+func plainSuggestions(ctx context.Context, d SuggestionsDeps, prompt, facetBlock string, facets search.Facets, capNames bool) ([]store.Suggestion, error) {
+	text, err := d.complete(ctx, prompt+"\n\nWhat the library holds:\n"+facetBlock)
+	if err != nil {
+		return nil, err
+	}
+	var pool generatedPool
+	if err := decodeObject(text, &pool); err != nil {
+		return nil, err
+	}
+	questions := cleanQuestions(pool.Questions, SuggestionPoolSize)
+	if capNames {
+		questions = limitNaming(questions, facets)
+	}
+	out := make([]store.Suggestion, 0, len(questions))
+	for _, question := range questions {
+		out = append(out, store.Suggestion{Question: question})
+	}
+	return out, nil
+}
+
+func (d SuggestionsDeps) complete(ctx context.Context, prompt string) (string, error) {
 	resp, err := d.Model.Generate(ctx, model.GenerateRequest{
 		Messages:        []model.Message{{Role: "user", Content: prompt}},
 		MaxTokens:       10_000,
@@ -76,7 +144,7 @@ func GenerateSuggestions(ctx context.Context, d SuggestionsDeps, facets search.F
 		ReasoningEffort: model.ReasoningEffortLow,
 	})
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	if resp.FinishReason == "length" {
 		if again, serr := d.Model.Generate(ctx, model.GenerateRequest{
@@ -87,21 +155,110 @@ func GenerateSuggestions(ctx context.Context, d SuggestionsDeps, facets search.F
 			resp = again
 		}
 	}
-	start := strings.Index(resp.Text, "{")
-	end := strings.LastIndex(resp.Text, "}")
+	return resp.Text, nil
+}
+
+func decodeObject(text string, out any) error {
+	start := strings.Index(text, "{")
+	end := strings.LastIndex(text, "}")
 	if start < 0 || end <= start {
-		return nil, fmt.Errorf("research: the suggestion model returned no object (finish reason %q, %d characters)",
-			resp.FinishReason, len(resp.Text))
+		return fmt.Errorf("research: the suggestion model returned no object (%d characters)", len(text))
 	}
-	var pool generatedPool
-	if err := json.Unmarshal([]byte(resp.Text[start:end+1]), &pool); err != nil {
-		return nil, fmt.Errorf("research: suggestion pool: %w", err)
+	if err := json.Unmarshal([]byte(text[start:end+1]), out); err != nil {
+		return fmt.Errorf("research: suggestion pool: %w", err)
 	}
-	questions := cleanQuestions(pool.Questions, SuggestionPoolSize)
-	if len(questions) == 0 {
-		return nil, fmt.Errorf("research: the suggestion model returned no questions")
+	return nil
+}
+
+// GenerateSuggestions asks the utility model for one method's pool of example questions.
+func GenerateSuggestions(ctx context.Context, d SuggestionsDeps, method string, facets search.Facets, works []search.Work) ([]store.Suggestion, error) {
+	if d.Model == nil {
+		return nil, fmt.Errorf("research: suggestions are not configured")
 	}
-	return limitNaming(questions, facets), nil
+	file, err := suggestionPromptFile(method)
+	if err != nil {
+		return nil, err
+	}
+	text, err := d.Loader.Text(file)
+	if err != nil {
+		return nil, err
+	}
+	var out []store.Suggestion
+	if method == methodCompareSources {
+		out, err = compareSuggestions(ctx, d, text, works)
+	} else {
+		out, err = plainSuggestions(ctx, d, text, suggestionFacetLines(facets), facets, method == methodLiteratureReview)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("research: the suggestion model returned no usable %s questions", method)
+	}
+	return out, nil
+}
+
+// minComparisonWorks is the method's own requirement.
+const minComparisonWorks = 2
+
+// maxTitleRunes is where a title costs a bubble its whole height.
+const maxTitleRunes = 60
+
+func nameableTitle(title string) bool {
+	trimmed := strings.TrimSpace(title)
+	if trimmed == "" || len([]rune(trimmed)) > maxTitleRunes {
+		return false
+	}
+	if strings.ContainsAny(trimmed, ":?") {
+		return false
+	}
+	return len(strings.Fields(trimmed)) > 1
+}
+
+func heldTitles(works []search.Work) map[string]string {
+	held := make(map[string]string, len(works))
+	for _, work := range works {
+		if !nameableTitle(work.Title) {
+			continue
+		}
+		held[strings.ToLower(strings.TrimSpace(work.Title))] = strings.TrimSpace(work.Title)
+	}
+	return held
+}
+
+func workCatalogueLines(works []search.Work) string {
+	var b strings.Builder
+	for _, work := range works {
+		if !nameableTitle(work.Title) {
+			continue
+		}
+		switch {
+		case len(work.Authors) > 0 && work.Year > 0:
+			fmt.Fprintf(&b, "- %s — %s (%d, %s)\n", work.Title, strings.Join(work.Authors, ", "), work.Year, work.Kind)
+		case work.Year > 0:
+			fmt.Fprintf(&b, "- %s (%d, %s)\n", work.Title, work.Year, work.Kind)
+		default:
+			fmt.Fprintf(&b, "- %s (%s)\n", work.Title, work.Kind)
+		}
+	}
+	return b.String()
+}
+
+func cleanSuggestionDupes(in []store.Suggestion, max int) []store.Suggestion {
+	seen := make(map[string]bool, len(in))
+	out := make([]store.Suggestion, 0, min(len(in), max))
+	for _, suggestion := range in {
+		key := strings.ToLower(strings.TrimRight(suggestion.Question, " ?.!"))
+		if key == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, suggestion)
+		if len(out) == max {
+			break
+		}
+	}
+	return out
 }
 
 // Naming limits. The prompt asks for the same numbers.
@@ -259,7 +416,22 @@ func suggestionFacetLines(facets search.Facets) string {
 	return b.String()
 }
 
+func comparableWorks(ctx context.Context, d SuggestionsDeps) []search.Work {
+	if d.Works == nil {
+		return nil
+	}
+	works, err := d.Works(ctx)
+	if err != nil {
+		return nil
+	}
+	return works
+}
+
 // EnsurePool makes the stored pools match the corpus, generating what is missing.
+//
+// Only a missing method is generated, so the survey's hundred are not rewritten when one of
+// the other two is added. A method that fails is logged and the rest still run: one empty
+// segment is a smaller loss than three.
 func EnsurePool(ctx context.Context, d SuggestionsDeps) (generated bool, err error) {
 	if d.Store == nil {
 		return false, fmt.Errorf("research: suggestions have no store")
@@ -269,7 +441,16 @@ func EnsurePool(ctx context.Context, d SuggestionsDeps) (generated bool, err err
 		return false, err
 	}
 	pools, err := d.Store.Suggestions(ctx, fingerprint)
-	if err == nil && len(pools[methodLiteratureReview]) > 0 {
+	if err != nil {
+		return false, err
+	}
+	missing := make([]string, 0, 3)
+	for _, method := range suggestionMethods {
+		if len(pools[method]) == 0 {
+			missing = append(missing, method)
+		}
+	}
+	if len(missing) == 0 {
 		return false, nil
 	}
 	if d.Facets == nil {
@@ -279,45 +460,40 @@ func EnsurePool(ctx context.Context, d SuggestionsDeps) (generated bool, err err
 	if err != nil {
 		return false, err
 	}
-	questions, err := GenerateSuggestions(ctx, d, facets)
-	if err != nil {
-		return false, err
+	var works []search.Work
+	if slices.Contains(missing, methodCompareSources) {
+		works = comparableWorks(ctx, d)
+		if len(works) < minComparisonWorks {
+			missing = slices.DeleteFunc(missing, func(m string) bool { return m == methodCompareSources })
+		}
 	}
-	pool := make([]store.Suggestion, 0, len(questions))
-	for _, question := range questions {
-		pool = append(pool, store.Suggestion{Question: question})
+	var firstErr error
+	for _, method := range missing {
+		pool, genErr := GenerateSuggestions(ctx, d, method, facets, works)
+		if genErr != nil {
+			if d.Log != nil {
+				d.Log("suggestions_generated", "outcome", "failed", "method", method, "error", genErr.Error())
+			}
+			if firstErr == nil {
+				firstErr = genErr
+			}
+			continue
+		}
+		if writeErr := d.Store.ReplaceSuggestions(ctx, fingerprint, method, pool); writeErr != nil {
+			if firstErr == nil {
+				firstErr = writeErr
+			}
+			continue
+		}
+		generated = true
+		if d.Log != nil {
+			d.Log("suggestions_generated", "outcome", "written", "method", method, "count", len(pool), "fingerprint", fingerprint)
+		}
 	}
-	if err := d.Store.ReplaceSuggestions(ctx, fingerprint, methodLiteratureReview, pool); err != nil {
-		return false, err
-	}
-	if d.Log != nil {
-		d.Log("suggestions_generated", "outcome", "written", "count", len(pool), "fingerprint", fingerprint)
+	if !generated {
+		return false, firstErr
 	}
 	return true, nil
 }
 
-// PickSuggestions chooses what one new chat shows.
-func PickSuggestions(pool []string, n int, rng *rand.Rand) []string {
-	if n <= 0 || len(pool) == 0 {
-		return nil
-	}
-	if len(pool) <= n {
-		out := make([]string, len(pool))
-		copy(out, pool)
-		return out
-	}
-	if rng == nil {
-		rng = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-	}
-	order := make([]int, len(pool))
-	for i := range order {
-		order[i] = i
-	}
-	out := make([]string, 0, n)
-	for i := 0; i < n; i++ {
-		j := i + rng.IntN(len(order)-i)
-		order[i], order[j] = order[j], order[i]
-		out = append(out, pool[order[i]])
-	}
-	return out
-}
+var suggestionMethods = []string{methodLiteratureReview, methodCompareSources, methodTimeline}

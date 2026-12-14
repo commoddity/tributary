@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math/rand/v2"
 	"strings"
 	"testing"
 
@@ -48,6 +47,11 @@ func (m *memPool) ReplaceSuggestions(_ context.Context, fingerprint, method stri
 
 func (m *memPool) Suggestions(_ context.Context, fingerprint string) (map[string][]store.Suggestion, error) {
 	return m.byFingerprint[fingerprint], m.err
+}
+
+// pool is what the store holds for one method of the current corpus.
+func (m *memPool) pool(method string) []store.Suggestion {
+	return m.byFingerprint[m.fingerprint][method]
 }
 
 // poolOf builds a pool of n distinct questions.
@@ -94,7 +98,7 @@ func TestGenerateSuggestionsDeduplicatesAndCaps(t *testing.T) {
 		"WHAT DID THE POOR LAW DO",
 		"Where did grain prices move?"
 	]}`)
-	got, err := GenerateSuggestions(t.Context(), deps, search.Facets{})
+	got, err := GenerateSuggestions(t.Context(), deps, methodLiteratureReview, search.Facets{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,8 +111,8 @@ func TestGenerateSuggestionsDeduplicatesAndCaps(t *testing.T) {
 		t.Fatalf("got %d questions %v, want %d", len(got), got, len(want))
 	}
 	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("question %d = %q, want %q", i, got[i], want[i])
+		if got[i].Question != want[i] {
+			t.Fatalf("question %d = %q, want %q", i, got[i].Question, want[i])
 		}
 	}
 }
@@ -120,7 +124,7 @@ func TestGenerateSuggestionsCapsAtThePoolSize(t *testing.T) {
 		questions = append(questions, `"distinct question `+string(rune('a'+i%26))+` `+strings.Repeat("x", i)+`?"`)
 	}
 	deps := suggestionDeps(newMemPool("f1"), `{"questions":[`+strings.Join(questions, ",")+`]}`)
-	got, err := GenerateSuggestions(t.Context(), deps, search.Facets{})
+	got, err := GenerateSuggestions(t.Context(), deps, methodLiteratureReview, search.Facets{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,14 +137,14 @@ func TestGenerateSuggestionsCapsAtThePoolSize(t *testing.T) {
 // which is worth retrying. The empty state's own empty result is a different case.
 func TestGenerateSuggestionsRejectsAnEmptyAnswer(t *testing.T) {
 	deps := suggestionDeps(newMemPool("f1"), `{"questions":["", "   "]}`)
-	if _, err := GenerateSuggestions(t.Context(), deps, search.Facets{}); err == nil {
+	if _, err := GenerateSuggestions(t.Context(), deps, methodLiteratureReview, search.Facets{}, nil); err == nil {
 		t.Fatal("an answer with no usable question reported success")
 	}
 }
 
 func TestGenerateSuggestionsRejectsNonJSON(t *testing.T) {
 	deps := suggestionDeps(newMemPool("f1"), "I am afraid I cannot help with that.")
-	if _, err := GenerateSuggestions(t.Context(), deps, search.Facets{}); err == nil {
+	if _, err := GenerateSuggestions(t.Context(), deps, methodLiteratureReview, search.Facets{}, nil); err == nil {
 		t.Fatal("a prose answer was accepted as a pool")
 	}
 }
@@ -150,10 +154,10 @@ func TestGenerateSuggestionsDescribesTheCorpus(t *testing.T) {
 	fake := &scriptModel{texts: []string{`{"questions":["Did enclosure change tenure?"]}`}}
 	deps := suggestionDeps(newMemPool("f1"), "")
 	deps.Model = fake
-	if _, err := GenerateSuggestions(t.Context(), deps, search.Facets{
+	if _, err := GenerateSuggestions(t.Context(), deps, methodLiteratureReview, search.Facets{
 		Counts: search.FacetCounts{Documents: 12},
 		Topics: []search.FacetTopic{{Slug: "land", Name: "Land enclosures", Category: "theme", Count: 5}},
-	}); err != nil {
+	}, nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"12 works", "Land enclosures", "theme", "5"} {
@@ -178,8 +182,8 @@ func TestEnsurePoolGeneratesOnlyWhenTheCorpusChanged(t *testing.T) {
 	if !generated {
 		t.Fatal("an empty store was not filled")
 	}
-	if p.writes != 1 {
-		t.Fatalf("writes = %d, want 1", p.writes)
+	if p.writes != 2 {
+		t.Fatalf("writes = %d, want one per method a corpus description can fill", p.writes)
 	}
 
 	generated, err = EnsurePool(context.Background(), deps)
@@ -189,8 +193,8 @@ func TestEnsurePoolGeneratesOnlyWhenTheCorpusChanged(t *testing.T) {
 	if generated {
 		t.Fatal("a pool for this corpus was regenerated")
 	}
-	if p.writes != 1 {
-		t.Fatalf("writes = %d after a second pass, want 1", p.writes)
+	if p.writes != 2 {
+		t.Fatalf("writes = %d after a second pass, want no new write", p.writes)
 	}
 
 	p.fingerprint = "f2"
@@ -198,10 +202,10 @@ func TestEnsurePoolGeneratesOnlyWhenTheCorpusChanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !generated || p.writes != 2 {
-		t.Fatalf("generated = %v, writes = %d; want a regeneration", generated, p.writes)
+	if !generated || p.writes != 4 {
+		t.Fatalf("generated = %v, writes = %d; want a regeneration of both fillable methods", generated, p.writes)
 	}
-	if len(p.byFingerprint) != 1 || len(p.byFingerprint["f2"]) != 1 {
+	if len(p.byFingerprint) != 1 || len(p.byFingerprint["f2"]) != 2 {
 		t.Fatalf("the store holds %d pools: %v", len(p.byFingerprint), p.byFingerprint)
 	}
 	if len(p.byFingerprint["f2"][methodLiteratureReview]) != 1 {
@@ -209,8 +213,6 @@ func TestEnsurePoolGeneratesOnlyWhenTheCorpusChanged(t *testing.T) {
 	}
 }
 
-// A failed generation leaves the previous pool in place: a model outage must not empty the
-// empty state.
 func TestEnsurePoolKeepsTheOldPoolWhenGenerationFails(t *testing.T) {
 	p := newMemPool("f2")
 	p.byFingerprint["f1"] = map[string][]store.Suggestion{
@@ -240,55 +242,25 @@ func TestEnsurePoolNeedsAStoreAndAFacetSource(t *testing.T) {
 	}
 }
 
-func TestPickSuggestionsSamplesWithoutRepeating(t *testing.T) {
-	pool := poolOf(50)
-	seen := map[string]int{}
-	rng := rand.New(rand.NewPCG(1, 2))
-	for i := 0; i < 400; i++ {
-		got := PickSuggestions(pool, SuggestionPick, rng)
-		if len(got) != SuggestionPick {
-			t.Fatalf("pick %d returned %d questions", i, len(got))
-		}
-		within := map[string]bool{}
-		for _, question := range got {
-			if within[question] {
-				t.Fatalf("pick %d repeated %q", i, question)
-			}
-			within[question] = true
-			seen[question]++
-		}
-	}
-	for _, question := range pool {
-		if seen[question] == 0 {
-			t.Fatalf("%q was never picked in 400 draws; the sampler is biased", question)
-		}
-	}
-}
-
-func TestPickSuggestionsReturnsTheWholeSmallPool(t *testing.T) {
-	pool := []string{"one?", "two?"}
-	got := PickSuggestions(pool, SuggestionPick, nil)
-	if len(got) != 2 {
-		t.Fatalf("got %v, want both questions", got)
-	}
-}
-
-func TestPickSuggestionsHandlesAnEmptyPool(t *testing.T) {
-	if got := PickSuggestions(nil, SuggestionPick, nil); got != nil {
-		t.Fatalf("got %v, want nil", got)
-	}
-}
-
-func TestSuggesterReadsTheCurrentPoolOnly(t *testing.T) {
+func TestSuggesterReturnsEveryMethodPool(t *testing.T) {
 	p := newMemPool("f1")
-	p.byFingerprint["f1"] = map[string][]store.Suggestion{methodLiteratureReview: suggestionsOf(50)}
+	p.byFingerprint["f1"] = map[string][]store.Suggestion{
+		methodLiteratureReview: suggestionsOf(50),
+		methodCompareSources:   {{Question: "Which account leaves out the years?", Works: []string{"A", "B"}}},
+	}
 	s := &Suggester{Store: p}
 	got, err := s.Suggestions(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != SuggestionPick {
-		t.Fatalf("got %d questions, want %d", len(got), SuggestionPick)
+	if len(got[methodLiteratureReview]) != 50 {
+		t.Fatalf("the survey pool came back with %d questions", len(got[methodLiteratureReview]))
+	}
+	if len(got[methodCompareSources]) != 1 {
+		t.Fatalf("the compare pool came back with %d questions", len(got[methodCompareSources]))
+	}
+	if _, ok := got[methodTimeline]; ok {
+		t.Fatalf("an unwritten method is present: %v", got)
 	}
 
 	p.fingerprint = "f2"
@@ -320,7 +292,7 @@ func TestGenerateSuggestionsDialsReasoningDown(t *testing.T) {
 	fake := &scriptModel{texts: []string{`{"questions":["Did enclosure change tenure?"]}`}}
 	deps := suggestionDeps(newMemPool("f1"), "")
 	deps.Model = fake
-	if _, err := GenerateSuggestions(t.Context(), deps, search.Facets{}); err != nil {
+	if _, err := GenerateSuggestions(t.Context(), deps, methodLiteratureReview, search.Facets{}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if fake.lastReasoning != model.ReasoningEffortLow {

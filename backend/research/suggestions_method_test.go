@@ -1,0 +1,232 @@
+package research
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/commoddity/tributary/backend/search"
+)
+
+func compareCatalogue() []search.Work {
+	return []search.Work{
+		{Title: "The Social Cancer", Authors: []string{"J. Rizal"}, Year: 1912, Kind: "book"},
+		{Title: "The Underdogs", Authors: []string{"M. Azuela"}, Year: 1915, Kind: "book"},
+		{Title: "Sadhana", Authors: []string{"R. Tagore"}, Year: 1916, Kind: "article"},
+		{Title: "The Philippines a Century Hence: A Forecast", Authors: []string{"J. Rizal"}, Year: 1889, Kind: "article"},
+		{Title: "What Is Property?", Authors: []string{"P. Proudhon"}, Year: 1840, Kind: "book"},
+		{Title: "Nationalism", Authors: []string{"R. Tagore"}, Year: 1917, Kind: "article"},
+	}
+}
+
+func compareAnswer(question string, works ...string) string {
+	quoted := make([]string, 0, len(works))
+	for _, work := range works {
+		quoted = append(quoted, `"`+work+`"`)
+	}
+	return `{"questions":[{"question":"` + question + `","works":[` + strings.Join(quoted, ",") + `]}]}`
+}
+
+func compareDeps(answer string) SuggestionsDeps {
+	deps := suggestionDeps(newMemPool("f1"), answer)
+	deps.Works = func(context.Context) ([]search.Work, error) { return compareCatalogue(), nil }
+	return deps
+}
+
+func TestGenerateSuggestionsDropsAComparisonNamingAnUnknownWork(t *testing.T) {
+	deps := compareDeps(compareAnswer("Which account leaves out the years?", "The Social Cancer", "A Book Nobody Holds"))
+	if _, err := GenerateSuggestions(t.Context(), deps, methodCompareSources, search.Facets{}, compareCatalogue()); err == nil {
+		t.Fatal("a comparison naming a work the corpus lacks was accepted")
+	}
+}
+
+func TestGenerateSuggestionsDropsAComparisonNamingOneWork(t *testing.T) {
+	deps := compareDeps(compareAnswer("What does the one book argue?", "The Social Cancer"))
+	if _, err := GenerateSuggestions(t.Context(), deps, methodCompareSources, search.Facets{}, compareCatalogue()); err == nil {
+		t.Fatal("a single-work question was accepted as a comparison")
+	}
+}
+
+func TestGenerateSuggestionsKeepsTheCorpusSpellingOfEachWork(t *testing.T) {
+	deps := compareDeps(compareAnswer("Which account leaves out the years?", "the social cancer", "THE UNDERDOGS"))
+	got, err := GenerateSuggestions(t.Context(), deps, methodCompareSources, search.Facets{}, compareCatalogue())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("got %d examples, want one", len(got))
+	}
+	if got[0].Works[0] != "The Social Cancer" || got[0].Works[1] != "The Underdogs" {
+		t.Fatalf("works = %v, want the catalogue's own spelling", got[0].Works)
+	}
+}
+
+func TestGenerateSuggestionsDropsATitleThatDoesNotReadAsAName(t *testing.T) {
+	cases := []struct {
+		name  string
+		works []string
+	}{
+		{name: "a subtitle", works: []string{"The Social Cancer", "The Philippines a Century Hence: A Forecast"}},
+		{name: "a question", works: []string{"The Social Cancer", "What Is Property?"}},
+		{name: "one word", works: []string{"The Social Cancer", "Nationalism"}},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			deps := compareDeps(compareAnswer("Which account leaves out the years?", tt.works...))
+			if _, err := GenerateSuggestions(t.Context(), deps, methodCompareSources, search.Facets{}, compareCatalogue()); err == nil {
+				t.Fatalf("a question naming %v was accepted", tt.works)
+			}
+		})
+	}
+}
+
+func TestGenerateSuggestionsAcceptsFewerThanThePoolCeiling(t *testing.T) {
+	deps := compareDeps(compareAnswer("Which account leaves out the years?", "The Social Cancer", "The Underdogs"))
+	got, err := GenerateSuggestions(t.Context(), deps, methodCompareSources, search.Facets{}, compareCatalogue())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("got %d examples, want the one the model wrote: a short pool is not an error", len(got))
+	}
+}
+
+func TestGenerateSuggestionsCapsNamingForTheSurveyAlone(t *testing.T) {
+	facets := search.Facets{Authors: []search.FacetAuthor{{Name: "A. Writer"}}}
+	questions := make([]string, 0, maxNamingWriter+5)
+	for i := 0; i < maxNamingWriter+5; i++ {
+		questions = append(questions, `"What did A. Writer argue about subject `+string(rune('a'+i))+`?"`)
+	}
+	answer := `{"questions":[` + strings.Join(questions, ",") + `]}`
+
+	survey := suggestionDeps(newMemPool("f1"), answer)
+	got, err := GenerateSuggestions(t.Context(), survey, methodLiteratureReview, facets, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != maxNamingWriter {
+		t.Fatalf("the survey kept %d naming questions, want the cap of %d", len(got), maxNamingWriter)
+	}
+
+	timeline := suggestionDeps(newMemPool("f1"), answer)
+	kept, err := GenerateSuggestions(t.Context(), timeline, methodTimeline, facets, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(kept) != maxNamingWriter+5 {
+		t.Fatalf("the timeline kept %d questions, want all %d: its prompt sets its own limits",
+			len(kept), maxNamingWriter+5)
+	}
+}
+
+func TestGenerateSuggestionsAsksThePromptWrittenForTheMethod(t *testing.T) {
+	cases := []struct {
+		method string
+		want   string
+		answer string
+	}{
+		{
+			method: methodLiteratureReview,
+			want:   "rationed",
+			answer: `{"questions":["A question about a change?"]}`,
+		},
+		{
+			method: methodCompareSources,
+			want:   "disputants",
+			answer: compareAnswer("Which account leaves out the years?", "The Social Cancer", "The Underdogs"),
+		},
+		{
+			method: methodTimeline,
+			want:   "period in its own words",
+			answer: `{"questions":["A question about a change?"]}`,
+		},
+	}
+	for _, tt := range cases {
+		t.Run(tt.method, func(t *testing.T) {
+			fake := &scriptModel{texts: []string{tt.answer}}
+			deps := suggestionDeps(newMemPool("f1"), "")
+			deps.Model = fake
+			deps.Works = func(context.Context) ([]search.Work, error) { return compareCatalogue(), nil }
+			if _, err := GenerateSuggestions(t.Context(), deps, tt.method, search.Facets{}, compareCatalogue()); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(fake.last, tt.want) {
+				t.Fatalf("the prompt for %s does not say %q:\n%s", tt.method, tt.want, fake.last)
+			}
+		})
+	}
+}
+
+func TestGenerateSuggestionsNamesTheWorksItMayUseForAComparison(t *testing.T) {
+	fake := &scriptModel{texts: []string{compareAnswer("Which account leaves out the years?", "The Social Cancer", "The Underdogs")}}
+	deps := suggestionDeps(newMemPool("f1"), "")
+	deps.Model = fake
+	deps.Works = func(context.Context) ([]search.Work, error) { return compareCatalogue(), nil }
+	if _, err := GenerateSuggestions(t.Context(), deps, methodCompareSources, search.Facets{}, compareCatalogue()); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"The Social Cancer", "The Underdogs", "J. Rizal", "1912", "book"} {
+		if !strings.Contains(fake.last, want) {
+			t.Fatalf("the catalogue the prompt carried omits %q:\n%s", want, fake.last)
+		}
+	}
+	if strings.Contains(fake.last, "A Forecast") {
+		t.Fatalf("an unnameable title reached the prompt:\n%s", fake.last)
+	}
+}
+
+func TestGenerateSuggestionsRefusesAMethodWithNoPrompt(t *testing.T) {
+	deps := suggestionDeps(newMemPool("f1"), `{"questions":["x?"]}`)
+	if _, err := GenerateSuggestions(t.Context(), deps, "an-operator-method", search.Facets{}, nil); err == nil {
+		t.Fatal("a method with no prompt was generated")
+	}
+}
+
+func TestEnsurePoolFillsOnlyTheMethodsThatAreMissing(t *testing.T) {
+	p := newMemPool("f1")
+	const answer = `{"questions":["Did enclosure change tenure?"]}`
+	deps := suggestionDeps(p, "")
+	deps.Model = &scriptModel{repeat: answer}
+	deps.Works = func(context.Context) ([]search.Work, error) { return nil, nil }
+
+	if generated, err := EnsurePool(context.Background(), deps); err != nil || !generated {
+		t.Fatalf("generated = %v, err = %v; want the empty store filled", generated, err)
+	}
+	if len(p.pool(methodLiteratureReview)) == 0 || len(p.pool(methodTimeline)) == 0 {
+		t.Fatalf("the pools a missing corpus description did not block are absent: %v", p.byFingerprint)
+	}
+	if len(p.pool(methodCompareSources)) != 0 {
+		t.Fatalf("a compare pool was written with no catalogue to name works from: %v", p.pool(methodCompareSources))
+	}
+
+	writes := p.writes
+	deps.Works = func(context.Context) ([]search.Work, error) { return compareCatalogue(), nil }
+	deps.Model = &scriptModel{repeat: compareAnswer("Which account leaves out the years?", "The Social Cancer", "The Underdogs")}
+	if generated, err := EnsurePool(context.Background(), deps); err != nil || !generated {
+		t.Fatalf("generated = %v, err = %v; want the compare pool filled", generated, err)
+	}
+	if p.writes != writes+1 {
+		t.Fatalf("writes = %d, want one more: only the missing method may be generated", p.writes-writes)
+	}
+	if len(p.pool(methodCompareSources)) != 1 {
+		t.Fatalf("compare pool holds %d examples, want one", len(p.pool(methodCompareSources)))
+	}
+}
+
+func TestEnsurePoolKeepsTheMethodsThatSucceeded(t *testing.T) {
+	p := newMemPool("f1")
+	deps := suggestionDeps(p, "")
+	deps.Works = func(context.Context) ([]search.Work, error) { return compareCatalogue(), nil }
+	deps.Model = &scriptModel{repeat: `{"questions":["Did enclosure change tenure?"]}`}
+
+	generated, err := EnsurePool(context.Background(), deps)
+	if err != nil {
+		t.Fatalf("a method that answered nothing usable failed the whole pass: %v", err)
+	}
+	if !generated {
+		t.Fatal("no pool was written")
+	}
+	if len(p.pool(methodLiteratureReview)) != 1 || len(p.pool(methodTimeline)) != 1 {
+		t.Fatalf("a method that answered was lost: %v", p.byFingerprint)
+	}
+}
