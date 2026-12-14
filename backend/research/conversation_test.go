@@ -469,6 +469,56 @@ func TestTheSectionPayloadKeepsItsIdentity(t *testing.T) {
 	}
 }
 
+func TestTheReportTurnNamesWhatEachSectionIs(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		section  report.Section
+		identity string
+		kind     string
+	}{
+		{
+			name:     "a comparison's work",
+			section:  report.Section{ID: "A Study of Uneven Growth", Kind: sectionKindWork, Title: "Its position"},
+			identity: "A Study of Uneven Growth",
+			kind:     sectionKindWork,
+		},
+		{
+			name:     "a timeline's period",
+			section:  report.Section{ID: "after independence", Kind: sectionKindPeriod, Title: "What changed"},
+			identity: "after independence",
+			kind:     sectionKindPeriod,
+		},
+		{
+			name:     "a survey's sub-question",
+			section:  report.Section{ID: "q1", Kind: sectionKindSubQuestion, Title: "The first use"},
+			identity: "q1",
+			kind:     sectionKindSubQuestion,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			writer := &fakeTurns{conv: uuid.New(), attached: true}
+			svc := &Service{Conversations: writer}
+			rep := report.Report{Summary: "It narrowed.", Sections: []report.Section{tt.section}}
+			if err := svc.reportTurn(context.Background(), store.ResearchJob{ID: uuid.New()}, rep); err != nil {
+				t.Fatal(err)
+			}
+			if len(writer.turns) != 1 {
+				t.Fatalf("turns = %d, want 1", len(writer.turns))
+			}
+			payload := writer.turns[0].Payload.(reportPayload)
+			if len(payload.Sections) != 1 {
+				t.Fatalf("payload sections = %d", len(payload.Sections))
+			}
+			if got := payload.Sections[0].Identity; got != tt.identity {
+				t.Fatalf("identity = %q, want %q: a view cannot group a section without it", got, tt.identity)
+			}
+			if got := payload.Sections[0].Kind; got != tt.kind {
+				t.Fatalf("kind = %q, want %q: a view cannot tell what a section is without it", got, tt.kind)
+			}
+		})
+	}
+}
+
 func TestReportCitationCarriesTheDocumentID(t *testing.T) {
 	writer := &fakeTurns{conv: uuid.New(), attached: true}
 	svc := &Service{Conversations: writer}
