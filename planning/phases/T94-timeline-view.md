@@ -78,7 +78,7 @@ the dates beside it without ever reading them as the order.
 | S1 | Record the timeline view plan. | `010a435` |
 | S2 | Read the dates a period's evidence states. | `9b489b2` |
 | S3 | Set a timeline's periods on an axis. | `69c828d` |
-| S4 | Prove the three methods draw three shapes. | — |
+| S4 | Prove the three methods draw three shapes. | `8ecbe5e` |
 | S5 | Say what a timeline looks like in the web app. | — |
 
 ## Execution plan (filled by /task-1-plan)
