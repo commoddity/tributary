@@ -83,7 +83,7 @@ A trace row is one of:
 | `harvesting` | `read` | the stage-two prompt, the raw answer, and whether it parsed. |
 | `writing` | `write` | the writer prompt and the raw draft. |
 | `reviewing` | `review` | the reviewer prompt and its answer. |
-| `reviewing` | `review_verdict` | the gaps and unsupported claims the review found, and the round it was asked in. |
+| `reviewing` | `review_verdict` | the gaps and unsupported claims the review found, and the round it was asked in. `gaps` are what another search could find; `draft_notes` are the findings a rewrite must fix instead, so a round that searched for a drafting fault is visible as `gaps` that should have been notes. |
 | `reviewing` | `review_skipped` | why the review could not be read. The report still ships; the state alone cannot tell a skipped review from a clean one, so this row can. |
 
 Trace ids are the order of arrival across the whole job, not per sub-question.
