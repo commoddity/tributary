@@ -392,6 +392,10 @@ and the overlay proof that trim forced, neither of which this plan foresaw.
 | S12 | Refuse a question its method cannot run. | `3ad32e4` |
 | S13 | Describe the method examples in the docs. | `3a9d520` |
 | S14 | Read the overlay's effect in the document's own coordinates. | `62e1b37` |
+| S15 | Record close-out for the method examples. | `4567b18` |
+| S16 | Record the F18 study note's method-example flow. | `9a01156` |
+| S17 | Prove the method column refuses a method it does not name. | `de26e68` |
+| S18 | Prove a timeline example inherits no comparison works. | `9427b22` |
 
 ## Learnings
 
