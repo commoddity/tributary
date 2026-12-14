@@ -77,6 +77,8 @@ func newCaller(ctx context.Context, name string, pc config.ProviderConfig, apiKe
 	switch wire {
 	case WireRaw:
 		return NewRawBackend(name, baseURL, apiKey), nil
+	case WireDeepSeek:
+		return NewDeepSeekBackend(ctx, baseURL, apiKey), nil
 	case WireGenkit:
 		if baseURL == "" {
 			return nil, fmt.Errorf("model: provider %q has no base_url and no declared default", pc.Kind)

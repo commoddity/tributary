@@ -184,6 +184,7 @@ func (d SuggestionsDeps) complete(ctx context.Context, prompt string) (string, e
 		Role:            model.RoleUtility,
 		AllowShort:      true,
 		ReasoningEffort: model.ReasoningEffortLow,
+		NoThinking:      true,
 	})
 	if err != nil {
 		return "", err
@@ -192,7 +193,7 @@ func (d SuggestionsDeps) complete(ctx context.Context, prompt string) (string, e
 		again, serr := d.Model.Generate(ctx, model.GenerateRequest{
 			Messages:  []model.Message{{Role: "user", Content: prompt}},
 			MaxTokens: suggestionRetryTokens, Role: model.RoleUtility, AllowShort: true,
-			ReasoningEffort: model.ReasoningEffortLow,
+			ReasoningEffort: model.ReasoningEffortLow, NoThinking: true,
 		})
 		if serr == nil && again.FinishReason != "length" && strings.TrimSpace(again.Text) != "" {
 			resp = again
