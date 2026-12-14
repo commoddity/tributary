@@ -57,6 +57,7 @@ type Work struct {
 	Authors []string
 	Year    int
 	Kind    string
+	Summary string
 }
 
 // Facets is the corpus breakdown. Slices are empty, never nil.
@@ -133,8 +134,8 @@ func (s *Service) ListFacets(ctx context.Context) (Facets, error) {
 
 // Works returns the catalogue a comparison may name its two works from.
 //
-// Not part of Facets: it is a hundred-odd titles, and only the suggestion prompts need them,
-// while /v1/facets answers every new chat's first paint.
+// Not part of Facets: it is a hundred-odd titles with their summaries, and only the
+// suggestion prompts need them, while /v1/facets answers every new chat's first paint.
 func (s *Service) Works(ctx context.Context, max int) ([]Work, error) {
 	extra, ok := s.store.(suggestionFacets)
 	if !ok {
@@ -146,7 +147,10 @@ func (s *Service) Works(ctx context.Context, max int) ([]Work, error) {
 	}
 	out := make([]Work, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, Work{Title: row.Title, Authors: row.Authors, Year: row.Year, Kind: row.Kind})
+		out = append(out, Work{
+			Title: row.Title, Authors: row.Authors, Year: row.Year,
+			Kind: row.Kind, Summary: row.Summary,
+		})
 	}
 	return out, nil
 }

@@ -245,36 +245,41 @@ func (q *Queries) FacetTopics(ctx context.Context) ([]FacetTopicsRow, error) {
 	return items, nil
 }
 
-const facetWorks = `-- name: FacetWorks :many
-SELECT title, authors, date_part('year', published_at)::int AS year, kind
+const facetWorkCatalogue = `-- name: FacetWorkCatalogue :many
+SELECT title,
+       authors,
+       left(coalesce(summary, ''), 240)::text AS summary,
+       date_part('year', published_at)::int AS year,
+       kind
 FROM documents
-WHERE title <> '' AND published_at IS NOT NULL
-ORDER BY title
-LIMIT $1::int
+WHERE title <> '' AND published_at IS NOT NULL AND summary IS NOT NULL AND summary <> ''
+ORDER BY kind, title, id
 `
 
-type FacetWorksRow struct {
+type FacetWorkCatalogueRow struct {
 	Title   string
 	Authors []string
+	Summary string
 	Year    int32
 	Kind    string
 }
 
-// The catalogue a comparison draws its two works from: every kind, not only books, because
-// this corpus holds more articles than books. Ordered by title so a prompt built from it is
-// the same on two calls for the same corpus.
-func (q *Queries) FacetWorks(ctx context.Context, maxWorks int32) ([]FacetWorksRow, error) {
-	rows, err := q.db.Query(ctx, facetWorks, maxWorks)
+// Every work a comparison could name, with its one-line summary. The whole catalogue rather
+// than a capped page: the caller samples across kinds, and a SQL LIMIT ordered by title is
+// what silently made this the 'A' section of the shelf, where 87 titles begin with "A ".
+func (q *Queries) FacetWorkCatalogue(ctx context.Context) ([]FacetWorkCatalogueRow, error) {
+	rows, err := q.db.Query(ctx, facetWorkCatalogue)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []FacetWorksRow
+	var items []FacetWorkCatalogueRow
 	for rows.Next() {
-		var i FacetWorksRow
+		var i FacetWorkCatalogueRow
 		if err := rows.Scan(
 			&i.Title,
 			&i.Authors,
+			&i.Summary,
 			&i.Year,
 			&i.Kind,
 		); err != nil {

@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 
 	db "github.com/commoddity/tributary/backend/database/sqlc"
 )
@@ -48,6 +50,7 @@ type FoundationalFacet struct {
 type WorkFacet struct {
 	Title   string
 	Authors []string
+	Summary string
 	Year    int
 	Kind    string
 }
@@ -148,15 +151,84 @@ func (s *Store) FacetFoundational(ctx context.Context) ([]FoundationalFacet, err
 	return out, nil
 }
 
-// FacetWorks returns the works a comparison may name, by title, up to max.
+// FacetWorks returns up to max works, sampled evenly across every kind the corpus holds.
+//
+// Evenly across kinds, not proportionally: books are three per cent of this library, so a
+// proportional sample picks none of them, and a book beside a book is the comparison a
+// reader understands fastest. A flat alphabetical head is worse still — 87 titles begin
+// with "A ", so the first hundred and twenty were that letter's articles.
 func (s *Store) FacetWorks(ctx context.Context, max int) ([]WorkFacet, error) {
-	rows, err := db.New(s.pool).FacetWorks(ctx, int32(max))
+	rows, err := db.New(s.pool).FacetWorkCatalogue(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("store: facet works: %w", err)
+		return nil, fmt.Errorf("store: facet work catalogue: %w", err)
 	}
-	out := make([]WorkFacet, len(rows))
+	all := make([]WorkFacet, len(rows))
 	for i, row := range rows {
-		out[i] = WorkFacet{Title: row.Title, Authors: row.Authors, Year: int(row.Year), Kind: row.Kind}
+		all[i] = WorkFacet{
+			Title: row.Title, Authors: row.Authors, Summary: row.Summary,
+			Year: int(row.Year), Kind: row.Kind,
+		}
 	}
-	return out, nil
+	return sampleAcrossKinds(all, max), nil
+}
+
+func sampleAcrossKinds(all []WorkFacet, max int) []WorkFacet {
+	if max <= 0 || len(all) == 0 {
+		return nil
+	}
+	byKind := make(map[string][]WorkFacet, 4)
+	kinds := make([]string, 0, 4)
+	for _, work := range all {
+		if _, seen := byKind[work.Kind]; !seen {
+			kinds = append(kinds, work.Kind)
+		}
+		byKind[work.Kind] = append(byKind[work.Kind], work)
+	}
+	slices.Sort(kinds)
+	share := max / len(kinds)
+	if share < 1 {
+		share = 1
+	}
+	out := make([]WorkFacet, 0, max)
+	for _, kind := range kinds {
+		works := byKind[kind]
+		if len(works) <= share {
+			out = append(out, works...)
+			continue
+		}
+		step := len(works) / share
+		if step < 1 {
+			step = 1
+		}
+		for i := 0; i < len(works) && len(out) < max; i += step {
+			out = append(out, works[i])
+		}
+	}
+	out = fillFromAll(out, all, max)
+	if len(out) > max {
+		out = out[:max]
+	}
+	slices.SortFunc(out, func(a, b WorkFacet) int { return strings.Compare(a.Title, b.Title) })
+	return out
+}
+
+func fillFromAll(chosen, all []WorkFacet, max int) []WorkFacet {
+	if len(chosen) >= max {
+		return chosen
+	}
+	taken := make(map[string]bool, len(chosen))
+	for _, work := range chosen {
+		taken[work.Kind+"\x00"+work.Title] = true
+	}
+	for _, work := range all {
+		if len(chosen) >= max {
+			break
+		}
+		key := work.Kind + "\x00" + work.Title
+		if !taken[key] {
+			taken[key] = true
+			chosen = append(chosen, work)
+		}
+	}
+	return chosen
 }

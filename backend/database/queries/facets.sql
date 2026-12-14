@@ -53,12 +53,15 @@ FROM documents
 WHERE kind = 'book' AND title <> '' AND published_at IS NOT NULL
 ORDER BY published_at ASC;
 
--- name: FacetWorks :many
--- The catalogue a comparison draws its two works from: every kind, not only books, because
--- this corpus holds more articles than books. Ordered by title so a prompt built from it is
--- the same on two calls for the same corpus.
-SELECT title, authors, date_part('year', published_at)::int AS year, kind
+-- name: FacetWorkCatalogue :many
+-- Every work a comparison could name, with its one-line summary. The whole catalogue rather
+-- than a capped page: the caller samples across kinds, and a SQL LIMIT ordered by title is
+-- what silently made this the 'A' section of the shelf, where 87 titles begin with "A ".
+SELECT title,
+       authors,
+       left(coalesce(summary, ''), 240)::text AS summary,
+       date_part('year', published_at)::int AS year,
+       kind
 FROM documents
-WHERE title <> '' AND published_at IS NOT NULL
-ORDER BY title
-LIMIT sqlc.arg(max_works)::int;
+WHERE title <> '' AND published_at IS NOT NULL AND summary IS NOT NULL AND summary <> ''
+ORDER BY kind, title, id;

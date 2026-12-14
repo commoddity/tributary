@@ -1366,7 +1366,7 @@ paths:
       summary: Example questions the empty state offers on a new chat.
       description: |
         Reads the pools stored for the corpus as it is now, one per method, whole.
-        The client draws three from a pool and reshuffles without asking again, so
+        The client draws three from a pool and keeps them for the session, so
         switching between methods and back shows the same three. Generation happens
         in the background against the corpus, never on this request: an absent
         method is a success and means its pool is not written yet, not that the

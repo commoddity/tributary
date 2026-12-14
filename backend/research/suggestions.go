@@ -110,6 +110,9 @@ func compareSuggestions(ctx context.Context, d SuggestionsDeps, prompt string, w
 		if len(named) < minComparisonWorks {
 			continue
 		}
+		if !namesBoth(question, named) || !fitsBubble(question) {
+			continue
+		}
 		out = append(out, store.Suggestion{Question: question, Works: named[:2]})
 	}
 	return cleanSuggestionDupes(out, SuggestionPoolSize), nil
@@ -130,9 +133,16 @@ func plainSuggestions(ctx context.Context, d SuggestionsDeps, prompt, facetBlock
 	}
 	out := make([]store.Suggestion, 0, len(questions))
 	for _, question := range questions {
+		if !fitsBubble(question) {
+			continue
+		}
 		out = append(out, store.Suggestion{Question: question})
 	}
 	return out, nil
+}
+
+func fitsBubble(question string) bool {
+	return len([]rune(strings.TrimSpace(question))) <= maxBubbleRunes
 }
 
 func (d SuggestionsDeps) complete(ctx context.Context, prompt string) (string, error) {
@@ -204,6 +214,9 @@ const minComparisonWorks = 2
 // maxTitleRunes is where a title costs a bubble its whole height.
 const maxTitleRunes = 60
 
+// maxBubbleRunes is what four bubble lines hold at a common window width (180 at 1512px).
+const maxBubbleRunes = 150
+
 func nameableTitle(title string) bool {
 	trimmed := strings.TrimSpace(title)
 	if trimmed == "" || len([]rune(trimmed)) > maxTitleRunes {
@@ -220,6 +233,16 @@ func nameableTitle(title string) bool {
 
 func holdsConjunction(title string) bool {
 	return strings.Contains(strings.ToLower(" "+title+" "), " and ")
+}
+
+func namesBoth(question string, named []string) bool {
+	lowered := strings.ToLower(question)
+	for _, title := range named {
+		if !strings.Contains(lowered, strings.ToLower(title)) {
+			return false
+		}
+	}
+	return true
 }
 
 func heldTitles(works []search.Work) map[string]string {
@@ -239,14 +262,19 @@ func workCatalogueLines(works []search.Work) string {
 		if !nameableTitle(work.Title) {
 			continue
 		}
-		switch {
-		case len(work.Authors) > 0 && work.Year > 0:
-			fmt.Fprintf(&b, "- %s — %s (%d, %s)\n", work.Title, strings.Join(work.Authors, ", "), work.Year, work.Kind)
-		case work.Year > 0:
-			fmt.Fprintf(&b, "- %s (%d, %s)\n", work.Title, work.Year, work.Kind)
-		default:
-			fmt.Fprintf(&b, "- %s (%s)\n", work.Title, work.Kind)
+		fmt.Fprintf(&b, "- %s", work.Title)
+		if len(work.Authors) > 0 {
+			fmt.Fprintf(&b, " — %s", strings.Join(work.Authors, ", "))
 		}
+		if work.Year > 0 {
+			fmt.Fprintf(&b, " (%d, %s)", work.Year, work.Kind)
+		} else {
+			fmt.Fprintf(&b, " (%s)", work.Kind)
+		}
+		if summary := strings.TrimSpace(work.Summary); summary != "" {
+			fmt.Fprintf(&b, ": %s", summary)
+		}
+		b.WriteString("\n")
 	}
 	return b.String()
 }
