@@ -294,8 +294,7 @@ backend/research/planner_test.go 5
 backend/research/proof_integration_test.go 9
 backend/research/replay.go 1
 backend/research/replay_test.go 2
-backend/research/scope_integration_test.go 1
-backend/research/scope_test.go 8
+backend/research/scope_test.go 7
 backend/research/service.go 35
 backend/research/service_export_test.go 2
 backend/research/service_review_test.go 4

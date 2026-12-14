@@ -77,7 +77,7 @@ A trace row is one of:
 | `planning` | `plan` | the prompt and the raw answer. |
 | `planning` | `plan_rejected`, `plan_accepted` | the rejection reason, or the accepted plan. |
 | `harvesting` | `plan` | the sub-questions, scope, extra works, window size and concurrency. |
-| `harvesting` | `query` | the query, its limit and the document ids it was confined to. |
+| `harvesting` | `query` | the query, its limit and the document ids it was confined to. A second row, when the reader selected works, names those `extra_document_ids`, how many passages they returned, and shows them. |
 | `harvesting` | `candidates` | the exact window the model was shown: chunk id, document, title, section, score and passage. |
 | `harvesting` | `shortlist` | the stage-one prompt, the raw answer, and the chunks chosen. |
 | `harvesting` | `read` | the stage-two prompt, the raw answer, and whether it parsed. |

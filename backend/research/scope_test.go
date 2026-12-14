@@ -34,7 +34,7 @@ func TestResolveScopeConfinesAQuestionToTheNamedWorks(t *testing.T) {
 		"A Study of Uneven Growth": 781,
 		"Economic Development":     1438,
 	}}
-	plan := Plan{Concepts: []Concept{
+	plan := Plan{FocusOnly: true, Concepts: []Concept{
 		{ID: "c1", Term: "A. Writer", Kind: "actor"},
 		{ID: "c2", Term: "A Study of Uneven Growth", Kind: "work"},
 		{ID: "c3", Term: "Economic Development", Kind: "work"},
@@ -43,7 +43,7 @@ func TestResolveScopeConfinesAQuestionToTheNamedWorks(t *testing.T) {
 	svc := &Service{}
 	scope := svc.resolveScope(context.Background(), resolver, plan)
 	if scope == nil {
-		t.Fatal("two named works were not scoped")
+		t.Fatal("two named works under the switch were not scoped")
 	}
 	if len(scope.DocumentIDs) != 2 || scope.DocumentIDs[0] != 781 || scope.DocumentIDs[1] != 1438 {
 		t.Fatalf("scope ids = %v", scope.DocumentIDs)
@@ -53,31 +53,30 @@ func TestResolveScopeConfinesAQuestionToTheNamedWorks(t *testing.T) {
 	}
 }
 
-// TestOneHeldWorkDoesNotScope pins the floor. Confining a question to a single
-// book is how a reader asking about six sources received a report on one.
-func TestOneHeldWorkDoesNotScope(t *testing.T) {
+func TestOneHeldWorkDoesNotScopeWithoutTheSwitch(t *testing.T) {
 	resolver := &fakeTitles{known: map[string]int64{"A Study of Uneven Growth": 781}}
 	plan := Plan{Concepts: []Concept{
 		{ID: "c1", Term: "A Study of Uneven Growth", Kind: "work"},
 		{ID: "c2", Term: "Class in a Small Economy", Kind: "work"},
 	}}
 	if scope := (&Service{}).resolveScope(context.Background(), resolver, plan); scope != nil {
-		t.Fatalf("scoped to %v with only one work held", scope.DocumentIDs)
+		t.Fatalf("scoped to %v with the switch off", scope.DocumentIDs)
 	}
 }
 
-func TestResolveScopeGivesUpWhenFewerThanTwoNamedWorksAreHeld(t *testing.T) {
+func TestResolveScopeUnderTheSwitchScopesWhatTheLibraryHolds(t *testing.T) {
 	resolver := &fakeTitles{known: map[string]int64{
 		"A Study of Uneven Growth": 783,
 	}}
-	plan := Plan{Concepts: []Concept{
+	plan := Plan{FocusOnly: true, Concepts: []Concept{
 		{ID: "c1", Term: "A Study of Uneven Growth", Kind: "work"},
 		{ID: "c2", Term: "Class in a Small Economy", Kind: "work"},
 		{ID: "c3", Term: "Expansion in the Modern Era", Kind: "work"},
 		{ID: "c4", Term: "domestic trading class", Kind: "concept"},
 	}}
-	if scope := (&Service{}).resolveScope(context.Background(), resolver, plan); scope != nil {
-		t.Fatalf("scoped to %v with three works missing; the search should stay corpus-wide", scope.DocumentIDs)
+	scope := (&Service{}).resolveScope(context.Background(), resolver, plan)
+	if scope == nil || len(scope.DocumentIDs) != 1 || scope.DocumentIDs[0] != 783 {
+		t.Fatalf("scope = %+v, want the one work the library holds", scope)
 	}
 }
 
@@ -274,17 +273,21 @@ func TestScopeDecisionIsTheSameOneTheCardReports(t *testing.T) {
 	}
 	svc := &Service{}
 	cases := []struct {
-		name   string
-		terms  []string
-		scoped bool
+		name      string
+		terms     []string
+		focusOnly bool
+		scoped    bool
 	}{
-		{name: "every work held", terms: []string{"A Study of Uneven Growth", "Economic Development"}, scoped: true},
-		{name: "one work missing", terms: []string{"A Study of Uneven Growth", "A Book We Lack"}, scoped: false},
-		{name: "none held", terms: []string{"A Book We Lack"}, scoped: false},
-		{name: "no works named", terms: nil, scoped: false},
+		{name: "every work held, switch off", terms: []string{"A Study of Uneven Growth", "Economic Development"}},
+		{name: "one work missing, switch off", terms: []string{"A Study of Uneven Growth", "A Book We Lack"}},
+		{name: "no works named, switch off"},
+		{name: "every work held, switch on", terms: []string{"A Study of Uneven Growth", "Economic Development"}, focusOnly: true, scoped: true},
+		{name: "one work missing, switch on", terms: []string{"A Study of Uneven Growth", "A Book We Lack"}, focusOnly: true, scoped: true},
+		{name: "none held, switch on", terms: []string{"A Book We Lack"}, focusOnly: true},
+		{name: "no works named, switch on", focusOnly: true},
 	}
 	for _, c := range cases {
-		plan := Plan{}
+		plan := Plan{FocusOnly: c.focusOnly}
 		for i, term := range c.terms {
 			plan.Concepts = append(plan.Concepts, Concept{ID: fmt.Sprintf("w%d", i), Term: term, Kind: "work"})
 		}

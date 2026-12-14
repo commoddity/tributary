@@ -81,8 +81,6 @@ func (s *Service) expectedSources(ctx context.Context, plan Plan, scope *SubQues
 	return out
 }
 
-const minScopedWorks = 2
-
 // maxPreviewTerms bounds how many of a plan's ideas go into the preview query.
 const maxPreviewTerms = 6
 
@@ -98,16 +96,28 @@ func (s *Service) planScope(ctx context.Context, plan Plan) *SubQuestionScope {
 	return s.resolveScope(ctx, resolver, plan)
 }
 
+func (s *Service) confinesToWorks(method string) bool {
+	if s.Methods == nil {
+		return false
+	}
+	loaded, err := s.Methods.Get(method)
+	if err != nil {
+		return false
+	}
+	return loaded.WorksMode == skills.WorksFilter
+}
+
 func (s *Service) resolveScope(ctx context.Context, resolver titleResolver, plan Plan) *SubQuestionScope {
+	if !plan.FocusOnly && !s.confinesToWorks(plan.Method) {
+		return nil
+	}
 	named := make([]string, 0, len(plan.Concepts))
 	for _, c := range plan.Concepts {
 		if !isWorkKind(c.Kind) {
 			continue
 		}
-		if plan.FocusOnly || !c.AddedByReader {
-			if term := strings.TrimSpace(c.Term); term != "" {
-				named = append(named, term)
-			}
+		if term := strings.TrimSpace(c.Term); term != "" {
+			named = append(named, term)
 		}
 	}
 	if len(named) == 0 {
@@ -117,10 +127,7 @@ func (s *Service) resolveScope(ctx context.Context, resolver titleResolver, plan
 	if err != nil || len(found) == 0 {
 		return nil
 	}
-	if !plan.FocusOnly && len(found) < minScopedWorks {
-		return nil
-	}
-	scope := &SubQuestionScope{OnlyNamedWorks: plan.FocusOnly}
+	scope := &SubQuestionScope{OnlyNamedWorks: true}
 	for _, title := range named {
 		doc, ok := found[title]
 		if !ok {
@@ -136,7 +143,7 @@ func (s *Service) resolveScope(ctx context.Context, resolver titleResolver, plan
 }
 
 func (s *Service) extraWorks(ctx context.Context, plan Plan) []int64 {
-	if plan.FocusOnly {
+	if plan.FocusOnly || s.confinesToWorks(plan.Method) {
 		return nil
 	}
 	resolver, ok := s.Harvest.Store.(titleResolver)
@@ -911,12 +918,22 @@ func (s *Service) planStep(ctx context.Context, job store.ResearchJob) (StepResu
 
 // mergeFocusWorks adds the works the reader pinned to a plan the model drafted.
 func mergeFocusWorks(plan Plan, works []string) Plan {
+	pinned := make(map[string]bool, len(works))
+	for _, work := range works {
+		if key := strings.ToLower(strings.TrimSpace(work)); key != "" {
+			pinned[key] = true
+		}
+	}
 	seen := make(map[string]bool, len(plan.Concepts))
 	sources := 0
-	for _, concept := range plan.Concepts {
-		seen[strings.ToLower(strings.TrimSpace(concept.Term))] = true
+	for i, concept := range plan.Concepts {
+		key := strings.ToLower(strings.TrimSpace(concept.Term))
+		seen[key] = true
 		if isSourceKind(concept.Kind) {
 			sources++
+			if pinned[key] && isWorkKind(concept.Kind) {
+				plan.Concepts[i].AddedByReader = true
+			}
 		}
 	}
 	for _, work := range works {

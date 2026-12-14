@@ -124,10 +124,12 @@ func TestMergeFocusWorksStopsAtTheSourceCap(t *testing.T) {
 	}
 }
 
-// TestMergeFocusWorksDoesNotDuplicateAWorkTheModelNamed keeps the merge idempotent: a
-// planner that already named the pinned work must not produce it twice, which would be
-// two sources for one text and a plan the validator refuses.
-func TestMergeFocusWorksDoesNotDuplicateAWorkTheModelNamed(t *testing.T) {
+// TestMergeFocusWorksMarksAWorkTheModelNamed keeps the merge idempotent: a planner
+// that already named the pinned work must not produce it twice, which would be two
+// sources for one text and a plan the validator refuses. The flag still has to be
+// set, because it is what makes the work searched beside the corpus; a pin that lost
+// it was resolved to a document id and then never read.
+func TestMergeFocusWorksMarksAWorkTheModelNamed(t *testing.T) {
 	plan := samplePlan()
 	plan.Concepts = []Concept{
 		{ID: "w1", Term: "The Named Work", Kind: "work"},
@@ -136,7 +138,10 @@ func TestMergeFocusWorksDoesNotDuplicateAWorkTheModelNamed(t *testing.T) {
 	if len(got.Concepts) != 1 {
 		t.Fatalf("concepts = %+v, want the one the model named", got.Concepts)
 	}
-	if got.Concepts[0].AddedByReader {
-		t.Fatal("a planner-chosen work was relabelled as reader-added")
+	if !got.Concepts[0].AddedByReader {
+		t.Fatal("a work the reader pinned lost its origin because the model echoed it")
+	}
+	if err := Validate(got, []string{"literature-review"}); err != nil {
+		t.Fatalf("the merged plan is invalid: %v", err)
 	}
 }

@@ -14,7 +14,7 @@ import (
 	"github.com/commoddity/tributary/backend/database/store"
 )
 
-func TestResolvingAPlanScopesEveryNamedWork(t *testing.T) {
+func TestResolvingAPlanUnderTheSwitchScopesEveryNamedWork(t *testing.T) {
 	ctx := context.Background()
 	st := openResearchDB(t)
 
@@ -25,7 +25,7 @@ func TestResolvingAPlanScopesEveryNamedWork(t *testing.T) {
 	seedTestDocument(t, st, first)
 	seedTestDocument(t, st, second)
 
-	plan := Plan{Concepts: []Concept{
+	plan := Plan{FocusOnly: true, Concepts: []Concept{
 		{ID: "c1", Term: first, Kind: "work"},
 		{ID: "c2", Term: second, Kind: "work"},
 		{ID: "c3", Term: "resource extraction", Kind: "concept"},
@@ -33,7 +33,7 @@ func TestResolvingAPlanScopesEveryNamedWork(t *testing.T) {
 	var resolver titleResolver = st
 	scope := (&Service{}).resolveScope(ctx, resolver, plan)
 	if scope == nil {
-		t.Fatal("a plan naming two works was not scoped")
+		t.Fatal("a FocusOnly plan naming two works was not scoped")
 	}
 	if len(scope.DocumentIDs) != 2 {
 		t.Fatalf("scoped to %v, want both works", scope.DocumentIDs)
@@ -50,10 +50,7 @@ func TestResolvingAPlanScopesEveryNamedWork(t *testing.T) {
 	}
 }
 
-// TestOneHeldWorkIsNotScoped checks the floor against the real store: a plan whose
-// only held work is one book stays corpus-wide, because confining a question to a
-// single book is how a reader asking about several got a report on one.
-func TestOneHeldWorkIsNotScoped(t *testing.T) {
+func TestOneHeldWorkIsNotScopedWithoutTheSwitch(t *testing.T) {
 	ctx := context.Background()
 	st := openResearchDB(t)
 
@@ -65,7 +62,7 @@ func TestOneHeldWorkIsNotScoped(t *testing.T) {
 		{ID: "c2", Term: "A Work This Corpus Does Not Hold", Kind: "work"},
 	}}
 	if scope := (&Service{}).resolveScope(ctx, st, plan); scope != nil {
-		t.Fatalf("scoped to %v with only one work held", scope.DocumentIDs)
+		t.Fatalf("scoped to %v with the switch off", scope.DocumentIDs)
 	}
 }
 

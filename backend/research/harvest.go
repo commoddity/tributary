@@ -288,6 +288,82 @@ func readerConfined(sub SubQuestion, scope *SubQuestionScope) bool {
 	return len(sub.PinnedIDs) == 0 && scope != nil && scope.OnlyNamedWorks
 }
 
+func unconfinedSelectedWorks(scopeIDs, extraWorks []int64) []int64 {
+	if len(scopeIDs) > 0 {
+		return nil
+	}
+	return extraWorks
+}
+
+func (d HarvestDeps) selectedWorkHits(ctx context.Context, job store.ResearchJob, query string, extraWorks []int64, found []search.Hit) []search.Hit {
+	if len(extraWorks) == 0 {
+		return nil
+	}
+	seen := make(map[int64]bool, len(found))
+	for _, hit := range found {
+		if len(hit.ChunkIDs) > 0 {
+			seen[hit.ChunkIDs[0]] = true
+		}
+	}
+	perWork := make([][]search.Hit, 0, len(extraWorks))
+	for _, docID := range extraWorks {
+		extra, err := d.Retriever.Search(ctx, search.SearchRequest{
+			Query: query, Limit: extraWorkCandidates, SkipRerank: d.SkipRerank,
+			DocumentIDs: []int64{docID}, ProseOnly: true, MaxPerDocument: search.MaxPerDocumentUnlimited,
+			Kinds: job.Scope.Kinds, ExcludeNews: newsExcluded(job.Scope), NewsOnly: newsOnly(job.Scope),
+			PublishedAfter: job.Scope.PublishedAfter, PublishedBefore: job.Scope.PublishedBefore,
+		})
+		if err != nil {
+			d.logInfo("research_harvest", "outcome", "selected_work_failed", "job_id", job.ID.String(),
+				"document_id", docID, "error", err.Error())
+			continue
+		}
+		kept := make([]search.Hit, 0, len(extra.Hits))
+		for _, hit := range extra.Hits {
+			if len(hit.ChunkIDs) == 0 || seen[hit.ChunkIDs[0]] {
+				continue
+			}
+			seen[hit.ChunkIDs[0]] = true
+			kept = append(kept, hit)
+		}
+		perWork = append(perWork, kept)
+	}
+	return roundRobin(perWork)
+}
+
+func roundRobin(perWork [][]search.Hit) []search.Hit {
+	out := make([]search.Hit, 0, len(perWork)*extraWorkCandidates)
+	for depth := 0; ; depth++ {
+		added := false
+		for _, hits := range perWork {
+			if depth >= len(hits) {
+				continue
+			}
+			out = append(out, hits[depth])
+			added = true
+		}
+		if !added {
+			return out
+		}
+	}
+}
+
+func interleavedHits(corpus, selected []search.Hit) []search.Hit {
+	if len(selected) == 0 {
+		return corpus
+	}
+	out := make([]search.Hit, 0, len(corpus)+len(selected))
+	for i := 0; i < len(corpus) || i < len(selected); i++ {
+		if i < len(corpus) {
+			out = append(out, corpus[i])
+		}
+		if i < len(selected) {
+			out = append(out, selected[i])
+		}
+	}
+	return out
+}
+
 // harvestOne runs one sub-question in two stages per turn.
 func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQuestion, method string, glossary map[string]string, d HarvestDeps, cfg HarvestConfig) (int, int, error) {
 	prompt, err := d.Loader.Text(harvestPromptFile)
@@ -304,6 +380,7 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 		scopeIDs = append(scopeIDs, d.Scope.DocumentIDs...)
 	}
 	strictScope := readerConfined(sub, d.Scope)
+	extraWorks := unconfinedSelectedWorks(scopeIDs, d.ExtraWorks)
 
 	candidates := harvestCandidates
 	calls := cfg.MaxToolCalls
@@ -348,29 +425,19 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 			Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: call + 1, Kind: "query",
 			Payload: map[string]any{
 				"query": query, "limit": candidates, "document_ids": scopeIDs,
-				"extra_document_ids": d.ExtraWorks, "returned": len(resp.Hits),
+				"returned": len(resp.Hits),
 			},
 		})
-		if len(d.ExtraWorks) > 0 && len(scopeIDs) == 0 {
-			extra, xerr := d.Retriever.Search(ctx, search.SearchRequest{
-				Query: query, Limit: candidates, SkipRerank: d.SkipRerank,
-				DocumentIDs: d.ExtraWorks, ProseOnly: true, MaxPerDocument: search.MaxPerDocumentUnlimited,
-				Kinds: job.Scope.Kinds, ExcludeNews: newsExcluded(job.Scope), NewsOnly: newsOnly(job.Scope),
-				PublishedAfter: job.Scope.PublishedAfter, PublishedBefore: job.Scope.PublishedBefore,
+		extra := d.selectedWorkHits(ctx, job, query, extraWorks, resp.Hits)
+		resp.Hits = interleavedHits(resp.Hits, extra)
+		if len(extraWorks) > 0 {
+			d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
+				Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: call + 1, Kind: "query",
+				Payload: map[string]any{
+					"query": query, "extra_document_ids": extraWorks,
+					"returned": len(extra), "shown": traceHits(extra),
+				},
 			})
-			if xerr == nil {
-				seenHit := make(map[int64]bool, len(resp.Hits))
-				for _, h := range resp.Hits {
-					if len(h.ChunkIDs) > 0 {
-						seenHit[h.ChunkIDs[0]] = true
-					}
-				}
-				for _, h := range extra.Hits {
-					if len(h.ChunkIDs) > 0 && !seenHit[h.ChunkIDs[0]] {
-						resp.Hits = append(resp.Hits, h)
-					}
-				}
-			}
 		}
 		if len(resp.Hits) == 0 && len(scopeIDs) > 0 && !strictScope {
 			resp, gerr = d.Retriever.Search(ctx, search.SearchRequest{
@@ -696,6 +763,9 @@ const (
 	scopedHarvestCandidates = 24
 	scopedMaxToolCalls      = 6
 )
+
+// extraWorkCandidates is the window for one selected work, small enough that twelve cannot crowd out the corpus.
+const extraWorkCandidates = 3
 
 // shortlistClip is how much of each passage stage one shows.
 const shortlistClip = 700
