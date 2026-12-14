@@ -92,7 +92,13 @@ export type ResearchTurnPayload = {
   method?: string;
   version?: string;
   state?: string;
-  sections?: { title: string; blocks: { text: string; footnotes: number[] }[] }[];
+  sections?: {
+    title: string;
+    /** The work or period this section speaks for, when the server sent one. */
+    identity?: string;
+    identity_kind?: 'work' | 'period' | 'sub_question';
+    blocks: { text: string; footnotes: number[] }[];
+  }[];
   synthesis?: { text: string; footnotes: number[] }[];
   contradictions?: {
     claim_a: string;
