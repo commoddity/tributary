@@ -32,6 +32,7 @@ needs no prose, and a bullet that only restates its check is deleted.
 | A comparison names two titles, never a writer or a clamped question | `TestGenerateSuggestionsDropsAComparisonNamingAWriterInsteadOfATitle`, `TestGenerateSuggestionsDropsAQuestionThatWouldBeClamped` |
 | A generation call that answers nothing is retried with room | `TestGenerateSuggestionsRetriesACallThatAnsweredNothing` |
 | A collapsed panel keeps every width and animates its height | `NewResearchSession.test.ts` (`holds its own width`, `closes the body by animating its height`, `holds the top rule to the prompt box's measure`, `wraps the copy at the box's edge rather than balancing it inside`) |
+| The running status holds one line a row and no reserved space | `status-band.spec.ts` (`the block holds no reserved empty space`, `the status block keeps its height when the named question changes`), `ResearchStatus.test.ts` |
 | A live-stack e2e spec is behind `TRIBUTARY_E2E_LIVE` | `scripts/lint-e2e-live.py` |
 | `playwright install --with-deps` follows `apt-get update` | `make test-e2e` |
 | A typecheck names its project | `make web-typecheck` |

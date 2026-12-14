@@ -46,6 +46,12 @@ there to stop the composer moving when a longer sub-question arrived.
 - `frontend/src/components/ResearchStatus.test.ts` — the reservations replaced by clamp assertions
 - `frontend/e2e/status-band.spec.ts` — the whole-block height proof
 
+## Commits
+
+| Sub | Subject | SHA |
+| --- | ------- | --- |
+| S1 | Clamp the running status to one line a row. | `0def5b6` |
+
 ## Notes
 
 **A reserved box and a clamped line solve the same problem, and only one of them is free.** The
