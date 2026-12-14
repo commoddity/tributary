@@ -361,8 +361,9 @@ function stage(suggestion: Suggestion) {
     <!-- The prompt belongs here, under the examples, not pinned to the bottom of the screen:
          on a new chat the reader has just been given three ways in, and the box to type a
          fourth is the next thing they want. The view supplies the control; the copy and the
-         rule are the screen's. -->
-    <div class="feathered-rule mt-2 h-px w-full max-w-2xl" aria-hidden="true" data-testid="rule-prompt" />
+         rule are the screen's. No margin: the panel's own gap sits above and below it, so
+         the two spaces the rule divides are equal. -->
+    <div class="feathered-rule h-px w-full max-w-2xl" aria-hidden="true" data-testid="rule-prompt" />
 
     <p class="font-display text-m tracking-[0.14em] text-center uppercase">
       What do you want to learn about?

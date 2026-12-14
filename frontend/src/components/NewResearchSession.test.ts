@@ -353,6 +353,18 @@ describe('NewResearchSession', () => {
     wrapper.unmount()
   })
 
+  it('leaves equal space above and below the examples, so neither rule sits closer', () => {
+    const wrapper = mountSession()
+    const root = wrapper.get('[data-testid="new-research-session"]')
+    for (const id of ['rule-explanation', 'rule-prompt']) {
+      const margins = wrapper.get(`[data-testid="${id}"]`).classes()
+        .filter((c) => /^-?m[trblxy]?-|^-?(mt|mb|my)-/.test(c))
+      expect(margins, `${id} carries ${margins.join(' ')} beside the panel's own gap`).toEqual([])
+    }
+    expect(root.classes()).toContain('gap-4')
+    wrapper.unmount()
+  })
+
   it('offers the three methods as one control, the first written one selected', () => {
     const wrapper = mountSession()
     const segments = wrapper.findAll('[data-testid^="example-method-"]')
