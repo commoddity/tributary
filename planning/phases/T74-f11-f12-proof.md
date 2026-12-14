@@ -382,6 +382,8 @@ and the plan's own commit is folded into the close-out.
 | S77 | Let a method state its requirement line instead of composing one. | `dc45ca2` |
 | S78 | Return a stopped job to review instead of ending it. | `c4b0ddd` |
 | S79 | Let the setup ask for a period and the composer ask before it stops. | `12fcd45` |
+| S85 | Let a plan edit add or remove a question and write a new line's searches. | `f7ff771` |
+| S89 | Add and remove questions in the modify plan panel, staged until save. | `9ad1df1` |
 
 The table stops at S11 and picks up again at S63; slices S13 to S62 are recorded in the branch's own
 history and were never copied into it. S12 was never used, so the count is not the gap's size.
