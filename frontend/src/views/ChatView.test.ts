@@ -439,6 +439,59 @@ describe('ChatView', () => {
     wrapper.unmount()
   })
 
+  it('drops a comparison\'s works when a timeline example is chosen after it', async () => {
+    stubStorage()
+    const bodies: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const target = String(url)
+      if (target.startsWith('/v1/runtime')) return runtimeResponse()
+      if (target.startsWith('/v1/facets')) return facetsResponse()
+      if (target.startsWith('/v1/research/suggestions')) {
+        return new Response(JSON.stringify({
+          pools: {
+            'compare-sources': [{ question: 'Which account leaves out the years?', works: ['A Work', 'B Work'] }],
+            'build-a-timeline': [{ question: 'How did the idea change between 1912 and 1921?', works: ['A Work', 'B Work'] }],
+          },
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.startsWith('/v1/research/methods')) {
+        return new Response(JSON.stringify({
+          methods: [
+            { name: 'compare-sources', description: 'Set sources beside each other.', works_mode: 'filter' },
+            { name: 'build-a-timeline', description: 'Order by period.', needs_range: true },
+          ],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+        bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
+        return new Response(JSON.stringify({
+          id: 'job-1', question: 'q', state: 'planning', method: 'build-a-timeline',
+          conversation_id: 'c1', plan: {},
+        }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.includes('/v1/research/job-1/events')) return sse([])
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+
+    await wrapper.get('[data-testid="example-method-compare-sources"]').trigger('click')
+    await flushPromises()
+    await wrapper.findAll('[data-testid="suggestion-bubble"]')[0]!.trigger('click')
+    await flushPromises()
+
+    await wrapper.get('[data-testid="example-method-build-a-timeline"]').trigger('click')
+    await flushPromises()
+    await wrapper.findAll('[data-testid="suggestion-bubble"]')[0]!.trigger('click')
+    await flushPromises()
+
+    await wrapper.get('[data-testid="start-research"]').trigger('click')
+    await flushPromises()
+    expect(bodies[0]!.method).toBe('build-a-timeline')
+    expect(bodies[0]!.focus_works, 'a timeline must not inherit a comparison\'s works').toBeUndefined()
+    expect(bodies[0]!.focus_only).toBeUndefined()
+    wrapper.unmount()
+  })
+
   it('offers a right-aligned Start research button with the enter mark', async () => {
     stubStorage()
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
