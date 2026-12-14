@@ -495,7 +495,7 @@ what produced the failure that started this: a question about the book's recepti
   event rather than a range per period.
 - **Depends on:** Research harvest and the report UI.
 - **How to start:** Read the period spine in `frontend/src/components/TimelineView.vue` and
-  `periodRanges` in `frontend/src/lib/report-view.ts`. An event needs its own date extracted at
+  `rangeOver` in `frontend/src/lib/report-view.ts`. An event needs its own date extracted at
   harvest time; nothing in the report payload carries one today.
 
 ### Cross-tradition comparison as a built-in feature

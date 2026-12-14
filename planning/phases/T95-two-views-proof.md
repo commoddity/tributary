@@ -56,7 +56,7 @@ dates, the unchanged survey, and the exports byte-identical for all three.
 | --- | --- |
 | Three methods, three shapes | `TestOneQuestionThreeShapes` (T74's walk), now also asserting `Section.Kind` per method through `assertKinds` |
 | A comparison's columns and pairs | `ComparisonView.test.ts` (9 cases) and `e2e/views.spec.ts`'s comparison test |
-| A timeline's order, ranges and undated period | `TimelineView.test.ts` (9), `report-view.test.ts`'s `periodRanges`/`axisOutOfOrder` (10), and the spec's timeline test |
+| A timeline's order, ranges and undated period | `TimelineView.test.ts` (9), `report-view.test.ts`'s `periodRanges`/`axisOutOfOrder`/`rangeOver` (11), and the spec's timeline test |
 | The survey is unchanged | `git diff 5867c24..HEAD` on `ResearchReportMessage.vue` shows the survey's two conditions (`view === 'prose'`, `view !== 'comparison'`) evaluate exactly as `content` and `true` did; `ResearchReportMessage.test.ts` and the spec's survey test assert it draws neither view |
 | A view's chip opens what the prose's does | `ComparisonView.test.ts` and `TimelineView.test.ts` assert the `aria-haspopup` trigger and that no anchor is drawn |
 | Exports byte-identical | `backend/report/kind_test.go`: three exporters plus `Combine`, each comparing a report with kinds to the same report with them cleared, for all three kinds |
@@ -126,7 +126,8 @@ dates, the unchanged survey, and the exports byte-identical for all three.
 | S6 | Record close-out for the two views. | `12a4557` |
 | S7 | Record the F18 study note. | `0540626` |
 | S8 | Test the claim that a compile keeps each section's identity. | `2cfddad` |
-| S9 | Read a split period's date range over all its sections. | — |
+| S9 | Read a split period's date range over all its sections. | `9088965` |
+| S10 | Point the notes at the function the split-period fix introduced. | — |
 
 ## Learnings
 
