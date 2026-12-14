@@ -21,6 +21,7 @@ needs no prose, and a bullet that only restates its check is deleted.
 | Generated sqlc output matches its source | `make sqlc-check` |
 | ERD matches the migrations | `make erd-check` |
 | Every mounted route is in `openapi.yaml` | `TestRoutesMatchSpec` |
+| A search is confined only by the reader's switch or a filter method | `TestAPlannerNamedWorkDoesNotScope`, `TestCompareSourcesConfinesItsOwnWorksWithoutASwitch` (unit); `TestASurveyNamingTwoHeldWorksStillSearchesTheLibrary` (`make test-integration`) |
 | Every route bound to the intended permission | `backend/cmd/tributary/routes_test.go` |
 | One server notice sentence per error code | `notice-for.test.ts` |
 | No private term in tree, message or history | `make check-private-terms` |
