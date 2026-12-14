@@ -1,0 +1,70 @@
+# T100 — A closed panel is a stripe
+
+**Status**: Done
+**Feature**: F18
+**Parent INDEX**: [INDEX.md](./INDEX.md)
+**Depends-on**: T99
+**Next**: —
+**Layer**: L6
+**Behavior change**: yes
+**Irreversible**: no
+
+## Status History
+
+| Timestamp | Event | From | To | Details | User |
+| --------- | ----- | ---- | -- | ------- | ---- |
+| 2026-12-14 | created | — | Pending | Closing the examples left a full-width bar over a narrow column, and the two lower rules crossed the bubble row | |
+| 2026-12-14 | completed | Pending | Done | The panel narrows with its height, the header loses its border when shut, and all three rules bound the content column | |
+
+## Description
+
+Path: a reader puts the examples away → what remains is one stripe as wide as the prompt box,
+aligned with the copy and the rules above it.
+
+Closed, the panel kept its open width: a band 1120px across above a prompt box 672px wide, with the
+feathered rule between them also 1120px. The stripe read as the screen's own edge rather than as
+part of the column the reader types in.
+
+## Requirements
+
+- [x] All three feathered rules measure the prompt box's own width, not the bubble row's.
+- [x] A closed panel narrows to that same measure.
+- [x] The narrowing animates with the height, so the two states are one element rather than a swap.
+- [x] The header's bottom border is transparent while closed: a visible one drew a darker line
+      across the foot of the closed stripe.
+- [x] The body's padding goes to zero with the height: border-box height 0 still pays for padding,
+      so `pt-2` alone survived the collapse as a band under the stripe.
+
+## Verification
+
+- `make verify-all` green, 16 e2e specs.
+- Measured in the browser: the open panel is 1120px, the closed panel 672px, and the width passes
+  through ten distinct values (1035 → 922 → 844 → 786 → 744 → 713 → 692 → 679 → 673 → 672), so the
+  change is animated rather than swapped.
+- Every rule and the closed panel measure 672px, matching the prompt box exactly.
+- `NewResearchSession.test.ts` pins the closed panel's `max-w-2xl`, the animation class, the
+  transparent border, and all three rules against the prompt area's measure.
+
+## Files Modified
+
+- `frontend/src/components/NewResearchSession.vue` — the panel's width transition, the header
+  border, the body padding, and the two rules
+- `frontend/src/components/NewResearchSession.test.ts` — three assertions added, the rule test
+  widened from one rule to all three
+
+## Notes
+
+**Animating `max-width` is what lets one element hold both states.** The alternative — rendering two
+different panels — would swap one for the other and the reader would see a jump at the swap. With
+`max-w` on the transition and the same element kept, the width eases alongside the height already
+being animated, so a single click reads as one motion.
+
+The border and the padding both had to go for the closed stripe to be clean, and both failed the
+same way: removing them from the layout would have changed the stripe's height by a pixel, so each
+is kept and made transparent or zero instead.
+
+## Commits
+
+| Sub | Subject | SHA |
+| --- | ------- | --- |
+| S1 | Narrow a closed panel to the prompt box's column. | pending |

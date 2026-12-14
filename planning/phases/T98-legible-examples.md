@@ -1,6 +1,6 @@
 # T98 — The examples say something a reader can understand
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F18
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T97

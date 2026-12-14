@@ -191,31 +191,44 @@ function stage(suggestion: Suggestion) {
          insets the text from the box's own edges and is what made the two look unaligned. -->
     <div class="text-muted-foreground mx-auto w-full max-w-2xl text-center text-sm leading-snug" data-testid="description-block">
       <p>
-        <em>Ask a question to start a new research session: a detailed plan that traces the contents of the corpus, expands the question into a detailed examination and suggests a list of sources. Before you ask, you can say what the question may read - the kinds of work, whether news outlets are included - and pick the research method. You can customize the plan and its sources before the research begins.</em>
+        <em>Ask a question to start a new research session: a detailed plan that traces the contents of the corpus, expands the question into a detailed examination and suggests a list of sources. Before you ask, you can say what the question may read - the kinds of work, whether news outlets are included - and pick the research method. You can customize the plan and its sources before the research work begins.</em>
       </p>
       <p class="mt-2">
-        The results returned by the tool remain faithful to the words of the human authors of the corpus, with each claim containing a concrete citation you can follow to its exact place in the original text. The goal is to trace arguments across a deep and wide body of work comprising many traditions.
+        The results returned by the tool remain faithful to the words of the human authors of the corpus, with each claim containing a concrete citation you can follow to its exact place in the original text. The goal is to trace arguments across a deep and wide body of work comprising many authors and sources.
       </p>
       <p class="mt-2">
-        This tool is here to help you find answers to questions other intellectuals have attempted to answer and inform your position from established research. This is not a tool that invents arguments or takes the place of reasoning; the guiding philosophy is <em><strong>"the system retrieves; the human thinks"</strong></em>.
+        This tool is here to help you find answers to questions other intellectuals have attempted to answer and inform your position from established research. This is not a tool that invents arguments or takes the place of genuine reasoning; the guiding philosophy is <em><strong>"the system retrieves; the human thinks"</strong></em>.
       </p>
     </div>
 
-    <div class="feathered-rule h-px w-full" aria-hidden="true" data-testid="rule-explanation" />
+    <!-- The same measure as the prompt box and the copy above, so the rules bound the
+         content column rather than the wider bubble row. -->
+    <div class="feathered-rule h-px w-full max-w-2xl" aria-hidden="true" data-testid="rule-explanation" />
 
     <!-- The examples are one bordered area on an off-colour surface rather than loose
          bubbles on the page: they are a set of suggestions, and the panel says so before
          the reader has to work it out from their shape. Open by default, because a reader
-         who has never seen them needs them; the header puts them away once they have. -->
+         who has never seen them needs them; the header puts them away once they have.
+
+         Put away, the panel narrows to the column the reader types in: what is left is one
+         stripe naming the set, and a stripe as wide as the bubble row would read as the
+         screen's own edge. `max-w` is what animates, so the two states are one element and
+         the width moves with the height rather than being swapped. -->
     <section
       v-if="hasAny"
-      class="bg-muted/30 border-border w-full overflow-hidden rounded-xl border"
+      class="bg-muted/30 border-border mx-auto w-full overflow-hidden rounded-xl border transition-[max-width] duration-300 ease-out motion-reduce:transition-none"
+      :class="open ? 'max-w-6xl' : 'max-w-2xl'"
       data-testid="examples-panel"
     >
+      <!-- The border under the header is the divider between the header and the bubbles. It
+           stays in the box and turns transparent while the panel is closed: removing it
+           would shrink the stripe by a pixel as it shut, and a visible one left a darker
+           line across the foot of the closed stripe. -->
       <button
         type="button"
         data-display-face
-        class="border-border bg-muted/60 hover:bg-muted flex w-full items-center justify-center gap-2 border-b px-4 py-2 text-center transition-colors"
+        class="bg-muted/60 hover:bg-muted flex w-full items-center justify-center gap-2 border-b px-4 py-2 text-center transition-colors"
+        :class="open ? 'border-border' : 'border-transparent'"
         :aria-expanded="open"
         aria-controls="examples-body"
         data-testid="examples-toggle"
@@ -232,7 +245,10 @@ function stage(suggestion: Suggestion) {
       <!-- The body collapses by animating its own height, not by toggling display, so the
            prompt below it slides up instead of jumping. `grid-template-rows: 1fr → 0fr`
            animates a height that is not known in advance; the inner box clips so the
-           content does not spill while it closes. -->
+           content does not spill while it closes.
+
+           Both paddings go to zero with it: border-box height 0 still pays for padding, so
+           the 8px of `pt-2` alone survived the collapse as a darker band under the stripe. -->
       <div
         id="examples-body"
         class="grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none"
@@ -241,8 +257,8 @@ function stage(suggestion: Suggestion) {
         :inert="open ? undefined : true"
       >
         <div
-          class="flex min-h-0 flex-col items-center gap-2 overflow-hidden px-4 pt-2 transition-opacity duration-200 motion-reduce:transition-none"
-          :class="open ? 'pb-2 opacity-100' : 'pb-0 opacity-0'"
+          class="flex min-h-0 flex-col items-center gap-2 overflow-hidden px-4 transition-[padding,opacity] duration-300 ease-out motion-reduce:transition-none"
+          :class="open ? 'py-2 opacity-100' : 'py-0 opacity-0'"
         >
           <!-- The control sits above the bubbles because it decides which examples are
                shown; the label above it says what the control is for, since three method
@@ -328,7 +344,7 @@ function stage(suggestion: Suggestion) {
          on a new chat the reader has just been given three ways in, and the box to type a
          fourth is the next thing they want. The view supplies the control; the copy and the
          rule are the screen's. -->
-    <div class="feathered-rule mt-2 h-px w-full" aria-hidden="true" data-testid="rule-prompt" />
+    <div class="feathered-rule mt-2 h-px w-full max-w-2xl" aria-hidden="true" data-testid="rule-prompt" />
 
     <p class="font-display text-m tracking-[0.14em] text-center uppercase">
       What do you want to learn about?

@@ -153,7 +153,32 @@ describe('NewResearchSession', () => {
     const toggle = wrapper.get('[data-testid="examples-toggle"]')
     expect(toggle.classes().some((c) => c.startsWith('bg-muted'))).toBe(true)
     expect(toggle.classes()).toContain('border-b')
+    expect(toggle.classes()).toContain('border-border')
     expect(toggle.classes()).toContain('justify-center')
+    wrapper.unmount()
+  })
+
+  it('drops the header\'s bottom border when closed, so the stripe is one solid surface', async () => {
+    const wrapper = mountSession()
+    const toggle = () => wrapper.get('[data-testid="examples-toggle"]')
+    expect(toggle().classes()).toContain('border-border')
+
+    await toggle().trigger('click')
+    expect(toggle().classes()).toContain('border-transparent')
+    expect(toggle().classes()).not.toContain('border-border')
+    wrapper.unmount()
+  })
+
+  it('narrows the closed panel to the prompt box\'s measure and animates the change', async () => {
+    const wrapper = mountSession()
+    const panel = () => wrapper.get('[data-testid="examples-panel"]')
+    expect(panel().classes()).toContain('max-w-6xl')
+    expect(panel().classes()).toContain('mx-auto')
+    expect(panel().classes().join(' ')).toContain('transition-[max-width]')
+
+    await wrapper.get('[data-testid="examples-toggle"]').trigger('click')
+    expect(panel().classes()).toContain('max-w-2xl')
+    expect(panel().classes()).not.toContain('max-w-6xl')
     wrapper.unmount()
   })
 
@@ -251,12 +276,14 @@ describe('NewResearchSession', () => {
     wrapper.unmount()
   })
 
-  it('holds the top rule to the prompt box\'s measure', () => {
+  it('holds every rule to the prompt box\'s measure', () => {
     const wrapper = mountSession()
-    const rule = wrapper.get('[data-testid="rule-heading"]')
     const promptArea = wrapper.get('[data-testid="prompt-area"]')
-    const measure = (el: typeof rule) => el.classes().filter((c) => c.startsWith('max-w-'))
-    expect(measure(rule)).toEqual(measure(promptArea))
+    const measure = (el: typeof promptArea) => el.classes().filter((c) => c.startsWith('max-w-'))
+    for (const id of ['rule-heading', 'rule-explanation', 'rule-prompt']) {
+      const rule = wrapper.get(`[data-testid="${id}"]`)
+      expect(measure(rule), `${id} must bound the content column, not the bubble row`).toEqual(measure(promptArea))
+    }
     wrapper.unmount()
   })
 

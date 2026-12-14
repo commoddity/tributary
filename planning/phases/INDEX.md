@@ -30,7 +30,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | F15 | Diagrams of the running system | horizontal layers (pinned renderer → architecture picture → lifecycle picture → schema check → close-out hook) | [`planning/intents/F15.md`](../intents/F15.md) | T81–T86 |
 | F16 | Ingest your own sources | vertical user paths (missing work → add it → cite it) | [`planning/intents/F16.md`](../intents/F16.md) | T87–T89 |
 | F17 | Research quality judged by people who asked the questions | vertical user paths (peer asks → report runs → peer grades → agreement published) | [`planning/intents/F17.md`](../intents/F17.md) | T90–T92 |
-| F18 | Two methods get a view worth their name | vertical user paths (comparison side by side; periods on an axis; survey unchanged) | [`planning/intents/F18.md`](../intents/F18.md) | T93–T99 |
+| F18 | Two methods get a view worth their name | vertical user paths (comparison side by side; periods on an axis; survey unchanged) | [`planning/intents/F18.md`](../intents/F18.md) | T93–T100 |
 
 ## Tasks
 
@@ -133,8 +133,9 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T95 | F18 | [The two views, proved against a survey that did not change](./T95-two-views-proof.md) | ✅ | T94 | T96 | L8 | One question, three methods, three renderings; exports byte-identical |
 | T96 | F18 | [The examples name the method they are for](./T96-method-examples.md) | ✅ | T95 | T97 | L7 | Path: a new chat → pick a method beside the examples → click one → the question is staged with that method. Three pools, a three-way control, a click that starts no job |
 | T97 | F18 | [Background generation is charged, not free](./T97-metered-generation.md) | ✅ | T96 | T98 | L4 | Path: a corpus change → the refresher reserves against the cap → the model runs → the cost is settled. A refused reservation reaches no model |
-| T98 | F18 | [The examples say something a reader can understand](./T98-legible-examples.md) | InProgress | T97 | T99 | L6 | Path: a new chat → three comparison examples → a general question about a claim in dispute, with its two works carried as data |
-| T99 | F18 | [The running status takes only the room it needs](./T99-tight-status-band.md) | ✅ | T98 | — | L6 | Path: a job starts → the status band holds its height without reserving empty lines above the composer |
+| T98 | F18 | [The examples say something a reader can understand](./T98-legible-examples.md) | ✅ | T97 | T99 | L6 | Path: a new chat → three comparison examples → a general question about a claim in dispute, with its two works carried as data |
+| T99 | F18 | [The running status takes only the room it needs](./T99-tight-status-band.md) | ✅ | T98 | T100 | L6 | Path: a job starts → the status band holds its height without reserving empty lines above the composer |
+| T100 | F18 | [A closed panel is a stripe](./T100-closed-panel-stripe.md) | ✅ | T99 | — | L6 | Path: the examples are put away → one stripe as wide as the prompt box, with every rule bounding that column |
 
 ## Slice shape
 
