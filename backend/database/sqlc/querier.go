@@ -63,10 +63,12 @@ type Querier interface {
 	DeleteMessageCitations(ctx context.Context, messageID pgtype.UUID) error
 	DeleteProviderBySlug(ctx context.Context, slug string) error
 	DeleteResearchReservation(ctx context.Context, requestID pgtype.UUID) error
-	DeleteResearchSuggestions(ctx context.Context, fingerprint string) error
+	// One method's pool, so the refresher can fill a missing method without dropping the others.
+	DeleteResearchSuggestions(ctx context.Context, arg DeleteResearchSuggestionsParams) error
 	DeleteSectionsByDocument(ctx context.Context, documentID int64) error
 	DeleteSegmentsByDocument(ctx context.Context, documentID int64) error
 	DeleteSourcesByProvider(ctx context.Context, slug string) error
+	DeleteStaleResearchSuggestions(ctx context.Context, fingerprint string) error
 	DeleteUsageReservation(ctx context.Context, requestID pgtype.UUID) error
 	// The people behind the corpus, most prolific first.
 	//
@@ -148,8 +150,8 @@ type Querier interface {
 	ListResearchEvidence(ctx context.Context, jobID pgtype.UUID) ([]ListResearchEvidenceRow, error)
 	ListResearchJobs(ctx context.Context, arg ListResearchJobsParams) ([]ListResearchJobsRow, error)
 	ListResearchReports(ctx context.Context, jobID pgtype.UUID) ([]ListResearchReportsRow, error)
-	// The whole pool for one corpus state, in question order so a reader who reloads twice
-	// sees the same list rather than a reshuffled one.
+	// Every pool for one corpus state, in question order so a reader who reloads twice sees the
+	// same lists rather than reshuffled ones.
 	ListResearchSuggestions(ctx context.Context, fingerprint string) ([]ListResearchSuggestionsRow, error)
 	ListResearchTrace(ctx context.Context, jobID pgtype.UUID) ([]ListResearchTraceRow, error)
 	// Candidate documents for a title the plan named loosely.

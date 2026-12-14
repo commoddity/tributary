@@ -252,6 +252,8 @@ type ResearchSuggestion struct {
 	Question    string
 	Fingerprint string
 	CreatedAt   pgtype.Timestamptz
+	Method      string
+	Works       []string
 }
 
 type ResearchTrace struct {

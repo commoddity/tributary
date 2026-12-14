@@ -8,14 +8,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/model"
 	"github.com/commoddity/tributary/backend/prompts"
 	"github.com/commoddity/tributary/backend/search"
 )
 
-// memPool is a suggestion store in memory, keyed by fingerprint.
+// memPool is a suggestion store in memory, keyed by fingerprint then method.
 type memPool struct {
-	byFingerprint map[string][]string
+	byFingerprint map[string]map[string][]store.Suggestion
 	fingerprint   string
 	// writes counts ReplaceSuggestions calls, so a test can prove generation was skipped.
 	writes int
@@ -23,20 +24,29 @@ type memPool struct {
 }
 
 func newMemPool(fingerprint string) *memPool {
-	return &memPool{byFingerprint: map[string][]string{}, fingerprint: fingerprint}
+	return &memPool{byFingerprint: map[string]map[string][]store.Suggestion{}, fingerprint: fingerprint}
 }
 
 func (m *memPool) CorpusFingerprint(context.Context) (string, error) {
 	return m.fingerprint, m.err
 }
 
-func (m *memPool) ReplaceSuggestions(_ context.Context, fingerprint string, questions []string) error {
+func (m *memPool) ReplaceSuggestions(_ context.Context, fingerprint, method string, questions []store.Suggestion) error {
 	m.writes++
-	m.byFingerprint = map[string][]string{fingerprint: questions}
-	return m.err
+	if m.err != nil {
+		return m.err
+	}
+	if _, ok := m.byFingerprint[fingerprint]; !ok {
+		m.byFingerprint = map[string]map[string][]store.Suggestion{}
+	}
+	if m.byFingerprint[fingerprint] == nil {
+		m.byFingerprint[fingerprint] = map[string][]store.Suggestion{}
+	}
+	m.byFingerprint[fingerprint][method] = questions
+	return nil
 }
 
-func (m *memPool) Suggestions(_ context.Context, fingerprint string) ([]string, error) {
+func (m *memPool) Suggestions(_ context.Context, fingerprint string) (map[string][]store.Suggestion, error) {
 	return m.byFingerprint[fingerprint], m.err
 }
 
@@ -49,11 +59,19 @@ func poolOf(n int) []string {
 	return out
 }
 
-func suggestionDeps(store SuggestionStore, text string) SuggestionsDeps {
+func suggestionsOf(n int) []store.Suggestion {
+	out := make([]store.Suggestion, 0, n)
+	for _, question := range poolOf(n) {
+		out = append(out, store.Suggestion{Question: question})
+	}
+	return out
+}
+
+func suggestionDeps(p SuggestionStore, text string) SuggestionsDeps {
 	return SuggestionsDeps{
 		Model:  &scriptModel{texts: []string{text}},
 		Loader: prompts.Loader{},
-		Store:  store,
+		Store:  p,
 		Facets: func(context.Context) (search.Facets, error) {
 			return search.Facets{
 				Counts: search.FacetCounts{Documents: 12},
@@ -148,9 +166,9 @@ func TestGenerateSuggestionsDescribesTheCorpus(t *testing.T) {
 // EnsurePool is what the background refresher calls: a pool for the current corpus is left
 // alone, and a missing one is generated and stored.
 func TestEnsurePoolGeneratesOnlyWhenTheCorpusChanged(t *testing.T) {
-	store := newMemPool("f1")
+	p := newMemPool("f1")
 	const answer = `{"questions":["Did enclosure change tenure?"]}`
-	deps := suggestionDeps(store, "")
+	deps := suggestionDeps(p, "")
 	deps.Model = &scriptModel{repeat: answer}
 
 	generated, err := EnsurePool(context.Background(), deps)
@@ -160,8 +178,8 @@ func TestEnsurePoolGeneratesOnlyWhenTheCorpusChanged(t *testing.T) {
 	if !generated {
 		t.Fatal("an empty store was not filled")
 	}
-	if store.writes != 1 {
-		t.Fatalf("writes = %d, want 1", store.writes)
+	if p.writes != 1 {
+		t.Fatalf("writes = %d, want 1", p.writes)
 	}
 
 	generated, err = EnsurePool(context.Background(), deps)
@@ -171,38 +189,43 @@ func TestEnsurePoolGeneratesOnlyWhenTheCorpusChanged(t *testing.T) {
 	if generated {
 		t.Fatal("a pool for this corpus was regenerated")
 	}
-	if store.writes != 1 {
-		t.Fatalf("writes = %d after a second pass, want 1", store.writes)
+	if p.writes != 1 {
+		t.Fatalf("writes = %d after a second pass, want 1", p.writes)
 	}
 
-	store.fingerprint = "f2"
+	p.fingerprint = "f2"
 	generated, err = EnsurePool(context.Background(), deps)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !generated || store.writes != 2 {
-		t.Fatalf("generated = %v, writes = %d; want a regeneration", generated, store.writes)
+	if !generated || p.writes != 2 {
+		t.Fatalf("generated = %v, writes = %d; want a regeneration", generated, p.writes)
 	}
-	if len(store.byFingerprint) != 1 || len(store.byFingerprint["f2"]) != 1 {
-		t.Fatalf("the store holds %d pools: %v", len(store.byFingerprint), store.byFingerprint)
+	if len(p.byFingerprint) != 1 || len(p.byFingerprint["f2"]) != 1 {
+		t.Fatalf("the store holds %d pools: %v", len(p.byFingerprint), p.byFingerprint)
+	}
+	if len(p.byFingerprint["f2"][methodLiteratureReview]) != 1 {
+		t.Fatalf("the new pool is %v, want one survey question", p.byFingerprint["f2"])
 	}
 }
 
 // A failed generation leaves the previous pool in place: a model outage must not empty the
 // empty state.
 func TestEnsurePoolKeepsTheOldPoolWhenGenerationFails(t *testing.T) {
-	store := newMemPool("f2")
-	store.byFingerprint["f1"] = []string{"An older question?"}
-	failing := suggestionDeps(store, "")
+	p := newMemPool("f2")
+	p.byFingerprint["f1"] = map[string][]store.Suggestion{
+		methodLiteratureReview: {{Question: "An older question?"}},
+	}
+	failing := suggestionDeps(p, "")
 	failing.Model = &scriptModel{repeat: "not json"}
 	if _, err := EnsurePool(context.Background(), failing); err == nil {
 		t.Fatal("a failed generation reported success")
 	}
-	if len(store.byFingerprint["f1"]) != 1 {
-		t.Fatalf("the stored pool was lost: %v", store.byFingerprint)
+	if len(p.byFingerprint["f1"]) != 1 {
+		t.Fatalf("the stored pool was lost: %v", p.byFingerprint)
 	}
-	if store.writes != 0 {
-		t.Fatalf("writes = %d; a failed generation must not replace the pool", store.writes)
+	if p.writes != 0 {
+		t.Fatalf("writes = %d; a failed generation must not replace the pool", p.writes)
 	}
 }
 
@@ -256,12 +279,10 @@ func TestPickSuggestionsHandlesAnEmptyPool(t *testing.T) {
 	}
 }
 
-// The suggester reads the pool for the corpus as it is now, and never generates: a first
-// paint must not wait for a model.
 func TestSuggesterReadsTheCurrentPoolOnly(t *testing.T) {
-	store := newMemPool("f1")
-	store.byFingerprint["f1"] = poolOf(50)
-	s := &Suggester{Store: store}
+	p := newMemPool("f1")
+	p.byFingerprint["f1"] = map[string][]store.Suggestion{methodLiteratureReview: suggestionsOf(50)}
+	s := &Suggester{Store: p}
 	got, err := s.Suggestions(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -270,7 +291,7 @@ func TestSuggesterReadsTheCurrentPoolOnly(t *testing.T) {
 		t.Fatalf("got %d questions, want %d", len(got), SuggestionPick)
 	}
 
-	store.fingerprint = "f2"
+	p.fingerprint = "f2"
 	got, err = s.Suggestions(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -288,14 +309,13 @@ func TestSuggesterSurvivesAMissingStore(t *testing.T) {
 }
 
 func TestSuggesterReportsAStoreFailure(t *testing.T) {
-	store := newMemPool("f1")
-	store.err = errors.New("database is down")
-	if _, err := (&Suggester{Store: store}).Suggestions(context.Background()); err == nil {
+	p := newMemPool("f1")
+	p.err = errors.New("database is down")
+	if _, err := (&Suggester{Store: p}).Suggestions(context.Background()); err == nil {
 		t.Fatal("a failed read reported success")
 	}
 }
 
-// The request must dial reasoning down.
 func TestGenerateSuggestionsDialsReasoningDown(t *testing.T) {
 	fake := &scriptModel{texts: []string{`{"questions":["Did enclosure change tenure?"]}`}}
 	deps := suggestionDeps(newMemPool("f1"), "")

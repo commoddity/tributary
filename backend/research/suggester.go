@@ -27,9 +27,13 @@ func (s *Suggester) Suggestions(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	pool, err := s.Store.Suggestions(ctx, fingerprint)
+	pools, err := s.Store.Suggestions(ctx, fingerprint)
 	if err != nil {
 		return nil, err
+	}
+	pool := make([]string, 0, len(pools[methodLiteratureReview]))
+	for _, suggestion := range pools[methodLiteratureReview] {
+		pool = append(pool, suggestion.Question)
 	}
 	return PickSuggestions(pool, n, s.Rng), nil
 }

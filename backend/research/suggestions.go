@@ -7,6 +7,7 @@ import (
 	"math/rand/v2"
 	"strings"
 
+	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/model"
 	"github.com/commoddity/tributary/backend/prompts"
 	"github.com/commoddity/tributary/backend/search"
@@ -17,6 +18,11 @@ const suggestionsPromptFile = "research_suggestions.prompt"
 
 // SuggestionPoolSize is how many questions one generation call asks for.
 const SuggestionPoolSize = 100
+
+// The pool names are the method slugs the client sends and the CHECK constraint allows.
+const (
+	methodLiteratureReview = "literature-review"
+)
 
 // SuggestionPick is how many the empty state shows at once.
 //
@@ -29,10 +35,11 @@ type SuggestionStore interface {
 	// CorpusFingerprint is a value that changes when the corpus does: the document count
 	// and the newest update. A pool generated against another fingerprint is stale.
 	CorpusFingerprint(ctx context.Context) (string, error)
-	// ReplaceSuggestions writes a whole pool for one fingerprint, discarding any other.
-	ReplaceSuggestions(ctx context.Context, fingerprint string, questions []string) error
-	// Suggestions returns the pool stored for a fingerprint, which may be empty.
-	Suggestions(ctx context.Context, fingerprint string) ([]string, error)
+	// ReplaceSuggestions writes one method's whole pool for one fingerprint, leaving the
+	// other methods' pools alone.
+	ReplaceSuggestions(ctx context.Context, fingerprint, method string, questions []store.Suggestion) error
+	// Suggestions returns every pool stored for a fingerprint, which may be empty.
+	Suggestions(ctx context.Context, fingerprint string) (map[string][]store.Suggestion, error)
 }
 
 // SuggestionsDeps is what pool generation needs.
@@ -252,7 +259,7 @@ func suggestionFacetLines(facets search.Facets) string {
 	return b.String()
 }
 
-// EnsurePool makes the stored pool match the corpus, generating it when it does not.
+// EnsurePool makes the stored pools match the corpus, generating what is missing.
 func EnsurePool(ctx context.Context, d SuggestionsDeps) (generated bool, err error) {
 	if d.Store == nil {
 		return false, fmt.Errorf("research: suggestions have no store")
@@ -261,7 +268,8 @@ func EnsurePool(ctx context.Context, d SuggestionsDeps) (generated bool, err err
 	if err != nil {
 		return false, err
 	}
-	if existing, err := d.Store.Suggestions(ctx, fingerprint); err == nil && len(existing) > 0 {
+	pools, err := d.Store.Suggestions(ctx, fingerprint)
+	if err == nil && len(pools[methodLiteratureReview]) > 0 {
 		return false, nil
 	}
 	if d.Facets == nil {
@@ -275,11 +283,15 @@ func EnsurePool(ctx context.Context, d SuggestionsDeps) (generated bool, err err
 	if err != nil {
 		return false, err
 	}
-	if err := d.Store.ReplaceSuggestions(ctx, fingerprint, questions); err != nil {
+	pool := make([]store.Suggestion, 0, len(questions))
+	for _, question := range questions {
+		pool = append(pool, store.Suggestion{Question: question})
+	}
+	if err := d.Store.ReplaceSuggestions(ctx, fingerprint, methodLiteratureReview, pool); err != nil {
 		return false, err
 	}
 	if d.Log != nil {
-		d.Log("suggestions_generated", "outcome", "written", "count", len(questions), "fingerprint", fingerprint)
+		d.Log("suggestions_generated", "outcome", "written", "count", len(pool), "fingerprint", fingerprint)
 	}
 	return true, nil
 }

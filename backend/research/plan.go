@@ -31,6 +31,7 @@ const (
 	// Spelled here rather than imported because the planner already hard-codes the
 	// default method name in the same package.
 	methodCompareSources = "compare-sources"
+
 	// maxGlossRunes bounds the diagram node text. Six words at roughly six
 	// characters each is what fits two lines of a 152px box; the field is one
 	// phrase, not a second definition.

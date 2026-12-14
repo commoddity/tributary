@@ -7,17 +7,22 @@ SELECT (count(*)::bigint::text || ':' ||
 FROM documents;
 
 -- name: InsertResearchSuggestion :exec
-INSERT INTO research_suggestions (question, fingerprint)
-VALUES (sqlc.arg(question), sqlc.arg(fingerprint));
+INSERT INTO research_suggestions (question, fingerprint, method, works)
+VALUES (sqlc.arg(question), sqlc.arg(fingerprint), sqlc.arg(method), sqlc.arg(works)::text[]);
 
 -- name: ListResearchSuggestions :many
--- The whole pool for one corpus state, in question order so a reader who reloads twice
--- sees the same list rather than a reshuffled one.
-SELECT id, question
+-- Every pool for one corpus state, in question order so a reader who reloads twice sees the
+-- same lists rather than reshuffled ones.
+SELECT id, method, question, works
 FROM research_suggestions
 WHERE fingerprint = $1
-ORDER BY id;
+ORDER BY method, id;
 
 -- name: DeleteResearchSuggestions :exec
+-- One method's pool, so the refresher can fill a missing method without dropping the others.
+DELETE FROM research_suggestions
+WHERE fingerprint = sqlc.arg(fingerprint) AND method = sqlc.arg(method);
+
+-- name: DeleteStaleResearchSuggestions :exec
 DELETE FROM research_suggestions
 WHERE fingerprint <> sqlc.arg(fingerprint);

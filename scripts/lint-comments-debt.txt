@@ -109,7 +109,6 @@ backend/database/store/research.go 11
 backend/database/store/research_evidence.go 1
 backend/database/store/store.go 1
 backend/database/store/store_integration_test.go 3
-backend/database/store/suggestions_integration_test.go 1
 backend/database/store/title_resolution_integration_test.go 1
 backend/database/store/usage.go 7
 backend/database/store/usage_integration_test.go 1
@@ -302,7 +301,7 @@ backend/research/state.go 2
 backend/research/state_test.go 4
 backend/research/suggester.go 2
 backend/research/suggestions.go 7
-backend/research/suggestions_test.go 10
+backend/research/suggestions_test.go 8
 backend/research/write.go 15
 backend/research/write_context_test.go 4
 backend/research/write_evidence_shape_test.go 1

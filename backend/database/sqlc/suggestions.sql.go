@@ -27,43 +27,68 @@ func (q *Queries) CorpusFingerprint(ctx context.Context) (string, error) {
 
 const deleteResearchSuggestions = `-- name: DeleteResearchSuggestions :exec
 DELETE FROM research_suggestions
+WHERE fingerprint = $1 AND method = $2
+`
+
+type DeleteResearchSuggestionsParams struct {
+	Fingerprint string
+	Method      string
+}
+
+// One method's pool, so the refresher can fill a missing method without dropping the others.
+func (q *Queries) DeleteResearchSuggestions(ctx context.Context, arg DeleteResearchSuggestionsParams) error {
+	_, err := q.db.Exec(ctx, deleteResearchSuggestions, arg.Fingerprint, arg.Method)
+	return err
+}
+
+const deleteStaleResearchSuggestions = `-- name: DeleteStaleResearchSuggestions :exec
+DELETE FROM research_suggestions
 WHERE fingerprint <> $1
 `
 
-func (q *Queries) DeleteResearchSuggestions(ctx context.Context, fingerprint string) error {
-	_, err := q.db.Exec(ctx, deleteResearchSuggestions, fingerprint)
+func (q *Queries) DeleteStaleResearchSuggestions(ctx context.Context, fingerprint string) error {
+	_, err := q.db.Exec(ctx, deleteStaleResearchSuggestions, fingerprint)
 	return err
 }
 
 const insertResearchSuggestion = `-- name: InsertResearchSuggestion :exec
-INSERT INTO research_suggestions (question, fingerprint)
-VALUES ($1, $2)
+INSERT INTO research_suggestions (question, fingerprint, method, works)
+VALUES ($1, $2, $3, $4::text[])
 `
 
 type InsertResearchSuggestionParams struct {
 	Question    string
 	Fingerprint string
+	Method      string
+	Works       []string
 }
 
 func (q *Queries) InsertResearchSuggestion(ctx context.Context, arg InsertResearchSuggestionParams) error {
-	_, err := q.db.Exec(ctx, insertResearchSuggestion, arg.Question, arg.Fingerprint)
+	_, err := q.db.Exec(ctx, insertResearchSuggestion,
+		arg.Question,
+		arg.Fingerprint,
+		arg.Method,
+		arg.Works,
+	)
 	return err
 }
 
 const listResearchSuggestions = `-- name: ListResearchSuggestions :many
-SELECT id, question
+SELECT id, method, question, works
 FROM research_suggestions
 WHERE fingerprint = $1
-ORDER BY id
+ORDER BY method, id
 `
 
 type ListResearchSuggestionsRow struct {
 	ID       int64
+	Method   string
 	Question string
+	Works    []string
 }
 
-// The whole pool for one corpus state, in question order so a reader who reloads twice
-// sees the same list rather than a reshuffled one.
+// Every pool for one corpus state, in question order so a reader who reloads twice sees the
+// same lists rather than reshuffled ones.
 func (q *Queries) ListResearchSuggestions(ctx context.Context, fingerprint string) ([]ListResearchSuggestionsRow, error) {
 	rows, err := q.db.Query(ctx, listResearchSuggestions, fingerprint)
 	if err != nil {
@@ -73,7 +98,12 @@ func (q *Queries) ListResearchSuggestions(ctx context.Context, fingerprint strin
 	var items []ListResearchSuggestionsRow
 	for rows.Next() {
 		var i ListResearchSuggestionsRow
-		if err := rows.Scan(&i.ID, &i.Question); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Method,
+			&i.Question,
+			&i.Works,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
