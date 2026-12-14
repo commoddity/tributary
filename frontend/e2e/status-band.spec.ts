@@ -106,16 +106,32 @@ test.use({ baseURL: 'http://127.0.0.1:4173', viewport: { width: 1280, height: 90
 test('the status block keeps its height when the named question changes', async ({ page }) => {
   await startResearch(page)
 
+  const block = page.getByTestId('research-status')
   const box = page.getByTestId('research-status-current-box')
-  const short = await box.boundingBox()
+  const short = await block.boundingBox()
+  const shortBox = await box.boundingBox()
   expect(short).not.toBeNull()
 
   await page.evaluate((text) => {
     const el = document.querySelector('[data-testid="research-status-current"]')
     if (el) el.textContent = text
   }, questions[0])
-  const long = await box.boundingBox()
+  const long = await block.boundingBox()
+  const longBox = await box.boundingBox()
   expect(long?.height).toBeCloseTo(short!.height, 0)
+  expect(longBox?.height).toBeCloseTo(shortBox!.height, 0)
+})
+
+/** MAX_TIGHT_STATUS_HEIGHT is three tight rows: one clamped label line, the bar, one
+ * clamped detail line. A reserved two-line box on each text row measured 112px. */
+const MAX_TIGHT_STATUS_HEIGHT = 80
+
+test('the block holds no reserved empty space', async ({ page }) => {
+  await startResearch(page)
+
+  const block = await page.getByTestId('research-status').boundingBox()
+  expect(block).not.toBeNull()
+  expect(block!.height).toBeLessThan(MAX_TIGHT_STATUS_HEIGHT)
 })
 
 test('the nodes are larger than the line while the line keeps its thickness', async ({ page }) => {

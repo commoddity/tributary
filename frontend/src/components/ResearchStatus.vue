@@ -116,11 +116,11 @@ const detail = computed(() => {
 </script>
 
 <template>
-  <!-- While a job runs, each row holds its own height rather than the block holding a
-       measured total: two lines for the label, a fixed bar row, two lines for the
-       detail. An aggregate figure was wrong twice (once for the nodes, once for the
-       detail), and every revision of it is a number nobody can check by reading. With
-       each row fixed, the block's height cannot change, so the composer cannot move. -->
+  <!-- While a job runs, every row is one line, so the block's height is fixed by its
+       content rather than by a reserved box. A fixed minimum on each row was 44px of empty
+       space in the common case (measured: a 40px label row holding one 20px line), and the
+       detail it guarded is available in full as a tooltip. A finished or failed job is
+       not clamped: that sentence is the one line a reader must be able to read to the end. -->
   <div
     class="flex flex-col gap-0.5 text-sm"
     :class="[
@@ -130,20 +130,20 @@ const detail = computed(() => {
     :role="failed ? 'alert' : 'status'"
     data-testid="research-status"
   >
-    <p class="flex min-h-[2.5rem] items-start gap-2 leading-snug">
+    <p class="flex items-center gap-2 leading-snug">
       <!-- A moving mark, not just pulsing text: the point is that a stalled job
            and a working one look different at a glance. -->
       <span
         v-if="running"
         aria-hidden="true"
-        class="border-muted-foreground/40 border-t-foreground mt-1 inline-block size-3 shrink-0 animate-spin rounded-full border-2"
+        class="border-muted-foreground/40 border-t-foreground inline-block size-3 shrink-0 animate-spin rounded-full border-2"
       />
       <!-- The label shimmers while the job is working, which is the same treatment
            a streaming answer uses: motion says "this is live" without needing a
            word for it. It stops the moment the job stops being live, so a finished
            or failed job is still text. Only the running label is clamped: a failure
            sentence is the one line a reader must be able to read to the end. -->
-      <Shimmer v-if="running" :duration="2.4" class="line-clamp-2 min-w-0">{{ label }}</Shimmer>
+      <Shimmer v-if="running" :duration="2.4" class="line-clamp-1 min-w-0" :title="label">{{ label }}</Shimmer>
       <span v-else>{{ label }}</span>
     </p>
     <TooltipProvider :ignore-non-keyboard-focus="true">
@@ -194,11 +194,11 @@ const detail = computed(() => {
         </template>
       </div>
     </TooltipProvider>
-    <!-- What the researcher is doing right now, replaced as it moves. The
-         transition is keyed on the text: without it each step snapped into place,
-         which read as a glitch rather than as progress. Its height is reserved by
-         the block above, so a long question arriving or leaving moves nothing. -->
-    <div v-if="running" class="mt-1 min-h-[2.5rem]" data-testid="research-status-current-box">
+    <!-- What the researcher is doing right now, replaced as it moves. The transition is
+         keyed on the text: without it each step snapped into place, which read as a glitch
+         rather than as progress. One clamped line with the whole text in its title: a
+         reserved two-line box held 26px of empty space under a single-line question. -->
+    <div v-if="running" class="mt-1" data-testid="research-status-current-box">
       <Transition
         mode="out-in"
         enter-active-class="transition-opacity duration-200"
@@ -209,7 +209,8 @@ const detail = computed(() => {
         <p
           v-if="detail !== ''"
           :key="detail"
-          class="text-muted-foreground line-clamp-2 text-xs leading-snug break-words"
+          class="text-muted-foreground line-clamp-1 text-xs leading-snug break-words"
+          :title="detail"
           data-testid="research-status-current"
         >
           {{ detail }}
