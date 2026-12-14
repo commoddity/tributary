@@ -181,10 +181,8 @@ function stage(suggestion: Suggestion) {
       </button>
 
       <div v-show="open" id="examples-body" class="flex flex-col gap-3 px-4 pb-4">
-        <!-- The control sits above the hint, because it decides which examples the hint is
-             about; the reshuffle is beside it rather than in the header so it is only
-             reachable while the examples are on screen. -->
-        <div class="flex items-center gap-2">
+        <!-- The control sits above the bubbles because it decides which examples are
+             shown; the reshuffle is beside it so it is only reachable while they are. -->        <div class="flex items-center gap-2">
           <div
             class="divide-border border-border bg-background grid grid-cols-3 divide-x overflow-hidden rounded-full border sm:flex-none"
             role="radiogroup"
@@ -223,11 +221,6 @@ function stage(suggestion: Suggestion) {
             Shuffle
           </button>
         </div>
-
-        <p class="text-muted-foreground max-w-3xl text-[11px] leading-tight text-balance sm:text-xs sm:leading-snug">
-          Each example is written for the method above it. Choosing one fills the question
-          box with that method already set, so you can change it before you begin.
-        </p>
 
         <div class="grid w-full gap-3 sm:grid-cols-3" data-testid="suggestion-bubbles">
           <!-- One third each at the wider measure, with the text balanced so a two-line bubble
