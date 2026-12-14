@@ -4,6 +4,7 @@ import { PlusIcon, Trash2Icon } from '@lucide/vue'
 
 import PlanSection from '@/components/PlanSection.vue'
 import PlanSkeletonEditor from '@/components/PlanSkeletonEditor.vue'
+import MethodBadge from '@/components/MethodBadge.vue'
 import ResearchDock from '@/components/ResearchDock.vue'
 import WorksSearchDialog from '@/components/WorksSearchDialog.vue'
 import { Button } from '@/components/ui/button'
@@ -529,12 +530,7 @@ function confirmStartDiscarding() {
     @close="closePanel"
   >
     <template #label>
-      <span
-        class="border-border bg-background font-display inline-flex items-center rounded-full border px-2 py-0.5 text-[0.65rem] tracking-[0.12em] uppercase"
-        data-testid="research-plan-method-label"
-      >
-        {{ methodLabel(stagedMethod) }}
-      </span>
+      <MethodBadge :name="stagedMethod" testid="research-plan-method-label" />
     </template>
 
     <template #actions>

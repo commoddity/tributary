@@ -155,7 +155,7 @@ describe('ChatView', () => {
     }))
     const wrapper = await mountChat()
     expect(wrapper.get('[data-testid="scope-panel-icon"]').exists()).toBe(true)
-    expect(wrapper.get('[data-testid="scope-panel-summary"]').text()).toContain('Literature Review')
+    expect(wrapper.get('[data-testid="scope-panel-method-label"]').text()).toBe('Literature Review')
     await wrapper.get('[data-testid="scope-panel-toggle"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="new-research-session"] textarea').attributes('disabled')).toBeDefined()

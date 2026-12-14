@@ -2,6 +2,7 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 
 import DateFieldButton from '@/components/DateFieldButton.vue'
+import MethodBadge from '@/components/MethodBadge.vue'
 import MethodPicker from '@/components/MethodPicker.vue'
 import ResearchDock from '@/components/ResearchDock.vue'
 import ScopeWorksControl from '@/components/ScopeWorksControl.vue'
@@ -267,11 +268,11 @@ const sentPeriod = computed<{ after: string; before: string } | null>(() => {
   return rangeBounds(draftFrom.value!, draftTo.value!)
 })
 
-/** line is the collapsed sentence: the job's scope in a thread, the saved choice at staging. */
+/** line is the collapsed sentence: the job's scope in a thread, the saved choice at staging.
+ * The method is its own badge beside the title, so the sentence never repeats it. */
 const line = computed(() => {
   if (!staging.value) {
     return scopeSummary({
-      method: props.method,
       selectedKinds: props.threadScope?.kinds ?? [],
       offerableKinds: offerable.value.map((k) => k.kind),
       newsMode: newsModeOf(props.threadScope ?? {}),
@@ -279,7 +280,6 @@ const line = computed(() => {
     })
   }
   return scopeSummary({
-    method: props.method,
     selectedKinds: props.selectedKinds,
     offerableKinds: offerable.value.map((k) => k.kind),
     newsMode: props.newsMode,
@@ -434,6 +434,12 @@ function chooseMethod(name: string) {
     @update:open="setOpen"
     @close="requestClose"
   >
+    <!-- The draft's method while staging, the job's in a thread: a chip naming the
+         method the reader replaced would be a lie about the question they are asking. -->
+    <template #label>
+      <MethodBadge :name="shownMethod" testid="scope-panel-method-label" />
+    </template>
+
     <div class="flex flex-col gap-4 p-4">
       <!-- A thread may change the method and nothing else: the kind, news and
            date decisions are the ceiling its job was created with, and the

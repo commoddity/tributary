@@ -1,5 +1,4 @@
 import { kindLabel } from './kind-label'
-import { methodLabel } from './method-label'
 
 /** NewsMode is the three-way news choice: every outlet, only those marked as
  * journalism, or neither. A boolean could not hold the middle one. */
@@ -18,7 +17,6 @@ export type Day = { year: number }
 
 /** ScopeChoice is the saved answer to the research setup, in the shape the summary names. */
 export type ScopeChoice = {
-  method: string
   /** selectedKinds are the kinds the reader kept on. */
   selectedKinds: string[]
   /** offerableKinds are the kinds the library actually holds, so the default can be named. */
@@ -32,12 +30,10 @@ export type ScopeChoice = {
   to?: Day | null
 }
 
-/** scopeSummary names in one line what a question will read, omitting every default. */
+/** scopeSummary names in one line what a question will read, omitting every default.
+ * The method is not here: both strips name it in a badge beside the title. */
 export function scopeSummary(choice: ScopeChoice): string {
   const parts: string[] = []
-  if (choice.method !== '') {
-    parts.push(methodLabel(choice.method))
-  }
   const held = choice.selectedKinds.filter((kind) => choice.offerableKinds.includes(kind))
   if (choice.offerableKinds.length > 0 && held.length !== choice.offerableKinds.length) {
     const labels = held.map(kindLabel)

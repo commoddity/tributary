@@ -255,11 +255,35 @@ describe('ResearchScopePanel', () => {
     wrapper.unmount()
   })
 
-  it('summarises the departures from the default when collapsed', () => {
+  it('summarises the departures from the default when collapsed, with the method as a badge', () => {
     const wrapper = mountPanel({ method: 'compare-sources', newsMode: 'exclude' })
     const summary = wrapper.get('[data-testid="scope-panel-summary"]').text()
-    expect(summary).toContain('Compare Sources')
     expect(summary).toContain('News excluded')
+    expect(summary).not.toContain('Compare Sources')
+    const strip = wrapper.get('[data-testid="scope-panel-strip"]')
+    const badge = strip.get('[data-testid="scope-panel-method-label"]')
+    expect(badge.text()).toBe('Compare Sources')
+    wrapper.unmount()
+  })
+
+  it('wears the drafted method in the badge, and neither method in the summary', async () => {
+    const wrapper = mountPanel({ method: 'literature-review', works: ['A Book Of Essays'] })
+    expect(wrapper.get('[data-testid="scope-panel-method-label"]').text()).toBe('Literature Review')
+
+    await openPanel(wrapper)
+    const picker = document.querySelector('#method-picker-select') as HTMLSelectElement
+    picker.value = 'compare-sources'
+    picker.dispatchEvent(new Event('change'))
+    await flushPromises()
+    await wrapper.get('[data-testid="scope-panel-toggle"]').trigger('click')
+    await flushPromises()
+
+    const strip = wrapper.get('[data-testid="scope-panel-strip"]')
+    expect(strip.get('[data-testid="scope-panel-method-label"]').text()).toBe('Compare Sources')
+    const summary = strip.get('[data-testid="scope-panel-summary"]').text()
+    expect(summary).toContain('1 work')
+    expect(summary).not.toContain('Compare Sources')
+    expect(summary).not.toContain('Literature Review')
     wrapper.unmount()
   })
 
@@ -553,8 +577,10 @@ describe('ResearchScopePanel', () => {
       selectedKinds: ['book'],
       threadScope: { kinds: ['book'], include_journalism: false },
     })
+    const strip = wrapper.get('[data-testid="scope-panel-strip"]')
+    expect(strip.get('[data-testid="scope-panel-method-label"]').text()).toBe('Compare Sources')
     const summary = wrapper.get('[data-testid="scope-panel-summary"]').text()
-    expect(summary).toContain('Compare Sources')
+    expect(summary).not.toContain('Compare Sources')
     expect(summary).toContain('Books only')
     expect(summary).toContain('News excluded')
 
