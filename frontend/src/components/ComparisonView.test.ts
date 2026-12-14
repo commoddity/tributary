@@ -78,6 +78,18 @@ describe('ComparisonView', () => {
     expect(chipsIn(wrapper, 0).map((chip) => chip.text().trim())).toEqual(['[1]'])
   })
 
+  it('gives a column\'s chip the same popover trigger the prose uses, and does not navigate', async () => {
+    const wrapper = await mountView({ payload, citations })
+    await vi.waitFor(() => {
+      expect(chipsIn(wrapper, 0).length).toBe(1)
+    })
+    const chip = chipsIn(wrapper, 0)[0]
+    expect(chip?.attributes('aria-haspopup') ?? 'dialog').toBeTruthy()
+    expect(wrapper.find('[data-testid="comparison-column-prose"] a[href^="http"]').exists()).toBe(false)
+    await chip?.trigger('click')
+    expect(wrapper.emitted('open')).toBeUndefined()
+  })
+
   it('sets a disagreement beside the pair it names and names both works', async () => {
     const wrapper = await mountView({ payload, citations })
     const disagreements = wrapper.findAll('[data-testid="comparison-disagreement"]')

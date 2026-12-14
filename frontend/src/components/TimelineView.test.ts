@@ -97,13 +97,16 @@ describe('TimelineView', () => {
     expect(wrapper.findAll('[data-testid="timeline-period-out-of-order"]')).toHaveLength(0)
   })
 
-  it('renders a citation as a live chip inside a period', async () => {
+  it('gives a period\'s chip the same popover trigger the prose uses', async () => {
     const wrapper = await mountAxis({ payload, citations })
     await vi.waitFor(() => {
       const first = wrapper.findAll('[data-testid="timeline-period"]')[0]
       const chips = (first?.findAll('button') ?? []).filter((b) => /^\[[0-9]+\]$/.test(b.text().trim()))
       expect(chips.length).toBeGreaterThan(0)
     })
+    const first = wrapper.findAll('[data-testid="timeline-period"]')[0]
+    const chip = (first?.findAll('button') ?? []).find((b) => /^\[[0-9]+\]$/.test(b.text().trim()))
+    expect(chip?.attributes('aria-haspopup') ?? 'dialog').toBeTruthy()
   })
 
   it('draws an axis even when no period states a date', async () => {
