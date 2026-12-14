@@ -51,6 +51,7 @@ there to stop the composer moving when a longer sub-question arrived.
 | Sub | Subject | SHA |
 | --- | ------- | --- |
 | S1 | Clamp the running status to one line a row. | `0def5b6` |
+| S2 | Record the clamp rule and describe what ships. | `ccbcc1e` |
 
 ## Notes
 
