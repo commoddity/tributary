@@ -178,7 +178,7 @@ async function fulfill(route: Route) {
       )
       return
     case '/v1/research/suggestions':
-      await route.fulfill(json({ questions: ['What is in this library?'] }))
+      await route.fulfill(json({ pools: { 'literature-review': [{ question: 'What is in this library?' }] } }))
       return
     case '/v1/conversations':
       await route.fulfill(

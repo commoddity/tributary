@@ -290,16 +290,36 @@ export async function listMethods(): Promise<ResearchMethod[]> {
   return (body.methods ?? []).filter((item) => typeof item.name === 'string' && item.name !== '')
 }
 
-export async function listSuggestions(): Promise<string[]> {
+/** Suggestion is one example question, and the works a comparison's question names. */
+export type Suggestion = {
+  question: string
+  /** works is present only for a comparison, which sets two works against each other. */
+  works?: string[]
+}
+
+/** SuggestionPools is every method's pool, keyed by method slug. A missing method has none. */
+export type SuggestionPools = Record<string, Suggestion[]>
+
+export async function listSuggestions(): Promise<SuggestionPools> {
   try {
     const res = await fetch('/v1/research/suggestions', { headers: authHeaders() })
     if (!res.ok) {
-      return []
+      return {}
     }
-    const body = (await res.json()) as { questions?: string[] }
-    return (body.questions ?? []).filter((question) => typeof question === 'string' && question.trim() !== '')
+    const body = (await res.json()) as { pools?: Record<string, unknown> }
+    const pools: SuggestionPools = {}
+    for (const [method, raw] of Object.entries(body.pools ?? {})) {
+      if (!Array.isArray(raw)) continue
+      const kept = raw.filter(
+        (item): item is Suggestion =>
+          typeof item === 'object' && item !== null && typeof (item as Suggestion).question === 'string'
+          && (item as Suggestion).question.trim() !== '',
+      )
+      if (kept.length > 0) pools[method] = kept
+    }
+    return pools
   } catch {
-    return []
+    return {}
   }
 }
 
