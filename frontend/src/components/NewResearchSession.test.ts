@@ -192,14 +192,15 @@ describe('NewResearchSession', () => {
     wrapper.unmount()
   })
 
-  it('drops the panel\'s own border when closed, so the stripe has no darker edge', async () => {
+  it('keeps the prompt box\'s border when closed, so the stripe is the same kind of box', async () => {
     const wrapper = mountSession()
     const panel = () => wrapper.get('[data-testid="examples-panel"]')
     expect(panel().classes()).toContain('border-input')
 
     await wrapper.get('[data-testid="examples-toggle"]').trigger('click')
-    expect(panel().classes()).toContain('border-transparent')
-    expect(panel().classes()).not.toContain('border-input')
+    expect(panel().classes()).toContain('border-input')
+    expect(panel().classes()).toContain('rounded-lg')
+    expect(panel().classes()).not.toContain('border-transparent')
     wrapper.unmount()
   })
 
