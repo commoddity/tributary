@@ -1,6 +1,6 @@
 # T94 — A timeline shows the dates its evidence states
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F18
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T93
@@ -25,21 +25,22 @@ the dates beside it without ever reading them as the order.
 | 2026-12-14 | created | — | Pending | Second half of the requested F12a/F12b work | |
 | 2026-12-14 | planned | Pending | Planned | The range comes from the dates the period's own footnotes resolve to; the axis never reorders | |
 | 2026-12-14 | started | Planned | InProgress | The date reading lands beside T93's view rule rather than beside a second copy of it | |
+| 2026-12-14 | completed | InProgress | Done | Five slices; the axis keeps the plan's order and states each period's own date range, with "no date stated" as a designed case | |
 
 ## Requirements
 
-- [ ] A `build-a-timeline` report renders its periods on one axis, in the plan's declared
+- [x] A `build-a-timeline` report renders its periods on one axis, in the plan's declared
       order, never in date order.
-- [ ] Each period states the range its own cited evidence carries: the earliest and latest
+- [x] Each period states the range its own cited evidence carries: the earliest and latest
       `published_at` among the footnotes that period's blocks cite.
-- [ ] A period whose evidence states no date says so, rather than being placed at an inferred
+- [x] A period whose evidence states no date says so, rather than being placed at an inferred
       point or omitted.
-- [ ] A period whose stated dates contradict its position in the plan's order is marked as
+- [x] A period whose stated dates contradict its position in the plan's order is marked as
       such and left where the plan put it.
-- [ ] The same citation context as the prose, so a number in the timeline opens the same
+- [x] The same citation context as the prose, so a number in the timeline opens the same
       popover.
-- [ ] A narrow screen keeps the order readable without a horizontal scroll that hides it.
-- [ ] The three exporters are untouched.
+- [x] A narrow screen keeps the order readable without a horizontal scroll that hides it.
+- [x] The three exporters are untouched.
 
 ## Verification
 
@@ -49,6 +50,36 @@ the dates beside it without ever reading them as the order.
 - A test proves a date order that disagrees with the plan's order does not reorder the axis and
   does produce the marker.
 - A test proves a `compare-sources` and a `literature-review` payload render no axis.
+
+**Result.** `make verify` green on `dec70fa`; the integration and browser suites are T95's
+gate, and this task changed no Go. `report-view.test.ts` gains 10 cases (`periodRanges` for two
+dates, one date, no date, only its own footnotes, payload order, an unresolvable footnote;
+`axisOutOfOrder` for a reversed pair, agreeing dates, an undated period between two dated ones,
+and a lone undated period). `TimelineView.test.ts` has 9, including order, range text, the
+undated sentence, the no-reorder case, the marker, a live chip, and an axis where no period is
+dated. `ResearchReportMessage.test.ts` gains the three-view case and loses T93's temporary
+"timeline stays prose" case.
+
+Every new test was proved non-vacuous: unexporting `periodRanges` and `axisOutOfOrder` fails
+all 10 library cases; defeating the `if (!date) continue` guard fails 3; removing the
+`TimelineView` call fails the axis case; and passing the whole `content` instead of
+`proseWithoutSections` fails both shaped views.
+
+**Definition of done.**
+
+- Correctness: every acceptance criterion met; four test groups, each proved non-vacuous.
+- Security: no new input. Dates come from the server's `published_at`; the prose goes through
+  the same `escapeModelHtml` path; no `v-html`; no new dependency.
+- Observability: Nothing to observe — a rendering change on an existing path.
+- Public interface: unchanged. No payload field, route or OpenAPI entry is added; this task
+  only reads fields T93 shipped.
+- Docs: `concepts/research.md` now states the timeline's axis, ranges, undated periods and the
+  out-of-order marker. `planning/FUTURE.md`'s "Timeline tool and timeline views" item said a
+  dedicated view was "extra", with "add a view over dated evidence the report already cites" as
+  how to start — which is exactly what shipped — so it is narrowed to the part still unbuilt: a
+  tool that places discrete dated events rather than a range per period. The cross-tradition
+  comparison item gains one clause noting that the comparison method now has side-by-side
+  columns. README states neither fact.
 
 ## Notes
 
@@ -79,7 +110,98 @@ the dates beside it without ever reading them as the order.
 | S2 | Read the dates a period's evidence states. | `9b489b2` |
 | S3 | Set a timeline's periods on an axis. | `69c828d` |
 | S4 | Prove the three methods draw three shapes. | `8ecbe5e` |
-| S5 | Say what a timeline looks like in the web app. | — |
+| S5 | Say what a timeline looks like in the web app. | `dec70fa` |
+| S6 | Record close-out for the timeline view. | — |
+
+## Files Modified
+
+- `frontend/src/lib/report-view.{ts,test.ts}` — `periodRanges`, `axisOutOfOrder`, and their cases
+- `frontend/src/components/TimelineView.{vue,test.ts}` — the vertical spine
+- `frontend/src/components/ResearchReportMessage.{vue,test.ts}` — the `'timeline'` branch and the
+  three-view cases
+- `docs/src/content/docs/concepts/research.md` — what a timeline renders
+- `planning/FUTURE.md` — the timeline item narrowed to the part still unbuilt
+
+## Learnings
+
+**A period's date is a range over its own footnotes, and the "no date" case is the design.** The
+tempting shape is one date per period, which forces a choice the payload does not support: a
+period's evidence carries several publication dates. The range is the honest reading, and a
+period whose footnotes resolve to no date states that rather than borrowing a neighbour's or
+being dropped. Three of the ten library tests exist for cases where the answer is "nothing",
+which is the case a naive implementation silently gets wrong.
+
+**The comparison's grouping was reusable and the timeline needed the same rule.** `groupByWork`
+already gathers sections by the identity T93 shipped, and for a timeline that identity is the
+period. Reusing it meant the axis and the columns cannot disagree about what a section belongs
+to. The bug this avoided: computing ranges from `payload.sections` while rendering `columns`,
+which drift the moment two sections share a period — the second section's range would have been
+read off the wrong index. Ranges are computed per column, from that column's own sections.
+
+**Marking beats correcting when two sources of order disagree.** The plan's order and the
+evidence's dates are both facts the reader is entitled to, and neither is authoritative over the
+other: code cannot sort "the late colonial period" against "after independence" (F12's decision
+3), and a period the plan declares at a position is not moved because a source inside it is
+older than the plan suggested. The axis keeps the plan's order and the note says the evidence
+disagrees. The test that reverses two periods is what makes this a decision rather than an
+omission.
+
+**A vertical spine is not a stylistic choice here.** The comparison's columns are side by side
+because works are compared *with each other*; a timeline's periods are read *in sequence*, and a
+horizontal axis on a phone hides exactly the order it exists to show. A vertical spine with a
+marker per period reads at any width and needs no media query.
+
+**A stale "why" is the part of FUTURE.md that rots first.** The item's "how to start" —
+"add a view over dated evidence the report already cites" — was precisely this task, so shipping
+it left an item that described its own implementation as future work. The item is now narrowed to
+the part still unbuilt. The same check caught T93's close-out claiming those items stayed
+accurate, which this task made false; that claim is now scoped to the moment it was written.
+
+Dialectic: no new class. The two test-writing traps this task hit — a test that asserts on
+markdown before the parse, and a shaped view that must not also draw the composed body — are
+already in `vue.mdc` and in the comment beside the code, both captured at T93.
+
+## Manual test
+
+1. Start the local stack with authentication; every research route needs a bearer token.
+
+   ```bash
+   make dev-up
+   ```
+
+   Success: `/readyz` reports ok.
+
+2. Open the **Research setup** panel, choose **Build a Timeline**, leave **All time** on, and
+   ask a question about how a term changed. Approve the plan.
+
+   Success: the finished report draws **In the order you set** as a vertical spine, one marker
+   per period the plan declared, in the plan's order.
+
+3. Read each period's date line.
+
+   Success: a period whose cited works are dated shows the earliest and latest as a range
+   ("2 March 1975 — 1 May 1990"); a period whose cited works carry one date shows it once; a
+   period whose cited works record no date reads **No date stated in its evidence**.
+
+4. Open the plan and reorder its periods, then run the research again with the same question.
+
+   Success: the spine follows the new plan order, and it is never re-sorted into date order even
+   when the dates would sort differently.
+
+5. Where a period's evidence is dated before the period above it, read the note under its name.
+
+   Success: the period carries "Its evidence is dated before the period above it", and it stays
+   where the plan put it.
+
+6. Choose **Compare Sources** on a new question, then **Literature Review** on another.
+
+   Success: the comparison draws its columns and the survey draws plain prose — neither draws the
+   timeline's spine.
+
+7. Export the timeline report as Markdown.
+
+   Success: the file has `## <title>` per period as before. No axis, no date line and no marker
+   appear in it, so the export matches what the same report produced before this change.
 
 ## Execution plan (filled by /task-1-plan)
 

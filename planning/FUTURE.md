@@ -486,17 +486,24 @@ what produced the failure that started this: a question about the book's recepti
   refused when it would exceed the cap, and that two concurrent requests cannot both pass on a cap
   that admits one.
 
-### Timeline tool and timeline views
+### Timeline tool
 
-- **What:** A tool and views that place events on a timeline.
-- **Why:** v1 can ask for a timeline in prose through a method document. A dedicated view is extra.
+- **What:** A tool that places individual events, not periods, on a timeline.
+- **Why:** A `build-a-timeline` report now draws its plan's periods as a vertical spine, each
+  stating the date range its own cited evidence carries. What remains unbuilt is a tool that
+  extracts discrete dated events and places them at their own points, which needs a date per
+  event rather than a range per period.
 - **Depends on:** Research harvest and the report UI.
-- **How to start:** Add a view over dated evidence the report already cites.
+- **How to start:** Read the period spine in `frontend/src/components/TimelineView.vue` and
+  `periodRanges` in `frontend/src/lib/report-view.ts`. An event needs its own date extracted at
+  harvest time; nothing in the report payload carries one today.
 
 ### Cross-tradition comparison as a built-in feature
 
 - **What:** Comparison across traditions as a product feature.
-- **Why:** v1 ships neutral method documents, including a compare-sources example.
+- **Why:** v1 ships neutral method documents, including a compare-sources example, and the web
+  app now draws that method's works as side-by-side columns. Promoting a comparison *across
+  traditions* to a built-in feature is a further step.
 - **Depends on:** Method documents.
 - **How to start:** Add or revise a method document. Promote it to a built-in feature only if the public eval set requires it.
 

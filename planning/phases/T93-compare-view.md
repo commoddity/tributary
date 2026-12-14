@@ -72,9 +72,9 @@ non-vacuous by appending a type error and watching it exit 2.
 - Public interface: additive only. `ResearchReport` in `backend/openapi.yaml` gains two optional
   fields; a turn written before this task still parses and renders, proved by the
   `proseWithoutSections` and pre-identity section tests. `TestRoutesMatchSpec` green.
-- Docs: `concepts/research.md` states what a comparison draws. No README or `planning/FUTURE.md`
-  sentence became false: the FUTURE items on a timeline view and cross-tradition comparison stay
-  accurate (T94 owns the axis, and neither becomes a built-in method feature).
+- Docs: `concepts/research.md` states what a comparison draws. No README sentence became false.
+  `planning/FUTURE.md`'s items on a timeline view and cross-tradition comparison were accurate
+  when this task closed; T94 owns the timeline's axis and rewrote the first of them.
 
 **Tests.** `TestASectionKnowsWhatItStandsFor` covers the identity rule for a work, a period, a survey
 section and an empty one; `TestTheSectionPayloadKeepsItsIdentity` covers the copy path through

@@ -53,6 +53,11 @@ dates, the unchanged survey, and the exports byte-identical for all three.
   proves only that today's code agrees with today's code. **Reality note after T93:** capture that
   fixture from `5867c24`, the commit before the comparison view, so the claim is about the survey
   and not about itself.
+- **Reality note after T94:** both views ship. `reportView` returns `'comparison'`,
+  `'timeline'` or `'prose'`, and `ResearchReportMessage.vue` renders `ComparisonView` for the
+  first and `TimelineView` for the second. This task proves the three shapes end to end; it does
+  not build a fourth or re-test the columns and the spine, which their own component suites
+  cover.
 - **Reality note after T93:** the comparison's assertions exist as component tests
   (`ComparisonView.test.ts`, `ResearchReportMessage.test.ts`). This task's job is the walk and the
   browser spec, not a second unit test of the columns.
