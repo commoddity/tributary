@@ -1,6 +1,6 @@
 # T96 — The examples name the method they are for
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F18
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T95
@@ -15,6 +15,8 @@
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-14 | created | — | Pending | Requested as F12C, kept on F18's task list | |
 | 2026-12-14 | planned | Pending | Planned | Twelve slices; five binding decisions recorded from six grilling rounds | |
+| 2026-12-14 | started | Planned | InProgress | The pool gains a method, the client gains a control over it, and a click stages instead of asking | |
+| 2026-12-14 | completed | InProgress | Done | Fourteen slices; `make verify-all` green, and both the works round trip and the panel's draft-derived order were proved by breaking them | |
 
 ## Description
 
@@ -28,37 +30,70 @@ fills the composer and points at the two next actions.
 
 ## Requirements
 
-- [ ] `research_suggestions` carries a `method` (text plus a named CHECK, defaulting to the
+- [x] `research_suggestions` carries a `method` (text plus a named CHECK, defaulting to the
       survey so the existing rows backfill without a rewrite) and the `works` a comparison names.
-- [ ] `GET /v1/research/suggestions` answers every method's pool in one response, replacing
+- [x] `GET /v1/research/suggestions` answers every method's pool in one response, replacing
       `questions` with a per-method map, and `backend/openapi.yaml` matches.
-- [ ] Each method has its own prompt file; the survey's prompt and its naming caps are untouched.
-- [ ] The compare prompt asks for questions that set two real corpus works against each other, and
+- [x] Each method has its own prompt file; the survey's prompt and its naming caps are untouched.
+- [x] The compare prompt asks for questions that set two real corpus works against each other, and
       generation drops any example whose works the corpus does not hold.
-- [ ] The timeline prompt asks for questions whose period is stated in the question's own words,
+- [x] The timeline prompt asks for questions whose period is stated in the question's own words,
       because the plan derives its periods from them.
-- [ ] The empty state draws one control for the three methods and a reshuffle, and each method
+- [x] The empty state draws one control for the three methods and a reshuffle, and each method
       keeps its own three for the session.
-- [ ] A click sets the method, prefills the composer, pulses Start research and explains the two
+- [x] A click sets the method, prefills the composer, pulses Start research and explains the two
       next actions; it starts no job.
-- [ ] The research setup puts the method's required input directly under the method picker, and
+- [x] The research setup puts the method's required input directly under the method picker, and
       follows the method being chosen rather than the one last saved.
 
 ## Verification
 
-- `make verify-all` green.
-- The staged click starts no job: no `POST /v1/research` leaves the page.
+- `make verify-all` green: `verify`, the whole `test-integration` tree, and `test-e2e` at 15
+  specs.
+- The staged click starts no job: `ChatView.test.ts` asserts no `POST /v1/research` leaves the
+  page, that the composer holds the question, and that the tip is on screen.
 - Switching methods and back shows the same three questions.
 
-## Definition of done
+**What each requirement rests on.**
 
-[`planning/checklists/definition-of-done.md`](../checklists/definition-of-done.md)
+| Requirement | Proof |
+| --- | --- |
+| A method and its works on each example | `TestSuggestionsKeepTheWorksAComparisonNames` and `TestReplacingOneMethodLeavesTheOthers` (integration), the first proved by writing an empty `works` and watching it fail |
+| One response, every pool | `TestSuggestionsAnswersOnePoolPerMethod`, `TestSuggestionsOmitsAMethodWithNoExamples`, `TestSuggestionsSurvivesAnUnwiredReader`, and `TestRoutesMatchSpec` against the updated spec |
+| Its own prompt per method | `TestGenerateSuggestionsAsksThePromptWrittenForTheMethod`, one case per method, each asserting a sentence only that file carries |
+| Two real works, and no invented title | `TestGenerateSuggestionsDropsAComparisonNamingAnUnknownWork`, `…NamingOneWork`, `…KeepsTheCorpusSpellingOfEachWork`, `…DropsATitleThatDoesNotReadAsAName` (subtitle, question, one word) |
+| A stated period in the question | The timeline prompt's own text, pinned by `TestGenerateSuggestionsAsksThePromptWrittenForTheMethod`; the pool is read by hand at close-out because the suggestion writer has no eval baseline |
+| The control, and each method's three | `NewResearchSession.test.ts`: segment order, a disabled segment for an unwritten pool, per-method memory across a round trip, and a reshuffle that avoids what is on screen |
+| A click stages | `NewResearchSession.test.ts` for the event's three parts, `ChatView.test.ts` for the composer, the tip and the absent request |
+| The required input under its method | `ResearchScopePanel.test.ts`: the works card and the period card each directly after the picker, the accent card's classes and caption, and the draft-derived order proved by reverting `methodName` to `props.method` and watching it fail |
+
+## Files Modified
+
+- `backend/database/migrations/00022_suggestion_method.sql` — the method and works columns
+- `backend/database/queries/{suggestions,facets}.sql` and the regenerated `backend/database/sqlc/`
+- `backend/database/store/{suggestions,facets}.go` and their integration tests
+- `backend/search/{facets,search}.go` — `Work` and the `WorkSource` interface
+- `backend/research/{suggestions,suggester}.go`, `suggestions_test.go`, `suggestions_method_test.go`
+- `backend/prompts/research_suggestions_compare.prompt`, `…timeline.prompt`
+- `backend/api/suggestions.go` and its test; `backend/stack/suggestions.go`; `backend/openapi.yaml`
+- `frontend/src/lib/research.ts` — `Suggestion`, `SuggestionPools`
+- `frontend/src/components/{NewResearchSession,ResearchScopePanel,MethodBadge}.vue` and tests
+- `frontend/src/views/ChatView.vue` and test; `frontend/src/style.css`; the three e2e stubs
 
 ## Notes
 
 Requested as F12C, and kept on F18's intent and task list rather than given its own feature id,
 because it extends the two methods F18 gave a view: a reader can now reach those views from the
 empty state.
+
+- **S6 was folded into S5.** The handler's return type and the store's signature cannot land in
+  separate commits without a commit that does not build, so the prompt, generation and API work
+  is one slice.
+- **S7 and S8 are each unbuildable alone.** The client's return type and the component's prop
+  cross a file boundary, so a typecheck of either snapshot in isolation fails. The tip is green;
+  the intermediate snapshots are not, and this is recorded rather than rewritten.
+- The two new pools are written by the startup refresher on the first deploy after merge: it
+  fills only what is missing, so the survey's hundred are untouched.
 
 ## Execution plan (filled by /task-1-plan)
 
@@ -288,15 +323,19 @@ Invariants that apply:
 2. `F18 T96 S2 Record the method-example plan.`
 3. `F18 T96 S3 Carry a method and its works on each example.`
 4. `F18 T96 S4 Name the works a comparison may draw on.`
-5. `F18 T96 S5 Ask each method for its own examples.`
-6. `F18 T96 S6 Serve every method's examples in one answer.`
-7. `F18 T96 S7 Read the examples a method at a time.`
-8. `F18 T96 S8 Let the empty state pick a method.`
-9. `F18 T96 S9 Stage a chosen example instead of asking it.`
-10. `F18 T96 S10 Put each method's required input under its name.`
-11. `F18 T96 S11 Refuse a question its method cannot run.`
-12. `F18 T96 S12 Describe the method examples in the docs.`
-13. `F18 T96 S13 Record close-out for the method examples.`
+5. `F18 T96 S5 Ask each method for its own examples and serve every pool.`
+6. `F18 T96 S7 Read the examples a method at a time.`
+7. `F18 T96 S8 Let the empty state pick a method.`
+8. `F18 T96 S9 Stage a chosen example instead of asking it.`
+9. `F18 T96 S10 Put each method's required input under its name.`
+10. `F18 T96 S11 Wear each method's own hue on its badge.`
+11. `F18 T96 S12 Refuse a question its method cannot run.`
+12. `F18 T96 S13 Describe the method examples in the docs.`
+13. `F18 T96 S14 Read the overlay's effect in the document's own coordinates.`
+
+S6 is absent because the handler's return type cannot land apart from the store's signature
+without a commit that does not build; it is folded into S5. S14 carries the examples panel's trim
+and the overlay proof that trim forced, neither of which this plan foresaw.
 
 ### Verify commands
 
@@ -340,3 +379,103 @@ Invariants that apply:
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
+| S1 | Ask every grilling round through the question selector. | `522f544` |
+| S2 | Record the method-example plan. | `bbf08d0` |
+| S3 | Carry a method and its works on each example. | `5d7f8d7` |
+| S4 | Name the works a comparison may draw on. | `edca01d` |
+| S5 | Ask each method for its own examples and serve every pool. | `0e653a3` |
+| S7 | Read the examples a method at a time. | `01edb2c` |
+| S8 | Let the empty state pick a method. | `8cfca14` |
+| S9 | Stage a chosen example instead of asking it. | `7a3f612` |
+| S10 | Put each method's required input under its name. | `f545785` |
+| S11 | Wear each method's own hue on its badge. | `67d7bb1` |
+| S12 | Refuse a question its method cannot run. | `3ad32e4` |
+| S13 | Describe the method examples in the docs. | `3a9d520` |
+| S14 | Read the overlay's effect in the document's own coordinates. | `62e1b37` |
+
+## Learnings
+
+**A click that scrolls reads as a click that moves the page.** The panel-overlay proof compared
+screen coordinates before and after opening the setup, and failed by 306px once the examples grew
+a bordered area. The page had not reflowed: the click scrolled the start screen by exactly the
+difference, because the strip now sat below the fold and focusing it brought it into view. Two
+coordinates, `0` and `306`, reconciled the whole discrepancy. The fix measures in the scroll
+container's own coordinates, and it was made load-bearing by making the dock's body participate in
+layout — 476px of real reflow then failed it.
+
+**A prop change and its caller are one commit.** S8 changed `NewResearchSession`'s prop from
+`string[]` to a per-method map, while `ChatView` still passed the old type. `make verify-fast` runs
+`web-typecheck` against the working tree, so the commit passed the gate while `git show` of that
+commit does not typecheck alone. Worth knowing before splitting a change across a component
+boundary: the gate is about the tree, not about the commit's own snapshot.
+
+**A guard with no reachable path is not yet a guard.** The first version of the composer's
+requirement refusal could never fire: `scopeMethod` was only ever set by choosing an example,
+which already satisfies the requirement, or by saving the panel, which blocks while it is unmet.
+The test for it was unwritable until the method list itself made the filter method the default,
+which is the one path where a reader can be holding a comparison with no works.
+
+Dialectic: one class captured, into `vue.mdc` at S14 — a browser proof of "nothing moved" must
+measure in the scroll container's coordinates, because a click can scroll the page it opens over.
+
+## Manual test
+
+1. Start the local stack with authentication; every research route needs a bearer token.
+
+   ```bash
+   make dev-up
+   ```
+
+   Success: `/readyz` reports ok.
+
+2. Open a new chat and read the examples panel.
+
+   Success: a bordered area on a muted surface, open by default, with a chevron that folds it
+   away; a three-part control naming Literature Review, Compare Sources and Build A Timeline; a
+   **Shuffle** button beside it; and three questions.
+
+3. Choose **Compare Sources**, then **Literature Review**, then **Compare Sources** again.
+
+   Success: the second visit shows the same three comparison questions as the first. Press
+   **Shuffle** and all three change.
+
+4. Click a comparison question.
+
+   Success: the question fills the box, **Start research** pulses, a tip names the two next
+   actions, the **RESEARCH SETUP** badge reads COMPARE SOURCES in its indigo tint, and no research
+   starts until Start is pressed.
+
+5. Open **Research setup**.
+
+   Success: **Works to compare** sits directly under the Method picker as a tinted card carrying
+   the method's own requirement sentence, edged in red while fewer than two works are chosen, and
+   the chosen works are already the two the question named.
+
+6. Choose **Build A Timeline** in the panel's picker.
+
+   Success: the works card is replaced, without closing the panel, by the period card in the same
+   position, and the badge turns cyan.
+
+7. Press **Start research** with a comparison selected and no works.
+
+   Success: nothing is sent, the setup opens, and the requirement sentence appears beside the
+   Start button.
+
+8. Read the three pools directly, which is how a prompt change is judged without an eval baseline.
+
+   ```bash
+   curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8080/v1/research/suggestions \
+     | python3 -c 'import json,sys; p=json.load(sys.stdin)["pools"]; [print(k, len(v), v[0]) for k,v in p.items()]'
+   ```
+
+   Success: three keys, each with examples; a comparison's first entry names two works the corpus
+   holds; a timeline's carries a period in its own words.
+
+9. Run the browser suite, which includes the overlay proof this task repaired.
+
+   ```bash
+   make test-e2e
+   ```
+
+   Success: 15 specs pass, including `setup-panel.spec.ts`'s "opening the setup panel moves
+   nothing behind it".

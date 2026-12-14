@@ -131,7 +131,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T93 | F18 | [A comparison sets its works side by side](./T93-compare-view.md) | ✅ | T74 | T94 | L7 | Path: a comparison → the works beside each other → each disagreement names its pair. Section identity on the payload; per-work columns |
 | T94 | F18 | [A timeline shows the dates its evidence states](./T94-timeline-view.md) | ✅ | T93 | T95 | L7 | Path: a timeline → the plan's periods on an axis → the dates each one's evidence states, or that it states none |
 | T95 | F18 | [The two views, proved against a survey that did not change](./T95-two-views-proof.md) | ✅ | T94 | T96 | L8 | One question, three methods, three renderings; exports byte-identical |
-| T96 | F18 | [The examples name the method they are for](./T96-method-examples.md) | Planned | T95 | — | L7 | Path: a new chat → pick a method beside the examples → click one → the question is staged with that method. Three pools, a three-way control, a click that starts no job |
+| T96 | F18 | [The examples name the method they are for](./T96-method-examples.md) | ✅ | T95 | — | L7 | Path: a new chat → pick a method beside the examples → click one → the question is staged with that method. Three pools, a three-way control, a click that starts no job |
 
 ## Slice shape
 
