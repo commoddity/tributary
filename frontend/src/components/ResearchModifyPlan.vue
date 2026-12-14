@@ -1,8 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { CircleHelpIcon, ChevronDownIcon, PlusIcon } from '@lucide/vue'
+import { PlusIcon, Trash2Icon } from '@lucide/vue'
 
+import PlanSection from '@/components/PlanSection.vue'
+import PlanSkeletonEditor from '@/components/PlanSkeletonEditor.vue'
+import MethodBadge from '@/components/MethodBadge.vue'
+import ResearchDock from '@/components/ResearchDock.vue'
+import WorksSearchDialog from '@/components/WorksSearchDialog.vue'
 import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
 import {
   Dialog,
   DialogContent,
@@ -11,14 +17,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import MethodPicker from '@/components/MethodPicker.vue'
-import type { SourceOption } from '@/lib/research'
-import { METHOD_EXPLAINER, METHOD_HINT, methodLabel } from '@/lib/method-label'
+import { methodLabel } from '@/lib/method-label'
+import type { SourceOption, ResearchConcept, ResearchRelation } from '@/lib/research'
 
 type PlanSubQuestion = { id: string; text: string; rationale?: string }
-type PlanConcept = { id?: string; term: string; kind?: string; period?: string; sense?: string; gloss?: string }
-type PlanMethod = { name: string; description?: string; when_to_use?: string }
 type PlanWork = {
   title: string
   author?: string
@@ -27,25 +29,51 @@ type PlanWork = {
   added_by_reader?: boolean
 }
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   method: string
-  methods?: PlanMethod[]
-  concepts: PlanConcept[]
+  /** stagedMethod is the method the reader picked in the setup strip, empty when untouched. */
+  stagedMethod?: string
+  concepts: ResearchConcept[]
+  relations?: ResearchRelation[]
   subQuestions: PlanSubQuestion[]
   works?: PlanWork[]
   busy?: boolean
+  /** focusOnly is whether named works are the whole shelf rather than an addition. */
+  focusOnly?: boolean
   /** Results of a source search, supplied by the parent. */
   sourceResults?: SourceOption[]
   suggestions?: PlanWork[]
   sourceSearching?: boolean
-}>()
+  /** sourceTotal is every match excluding the works already on the plan. */
+  sourceTotal?: number
+  /** sourceMatched counts every match, including works the plan already reads. */
+  sourceMatched?: number
+  /** open mirrors the panel's state, so the view can disable the composer beside it. */
+  open?: boolean
+}>(), {
+  stagedMethod: '',
+  relations: () => [],
+  works: () => [],
+  busy: false,
+  focusOnly: false,
+  sourceResults: () => [],
+  suggestions: () => [],
+  sourceSearching: false,
+  sourceTotal: 0,
+  sourceMatched: 0,
+  open: false,
+})
 
 const emit = defineEmits<{
   start: []
   /** The staged plan, ready to write. */
   modify: [change: PlanModification]
-  /** A source search, when the reader asks for one. */
-  searchSources: [query: string]
+  /** A source search, when the reader asks for one, for the page they asked for. */
+  searchSources: [query: string, page: number]
+  /** The method the strip staged, or empty when the reader put it back. */
+  'update:stagedMethod': [name: string]
+  /** Whether this strip's panel is open, which the view needs to disable the composer. */
+  'update:open': [value: boolean]
 }>()
 
 type PlanModification = {
@@ -53,66 +81,237 @@ type PlanModification = {
   addedSources: string[]
   removedSources: string[]
   instruction: string
+  /** subQuestions is every line with the reader's staged text applied, in plan order. */
+  subQuestions: PlanSubQuestion[]
+  /** skeleton is the concepts and relations the reader shaped, or null when untouched. */
+  skeleton: { concepts: ResearchConcept[]; relations: ResearchRelation[] } | null
   /** Set by Start: write the change, then approve. */
   thenApprove?: boolean
+  /** focusOnly is the reader's scope choice when it differs from the plan's. */
+  focusOnly?: boolean
 }
 
-const heldWorks = computed(() => (props.works ?? []).filter((work) => work.in_corpus))
-/** planWorks are the works the plan reads, with their origin. */
-const planWorks = computed(() => heldWorks.value.filter((work) => !removedStaged.value.includes(work.title)))
-const removedStaged = ref<string[]>([])
+const HELP =
+  'Changes here are staged in the browser until you save them. Save modified plan writes them ' +
+  'and leaves the plan on screen; Start research writes them and begins reading the corpus.'
 
-/** removeStoredSource stages the removal of a work the reader added. */
-function removeStoredSource(title: string) {
-  const work = planWorks.value.find((item) => item.title === title)
-  // Refused rather than trusted: only a reader-added work may be taken back, and
-  // the flag lives on the plan so this cannot be spoofed by a stale view.
-  if (!work?.added_by_reader) return
-  if (!removedStaged.value.includes(title)) {
-    removedStaged.value.push(title)
-  }
-}
-/** missingWorks are the works the plan names that the library does not hold. */
-const missingWorks = computed(() =>
-  (props.works ?? []).filter((work) => !work.in_corpus).map((work) => work.title),
+/** expanded is the panel's own state. The dock owns the strip's toggle, so this
+ * only has to mirror it and tell the view, which disables the composer beside it. */
+const expanded = ref(props.open)
+
+watch(
+  () => props.open,
+  (open) => {
+    expanded.value = open
+    if (open) resetToPrompt()
+  },
 )
-const methodChoices = computed(() => props.methods ?? [])
-
-function methodDescriptionOf(choice: PlanMethod): string {
-  const description = (choice.description ?? '').trim()
-  return description !== '' ? description : (choice.when_to_use ?? '').trim()
-}
-
-/** open is whether the panel is expanded. Collapsed shows only the hint. */
-const open = ref(false)
 
 watch(
   () => props.busy,
   (busy) => {
-    if (busy) open.value = false
+    if (busy) expanded.value = false
   },
 )
 
-const stagedMethod = ref(props.method)
-const addedSources = ref<string[]>([])
+function setOpen(value: boolean) {
+  expanded.value = value
+  if (!value) confirmStart.value = false
+  emit('update:open', value)
+}
+
+/** closePanel is the dock's request to shut. Staged edits go with it, so a panel holding
+ * unsaved changes asks first rather than dropping them on an X. */
+function closePanel() {
+  askDiscard()
+}
+
+/** openSection keeps one block open at a time: the panel is a list a reader scans,
+ * and five expanded forms at once is the wall it was. */
+type SectionName = 'change' | 'questions' | 'works' | 'ideas'
+const openingSection: SectionName = 'change'
+const openSection = ref<SectionName | ''>(openingSection)
+
+function resetToPrompt() {
+  openSection.value = openingSection
+}
+
+function chooseSection(name: string) {
+  openSection.value = openSection.value === name ? '' : (name as SectionName)
+}
+
+/** stagedMethod is the strip's pick while it differs from the plan's own method. The
+ * strip owns the control now, so the panel reads the stage instead of keeping one. */
+const stagedMethod = computed(() => {
+  const staged = (props.stagedMethod ?? '').trim()
+  return staged !== '' ? staged : props.method
+})
+
 const instruction = ref('')
-const sourceQuery = ref('')
-const pickerOpen = ref(false)
-const pickerQuery = ref('')
+const addedSources = ref<string[]>([])
+const removedStaged = ref<string[]>([])
+const worksDialogOpen = ref(false)
+/** stagedFocusOnly is null until the reader touches the scope switch. */
+const stagedFocusOnly = ref<boolean | null>(null)
+
+/** stagedTexts holds a rewritten line keyed by sub-question id, so a sibling
+ * keeps the text it had rather than being resent from a stale copy. */
+const stagedTexts = ref<Record<string, string>>({})
+
+/** stagedAdded is the reader's own lines, typed into the block and sent as the whole
+ * list on save. Nothing here is stored until Save modified plan. */
+const stagedAdded = ref<PlanSubQuestion[]>([])
+
+/** stagedRemoved is the stored lines the reader took out, kept by id so a row that
+ * was rewritten before it was removed still removes the line it names. */
+const stagedRemoved = ref<string[]>([])
+
+/** stagedConcepts is the ideas the reader shaped, or null when untouched. Arrows are not
+ * staged: the server redrafts them when the ideas changed. */
+const stagedConcepts = ref<ResearchConcept[] | null>(null)
+
+const skeletonConcepts = computed<ResearchConcept[]>(() => stagedConcepts.value ?? props.concepts)
+const skeletonRelations = computed<ResearchRelation[]>(() => props.relations ?? [])
+
+function stageConcepts(concepts: ResearchConcept[]) {
+  stagedConcepts.value = concepts
+}
 
 const planFingerprint = computed(() =>
-  JSON.stringify([props.method, props.works ?? [], props.subQuestions ?? []]),
+  JSON.stringify([
+    props.method,
+    props.focusOnly,
+    props.works ?? [],
+    props.subQuestions ?? [],
+    props.concepts ?? [],
+  ]),
 )
 
 watch(planFingerprint, () => {
-  stagedMethod.value = props.method
   addedSources.value = []
   removedStaged.value = []
   instruction.value = ''
+  stagedTexts.value = {}
+  stagedAdded.value = []
+  stagedRemoved.value = []
+  stagedConcepts.value = null
+  stagedFocusOnly.value = null
 })
+
+const focusOnlyEffective = computed(() => stagedFocusOnly.value ?? props.focusOnly)
+
+function stageFocusOnly(value: boolean) {
+  stagedFocusOnly.value = value
+}
+
+/** rewrittenLines are the sub-questions whose text the reader changed, in plan order. */
+const rewrittenLines = computed(() =>
+  (props.subQuestions ?? []).filter(
+    (line) => stagedTexts.value[line.id] !== undefined && stagedTexts.value[line.id] !== line.text,
+  ),
+)
+
+function textOf(line: PlanSubQuestion): string {
+  return stagedTexts.value[line.id] ?? line.text
+}
+
+function stageText(id: string, text: string) {
+  stagedTexts.value = { ...stagedTexts.value, [id]: text }
+}
+
+/** rows are the questions as the reader has them: the plan's own, less the ones taken
+ * out, with the staged text, then the lines the reader added at the end. */
+const rows = computed<PlanSubQuestion[]>(() => [
+  ...(props.subQuestions ?? [])
+    .filter((line) => !stagedRemoved.value.includes(line.id))
+    .map((line) => ({ ...line, text: textOf(line) })),
+  ...stagedAdded.value,
+])
+
+/** questionFloor is the plan validator's minimum, which a save below it cannot store. */
+const questionFloor = 2
+const questionCeiling = 20
+
+const atFloor = computed(() => rows.value.length <= questionFloor)
+const atCeiling = computed(() => rows.value.length >= questionCeiling)
+
+function stageRowText(id: string, text: string) {
+  if (stagedAdded.value.some((line) => line.id === id)) {
+    stagedAdded.value = stagedAdded.value.map((line) => (line.id === id ? { ...line, text } : line))
+    return
+  }
+  stageText(id, text)
+}
+
+function addQuestion() {
+  if (atCeiling.value) return
+  stagedAdded.value = [
+    ...stagedAdded.value,
+    { id: questionID([...(props.subQuestions ?? []), ...stagedAdded.value]), text: '', rationale: '' },
+  ]
+}
+
+/** pendingQuestion is the line whose delete was pressed, awaiting a yes. */
+const pendingQuestion = ref<PlanSubQuestion | null>(null)
+
+/** askRemoveQuestion only opens the confirmation: removing a question drops a section of
+ * the report, which is more than pressing an X may expect. */
+function askRemoveQuestion(line: PlanSubQuestion) {
+  if (atFloor.value) return
+  pendingQuestion.value = line
+}
+
+/** removeLabel names the line an icon delete takes out, which the icon cannot say. */
+function removeLabel(index: number, line: PlanSubQuestion): string {
+  const named = line.text.trim().slice(0, 60)
+  return named === '' ? `Remove question ${index + 1}` : `Remove question ${index + 1}: ${named}`
+}
+
+function confirmRemoveQuestion() {
+  const line = pendingQuestion.value
+  pendingQuestion.value = null
+  if (line === null) return
+  if (stagedAdded.value.some((added) => added.id === line.id)) {
+    stagedAdded.value = stagedAdded.value.filter((added) => added.id !== line.id)
+    return
+  }
+  if (!stagedRemoved.value.includes(line.id)) {
+    stagedRemoved.value = [...stagedRemoved.value, line.id]
+  }
+}
+
+/** blankLines are rows with no text, which the server's validator refuses. */
+const blankLines = computed(() => rows.value.filter((line) => line.text.trim() === ''))
+
+/** blocked is the sentence that holds Save while a row has no text. */
+const blocked = computed(() =>
+  blankLines.value.length > 0 ? 'Every question needs its text: type the one you left blank, or remove it.' : '',
+)
+
+/** questionID makes an id the plan validator accepts and cannot collide with. */
+function questionID(existing: { id: string }[]): string {
+  const taken = new Set(existing.map((line) => line.id))
+  let n = 1
+  while (taken.has(`sq_reader_${n}`)) n += 1
+  return `sq_reader_${n}`
+}
+
+const questionsChanged = computed(
+  () => stagedAdded.value.length > 0 || stagedRemoved.value.length > 0,
+)
 
 const stagedMethodChange = computed(() =>
   stagedMethod.value !== props.method ? stagedMethod.value : '',
+)
+
+/** conceptsChanged is whether the reader altered the ideas, which is what makes the
+ * server redraft the arrows. Reordering counts: it changes the order the report uses. */
+const conceptsChanged = computed(
+  () => stagedConcepts.value !== null && JSON.stringify(stagedConcepts.value) !== JSON.stringify(props.concepts),
+)
+
+const focusOnlyChanged = computed(
+  () => stagedFocusOnly.value !== null && stagedFocusOnly.value !== props.focusOnly,
 )
 
 const dirty = computed(
@@ -120,79 +319,177 @@ const dirty = computed(
     stagedMethodChange.value !== '' ||
     addedSources.value.length > 0 ||
     removedStaged.value.length > 0 ||
-    instruction.value.trim() !== '',
+    instruction.value.trim() !== '' ||
+    rewrittenLines.value.length > 0 ||
+    questionsChanged.value ||
+    conceptsChanged.value ||
+    focusOnlyChanged.value,
 )
 
-const WORKS_FIXED_HINT =
-  'This work came with the plan, because the question is about it. Add another to read alongside it.'
+/** heldWorks are the works the library holds, with the ones staged for removal dropped. */
+const heldWorks = computed(() =>
+  (props.works ?? []).filter(
+    (work) => work.in_corpus && !removedStaged.value.includes(work.title),
+  ),
+)
+
+/** planWorks are the works the plan came with: the ones a reader may now take back. */
+const planWorks = computed(() => heldWorks.value.filter((work) => !work.added_by_reader))
+const readerWorks = computed(() => heldWorks.value.filter((work) => work.added_by_reader))
+const missingWorks = computed(() =>
+  (props.works ?? []).filter((work) => !work.in_corpus).map((work) => work.title),
+)
+
+/** isSourceKind names a concept that is a work or a person rather than an idea. The Focus
+ * works block owns those, so a count of the ideas must not include them. */
+function isSourceKind(kind: string | undefined): boolean {
+  const normal = (kind ?? '').toLowerCase().trim()
+  return normal === 'work' || normal === 'actor'
+}
+
+/** ideaCount is the ideas the block actually lists, which is what its badge claims. */
+const ideaCount = computed(
+  () => skeletonConcepts.value.filter((concept) => !isSourceKind(concept.kind)).length,
+)
 
 /** suggestedWorks are preview hits the plan does not already read. */
 const suggestedWorks = computed(() => {
   const already = new Set(
-    [...heldWorks.value.map((w) => w.title), ...addedSources.value].map((t) => t.toLowerCase()),
+    [...heldWorks.value.map((work) => work.title), ...addedSources.value].map((title) => title.toLowerCase()),
   )
   return (props.suggestions ?? []).filter(
     (work) => work.in_corpus && !already.has(work.title.trim().toLowerCase()),
   )
 })
 
-/** addSuggested stages a preview work the same way a search hit is staged. */
 function addSuggested(work: PlanWork) {
-  addSource({ id: 0, title: work.title, authors: work.author ? [work.author] : [], year: work.year ?? 0 })
+  stageAddition(work.title)
 }
 
-/** selectableResults are search hits the plan does not already read. */
-const selectableResults = computed(() => {
-  const already = new Set([...heldWorks.value.map((w) => w.title), ...addedSources.value].map((t) => t.toLowerCase()))
-  return (props.sourceResults ?? []).filter((item) => !already.has(item.title.trim().toLowerCase()))
-})
+/** selectableResults are what the parent returned. The server already excludes the
+ * works the plan reads, so the page and its totals describe the same list. */
+const selectableResults = computed(() => props.sourceResults ?? [])
 
-/** openSourcePicker runs the search and opens the results dialog. */
-function openSourcePicker() {
-  const query = sourceQuery.value.trim()
-  if (query === '') return
-  pickerQuery.value = query
-  pickerOpen.value = true
-  emit('searchSources', query)
+function stageAddition(title: string) {
+  const trimmed = title.trim()
+  if (trimmed === '') return
+  if (!addedSources.value.some((t) => t.toLowerCase() === trimmed.toLowerCase())) {
+    addedSources.value.push(trimmed)
+  }
+  worksDialogOpen.value = false
 }
 
 function addSource(option: SourceOption) {
-  const title = option.title.trim()
+  stageAddition(option.title)
+}
+
+function undoAddition(title: string) {
+  addedSources.value = addedSources.value.filter((t) => t !== title)
+}
+
+/** pendingRemoval is the work whose delete was pressed, awaiting a yes. */
+const pendingRemoval = ref('')
+
+function askRemove(title: string) {
+  pendingRemoval.value = title
+}
+
+function confirmRemove() {
+  const title = pendingRemoval.value
+  pendingRemoval.value = ''
   if (title === '') return
-  if (!addedSources.value.some((t) => t.toLowerCase() === title.toLowerCase())) {
-    addedSources.value.push(title)
-  }
-  // Close on a pick. Leaving it open looked like the click did nothing: the work
-  // vanished from the results (it is filtered out now that it is staged) while
-  // the list it joined was behind the dialog.
-  pickerOpen.value = false
-  sourceQuery.value = ''
-}
-
-function removeSource(title: string) {
-  const at = addedSources.value.findIndex((t) => t.toLowerCase() === title.toLowerCase())
-  if (at >= 0) {
-    addedSources.value.splice(at, 1)
+  undoAddition(title)
+  if (!removedStaged.value.includes(title)) {
+    removedStaged.value = [...removedStaged.value, title]
   }
 }
 
-function apply() {
-  if (!dirty.value) return
-  emit('modify', {
+/** line is the strip summary: the questions, the works, and whether edits are pending. */
+const line = computed(() => {
+  const parts: string[] = []
+  const questions = rows.value.length
+  if (questions > 0) {
+    parts.push(`${questions} question${questions === 1 ? '' : 's'}`)
+  }
+  const held = heldWorks.value.length + addedSources.value.length
+  if (held > 0) {
+    parts.push(`${held} source${held === 1 ? '' : 's'}`)
+    parts.push(focusOnlyEffective.value ? 'only these works' : 'include these works')
+  }
+  if (dirty.value) {
+    parts.push('unsaved changes')
+  }
+  return parts.join(' · ')
+})
+
+/** modification is what both exits emit. One builder, because a staged field added
+ * to one emit site and not the other silently drops the reader's edit. */
+function modification(thenApprove = false): PlanModification {
+  const change: PlanModification = {
     method: stagedMethodChange.value,
     addedSources: [...addedSources.value],
     removedSources: [...removedStaged.value],
     instruction: instruction.value.trim(),
-  })
+    subQuestions: rows.value.map((line) => ({
+      id: line.id,
+      text: line.text,
+      rationale: line.rationale ?? '',
+    })),
+    skeleton: conceptsChanged.value
+      ? { concepts: skeletonConcepts.value, relations: skeletonRelations.value }
+      : null,
+    thenApprove,
+  }
+  if (focusOnlyChanged.value) {
+    change.focusOnly = focusOnlyEffective.value
+  }
+  return change
+}
+
+function apply() {
+  if (!dirty.value || blocked.value !== '') return
+  emit('modify', modification())
 }
 
 const confirmStart = ref(false)
+const confirmDiscard = ref(false)
+
+/** clearStaged drops every staged edit without writing any of it. One function, because
+ * the two ways out that discard must clear the same fields. */
+function clearStaged() {
+  emit('update:stagedMethod', '')
+  addedSources.value = []
+  removedStaged.value = []
+  instruction.value = ''
+  stagedTexts.value = {}
+  stagedAdded.value = []
+  stagedRemoved.value = []
+  stagedConcepts.value = null
+  stagedFocusOnly.value = null
+}
+
+/** askDiscard only asks when there is something to lose; a clean panel just shuts. */
+function askDiscard() {
+  if (props.busy) return
+  if (!dirty.value) {
+    setOpen(false)
+    return
+  }
+  confirmDiscard.value = true
+}
+
+function discardChanges() {
+  confirmDiscard.value = false
+  clearStaged()
+  resetToPrompt()
+  setOpen(false)
+}
 
 /** onStartClick asks for confirmation only when there is something to apply. */
 function onStartClick() {
   // Refused, not only disabled. A control that merely looks disabled still fires
   // if the reader reaches it by accident, and this one starts a research job.
-  if (props.busy) return
+  if (props.busy || blocked.value !== '') return
   if (!dirty.value) {
     collapseForStart()
     emit('start')
@@ -202,175 +499,247 @@ function onStartClick() {
 }
 
 function collapseForStart() {
-  open.value = false
+  expanded.value = false
   confirmStart.value = false
-}
-
-function toggleOpen() {
-  if (props.busy) return
-  open.value = !open.value
 }
 
 function confirmStartAndStart() {
   collapseForStart()
-  emit('modify', {
-    method: stagedMethodChange.value,
-    addedSources: [...addedSources.value],
-    removedSources: [...removedStaged.value],
-    instruction: instruction.value.trim(),
-    thenApprove: true,
-  })
+  emit('modify', modification(true))
 }
 
 function confirmStartDiscarding() {
   collapseForStart()
-  stagedMethod.value = props.method
-  addedSources.value = []
-  removedStaged.value = []
-  instruction.value = ''
+  clearStaged()
   emit('start')
 }
-
-/** summary is the one-line hint shown when the panel is collapsed. */
-const summary = computed(() => {
-  if (dirty.value) return 'Unsaved changes — open to review or discard.'
-  const parts: string[] = []
-  if (heldWorks.value.length > 0) {
-    parts.push(`${heldWorks.value.length} source${heldWorks.value.length === 1 ? '' : 's'}`)
-  }
-  parts.push(methodLabel(props.method))
-  return parts.join(' · ')
-})
 </script>
 
 <template>
-  <div class="border-border bg-muted/40 rounded-lg border" data-testid="research-plan-modify">
-    <!-- The header is the collapse control, and it always states the next action:
-         a collapsed panel that says nothing reads as a finished screen. -->
-    <button
-      type="button"
-      class="hover:bg-muted/60 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left disabled:cursor-not-allowed disabled:opacity-50"
-      :aria-expanded="open && !busy"
-      aria-controls="research-plan-modify-body"
-      data-testid="research-plan-modify-toggle"
-      :disabled="busy"
-      @click="toggleOpen"
-    >
-      <ChevronDownIcon
-        aria-hidden="true"
-        class="size-4 shrink-0 transition-transform duration-200"
-        :class="open ? '' : '-rotate-90'"
-      />
-      <span class="font-display text-xs tracking-[0.14em] uppercase">Modify Research Plan</span>
-      <span v-if="!open" class="text-muted-foreground truncate text-xs">{{ summary }}</span>
-      <span
-        v-if="dirty"
-        class="bg-foreground text-background ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px]"
+  <ResearchDock
+    :open="expanded"
+    testid="research-plan-modify"
+    title="Modify research plan"
+    :line="line"
+    :busy="busy"
+    :help="HELP"
+    :attached="false"
+    raised
+    keep-mounted
+    @update:open="setOpen"
+    @close="closePanel"
+  >
+    <template #label>
+      <MethodBadge :name="stagedMethod" testid="research-plan-method-label" />
+    </template>
+
+    <template #actions>
+      <!-- Start is disabled, not merely dimmed, while something else is running: a
+           control that only looks disabled fires when the reader reaches it. -->
+      <Button
+        type="button"
+        size="sm"
+        class="bg-start text-start-foreground hover:bg-start/90"
+        :disabled="busy || blocked !== ''"
+        data-testid="research-plan-start"
+        @click="onStartClick"
       >
-        unsaved
-      </span>
-    </button>
+        Start research
+      </Button>
+    </template>
 
-    <!-- Grid-based animation rather than a fixed max-height: the panel's content
-         height changes as sources are added, and a guessed max-height either cut
-         it off or animated to a size it never reached. -->
-    <div
-      class="grid transition-[grid-template-rows,opacity] duration-200 ease-out"
-      :class="open && !busy ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'"
-    >
-      <div class="overflow-hidden">
-        <div id="research-plan-modify-body" class="flex flex-col gap-4 px-3 pt-1 pb-3">
-          <!-- Method -->
-          <div class="flex w-full flex-col gap-1.5" data-testid="research-plan-method">
-            <p class="text-muted-foreground text-xs" data-testid="research-plan-method-explainer">
-              {{ METHOD_EXPLAINER }}
-            </p>
-            <MethodPicker
-              :methods="methodChoices"
-              :model-value="stagedMethod"
-              :disabled="busy"
-              @update:model-value="stagedMethod = $event"
-            />
-            <TooltipProvider :ignore-non-keyboard-focus="true">
-              <Tooltip>
-                <TooltipTrigger as-child>
-                  <button
-                    type="button"
-                    class="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 flex w-full items-center gap-1 text-left text-xs underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:outline-none"
-                    aria-label="What each method does"
-                    data-testid="research-plan-method-hint"
-                  >
-                    <CircleHelpIcon class="size-3.5 shrink-0" aria-hidden="true" />
-                    <span>{{ METHOD_HINT }}</span>
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent class="max-w-80" data-testid="research-plan-method-tooltip">
-                  <ul class="flex flex-col gap-1.5">
-                    <li v-for="choice in methodChoices" :key="choice.name" class="text-xs leading-snug">
-                      <span class="font-medium">{{ methodLabel(choice.name) }}</span>
-                      <span class="text-background/70"> — {{ methodDescriptionOf(choice) }}</span>
-                    </li>
-                  </ul>
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
+    <Dialog v-model:open="confirmStart">
+      <DialogContent class="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Apply your changes and start?</DialogTitle>
+          <DialogDescription>
+            Your changes to the plan will be applied, and then the research will start reading the
+            corpus. Nothing has been written yet.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter class="flex-wrap sm:justify-between">
+          <Button type="button" variant="ghost" @click="confirmStart = false">Cancel</Button>
+          <div class="flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              class="hover:bg-start/10 hover:text-start"
+              data-testid="research-plan-start-discard"
+              @click="confirmStartDiscarding"
+            >
+              Start without applying
+            </Button>
+            <Button
+              type="button"
+              class="bg-start text-start-foreground hover:bg-start/90"
+              data-testid="research-plan-start-confirm"
+              @click="confirmStartAndStart"
+            >
+              Apply and start
+            </Button>
           </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
 
-          <!-- Sources -->
-          <div class="flex w-full flex-col gap-1.5" data-testid="research-plan-sources">
-            <span class="text-xs font-medium">Focus works</span>
-            <p class="text-muted-foreground text-xs">
-              The works this question is about. Add one from this library, or remove one the plan
-              names. The last focus work cannot be removed: the research needs something to read.
-            </p>
-            <!-- The one place a reader can act on a work the plan named and the
-                 library lacks. Saying it here, beside the control that searches,
-                 is more use than a note in the read-only plan above. -->
-            <p
-              v-if="missingWorks.length > 0"
-              class="text-muted-foreground text-xs italic"
-              data-testid="research-plan-missing-hint"
+    <div class="flex flex-col gap-3 p-4">
+      <!-- The prose box is first because it is the whole plan in one sentence: a
+           reader who knows what is wrong says so, rather than hunting for the field
+           that says it. It is the one block that opens on arrival. -->
+      <PlanSection
+        name="change"
+        title="What should change?"
+        note="The model rewrites the plan to match what you say."
+        :open="openSection === 'change'"
+        @open="chooseSection"
+      >
+        <div class="flex flex-col gap-1">
+          <textarea
+            id="research-change"
+            v-model="instruction"
+            aria-label="What should change?"
+            data-testid="research-plan-instruction"
+            rows="2"
+            class="border-input focus-visible:border-ring w-full resize-y rounded-md border bg-transparent px-3 py-2 text-sm"
+            placeholder="Drop the third question and ask about the chapter instead."
+          />
+          <p class="text-muted-foreground text-xs">
+            Write what should be different and the model rewrites the whole plan to match, including
+            how the ideas connect. This is the place to change any part of the plan: the questions,
+            the works it reads, and the ideas each have their own section below. Nothing is written
+            until you press Save modified plan.
+          </p>
+          <span class="text-muted-foreground text-xs" data-testid="research-plan-method-summary">
+            {{ methodLabel(stagedMethod) }} — chosen in research setup above the prompt.
+          </span>
+        </div>
+      </PlanSection>
+
+      <PlanSection
+        name="questions"
+        title="The questions"
+        note="The lines the research will read for."
+        :count="rows.length"
+        :open="openSection === 'questions'"
+        @open="chooseSection"
+      >
+        <div class="flex flex-col gap-1.5" data-testid="research-plan-subquestions">
+          <p class="text-muted-foreground text-xs">
+            Rewrite a line and only that line's searches are redrawn. A line you add has its
+            searches written when you save.
+          </p>
+          <div
+            v-for="(sub, index) in rows"
+            :key="sub.id"
+            class="flex items-start gap-1.5"
+          >
+            <span class="text-muted-foreground w-4 shrink-0 pt-1.5 text-xs">{{ index + 1 }}.</span>
+            <textarea
+              :value="sub.text"
+              :aria-label="`Question ${index + 1}`"
+              :data-testid="`research-plan-subquestion-${sub.id}`"
+              :disabled="busy"
+              rows="1"
+              class="border-input focus-visible:border-ring field-sizing-content min-h-8 w-full resize-y rounded-md border bg-transparent px-2 py-1.5 text-sm"
+              @input="stageRowText(sub.id, ($event.target as HTMLTextAreaElement).value)"
+            />
+            <button
+              type="button"
+              class="text-muted-foreground hover:text-destructive mt-1.5 shrink-0 disabled:opacity-40"
+              :aria-label="removeLabel(index, sub)"
+              :disabled="busy === true || atFloor"
+              data-testid="research-plan-remove-question"
+              @click="askRemoveQuestion(sub)"
             >
-              This plan names {{ missingWorks.join(', ') }}, which the library does not hold. Search
-              above to add a work it does have, or import the missing one first.
-            </p>
+              <Trash2Icon aria-hidden="true" class="size-3.5" />
+            </button>
+          </div>
+          <p v-if="rows.length === 0" class="text-muted-foreground text-xs italic" data-testid="research-plan-subquestions-empty">
+            This plan has no questions yet. Add one below, or use the box above to ask for them.
+          </p>
+          <p v-if="rows.length > 0 && atFloor" class="text-muted-foreground text-xs italic" data-testid="research-plan-question-floor">
+            A plan reads for at least {{ questionFloor }} questions, so none can be removed below that.
+          </p>
+          <p v-if="atCeiling" class="text-muted-foreground text-xs italic" data-testid="research-plan-question-ceiling">
+            A plan reads for at most {{ questionCeiling }} questions, so no more can be added.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            class="self-start"
+            :disabled="busy === true || atCeiling"
+            data-testid="research-plan-add-question"
+            @click="addQuestion"
+          >
+            <PlusIcon class="size-3.5" aria-hidden="true" /> Add question
+          </Button>
+        </div>
+      </PlanSection>
 
-            <!-- What the corpus offers on these ideas, one click each.
-                 The card previews this list read-only; the panel is the only place
-                 a source can be added. Showing it in both makes the preview
-                 actionable instead of decorative. -->
-            <div v-if="suggestedWorks.length > 0" data-testid="research-plan-suggestions">
-              <p class="text-muted-foreground text-xs">
-                Add a focus work — these were found in this library for this plan:
-              </p>
-              <ul class="mt-1 flex flex-wrap gap-1">
-                <li v-for="work in suggestedWorks" :key="'sug-' + work.title">
-                  <button
-                    type="button"
-                    class="border-border hover:bg-muted rounded-full border px-2 py-0.5 text-xs"
-                    :title="work.author ? `${work.title} — ${work.author}` : work.title"
-                    @click="addSuggested(work)"
-                  >
-                    + {{ work.title }}
-                  </button>
-                </li>
-              </ul>
+      <PlanSection
+        name="works"
+        title="Focus works"
+        note="What the research reads."
+        :count="heldWorks.length + addedSources.length"
+        :open="openSection === 'works'"
+        @open="chooseSection"
+      >
+        <div class="flex flex-col gap-2" data-testid="research-plan-sources">
+          <p class="text-muted-foreground text-xs">
+            {{
+              focusOnlyEffective
+                ? 'Searches these works and nothing else. Every claim cites one of them.'
+                : 'Searches the whole library, and reads these works as well, so the report may also cite what else it finds.'
+            }}
+          </p>
+          <div
+            v-if="heldWorks.length + addedSources.length > 0"
+            class="border-border flex flex-col gap-1 rounded-md border px-2 py-1.5"
+            data-testid="research-plan-focus-scope"
+          >
+            <div class="flex items-center gap-2">
+              <Switch
+                id="research-plan-focus-only"
+                :model-value="focusOnlyEffective === true"
+                :disabled="busy"
+                data-testid="research-plan-focus-only"
+                @update:model-value="stageFocusOnly($event === true)"
+              />
+              <label for="research-plan-focus-only" class="text-xs font-medium" data-testid="research-plan-focus-only-label">
+                {{ focusOnlyEffective ? 'Only include these works' : 'Include these works' }}
+              </label>
             </div>
+            <p class="text-muted-foreground text-xs" data-testid="research-plan-focus-only-hint">
+              {{
+                focusOnlyEffective
+                  ? 'Searches these works and nothing else. Every claim cites one of them, so a question they do not answer goes unanswered.'
+                  : 'Searches the whole library, and reads these works as well, so the report may also cite what else it finds.'
+              }}
+            </p>
+          </div>
+          <!-- The one place a reader can act on a work the plan named and the
+               library lacks. Saying it here, beside the control that searches,
+               is more use than a note in the read-only plan above. -->
+          <p
+            v-if="missingWorks.length > 0"
+            class="text-muted-foreground text-xs italic"
+            data-testid="research-plan-missing-hint"
+          >
+            This plan names {{ missingWorks.join(', ') }}, which the library does not hold. Search
+            below to add a work it does have, or import the missing one first.
+          </p>
 
-            <!-- Every work the plan reads, with a control only where one is allowed.
-                 A work the reader added is removable; a work the planner chose is
-                 not.
-                 The distinction comes from the plan (`added_by_reader`), not from
-                 this component's staging state: staging clears on reload, so every
-                 work then looked planner-chosen and a work the reader had added was
-                 described as "from the plan". -->
-            <ul
-              v-if="planWorks.length > 0 || addedSources.length > 0"
-              class="flex flex-col gap-1"
-              data-testid="research-plan-source-list"
-            >
+          <div class="flex flex-col gap-1.5" data-testid="research-plan-source-list">
+            <div class="flex items-center gap-2">
+              <span class="text-muted-foreground shrink-0 text-[0.65rem] tracking-[0.12em] uppercase">
+                From the plan
+              </span>
+              <span class="border-border flex-1 border-t" />
+            </div>
+            <ul v-if="planWorks.length > 0 || readerWorks.length > 0" class="flex flex-col gap-1">
               <li
-                v-for="work in planWorks"
+                v-for="work in [...planWorks, ...readerWorks]"
                 :key="'src-' + work.title"
                 class="border-border bg-background flex items-baseline justify-between gap-2 rounded-md border px-2 py-1 text-sm"
               >
@@ -379,209 +748,227 @@ const summary = computed(() => {
                   <span v-if="work.year" class="text-xs">, {{ work.year }}</span>
                 </span>
                 <button
-                  v-if="work.added_by_reader"
                   type="button"
-                  class="text-muted-foreground hover:text-foreground shrink-0 text-xs underline-offset-2 hover:underline whitespace-nowrap"
+                  class="text-muted-foreground hover:text-destructive shrink-0"
                   :aria-label="`Remove ${work.title}`"
+                  :disabled="busy"
                   data-testid="research-plan-remove-source"
-                  @click="removeStoredSource(work.title)"
+                  @click="askRemove(work.title)"
                 >
-                  remove
-                </button>
-                <span
-                  v-else
-                  class="text-muted-foreground/60 shrink-0 text-xs italic whitespace-nowrap"
-                  data-testid="research-plan-fixed-source"
-                  :title="WORKS_FIXED_HINT"
-                >
-                  from the plan
-                </span>
-              </li>
-              <li
-                v-for="title in addedSources"
-                :key="'added-' + title"
-                class="border-border bg-background flex items-baseline justify-between gap-2 rounded-md border border-dashed px-2 py-1 text-sm"
-                data-testid="research-plan-added-source"
-              >
-                <span class="text-muted-foreground min-w-0">
-                  <span class="italic">{{ title }}</span>
-                  <span class="text-muted-foreground/70 ml-1 text-xs">(will be added)</span>
-                </span>
-                <button
-                  type="button"
-                  class="text-muted-foreground hover:text-foreground shrink-0 text-xs underline-offset-2 hover:underline whitespace-nowrap"
-                  data-testid="research-plan-undo-add"
-                  @click="removeSource(title)"
-                >
-                  undo
+                  <Trash2Icon aria-hidden="true" class="size-3.5" />
                 </button>
               </li>
             </ul>
-
-            <!-- A search button, not search-as-you-type: typing into a live search
-                 moved the page under the cursor on every keystroke and asked the
-                 server a question nobody had finished. -->
-            <div class="flex items-center gap-1.5">
-              <input
-                v-model="sourceQuery"
-                type="search"
-                class="border-input focus-visible:border-ring w-full rounded-md border bg-transparent px-2 py-1.5 text-sm"
-                placeholder="Search works by title…"
-                :disabled="busy"
-                aria-label="Search works by title"
-                data-testid="research-plan-source-search"
-                @keydown.enter.prevent="openSourcePicker"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                :disabled="busy || sourceQuery.trim() === ''"
-                data-testid="research-plan-source-search-button"
-                @click="openSourcePicker"
-              >
-                Search
-              </Button>
-            </div>
-            <!-- The requirement is rendered by MethodPicker from the declaration the
-                 server sends, so the client holds no rule of its own. -->
-
-            <Dialog v-model:open="pickerOpen">
-              <DialogContent class="sm:max-w-lg">
-                <DialogHeader>
-                  <DialogTitle>Add a work</DialogTitle>
-                  <DialogDescription>
-                    Works in this library whose title matches “{{ pickerQuery }}”. Adding one closes
-                    this dialog and stages it for the plan.
-                  </DialogDescription>
-                </DialogHeader>
-                <div class="max-h-80 overflow-y-auto">
-                  <p v-if="sourceSearching" class="text-muted-foreground py-2 text-sm">Searching…</p>
-                  <ul v-else-if="selectableResults.length > 0" class="flex flex-col gap-0.5" data-testid="research-plan-source-results">
-                    <li v-for="option in selectableResults" :key="option.id">
-                      <button
-                        type="button"
-                        class="hover:bg-muted flex w-full items-baseline gap-1.5 rounded px-2 py-1.5 text-left text-sm"
-                        :disabled="busy"
-                        data-testid="research-plan-source-result"
-                        @click="addSource(option)"
-                      >
-                        <PlusIcon class="size-3.5 shrink-0" aria-hidden="true" />
-                        <!--
-                          One line per result, always: the title truncates and the
-                          author never wraps. Giving the author a flexible column
-                          broke names mid-surname ("— Walter / Rodney") while the
-                          middle of the row stayed empty, which reads as a
-                          formatting error rather than a long title.
-                        -->
-                        <span class="min-w-0 flex-1 truncate">
-                          <span class="font-medium italic">{{ option.title }}</span>
-                        </span>
-                        <span
-                          v-if="option.authors?.length || option.year"
-                          class="text-muted-foreground shrink-0 text-xs whitespace-nowrap"
-                        >
-                          <template v-if="option.authors?.length">— {{ option.authors.join(', ') }}</template>
-                          <template v-if="option.authors?.length && option.year">, </template>
-                          <template v-if="option.year">{{ option.year }}</template>
-                        </span>
-                      </button>
-                    </li>
-                  </ul>
-                  <p v-else class="text-muted-foreground py-2 text-sm" data-testid="research-plan-source-empty">
-                    No work in this library matches that.
-                  </p>
-                </div>
-                <DialogFooter>
-                  <Button type="button" variant="outline" @click="pickerOpen = false">Close</Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
-          </div>
-
-          <!-- Instruction -->
-          <div class="flex w-full flex-col gap-1.5">
-            <label class="text-xs font-medium" for="research-change">
-              What should change? <span class="text-muted-foreground/80 font-normal italic">(optional)</span>
-            </label>
-            <p class="text-muted-foreground text-xs">
-              Use this to change the questions themselves — drop one, add one, or ask about a different
-              angle. It is sent to the model, which rewrites the sub-questions above; the method and
-              sources you picked are kept. Without it, only the method and sources change.
+            <p v-else class="text-muted-foreground text-xs italic" data-testid="research-plan-no-sources">
+              The plan names no works. The search ranges over the whole library.
             </p>
-            <textarea
-              id="research-change"
-              v-model="instruction"
-              data-testid="research-plan-instruction"
-              rows="2"
-              class="border-input focus-visible:border-ring w-full resize-y rounded-md border bg-transparent px-3 py-2 text-sm"
-              placeholder="Drop the third question and ask about the chapter instead."
-            />
           </div>
+
+          <div v-if="suggestedWorks.length > 0" class="flex flex-col gap-1.5" data-testid="research-plan-suggestions">
+            <div class="flex items-center gap-2">
+              <span class="text-muted-foreground shrink-0 text-[0.65rem] tracking-[0.12em] uppercase">
+                Add focus works
+              </span>
+              <span class="border-border flex-1 border-t" />
+            </div>
+            <p class="text-muted-foreground text-xs">Found in this library for this plan.</p>
+            <ul class="flex flex-wrap gap-1">
+              <li v-for="work in suggestedWorks" :key="'sug-' + work.title">
+                <button
+                  type="button"
+                  class="border-border hover:bg-muted rounded-full border px-2 py-0.5 text-xs"
+                  :title="work.author ? `${work.title} — ${work.author}` : work.title"
+                  :disabled="busy"
+                  @click="addSuggested(work)"
+                >
+                  + {{ work.title }}
+                </button>
+              </li>
+            </ul>
+          </div>
+
+          <div
+            v-if="addedSources.length > 0"
+            class="border-border flex flex-col gap-1.5 border-t pt-2"
+            data-testid="research-plan-added-sources"
+          >
+            <span class="text-muted-foreground text-[0.65rem] tracking-[0.12em] uppercase">
+              Will be added
+            </span>
+            <ul class="flex flex-wrap gap-1">
+              <li
+                v-for="title in addedSources"
+                :key="'added-' + title"
+                class="border-border bg-background flex items-center gap-1 rounded-full border border-dashed px-2 py-0.5 text-xs"
+                data-testid="research-plan-added-source"
+              >
+                <span class="italic">{{ title }}</span>
+                <button
+                  type="button"
+                  :aria-label="`Undo adding ${title}`"
+                  :disabled="busy"
+                  data-testid="research-plan-undo-add"
+                  @click="undoAddition(title)"
+                >
+                  ×
+                </button>
+              </li>
+            </ul>
+          </div>
+
+          <div class="flex flex-col gap-1.5">
+            <div class="flex items-center gap-2">
+              <span class="text-muted-foreground shrink-0 text-[0.65rem] tracking-[0.12em] uppercase">
+                Search the library
+              </span>
+              <span class="border-border flex-1 border-t" />
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              class="self-start"
+              :disabled="busy"
+              data-testid="research-plan-choose-works"
+              @click="worksDialogOpen = true"
+            >
+              Search works
+            </Button>
+          </div>
+        </div>
+      </PlanSection>
+
+      <PlanSection
+        v-if="ideaCount > 0"
+        name="ideas"
+        title="The ideas"
+        note="The terms the argument turns on."
+        :count="ideaCount"
+        :open="openSection === 'ideas'"
+        @open="chooseSection"
+      >
+        <PlanSkeletonEditor
+          :concepts="skeletonConcepts"
+          :busy="busy"
+          @update="stageConcepts"
+        />
+      </PlanSection>
+
+      <div class="border-border bg-popover sticky bottom-0 -mx-4 -mb-4 mt-1 flex items-center justify-between gap-2 border-t px-4 py-3">
+        <span
+          v-if="blocked !== ''"
+          class="text-destructive text-xs"
+          role="status"
+          data-testid="research-plan-questions-blocked"
+        >
+          {{ blocked }}
+        </span>
+        <span
+          v-else-if="dirty"
+          class="text-muted-foreground text-xs italic"
+          data-testid="research-plan-unsaved"
+        >
+          You have unsaved changes.
+        </span>
+        <span v-else class="text-muted-foreground text-xs" data-testid="research-plan-unchanged">
+          No changes yet.
+        </span>
+        <div class="flex shrink-0 items-center gap-2">
+          <Button type="button" variant="ghost" size="sm" :disabled="busy" data-testid="research-plan-discard" @click="askDiscard">
+            Discard
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            :disabled="busy || !dirty || blocked !== ''"
+            data-testid="research-plan-modify-apply"
+            @click="apply"
+          >
+            Save modified plan
+          </Button>
         </div>
       </div>
     </div>
 
-    <!-- The two exits. Start is outside the collapsible content: it is the
-         decision this checkpoint exists for, so it is visible either way, and it
-         sits where the chat composer's submit button sits. -->
-    <div class="border-border flex flex-wrap items-center justify-end gap-2 border-t px-3 py-2">
-      <span v-if="dirty" class="text-muted-foreground mr-auto text-xs italic" data-testid="research-plan-dirty">
-        Unsaved changes
-      </span>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        :disabled="busy || !dirty"
-        data-testid="research-plan-modify-apply"
-        @click="apply"
-      >
-        Modify plan
-      </Button>
-      <Dialog v-model:open="confirmStart">
-        <!--
-          Start is disabled, not merely dimmed, while something else is running.
-          A `Button` renders a real <button disabled>, so the click cannot fire —
-          but `onStartClick` also refuses on `busy` itself, because a control that
-          only *looks* disabled is worse than one that looks enabled: the reader
-          presses it by accident and a research job starts.
-        -->
-        <Button
-          type="button"
-          size="sm"
-          :disabled="busy"
-          data-testid="research-plan-start"
-          @click="onStartClick"
-        >
-          Start research
-        </Button>
-        <DialogContent class="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Apply your changes and start?</DialogTitle>
-            <DialogDescription>
-              Your changes to the plan will be applied, and then the research will start reading the
-              corpus. Nothing has been written yet.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter class="flex-wrap sm:justify-between">
-            <Button type="button" variant="ghost" @click="confirmStart = false">Cancel</Button>
-            <div class="flex flex-wrap justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                data-testid="research-plan-start-discard"
-                @click="confirmStartDiscarding"
-              >
-                Start without applying
-              </Button>
-              <Button type="button" data-testid="research-plan-start-confirm" @click="confirmStartAndStart">
-                Apply and start
-              </Button>
-            </div>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
-  </div>
+    <Dialog :open="confirmDiscard" @update:open="confirmDiscard = false">
+      <DialogContent class="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Discard your unsaved changes?</DialogTitle>
+          <DialogDescription>
+            The changes you staged in this panel will be thrown away, and the plan will stay as it
+            is. Nothing has been written yet.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button type="button" variant="ghost" data-testid="research-plan-discard-cancel" @click="confirmDiscard = false">
+            Keep editing
+          </Button>
+          <Button type="button" variant="destructive" data-testid="research-plan-discard-confirm" @click="discardChanges">
+            Discard changes
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <Dialog :open="pendingRemoval !== ''" @update:open="pendingRemoval = ''">
+      <DialogContent class="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Remove this work from the plan?</DialogTitle>
+          <DialogDescription>
+            <span class="font-medium italic">{{ pendingRemoval }}</span> will be taken out of the
+            plan when you press Save modified plan or Start research. The plan's connections are
+            redrawn from the ideas that remain, so an arrow that depended on this one goes with it.
+            Nothing is written until then.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button type="button" variant="ghost" @click="pendingRemoval = ''">Keep it</Button>
+          <Button type="button" variant="destructive" data-testid="research-plan-remove-confirm" @click="confirmRemove">
+            Remove
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <Dialog :open="pendingQuestion !== null" @update:open="pendingQuestion = null">
+      <DialogContent class="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Remove this question from the plan?</DialogTitle>
+          <DialogDescription>
+            <span class="font-medium italic">{{ pendingQuestion?.text || 'This line' }}</span> will
+            be taken out of the plan when you press Save modified plan or Start research. The
+            report will no longer answer it. Nothing is written until then.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button type="button" variant="ghost" data-testid="research-plan-remove-question-cancel" @click="pendingQuestion = null">
+            Keep it
+          </Button>
+          <Button type="button" variant="destructive" data-testid="research-plan-remove-question-confirm" @click="confirmRemoveQuestion">
+            Remove
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <!-- The same picker the setup panel uses, so a work is searched for one way in
+         both places rather than two lists that drift apart. The media-type filter is
+         hidden here: the plan's scope is already fixed, so pills would offer a choice
+         the harvest cannot honour. -->
+    <WorksSearchDialog
+      v-model:open="worksDialogOpen"
+      :kinds="[]"
+      :selected-kinds="[]"
+      :works="heldWorks.map((work) => work.title)"
+      :source-results="selectableResults"
+      :searching="sourceSearching"
+      :source-total="sourceTotal"
+      :source-matched="sourceMatched"
+      label="Focus works"
+      :filterable="false"
+      @add-work="addSource"
+      @remove-work="askRemove"
+      @search="(query, page) => emit('searchSources', query, page)"
+    />
+  </ResearchDock>
 </template>

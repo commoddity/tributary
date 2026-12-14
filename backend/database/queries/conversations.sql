@@ -87,6 +87,43 @@ WHERE conversation_id = sqlc.arg(conversation_id)::uuid
   AND kind = 'research_plan'
   AND payload->>'job_id' = sqlc.arg(job_id)::text;
 
+-- name: ResearchReportTurnForJob :one
+-- How many citations the job's report turn currently holds. A revision that cites fewer is
+-- dropped, so a later pass cannot replace a wider report with a narrower one.
+SELECT count(c.message_id)::int AS citations
+FROM messages m
+LEFT JOIN message_citations c ON c.message_id = m.id
+WHERE m.conversation_id = sqlc.arg(conversation_id)::uuid
+  AND m.kind = 'research_report'
+  AND m.payload->>'job_id' = sqlc.arg(job_id)::text
+GROUP BY m.id;
+
+-- name: UpdateResearchReportTurn :one
+-- Rewrites the report turn a job already wrote, so a review round updates the
+-- reader's report instead of appending a second one below it.
+--
+-- The thread keeps one report per job: three review rounds showed three blocks,
+-- and the reader could not tell which was the answer or whether the last was
+-- better than the one before it.
+UPDATE messages
+SET content = sqlc.arg(content)::text,
+  payload = sqlc.arg(payload)::jsonb
+WHERE conversation_id = sqlc.arg(conversation_id)::uuid
+  AND kind = 'research_report'
+  AND payload->>'job_id' = sqlc.arg(job_id)::text
+RETURNING id;
+
+-- name: HighestCitationNumberExcludingJob :one
+-- The highest citation number in a conversation, ignoring the report one job wrote.
+-- A revision replaces that report, so its own old numbers must not raise the offset:
+-- counting them renumbered a 44-source revision to start at [31] and left the first
+-- thirty unused.
+SELECT COALESCE(max(c.n), 0)::int AS n
+FROM message_citations c
+JOIN messages m ON m.id = c.message_id
+WHERE m.conversation_id = sqlc.arg(conversation_id)::uuid
+  AND NOT (m.kind = 'research_report' AND m.payload->>'job_id' = sqlc.arg(job_id)::text);
+
 -- name: DeleteMessageCitations :exec
 DELETE FROM message_citations WHERE message_id = $1;
 

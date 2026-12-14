@@ -72,6 +72,7 @@ type SearchRequest struct {
 	// ProseOnly excludes index, contents, bibliography and similar apparatus.
 	ProseOnly   bool
 	ExcludeNews bool
+	NewsOnly    bool
 	// MaxPerDocument overrides the configured per-document cap for this request.
 	MaxPerDocument int
 }

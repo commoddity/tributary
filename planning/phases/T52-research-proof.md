@@ -190,7 +190,7 @@ Subject machine check:
 
    ```bash
    make auth-up
-   make dev-up-auth
+   make dev-up
    ```
 
    Success: `http://127.0.0.1:8080/readyz` reports `"status":"ok"`, and `http://127.0.0.1:5173/research`

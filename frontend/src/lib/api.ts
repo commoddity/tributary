@@ -51,6 +51,15 @@ export type ConversationMessage = {
   payload?: ResearchTurnPayload;
 };
 
+/** ScopePayload is a job's stored ceiling, in the shape the setup strip renders. */
+export type ScopePayload = {
+  kinds?: string[];
+  include_journalism?: boolean;
+  published_after?: string;
+  published_before?: string;
+  range_stated?: boolean;
+};
+
 /** The structured part a research turn carries. */
 export type ResearchTurnPayload = {
   job_id: string;
@@ -58,8 +67,19 @@ export type ResearchTurnPayload = {
   partial?: boolean;
   unanswered?: string[];
   summary?: string;
+  /** What the job may read, written with the plan turn. */
+  scope?: ScopePayload;
   sub_questions?: { id: string; text: string; rationale?: string }[];
-  concepts?: { id?: string; term: string; kind: string; period?: string; sense?: string }[];
+  concepts?: {
+    id: string;
+    term: string;
+    kind: string;
+    period?: string;
+    sense?: string;
+    /** What the diagram node shows, which is not the sense restated. */
+    gloss?: string;
+    added_by_reader?: boolean;
+  }[];
   works?: {
     title: string;
     author?: string;
@@ -68,7 +88,7 @@ export type ResearchTurnPayload = {
     /** True for a work the reader added, which is the only kind removable. */
     added_by_reader?: boolean;
   }[];
-  relations?: { from: string; to: string; relation: string; sentence: string }[];
+  relations?: { from: string; to: string; relation: string; sentence: string; why?: string }[];
   method?: string;
   version?: string;
   state?: string;
@@ -85,6 +105,8 @@ export type ResearchTurnPayload = {
   exports?: Record<string, string>;
   failed?: boolean;
   scoped?: boolean;
+  /** The reader's own choice to search only the named works, which scoped reports. */
+  focus_only?: boolean;
   expect?: {
     title: string;
     author?: string;
@@ -94,6 +116,8 @@ export type ResearchTurnPayload = {
   continues?: string;
   /** True on a report that merges every earlier report in the thread. */
   compiled?: boolean;
+  /** Which write produced this report. Above one, the turn replaced an earlier revision. */
+  revision?: number;
   focus_works?: string[];
 };
 

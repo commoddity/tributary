@@ -89,6 +89,44 @@ func TestNewResearchJobDefaultsToTheWholeLibrary(t *testing.T) {
 	}
 }
 
+func TestAFocusWorkSurvivesTheStoreAndTheClaim(t *testing.T) {
+	ctx := t.Context()
+	owner := scopeOwner(t)
+	works := []string{"Stalin: History and Critique of a Black Legend", "Gleichschaltung in Nazi Germany"}
+	job, err := testStore.CreateResearchJob(ctx, owner, "q", "literature-review", uuid.Nil, works, 0.1, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := testStore.SetResearchFocusOnly(ctx, job.ID, true); err != nil {
+		t.Fatal(err)
+	}
+
+	stored, err := testStore.GetResearchJob(ctx, job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stored.FocusWorks) != 2 || stored.FocusWorks[0] != works[0] || stored.FocusWorks[1] != works[1] {
+		t.Fatalf("stored focus works = %v, want %v", stored.FocusWorks, works)
+	}
+	if !stored.FocusOnly {
+		t.Fatal("focus_only did not survive the round trip")
+	}
+
+	claimed, ok, err := testStore.ClaimResearchJobByID(ctx, job.ID, "focus-test", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ok {
+		t.Fatal("the job was not claimable")
+	}
+	if len(claimed.FocusWorks) != 2 || claimed.FocusWorks[1] != works[1] {
+		t.Fatalf("the claim path lost the focus works: %v", claimed.FocusWorks)
+	}
+	if !claimed.FocusOnly {
+		t.Fatal("the claim path lost focus_only, so the harvest would read the whole corpus")
+	}
+}
+
 func TestAFollowUpKeepsItsParentsScope(t *testing.T) {
 	ctx := t.Context()
 	owner := scopeOwner(t)

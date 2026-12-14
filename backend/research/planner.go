@@ -82,7 +82,8 @@ func DraftPlanScoped(ctx context.Context, m model.Model, loader prompts.Loader, 
 	}
 	if len(focusWorks) > 0 {
 		prompt += "\nThe reader asked to read these works, so the plan must name them:\n- " +
-			strings.Join(focusWorks, "\n- ")
+			strings.Join(focusWorks, "\n- ") +
+			"\nName each one as a work concept. This does not license several titles in one sub-question: name one and refer to the rest by count and kind, as the rule above asks.\n"
 	}
 	plan, err := completePlan(ctx, m, prompt, methods)
 	if err == nil {
@@ -193,6 +194,9 @@ func scopeSentence(scope store.JobScope) string {
 	}
 	if !scope.IncludeJournalism {
 		parts = append(parts, "news outlets excluded")
+	}
+	if scope.NewsMode == "only" {
+		parts = append(parts, "news outlets only")
 	}
 	if scope.PublishedAfter != nil || scope.PublishedBefore != nil {
 		bounds := "publication dates "

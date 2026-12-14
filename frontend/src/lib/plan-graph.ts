@@ -137,11 +137,14 @@ function depthOf(ids: string[], links: Link[]): Map<string, number> {
   const queue: Array<{ id: string; d: number }> = ids
     .filter((id) => (incoming.get(id) ?? 0) === 0)
     .map((id) => ({ id, d: 0 }))
+  // No rank exceeds the idea count, so this bound ends the walk where a cycle would repeat.
+  const rankLimit = ids.length
   while (queue.length > 0) {
     const { id, d } = queue.shift()!
     const known = depth.get(id)
     if (known !== undefined && known >= d) continue
     depth.set(id, d)
+    if (d + 1 >= rankLimit) continue
     for (const next of out.get(id) ?? []) {
       queue.push({ id: next, d: d + 1 })
     }

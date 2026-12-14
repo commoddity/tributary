@@ -1,0 +1,122 @@
+import { expect, test, type Page, type Route } from '@playwright/test'
+
+/**
+ * The setup panel floats over the page, so opening it must not move the composer.
+ */
+function json(body: unknown) {
+  return {
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(body),
+  }
+}
+
+async function fulfill(route: Route) {
+  const path = new URL(route.request().url()).pathname
+  switch (path) {
+    case '/v1/auth/config':
+      await route.fulfill(json({
+        issuer: 'https://auth.example.test/',
+        client_id: 'tributary-web',
+        audience: 'https://api.example.test',
+        redirect_uri: 'http://127.0.0.1:4173/v1/auth/callback',
+        logout_redirect_uri: 'http://127.0.0.1:4173/',
+      }))
+      return
+    case '/v1/auth/session':
+      await route.fulfill(json({
+        subject: 'auth0|e2e',
+        permissions: ['chat:use', 'research:run'],
+        expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+      }))
+      return
+    case '/v1/runtime':
+      await route.fulfill(json({ chat: { mode: 'live', provider: 'stub', model: 'stub', ready: true } }))
+      return
+    case '/v1/facets':
+      await route.fulfill(json({
+        topics: [],
+        sources: [{ id: 'pg-1', name: 'Public Domain Shelf', count: 12 }],
+        kinds: [
+          { kind: 'article', count: 9 },
+          { kind: 'book', count: 3 },
+        ],
+        dates: [],
+        counts: { documents: 12, books: 3, articles: 9 },
+      }))
+      return
+    case '/v1/research/methods':
+      await route.fulfill(json({
+        methods: [
+          { name: 'literature-review', description: 'Survey the range of positions.', works_mode: 'add', requirement: '' },
+          { name: 'compare-sources', description: 'Set sources beside each other.', works_mode: 'filter', requirement: 'At least 2 works' },
+          { name: 'build-a-timeline', description: 'Order by period.', needs_range: true, requirement: 'Build a timeline of events in chronological order with an optional date range.' },
+        ],
+      }))
+      return
+    case '/v1/research/suggestions':
+      await route.fulfill(json({ questions: ['What is in this library?', 'Where is a place named?'] }))
+      return
+    case '/v1/conversations':
+      await route.fulfill(json({ conversations: [] }))
+      return
+  }
+  await route.fulfill(json({}))
+}
+
+async function signIn(page: Page) {
+  await expect(page.locator('textarea[name="message"]')).toBeVisible({ timeout: 15_000 })
+}
+
+async function openPanel(page: Page) {
+  await page.route('**/v1/**', fulfill)
+  await page.goto('/')
+  await signIn(page)
+  await page.getByTestId('scope-panel-toggle').click()
+  await expect(page.getByTestId('scope-panel-float')).toBeVisible()
+}
+
+test.use({ baseURL: 'http://127.0.0.1:4173', viewport: { width: 1280, height: 900 } })
+
+test('opening the setup panel moves nothing behind it', async ({ page }) => {
+  await page.route('**/v1/**', fulfill)
+  await page.goto('/')
+  await signIn(page)
+
+  const composer = page.locator('form').first()
+  const strip = page.getByTestId('scope-panel-strip')
+  await expect(strip).toBeVisible()
+
+  const before = await composer.boundingBox()
+  const stripBefore = await strip.boundingBox()
+  expect(before, 'the composer has no box to compare').not.toBeNull()
+
+  await page.getByTestId('scope-panel-toggle').click()
+  await expect(page.getByTestId('scope-panel-float')).toBeVisible()
+
+  const after = await composer.boundingBox()
+  const stripAfter = await strip.boundingBox()
+  expect(after?.y).toBeCloseTo(before!.y, 0)
+  expect(after?.height).toBeCloseTo(before!.height, 0)
+  expect(stripAfter?.y).toBeCloseTo(stripBefore!.y, 0)
+
+  await expect.poll(async () => {
+    const panel = await page.getByTestId('scope-panel-float').boundingBox()
+    return panel === null ? Number.POSITIVE_INFINITY : panel.y + panel.height
+  }).toBeLessThanOrEqual(stripBefore!.y + 1)
+})
+
+test('a timeline asks for its period, and All time is the default', async ({ page }) => {
+  await openPanel(page)
+
+  await expect(page.getByTestId('scope-range')).toHaveCount(0)
+  await page.locator('#method-picker-select').selectOption('build-a-timeline')
+  await expect(page.getByTestId('scope-range')).toBeVisible()
+  await expect(page.getByTestId('scope-all-time')).toHaveAttribute('data-state', 'checked')
+  await expect(page.getByTestId('scope-range-from')).toHaveCount(0)
+
+  await page.getByTestId('scope-all-time').click()
+  await expect(page.getByTestId('scope-range-from')).toBeVisible()
+  await expect(page.getByTestId('scope-range-to')).toBeVisible()
+  await expect(page.getByTestId('scope-panel-blocked')).toContainText('first year')
+})

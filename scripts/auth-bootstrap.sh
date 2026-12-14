@@ -140,5 +140,5 @@ Sign in to the web app as one of these (the seed recreates them on every start):
 
 If you restarted the auth stack, restart the API too so it reloads the signing keys:
 
-  make dev-up-auth
+  make dev-up
 EOF

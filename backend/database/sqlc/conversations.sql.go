@@ -88,6 +88,30 @@ func (q *Queries) HighestCitationNumber(ctx context.Context, conversationID pgty
 	return n, err
 }
 
+const highestCitationNumberExcludingJob = `-- name: HighestCitationNumberExcludingJob :one
+SELECT COALESCE(max(c.n), 0)::int AS n
+FROM message_citations c
+JOIN messages m ON m.id = c.message_id
+WHERE m.conversation_id = $1::uuid
+  AND NOT (m.kind = 'research_report' AND m.payload->>'job_id' = $2::text)
+`
+
+type HighestCitationNumberExcludingJobParams struct {
+	ConversationID pgtype.UUID
+	JobID          string
+}
+
+// The highest citation number in a conversation, ignoring the report one job wrote.
+// A revision replaces that report, so its own old numbers must not raise the offset:
+// counting them renumbered a 44-source revision to start at [31] and left the first
+// thirty unused.
+func (q *Queries) HighestCitationNumberExcludingJob(ctx context.Context, arg HighestCitationNumberExcludingJobParams) (int32, error) {
+	row := q.db.QueryRow(ctx, highestCitationNumberExcludingJob, arg.ConversationID, arg.JobID)
+	var n int32
+	err := row.Scan(&n)
+	return n, err
+}
+
 const insertConversation = `-- name: InsertConversation :one
 INSERT INTO conversations (id, owner_subject)
 VALUES ($1, $2)
@@ -369,6 +393,30 @@ func (q *Queries) ListMessagesByConversation(ctx context.Context, conversationID
 	return items, nil
 }
 
+const researchReportTurnForJob = `-- name: ResearchReportTurnForJob :one
+SELECT count(c.message_id)::int AS citations
+FROM messages m
+LEFT JOIN message_citations c ON c.message_id = m.id
+WHERE m.conversation_id = $1::uuid
+  AND m.kind = 'research_report'
+  AND m.payload->>'job_id' = $2::text
+GROUP BY m.id
+`
+
+type ResearchReportTurnForJobParams struct {
+	ConversationID pgtype.UUID
+	JobID          string
+}
+
+// How many citations the job's report turn currently holds. A revision that cites fewer is
+// dropped, so a later pass cannot replace a wider report with a narrower one.
+func (q *Queries) ResearchReportTurnForJob(ctx context.Context, arg ResearchReportTurnForJobParams) (int32, error) {
+	row := q.db.QueryRow(ctx, researchReportTurnForJob, arg.ConversationID, arg.JobID)
+	var citations int32
+	err := row.Scan(&citations)
+	return citations, err
+}
+
 const setConversationArchived = `-- name: SetConversationArchived :one
 UPDATE conversations
 SET archived_at = CASE WHEN $1::bool THEN now() ELSE NULL END
@@ -498,4 +546,39 @@ func (q *Queries) UpdateResearchPlanTurn(ctx context.Context, arg UpdateResearch
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const updateResearchReportTurn = `-- name: UpdateResearchReportTurn :one
+UPDATE messages
+SET content = $1::text,
+  payload = $2::jsonb
+WHERE conversation_id = $3::uuid
+  AND kind = 'research_report'
+  AND payload->>'job_id' = $4::text
+RETURNING id
+`
+
+type UpdateResearchReportTurnParams struct {
+	Content        string
+	Payload        []byte
+	ConversationID pgtype.UUID
+	JobID          string
+}
+
+// Rewrites the report turn a job already wrote, so a review round updates the
+// reader's report instead of appending a second one below it.
+//
+// The thread keeps one report per job: three review rounds showed three blocks,
+// and the reader could not tell which was the answer or whether the last was
+// better than the one before it.
+func (q *Queries) UpdateResearchReportTurn(ctx context.Context, arg UpdateResearchReportTurnParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, updateResearchReportTurn,
+		arg.Content,
+		arg.Payload,
+		arg.ConversationID,
+		arg.JobID,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }

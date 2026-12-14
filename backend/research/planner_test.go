@@ -66,6 +66,37 @@ func TestDraftPlanNamesTheReadersPinnedWorks(t *testing.T) {
 	}
 }
 
+func TestDraftPlanPromptBoundsHowManyWorksALineNames(t *testing.T) {
+	good, err := json.Marshal(samplePlan())
+	if err != nil {
+		t.Fatal(err)
+	}
+	works := []string{"Capital - Volume I", "Capitalism is illegal", "Capitalist Rulers in Canada"}
+	fake := &scriptModel{texts: []string{string(good)}}
+	if _, err := DraftPlan(context.Background(), fake, prompts.Loader{}, search.Facets{
+		Kinds: []search.FacetKind{{Kind: "book", Count: 3}, {Kind: "article", Count: 2}},
+	}, "How does coercion work?", "literature-review", []string{"literature-review"}, works, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"- book: 3",
+		"- article: 2",
+		"at most one",
+		"by count and kind",
+		"cannot tell where the title ends and the question begins",
+		"the line must still say what to find out about them",
+		"This does not license several titles in one sub-question",
+	} {
+		if !strings.Contains(fake.last, want) {
+			t.Fatalf("the prompt omitted %q:\n%s", want, fake.last)
+		}
+	}
+	lastTitle := strings.LastIndex(fake.last, works[len(works)-1])
+	if rule := strings.Index(fake.last, "This does not license"); lastTitle < 0 || rule < lastTitle {
+		t.Fatalf("the rule did not follow the focus works it constrains:\n%s", fake.last)
+	}
+}
+
 // TestDraftPlanCarriesTheReportItContinues covers the measured failure: the
 // planner saw "these restrictions" with no antecedent and planned three
 // sub-questions about sanctions instead of counter-terror law.
@@ -127,11 +158,13 @@ type scriptModel struct {
 	// which happens later still carries the same context.
 	keepAllPrompts bool
 	allPrompts     []string
+	lastAllowShort bool
 }
 
 func (s *scriptModel) Generate(_ context.Context, req model.GenerateRequest) (model.GenerateResponse, error) {
 	s.calls++
 	s.lastReasoning = req.ReasoningEffort
+	s.lastAllowShort = req.AllowShort
 	if len(req.Messages) > 0 {
 		s.last = req.Messages[0].Content
 		if s.keepAllPrompts {

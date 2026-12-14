@@ -1,4 +1,4 @@
-import { APIError, authHeaders } from './api'
+import { APIError, authHeaders, type ScopePayload } from './api'
 import { feedSSE } from './sse'
 
 export type ResearchConcept = {
@@ -7,6 +7,8 @@ export type ResearchConcept = {
   kind: string
   period?: string
   sense?: string
+  /** A few words for the diagram node, when the plan gave one apart from `sense`. */
+  gloss?: string
   added_by_reader?: boolean
 }
 
@@ -14,6 +16,8 @@ export type ResearchRelation = {
   from: string
   to: string
   relation: string
+  /** One sentence on what the relation claims, shown under the arrow. */
+  why?: string
 }
 
 export type ResearchSubQuestion = {
@@ -28,6 +32,8 @@ export type ResearchPlan = {
   sub_questions: ResearchSubQuestion[]
   concepts: ResearchConcept[]
   relations: ResearchRelation[]
+  /** When true, harvest confines search to the plan's named works only. */
+  focus_only?: boolean
 }
 
 export type ResearchJob = {
@@ -42,6 +48,8 @@ export type ResearchJob = {
   /** The thread the job belongs to, when it was started from one. */
   conversation_id?: string
   plan_revision?: number
+  /** What the job may read. Absent on a job whose scope was never resolved. */
+  scope?: ScopePayload
 }
 
 /** SourceOption is one corpus work a plan can add. */
@@ -100,6 +108,8 @@ const researchRequest = 'research'
 export type ResearchScope = {
   kinds?: string[]
   includeJournalism?: boolean
+  /** newsMode is the three-way choice; it supersedes includeJournalism when set. */
+  newsMode?: 'all' | 'only' | 'exclude'
   publishedAfter?: string
   publishedBefore?: string
   rangeStated?: boolean
@@ -135,8 +145,13 @@ export async function createResearch(
   if (scope.kinds && scope.kinds.length > 0) {
     body.kinds = scope.kinds
   }
-  if (scope.includeJournalism === false) {
-    // Omitted means include, so only an explicit exclusion is sent.
+  if (scope.newsMode && scope.newsMode !== 'all') {
+    // Omitted means all, so only a narrower choice is sent. The boolean goes with
+    // it for a server that does not yet read the mode.
+    body.news_mode = scope.newsMode
+    body.include_journalism = scope.newsMode !== 'exclude'
+  } else if (scope.includeJournalism === false) {
+    // A caller that only has the boolean still narrows the search.
     body.include_journalism = false
   }
   if (scope.publishedAfter) {
@@ -262,6 +277,8 @@ export type ResearchMethod = {
   works_mode?: 'filter' | 'add'
   /** The sentence a reader sees when this method's requirement is unmet. */
   requirement?: string
+  /** True when the method declares a stated range, so the setup draws its date control. */
+  needs_range?: boolean
 }
 
 export async function listMethods(): Promise<ResearchMethod[]> {
@@ -302,19 +319,50 @@ export async function savePlan(
   return (await res.json()) as ResearchJob
 }
 
-export async function searchSources(query: string): Promise<SourceOption[]> {
+/** SourcePage is one page of a work search, with the totals it was drawn from. */
+export type SourcePage = {
+  sources: SourceOption[]
+  /** total is every work the query matches, excluding the ones already chosen. */
+  total: number
+  /** matched counts every match, including works the reader has already chosen. */
+  matched: number
+  page: number
+  per_page: number
+}
+
+/** searchSources finds corpus works one page at a time, skipping the works the reader
+ * has already chosen, so the picker can show the true total. */
+export async function searchSources(
+  query: string,
+  kinds: string[] = [],
+  page = 1,
+  excluded: string[] = [],
+): Promise<SourcePage> {
   const trimmed = query.trim()
   if (trimmed === '') {
-    return []
+    return { sources: [], total: 0, matched: 0, page: 1, per_page: 20 }
   }
-  const res = await fetch(`/v1/research/sources?q=${encodeURIComponent(trimmed)}`, {
+  const params = new URLSearchParams({ q: trimmed, page: String(page) })
+  for (const kind of kinds) {
+    params.append('kind', kind)
+  }
+  for (const title of excluded) {
+    params.append('exclude', title)
+  }
+  const res = await fetch(`/v1/research/sources?${params.toString()}`, {
     headers: authHeaders(),
   })
   if (!res.ok) {
     throw await readError(res)
   }
-  const body = (await res.json()) as { sources?: SourceOption[] }
-  return body.sources ?? []
+  const body = (await res.json()) as Partial<SourcePage>
+  return {
+    sources: body.sources ?? [],
+    total: body.total ?? 0,
+    matched: body.matched ?? 0,
+    page: body.page ?? page,
+    per_page: body.per_page ?? 20,
+  }
 }
 
 export type ResearchReport = {
@@ -410,6 +458,18 @@ export async function compileResearch(id: string): Promise<void> {
 
 export async function cancelResearch(id: string): Promise<ResearchJob> {
   const res = await fetch(`/v1/research/${encodeURIComponent(id)}/cancel`, {
+    method: 'POST',
+    headers: authHeaders(),
+  })
+  if (!res.ok) {
+    throw await readError(res)
+  }
+  return (await res.json()) as ResearchJob
+}
+
+/** stopResearch pauses a running job: its plan goes back to review, ready to change. */
+export async function stopResearch(id: string): Promise<ResearchJob> {
+  const res = await fetch(`/v1/research/${encodeURIComponent(id)}/stop`, {
     method: 'POST',
     headers: authHeaders(),
   })

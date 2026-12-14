@@ -5,14 +5,18 @@ when_to_use: The question asks how a concept changed from one text or year to an
 requires:
   stated_range: true
   message: Build a timeline needs a period chosen or all time stated before the research begins
+  min_periods: 2
+  periods_message: Build a timeline needs at least two periods in the plan, or there is nothing to order
+  summary: Build a timeline of events in chronological order with an optional date range.
 ---
 ## Plan
 
 Name the concept and the periods before any search. A period is what a source states, not a
 date you infer: if the material carries no dates, say so in the plan rather than inventing a
 sequence. Write the sub-questions so they ask what changed between periods, and declare each
-period as a concept so the report can order against it. Do not merge an early formulation
-with a later one into a single line of inquiry.
+period as a concept so the report can order against it: at least two, because one period is a
+label rather than a change. Do not merge an early formulation with a later one into a single
+line of inquiry.
 
 ## Harvest
 

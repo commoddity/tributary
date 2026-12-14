@@ -2,6 +2,7 @@ package research
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/google/uuid"
@@ -49,9 +50,9 @@ func TestFocusOnlyConfinesToEveryNamedWork(t *testing.T) {
 	}
 }
 
-// TestFocusOnlyScopesASingleWork keeps the switch honest for the one-work case: the
-// two-work floor exists to stop a survey collapsing into a monograph, and a reader who
-// asked for exactly that must get it.
+// TestFocusOnlyScopesASingleWork keeps the switch honest for the one-work case: a
+// reader who asked for exactly one work must get it, even though one book is not a
+// comparison and the corpus is the default for everything else.
 func TestFocusOnlyScopesASingleWork(t *testing.T) {
 	resolver := &fakeTitles{known: map[string]int64{"A Held Book": 781}}
 	plan := Plan{FocusOnly: true, Concepts: []Concept{
@@ -102,10 +103,11 @@ func TestAddedWorksAreSearchedInAdditionToTheCorpus(t *testing.T) {
 	}
 }
 
-// TestAPlannerNamedWorkStillScopes keeps the original behaviour where it was right: a
-// question that turns on two named texts is confined to them, so each gets depth rather
-// than competing with every article about it.
-func TestAPlannerNamedWorkStillScopes(t *testing.T) {
+// TestAPlannerNamedWorkDoesNotScope pins the switch as the only thing that
+// confines a search. A planner naming two texts has chosen what to cite; when
+// that became a shelf, a survey of a whole library searched two books' openings
+// and never reached the rest.
+func TestAPlannerNamedWorkDoesNotScope(t *testing.T) {
 	resolver := &fakeTitles{known: map[string]int64{
 		"A Study of Uneven Growth": 781,
 		"Economic Development":     1438,
@@ -114,8 +116,34 @@ func TestAPlannerNamedWorkStillScopes(t *testing.T) {
 		{ID: "w1", Term: "A Study of Uneven Growth", Kind: "work"},
 		{ID: "w2", Term: "Economic Development", Kind: "work"},
 	}}
+	if scope := (&Service{}).resolveScope(context.Background(), resolver, plan); scope != nil {
+		t.Fatalf("scope = %+v, want none: the reader did not ask to confine the search", scope)
+	}
+	plan.FocusOnly = true
 	scope := (&Service{}).resolveScope(context.Background(), resolver, plan)
 	if scope == nil || len(scope.DocumentIDs) != 2 {
-		t.Fatalf("scope = %+v, want both planner-named works", scope)
+		t.Fatalf("scope = %+v, want both named works once the switch is on", scope)
+	}
+}
+
+func TestAFocusOnlyPlanWithNoHeldWorksFailsRatherThanReadingTheCorpus(t *testing.T) {
+	svc := &Service{Harvest: HarvestDeps{
+		Store:     titledStore{&fakeTitles{known: map[string]int64{}}},
+		Retriever: &recordingRetriever{},
+		Model:     &scriptModel{repeat: `[]`},
+	}}
+	raw, err := json.Marshal(Plan{FocusOnly: true, Concepts: []Concept{
+		{ID: "w1", Term: "A Book The Library Lacks", Kind: "work"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	step, err := svc.harvestStep(context.Background(), store.ResearchJob{ID: uuid.New(), Plan: raw})
+	if err != nil {
+		t.Fatalf("harvestStep: %v", err)
+	}
+	if step.Next != Failed || step.Reason != "focus_works_unavailable" {
+		t.Fatalf("next=%v reason=%q, want the job failed rather than reading the corpus",
+			step.Next, step.Reason)
 	}
 }

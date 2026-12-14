@@ -29,6 +29,6 @@ const label = computed(() => `View all Sources (${count.value})`)
     @click="emit('show')"
   >
     <Maximize2Icon aria-hidden="true" class="size-3 shrink-0" />
-    <span class="font-display tracking-[0.14em] uppercase">{{ label }}</span>
+    <span class="tracking-[0.14em] uppercase">{{ label }}</span>
   </button>
 </template>

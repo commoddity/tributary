@@ -228,6 +228,7 @@ type ResearchJob struct {
 	PublishedAfter    pgtype.Timestamptz
 	PublishedBefore   pgtype.Timestamptz
 	RangeStated       bool
+	NewsMode          string
 }
 
 type ResearchReport struct {

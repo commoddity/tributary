@@ -22,6 +22,14 @@ import PanelResizer from '@/components/PanelResizer.vue'
 import ReaderPanel from '@/components/ReaderPanel.vue'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 
 import {
   Conversation,
@@ -47,12 +55,14 @@ import TranscriptEdges from '@/components/TranscriptEdges.vue'
 import ResearchPlanCard from '@/components/ResearchPlanCard.vue'
 import ResearchReportMessage from '@/components/ResearchReportMessage.vue'
 import ResearchStatus from '@/components/ResearchStatus.vue'
+import { newsModeOf, type NewsMode } from '@/lib/scope-summary'
 import { useConversation } from '@/composables/useConversation'
 import { usePanelLayout, type PanelSide } from '@/composables/usePanelLayout'
 import { useSourcePane } from '@/composables/useSourcePane'
 import { useToast } from '@/composables/useToast'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { noticeFor } from '@/lib/errors'
+import { orderMethods } from '@/lib/method-label'
 
 import {
   APIError,
@@ -73,10 +83,12 @@ import {
   listSuggestions,
   savePlan,
   searchSources,
+  stopResearch,
   type ResearchJob,
   type ResearchMethod,
   type ResearchPlan,
   type SourceOption,
+  type SourcePage,
 } from '@/lib/research'
 import { downloadExport, exportURL, type ExportKind } from '@/lib/export'
 import { sourceHref } from '@/lib/reader-url'
@@ -136,18 +148,40 @@ const researchFinished = ref(0)
 const researchStatusError = ref('')
 /** The sub-question the job is on now, when the stream named one. */
 const researchCurrent = ref('')
+
 /** The question last asked in this thread. */
 const researchQuestion = ref('')
+/** The plan lines from the create response, held until the plan turn arrives in the
+ * thread. A reader watching the first minutes of a job has a bar and a count, and the
+ * questions behind them are the ones this holds. */
+const startedQuestions = ref<string[]>([])
 /** The methods the server will accept, for the plan card's picker. */
 const researchMethods = ref<ResearchMethod[]>([])
 /** The pre-question setup, staged in the browser: nothing server-side exists until a job does. */
 const scopeMethod = ref('')
 const scopeKinds = ref<{ kind: string; count: number }[]>([])
 const scopeKindsOn = ref<string[]>([])
-const scopeIncludeNews = ref(true)
+const scopeNewsMode = ref<NewsMode>('all')
 const scopeWorks = ref<string[]>([])
+/** scopeFocusOnly is whether the chosen works are the whole shelf rather than an
+ * addition to it. It is the reader's answer, and the harvest must keep it. */
+const scopeFocusOnly = ref(false)
+/** scopeAllTime is the timeline's default: the reader has not narrowed the period. */
+const scopeAllTime = ref(true)
+const scopeFrom = ref('')
+const scopeTo = ref('')
+/** scopeWorkKinds is each chosen work's media type, so the panel can warn before a
+ * deselected pill takes a work away. */
+const scopeWorkKinds = ref<Record<string, string>>({})
+/** dockOpen is whether whichever context strip is mounted has its panel open, which
+ * disables the composer beside it: one surface takes input at a time. */
+const dockOpen = ref(false)
+/** planStagedMethod is the method the strip picked for a plan awaiting review. */
+const planStagedMethod = ref('')
 /** The setup panel's own source search, so a comparison can name its works before the job exists. */
 const scopeSourceResults = ref<SourceOption[]>([])
+const scopeSourceTotal = ref(0)
+const scopeSourceMatched = ref(0)
 const scopeSourceSearching = ref(false)
 const suggestions = ref<string[]>([])
 
@@ -155,12 +189,15 @@ const startReady = ref(false)
 
 /** Matches for the Modify plan panel's Sources control. */
 const sourceResults = ref<SourceOption[]>([])
+const sourceTotal = ref(0)
+const sourceMatched = ref(0)
 const sourceSearching = ref(false)
 
 const { show: showToast } = useToast()
 
 const jobFacts = ref<Record<string, { state: string; error: string }>>({})
-
+/** jobScopes is what a job fetched by id may read, for a thread with no plan turn in it. */
+const jobScopes = ref<Record<string, ResearchTurnPayload['scope']>>({})
 const stagedAdded = ref<string[]>([])
 const stagedRemoved = ref<string[]>([])
 
@@ -207,7 +244,14 @@ type PlanModificationEvent = {
   addedSources: string[]
   removedSources?: string[]
   instruction: string
+  /** subQuestions is the reader's whole list — added, removed and rewritten — in plan
+   * order, so the write carries exactly what the panel shows. */
+  subQuestions?: { id: string; text: string; rationale?: string }[]
+  /** skeleton is the concepts and relations the reader shaped, or null when untouched. */
+  skeleton?: { concepts: ResearchPlan['concepts']; relations: ResearchPlan['relations'] } | null
   thenApprove?: boolean
+  /** focusOnly is the reader's scope choice when it differs from the plan's. */
+  focusOnly?: boolean
 }
 
 onMounted(() => {
@@ -226,7 +270,14 @@ async function startScreenSettled() {
 
 async function loadMethods() {
   try {
-    researchMethods.value = await listMethods()
+    researchMethods.value = orderMethods(await listMethods())
+    if (scopeMethod.value === '') {
+      // The server defaults a missing method to literature-review. Showing that
+      // choice before the reader opens the panel is what makes the strip honest:
+      // an empty select is a decision the reader never made.
+      const names = researchMethods.value.map((method) => method.name)
+      scopeMethod.value = names.includes('literature-review') ? 'literature-review' : (names[0] ?? '')
+    }
   } catch {
     researchMethods.value = []
   }
@@ -381,7 +432,12 @@ async function askClarification(reportJobId: string, text: string) {
   }
 }
 
-async function askResearch(text: string, followUpOf = '', method = '', works: string[] = [], focusOnly = false) {
+/** chosenMethodFor is what a create names: the caller's method, else the setup's. */
+function chosenMethodFor(firstQuestion: boolean, method: string): string {
+  return method !== '' ? method : firstQuestion ? scopeMethod.value : ''
+}
+
+async function askResearch(text: string, followUpOf = '', requestedMethod = '', works: string[] = [], focusOnly = false) {
   const question = text.trim()
   if (question === '' || streaming.value) {
     return
@@ -422,18 +478,33 @@ async function askResearch(text: string, followUpOf = '', method = '', works: st
     // follow-up names its parent instead, and inherits that report's thread and
     // scope. A first question also carries the pre-question setup.
     const firstQuestion = followUpOf === ''
-    const scope = firstQuestion ? { kinds: scopeKindsOn.value, includeJournalism: scopeIncludeNews.value } : {}
-    const chosenMethod = method || (firstQuestion ? scopeMethod.value : '')
+    const method = chosenMethodFor(firstQuestion, requestedMethod)
+    // A timeline's period travels with the question. All time is a stated answer rather
+    // than a missing one, which is what makes range_stated meaningful.
+    const wantsRange = researchMethods.value.find((item) => item.name === method)?.needs_range === true
+    const scope = firstQuestion
+      ? {
+          kinds: scopeKindsOn.value,
+          newsMode: scopeNewsMode.value,
+          rangeStated: wantsRange,
+          publishedAfter: wantsRange && !scopeAllTime.value ? scopeFrom.value : '',
+          publishedBefore: wantsRange && !scopeAllTime.value ? scopeTo.value : '',
+        }
+      : {}
     const chosenWorks = firstQuestion ? scopeWorks.value : works
-    // Under compare-sources the chosen works confine the search, so the narrower
-    // question is what the reader asked for rather than a shelf added to the corpus.
-    // With no works chosen the method compares the whole corpus, so nothing is confined.
-    const confine = firstQuestion ? (chosenMethod === 'compare-sources' && chosenWorks.length > 0) : focusOnly
-    const job = await createResearch(question, chosenMethod, conversationId.value, followUpOf, chosenWorks, confine, scope)
+    // Two things confine a first question's search to named works, and both are the
+    // reader's answer: a method whose works ARE the question (`works_mode: filter`), and
+    // the setup's include-only switch. With no works there is nothing to confine.
+    const filterMethod = researchMethods.value.find((item) => item.name === method)?.works_mode === 'filter'
+    const confine = firstQuestion
+      ? chosenWorks.length > 0 && (filterMethod || scopeFocusOnly.value)
+      : focusOnly
+    const job = await createResearch(question, method, conversationId.value, followUpOf, chosenWorks, confine, scope)
     researchJobId.value = job.id
     researchState.value = job.state
     researchFinished.value = 0
     researchTotal.value = job.plan?.sub_questions?.length ?? 0
+    startedQuestions.value = (job.plan?.sub_questions ?? []).map((line) => line.text)
     if (!conversationId.value && job.conversation_id) {
       conversationId.value = job.conversation_id
       // Put the thread in the URL, so a reload lands on this conversation
@@ -502,18 +573,21 @@ async function applyPlanChange(jobId: string, change: PlanModificationEvent) {
     // real length rather than an indeterminate sweep while the change is applied.
     researchTotal.value = current.plan?.sub_questions?.length ?? researchTotal.value
     const staged = applyDiff(current, change)
-    if (change.instruction.trim() !== '') {
-      // The instruction is prose, so only the model can act on it. It goes
-      // through the edit endpoint, which also carries the method.
-      const { job } = await editResearch(jobId, change.instruction, change.method)
+    if (staged !== null) {
+      // A method, a source or a rewritten line is a fact, so it is written
+      // directly rather than described to the model.
+      const job = await savePlan(jobId, current.plan_revision ?? 1, staged)
       researchState.value = job.state
       if (conversationId.value) {
         await loadConversation(conversationId.value, { force: true })
       }
-    } else if (staged !== null) {
-      // A method or source change is a fact, so it is written directly rather
-      // than described to the model, which may or may not honour it.
-      const job = await savePlan(jobId, current.plan_revision ?? 1, staged)
+    }
+    if (change.instruction.trim() !== '') {
+      // Prose, so only the model can act on it. Run after the staged facts so it
+      // is applied to the plan the reader can already see, and without the method
+      // when the write above carried one.
+      const method = staged !== null && change.method !== '' ? '' : change.method
+      const { job } = await editResearch(jobId, change.instruction, method)
       researchState.value = job.state
       if (conversationId.value) {
         await loadConversation(conversationId.value, { force: true })
@@ -524,6 +598,10 @@ async function applyPlanChange(jobId: string, change: PlanModificationEvent) {
     // a pending addition that had already been applied.
     stagedAdded.value = []
     stagedRemoved.value = []
+    // The edit is over once its writes return. Holding this label through the
+    // approval and the harvest made "Applying your change" the status of a run
+    // that had already started reading, so the standard progress takes over here.
+    researchStatus.value = ''
     if (change.thenApprove) {
       await approveResearch(jobId)
       researchState.value = 'harvesting'
@@ -541,12 +619,21 @@ async function applyPlanChange(jobId: string, change: PlanModificationEvent) {
 }
 
 function applyDiff(job: ResearchJob, change: PlanModificationEvent): ResearchPlan | null {
+  const focusOnly =
+    change.focusOnly !== undefined ? change.focusOnly : (job.plan.focus_only ?? false)
+  const served = job.plan.sub_questions ?? []
   const plan: ResearchPlan = {
     version: job.plan.version,
     method: change.method !== '' ? change.method : job.plan.method,
-    sub_questions: job.plan.sub_questions ?? [],
-    concepts: [...(job.plan.concepts ?? [])],
-    relations: [...(job.plan.relations ?? [])],
+    focus_only: focusOnly,
+    sub_questions: (change.subQuestions ?? served).map((line) => {
+      const known = served.find((item) => item.id === line.id)
+      return known ? { ...known, text: line.text, rationale: line.rationale ?? known.rationale } : { ...line }
+    }),
+    // A shaped skeleton is the whole set, so the work controls below edit it
+    // rather than the plan the reader was looking at before they shaped it.
+    concepts: [...(change.skeleton?.concepts ?? job.plan.concepts ?? [])],
+    relations: [...(change.skeleton?.relations ?? job.plan.relations ?? [])],
   }
   const removed = new Set((change.removedSources ?? []).map((title) => title.trim().toLowerCase()))
   const gone = new Set(
@@ -576,8 +663,18 @@ function applyDiff(job: ResearchJob, change: PlanModificationEvent): ResearchPla
       added_by_reader: true,
     } as ResearchPlan['concepts'][number])
   }
+  const questionsChanged =
+    plan.sub_questions.length !== served.length ||
+    plan.sub_questions.some((line, at) => line.id !== served[at]?.id || line.text !== served[at]?.text)
+  const focusChanged =
+    change.focusOnly !== undefined && change.focusOnly !== (job.plan.focus_only ?? false)
   const changed =
-    change.method !== '' || gone.size > 0 || change.addedSources.length > 0
+    change.method !== '' ||
+    gone.size > 0 ||
+    change.addedSources.length > 0 ||
+    questionsChanged ||
+    change.skeleton != null ||
+    focusChanged
   return changed ? plan : null
 }
 
@@ -591,27 +688,100 @@ function sourceConceptID(term: string, existing: { id: string }[]): string {
   return `${base}_${n}`
 }
 
-/** findWorks searches titles for a works control, keeping a failure on the page and out of the promise. */
-async function findWorks(query: string): Promise<SourceOption[]> {
-  if (query.trim() === '') return []
+/** findWorks searches the library for a works control, keeping a failure on the page and
+ * out of the promise. Excluded titles are the works already chosen, so the totals the
+ * picker shows describe the list it can actually offer. */
+async function findWorks(
+  query: string,
+  kinds: string[] = [],
+  page = 1,
+  excluded: string[] = [],
+): Promise<SourcePage> {
+  const empty: SourcePage = { sources: [], total: 0, matched: 0, page: 1, per_page: 20 }
+  if (query.trim() === '') return empty
   try {
-    return await searchSources(query)
+    return await searchSources(query, kinds, page, excluded)
   } catch (err) {
     raise(err, 'The library could not be searched.')
-    return []
+    return empty
   }
 }
 
-async function searchPlanSources(query: string) {
+async function searchPlanSources(query: string, page: number) {
   sourceSearching.value = true
-  sourceResults.value = await findWorks(query)
+  const held = (activePlan.value?.payload?.works ?? []).map((work) => work.title)
+  const found = await findWorks(query, [], page, [...held, ...stagedAdded.value])
+  sourceResults.value = found.sources
+  sourceTotal.value = found.total
+  sourceMatched.value = found.matched
   sourceSearching.value = false
 }
 
-async function searchScopeSources(query: string) {
+async function searchScopeSources(query: string, kinds: string[], page: number) {
   scopeSourceSearching.value = true
-  scopeSourceResults.value = await findWorks(query)
+  const found = await findWorks(query, kinds, page, [...scopeWorks.value])
+  scopeSourceResults.value = found.sources
+  scopeSourceTotal.value = found.total
+  scopeSourceMatched.value = found.matched
   scopeSourceSearching.value = false
+}
+
+/** saveScope adopts what the reader saved in the panel. */
+function saveScope(choice: {
+  method: string
+  selectedKinds: string[]
+  newsMode: NewsMode
+  works: string[]
+  workKinds: Record<string, string>
+  focusOnly: boolean
+  allTime?: boolean
+  publishedAfter?: string
+  publishedBefore?: string
+}) {
+  scopeMethod.value = choice.method
+  scopeKindsOn.value = choice.selectedKinds
+  scopeNewsMode.value = choice.newsMode
+  scopeWorks.value = choice.works
+  scopeFocusOnly.value = choice.focusOnly
+  // A method that declares no range never sends these, so an absent answer is All time.
+  scopeAllTime.value = choice.allTime ?? true
+  scopeFrom.value = choice.publishedAfter ?? ''
+  scopeTo.value = choice.publishedBefore ?? ''
+  // Only the works still chosen need a media type: a dropped work's kind would
+  // warn about a work the question does not name.
+  const kept: Record<string, string> = {}
+  for (const title of choice.works) {
+    const kind = choice.workKinds[title]
+    if (kind !== undefined) kept[title] = kind
+  }
+  scopeWorkKinds.value = kept
+}
+
+/** threadScope is what the running job may read, from its newest plan turn or a fetched job. */
+const threadScope = computed(() => {
+  for (let i = messages.value.length - 1; i >= 0; i--) {
+    const payload = messages.value[i]?.payload
+    if (messages.value[i]?.kind === 'research_plan' && payload?.scope) {
+      return payload.scope
+    }
+  }
+  const id = researchJobId.value
+  return id !== '' ? jobScopes.value[id] : undefined
+})
+
+/** threadMethod is the method a thread would run: the strip's stage, then the plan's. */
+const threadMethod = computed(() => {
+  if (planStagedMethod.value !== '') return planStagedMethod.value
+  return activePlan.value?.payload?.method ?? followUpReport.value?.method ?? inheritedMethod.value
+})
+const threadScopeKinds = computed(() => threadScope.value?.kinds ?? [])
+const threadNewsMode = computed(() => newsModeOf(threadScope.value ?? {}))
+const threadWorks = computed(() => focusWorks.value)
+
+/** stageThreadMethod is the one place a thread's method is chosen, for both panels. */
+function stageThreadMethod(name: string) {
+  planStagedMethod.value = activePlan.value !== null && name !== (activePlan.value.payload?.method ?? '') ? name : ''
+  if (latestReportJobId.value !== '') inheritedMethod.value = name
 }
 
 const composerDraft = ref<{ text: string; seq: number }>({ text: '', seq: 0 })
@@ -761,11 +931,13 @@ function removeFocusWork(title: string) {
   focusWorks.value = focusWorks.value.filter((work) => work !== title)
 }
 
-/** followUpSources is the title search behind the panel's work picker. */
+/** followUpSources is the work search behind the panel's picker, which lists the first
+ * page only: it is a short "add one" list, not the full browser the dialog offers. */
 const followUpSources = ref<SourceOption[]>([])
 
 async function searchFollowUpSources(query: string) {
-  followUpSources.value = await searchSources(query).catch(() => [])
+  const found = await findWorks(query, [], 1, [...focusWorks.value])
+  followUpSources.value = found.sources
 }
 
 const actionPill = 'inline-flex shrink-0 items-center whitespace-nowrap px-3 text-sm transition-colors'
@@ -843,6 +1015,9 @@ async function settlePlans() {
         ...jobFacts.value,
         [jobId]: { state: job.state, error: job.error_message ?? '' },
       }
+      if (job.scope) {
+        jobScopes.value = { ...jobScopes.value, [jobId]: job.scope }
+      }
       // A job that is still running has to be followed, not just recorded.
       if (runningResearchState(job.state) && !streaming.value) {
         researchJobId.value = jobId
@@ -867,7 +1042,6 @@ function runningResearchState(state: string): boolean {
     state === 'reviewing'
   )
 }
-
 /** terminalResearchState is a state the follower can stop on. */
 function terminalResearchState(state: string): boolean {
   return state === 'awaiting_review' || state === 'done' || state === 'failed' || state === 'cancelled'
@@ -880,11 +1054,136 @@ const showResearchStatus = computed(() => {
   if (researchState.value === '') {
     return false
   }
+  if (researchState.value === 'awaiting_review') {
+    return false
+  }
   return researchState.value !== 'done'
 })
 
+/**
+ * hideScopeStrip is true while a turn is running: the setup belongs to a question
+ * that has not been asked yet, and the status line is the only band worth reading.
+ */
+const hideScopeStrip = computed(
+  () => researchStatus.value !== '' || runningResearchState(openJobState.value),
+)
+
+/** dockContext names the one strip the thread's dock shows.
+ *
+ * `running` is not a context: no strip shows while a turn runs. `plan` wins over `continue`. */
+const dockContext = computed<'none' | 'setup' | 'plan' | 'continue'>(() => {
+  if (hideScopeStrip.value) return 'none'
+  if (activePlan.value !== null) return 'plan'
+  if (latestReportJobId.value !== '') return 'continue'
+  return 'setup'
+})
+
+watch(hideScopeStrip, (hidden) => {
+  if (hidden) dockOpen.value = false
+})
+
+/** researchFollowAbort stops the SSE reader when the reader cancels a running job. */
+let researchFollowAbort: AbortController | null = null
+
+const confirmCancelResearch = ref(false)
+
+function researchJobToCancel(): string {
+  if (researchJobId.value !== '') {
+    return researchJobId.value
+  }
+  return activePlan.value?.payload?.job_id ?? ''
+}
+
+/** runningQuestions are the plan's lines for the job on screen, so a node can say which
+ * question it stands for. The create response carries them before the plan turn lands. */
+const runningQuestions = computed<string[]>(() => {
+  const jobId = researchJobId.value
+  if (jobId === '') {
+    return []
+  }
+  for (const message of messages.value) {
+    if (message.kind === 'research_plan' && message.payload?.job_id === jobId) {
+      return (message.payload.sub_questions ?? []).map((line) => line.text)
+    }
+  }
+  return startedQuestions.value
+})
+
+/** runningRevision is which write of the report to name. Counting turns cannot work: a
+ * revision replaces its turn, so the thread always holds exactly one. */
+const runningRevision = computed(() => {
+  const jobId = researchJobId.value
+  if (jobId === '') {
+    return 1
+  }
+  let stored = 0
+  for (const message of messages.value) {
+    if (message.kind === 'research_report' && message.payload?.job_id === jobId) {
+      stored = Math.max(stored, message.payload.revision ?? 1)
+    }
+  }
+  if (researchState.value === 'reviewing') {
+    return Math.max(stored, 1)
+  }
+  return stored + 1
+})
+
+/** requestStop runs from the composer while streaming. A running research job asks
+ * before it cancels; everything else just drops the in-flight call. */
+function requestStop() {
+  if (clarifying.value) {
+    clarifyAbort?.abort()
+    return
+  }
+  const jobId = researchJobToCancel()
+  if (streaming.value && jobId !== '' && (runningResearchState(researchState.value) || researchState.value === 'planning')) {
+    confirmCancelResearch.value = true
+    return
+  }
+  researchFollowAbort?.abort()
+  stop()
+}
+
+async function cancelRunningResearch() {
+  confirmCancelResearch.value = false
+  const jobId = researchJobToCancel()
+  if (jobId === '') {
+    researchFollowAbort?.abort()
+    stop()
+    return
+  }
+  researchFollowAbort?.abort()
+  researchStatusError.value = ''
+  try {
+    // A stop rather than a cancel: the plan goes back to review so the reader can
+    // change it, which is what stopping a run is usually for.
+    const job = await stopResearch(jobId)
+    researchJobId.value = jobId
+    researchState.value = job.state
+    researchFinished.value = 0
+    researchTotal.value = 0
+    researchCurrent.value = ''
+    researchStatus.value = ''
+    jobFacts.value = {
+      ...jobFacts.value,
+      [jobId]: { state: job.state, error: job.error_message ?? '' },
+    }
+    if (conversationId.value) {
+      await loadConversation(conversationId.value, { force: true })
+    }
+    if (job.state === 'awaiting_review') {
+      dockOpen.value = true
+    }
+  } catch (err) {
+    raise(err, 'The research job could not be stopped.')
+  } finally {
+    stop()
+  }
+}
+
 async function followResearch(jobId: string) {
   const controller = new AbortController()
+  researchFollowAbort = controller
   const deadline = Date.now() + 15 * 60 * 1000
   let settled = false
 
@@ -970,6 +1269,9 @@ async function followResearch(jobId: string) {
     }
   } finally {
     controller.abort()
+    if (researchFollowAbort === controller) {
+      researchFollowAbort = null
+    }
     // The stream resolves on abort; awaiting it here keeps a test from seeing a
     // pending reader after the follower returns.
     await stream
@@ -1110,7 +1412,15 @@ async function removeChat(id: string) {
   }
 }
 
+/** inputTakenElsewhere is true while a surface other than the composer owns the keyboard.
+ * The continuation strip is not one: it configures the turn the composer sends, so the
+ * reader types into the composer while it is open. */
+const inputTakenElsewhere = computed(() => dockOpen.value && dockContext.value !== 'continue')
+
 const composerLocked = computed(() => {
+  if (inputTakenElsewhere.value) {
+    return true
+  }
   if (streaming.value) {
     return true
   }
@@ -1128,13 +1438,7 @@ const composerLocked = computed(() => {
 
 function onSubmit(payload: { text: string }) {
   if (streaming.value) {
-    stop()
-    return
-  }
-  // A running clarification is a model call, and the submit button says "Stop" while
-  // it runs. Stopping it removes the placeholders it added and puts the words back.
-  if (clarifying.value) {
-    clarifyAbort?.abort()
+    requestStop()
     return
   }
   // A comparison needs two works. Sending one would ask research further to compare a
@@ -1198,8 +1502,18 @@ watch(compareTitles, (titles) => {
 
 const comparing = computed(() => compareTitles.value.length === 2)
 
+const submitting = computed(() => streaming.value || clarifying.value)
+
+/** submitTone is the submit button's colour: Stop is destructive, every other label
+ * starts work, so the two differ by hue as well as by the word on them. */
+const submitTone = computed(() =>
+  submitting.value
+    ? 'bg-stop text-stop-foreground hover:bg-stop/90'
+    : 'bg-start text-start-foreground hover:bg-start/90',
+)
+
 const submitLabel = computed(() => {
-  if (streaming.value || clarifying.value) {
+  if (submitting.value) {
     return 'Stop'
   }
   if (latestReportJobId.value === '') {
@@ -1392,33 +1706,42 @@ function answerError(message: string): string {
           <div v-if="messages.length === 0 && startReady" class="mx-auto w-full max-w-6xl px-4 py-10">
             <NewResearchSession :suggestions="suggestions" :counts="corpusCounts" @ask="askResearch">
               <template #prompt>
-                <!-- The pre-question setup sits above the composer it configures: the
-                     method and what it may read are decisions made before typing, and the
+                <!-- The pre-question setup is the composer's own header band: the method
+                     and what it may read are decisions made before typing, and the
                      thread has no other surface for them. -->
                 <ResearchScopePanel
-                  class="mb-2"
+                  v-model:open="dockOpen"
                   :methods="researchMethods"
                   :kinds="scopeKinds"
                   :method="scopeMethod"
                   :selected-kinds="scopeKindsOn"
-                  :include-news="scopeIncludeNews"
+                  :news-mode="scopeNewsMode"
                   :works="scopeWorks"
+                  :work-kinds="scopeWorkKinds"
+                  :focus-only="scopeFocusOnly"
+                  :all-time="scopeAllTime"
+                  :published-after="scopeFrom"
+                  :published-before="scopeTo"
                   :source-results="scopeSourceResults"
                   :source-searching="scopeSourceSearching"
-                  @update:method="scopeMethod = $event"
-                  @update:selected-kinds="scopeKindsOn = $event"
-                  @update:include-news="scopeIncludeNews = $event"
-                  @update:works="scopeWorks = $event"
+                  :source-total="scopeSourceTotal"
+                  :source-matched="scopeSourceMatched"
+                  @save="saveScope"
                   @search-sources="searchScopeSources"
                 />
                 <!-- The same composer as the dock, so text, restore-after-failure and the
                      disabled states behave identically; only its placement and its submit
                      label differ. It is mounted only on the empty state, so the two never
-                     exist at once and cannot share a draft. -->
-                <PromptInput :draft="composerDraft" @submit="onSubmit">
+                     exist at once and cannot share a draft. The group's top corners and
+                     top border are dropped: the strip above it is the box's own header. -->
+                <PromptInput
+                  group-class="rounded-t-none border-t-0"
+                  :draft="composerDraft"
+                  @submit="onSubmit"
+                >
                   <PromptInputTextarea
                     :disabled="composerLocked"
-                    placeholder="Enter your research query or inquiry to begin the session..."
+                    placeholder="Describe the research plan you would like to begin: what do you want to learn, research, analyze, retrieve or deconstruct..."
                     class="field-sizing-fixed max-h-none flex-none resize-none px-5 pt-4 pb-0"
                     :style="{ height: `${startPromptHeight}px` }"
                   />
@@ -1439,7 +1762,7 @@ function answerError(message: string): string {
                     </span>
                     <button
                       type="submit"
-                      class="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 font-display inline-flex items-center gap-2 rounded-md px-5 py-1.5 text-sm"
+                      class="bg-start text-start-foreground hover:bg-start/90 disabled:opacity-50 inline-flex items-center gap-2 rounded-md px-5 py-1.5 text-sm"
                       :disabled="composerLocked"
                       data-testid="start-research"
                     >
@@ -1472,6 +1795,7 @@ function answerError(message: string): string {
                     :concepts="message.payload.concepts ?? []"
                     :works="message.payload.works ?? []"
                     :scoped="message.payload.scoped ?? false"
+                    :focus-only="message.payload.focus_only ?? false"
                     :expected="message.payload.expect ?? []"
                     :relations="message.payload.relations ?? []"
                     :spent="planSpent(message.payload)"
@@ -1488,6 +1812,18 @@ function answerError(message: string): string {
                     @copy="copyAnswer(message.content, message.citations)"
                     @export="(kind) => runExport(message.payload!, kind)"
                   />
+                  <!-- A progress line is what the job said while it worked: the review
+                       found more to read, or it rewrote the report. It was written to the
+                       thread and never rendered, so a review round looked like the same
+                       research turn running twice with no explanation. -->
+                  <p
+                    v-else-if="message.kind === 'research_progress'"
+                    class="border-border text-muted-foreground border-l-2 pl-3 text-sm"
+                    :class="message.payload?.failed ? 'text-destructive border-destructive/50' : ''"
+                    :data-testid="message.payload?.failed ? 'research-progress-failed' : 'research-progress'"
+                  >
+                    {{ message.content }}
+                  </p>
                   <template v-else>
                     <AnswerWaiting
                       v-if="message.streaming && message.content === ''"
@@ -1525,12 +1861,38 @@ function answerError(message: string): string {
         />
       </div>
       <!-- The dock is for a thread that exists. On the empty state the composer sits under
-           the examples instead, and two live prompt boxes would be two places to type. -->
+           the examples instead, and two live prompt boxes would be two places to type.
+           It stays under the research setup's blur: only the app header is excluded. The
+           continuation strip is the exception, because the reader types the turn into the
+           composer while it is open, so that dock rises above the blur with the header. -->
       <div
         v-if="messages.length > 0"
-        class="relative z-20 mx-auto w-full max-w-3xl shrink-0 px-4 pb-4"
+        class="relative mx-auto w-full max-w-3xl shrink-0 px-4 pb-4"
+        :class="dockOpen && dockContext === 'continue' ? 'z-40' : 'z-20'"
         data-testid="composer-dock"
       >
+        <!-- One strip, in whatever context the thread is in: the setup before a
+             question, the plan's editor while one awaits review, the continuation
+             after a report. Only one is ever mounted, so the reader never faces two
+             bands of chrome over one prompt. It is hidden while a turn runs, where
+             the status line is the only band worth reading. -->
+        <ResearchScopePanel
+          v-if="dockContext === 'setup'"
+          v-model:open="dockOpen"
+          mode="thread"
+          :methods="researchMethods"
+          :kinds="scopeKinds"
+          :method="threadMethod"
+          :selected-kinds="threadScopeKinds"
+          :news-mode="threadNewsMode"
+          :works="threadWorks"
+          :thread-scope="threadScope"
+          :all-time="!threadScope?.published_after && !threadScope?.published_before"
+          :published-after="threadScope?.published_after ?? ''"
+          :published-before="threadScope?.published_before ?? ''"
+          :busy="streaming"
+          @update:method="stageThreadMethod"
+        />
         <!-- The state of the job this thread is following. Without it a job
              that is reading looked identical to one that had died: the plan
              card is static and nothing else on the page moves. It disappears
@@ -1542,6 +1904,8 @@ function answerError(message: string): string {
           :finished="researchFinished"
           :total="researchTotal"
           :current="researchCurrent"
+          :questions="runningQuestions"
+          :revision="runningRevision"
           :error="researchStatusError"
           class="mb-2"
         />
@@ -1551,19 +1915,25 @@ function answerError(message: string): string {
              reader already looks, and it stays on screen while a long plan or
              report above it is scrolled. -->
         <ResearchModifyPlan
-          v-if="activePlan"
+          v-if="dockContext === 'plan' && activePlan"
+          v-model:open="dockOpen"
           :method="activePlan.payload?.method ?? ''"
-          :methods="researchMethods"
+          :staged-method="planStagedMethod"
           :concepts="activePlan.payload?.concepts ?? []"
+          :relations="activePlan.payload?.relations ?? []"
           :sub-questions="activePlan.payload?.sub_questions ?? []"
           :works="activePlan.payload?.works ?? []"
+          :focus-only="activePlan.payload?.focus_only ?? false"
           :suggestions="activePlan.payload?.expect ?? []"
           :busy="streaming"
           :source-results="sourceResults"
           :source-searching="sourceSearching"
+          :source-total="sourceTotal"
+          :source-matched="sourceMatched"
           @start="startResearch(activePlan.payload!.job_id, (activePlan.payload?.sub_questions ?? []).length)"
           @modify="(change) => applyPlanChange(activePlan!.payload!.job_id, change)"
           @search-sources="searchPlanSources"
+          @update:staged-method="planStagedMethod = $event"
         />
         <!-- The continue panel takes the row the plan editor uses, above the prompt, so
              the composer area has the same shape in both modes: the decision the reader
@@ -1572,14 +1942,12 @@ function answerError(message: string): string {
         <template v-else>
           <!-- The follow-up panel. It continues a finished report, so what it holds is
                what the next turn inherits and what it aims at — not an edit of the plan
-               that produced the report. Collapsed by default: it sits under a long
-               report, and the reader's first act is usually to read. -->
+               that produced the report. -->
           <FollowUpPanel
-            v-if="latestReportJobId !== ''"
-            class="mb-2"
+            v-if="dockContext === 'continue'"
+            v-model:open="dockOpen"
             :open-questions="stillOpen"
             :citations="conversationSources"
-            :methods="researchMethods"
             :method="inheritedMethod"
             :focus-works="focusWorks"
             :focus-only="focusOnly"
@@ -1587,7 +1955,6 @@ function answerError(message: string): string {
             :source-results="followUpSources"
             :busy="clarifying || streaming"
             :aim-limit="followUpAction === 'clarify' ? tickCapClarify : 99"
-            @update:method="inheritedMethod = $event"
             @update:aims="aims = $event"
             @add-work="addFocusWork"
             @remove-work="removeFocusWork"
@@ -1597,6 +1964,7 @@ function answerError(message: string): string {
           />
           <PromptInput
             :draft="composerDraft"
+            :group-class="dockContext === 'none' ? '' : 'rounded-t-none border-t-0'"
             @submit="onSubmit"
           >
             <!-- min-h-12 rather than the component's min-h-16: the action row no longer
@@ -1716,10 +2084,43 @@ function answerError(message: string): string {
                 :status="streaming || clarifying ? 'streaming' : 'ready'"
                 :label="submitLabel"
                 size="sm"
-                class="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 font-display inline-flex h-7 w-[12.5rem] shrink-0 items-center justify-center gap-2 rounded-full pl-5 pr-4 text-sm"
+                :class="[
+                  submitTone,
+                  'disabled:opacity-50 inline-flex h-7 w-[12.5rem] shrink-0 items-center justify-center gap-2 rounded-full pl-5 pr-4 text-sm',
+                ]"
               /></PromptInputFooter>
           </PromptInput>
         </template>
+        <Dialog :open="confirmCancelResearch" @update:open="confirmCancelResearch = $event">
+          <DialogContent class="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Stop this research?</DialogTitle>
+              <DialogDescription>
+                Reading and writing will stop. The plan will stay on screen so you can change it
+                and start again.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="ghost"
+                data-testid="research-cancel-dismiss"
+                @click="confirmCancelResearch = false"
+              >
+                Keep going
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                class="bg-stop text-stop-foreground hover:bg-stop/90"
+                data-testid="research-cancel-confirm"
+                @click="cancelRunningResearch"
+              >
+                Stop research
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     </section>
     <!-- The thread's one source list, opened by the button under the pinned question. -->

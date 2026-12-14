@@ -34,7 +34,7 @@ func TestResolveScopeConfinesAQuestionToTheNamedWorks(t *testing.T) {
 		"A Study of Uneven Growth": 781,
 		"Economic Development":     1438,
 	}}
-	plan := Plan{Concepts: []Concept{
+	plan := Plan{FocusOnly: true, Concepts: []Concept{
 		{ID: "c1", Term: "A. Writer", Kind: "actor"},
 		{ID: "c2", Term: "A Study of Uneven Growth", Kind: "work"},
 		{ID: "c3", Term: "Economic Development", Kind: "work"},
@@ -43,7 +43,7 @@ func TestResolveScopeConfinesAQuestionToTheNamedWorks(t *testing.T) {
 	svc := &Service{}
 	scope := svc.resolveScope(context.Background(), resolver, plan)
 	if scope == nil {
-		t.Fatal("two named works were not scoped")
+		t.Fatal("two named works under the switch were not scoped")
 	}
 	if len(scope.DocumentIDs) != 2 || scope.DocumentIDs[0] != 781 || scope.DocumentIDs[1] != 1438 {
 		t.Fatalf("scope ids = %v", scope.DocumentIDs)
@@ -53,31 +53,30 @@ func TestResolveScopeConfinesAQuestionToTheNamedWorks(t *testing.T) {
 	}
 }
 
-// TestOneHeldWorkDoesNotScope pins the floor. Confining a question to a single
-// book is how a reader asking about six sources received a report on one.
-func TestOneHeldWorkDoesNotScope(t *testing.T) {
+func TestOneHeldWorkDoesNotScopeWithoutTheSwitch(t *testing.T) {
 	resolver := &fakeTitles{known: map[string]int64{"A Study of Uneven Growth": 781}}
 	plan := Plan{Concepts: []Concept{
 		{ID: "c1", Term: "A Study of Uneven Growth", Kind: "work"},
 		{ID: "c2", Term: "Class in a Small Economy", Kind: "work"},
 	}}
 	if scope := (&Service{}).resolveScope(context.Background(), resolver, plan); scope != nil {
-		t.Fatalf("scoped to %v with only one work held", scope.DocumentIDs)
+		t.Fatalf("scoped to %v with the switch off", scope.DocumentIDs)
 	}
 }
 
-func TestResolveScopeGivesUpWhenFewerThanTwoNamedWorksAreHeld(t *testing.T) {
+func TestResolveScopeUnderTheSwitchScopesWhatTheLibraryHolds(t *testing.T) {
 	resolver := &fakeTitles{known: map[string]int64{
 		"A Study of Uneven Growth": 783,
 	}}
-	plan := Plan{Concepts: []Concept{
+	plan := Plan{FocusOnly: true, Concepts: []Concept{
 		{ID: "c1", Term: "A Study of Uneven Growth", Kind: "work"},
 		{ID: "c2", Term: "Class in a Small Economy", Kind: "work"},
 		{ID: "c3", Term: "Expansion in the Modern Era", Kind: "work"},
 		{ID: "c4", Term: "domestic trading class", Kind: "concept"},
 	}}
-	if scope := (&Service{}).resolveScope(context.Background(), resolver, plan); scope != nil {
-		t.Fatalf("scoped to %v with three works missing; the search should stay corpus-wide", scope.DocumentIDs)
+	scope := (&Service{}).resolveScope(context.Background(), resolver, plan)
+	if scope == nil || len(scope.DocumentIDs) != 1 || scope.DocumentIDs[0] != 783 {
+		t.Fatalf("scope = %+v, want the one work the library holds", scope)
 	}
 }
 
@@ -179,6 +178,37 @@ func TestHarvestScopesTheSearchAndFallsBack(t *testing.T) {
 	}
 }
 
+func TestAStrictScopeNeverFallsBackToTheCorpus(t *testing.T) {
+	retriever := &recordingRetriever{}
+	plan := Plan{
+		Version: "v1", Method: "literature-review",
+		SubQuestions: []SubQuestion{{
+			ID: "q1", Text: "What does the book argue?", Queries: []string{"the argument"},
+			Rationale: "Locates the argument.",
+		}},
+		Concepts:  []Concept{{ID: "c1", Term: "The Book", Kind: "work"}},
+		Relations: []Relation{},
+	}
+	deps := HarvestDeps{
+		Retriever: retriever,
+		Model:     &scriptModel{repeat: `[]`},
+		Store:     newEvidenceMem(),
+		Scope:     &SubQuestionScope{Titles: []string{"The Book"}, DocumentIDs: []int64{42}, OnlyNamedWorks: true},
+		Config:    HarvestConfig{MaxToolCalls: 1, Concurrency: 1},
+	}
+	if _, err := Harvest(context.Background(), testResearchJob(t), plan, deps); err != nil {
+		t.Fatal(err)
+	}
+	if len(retriever.calls) == 0 {
+		t.Fatal("the strict scope made no search at all")
+	}
+	for _, call := range retriever.calls {
+		if len(call.DocumentIDs) == 0 {
+			t.Fatal("a strict scope widened to the whole corpus after an empty search")
+		}
+	}
+}
+
 // TestHarvestWithoutScopeSearchesTheCorpus pins the default: no named work
 // means no document filter, not a broken filter.
 func TestHarvestWithoutScopeSearchesTheCorpus(t *testing.T) {
@@ -243,17 +273,21 @@ func TestScopeDecisionIsTheSameOneTheCardReports(t *testing.T) {
 	}
 	svc := &Service{}
 	cases := []struct {
-		name   string
-		terms  []string
-		scoped bool
+		name      string
+		terms     []string
+		focusOnly bool
+		scoped    bool
 	}{
-		{name: "every work held", terms: []string{"A Study of Uneven Growth", "Economic Development"}, scoped: true},
-		{name: "one work missing", terms: []string{"A Study of Uneven Growth", "A Book We Lack"}, scoped: false},
-		{name: "none held", terms: []string{"A Book We Lack"}, scoped: false},
-		{name: "no works named", terms: nil, scoped: false},
+		{name: "every work held, switch off", terms: []string{"A Study of Uneven Growth", "Economic Development"}},
+		{name: "one work missing, switch off", terms: []string{"A Study of Uneven Growth", "A Book We Lack"}},
+		{name: "no works named, switch off"},
+		{name: "every work held, switch on", terms: []string{"A Study of Uneven Growth", "Economic Development"}, focusOnly: true, scoped: true},
+		{name: "one work missing, switch on", terms: []string{"A Study of Uneven Growth", "A Book We Lack"}, focusOnly: true, scoped: true},
+		{name: "none held, switch on", terms: []string{"A Book We Lack"}, focusOnly: true},
+		{name: "no works named, switch on", focusOnly: true},
 	}
 	for _, c := range cases {
-		plan := Plan{}
+		plan := Plan{FocusOnly: c.focusOnly}
 		for i, term := range c.terms {
 			plan.Concepts = append(plan.Concepts, Concept{ID: fmt.Sprintf("w%d", i), Term: term, Kind: "work"})
 		}
@@ -280,7 +314,7 @@ func TestThePreviewSearchesThePlanAndListsDistinctWorks(t *testing.T) {
 		{ID: "a1", Term: "A. Writer", Kind: "actor"},
 	}}
 
-	got := svc.expectedSources(context.Background(), plan)
+	got := svc.expectedSources(context.Background(), plan, nil)
 
 	if retriever.queries == 0 {
 		t.Fatal("the preview did not search; the card has nothing to preview with")
@@ -294,6 +328,24 @@ func TestThePreviewSearchesThePlanAndListsDistinctWorks(t *testing.T) {
 	if !strings.Contains(retriever.lastQuery, "domestic trading class") {
 		t.Fatalf("the preview query missed the plan's idea: %q", retriever.lastQuery)
 	}
+	if len(retriever.lastScope) != 0 {
+		t.Fatalf("an unconfined preview was filtered to %v", retriever.lastScope)
+	}
+}
+
+func TestThePreviewStaysInsideAConfinedSearch(t *testing.T) {
+	retriever := &capturingRetriever{hits: []search.Hit{{DocumentID: 781, Title: "The Wretched of the Earth"}}}
+	svc := &Service{Harvest: HarvestDeps{Retriever: retriever}}
+	plan := Plan{FocusOnly: true, Concepts: []Concept{
+		{ID: "c1", Term: "uneven growth", Kind: "concept"},
+		{ID: "w1", Term: "The Wretched of the Earth", Kind: "work"},
+	}}
+	svc.expectedSources(context.Background(), plan, &SubQuestionScope{
+		Titles: []string{"The Wretched of the Earth"}, DocumentIDs: []int64{781}, OnlyNamedWorks: true,
+	})
+	if len(retriever.lastScope) != 1 || retriever.lastScope[0] != 781 {
+		t.Fatalf("the preview searched %v, want only the confined work", retriever.lastScope)
+	}
 }
 
 // TestAPreviewFailureIsNotAnError keeps the checkpoint safe. The preview is a
@@ -301,7 +353,7 @@ func TestThePreviewSearchesThePlanAndListsDistinctWorks(t *testing.T) {
 func TestAPreviewFailureIsNotAnError(t *testing.T) {
 	svc := &Service{Harvest: HarvestDeps{Retriever: &capturingRetriever{err: errors.New("index down")}}}
 	plan := Plan{Concepts: []Concept{{ID: "c1", Term: "an idea", Kind: "concept"}}}
-	if got := svc.expectedSources(context.Background(), plan); got != nil {
+	if got := svc.expectedSources(context.Background(), plan, nil); got != nil {
 		t.Fatalf("got %+v, want nothing", got)
 	}
 }
@@ -312,11 +364,13 @@ type capturingRetriever struct {
 	err       error
 	queries   int
 	lastQuery string
+	lastScope []int64
 }
 
 func (c *capturingRetriever) Search(_ context.Context, req search.SearchRequest) (search.SearchResponse, error) {
 	c.queries++
 	c.lastQuery = req.Query
+	c.lastScope = req.DocumentIDs
 	if c.err != nil {
 		return search.SearchResponse{}, c.err
 	}

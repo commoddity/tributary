@@ -317,8 +317,27 @@ describe('ResearchPlanCard sources note', () => {
 
   it('says the search ranges wider when the plan is not scoped', () => {
     const wrapper = mount(ResearchPlanCard, { props: { ...plan, works, scoped: false } })
-    expect(wrapper.text()).toContain('ranges over the whole corpus')
+    expect(wrapper.text()).toContain('read as well as the corpus')
     expect(wrapper.text()).not.toContain('reads only these works')
+  })
+
+  it('admits when the reader asked for only these works and did not get them', () => {
+    const wrapper = mount(ResearchPlanCard, { props: { ...plan, works, scoped: false, focusOnly: true } })
+    expect(wrapper.text()).toContain('the library does not hold them all')
+    expect(wrapper.text()).not.toContain('reads only these works')
+  })
+})
+
+// The reader reported a card promising a closed set of works and then a list of
+// works from elsewhere in the corpus under it. A confined search cannot return
+// anything but the named works, so the preview list has nothing to add.
+describe('ResearchPlanCard expected sources under confinement', () => {
+  const named = [{ title: 'The Wretched of the Earth', in_corpus: true }]
+  const expected = [{ title: 'The Darker Nations', author: 'Vijay Prashad', year: 2007, in_corpus: true }]
+
+  it('drops the search-results list when the search cannot leave the named works', () => {
+    const wrapper = mount(ResearchPlanCard, { props: { ...plan, works: named, scoped: true, expected } })
+    expect(wrapper.find('[data-testid="research-plan-expected"]').exists()).toBe(false)
   })
 })
 

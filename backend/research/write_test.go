@@ -23,12 +23,7 @@ func TestAssembleDropsUncitedClaimsAndUnpairedContradictions(t *testing.T) {
 	sources := sourcesOf(rows)
 	plan := samplePlan()
 	draft := writeDraft{Summary: "It narrowed [11]."}
-	draft.Sections = append(draft.Sections, struct {
-		SubQuestionID string    `json:"sub_question_id"`
-		Title         string    `json:"title"`
-		Paragraphs    []string  `json:"paragraphs"`
-		Evidence      [][]int64 `json:"evidence"`
-	}{SubQuestionID: "q1", Title: "Early use", Paragraphs: []string{
+	draft.Sections = append(draft.Sections, draftSection{SubQuestionID: "q1", Title: "Early use", Paragraphs: []string{
 		"Supported claim [11].", "Uncited claim.", "Claim citing a stranger [999].", "Second supported claim [12].",
 	}, Evidence: [][]int64{{11}, {}, {999}, {12}}})
 	draft.Contradictions = append(draft.Contradictions, struct {
@@ -78,12 +73,7 @@ func TestNumberingFollowsTheReaderNotTheEvidenceTable(t *testing.T) {
 	}
 	sources := sourcesOf(rows)
 	draft := writeDraft{}
-	draft.Sections = append(draft.Sections, struct {
-		SubQuestionID string    `json:"sub_question_id"`
-		Title         string    `json:"title"`
-		Paragraphs    []string  `json:"paragraphs"`
-		Evidence      [][]int64 `json:"evidence"`
-	}{SubQuestionID: "q1", Title: "Argument", Paragraphs: []string{
+	draft.Sections = append(draft.Sections, draftSection{SubQuestionID: "q1", Title: "Argument", Paragraphs: []string{
 		"One claim [402]. Another [400]. A third [401].",
 	}})
 
@@ -121,12 +111,7 @@ func TestAParagraphWithNoMarkerIsCitedAtItsEnd(t *testing.T) {
 func TestAReportMostlyWithoutMarkersIsRejected(t *testing.T) {
 	sources := sourcesOf([]store.EvidenceRow{{ChunkID: 11, Title: "River Notes"}})
 	draft := writeDraft{}
-	draft.Sections = append(draft.Sections, struct {
-		SubQuestionID string    `json:"sub_question_id"`
-		Title         string    `json:"title"`
-		Paragraphs    []string  `json:"paragraphs"`
-		Evidence      [][]int64 `json:"evidence"`
-	}{SubQuestionID: "q1", Title: "Argument", Paragraphs: []string{
+	draft.Sections = append(draft.Sections, draftSection{SubQuestionID: "q1", Title: "Argument", Paragraphs: []string{
 		"A claim with none.", "Another claim with none.", "And one that does cite [11].",
 	}, Evidence: [][]int64{{11}, {11}, {11}}})
 
@@ -177,7 +162,7 @@ func TestWriteStoresOneReport(t *testing.T) {
 
 func TestReviewReturnsGaps(t *testing.T) {
 	fake := &scriptModel{repeat: `{"unsupported":["one claim"],"gaps":["what changed in 1867"]}`}
-	draft, err := Review(context.Background(), store.ResearchJob{Question: "q"}, report.Report{Question: "q"}, WriteDeps{
+	draft, err := Review(context.Background(), store.ResearchJob{Question: "q"}, Plan{}, report.Report{Question: "q"}, WriteDeps{
 		Model: fake, Loader: prompts.Loader{},
 	})
 	if err != nil {
@@ -245,7 +230,7 @@ func TestWriterIsAStructuredCaller(t *testing.T) {
 // valid answer `{}` also reads as near-empty to a chat-length guard.
 func TestReviewerIsAStructuredCaller(t *testing.T) {
 	m := &requestModel{text: `{"gaps":[]}`}
-	if _, err := Review(context.Background(), store.ResearchJob{Question: "q"}, report.Report{Question: "q"}, WriteDeps{
+	if _, err := Review(context.Background(), store.ResearchJob{Question: "q"}, Plan{}, report.Report{Question: "q"}, WriteDeps{
 		Model: m, Loader: prompts.Loader{},
 	}); err != nil {
 		t.Fatal(err)
@@ -300,6 +285,40 @@ func TestWriteKeepsTheMarkerAfterItsClaim(t *testing.T) {
 	}
 }
 
+func TestALengthStopAtTheCeilingIsNotRetriedIdentically(t *testing.T) {
+	fake := &lengthModel{}
+	deps := WriteDeps{Model: fake, Loader: prompts.Loader{}, Store: &bigEvidenceStore{}}
+	job := store.ResearchJob{ID: uuid.New(), Question: "Q"}
+	_, _ = Write(context.Background(), job, samplePlan(), 1, deps)
+	if fake.calls != 1 {
+		t.Fatalf("calls = %d, want 1: a retry at the ceiling resends the identical request, so it cannot differ", fake.calls)
+	}
+}
+
+type bigEvidenceStore struct{ reviewStore }
+
+func (bigEvidenceStore) EvidenceRows(context.Context, uuid.UUID) ([]store.EvidenceRow, error) {
+	rows := make([]store.EvidenceRow, 0, 20)
+	for i := 0; i < 20; i++ {
+		rows = append(rows, store.EvidenceRow{
+			ChunkID: int64(100 + i), DocumentID: 42, Title: "River Notes", SourceName: "Example",
+			Quote: strings.Repeat("a passage of evidence about the river. ", 60), Kind: "article",
+		})
+	}
+	return rows, nil
+}
+
+type lengthModel struct{ calls int }
+
+func (m *lengthModel) Generate(context.Context, model.GenerateRequest) (model.GenerateResponse, error) {
+	m.calls++
+	return model.GenerateResponse{Text: "", FinishReason: "length"}, nil
+}
+
+func (m *lengthModel) Stream(context.Context, model.GenerateRequest) (model.Stream, error) {
+	return nil, model.ErrNotConfigured
+}
+
 // TestTheWriterBudgetGrowsWithItsPrompt is the third fault in one path.
 func TestTheWriterBudgetGrowsWithItsPrompt(t *testing.T) {
 	small := writeTokens(2_000)
@@ -308,7 +327,7 @@ func TestTheWriterBudgetGrowsWithItsPrompt(t *testing.T) {
 	if large <= small {
 		t.Fatalf("a longer prompt got no more room: %d then %d", small, large)
 	}
-	if got := writeTokens(10_000_000); got != 16_000 {
+	if got := writeTokens(10_000_000); got != 32_000 {
 		t.Fatalf("uncapped: %d", got)
 	}
 	if small < 8_000 {

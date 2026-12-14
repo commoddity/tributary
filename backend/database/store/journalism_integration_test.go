@@ -37,6 +37,28 @@ func TestNewsFilterDropsOnlyMarkedDocuments(t *testing.T) {
 	}
 }
 
+func TestNewsOnlyFilterKeepsOnlyMarkedDocuments(t *testing.T) {
+	ctx := t.Context()
+	p := newProvider(t)
+	const term = "qxjnewsonlymarker"
+	unmarked := insertJournalismPage(t, p, term, false)
+	marked := insertJournalismPage(t, p, term, true)
+
+	only, err := testStore.SearchBM25Filtered(ctx, term, Filter{NewsOnly: true}, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(only) == 0 {
+		t.Fatal("news only returned nothing; the marked pages should fill the page")
+	}
+	if !allIn(only, marked) {
+		t.Fatalf("news only = %v, want only the marked documents %v", docIDs(only), keys(marked))
+	}
+	if len(unmarked) == 0 {
+		t.Fatal("the fixture seeded no unmarked page, so the filter proves nothing")
+	}
+}
+
 func insertJournalismPage(t *testing.T, provider, term string, marked bool) map[int64]struct{} {
 	t.Helper()
 	ids := make(map[int64]struct{}, 10)

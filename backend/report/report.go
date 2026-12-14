@@ -150,6 +150,7 @@ type Scope struct {
 	Works        []string
 	Kinds        []string
 	NewsExcluded bool
+	NewsOnly     bool
 	After        *time.Time
 	Before       *time.Time
 }
@@ -179,6 +180,9 @@ func (r Report) ScopeLine() string {
 	}
 	if scope.NewsExcluded {
 		rests = append(rests, "news outlets excluded")
+	}
+	if scope.NewsOnly {
+		rests = append(rests, "news outlets only")
 	}
 	if scope.After != nil || scope.Before != nil {
 		bounds := ""

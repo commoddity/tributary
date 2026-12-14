@@ -1,0 +1,141 @@
+package research
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/commoddity/tributary/backend/database/store"
+	"github.com/commoddity/tributary/backend/model"
+	"github.com/commoddity/tributary/backend/prompts"
+	"github.com/commoddity/tributary/backend/report"
+)
+
+func reviewStepService(t *testing.T, reply string) (*Service, *fakeTurns) {
+	t.Helper()
+	writer := &fakeTurns{conv: uuid.New(), attached: true}
+	svc := &Service{
+		Conversations: writer,
+		Writer: WriteDeps{
+			Model:  &reviewModel{reply: reply},
+			Loader: prompts.Loader{},
+			Store:  &reviewStore{rep: report.Report{Question: "Q"}},
+		},
+	}
+	return svc, writer
+}
+
+func TestOnlyAnEvidenceGapSendsTheJobBackToSearch(t *testing.T) {
+	svc, _ := reviewStepService(t, `{"unsupported":[],"gaps":["no evidence covers the 1975 coup"]}`)
+	job := store.ResearchJob{ID: uuid.New(), Question: "Q", BudgetUSD: 1.0}
+
+	step, err := svc.reviewStep(context.Background(), job)
+	if err != nil {
+		t.Fatalf("reviewStep: %v", err)
+	}
+	if step.Next != Harvesting {
+		t.Fatalf("next = %v, want harvesting: the reviewer named something a search could find", step.Next)
+	}
+	if len(svc.nextGaps) != 1 || len(svc.nextDraftNotes) != 0 {
+		t.Fatalf("gaps = %v notes = %v, want the gap queued for search only", svc.nextGaps, svc.nextDraftNotes)
+	}
+}
+
+func TestADraftingFindingRewritesWithoutSearching(t *testing.T) {
+	svc, writer := reviewStepService(t,
+		`{"unsupported":["the report claims a 1975 coup no passage states"],"gaps":[]}`)
+	job := store.ResearchJob{ID: uuid.New(), Question: "Q", BudgetUSD: 1.0}
+
+	step, err := svc.reviewStep(context.Background(), job)
+	if err != nil {
+		t.Fatalf("reviewStep: %v", err)
+	}
+	if step.Next != Writing {
+		t.Fatalf("next = %v, want writing: a search cannot make a citation support a sentence it does not support", step.Next)
+	}
+	if step.Reason != reasonReviewRewrite {
+		t.Fatalf("reason = %q, want %q", step.Reason, reasonReviewRewrite)
+	}
+	if len(svc.nextGaps) != 0 {
+		t.Fatalf("gaps = %v, want none: nothing here is findable by searching", svc.nextGaps)
+	}
+	if len(svc.nextDraftNotes) != 1 || !strings.Contains(svc.nextDraftNotes[0], "1975 coup") {
+		t.Fatalf("notes = %v, want the claim carried to the writer", svc.nextDraftNotes)
+	}
+	if len(writer.turns) != 1 || !strings.Contains(writer.turns[0].Content, "no new search") {
+		t.Fatalf("the thread does not say the rewrite made no new search: %+v", writer.turns)
+	}
+}
+
+func TestADraftingFindingIsRewrittenOnlyOnce(t *testing.T) {
+	svc, _ := reviewStepService(t,
+		`{"unsupported":["the report still claims a 1975 coup"],"gaps":[]}`)
+	job := store.ResearchJob{ID: uuid.New(), Question: "Q", BudgetUSD: 1.0, ReviewRounds: 1}
+
+	step, err := svc.reviewStep(context.Background(), job)
+	if err != nil {
+		t.Fatalf("reviewStep: %v", err)
+	}
+	if step.Next != Done {
+		t.Fatalf("next = %v, want done: a second rewrite of the same draft would never converge", step.Next)
+	}
+	if step.Reason != reasonReviewGapsUnresolved {
+		t.Fatalf("reason = %q, want the unresolved marker", step.Reason)
+	}
+}
+
+func TestTheRewriteEdgeCannotBeTakenTwice(t *testing.T) {
+	if err := Allowed(Reviewing, Writing, 0, false); err != nil {
+		t.Fatalf("the first rewrite was refused: %v", err)
+	}
+	if err := Allowed(Reviewing, Writing, 2, false); err == nil {
+		t.Fatal("a rewrite was allowed past the review cap")
+	}
+	if err := Allowed(Reviewing, Harvesting, 2, false); err == nil {
+		t.Fatal("a harvest was allowed past the review cap")
+	}
+}
+
+type capturingModel struct {
+	reply  string
+	prompt string
+}
+
+func (m *capturingModel) Generate(_ context.Context, req model.GenerateRequest) (model.GenerateResponse, error) {
+	if len(req.Messages) > 0 {
+		m.prompt = req.Messages[0].Content
+	}
+	return model.GenerateResponse{Text: m.reply}, nil
+}
+
+func (m *capturingModel) Stream(context.Context, model.GenerateRequest) (model.Stream, error) {
+	return nil, model.ErrNotConfigured
+}
+
+type oneRowStore struct{ reviewStore }
+
+func (oneRowStore) EvidenceRows(context.Context, uuid.UUID) ([]store.EvidenceRow, error) {
+	return []store.EvidenceRow{{
+		ChunkID: 11, DocumentID: 42, Title: "River Notes", SourceName: "Example",
+		Quote: "The river rises in spring.", Kind: "article",
+	}}, nil
+}
+
+func TestTheWriterIsToldWhatTheReviewRejected(t *testing.T) {
+	fake := &capturingModel{reply: `{"summary":"x","sections":[],"open_questions":[]}`}
+	deps := WriteDeps{
+		Model:  fake,
+		Loader: prompts.Loader{},
+		Store:  &oneRowStore{},
+		DraftNotes: []string{
+			"The evidence does not support this claim; drop it: a 1975 coup",
+		},
+	}
+	job := store.ResearchJob{ID: uuid.New(), Question: "Q"}
+	_, _ = Write(context.Background(), job, samplePlan(), 2, deps)
+	if !strings.Contains(fake.prompt, "a 1975 coup") {
+		t.Fatalf("the writer was not told what the review rejected:\n%s", fake.prompt)
+	}
+}

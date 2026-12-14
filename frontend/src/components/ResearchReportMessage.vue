@@ -41,6 +41,14 @@ const exportFormats = computed(() => {
     { format: 'epub' as const, label: 'EPUB', href: links.epub },
   ].filter((item) => Boolean(item.href))
 })
+
+/** revisedNote explains a report the review loop rewrote. The turn keeps one report per
+ * job, so without it a reader who saw the earlier text cannot tell it was replaced. */
+const revisedNote = computed(() => {
+  const revision = props.payload.revision ?? 1
+  if (revision <= 1) return ''
+  return `Version ${revision} of this report. Its own review found more to read after each pass, so the report was rewritten; this is the final version.`
+})
 </script>
 
 <template>
@@ -55,6 +63,14 @@ const exportFormats = computed(() => {
     >
       {{ payload.continues }}
     </div>
+
+    <p
+      v-if="revisedNote !== ''"
+      class="border-border bg-muted/40 rounded-md border-l-2 px-3 py-2 text-sm"
+      data-testid="research-report-revision"
+    >
+      {{ revisedNote }}
+    </p>
 
     <p
       v-if="payload.partial"

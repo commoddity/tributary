@@ -37,7 +37,10 @@ const props = defineProps<{
   relations: PlanRelation[]
   /** The works and authors the plan is grounded in, resolved by the server. */
   works?: PlanWork[]
+  /** scoped is whether the harvest searches only the named works. */
   scoped?: boolean
+  /** focusOnly is the reader's own choice, which reports when it could not be honoured. */
+  focusOnly?: boolean
   expected?: PlanWork[]
   /** True once the plan has been approved, so the card says so. */
   spent?: boolean
@@ -70,8 +73,10 @@ const addedWorks = computed(() => {
 })
 const backgroundWorks = computed(() => works.value.filter((work) => !work.in_corpus))
 
-/** expectedWorks excludes anything already listed above, which is the reader's focus. */
+/** expectedWorks excludes the reader's focus, and is empty under confinement: a
+ * closed search cannot return anything the focus list does not already hold. */
 const expectedWorks = computed(() => {
+  if (props.scoped) return []
   const named = new Set(works.value.map((work) => work.title.toLowerCase()))
   return (props.expected ?? []).filter((work) => !named.has(work.title.toLowerCase()))
 })
@@ -84,11 +89,17 @@ const hasNamedWorks = computed(
     backgroundWorks.value.length > 0,
 )
 
-const namedWorksNote = computed(() =>
-  props.scoped
-    ? 'The research reads only these works, and every claim cites one of them.'
-    : 'The works this question is about. The search also ranges over the whole corpus, so the report may cite works this list does not show.',
-)
+/** namedWorksNote is the promise the harvest will actually keep, which is the one
+ * thing this note exists for. */
+const namedWorksNote = computed(() => {
+  if (props.scoped) {
+    return 'The research reads only these works, and every claim cites one of them.'
+  }
+  if (props.focusOnly) {
+    return 'You asked to search only these works, but the library does not hold them all, so the search also ranges over the corpus.'
+  }
+  return 'These works are read as well as the corpus, so the report may also cite works this list does not show.'
+})
 
 /** namedWorksEmptyNote is the case a survey question produces. */
 const namedWorksEmptyNote =

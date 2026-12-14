@@ -76,7 +76,9 @@ async function mountChat() {
   signIn()
   await router.push({ path: '/', query: {} })
   await router.isReady()
-  const wrapper = mount(App, { global: { plugins: [router] } })
+  // Attached to the body because the panels portal their dialogs there, and a
+  // detached tree leaves those queries empty.
+  const wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
   await flushPromises()
   return wrapper
 }
@@ -152,15 +154,229 @@ describe('ChatView', () => {
       return listResponse()
     }))
     const wrapper = await mountChat()
+    expect(wrapper.get('[data-testid="scope-panel-icon"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="scope-panel-method-label"]').text()).toBe('Literature Review')
     await wrapper.get('[data-testid="scope-panel-toggle"]').trigger('click')
     await flushPromises()
+    expect(wrapper.get('[data-testid="new-research-session"] textarea').attributes('disabled')).toBeDefined()
+
+    const book = Array.from(document.querySelectorAll('[data-testid="scope-kind-pill"]'))
+      .find((pill) => pill.textContent?.trim() === 'Books') as HTMLElement
+    book.click()
+    await flushPromises()
+    ;(document.querySelector('[data-testid="scope-save"]') as HTMLElement).click()
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="scope-banner"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="scope-panel-summary"]').text()).toContain('Articles only')
+    expect(wrapper.get('[data-testid="new-research-session"] textarea').attributes('disabled')).toBeUndefined()
+
     await wrapper.get('[data-testid="new-research-session"] textarea').setValue('q')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     const body = bodies[0]
     expect(body).toBeDefined()
-    expect(body!.kinds).toEqual(['book', 'article'])
+    expect(body!.kinds).toEqual(['article'])
     expect(body!.include_journalism).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('sends the works the reader chose as focus works on a first question', async () => {
+    stubStorage()
+    const bodies: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const target = String(url)
+      if (target.startsWith('/v1/runtime')) return runtimeResponse()
+      if (target.startsWith('/v1/facets')) return facetsResponse()
+      if (target.startsWith('/v1/research/sources')) {
+        return new Response(JSON.stringify({
+          sources: [{ id: 7, title: 'How Europe Underdeveloped Africa', kind: 'book', year: 1972 }],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.startsWith('/v1/research/methods')) {
+        return new Response(JSON.stringify({
+          methods: [{ name: 'literature-review', description: 'Survey the range of positions.', works_mode: 'add' }],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+        bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
+        return new Response(JSON.stringify({
+          id: 'job-1', question: 'q', state: 'planning', method: 'literature-review',
+          conversation_id: 'c1', plan: {},
+        }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.includes('/v1/research/job-1/events')) return sse([])
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    await wrapper.get('[data-testid="scope-panel-toggle"]').trigger('click')
+    await flushPromises()
+    ;(document.querySelector('[data-testid="scope-choose-works"]') as HTMLElement).click()
+    await flushPromises()
+
+    const search = document.querySelector('[data-testid="works-dialog-search"]') as HTMLInputElement
+    search.value = 'underdeveloped'
+    search.dispatchEvent(new Event('input'))
+    await flushPromises()
+    ;(document.querySelector('[data-testid="works-dialog-search-button"]') as HTMLElement).click()
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-testid="works-dialog-result"]')).not.toBeNull()
+    })
+    ;(document.querySelector('[data-testid="works-dialog-result"]') as HTMLElement).click()
+    await flushPromises()
+    ;(document.querySelector('[data-testid="works-dialog-done"]') as HTMLElement).click()
+    await flushPromises()
+    ;(document.querySelector('[data-testid="scope-save"]') as HTMLElement).click()
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="scope-panel-summary"]').text()).toContain('1 work')
+
+    await wrapper.get('[data-testid="new-research-session"] textarea').setValue('q')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    const body = bodies[0]
+    expect(body).toBeDefined()
+    expect(body!.focus_works).toEqual(['How Europe Underdeveloped Africa'])
+    expect(body!.focus_only).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('confines the search when the reader chose only those works', async () => {
+    stubStorage()
+    const bodies: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const target = String(url)
+      if (target.startsWith('/v1/runtime')) return runtimeResponse()
+      if (target.startsWith('/v1/facets')) return facetsResponse()
+      if (target.startsWith('/v1/research/sources')) {
+        return new Response(JSON.stringify({
+          sources: [{ id: 7, title: 'How Europe Underdeveloped Africa', kind: 'book', year: 1972 }],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.startsWith('/v1/research/methods')) {
+        return new Response(JSON.stringify({
+          methods: [{ name: 'literature-review', description: 'Survey the range of positions.', works_mode: 'add' }],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+        bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
+        return new Response(JSON.stringify({
+          id: 'job-1', question: 'q', state: 'planning', method: 'literature-review',
+          conversation_id: 'c1', plan: {},
+        }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.includes('/v1/research/job-1/events')) return sse([])
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    await wrapper.get('[data-testid="scope-panel-toggle"]').trigger('click')
+    await flushPromises()
+    ;(document.querySelector('[data-testid="scope-choose-works"]') as HTMLElement).click()
+    await flushPromises()
+
+    const search = document.querySelector('[data-testid="works-dialog-search"]') as HTMLInputElement
+    search.value = 'underdeveloped'
+    search.dispatchEvent(new Event('input'))
+    await flushPromises()
+    ;(document.querySelector('[data-testid="works-dialog-search-button"]') as HTMLElement).click()
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-testid="works-dialog-result"]')).not.toBeNull()
+    })
+    ;(document.querySelector('[data-testid="works-dialog-result"]') as HTMLElement).click()
+    await flushPromises()
+    ;(document.querySelector('[data-testid="works-dialog-done"]') as HTMLElement).click()
+    await flushPromises()
+
+    const only = document.querySelector('[data-testid="scope-focus-only"]') as HTMLElement
+    expect(only).not.toBeNull()
+    only.click()
+    await flushPromises()
+    ;(document.querySelector('[data-testid="scope-save"]') as HTMLElement).click()
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="scope-panel-summary"]').text()).toContain('1 work only')
+
+    await wrapper.get('[data-testid="new-research-session"] textarea').setValue('q')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    const body = bodies[0]
+    expect(body).toBeDefined()
+    expect(body!.focus_works).toEqual(['How Europe Underdeveloped Africa'])
+    expect(body!.focus_only).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('confines the search when the method declares its works as a filter', async () => {
+    stubStorage()
+    const bodies: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const target = String(url)
+      if (target.startsWith('/v1/runtime')) return runtimeResponse()
+      if (target.startsWith('/v1/facets')) return facetsResponse()
+      if (target.startsWith('/v1/research/sources')) {
+        return new Response(JSON.stringify({
+          sources: [
+            { id: 7, title: 'How Europe Underdeveloped Africa', kind: 'book', year: 1972 },
+            { id: 8, title: 'Class Struggles in Tanzania', kind: 'book', year: 1975 },
+          ],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.startsWith('/v1/research/methods')) {
+        return new Response(JSON.stringify({
+          methods: [
+            { name: 'literature-review', description: 'Survey.', works_mode: 'add' },
+            { name: 'compare-sources', description: 'Set sources beside each other.', works_mode: 'filter' },
+          ],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+        bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
+        return new Response(JSON.stringify({
+          id: 'job-1', question: 'q', state: 'planning', method: 'compare-sources',
+          conversation_id: 'c1', plan: {},
+        }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.includes('/v1/research/job-1/events')) return sse([])
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    await wrapper.get('[data-testid="scope-panel-toggle"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="method-picker"] select').setValue('compare-sources')
+    await flushPromises()
+    ;(document.querySelector('[data-testid="scope-choose-works"]') as HTMLElement).click()
+    await flushPromises()
+
+    const search = document.querySelector('[data-testid="works-dialog-search"]') as HTMLInputElement
+    search.value = 'underdeveloped'
+    search.dispatchEvent(new Event('input'))
+    await flushPromises()
+    ;(document.querySelector('[data-testid="works-dialog-search-button"]') as HTMLElement).click()
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-testid="works-dialog-result"]')).not.toBeNull()
+    })
+    for (let i = 0; i < 2; i++) {
+      const next = document.querySelector('[data-testid="works-dialog-result"]') as HTMLElement | null
+      expect(next).not.toBeNull()
+      next!.click()
+      await flushPromises()
+    }
+    ;(document.querySelector('[data-testid="works-dialog-done"]') as HTMLElement).click()
+    await flushPromises()
+    ;(document.querySelector('[data-testid="scope-save"]') as HTMLElement).click()
+    await flushPromises()
+
+    await wrapper.get('[data-testid="new-research-session"] textarea').setValue('q')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    const body = bodies[0]
+    expect(body).toBeDefined()
+    expect(body!.method).toBe('compare-sources')
+    expect(body!.focus_works).toEqual(['How Europe Underdeveloped Africa', 'Class Struggles in Tanzania'])
+    expect(body!.focus_only).toBe(true)
     wrapper.unmount()
   })
 
@@ -178,6 +394,8 @@ describe('ChatView', () => {
     expect(start.text()).toContain('Start research')
     expect(start.classes()).toContain('rounded-md')
     expect(start.classes()).not.toContain('rounded-full')
+    expect(start.classes()).toContain('bg-start')
+    expect(start.classes()).not.toContain('font-display')
     expect(start.find('svg').exists()).toBe(true)
     const stripe = start.element.parentElement!
     expect(stripe.className).toContain('justify-end')
@@ -499,11 +717,74 @@ describe('ChatView', () => {
       expect(question.text()).toContain('Research question')
       const transcript = wrapper.get('[role="log"]')
       expect(transcript.element.contains(question.element)).toBe(false)
-      expect(wrapper.get('[data-testid="research-status"]').text()).toContain('The plan is ready to read.')
+      expect(wrapper.find('[data-testid="research-status"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="research-plan-modify-toggle"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="scope-panel-toggle"]').exists()).toBe(false)
 
       released?.()
       await vi.waitFor(() => {
         expect(wrapper.get('[data-testid="research-status"]').text()).toContain('Reading the corpus')
+      })
+      expect(wrapper.find('[data-testid="research-plan-modify-toggle"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="scope-panel-toggle"]').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    it('stops a running job after confirmation and returns to the modify-plan dock', async () => {
+      stubStorage()
+      let stopCalled = false
+      let approved = false
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target.startsWith('/v1/facets')) return facetsResponse()
+        if (target.includes('/v1/research/job-1/approve') && (init?.method ?? 'GET') === 'POST') {
+          approved = true
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'harvesting',
+            method: 'literature-review', conversation_id: 'c1', plan: {},
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/research/job-1/stop') && (init?.method ?? 'GET') === 'POST') {
+          stopCalled = true
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'awaiting_review',
+            method: 'literature-review', conversation_id: 'c1', plan: {},
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/research/job-1/events')) {
+          return new Response(new ReadableStream(), { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+        }
+        if (target === '/v1/research/job-1') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question,
+            state: approved && !stopCalled ? 'harvesting' : 'awaiting_review',
+            method: 'literature-review', conversation_id: 'c1', plan: {},
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/conversations/c1')) return researchThread(planPayload)
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-plan-modify-toggle"]').exists()).toBe(true)
+      })
+      await wrapper.get('[data-testid="research-plan-start"]').trigger('click')
+      await vi.waitFor(() => {
+        expect(wrapper.text()).toContain('Reading the corpus')
+      })
+
+      await wrapper.get('form').trigger('submit')
+      await vi.waitFor(() => {
+        expect(document.querySelector('[data-testid="research-cancel-confirm"]')).not.toBeNull()
+      })
+      ;(document.querySelector('[data-testid="research-cancel-confirm"]') as HTMLElement).click()
+      await vi.waitFor(() => {
+        expect(stopCalled).toBe(true)
+        expect(wrapper.find('[data-testid="research-plan-modify-toggle"]').exists()).toBe(true)
+        expect(wrapper.find('[data-testid="research-status"]').exists()).toBe(false)
       })
       wrapper.unmount()
     })
@@ -552,8 +833,115 @@ describe('ChatView', () => {
       wrapper.unmount()
     })
 
-    it('does not offer Start on a job that has already stopped', async () => {
+    it('writes a rewritten sub-question through the plan endpoint', async () => {
       stubStorage()
+      const bodies: Record<string, unknown>[] = []
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target.startsWith('/v1/facets')) return facetsResponse()
+        if (target === '/v1/research/job-1/plan' && (init?.method ?? 'GET') === 'PATCH') {
+          bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'awaiting_review',
+            method: 'literature-review', conversation_id: 'c1', plan: {}, plan_revision: 2,
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target === '/v1/research/job-1') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'awaiting_review',
+            method: 'literature-review', conversation_id: 'c1', plan_revision: 1,
+            plan: {
+              version: 'v1', method: 'literature-review', concepts: [], relations: [],
+              sub_questions: planPayload.sub_questions,
+            },
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/conversations/c1')) return researchThread(planPayload)
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-plan"]').exists()).toBe(true)
+      })
+      await wrapper.get('[data-testid="research-plan-modify-toggle"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="plan-section-questions-trigger"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="research-plan-subquestion-sq1"]').setValue('How were the mines organised?')
+      await wrapper.get('[data-testid="research-plan-modify-apply"]').trigger('click')
+      await vi.waitFor(() => {
+        expect(bodies).toHaveLength(1)
+      })
+      const sent = (bodies[0]!.plan as { sub_questions: { id: string; text: string }[] }).sub_questions
+      expect(sent[0]!.text).toBe('How were the mines organised?')
+      expect(sent[1]!.text).toBe('What did independence change?')
+      wrapper.unmount()
+    })
+
+    it('writes an added question and omits a removed one through the plan endpoint', async () => {
+      stubStorage()
+      const bodies: Record<string, unknown>[] = []
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target.startsWith('/v1/facets')) return facetsResponse()
+        if (target === '/v1/research/job-1/plan' && (init?.method ?? 'GET') === 'PATCH') {
+          bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'awaiting_review',
+            method: 'literature-review', conversation_id: 'c1', plan: {}, plan_revision: 2,
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target === '/v1/research/job-1') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'awaiting_review',
+            method: 'literature-review', conversation_id: 'c1', plan_revision: 1,
+            plan: {
+              version: 'v1', method: 'literature-review', concepts: [], relations: [],
+              sub_questions: planPayload.sub_questions,
+            },
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/conversations/c1')) return researchThread(planPayload)
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-plan"]').exists()).toBe(true)
+      })
+      await wrapper.get('[data-testid="research-plan-modify-toggle"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="plan-section-questions-trigger"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="research-plan-add-question"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid^="research-plan-subquestion-sq_reader_"]').setValue('Who revised the reading?')
+      const remove = wrapper.findAll('[data-testid="research-plan-remove-question"]')
+      await remove[0]!.trigger('click')
+      await flushPromises()
+      const confirmRemove = document.querySelector('[data-testid="research-plan-remove-question-confirm"]') as HTMLElement
+      confirmRemove.click()
+      await flushPromises()
+      await wrapper.get('[data-testid="research-plan-modify-apply"]').trigger('click')
+      await vi.waitFor(() => {
+        expect(bodies).toHaveLength(1)
+      })
+
+      const sent = (bodies[0]!.plan as { sub_questions: { id: string; text: string }[] }).sub_questions
+      expect(sent.map((line) => line.id)).toEqual(['sq2', expect.stringContaining('sq_reader_')])
+      expect(sent.map((line) => line.text)).toEqual([
+        'What did independence change?',
+        'Who revised the reading?',
+      ])
+      wrapper.unmount()
+    })
+
+    it('does not offer Start on a job that has already stopped', async () => {      stubStorage()
       vi.stubGlobal('fetch', vi.fn(async (url: string) => {
         const target = String(url)
         if (target.startsWith('/v1/runtime')) {
@@ -821,6 +1209,47 @@ describe('ChatView', () => {
       wrapper.unmount()
     })
 
+    it('renders the line a review round wrote, so a rewrite has a stated reason', async () => {
+      stubStorage()
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target.startsWith('/v1/facets')) return facetsResponse()
+        if (target.includes('/v1/conversations/c1')) {
+          return new Response(JSON.stringify({
+            id: 'c1',
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-02T00:00:00Z',
+            messages: [
+              { id: 'm0', role: 'user', content: 'q', created_at: '2026-01-01T00:00:00Z' },
+              {
+                id: 'm1', role: 'assistant', kind: 'research_progress',
+                content: 'The draft is written, and its own review found 9 points it would search again for.',
+                payload: { job_id: 'job-1' },
+                created_at: '2026-01-01T00:00:01Z',
+              },
+              {
+                id: 'm2', role: 'assistant', content: 'It narrowed [1].', kind: 'research_report',
+                payload: { job_id: 'job-1', question: 'q', exports: {}, revision: 2 },
+                created_at: '2026-01-01T00:00:02Z',
+              },
+            ],
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-report"]').exists()).toBe(true)
+      })
+      const line = wrapper.get('[data-testid="research-progress"]')
+      expect(line.text()).toContain('its own review found 9 points')
+      expect(wrapper.get('[data-testid="research-report-revision"]').text()).toContain('Version 2')
+      wrapper.unmount()
+    })
+
     function reportThread(reports = 1, reportPayload: Record<string, unknown> = {}) {
       const messages: unknown[] = []
       for (let i = 0; i < reports; i++) {
@@ -871,6 +1300,18 @@ describe('ChatView', () => {
       })
       return wrapper
     }
+
+    it('drops the composer top rounding when a strip sits above it', async () => {
+      const wrapper = await mountReportThread(async () => listResponse())
+
+      const groups = wrapper.findAll('[data-slot="input-group"]')
+      const joined = groups.filter((group) => group.classes().includes('rounded-t-none'))
+      expect(joined.length).toBeGreaterThan(0)
+      for (const group of joined) {
+        expect(group.classes()).toContain('border-t-0')
+      }
+      wrapper.unmount()
+    })
 
     it('caps what a clarification may take and lets research further take every gap', async () => {
       const wrapper = await mountReportThread(async () => listResponse())

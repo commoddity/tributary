@@ -164,12 +164,37 @@ func TestEngineCancelDropsStep(t *testing.T) {
 	}
 }
 
+func TestEngineStopReturnsThePlanToReview(t *testing.T) {
+	mem := newMem()
+	eng := engine(mem, nil)
+	job := mustCreate(t, eng, "q")
+	eng.Steps = map[State]Step{
+		Planning: func(context.Context, store.ResearchJob) (StepResult, error) {
+			return StepResult{Next: AwaitingReview}, nil
+		},
+	}
+	mustRun(t, eng, "w1")
+	mustState(t, mem, job.ID, AwaitingReview)
+	if err := eng.Approve(context.Background(), job.ID, "reader"); err != nil {
+		t.Fatalf("approve: %v", err)
+	}
+	mustState(t, mem, job.ID, Harvesting)
+
+	if err := eng.Stop(context.Background(), job.ID, "reader"); err != nil {
+		t.Fatalf("stop: %v", err)
+	}
+	mustState(t, mem, job.ID, AwaitingReview)
+	if err := eng.Stop(context.Background(), job.ID, "reader"); !errors.Is(err, store.ErrWrongState) {
+		t.Fatalf("stop on a job already at review = %v, want ErrWrongState", err)
+	}
+}
+
 func TestEngineDailyLimit(t *testing.T) {
 	mem := newMem()
 	mem.daily = 1
 	eng := engine(mem, nil)
 	mustCreate(t, eng, "q")
-	_, err := eng.Create(context.Background(), "owner", "second", "literature-review")
+	_, err := eng.Create(context.Background(), "owner", "second", "literature-review", nil)
 	var lim *store.ErrLimitReached
 	if !asLimit(err, &lim) || lim.Limit != "daily" {
 		t.Fatalf("err = %v", err)
@@ -202,7 +227,7 @@ func advanceSteps() map[State]Step {
 
 func mustCreate(t *testing.T, eng *Engine, question string) store.ResearchJob {
 	t.Helper()
-	job, err := eng.Create(context.Background(), "owner", question, "literature-review")
+	job, err := eng.Create(context.Background(), "owner", question, "literature-review", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -429,11 +454,37 @@ func (m *memStore) Cancel(_ context.Context, id uuid.UUID, _ string) error {
 	return nil
 }
 
+func (m *memStore) Stop(_ context.Context, id uuid.UUID, _ string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	job := m.jobs[id]
+	if job == nil {
+		return store.ErrResearchJobNotFound
+	}
+	if !Runnable(State(job.State)) {
+		return store.ErrWrongState
+	}
+	job.State = string(AwaitingReview)
+	job.Evidence = 0
+	delete(m.leased, id)
+	m.events[id]++
+	return nil
+}
+
 func (m *memStore) SetScope(_ context.Context, id uuid.UUID, scope store.JobScope) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if job := m.jobs[id]; job != nil {
 		job.Scope = scope
+	}
+	return nil
+}
+
+func (m *memStore) SetResearchFocusOnly(_ context.Context, id uuid.UUID, focusOnly bool) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if job := m.jobs[id]; job != nil {
+		job.FocusOnly = focusOnly
 	}
 	return nil
 }
@@ -482,7 +533,7 @@ func TestAFailingStepStopsAfterItsBudget(t *testing.T) {
 			return StepResult{}, errors.New("model: all providers failed: near-empty answer")
 		},
 	}
-	job, err := eng.Create(context.Background(), "owner", "q", "literature-review")
+	job, err := eng.Create(context.Background(), "owner", "q", "literature-review", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -531,7 +582,7 @@ func TestASuccessfulStepResetsTheBudget(t *testing.T) {
 			return StepResult{Next: AwaitingReview}, nil
 		},
 	}
-	job, err := eng.Create(context.Background(), "owner", "q", "literature-review")
+	job, err := eng.Create(context.Background(), "owner", "q", "literature-review", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -557,7 +608,7 @@ func TestAShutdownIsNotAFailure(t *testing.T) {
 			return StepResult{}, ctx.Err()
 		},
 	}
-	job, err := eng.Create(context.Background(), "owner", "q", "literature-review")
+	job, err := eng.Create(context.Background(), "owner", "q", "literature-review", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

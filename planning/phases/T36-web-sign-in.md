@@ -398,8 +398,7 @@ Subject machine check:
 1. Start the local auth server and the stack with authentication:
 
    ```bash
-   make auth-up       # zeroauthy, copies the CA, assigns roles
-   make dev-up-auth   # API + Vite with auth wired and .env.local loaded
+   make dev-up    # database, migrate, auth server, API and Vite
    ```
 
    Success: `API ready. UI: http://127.0.0.1:5173/`, and `make auth-status` prints the issuer.

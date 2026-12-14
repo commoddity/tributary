@@ -34,8 +34,9 @@ type EvidenceStore interface {
 type SubQuestionScope struct {
 	// Titles are the works as the question named them, shown to the model so it
 	// knows which texts it is reading.
-	Titles      []string
-	DocumentIDs []int64
+	Titles         []string
+	DocumentIDs    []int64
+	OnlyNamedWorks bool
 }
 
 // Title is the scope described for a prompt: one title, or a list when the
@@ -152,7 +153,7 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 		subs = make([]SubQuestion, 0, len(d.Gaps))
 		for i, gap := range d.Gaps {
 			subs = append(subs, SubQuestion{
-				ID: fmt.Sprintf("gap-%d", i+1), Text: gap, Queries: []string{gap},
+				ID: gapIDForReviewPass(job, i), Text: gap, Queries: []string{gap},
 				Rationale: "The self-review found the report does not answer this.",
 			})
 		}
@@ -283,6 +284,90 @@ func (d HarvestDeps) logInfo(msg string, args ...any) {
 	}
 }
 
+func readerConfined(sub SubQuestion, scope *SubQuestionScope) bool {
+	return len(sub.PinnedIDs) == 0 && scope != nil && scope.OnlyNamedWorks
+}
+
+func unconfinedSelectedWorks(scopeIDs, extraWorks []int64) []int64 {
+	if len(scopeIDs) > 0 {
+		return nil
+	}
+	return extraWorks
+}
+
+func (d HarvestDeps) selectedWorkHits(ctx context.Context, job store.ResearchJob, query string, extraWorks []int64, found []search.Hit) []search.Hit {
+	if len(extraWorks) == 0 {
+		return nil
+	}
+	seen := make(map[int64]bool, len(found))
+	for _, hit := range found {
+		if len(hit.ChunkIDs) > 0 {
+			seen[hit.ChunkIDs[0]] = true
+		}
+	}
+	perWork := make([][]search.Hit, 0, len(extraWorks))
+	for _, docID := range extraWorks {
+		extra, err := d.Retriever.Search(ctx, search.SearchRequest{
+			Query: query, Limit: extraWorkCandidates, SkipRerank: d.SkipRerank,
+			DocumentIDs: []int64{docID}, ProseOnly: true, MaxPerDocument: search.MaxPerDocumentUnlimited,
+			Kinds: job.Scope.Kinds, ExcludeNews: newsExcluded(job.Scope), NewsOnly: newsOnly(job.Scope),
+			PublishedAfter: job.Scope.PublishedAfter, PublishedBefore: job.Scope.PublishedBefore,
+		})
+		if err != nil {
+			d.logInfo("research_harvest", "outcome", "selected_work_failed", "job_id", job.ID.String(),
+				"document_id", docID, "error", err.Error())
+			continue
+		}
+		kept := make([]search.Hit, 0, len(extra.Hits))
+		for _, hit := range extra.Hits {
+			if len(hit.ChunkIDs) == 0 || seen[hit.ChunkIDs[0]] {
+				continue
+			}
+			seen[hit.ChunkIDs[0]] = true
+			kept = append(kept, hit)
+		}
+		perWork = append(perWork, kept)
+	}
+	return roundRobin(perWork)
+}
+
+func gapIDForReviewPass(job store.ResearchJob, i int) string {
+	return fmt.Sprintf("gap-r%d-%d", job.ReviewRounds, i+1)
+}
+
+func roundRobin(perWork [][]search.Hit) []search.Hit {
+	out := make([]search.Hit, 0, len(perWork)*extraWorkCandidates)
+	for depth := 0; ; depth++ {
+		added := false
+		for _, hits := range perWork {
+			if depth >= len(hits) {
+				continue
+			}
+			out = append(out, hits[depth])
+			added = true
+		}
+		if !added {
+			return out
+		}
+	}
+}
+
+func interleavedHits(corpus, selected []search.Hit) []search.Hit {
+	if len(selected) == 0 {
+		return corpus
+	}
+	out := make([]search.Hit, 0, len(corpus)+len(selected))
+	for i := 0; i < len(corpus) || i < len(selected); i++ {
+		if i < len(corpus) {
+			out = append(out, corpus[i])
+		}
+		if i < len(selected) {
+			out = append(out, selected[i])
+		}
+	}
+	return out
+}
+
 // harvestOne runs one sub-question in two stages per turn.
 func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQuestion, method string, glossary map[string]string, d HarvestDeps, cfg HarvestConfig) (int, int, error) {
 	prompt, err := d.Loader.Text(harvestPromptFile)
@@ -298,6 +383,8 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 	} else if d.Scope != nil && len(d.Scope.DocumentIDs) > 0 {
 		scopeIDs = append(scopeIDs, d.Scope.DocumentIDs...)
 	}
+	strictScope := readerConfined(sub, d.Scope)
+	extraWorks := unconfinedSelectedWorks(scopeIDs, d.ExtraWorks)
 
 	candidates := harvestCandidates
 	calls := cfg.MaxToolCalls
@@ -321,7 +408,7 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 			Query: query, Limit: candidates, SkipRerank: d.SkipRerank,
 			DocumentIDs: scopeIDs,
 			ProseOnly:   true,
-			Kinds:       job.Scope.Kinds, ExcludeNews: !job.Scope.IncludeJournalism,
+			Kinds:       job.Scope.Kinds, ExcludeNews: newsExcluded(job.Scope), NewsOnly: newsOnly(job.Scope),
 			PublishedAfter: job.Scope.PublishedAfter, PublishedBefore: job.Scope.PublishedBefore,
 		}
 		if len(scopeIDs) > 0 {
@@ -342,35 +429,25 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 			Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: call + 1, Kind: "query",
 			Payload: map[string]any{
 				"query": query, "limit": candidates, "document_ids": scopeIDs,
-				"extra_document_ids": d.ExtraWorks, "returned": len(resp.Hits),
+				"returned": len(resp.Hits),
 			},
 		})
-		if len(d.ExtraWorks) > 0 && len(scopeIDs) == 0 {
-			extra, xerr := d.Retriever.Search(ctx, search.SearchRequest{
-				Query: query, Limit: candidates, SkipRerank: d.SkipRerank,
-				DocumentIDs: d.ExtraWorks, ProseOnly: true, MaxPerDocument: search.MaxPerDocumentUnlimited,
-				Kinds: job.Scope.Kinds, ExcludeNews: !job.Scope.IncludeJournalism,
-				PublishedAfter: job.Scope.PublishedAfter, PublishedBefore: job.Scope.PublishedBefore,
+		extra := d.selectedWorkHits(ctx, job, query, extraWorks, resp.Hits)
+		resp.Hits = interleavedHits(resp.Hits, extra)
+		if len(extraWorks) > 0 {
+			d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
+				Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: call + 1, Kind: "query",
+				Payload: map[string]any{
+					"query": query, "extra_document_ids": extraWorks,
+					"returned": len(extra), "shown": traceHits(extra),
+				},
 			})
-			if xerr == nil {
-				seenHit := make(map[int64]bool, len(resp.Hits))
-				for _, h := range resp.Hits {
-					if len(h.ChunkIDs) > 0 {
-						seenHit[h.ChunkIDs[0]] = true
-					}
-				}
-				for _, h := range extra.Hits {
-					if len(h.ChunkIDs) > 0 && !seenHit[h.ChunkIDs[0]] {
-						resp.Hits = append(resp.Hits, h)
-					}
-				}
-			}
 		}
-		if len(resp.Hits) == 0 && len(scopeIDs) > 0 {
+		if len(resp.Hits) == 0 && len(scopeIDs) > 0 && !strictScope {
 			resp, gerr = d.Retriever.Search(ctx, search.SearchRequest{
 				Query: query, Limit: candidates, SkipRerank: d.SkipRerank,
 				ProseOnly: true,
-				Kinds:     job.Scope.Kinds, ExcludeNews: !job.Scope.IncludeJournalism,
+				Kinds:     job.Scope.Kinds, ExcludeNews: newsExcluded(job.Scope), NewsOnly: newsOnly(job.Scope),
 				PublishedAfter: job.Scope.PublishedAfter, PublishedBefore: job.Scope.PublishedBefore,
 			})
 			if gerr != nil {
@@ -399,11 +476,13 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 		})
 
 		shortlist := shortlistPrompt(prompt, job, sub, method, glossary, query, resp.Hits, d.StandingQuestion)
+		budget := shortlistTokens(len(shortlist))
 		choice, gerr := d.Model.Generate(ctx, model.GenerateRequest{
-			Messages:   []model.Message{{Role: "user", Content: shortlist}},
-			MaxTokens:  shortlistTokens(len(shortlist)),
-			Role:       model.RoleUtility,
-			AllowShort: true,
+			Messages:        []model.Message{{Role: "user", Content: shortlist}},
+			MaxTokens:       budget,
+			Role:            model.RoleUtility,
+			AllowShort:      true,
+			ReasoningEffort: model.ReasoningEffortLow,
 		})
 		if gerr != nil {
 			d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
@@ -415,13 +494,14 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 		if choice.FinishReason == "length" && strings.TrimSpace(choice.Text) == "" {
 			d.logInfo("research_harvest", "outcome", "shortlist_retry", "job_id", job.ID.String(),
 				"sub_question", sub.ID, "prompt_chars", len(shortlist),
-				"max_tokens", shortlistTokens(len(shortlist)),
+				"max_tokens", budget,
 				"reasoning_tokens", choice.Usage.ReasoningTokens)
 			choice, gerr = d.Model.Generate(ctx, model.GenerateRequest{
-				Messages:   []model.Message{{Role: "user", Content: shortlist}},
-				MaxTokens:  shortlistTokens(len(shortlist)) * 2,
-				Role:       model.RoleUtility,
-				AllowShort: true,
+				Messages:        []model.Message{{Role: "user", Content: shortlist}},
+				MaxTokens:       budget,
+				Role:            model.RoleUtility,
+				AllowShort:      true,
+				ReasoningEffort: model.ReasoningEffortLow,
 			})
 			if gerr != nil {
 				d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
@@ -435,7 +515,7 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 			fallback := topHits(resp.Hits)
 			d.logInfo("research_harvest", "outcome", "shortlist_truncated", "job_id", job.ID.String(),
 				"sub_question", sub.ID, "prompt_chars", len(shortlist),
-				"max_tokens", shortlistTokens(len(shortlist))*2,
+				"max_tokens", budget,
 				"reasoning_tokens", choice.Usage.ReasoningTokens, "fallback", len(fallback))
 			d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
 				Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: call + 1, Kind: "shortlist",
@@ -462,11 +542,17 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 				"usage": choice.Usage, "chosen": traceHits(wanted),
 			},
 		})
+		if choice.FinishReason == "length" && len(wanted) > 0 {
+			d.logInfo("research_harvest", "outcome", "shortlist_salvaged", "job_id", job.ID.String(),
+				"sub_question", sub.ID, "prompt_chars", len(shortlist), "max_tokens", budget,
+				"completion_tokens", choice.Usage.OutputTokens,
+				"reasoning_tokens", choice.Usage.ReasoningTokens, "chosen", len(wanted))
+		}
 		if len(wanted) == 0 {
 			d.logInfo("research_harvest", "outcome", "shortlist_empty", "job_id", job.ID.String(),
 				"sub_question", sub.ID, "candidates", len(resp.Hits),
 				"prompt_chars", len(shortlist), "answer_runes", len([]rune(choice.Text)),
-				"finish", choice.FinishReason, "max_tokens", 4000,
+				"finish", choice.FinishReason, "max_tokens", budget,
 				"completion_tokens", choice.Usage.OutputTokens,
 				"reasoning_tokens", choice.Usage.ReasoningTokens,
 				"answer", clip(choice.Text, 120))
@@ -682,6 +768,9 @@ const (
 	scopedMaxToolCalls      = 6
 )
 
+// extraWorkCandidates is the window for one selected work, small enough that twelve cannot crowd out the corpus.
+const extraWorkCandidates = 3
+
 // shortlistClip is how much of each passage stage one shows.
 const shortlistClip = 700
 
@@ -798,20 +887,12 @@ func writeContext(b *strings.Builder, job store.ResearchJob, sub SubQuestion, me
 	}
 }
 
-// parseChunkIDs reads the shortlist answer. Ids the search did not return are
-// ignored, so the model cannot introduce a passage.
+// parseChunkIDs reads the shortlist answer, taking a truncated array's completed
+// ids and ignoring any the search did not return, so the model cannot introduce
+// a passage.
 func parseChunkIDs(raw string, visible map[int64]search.Hit) []search.Hit {
-	start := strings.Index(raw, "[")
-	end := strings.LastIndex(raw, "]")
-	if start < 0 || end <= start {
-		return nil
-	}
-	var ids []int64
-	if err := json.Unmarshal([]byte(raw[start:end+1]), &ids); err != nil {
-		return nil
-	}
-	out := make([]search.Hit, 0, len(ids))
-	for _, id := range ids {
+	out := make([]search.Hit, 0, maxReadPerTurn)
+	for _, id := range chunkIDsIn(raw) {
 		if hit, ok := visible[id]; ok && len(hit.ChunkIDs) > 0 {
 			out = append(out, hit)
 		}
@@ -820,6 +901,70 @@ func parseChunkIDs(raw string, visible map[int64]search.Hit) []search.Hit {
 		}
 	}
 	return out
+}
+
+func chunkIDsIn(raw string) []int64 {
+	start := strings.Index(raw, "[")
+	if start < 0 {
+		return nil
+	}
+	body := raw[start:]
+	dec := json.NewDecoder(strings.NewReader(body))
+	dec.UseNumber()
+	var ids []int64
+	depth, key := 0, ""
+	pendingKey := false
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return ids
+		}
+		switch v := tok.(type) {
+		case json.Delim:
+			switch v {
+			case '[', '{':
+				depth++
+				if v == '{' {
+					key, pendingKey = "", true
+				}
+			case ']':
+				depth--
+				if depth == 0 {
+					return ids
+				}
+			case '}':
+				depth--
+			case ',':
+				if depth > 1 {
+					key, pendingKey = "", true
+				}
+			}
+		case string:
+			if pendingKey {
+				key = v
+			}
+			pendingKey = false
+		case json.Number:
+			named := depth == 1 || (depth == 2 && key == "chunk_id")
+			key, pendingKey = "", false
+			id, err := v.Int64()
+			if err != nil || !named || !numberEnded(body, dec.InputOffset()) {
+				continue
+			}
+			ids = append(ids, id)
+		}
+	}
+}
+
+func numberEnded(body string, offset int64) bool {
+	if offset <= 0 || offset >= int64(len(body)) {
+		return false
+	}
+	switch body[offset] {
+	case ',', '}', ']', ' ', '\t', '\n', '\r':
+		return true
+	}
+	return false
 }
 
 // maxReadPerTurn bounds stage two, so one turn cannot send a whole book.

@@ -17,6 +17,11 @@ type Querier interface {
 	ClaimResearchJob(ctx context.Context, arg ClaimResearchJobParams) (ClaimResearchJobRow, error)
 	ClaimResearchJobByID(ctx context.Context, arg ClaimResearchJobByIDParams) (ClaimResearchJobByIDRow, error)
 	ClearActiveEmbeddingSets(ctx context.Context) error
+	ClearResearchEvidence(ctx context.Context, jobID pgtype.UUID) error
+	// A stop discards what the harvest had read, because the plan it read for is about
+	// to be editable: keeping a finished sub-question would let a rewritten line be
+	// skipped and the report cite evidence for the line the reader replaced.
+	ClearResearchHarvest(ctx context.Context, jobID pgtype.UUID) error
 	// A step that committed a transition starts a fresh budget, so a later state
 	// that fails is not judged by an earlier state's mistakes.
 	ClearResearchStepAttempts(ctx context.Context, id pgtype.UUID) error
@@ -39,6 +44,16 @@ type Querier interface {
 	CountResearchEvidence(ctx context.Context, jobID pgtype.UUID) (int64, error)
 	CountSectionsByDocument(ctx context.Context, documentID int64) (int64, error)
 	CountSegmentsByDocument(ctx context.Context, documentID int64) (int64, error)
+	// Counts the works a SearchDocuments page is drawn from, so a picker can say "1-20
+	// of 3,053" rather than implying its first page is the whole library.
+	//
+	// Matched is counted before the excluded titles are removed. Without it a picker whose
+	// every match was already chosen would report no match at all, which is the same lie
+	// the unfiltered list used to tell: the work exists, the reader already has it.
+	//
+	// The predicate must stay in step with SearchDocuments: a count that disagreed with
+	// the rows would make the last page wrong, which is worse than not paging at all.
+	CountSourceMatches(ctx context.Context, arg CountSourceMatchesParams) (CountSourceMatchesRow, error)
 	CountTopicsBySlug(ctx context.Context, slug string) (int64, error)
 	DeleteChunksByDocument(ctx context.Context, documentID int64) error
 	DeleteConversation(ctx context.Context, arg DeleteConversationParams) (int64, error)
@@ -85,6 +100,11 @@ type Querier interface {
 	// answer that restarts at [1] makes every earlier marker ambiguous. A new answer
 	// starts from this value plus one.
 	HighestCitationNumber(ctx context.Context, conversationID pgtype.UUID) (int32, error)
+	// The highest citation number in a conversation, ignoring the report one job wrote.
+	// A revision replaces that report, so its own old numbers must not raise the offset:
+	// counting them renumbered a 44-source revision to start at [31] and left the first
+	// thirty unused.
+	HighestCitationNumberExcludingJob(ctx context.Context, arg HighestCitationNumberExcludingJobParams) (int32, error)
 	InsertChunk(ctx context.Context, arg InsertChunkParams) (int64, error)
 	InsertChunkEmbedding(ctx context.Context, arg InsertChunkEmbeddingParams) (int64, error)
 	InsertConversation(ctx context.Context, arg InsertConversationParams) (InsertConversationRow, error)
@@ -105,6 +125,10 @@ type Querier interface {
 	InsertSection(ctx context.Context, arg InsertSectionParams) error
 	InsertSegment(ctx context.Context, arg InsertSegmentParams) error
 	InsertUsageEvent(ctx context.Context, arg InsertUsageEventParams) error
+	// The final report for a job: the one citing the most evidence, then the newest. A review
+	// round can write a narrower report than the pass before it, and shipping that one threw
+	// away evidence the job had already read — one run's third revision cited 30 sources where
+	// its second cited 44.
 	LatestResearchReport(ctx context.Context, jobID pgtype.UUID) (LatestResearchReportRow, error)
 	ListChunkTexts(ctx context.Context, dollar_1 []int64) ([]ListChunkTextsRow, error)
 	ListChunkVectorsByDocument(ctx context.Context, arg ListChunkVectorsByDocumentParams) ([]ListChunkVectorsByDocumentRow, error)
@@ -156,6 +180,9 @@ type Querier interface {
 	// A step that outlives the lease would be reclaimed and restarted while it is
 	// still working. The worker extends its own lease while the step runs.
 	RenewResearchLease(ctx context.Context, arg RenewResearchLeaseParams) (int64, error)
+	// How many citations the job's report turn currently holds. A revision that cites fewer is
+	// dropped, so a later pass cannot replace a wider report with a narrower one.
+	ResearchReportTurnForJob(ctx context.Context, arg ResearchReportTurnForJobParams) (int32, error)
 	// The guard is evaluated in the same statement as the insert, so a concurrent
 	// request cannot slip past a check made a moment earlier.
 	ReserveUsage(ctx context.Context, arg ReserveUsageParams) (UsageReservation, error)
@@ -172,13 +199,17 @@ type Querier interface {
 	ResolveDocumentByTitle(ctx context.Context, title string) (ResolveDocumentByTitleRow, error)
 	SearchChunksBM25(ctx context.Context, arg SearchChunksBM25Params) ([]SearchChunksBM25Row, error)
 	SearchChunksByCosine(ctx context.Context, arg SearchChunksByCosineParams) ([]SearchChunksByCosineRow, error)
-	// Finds works by title for the plan checkpoint's Sources control.
+	// Finds works for the plan checkpoint's Sources control.
 	//
 	// Distinct from ResolveDocumentByTitle, and deliberately so. That one is an
 	// exact case-insensitive match used to scope a sub-question to a work the
 	// question named; a fuzzy match there would silently scope a question to the
 	// wrong book. Here the reader is choosing from a list, so a substring match is
 	// what they expect, and a wrong hit is visible and rejected.
+	//
+	// A reader types what they remember, which is as often an author or a subject as
+	// a title, so all three are searched. Topics are matched through EXISTS rather
+	// than a join so one work with two matching subjects is listed once.
 	//
 	// `documents` has no index, so this is a sequential scan. On a local corpus of a
 	// few thousand rows that is well under a millisecond; it is the right trade
@@ -187,11 +218,20 @@ type Querier interface {
 	//
 	// The kind and year are returned so a picker can disambiguate two works sharing a
 	// title, which a bare title list cannot.
-	SearchDocumentsByTitle(ctx context.Context, arg SearchDocumentsByTitleParams) ([]SearchDocumentsByTitleRow, error)
+	//
+	// An empty kinds array searches the whole library: a picker with no filter
+	// selected must still find works. COALESCE is load-bearing: a caller that passes no
+	// kinds at all gives cardinality a NULL, and `NULL = 0` is not true, so without it
+	// every search with an unfiltered picker returned nothing.
+	SearchDocuments(ctx context.Context, arg SearchDocumentsParams) ([]SearchDocumentsRow, error)
 	SetConversationArchived(ctx context.Context, arg SetConversationArchivedParams) (SetConversationArchivedRow, error)
 	SetEmbeddingState(ctx context.Context, arg SetEmbeddingStateParams) error
 	SetResearchPlan(ctx context.Context, arg SetResearchPlanParams) error
 	SetResearchScope(ctx context.Context, arg SetResearchScopeParams) error
+	// A stop is the human's pause, not an ending: the plan goes back to review so the
+	// reader can change it and start again. Only a runnable job can be stopped, because
+	// awaiting_review is already stopped and a finished job has nothing to release.
+	StopResearchJob(ctx context.Context, id pgtype.UUID) (int64, error)
 	SumMonthlySpend(ctx context.Context, since pgtype.Timestamptz) (pgtype.Numeric, error)
 	// Reservations that may still belong to a request in flight.
 	//
@@ -239,6 +279,13 @@ type Querier interface {
 	// Scoped by job id rather than message id: the caller knows which job it edited,
 	// and looking the message up by that job is one statement instead of two.
 	UpdateResearchPlanTurn(ctx context.Context, arg UpdateResearchPlanTurnParams) (int64, error)
+	// Rewrites the report turn a job already wrote, so a review round updates the
+	// reader's report instead of appending a second one below it.
+	//
+	// The thread keeps one report per job: three review rounds showed three blocks,
+	// and the reader could not tell which was the answer or whether the last was
+	// better than the one before it.
+	UpdateResearchReportTurn(ctx context.Context, arg UpdateResearchReportTurnParams) (pgtype.UUID, error)
 	UpdateUsageSettings(ctx context.Context, arg UpdateUsageSettingsParams) error
 	UpsertProvider(ctx context.Context, slug string) (int64, error)
 	UpsertResearchEvidence(ctx context.Context, arg UpsertResearchEvidenceParams) error

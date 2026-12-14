@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import ResearchModifyPlan from './ResearchModifyPlan.vue'
 
-// The card renders the plan graph, which is Vue Flow, which measures itself with
-// a ResizeObserver that jsdom does not implement.
+// The plan editor renders the skeleton graph, which is Vue Flow, which measures
+// itself with a ResizeObserver that jsdom does not implement.
 class ResizeObserverStub {
   observe() { }
   unobserve() { }
@@ -14,539 +14,775 @@ class ResizeObserverStub {
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+  document.body.innerHTML = ''
 })
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  document.body.innerHTML = ''
 })
+
+/**
+ * The dock portals its strip panel and reka portals every dialog, so everything the
+ * reader can reach lives on the document, not in the wrapper's own tree.
+ */
+function mountPlan(props: Record<string, unknown> = {}) {
+  return mount(ResearchModifyPlan, {
+    attachTo: document.body,
+    props: { open: true, ...props } as never,
+  })
+}
+
+function el(testid: string): HTMLElement {
+  const found = document.querySelector(`[data-testid="${testid}"]`)
+  if (found === null) {
+    throw new Error(`no element named ${testid}`)
+  }
+  return found as HTMLElement
+}
+
+function has(testid: string): boolean {
+  return document.querySelector(`[data-testid="${testid}"]`) !== null
+}
+
+/** click is the one DOM interaction these tests need. */
+async function click(testid: string) {
+  el(testid).dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  await flushPromises()
+}
+
+/** openBlock opens one of the panel's collapsible blocks. */
+async function openBlock(name: string) {
+  await click(`plan-section-${name}-trigger`)
+}
 
 const plan = {
   method: 'literature-review',
   subQuestions: [
-    {
-      id: 'sq1',
-      text: 'Which chapters describe the colonial economy?',
-      rationale: 'Finds the passage that describes the restructuring.',
-    },
-    {
-      id: 'sq2',
-      text: 'What does independence change?',
-      rationale: 'Locates what independence did to that structure.',
-    },
+    { id: 'sq1', text: 'Which chapters describe the colonial economy?', rationale: 'Finds the passage.' },
+    { id: 'sq2', text: 'What does independence change?', rationale: 'Locates what it changed.' },
   ],
   concepts: [
-    { id: 'c1', term: 'A. Writer', kind: 'actor', period: '1972', sense: 'author of A Study of Uneven Growth' },
-    { id: 'c2', term: 'underdevelopment', kind: 'concept', sense: 'structural dependency produced by extraction' },
+    { id: 'c1', term: 'A. Writer', kind: 'actor', period: '1972', sense: 'author of the study' },
+    { id: 'c2', term: 'underdevelopment', kind: 'concept', sense: 'dependency produced by extraction' },
+    { id: 'c3', term: 'extraction', kind: 'concept', sense: 'what drains the surplus' },
   ],
   relations: [
-    { from: 'c1', to: 'c2', relation: 'expresses', sentence: 'A. Writer expresses underdevelopment.' },
+    { from: 'c3', to: 'c2', relation: 'determines', sentence: 'Extraction determines underdevelopment.', why: 'Draining the surplus is what leaves the structure dependent.' },
   ],
-  methods: [
-    { name: 'literature-review', description: 'Survey the range of positions.' },
-    { name: 'compare-sources', description: 'Set sources beside each other.' },
-  ],
-  editable: true,
 }
 
-describe('ResearchModifyPlan', () => {
-  it('offers a method the reader can change', async () => {
-    const methods = [
-      {
-        name: 'literature-review',
-        description: 'Survey how the corpus treats one question before drawing a conclusion.',
-        when_to_use: 'The question needs the range of positions, not a single passage.',
-      },
-      {
-        name: 'compare-sources',
-        description: 'Set two or more sources beside each other on one question.',
-        when_to_use: 'The question asks whether sources agree.',
-      },
-    ]
-    const wrapper = mount(ResearchModifyPlan, { props: { ...plan, methods } })
-    const select = wrapper.get('[data-testid="research-plan-method"] select')
-    expect(select.element.value).toBe('literature-review')
-    await select.setValue('compare-sources')
-    expect(wrapper.emitted('modify')).toBeUndefined()
-    expect(wrapper.get('[data-testid="research-plan-dirty"]').exists()).toBe(true)
+const planThree = {
+  ...plan,
+  subQuestions: [
+    ...plan.subQuestions,
+    { id: 'sq3', text: 'Where did the two readings disagree?', rationale: 'Tests whether they argue.' },
+  ],
+}
+
+describe('ResearchModifyPlan strip', () => {
+  it('names itself and the plan it edits, with start in the strip only', () => {
+    const wrapper = mountPlan({ ...plan, works: [{ title: 'A Study of Uneven Growth', in_corpus: true }] })
+    const strip = el('research-plan-modify-strip')
+    expect(strip.textContent).toContain('Modify research plan')
+    expect(el('research-plan-method-label').textContent?.trim()).toBe('Literature Review')
+    expect(strip.contains(el('research-plan-method-label'))).toBe(true)
+    expect(el('research-plan-modify-summary').textContent).toBe('2 questions · 1 source · include these works')
+    expect(strip.contains(el('research-plan-modify-apply'))).toBe(false)
+    expect(strip.contains(el('research-plan-start'))).toBe(true)
+    expect(has('research-plan-modify-apply')).toBe(true)
+    wrapper.unmount()
   })
 
-  it('names each method as a phrase with its description in the option', () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      props: {
-        ...plan,
-        methods: [
-          { name: 'literature-review', description: 'Survey the corpus.' },
-          { name: 'compare-sources', description: 'Set two sources beside each other.' },
-        ],
-      },
-    })
-    const options = wrapper.findAll('[data-testid="research-plan-method"] option').map((o) => o.text())
-    expect(options).toEqual([
-      'Literature Review — Survey the corpus.',
-      'Compare Sources — Set two sources beside each other.',
-    ])
-    expect(wrapper.get('[data-testid="research-plan-method"] option').element.value).toBe(
-      'literature-review',
+  it('wears the staged method when the setup strip changed it', () => {
+    const wrapper = mountPlan({ ...plan, stagedMethod: 'compare-sources' })
+    expect(el('research-plan-method-label').textContent?.trim()).toBe('Compare Sources')
+    expect(el('research-plan-modify-summary').textContent).not.toContain('Compare Sources')
+    expect(el('research-plan-modify-summary').textContent).not.toContain('Literature Review')
+    wrapper.unmount()
+  })
+
+  it('is a card on its own, with nothing below it to seam against', () => {
+    const wrapper = mountPlan(plan)
+    const classes = el('research-plan-modify-strip').classList
+    expect(classes.contains('rounded-lg')).toBe(true)
+    expect(classes.contains('border')).toBe(true)
+    expect(classes.contains('rounded-t-lg')).toBe(false)
+    expect(classes.contains('border-b')).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('opens a blurred panel over the page rather than pushing it', async () => {
+    const wrapper = mountPlan(plan)
+    expect(has('research-plan-modify-overlay')).toBe(true)
+    expect(has('research-plan-modify-float')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('reports open and closed so the view can disable the composer beside it', async () => {
+    const wrapper = mountPlan({ ...plan, open: false })
+    await click('research-plan-modify-toggle')
+    expect(wrapper.emitted('update:open')?.[0]).toEqual([true])
+
+    wrapper.unmount()
+  })
+
+  it('refuses to open while research is running', async () => {
+    const wrapper = mountPlan({ ...plan, open: false, busy: true })
+    const toggle = el('research-plan-modify-toggle')
+    expect(toggle.hasAttribute('disabled')).toBe(true)
+    await click('research-plan-modify-toggle')
+    expect(wrapper.emitted('update:open')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('shows the unsaved marker in the footer only once something is staged', async () => {
+    const wrapper = mountPlan(plan)
+    expect(has('research-plan-unsaved')).toBe(false)
+
+    await wrapper.setProps({ stagedMethod: 'compare-sources' })
+    expect(el('research-plan-unsaved').textContent?.trim()).toContain('unsaved')
+    wrapper.unmount()
+  })
+
+  it('keeps a staged idea when a write closes the panel and then fails', async () => {
+    const wrapper = mountPlan(plan)
+    await openBlock('ideas')
+    const sense = el('plan-skeleton-sense') as HTMLTextAreaElement
+    sense.value = 'a meaning the server refused to save'
+    sense.dispatchEvent(new Event('input'))
+    await flushPromises()
+    expect(has('research-plan-unsaved')).toBe(true)
+
+    await wrapper.setProps({ busy: true })
+    await flushPromises()
+    await wrapper.setProps({ busy: false })
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+
+    expect((el('plan-skeleton-sense') as HTMLTextAreaElement).value).toBe(
+      'a meaning the server refused to save',
     )
+    expect(has('research-plan-unsaved')).toBe(true)
+    wrapper.unmount()
+  })
+})
+
+describe('ResearchModifyPlan layout', () => {
+  it('puts the free-text prompt first, because it is the plainest way to change a plan', () => {
+    const wrapper = mountPlan(plan)
+    const body = el('research-plan-modify-float')
+    const first = body.querySelector('[data-testid="research-plan-instruction"]') as HTMLElement
+    const questions = el('plan-section-questions')
+    expect(first).not.toBeNull()
+    expect(first.compareDocumentPosition(questions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    wrapper.unmount()
   })
 
-  it('offers each method exactly once, with no duplicate current entry', () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      props: {
-        ...plan,
-        methods: [
-          { name: 'literature-review', description: 'Survey the corpus.' },
-          { name: 'compare-sources', description: 'Set two sources beside each other.' },
-        ],
-      },
-    })
-    const options = wrapper.findAll('[data-testid="research-plan-method"] option')
-    expect(options).toHaveLength(2)
-    expect(options.map((o) => o.element.value)).toEqual(['literature-review', 'compare-sources'])
-    expect(wrapper.text()).not.toContain('(current)')
+  it('opens with the prompt open and the four changeable blocks shut', () => {
+    const wrapper = mountPlan(plan)
+    expect(has('research-plan-subquestion-sq1')).toBe(false)
+    expect(has('research-plan-sources')).toBe(false)
+    expect(el('plan-section-change-trigger').getAttribute('data-state')).toBe('open')
+    expect(has('research-plan-instruction')).toBe(true)
+    for (const name of ['questions', 'works', 'ideas']) {
+      expect(el(`plan-section-${name}-trigger`).getAttribute('data-state')).toBe('closed')
+    }
+    wrapper.unmount()
   })
 
-  it('does not explain method switching in a paragraph', () => {
-    const wrapper = mount(ResearchModifyPlan, { props: plan })
-    expect(wrapper.text()).not.toContain('reworks the plan')
-    expect(wrapper.find('[data-testid="research-plan-method-rework"]').exists()).toBe(false)
+  it('goes back to the prompt when the panel is reopened', async () => {
+    const wrapper = mountPlan(plan)
+    await openBlock('ideas')
+    expect(el('plan-section-ideas-trigger').getAttribute('data-state')).toBe('open')
+
+    await wrapper.setProps({ open: false })
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+    expect(el('plan-section-change-trigger').getAttribute('data-state')).toBe('open')
+    expect(el('plan-section-ideas-trigger').getAttribute('data-state')).toBe('closed')
+    wrapper.unmount()
   })
 
-  it('explains what a method changes in hardcoded text above the dropdown', () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      props: {
-        ...plan,
-        methods: [{ name: 'literature-review', description: 'Survey the corpus.' }],
-      },
-    })
-    const method = wrapper.get('[data-testid="research-plan-method"]')
-    const explainer = wrapper.get('[data-testid="research-plan-method-explainer"]')
-    expect(explainer.text()).toContain('which passages the research looks for')
-    const html = method.html()
-    expect(html.indexOf('research-plan-method-explainer')).toBeLessThan(html.indexOf('<select'))
+  it('keeps only one block open at a time', async () => {
+    const wrapper = mountPlan(plan)
+    await openBlock('questions')
+    expect(has('research-plan-subquestion-sq1')).toBe(true)
+
+    await openBlock('works')
+    expect(has('research-plan-subquestion-sq1')).toBe(false)
+    expect(has('research-plan-sources')).toBe(true)
+
+    await openBlock('questions')
+    expect(has('research-plan-sources')).toBe(false)
+    expect(has('research-plan-subquestion-sq1')).toBe(true)
+    wrapper.unmount()
   })
 
-  it('opens a real tooltip from the hint, listing what each method does', () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      props: {
-        ...plan,
-        methods: [
-          { name: 'literature-review', description: 'Survey the corpus on one question.' },
-          { name: 'compare-sources', description: 'Set two sources beside each other.' },
-        ],
-      },
-    })
-    const trigger = wrapper.get('[data-testid="research-plan-method-hint"]')
-    expect(trigger.element.tagName).toBe('BUTTON')
-    expect(trigger.attributes('title')).toBeUndefined()
-    expect(trigger.text()).toBe('What each method does')
-    expect(trigger.classes()).toContain('w-full')
+  it('shuts the open block when its own heading is pressed again', async () => {
+    const wrapper = mountPlan(plan)
+    await openBlock('questions')
+    expect(has('research-plan-subquestion-sq1')).toBe(true)
+    await openBlock('questions')
+    expect(has('research-plan-subquestion-sq1')).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('counts only the ideas the block lists, not the works it leaves to the works block', () => {
+    const wrapper = mountPlan(plan)
+    const badge = el('plan-section-ideas-trigger').querySelector('.tabular-nums')
+    expect(badge?.textContent?.trim()).toBe('2')
+    wrapper.unmount()
+  })
+
+  it('gives every block an uppercase heading and a sentence saying what it is', () => {
+    const wrapper = mountPlan(plan)
+    for (const name of ['change', 'questions', 'works', 'ideas']) {
+      const trigger = el(`plan-section-${name}-trigger`)
+      expect(trigger.textContent).toMatch(/\S/)
+      const heading = trigger.querySelector('span > span')
+      expect(heading?.className).toContain('uppercase')
+      expect(heading?.className).not.toContain('font-display')
+    }
+    expect(el('plan-section-change-trigger').textContent).toContain('rewrites the plan to match')
+    wrapper.unmount()
+  })
+})
+
+describe('ResearchModifyPlan edits', () => {
+  it('names the method the strip staged, rather than offering a second control', () => {
+    const wrapper = mountPlan(plan)
+    expect(el('research-plan-method-summary').textContent).toContain('Literature Review')
+    wrapper.unmount()
+  })
+
+  it('wears the staged method when the setup strip changed it', () => {
+    const wrapper = mountPlan({ ...plan, stagedMethod: 'compare-sources' })
+    expect(el('research-plan-method-summary').textContent).toContain('Compare Sources')
+    wrapper.unmount()
+  })
+
+  it('sends the staged method with the change it applies', async () => {
+    const wrapper = mountPlan({ ...plan, stagedMethod: 'compare-sources' })
+    await click('research-plan-modify-apply')
+    const emitted = wrapper.emitted('modify') as [[{ method: string }]]
+    expect(emitted[0][0].method).toBe('compare-sources')
+    wrapper.unmount()
   })
 
   it('sends the instruction the reader typed', async () => {
-    const wrapper = mount(ResearchModifyPlan, { props: plan })
-    await wrapper.get('[data-testid="research-plan-instruction"]').setValue('Ask about the chapter, not the year.')
-    await wrapper.get('[data-testid="research-plan-modify-apply"]').trigger('click')
+    const wrapper = mountPlan(plan)
+    const field = el('research-plan-instruction') as HTMLTextAreaElement
+    field.value = 'Ask about the chapter, not the year.'
+    field.dispatchEvent(new Event('input'))
+    await flushPromises()
+    await click('research-plan-modify-apply')
     const emitted = wrapper.emitted('modify') as [[{ instruction: string }]]
     expect(emitted[0][0].instruction).toBe('Ask about the chapter, not the year.')
-  })
-
-  it('confirms before starting when changes are staged', async () => {
-    const wrapper = mount(ResearchModifyPlan, { props: plan })
-    await wrapper.get('[data-testid="research-plan-method"] select').setValue('compare-sources')
-    await wrapper.get('[data-testid="research-plan-start"]').trigger('click')
-    expect(wrapper.emitted('start')).toBeUndefined()
-    const dialog = document.querySelector('[role="dialog"]')
-    expect(dialog).not.toBeNull()
-  })
-
-  it('starts directly when nothing is staged', async () => {
-    const wrapper = mount(ResearchModifyPlan, { props: plan })
-    await wrapper.get('[data-testid="research-plan-start"]').trigger('click')
-    expect(wrapper.emitted('start')).toEqual([[]])
-    expect(wrapper.emitted('modify')).toBeUndefined()
-  })
-
-  it('marks the panel as an input surface', () => {
-    const wrapper = mount(ResearchModifyPlan, { props: plan })
-    const classes = wrapper.get('[data-testid="research-plan-modify"]').classes()
-    expect(classes.some((c) => c.startsWith('bg-muted'))).toBe(true)
-    expect(classes).toContain('border')
-    expect(classes).toContain('rounded-lg')
-  })
-
-  it('marks the instruction as optional and says what it does', () => {
-    const wrapper = mount(ResearchModifyPlan, { props: plan })
-    const text = wrapper.text()
-    expect(text).toContain('(optional)')
-    expect(text).toContain('rewrites the sub-questions')
-    expect(text).toContain('kept')
-  })
-
-  it('takes the full width of its column', () => {
-    const wrapper = mount(ResearchModifyPlan, { props: plan })
-    expect(wrapper.get('[data-testid="research-plan-method"] select').classes()).toContain('w-full')
-  })
-
-  it('stages nothing until a button is pressed', async () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      props: {
-        ...plan,
-        methods: [
-          { name: 'literature-review', description: 'Survey the corpus.' },
-          { name: 'compare-sources', description: 'Set two sources beside each other.' },
-        ],
-      },
-    })
-    await wrapper.get('[data-testid="research-plan-method"] select').setValue('compare-sources')
-    expect(wrapper.emitted('modify')).toBeUndefined()
-    expect(wrapper.get('[data-testid="research-plan-dirty"]').text()).toContain('Unsaved changes')
+    wrapper.unmount()
   })
 
   it('will not apply when nothing has changed', () => {
-    const wrapper = mount(ResearchModifyPlan, { props: plan })
-    expect(wrapper.get('[data-testid="research-plan-modify-apply"]').attributes('disabled')).toBeDefined()
+    const wrapper = mountPlan(plan)
+    expect(el('research-plan-modify-apply').hasAttribute('disabled')).toBe(true)
+    wrapper.unmount()
   })
 
-  it('searches only when the reader asks to', async () => {
-    const wrapper = mount(ResearchModifyPlan, { props: plan })
-    await wrapper.get('[data-testid="research-plan-source-search"]').setValue('growth')
-    expect(wrapper.emitted('searchSources')).toBeUndefined()
-    await wrapper.get('[data-testid="research-plan-source-search-button"]').trigger('click')
-    expect(wrapper.emitted('searchSources')).toEqual([['growth']])
+  it('warns about unsaved changes in the footer once something is staged', async () => {
+    const wrapper = mountPlan(plan)
+    expect(has('research-plan-unsaved')).toBe(false)
+    expect(el('research-plan-unchanged').textContent?.trim()).toBe('No changes yet.')
+
+    await wrapper.setProps({ stagedMethod: 'compare-sources' })
+    expect(el('research-plan-unsaved').textContent?.trim()).toBe('You have unsaved changes.')
+    wrapper.unmount()
   })
 
-  it('will not search an empty query', () => {
-    const wrapper = mount(ResearchModifyPlan, { props: plan })
-    expect(wrapper.get('[data-testid="research-plan-source-search-button"]').attributes('disabled')).toBeDefined()
+  it('offers Save and Discard in the panel footer', () => {
+    const wrapper = mountPlan(plan)
+    const footer = el('research-plan-discard').parentElement as HTMLElement
+    expect(el('research-plan-modify-apply').textContent?.trim()).toBe('Save modified plan')
+    expect(footer.contains(el('research-plan-discard'))).toBe(true)
+    expect(footer.contains(el('research-plan-modify-apply'))).toBe(true)
+    wrapper.unmount()
   })
 
-  it('adds a picked work from the results dialog', async () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      attachTo: document.body,
-      props: {
-        ...plan,
-        sourceResults: [{ id: 7, title: 'Economic Development', authors: ['A. Writer'], year: 2022 }],
-      },
+  it('shuts without asking when Discard is pressed with nothing staged', async () => {
+    const wrapper = mountPlan(plan)
+    await click('research-plan-discard')
+    expect(has('research-plan-discard-confirm')).toBe(false)
+    expect(wrapper.emitted('update:open')?.[0]).toEqual([false])
+    wrapper.unmount()
+  })
+
+  it('asks before Discard throws staged changes away', async () => {
+    const wrapper = mountPlan({ ...plan, stagedMethod: 'compare-sources' })
+    await click('research-plan-discard')
+    expect(has('research-plan-discard-confirm')).toBe(true)
+    expect(wrapper.emitted('update:open')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('keeps editing when the reader declines the discard', async () => {
+    const wrapper = mountPlan({ ...plan, stagedMethod: 'compare-sources' })
+    await click('research-plan-discard')
+    await click('research-plan-discard-cancel')
+    expect(has('research-plan-discard-confirm')).toBe(false)
+    expect(wrapper.emitted('update:open')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('drops every staged change when the reader confirms a discard', async () => {
+    const wrapper = mountPlan({ ...plan, stagedMethod: 'compare-sources' })
+    await click('research-plan-discard')
+    await click('research-plan-discard-confirm')
+
+    expect(wrapper.emitted('update:stagedMethod')?.[0]).toEqual([''])
+    expect(wrapper.emitted('update:open')?.[0]).toEqual([false])
+    expect(wrapper.emitted('modify')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('rewrites one sub-question and leaves its siblings alone', async () => {
+    const wrapper = mountPlan(plan)
+    await openBlock('questions')
+    const field = el('research-plan-subquestion-sq1') as HTMLTextAreaElement
+    field.value = 'Which chapters describe the mines?'
+    field.dispatchEvent(new Event('input'))
+    await flushPromises()
+    await click('research-plan-modify-apply')
+
+    const emitted = wrapper.emitted('modify') as [[{ subQuestions: { id: string; text: string }[] }]]
+    const lines = emitted[0][0].subQuestions
+    expect(lines.find((line) => line.id === 'sq1')?.text).toBe('Which chapters describe the mines?')
+    expect(lines.find((line) => line.id === 'sq2')?.text).toBe('What does independence change?')
+    wrapper.unmount()
+  })
+
+  it('adds an empty row the reader types into, with its own id', async () => {
+    const wrapper = mountPlan(plan)
+    await openBlock('questions')
+    await click('research-plan-add-question')
+
+    const fields = Array.from(document.querySelectorAll('[data-testid^="research-plan-subquestion-sq_reader_"]'))
+    expect(fields).toHaveLength(1)
+    const added = fields[0] as HTMLTextAreaElement
+    expect(added.value).toBe('')
+    added.value = 'What did the later reading add?'
+    added.dispatchEvent(new Event('input'))
+    await flushPromises()
+    await click('research-plan-modify-apply')
+
+    const emitted = wrapper.emitted('modify') as [[{ subQuestions: { id: string; text: string }[] }]]
+    expect(emitted[0][0].subQuestions.map((line) => line.text)).toEqual([
+      'Which chapters describe the colonial economy?',
+      'What does independence change?',
+      'What did the later reading add?',
+    ])
+    wrapper.unmount()
+  })
+
+  it('holds Save while an added row has no text', async () => {
+    const wrapper = mountPlan(plan)
+    await openBlock('questions')
+    await click('research-plan-add-question')
+
+    expect(el('research-plan-modify-apply').hasAttribute('disabled')).toBe(true)
+    expect(el('research-plan-questions-blocked').textContent).toContain('Every question needs its text')
+    wrapper.unmount()
+  })
+
+  it('removes a question only after the reader confirms', async () => {
+    const wrapper = mountPlan(planThree)
+    await openBlock('questions')
+    const [first] = Array.from(document.querySelectorAll('[data-testid="research-plan-remove-question"]'))
+    ;(first as HTMLElement).dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await flushPromises()
+
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Which chapters describe the colonial economy?')
+    await click('research-plan-remove-question-confirm')
+    await click('research-plan-modify-apply')
+
+    const emitted = wrapper.emitted('modify') as [[{ subQuestions: { id: string }[] }]]
+    expect(emitted[0][0].subQuestions.map((line) => line.id)).toEqual(['sq2', 'sq3'])
+    wrapper.unmount()
+  })
+
+  it('stages nothing when the reader keeps the question they asked to remove', async () => {
+    const wrapper = mountPlan(planThree)
+    await openBlock('questions')
+    const [first] = Array.from(document.querySelectorAll('[data-testid="research-plan-remove-question"]'))
+    ;(first as HTMLElement).dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await flushPromises()
+    await click('research-plan-remove-question-cancel')
+
+    expect(has('research-plan-unsaved')).toBe(false)
+    await click('research-plan-modify-apply')
+    expect(wrapper.emitted('modify')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('refuses to remove below the two questions the server stores', async () => {
+    const wrapper = mountPlan(plan)
+    await openBlock('questions')
+    expect(el('research-plan-remove-question').hasAttribute('disabled')).toBe(true)
+    expect(el('research-plan-question-floor').textContent).toContain('at least 2 questions')
+    wrapper.unmount()
+  })
+
+  it('allows a removal once a third question is added', async () => {
+    const wrapper = mountPlan(plan)
+    await openBlock('questions')
+    await click('research-plan-add-question')
+    expect(el('research-plan-remove-question').hasAttribute('disabled')).toBe(false)
+
+    await click('research-plan-remove-question')
+    await click('research-plan-remove-question-confirm')
+    expect(has('research-plan-subquestion-sq1')).toBe(false)
+    expect(has('research-plan-subquestion-sq2')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('puts the served questions back when the reader discards', async () => {
+    const wrapper = mountPlan(plan)
+    await openBlock('questions')
+    await click('research-plan-add-question')
+    const added = document.querySelector('[data-testid^="research-plan-subquestion-sq_reader_"]') as HTMLTextAreaElement
+    added.value = 'A line the reader typed'
+    added.dispatchEvent(new Event('input'))
+    await flushPromises()
+    const [first] = Array.from(document.querySelectorAll('[data-testid="research-plan-remove-question"]'))
+    ;(first as HTMLElement).dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await flushPromises()
+    await click('research-plan-remove-question-confirm')
+    expect(has('research-plan-unsaved')).toBe(true)
+
+    await click('research-plan-discard')
+    await click('research-plan-discard-confirm')
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+    await openBlock('questions')
+
+    const names = Array.from(document.querySelectorAll('[data-testid^="research-plan-subquestion-sq"]'))
+      .map((field) => field.getAttribute('data-testid'))
+    expect(names).toEqual(['research-plan-subquestion-sq1', 'research-plan-subquestion-sq2'])
+    expect(has('research-plan-unsaved')).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('emits the concepts the reader shaped, without a diagram label', async () => {
+    const wrapper = mountPlan(plan)
+    await openBlock('ideas')
+    const sense = el('plan-skeleton-sense') as HTMLTextAreaElement
+    sense.value = 'what extraction leaves behind'
+    sense.dispatchEvent(new Event('input'))
+    await flushPromises()
+    await click('research-plan-modify-apply')
+
+    const emitted = wrapper.emitted('modify') as [[{ skeleton: { concepts: { sense: string; gloss?: string }[] } | null }]]
+    const concepts = emitted[0][0].skeleton?.concepts ?? []
+    const edited = concepts.find((concept) => concept.sense === 'what extraction leaves behind')
+    expect(edited).toBeDefined()
+    expect(edited?.gloss).toBe('')
+    wrapper.unmount()
+  })
+
+  it('sends the remaining concepts when an idea is removed, leaving the arrows to the server', async () => {
+    const wrapper = mountPlan(plan)
+    await openBlock('ideas')
+    await click('plan-skeleton-remove-concept')
+    await click('plan-skeleton-remove-confirm')
+    await click('research-plan-modify-apply')
+
+    const emitted = wrapper.emitted('modify') as [[{ skeleton: { concepts: { id: string }[] } | null }]]
+    const ids = (emitted[0][0].skeleton?.concepts ?? []).map((concept) => concept.id)
+    expect(ids).not.toContain('c2')
+    expect(ids).toContain('c3')
+    wrapper.unmount()
+  })
+
+  it('stages nothing when the reader presses the idea delete and says no', async () => {
+    const wrapper = mountPlan(plan)
+    await openBlock('ideas')
+    await click('plan-skeleton-remove-concept')
+    await click('plan-skeleton-remove-cancel')
+
+    expect(has('research-plan-unsaved')).toBe(false)
+    await click('research-plan-modify-apply')
+    expect(wrapper.emitted('modify')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('sends no skeleton when the reader changed only a source', async () => {
+    const wrapper = mountPlan({
+      ...plan,
+      works: [{ title: 'A Study of Uneven Growth', in_corpus: true, added_by_reader: true }],
     })
-    await wrapper.get('[data-testid="research-plan-source-search"]').setValue('development')
-    await wrapper.get('[data-testid="research-plan-source-search-button"]').trigger('click')
-    const result = document.querySelector('[data-testid="research-plan-source-result"]')
-    expect(result).not.toBeNull()
-      ; (result as HTMLElement).click()
-    await wrapper.vm.$nextTick()
-    expect(wrapper.text()).toContain('Economic Development')
-    expect(wrapper.get('[data-testid="research-plan-dirty"]').exists()).toBe(true)
-    await wrapper.get('[data-testid="research-plan-modify-apply"]').trigger('click')
+    await openBlock('works')
+    await click('research-plan-remove-source')
+    await click('research-plan-remove-confirm')
+    await click('research-plan-modify-apply')
+
+    const emitted = wrapper.emitted('modify') as [[{ skeleton: unknown }]]
+    expect(emitted[0][0].skeleton).toBeNull()
+    wrapper.unmount()
+  })
+})
+
+describe('ResearchModifyPlan connections', () => {
+  it('has no connections block at all, because the panel only offers what a reader can change', () => {
+    const wrapper = mountPlan(plan)
+    expect(has('plan-section-connections')).toBe(false)
+    expect(has('plan-section-connections-trigger')).toBe(false)
+    expect(document.querySelector('[data-testid="plan-relations"]')).toBeNull()
+    expect(document.querySelector('[data-testid="plan-relation"]')).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('still sends the plan\'s arrows back, so a save that edits an idea keeps working', async () => {
+    const wrapper = mountPlan(plan)
+    await openBlock('ideas')
+    const sense = el('plan-skeleton-sense') as HTMLTextAreaElement
+    sense.value = 'a meaning the reader typed'
+    sense.dispatchEvent(new Event('input'))
+    await flushPromises()
+    await click('research-plan-modify-apply')
+
+    const emitted = wrapper.emitted('modify') as [[{ skeleton: { relations: { from: string }[] } | null }]]
+    expect(emitted[0][0].skeleton?.relations).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('offers no way to choose another argument, because the button was the whole of that', () => {
+    const wrapper = mountPlan(plan)
+    expect(has('plan-skeleton-other')).toBe(false)
+    expect(has('plan-skeleton-alternatives')).toBe(false)
+    wrapper.unmount()
+  })
+})
+
+describe('ResearchModifyPlan sources', () => {
+  it('lists the works the plan came with above the works the reader added', async () => {
+    const wrapper = mountPlan({
+      ...plan,
+      works: [
+        { title: 'A Study of Uneven Growth', author: 'A. Writer', year: 1972, in_corpus: true },
+        { title: 'Economic Development', in_corpus: true, added_by_reader: true },
+      ],
+    })
+    await openBlock('works')
+    const rows = Array.from(document.querySelectorAll('[data-testid="research-plan-remove-source"]'))
+      .map((button) => button.getAttribute('aria-label'))
+    expect(rows).toEqual(['Remove A Study of Uneven Growth', 'Remove Economic Development'])
+    wrapper.unmount()
+  })
+
+  it('lets the reader take back a work the plan came with, after a confirmation', async () => {
+    const wrapper = mountPlan({
+      ...plan,
+      works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
+    })
+    await openBlock('works')
+    await click('research-plan-remove-source')
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('A Study of Uneven Growth')
+
+    await click('research-plan-remove-confirm')
+    await click('research-plan-modify-apply')
+    const emitted = wrapper.emitted('modify') as [[{ removedSources: string[] }]]
+    expect(emitted[0][0].removedSources).toEqual(['A Study of Uneven Growth'])
+    wrapper.unmount()
+  })
+
+  it('writes nothing when the reader keeps the work they asked to remove', async () => {
+    const wrapper = mountPlan({
+      ...plan,
+      works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
+    })
+    await openBlock('works')
+    await click('research-plan-remove-source')
+    const keep = Array.from(document.querySelectorAll('[role="dialog"] button'))
+      .find((button) => button.textContent?.trim() === 'Keep it') as HTMLElement
+    keep.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await flushPromises()
+
+    expect(el('research-plan-modify-apply').hasAttribute('disabled')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('stages a focus-only scope change and sends it with the plan write', async () => {
+    const wrapper = mountPlan({
+      ...plan,
+      focusOnly: false,
+      works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
+    })
+    await openBlock('works')
+    await click('research-plan-focus-only')
+    await click('research-plan-modify-apply')
+    const emitted = wrapper.emitted('modify') as [[{ focusOnly: boolean }]]
+    expect(emitted[0][0].focusOnly).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('opens the search dialog without a media-type filter, which the plan already fixed', async () => {
+    const wrapper = mountPlan(plan)
+    await openBlock('works')
+    await click('research-plan-choose-works')
+    expect(has('works-dialog')).toBe(true)
+    expect(has('works-dialog-kinds')).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('searches only when the dialog Search button is pressed, and stages the pick', async () => {
+    const wrapper = mountPlan({
+      ...plan,
+      sourceResults: [{ id: 7, title: 'Economic Development', authors: ['A. Writer'], year: 2022 }],
+    })
+    await openBlock('works')
+    await click('research-plan-choose-works')
+
+    const search = el('works-dialog-search') as HTMLInputElement
+    search.value = 'development'
+    search.dispatchEvent(new Event('input'))
+    await flushPromises()
+    ;(el('works-dialog-search-button') as HTMLElement).click()
+    await vi.waitFor(() => {
+      expect(wrapper.emitted('searchSources')).toEqual([['development', 1]])
+    })
+
+    await vi.waitFor(() => {
+      expect(has('works-dialog-result')).toBe(true)
+    })
+    await click('works-dialog-result')
+    expect(has('works-dialog')).toBe(false)
+
+    await click('research-plan-modify-apply')
     const emitted = wrapper.emitted('modify') as [[{ addedSources: string[] }]]
     expect(emitted[0][0].addedSources).toEqual(['Economic Development'])
     wrapper.unmount()
   })
 
-  it('collapses to a chevron and a one-line hint', () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      props: {
-        method: 'literature-review', concepts: [], subQuestions: [],
-        works: [{ title: 'A Study of Uneven Growth', in_corpus: true }]
-      },
-    })
-    const toggle = wrapper.get('[data-testid="research-plan-modify-toggle"]')
-    expect(toggle.attributes('aria-expanded')).toBe('false')
-    expect(toggle.text()).toContain('Modify Research Plan')
-    expect(toggle.text()).toContain('1 source')
-    expect(toggle.text()).toContain('Literature Review')
-  })
-
-  it('keeps Start research visible when the panel is collapsed', () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      props: { method: 'literature-review', concepts: [], subQuestions: [] },
-    })
-    expect(wrapper.get('[data-testid="research-plan-modify-toggle"]').attributes('aria-expanded')).toBe('false')
-    expect(wrapper.get('[data-testid="research-plan-start"]').isVisible()).toBe(true)
-  })
-
-  it('refuses to open while research is running', async () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      props: { method: 'literature-review', concepts: [], subQuestions: [], busy: true },
-    })
-    const toggle = wrapper.get('[data-testid="research-plan-modify-toggle"]')
-    expect(toggle.attributes('disabled')).toBeDefined()
-    await toggle.trigger('click')
-    expect(toggle.attributes('aria-expanded')).toBe('false')
-  })
-
-  it('opens on the toggle', async () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      props: { method: 'literature-review', concepts: [], subQuestions: [] },
-    })
-    await wrapper.get('[data-testid="research-plan-modify-toggle"]').trigger('click')
-    expect(wrapper.get('[data-testid="research-plan-modify-toggle"]').attributes('aria-expanded')).toBe('true')
-    expect(wrapper.get('[data-testid="research-plan-method"]').exists()).toBe(true)
-  })
-
-  it('states the requirement the server sends for the chosen method', async () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      props: {
-        method: 'literature-review',
-        concepts: [],
-        subQuestions: [],
-        methods: [
-          { name: 'literature-review', description: 'Survey the corpus.' },
-          {
-            name: 'compare-sources',
-            description: 'Set sources beside each other.',
-            requirement: 'At least 2 works',
-          },
-        ],
-        works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
-      },
-    })
-    expect(wrapper.find('[data-testid="method-requirement"]').exists()).toBe(false)
-    await wrapper.get('[data-testid="research-plan-method"] select').setValue('compare-sources')
-    expect(wrapper.get('[data-testid="method-requirement"]').text()).toContain('At least 2 works')
-  })
-
-  it('holds no compare-sources rule of its own', async () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      props: {
-        method: 'literature-review',
-        concepts: [],
-        subQuestions: [],
-        methods: [{ name: 'compare-sources', description: 'Set sources beside each other.' }],
-        works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
-      },
-    })
-    await wrapper.get('[data-testid="research-plan-method"] select').setValue('compare-sources')
-    expect(wrapper.find('[data-testid="method-requirement"]').exists()).toBe(false)
-  })
-
-  it('says a missing work can be searched for from here', () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      props: {
-        method: 'literature-review',
-        concepts: [],
-        subQuestions: [],
-        works: [
-          { title: 'A Study of Uneven Growth', in_corpus: true },
-          { title: 'A Book We Do Not Hold', in_corpus: false },
-        ],
-      },
-    })
-    expect(wrapper.get('[data-testid="research-plan-missing-hint"]').text()).toContain('A Book We Do Not Hold')
-  })
-
-  it('says nothing about missing works when there are none', () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      props: {
-        method: 'literature-review',
-        concepts: [],
-        subQuestions: [],
-        works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
-      },
-    })
-    expect(wrapper.find('[data-testid="research-plan-missing-hint"]').exists()).toBe(false)
-  })
-
-})
-it('keeps each search result on one line', async () => {
-  const wrapper = mount(ResearchModifyPlan, {
-    attachTo: document.body,
-    props: {
-      method: 'literature-review',
-      concepts: [],
-      subQuestions: [],
-      works: [],
-      sourceResults: [
-        { id: 1, title: 'Economic Development: Essays from the Pan-African Revolution', authors: ['A. Writer'], year: 2022 },
-      ],
-    },
-  })
-  await wrapper.get('[data-testid="research-plan-source-search"]').setValue('development')
-  await wrapper.get('[data-testid="research-plan-source-search-button"]').trigger('click')
-  await wrapper.vm.$nextTick()
-  const row = document.querySelector('[data-testid="research-plan-source-result"]')
-  const byline = Array.from(row?.querySelectorAll('span') ?? []).find((el) =>
-    (el.textContent ?? '').includes('A. Writer'),
-  )
-  expect(byline?.className).toContain('whitespace-nowrap')
-  expect(byline?.className).toContain('shrink-0')
-  expect(byline?.textContent).toContain('2022')
-  wrapper.unmount()
-})
-
-it('refuses to start while something else is running', async () => {
-  const wrapper = mount(ResearchModifyPlan, {
-    props: { method: 'literature-review', concepts: [], subQuestions: [], busy: true },
-  })
-  const start = wrapper.get('[data-testid="research-plan-start"]')
-  expect(start.attributes('disabled')).toBeDefined()
-  await start.trigger('click')
-  expect(wrapper.emitted('start')).toBeUndefined()
-  expect(wrapper.emitted('modify')).toBeUndefined()
-})
-
-it('never offers to remove a work the plan came with', () => {
-  const wrapper = mount(ResearchModifyPlan, {
-    props: {
-      method: 'literature-review',
-      concepts: [],
-      subQuestions: [],
-      works: [{ title: 'A Study of Uneven Growth', author: 'A. Writer', year: 1972, in_corpus: true }],
-    },
-  })
-  expect(wrapper.find('[data-testid="research-plan-remove-source"]').exists()).toBe(false)
-  expect(wrapper.get('[data-testid="research-plan-fixed-source"]').text()).toBe('from the plan')
-})
-
-it('still refuses to remove the plan work after a second is added', async () => {
-  const wrapper = mount(ResearchModifyPlan, {
-    attachTo: document.body,
-    props: {
-      method: 'literature-review',
-      concepts: [],
-      subQuestions: [],
+  it('shows each staged addition as its own chip, and lets the reader take it back', async () => {
+    const wrapper = mountPlan({
+      ...plan,
       works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
       sourceResults: [{ id: 7, title: 'Economic Development', year: 2022 }],
-    },
-  })
-  await wrapper.get('[data-testid="research-plan-source-search"]').setValue('development')
-  await wrapper.get('[data-testid="research-plan-source-search-button"]').trigger('click')
-  await wrapper.vm.$nextTick()
-  const result = document.querySelector('[data-testid="research-plan-source-result"]') as HTMLElement
-  result.click()
-  await wrapper.vm.$nextTick()
-  expect(wrapper.find('[data-testid="research-plan-remove-source"]').exists()).toBe(false)
-  expect(wrapper.find('[data-testid="research-plan-undo-add"]').exists()).toBe(true)
-  wrapper.unmount()
-})
+    })
+    await openBlock('works')
+    await click('research-plan-choose-works')
+    const search = el('works-dialog-search') as HTMLInputElement
+    search.value = 'development'
+    search.dispatchEvent(new Event('input'))
+    await flushPromises()
+    ;(el('works-dialog-search-button') as HTMLElement).click()
+    await vi.waitFor(() => {
+      expect(has('works-dialog-result')).toBe(true)
+    })
+    await click('works-dialog-result')
 
-it('takes back an added work without touching the plan', async () => {
-  const wrapper = mount(ResearchModifyPlan, {
-    attachTo: document.body,
-    props: {
-      method: 'literature-review',
-      concepts: [],
-      subQuestions: [],
-      works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
-      sourceResults: [{ id: 7, title: 'Economic Development', year: 2022 }],
-    },
-  })
-  await wrapper.get('[data-testid="research-plan-source-search"]').setValue('development')
-  await wrapper.get('[data-testid="research-plan-source-search-button"]').trigger('click')
-  await wrapper.vm.$nextTick()
-    ; (document.querySelector('[data-testid="research-plan-source-result"]') as HTMLElement).click()
-  await wrapper.vm.$nextTick()
-  await wrapper.get('[data-testid="research-plan-undo-add"]').trigger('click')
-  await wrapper.vm.$nextTick()
-  expect(wrapper.find('[data-testid="research-plan-undo-add"]').exists()).toBe(false)
-  expect(wrapper.find('[data-testid="research-plan-dirty"]').exists()).toBe(false)
-  wrapper.unmount()
-})
+    expect(el('research-plan-added-source').textContent).toContain('Economic Development')
 
-it('marks a planner-chosen work as from the plan and offers no removal', () => {
-  const wrapper = mount(ResearchModifyPlan, {
-    props: {
-      method: 'literature-review',
-      concepts: [],
-      subQuestions: [],
-      works: [
-        { title: 'A Study of Uneven Growth', author: 'A. Writer', year: 1972, in_corpus: true },
-        { title: 'Economic Development', year: 2022, in_corpus: true, added_by_reader: true },
-      ],
-    },
+    await click('research-plan-undo-add')
+    expect(has('research-plan-added-sources')).toBe(false)
+    expect(el('research-plan-modify-apply').hasAttribute('disabled')).toBe(true)
+    wrapper.unmount()
   })
-  const fixed = wrapper.findAll('[data-testid="research-plan-fixed-source"]')
-  const removable = wrapper.findAll('[data-testid="research-plan-remove-source"]')
-  expect(fixed).toHaveLength(1)
-  expect(removable).toHaveLength(1)
-  expect(fixed[0].element.closest('li')?.textContent).toContain('A Study of Uneven Growth')
-  expect(removable[0].element.closest('li')?.textContent).toContain('Economic Development')
-})
 
-it('stages the removal of a reader-added work and sends it', async () => {
-  const wrapper = mount(ResearchModifyPlan, {
-    props: {
-      method: 'literature-review',
-      concepts: [],
-      subQuestions: [],
+  it('says a work the plan names is missing from the library', async () => {
+    const wrapper = mountPlan({
+      ...plan,
       works: [
         { title: 'A Study of Uneven Growth', in_corpus: true },
-        { title: 'Economic Development', in_corpus: true, added_by_reader: true },
+        { title: 'A Book We Do Not Hold', in_corpus: false },
       ],
-    },
+    })
+    await openBlock('works')
+    expect(el('research-plan-missing-hint').textContent).toContain('A Book We Do Not Hold')
+    wrapper.unmount()
   })
-  await wrapper.get('[data-testid="research-plan-remove-source"]').trigger('click')
-  expect(wrapper.get('[data-testid="research-plan-dirty"]').exists()).toBe(true)
-  await wrapper.get('[data-testid="research-plan-modify-apply"]').trigger('click')
-  const emitted = wrapper.emitted('modify') as [[{ removedSources: string[] }]]
-  expect(emitted[0][0].removedSources).toEqual(['Economic Development'])
+
+  it('says the search is corpus-wide when the plan names nothing', async () => {
+    const wrapper = mountPlan({ ...plan, works: [] })
+    await openBlock('works')
+    expect(el('research-plan-no-sources').textContent).toContain('whole library')
+    wrapper.unmount()
+  })
 })
 
-it('will not stage a removal for a planner-chosen work', async () => {
-  const wrapper = mount(ResearchModifyPlan, {
-    props: {
-      method: 'literature-review',
-      concepts: [],
-      subQuestions: [],
-      works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
-    },
-  })
-  expect(wrapper.find('[data-testid="research-plan-remove-source"]').exists()).toBe(false)
-  expect(wrapper.find('[data-testid="research-plan-dirty"]').exists()).toBe(false)
-})
-
-// The reader's two questions on one card: why only one source, and why the
-// preview never reached the panel. The preview is the corpus's own answer, and
-// the panel is the only place a source can be added — so it belongs in both.
 describe('ResearchModifyPlan suggestions', () => {
   const works = [{ title: 'The Wretched of the Earth', author: 'Frantz Fanon', year: 1961, in_corpus: true }]
-  const suggestions = [
-    { title: 'The Wretched of the Earth', in_corpus: true },
-    { title: 'The Darker Nations', author: 'Vijay Prashad', year: 2007, in_corpus: true },
-    { title: 'A Work We Lack', in_corpus: false },
-  ]
 
-  it('offers the works the corpus found, minus the ones already read', () => {
-    const wrapper = mount(ResearchModifyPlan, { props: { ...plan, works, suggestions } })
-    const list = wrapper.get('[data-testid="research-plan-suggestions"]')
-    const text = list.text()
-    expect(text).toContain('The Darker Nations')
-    expect(text).not.toContain('The Wretched of the Earth')
-    expect(text).not.toContain('A Work We Lack')
+  it('offers corpus works the plan does not already read', async () => {
+    const wrapper = mountPlan({ ...plan, works: [], suggestions: works })
+    await openBlock('works')
+    expect(el('research-plan-suggestions').textContent).toContain('The Wretched of the Earth')
+    wrapper.unmount()
   })
 
-  it('stages a suggested work when it is clicked', async () => {
-    const wrapper = mount(ResearchModifyPlan, { props: { ...plan, works, suggestions } })
-    const button = wrapper
-      .get('[data-testid="research-plan-suggestions"]')
-      .findAll('button')
-      .find((b) => b.text().includes('The Darker Nations'))
-    await button!.trigger('click')
-    expect(wrapper.text()).toContain('will be added')
+  it('stages a suggested work with one click', async () => {
+    const wrapper = mountPlan({ ...plan, works: [], suggestions: works })
+    await openBlock('works')
+    const suggestion = el('research-plan-suggestions').querySelector('button') as HTMLElement
+    suggestion.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await flushPromises()
+    await click('research-plan-modify-apply')
+    const emitted = wrapper.emitted('modify') as [[{ addedSources: string[] }]]
+    expect(emitted[0][0].addedSources).toEqual(['The Wretched of the Earth'])
+    wrapper.unmount()
   })
 
-  it('shows nothing when the preview found nothing new', () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      props: { ...plan, works, suggestions: [{ title: 'The Wretched of the Earth', in_corpus: true }] },
+  it('does not offer a work the plan already reads', async () => {
+    const wrapper = mountPlan({
+      ...plan,
+      works: [{ title: 'The Wretched of the Earth', in_corpus: true }],
+      suggestions: works,
     })
-    expect(wrapper.find('[data-testid="research-plan-suggestions"]').exists()).toBe(false)
+    await openBlock('works')
+    expect(has('research-plan-suggestions')).toBe(false)
+    wrapper.unmount()
   })
 })
 
-describe('ResearchModifyPlan collapses when research starts', () => {
-  const works = [{ title: 'A Held Work', in_corpus: true }]
+describe('ResearchModifyPlan actions', () => {
+  it('starts directly when nothing is staged', async () => {
+    const wrapper = mountPlan(plan)
+    await click('research-plan-start')
+    expect(wrapper.emitted('start')).toEqual([[]])
+    expect(wrapper.emitted('modify')).toBeUndefined()
+    wrapper.unmount()
+  })
 
-  it('folds away when Start research is pressed with nothing staged', async () => {
-    const wrapper = mount(ResearchModifyPlan, { props: { ...plan, works } })
-    const toggle = wrapper.get('[data-testid="research-plan-modify-toggle"]')
-    await toggle.trigger('click')
-    expect(toggle.attributes('aria-expanded')).toBe('true')
+  it('asks before starting when changes are staged', async () => {
+    const wrapper = mountPlan({ ...plan, stagedMethod: 'compare-sources' })
+    await click('research-plan-start')
+    expect(wrapper.emitted('start')).toBeUndefined()
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+    wrapper.unmount()
+  })
 
-    await wrapper.get('[data-testid="research-plan-start"]').trigger('click')
+  it('applies and starts when the reader confirms', async () => {
+    const wrapper = mountPlan({ ...plan, stagedMethod: 'compare-sources' })
+    await click('research-plan-start')
+    await click('research-plan-start-confirm')
+    const emitted = wrapper.emitted('modify') as [[{ thenApprove: boolean }]]
+    expect(emitted[0][0].thenApprove).toBe(true)
+    wrapper.unmount()
+  })
 
-    expect(wrapper.emitted('start')).toHaveLength(1)
-    expect(
-      wrapper.get('[data-testid="research-plan-modify-toggle"]').attributes('aria-expanded'),
-    ).toBe('false')
+  it('puts the staged method back when the reader starts without applying', async () => {
+    const wrapper = mountPlan({ ...plan, stagedMethod: 'compare-sources' })
+    await click('research-plan-start')
+    await click('research-plan-start-discard')
+    expect(wrapper.emitted('update:stagedMethod')?.[0]).toEqual([''])
+    expect(wrapper.emitted('start')).toEqual([[]])
+    wrapper.unmount()
+  })
+
+  it('refuses to start while something else is running', async () => {
+    const wrapper = mountPlan({ ...plan, busy: true })
+    expect(el('research-plan-start').hasAttribute('disabled')).toBe(true)
+    await click('research-plan-start')
+    expect(wrapper.emitted('start')).toBeUndefined()
+    expect(wrapper.emitted('modify')).toBeUndefined()
+    wrapper.unmount()
   })
 })

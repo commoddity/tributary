@@ -82,6 +82,121 @@ func TestResearchCreateCarriesTheScope(t *testing.T) {
 	}
 }
 
+func TestResearchGetCarriesTheScope(t *testing.T) {
+	jobID := uuid.MustParse("22222222-2222-2222-2222-222222222222")
+	after := time.Date(2010, 1, 1, 0, 0, 0, 0, time.UTC)
+	fake := &researchFake{view: research.View{
+		ID: jobID, State: "harvesting", Method: "build-a-timeline",
+		Scope: store.JobScope{
+			IncludeJournalism: false, Kinds: []string{"book"},
+			PublishedAfter: &after, RangeStated: true,
+		},
+	}}
+	srv := researchServer(fake)
+	req := httptest.NewRequest(http.MethodGet, "/v1/research/"+jobID.String(), nil)
+	req.Header.Set("Authorization", "Bearer research")
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get %d %s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		Scope struct {
+			Kinds             []string `json:"kinds"`
+			IncludeJournalism bool     `json:"include_journalism"`
+			PublishedAfter    string   `json:"published_after"`
+			RangeStated       bool     `json:"range_stated"`
+		} `json:"scope"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Scope.IncludeJournalism {
+		t.Fatalf("the job reports news as included: %s", rec.Body.String())
+	}
+	if len(body.Scope.Kinds) != 1 || body.Scope.Kinds[0] != "book" {
+		t.Fatalf("scope kinds = %v", body.Scope.Kinds)
+	}
+	if body.Scope.PublishedAfter != "2010-01-01T00:00:00Z" {
+		t.Fatalf("published_after = %q", body.Scope.PublishedAfter)
+	}
+	if !body.Scope.RangeStated {
+		t.Fatal("the job lost the stated range")
+	}
+}
+
+func TestResearchSourcesCarriesTheKindFilter(t *testing.T) {
+	fake := &researchFake{}
+	srv := researchServer(fake)
+	req := httptest.NewRequest(http.MethodGet, "/v1/research/sources?q=growth&kind=book&kind=article", nil)
+	req.Header.Set("Authorization", "Bearer research")
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("sources %d %s", rec.Code, rec.Body.String())
+	}
+	if len(fake.sourceKinds) != 2 || fake.sourceKinds[0] != "book" || fake.sourceKinds[1] != "article" {
+		t.Fatalf("kind params = %v, want [book article]", fake.sourceKinds)
+	}
+	if !strings.Contains(rec.Body.String(), "How Europe Underdeveloped Africa") {
+		t.Fatalf("body %s does not list the found work", rec.Body.String())
+	}
+}
+
+func TestResearchSourcesWithoutAKindSearchesEveryKind(t *testing.T) {
+	fake := &researchFake{}
+	srv := researchServer(fake)
+	req := httptest.NewRequest(http.MethodGet, "/v1/research/sources?q=growth", nil)
+	req.Header.Set("Authorization", "Bearer research")
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("sources %d %s", rec.Code, rec.Body.String())
+	}
+	if fake.sourceKinds != nil {
+		t.Fatalf("an unfiltered search carried kinds %v", fake.sourceKinds)
+	}
+}
+
+func TestResearchSourcesCarriesThePageAndExclusions(t *testing.T) {
+	fake := &researchFake{}
+	srv := researchServer(fake)
+	req := httptest.NewRequest(http.MethodGet,
+		"/v1/research/sources?q=growth&page=3&exclude=A+Book&exclude=Another+Book", nil)
+	req.Header.Set("Authorization", "Bearer research")
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("sources %d %s", rec.Code, rec.Body.String())
+	}
+	if fake.sourceQuery.Page != 3 {
+		t.Fatalf("page = %d, want 3", fake.sourceQuery.Page)
+	}
+	if len(fake.sourceQuery.Excluded) != 2 || fake.sourceQuery.Excluded[0] != "A Book" {
+		t.Fatalf("exclusions = %v, want both chosen titles", fake.sourceQuery.Excluded)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{`"total"`, `"matched"`, `"per_page"`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("body %s does not carry %s", body, want)
+		}
+	}
+}
+
+func TestResearchSourcesRefusesAPageThatIsNotAPositiveNumber(t *testing.T) {
+	fake := &researchFake{}
+	srv := researchServer(fake)
+	for _, page := range []string{"0", "-2", "first"} {
+		req := httptest.NewRequest(http.MethodGet, "/v1/research/sources?q=growth&page="+page, nil)
+		req.Header.Set("Authorization", "Bearer research")
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("page %q answered %d, want 400: %s", page, rec.Code, rec.Body.String())
+		}
+	}
+}
+
 func TestResearchCreateRefusesABadScope(t *testing.T) {
 	fake := &researchFake{view: research.View{ID: uuid.New()}, scopeErr: research.ErrScopeEmptyKinds}
 	srv := researchServer(fake)
@@ -304,18 +419,21 @@ type researchFake struct {
 	followUp uuid.UUID
 	asked    string
 	// compiled records that the thread's reports were merged into one turn.
-	compiled   bool
-	scope      store.JobScope
-	scopeErr   error
-	scopeWorks []string
+	compiled       bool
+	scope          store.JobScope
+	scopeErr       error
+	scopeWorks     []string
+	scopeFocusOnly bool
+	sourceKinds    []string
+	sourceQuery    research.SourceQuery
 }
 
 func (f *researchFake) Start(context.Context, string, *uuid.UUID, bool, string, string) (research.View, error) {
 	return f.view, f.err
 }
 
-func (f *researchFake) StartScoped(_ context.Context, _ string, _ *uuid.UUID, _ bool, question, _ string, focusWorks []string, scope store.JobScope) (research.View, error) {
-	f.scope, f.scopeWorks, f.asked = scope, focusWorks, question
+func (f *researchFake) StartScoped(_ context.Context, _ string, _ *uuid.UUID, _ bool, question, _ string, focusWorks []string, focusOnly bool, scope store.JobScope) (research.View, error) {
+	f.scope, f.scopeWorks, f.asked, f.scopeFocusOnly = scope, focusWorks, question, focusOnly
 	return f.view, f.err
 }
 
@@ -340,8 +458,8 @@ func (f *researchFake) List(_ context.Context, owner string, _ int) ([]research.
 	return []research.Summary{{ID: f.view.ID, Question: "How did the term change?", State: f.view.State, Method: f.view.Method}}, nil
 }
 
-func (f *researchFake) MethodSummaries() []map[string]string {
-	return []map[string]string{{"name": "literature-review"}}
+func (f *researchFake) MethodSummaries() []map[string]any {
+	return []map[string]any{{"name": "literature-review"}}
 }
 
 func (f *researchFake) UpdatePlan(_ context.Context, owner string, id uuid.UUID, revision int, _ research.Plan) (research.View, error) {
@@ -358,14 +476,19 @@ func (f *researchFake) EditPlan(context.Context, string, uuid.UUID, string, stri
 	return f.view, "I did not change the questions", f.err
 }
 
-func (f *researchFake) SearchSources(_ context.Context, query string) ([]research.SourceOption, error) {
+func (f *researchFake) SearchSources(_ context.Context, q research.SourceQuery) (research.SourceSearch, error) {
 	if f.err != nil {
-		return nil, f.err
+		return research.SourceSearch{}, f.err
 	}
-	if query == "" {
-		return nil, nil
+	if q.Text == "" {
+		return research.SourceSearch{Sources: []research.SourceOption{}, Page: 1, PerPage: research.SourcePageSize}, nil
 	}
-	return []research.SourceOption{{ID: 7, Title: "How Europe Underdeveloped Africa", Year: 1972}}, nil
+	f.sourceKinds = q.Kinds
+	f.sourceQuery = q
+	return research.SourceSearch{
+		Sources: []research.SourceOption{{ID: 7, Title: "How Europe Underdeveloped Africa", Year: 1972}},
+		Total:   1, Matched: 1, Page: q.Page, PerPage: research.SourcePageSize,
+	}, nil
 }
 
 func (f *researchFake) Approve(_ context.Context, owner string, id uuid.UUID) (research.View, error) {
@@ -421,6 +544,17 @@ func (f *researchFake) Cancel(_ context.Context, owner string, id uuid.UUID) (re
 		return research.View{}, research.ErrNotFound
 	}
 	f.view.State = "cancelled"
+	return f.view, nil
+}
+
+func (f *researchFake) Stop(_ context.Context, owner string, id uuid.UUID) (research.View, error) {
+	if owner != "owner" || id != f.view.ID {
+		return research.View{}, research.ErrNotFound
+	}
+	if f.view.State != "harvesting" && f.view.State != "planning" {
+		return research.View{}, store.ErrWrongState
+	}
+	f.view.State = "awaiting_review"
 	return f.view, nil
 }
 

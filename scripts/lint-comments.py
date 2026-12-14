@@ -429,8 +429,12 @@ def judge(c: Comment, header_ok: bool, package_names: set[str] | None = None) ->
                            f"{EXPORTED_FUNC_CHARS} chars",
                            body, c.symbol)
         return _generic(c, stripped, body)
-    if header_ok and len(parts) <= HEADER_LINES and len(stripped) <= HEADER_CHARS:
-        return None
+    if header_ok:
+        if len(parts) <= HEADER_LINES and len(stripped) <= HEADER_CHARS:
+            return None
+        return Finding(c.line, len(c.lines), c.column, "too long",
+                       f"{len(parts)} lines, {len(stripped)} chars; a file header caps at "
+                       f"{HEADER_LINES} lines and {HEADER_CHARS} chars", body)
     # Before the length cap, so a file's debt does not change category when someone
     # shortens a comment: it is the same doc comment on the same symbol either way.
     if c.kind == "table" and c.symbol and table_rationale(c, package_names):
@@ -632,6 +636,12 @@ def selftest() -> int:
          "// same subject as the report it continues. Nothing else lives here.\n"
          "// See keepsParentSubject for the rule.\n"
          "package p\n", go),
+        ("a yaml header at the six-line allowance", True,
+         "# one\n# two\n# three\n# four\n# five\n# six\npre-commit:\n  parallel: false\n",
+         SPECS["yaml"]),
+        ("a yaml header past the six-line allowance", False,
+         "# one\n# two\n# three\n# four\n# five\n# six\n# seven\npre-commit:\n"
+         "  parallel: false\n", SPECS["yaml"]),
         ("a file purpose comment of four lines", False,
          "// one\n// two\n// three\n// four\npackage p\n", go),
         ("an exported func explaining its purpose in five lines", True,
@@ -665,6 +675,12 @@ def selftest() -> int:
         if allowed != want_allowed:
             print(f"FAIL {name}: allowed={allowed}, want {want_allowed}", file=sys.stderr)
             failed += 1
+    over = scan("# one\n# two\n# three\n# four\n# five\n# six\n# seven\npre-commit:\n",
+                SPECS["yaml"], go_mode=True, package_names=package_names)
+    if not over or f"{HEADER_LINES} lines" not in over[0].fix:
+        got = over[0].fix if over else "nothing"
+        print(f"FAIL a long header names its own cap: {got}", file=sys.stderr)
+        failed += 1
     if failed:
         print(f"lint-comments: selftest failed on {failed} case(s)", file=sys.stderr)
         return 1

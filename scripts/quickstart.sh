@@ -236,28 +236,7 @@ prepare_config() {
 	fi
 }
 
-step_auth() { make auth-up; }
-step_db() {
-	make stack-db
-	local _
-	for _ in $(seq 1 60); do
-		# pg_isready reports whether the *server* accepts connections; it answers
-		# the same for a database that does not exist, so `-d postgres` is the
-		# honest target. Whether `development` exists is `make db-list`'s question.
-		if docker compose -f docker/compose/compose.yaml exec -T db pg_isready -U tributary -d postgres >/dev/null 2>&1; then
-			return 0
-		fi
-		sleep 1
-	done
-	echo "database did not become ready" >&2
-	return 1
-}
-step_migrate() {
-	export TRIBUTARY_DB_NAME="${TRIBUTARY_DB_NAME:-development}"
-	export TRIBUTARY_DB__URL="${TRIBUTARY_DB__URL:-postgres://tributary:tributary@127.0.0.1:5432/$TRIBUTARY_DB_NAME?sslmode=disable}"
-	go -C backend run ./cmd/tributary-cli migrate --config tributary.local.yaml
-}
-step_up() { make dev-up-auth; }
+step_up() { make dev-up; }
 step_samples() {
 	local resp token
 	resp="$(curl -sk --max-time 30 https://localhost:8443/oauth/token \
@@ -302,10 +281,7 @@ printf '\n'
 step_done "🔐" "Keys" "saved on this machine in .env.local"
 printf '\n'
 
-run_step "🪪" "Sign-in server" "so the app can let you in" step_auth
-run_step "🗄️" "Database" "Postgres on this machine" step_db
-run_step "🧱" "Schema" "tables the library will live in" step_migrate
-run_step "🚀" "App" "API and the web page" step_up
+run_step "🚀" "App" "database, sign-in server, schema, API and web page" step_up
 
 printf '\n'
 printf '  %s\n' "${DIM}Next, the sample library is read and indexed. DeepInfra embeds each passage (a small paid call).${RST}"

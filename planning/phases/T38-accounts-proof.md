@@ -80,7 +80,7 @@ new capability. Three slices: the walk itself, the gap fixes it produces, and th
 gaps found, and record the evidence in this file.
 
 **Key commands**
-- `make auth-up`, `make dev-up-auth`, `make auth-status`
+- `make auth-up`, `make dev-up`, `make auth-status`
 - `TRIBUTARY_DB__URL=… psql` for ledger checks
 - `curl` against `http://127.0.0.1:8080` and `https://localhost:8443`
 - `go test -tags integration ./internal/store/`
@@ -189,7 +189,7 @@ the task requires them.
 
 *(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
 
-Walked on the local stack: `make auth-up` (zeroauthy + roles), `make dev-up-auth` (API + Vite),
+Walked on the local stack: `make auth-up` (zeroauthy + roles), `make dev-up` (database, auth, API and Vite),
 scripted model (`mode: fake`, so no paid calls). Each line names the command and its observed
 output.
 
@@ -292,7 +292,7 @@ Subject machine check:
 1. Start with authentication and sign in through the browser:
 
    ```bash
-   make auth-up && make dev-up-auth
+   make dev-up
    ```
 
    Open `http://127.0.0.1:5173/`, press **Sign in**, use `reader@example.test` /

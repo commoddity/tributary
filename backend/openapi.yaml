@@ -36,6 +36,27 @@ components:
           description: >-
             The reason the job stopped, as a sentence a reader can act on. Empty
             while the job is running or if it finished.
+        scope:
+          type: object
+          description: >-
+            What the job may read. Absent on a job whose scope was never resolved,
+            which is every job created through `Start` rather than `StartScoped`.
+          properties:
+            kinds:
+              type: array
+              items: {type: string}
+            include_journalism:
+              type: boolean
+              description: False when outlets marked as journalism were dropped.
+            news_mode:
+              type: string
+              enum: [all, only, exclude]
+              description: The stored three-way news choice.
+            published_after: {type: string, format: date-time}
+            published_before: {type: string, format: date-time}
+            range_stated:
+              type: boolean
+              description: Whether the reader answered the date question.
     ResearchJobs:
       type: object
       properties:
@@ -67,6 +88,12 @@ components:
                   How a works control behaves under this method. `filter` confines
                   the search to the chosen works, `add` reads them in addition to
                   the corpus. Absent when the method has no works control.
+              needs_range:
+                type: boolean
+                description: >
+                  True when the method declares a stated range, which is what makes
+                  the research setup draw its All time switch and date fields.
+                  Absent when the method never asks for a period.
               requirement:
                 type: string
                 description: >
@@ -74,9 +101,11 @@ components:
                   can act on. Absent when the method requires nothing.
     ResearchSources:
       type: object
+      required: [sources, total, matched, page, per_page]
       properties:
         sources:
           type: array
+          description: This page's works. Absent works are those the caller excluded.
           items:
             type: object
             required: [id, title]
@@ -91,6 +120,18 @@ components:
               year: {type: integer}
               kind: {type: string}
               source_name: {type: string}
+        total:
+          type: integer
+          description: Every match excluding the works named in `exclude`; the number of pages is derived from it.
+        matched:
+          type: integer
+          description: Every match including the excluded titles, so a picker can say "all already chosen" rather than "no match".
+        page:
+          type: integer
+          description: The page this response holds.
+        per_page:
+          type: integer
+          description: The page size the server used, so the client need not assume it.
     ResearchSuggestions:
       type: object
       required: [questions]
@@ -1141,7 +1182,11 @@ paths:
                   description: Works the reader pinned to this turn, by title. Merged into the drafted plan as reader-added works.
                 focus_only:
                   type: boolean
-                  description: Confines every search to those works instead of adding them to the corpus. Defaults to false.
+                  description: >
+                    Confines every search to those works instead of adding them to
+                    the corpus. Defaults to false. A confined job whose works the
+                    library does not hold fails with `focus_works_unavailable`
+                    rather than searching the corpus the caller excluded.
                 kinds:
                   type: array
                   items: {type: string}
@@ -1155,6 +1200,14 @@ paths:
                     Whether outlets the provider marked as journalism may be cited.
                     Omitted means included, so a caller that does not set it is
                     unaffected; an explicit false drops those documents.
+                news_mode:
+                  type: string
+                  enum: [all, only, exclude]
+                  description: >
+                    The three-way form of the news choice. `all` reads every outlet,
+                    `only` reads just those marked as journalism, and `exclude`
+                    drops them. Omitted falls back to `include_journalism`, which
+                    can express only `all` and `exclude`.
                 published_after:
                   type: string
                   format: date-time
@@ -1215,24 +1268,65 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
   /v1/research/sources:
     get:
-      summary: Find corpus works by title, for the plan checkpoint's Sources control.
+      summary: Find corpus works, for the plan checkpoint's Sources control.
       description: |
         Searches works, not passages: a reader adding a source needs to pick a
-        book, and a passage-level search would make them choose a chunk. An empty
-        `q` returns an empty list rather than an error, because the control shows
-        nothing until the reader types.
+        book, and a passage-level search would make them choose a chunk. A reader
+        types what they remember, which is as often an author or a subject as a
+        title, so all three are matched. An empty `q` returns an empty list rather
+        than an error, because the control shows nothing until the reader searches.
+
+        Answers one page at a time with the totals it was drawn from, so a picker
+        can say how much of the library it is not showing. Works named in `exclude`
+        are omitted from `sources` and from `total`, but still counted in `matched`,
+        which is how a picker tells "no such work" from "you already chose every
+        match".
       parameters:
         - name: q
           in: query
           required: false
           schema: {type: string}
-          description: A substring of the work's title.
+          description: A substring of the work's title, an author's name, or a subject.
+        - name: kind
+          in: query
+          required: false
+          style: form
+          explode: true
+          schema:
+            type: array
+            items: {type: string}
+          description: >
+            Repeatable. Narrows the search to these media types. Omitted or empty
+            searches every kind the library holds.
+        - name: exclude
+          in: query
+          required: false
+          style: form
+          explode: true
+          schema:
+            type: array
+            items: {type: string}
+          description: >
+            Repeatable. Titles the caller has already chosen. Matched case-insensitively
+            against a work's title. Omitted means nothing is excluded.
+        - name: page
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1, default: 1}
+          description: >
+            Which page of matches to return. Refused with 400 `bad_page` when it is
+            not a positive integer. A page past the end returns no works, not an error.
       responses:
         "200":
-          description: Matching works.
+          description: One page of matching works, with the totals it was drawn from.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ResearchSources"}
+        "400":
+          description: The page is not a positive integer.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
         "401":
           description: Missing or invalid token.
           content:
@@ -1573,6 +1667,14 @@ paths:
         edit elsewhere cannot change what a different line searches. A reorder
         changes only the order and calls no model. `queries` sent by the client are
         ignored. A sub-question id the stored plan does not have is refused.
+
+        A save that changes any assertion the plan makes — a concept's term, sense or
+        kind, a source it reads, or a sub-question's text — also redraws the plan's
+        relations in one utility call, because an arrow is a derived claim and cannot
+        survive the terms it describes being redefined. The returned arrows are kept
+        only when both endpoints exist, the predicate is one of the seven, and the
+        claim is present. `relations` sent by the client are ignored: authoring the
+        argument is the planner's work, so the panel shows them read-only.
       parameters:
         - name: id
           in: path
@@ -1620,6 +1722,15 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
         "409":
           description: The plan is stale, or the job is not awaiting review.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "502":
+          description: >
+            The changed plan's arrows could not be redrawn, so nothing was written.
+            A save that changes any assertion the plan makes redrafts its relations
+            first; keeping the old ones would describe a plan the caller has left
+            behind. Retrying is the way forward. Code `relations_underived`.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
@@ -1740,6 +1851,45 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
         "404":
           description: No such job for this caller.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/research/{id}/stop:
+    post:
+      summary: Stop an active research job and return its plan to review.
+      description: >
+        A stop is the human's pause, not an ending. The job goes back to
+        `awaiting_review` with the plan it drafted, and the evidence its harvest
+        had read is discarded, because the plan it read for is about to be
+        editable. Use `cancel` to end the job instead.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: The job is back under review.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ResearchJob"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: No such job for this caller.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "409":
+          description: The job is already finished.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}

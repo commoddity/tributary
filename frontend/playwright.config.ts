@@ -24,7 +24,9 @@ export default defineConfig({
         ],
   fullyParallel: false,
   workers: process.env.CI ? 1 : undefined,
-  globalTimeout: 5 * 60 * 1000,
+  // The stubbed suite is four tests; the live one signs in, discovers threads and can
+  // spend real model calls, so it needs the room its own specs allow for.
+  globalTimeout: (process.env.TRIBUTARY_E2E_LIVE === '1' ? 40 : 5) * 60 * 1000,
   reporter: 'line',
   projects: [
     {

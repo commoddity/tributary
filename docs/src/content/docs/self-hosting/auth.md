@@ -72,12 +72,12 @@ which is the one thing this design exists to avoid.
 ## Run it locally
 
 `docker/auth/` runs zeroauthy, an Auth0-compatible server, as its own Compose
-project. It is optional: without it the API still serves health and retrieval,
-but every authenticated route answers 401 and the web app cannot sign in.
+project. `make dev-up` starts it for you; `make auth-up` runs it alone when you
+want to restart just that piece.
 
 ```bash
-make auth-up       # start it, copy the generated CA, assign roles
-make dev-up-auth   # Tributary with authentication enabled
+make dev-up    # database, migrate, auth server, API and Vite
+make auth-up   # the auth server alone: start it, copy the generated CA, assign roles
 ```
 
 `make auth-up` is safe to re-run. Storage is `memory://` and the seed is applied

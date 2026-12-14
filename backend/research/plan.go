@@ -163,42 +163,53 @@ func RequireScope(method string, reqs map[string]skills.Requirements, scope stor
 // requirements the shipped methods declare. It does not merge concepts that share
 // a term.
 func Validate(plan Plan, methods []string) error {
+	_, err := ValidateAgainst(plan, methods, skills.ShippedRequirements())
+	return err
+}
+
+// Normalize returns the plan the validator would accept, with the concepts and
+// relations it filters out already gone and the glosses clipped. ParsePlan and
+// the edit path store this rather than the parsed value: the validator takes a
+// Plan by value, so a caller that ignored the result would store concepts the
+// validator had already decided to drop.
+func Normalize(plan Plan, methods []string) (Plan, error) {
 	return ValidateAgainst(plan, methods, skills.ShippedRequirements())
 }
 
 // ValidateAgainst checks a plan against a requirement set the caller resolved, so
 // a service that loaded operator methods can pass their declarations too. Only the
 // work-count requirement is checked here: a stated range is a property of the
-// create request, so CheckScope enforces it where the scope is known.
-func ValidateAgainst(plan Plan, methods []string, reqs map[string]skills.Requirements) error {
+// create request, so CheckScope enforces it where the scope is known. It returns
+// the normalized plan so a caller can store what was checked.
+func ValidateAgainst(plan Plan, methods []string, reqs map[string]skills.Requirements) (Plan, error) {
 	if plan.Version == "" {
-		return fmt.Errorf("research: plan version is empty")
+		return Plan{}, fmt.Errorf("research: plan version is empty")
 	}
 	if !slices.Contains(methods, plan.Method) {
-		return fmt.Errorf("research: unknown method %q", plan.Method)
+		return Plan{}, fmt.Errorf("research: unknown method %q", plan.Method)
 	}
 	n := len(plan.SubQuestions)
 	if n < minSubQuestions || n > maxSubQuestions {
-		return fmt.Errorf("research: plan has %d sub-questions", n)
+		return Plan{}, fmt.Errorf("research: plan has %d sub-questions", n)
 	}
 	seenQ := map[string]bool{}
 	for _, q := range plan.SubQuestions {
 		if q.ID == "" || seenQ[q.ID] || strings.TrimSpace(q.Text) == "" {
-			return fmt.Errorf("research: sub-question %q is invalid", q.ID)
+			return Plan{}, fmt.Errorf("research: sub-question %q is invalid", q.ID)
 		}
 		seenQ[q.ID] = true
 		if strings.TrimSpace(q.Text) == "" {
-			return fmt.Errorf("research: sub-question %q has no text", q.ID)
+			return Plan{}, fmt.Errorf("research: sub-question %q has no text", q.ID)
 		}
 		if len(q.Queries) == 0 {
-			return fmt.Errorf("research: sub-question %q has no query", q.ID)
+			return Plan{}, fmt.Errorf("research: sub-question %q has no query", q.ID)
 		}
 		if strings.TrimSpace(q.Rationale) == "" {
-			return fmt.Errorf("research: sub-question %q has no rationale", q.ID)
+			return Plan{}, fmt.Errorf("research: sub-question %q has no rationale", q.ID)
 		}
 		for _, query := range q.Queries {
 			if strings.TrimSpace(query) == "" || utf8.RuneCountInString(query) > maxQueryRunes {
-				return fmt.Errorf("research: sub-question %q has an invalid query", q.ID)
+				return Plan{}, fmt.Errorf("research: sub-question %q has an invalid query", q.ID)
 			}
 		}
 	}
@@ -210,35 +221,41 @@ func ValidateAgainst(plan Plan, methods []string, reqs map[string]skills.Require
 		kept = append(kept, c)
 	}
 	if len(plan.Concepts) > 0 && len(kept) == 0 {
-		return fmt.Errorf("research: every concept in the plan had an empty term; the response used an unexpected field name")
+		return Plan{}, fmt.Errorf("research: every concept in the plan had an empty term; the response used an unexpected field name")
 	}
 	plan.Concepts = kept
 	ids := map[string]Concept{}
 	senses := map[string]bool{}
-	ideas, sources := 0, 0
+	ideas, sources, periods := 0, 0, 0
 	for _, c := range plan.Concepts {
 		if isSourceKind(c.Kind) {
 			sources++
 			continue
 		}
+		if isPeriodKind(c.Kind) {
+			periods++
+		}
 		ideas++
 	}
 	if ideas > maxConcepts {
-		return fmt.Errorf("research: plan has %d ideas, the most a checkpoint shows is %d", ideas, maxConcepts)
+		return Plan{}, fmt.Errorf("research: plan has %d ideas, the most a checkpoint shows is %d", ideas, maxConcepts)
 	}
 	if sources > maxSources {
-		return fmt.Errorf("research: plan has %d sources, the most a checkpoint shows is %d", sources, maxSources)
+		return Plan{}, fmt.Errorf("research: plan has %d sources, the most a checkpoint shows is %d", sources, maxSources)
 	}
 	if req, ok := reqs[plan.Method]; ok && req.MinWorks > 0 && sources > 0 && sources < req.MinWorks {
-		return fmt.Errorf("research: %s", req.Message)
+		return Plan{}, fmt.Errorf("research: %s", req.Message)
+	}
+	if req, ok := reqs[plan.Method]; ok && req.MinPeriods > 0 && periods < req.MinPeriods {
+		return Plan{}, fmt.Errorf("research: %s", req.PeriodMessage)
 	}
 	for _, c := range plan.Concepts {
 		if _, ok := ids[c.ID]; ok {
-			return fmt.Errorf("research: duplicate concept id %q", c.ID)
+			return Plan{}, fmt.Errorf("research: duplicate concept id %q", c.ID)
 		}
 		key := c.Term + "\x00" + c.Sense
 		if senses[key] {
-			return fmt.Errorf("research: duplicate concept %q sense %q", c.Term, c.Sense)
+			return Plan{}, fmt.Errorf("research: duplicate concept %q sense %q", c.Term, c.Sense)
 		}
 		senses[key] = true
 		ids[c.ID] = c
@@ -246,7 +263,7 @@ func ValidateAgainst(plan Plan, methods []string, reqs map[string]skills.Require
 	for _, sub := range plan.SubQuestions {
 		for _, work := range sub.PinnedWorks {
 			if !planNamesWork(plan, work) {
-				return fmt.Errorf("research: sub-question %q pins %q, which the plan does not name", sub.ID, work)
+				return Plan{}, fmt.Errorf("research: sub-question %q pins %q, which the plan does not name", sub.ID, work)
 			}
 		}
 	}
@@ -254,10 +271,10 @@ func ValidateAgainst(plan Plan, methods []string, reqs map[string]skills.Require
 		if isSourceKind(plan.Concepts[i].Kind) {
 			continue
 		}
-		plan.Concepts[i].Gloss = clipRunes(strings.TrimSpace(plan.Concepts[i].Gloss), maxGlossRunes)
-		if plan.Concepts[i].Gloss == "" {
-			return fmt.Errorf("research: concept %q has no gloss", plan.Concepts[i].Term)
+		if strings.TrimSpace(plan.Concepts[i].Sense) == "" && strings.TrimSpace(plan.Concepts[i].Gloss) == "" {
+			return Plan{}, fmt.Errorf("research: concept %q has no meaning", plan.Concepts[i].Term)
 		}
+		plan.Concepts[i].Gloss = diagramLabel(plan.Concepts[i])
 	}
 	keptRelations := plan.Relations[:0]
 	for _, rel := range plan.Relations {
@@ -271,18 +288,18 @@ func ValidateAgainst(plan Plan, methods []string, reqs map[string]skills.Require
 	}
 	plan.Relations = keptRelations
 	if len(plan.Relations) > maxRelations {
-		return fmt.Errorf("research: plan has %d relations, the most a checkpoint shows is %d", len(plan.Relations), maxRelations)
+		return Plan{}, fmt.Errorf("research: plan has %d relations, the most a checkpoint shows is %d", len(plan.Relations), maxRelations)
 	}
 	for i, rel := range plan.Relations {
 		if !slices.Contains(Relations, rel.Relation) {
-			return fmt.Errorf("research: unknown relation %q", rel.Relation)
+			return Plan{}, fmt.Errorf("research: unknown relation %q", rel.Relation)
 		}
 		plan.Relations[i].Why = clipRunes(strings.TrimSpace(rel.Why), maxWhyRunes)
 		if plan.Relations[i].Why == "" {
-			return fmt.Errorf("research: relation %q -> %q has no explanation", rel.From, rel.To)
+			return Plan{}, fmt.Errorf("research: relation %q -> %q has no explanation", rel.From, rel.To)
 		}
 	}
-	return nil
+	return plan, nil
 }
 
 func planNamesWork(plan Plan, term string) bool {
@@ -309,6 +326,10 @@ func isSourceKind(kind string) bool {
 	return false
 }
 
+func isPeriodKind(kind string) bool {
+	return strings.ToLower(strings.TrimSpace(kind)) == "period"
+}
+
 // clipRunes shortens text to at most n runes, on a word boundary, and adds no
 // ellipsis: the diagram's own height is what limits the reader's eye, not a
 // truncated fragment presented as a whole sentence.
@@ -324,6 +345,13 @@ func clipRunes(text string, n int) string {
 	return strings.TrimSpace(cut)
 }
 
+func diagramLabel(c Concept) string {
+	if label := clipRunes(strings.TrimSpace(c.Gloss), maxGlossRunes); label != "" {
+		return label
+	}
+	return clipRunes(strings.TrimSpace(c.Sense), maxGlossRunes)
+}
+
 func ParsePlan(raw string, methods []string) (Plan, error) {
 	body, err := jsonObject(raw)
 	if err != nil {
@@ -333,7 +361,8 @@ func ParsePlan(raw string, methods []string) (Plan, error) {
 	if err := json.Unmarshal(body, &plan); err != nil {
 		return Plan{}, fmt.Errorf("research: plan json: %w", err)
 	}
-	if err := Validate(plan, methods); err != nil {
+	plan, err = ValidateAgainst(plan, methods, skills.ShippedRequirements())
+	if err != nil {
 		return Plan{}, err
 	}
 	return plan, nil

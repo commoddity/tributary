@@ -1,6 +1,48 @@
 package research
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
+
+// UnresolvedSentence says a report finished while its review still had work to do. It does
+// not say what the remedy would have been: the list mixes gaps a search could fill with
+// drafting faults a rewrite would fix, so naming either one misdescribes the other.
+func UnresolvedSentence(gaps []string) string {
+	const most = 3
+	shown, more := gaps, 0
+	if len(shown) > most {
+		shown, more = shown[:most], len(gaps)-most
+	}
+	var b strings.Builder
+	b.WriteString("The report is written, but its own review still had work to do and a plan gets two review rounds. Still open: ")
+	b.WriteString(strings.Join(shown, " "))
+	if more > 0 {
+		fmt.Fprintf(&b, " (and %d more)", more)
+	}
+	b.WriteString(".")
+	return b.String()
+}
+
+// ReviewLoopSentence is the line shown before a review round's work, so a report that
+// changes afterwards has a stated reason in the thread above it.
+func ReviewLoopSentence(gaps []string) string {
+	return fmt.Sprintf(
+		"The draft is written, and its own review found %d %s it would search again for. "+
+			"Reading for those now, then the report is rewritten.",
+		len(gaps), plural(len(gaps), "point", "points"),
+	)
+}
+
+// RewriteSentence is the line shown before a review round rewrites the draft from evidence
+// it already has, so a report that changes afterwards has a stated reason in the thread.
+func RewriteSentence(notes []string) string {
+	return fmt.Sprintf(
+		"The draft is written, and its own review found %d %s where it claimed more than the evidence "+
+			"supports. Rewriting it from the evidence already gathered; no new search.",
+		len(notes), plural(len(notes), "place", "places"),
+	)
+}
 
 // FailureSentence turns an engine error into a sentence a reader can act on.
 func FailureSentence(method, reason string) string {
@@ -17,6 +59,8 @@ func FailureSentence(method, reason string) string {
 	case strings.Contains(lower, "no evidence"),
 		strings.Contains(lower, "no_evidence"):
 		return "The research found nothing it could cite, so there was no report to write. Widening the question, or adding a source, is the way forward."
+	case strings.Contains(lower, reasonFocusWorksUnavailable):
+		return "You asked to read only the works you named, and this library holds none of them. Choosing works it does hold, or letting the search also use the corpus, is the way forward."
 	case strings.Contains(lower, "plan_off_topic"):
 		return "The follow-up plan came back about a different subject than the report it continues, so no report was written. Asking the follow-up again from the report, with the subject named in the question, is the way forward."
 	case strings.Contains(lower, "budget"):
@@ -47,6 +91,8 @@ func FailureCode(reason string) string {
 		return "model_unavailable"
 	case strings.Contains(lower, "no evidence"), strings.Contains(lower, "no_evidence"):
 		return "no_evidence"
+	case strings.Contains(lower, reasonFocusWorksUnavailable):
+		return reasonFocusWorksUnavailable
 	case strings.Contains(lower, "budget"):
 		return "budget_exhausted"
 	case strings.Contains(lower, "unknown method"):

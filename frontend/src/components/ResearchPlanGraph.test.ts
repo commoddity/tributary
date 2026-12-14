@@ -257,6 +257,77 @@ describe('rank-skipping edges', () => {
   })
 })
 
+describe('a plan whose arrows form a cycle', () => {
+  const cyclic = [
+    { id: 'mass_party_authoritarianism', term: 'mass-party authoritarian rule' },
+    { id: 'security_apparatus_authoritarianism', term: 'security-apparatus authoritarian rule' },
+    { id: 'coercive_repression', term: 'coercive repression' },
+  ]
+  const cyclicRelations = [
+    { from: 'mass_party_authoritarianism', to: 'security_apparatus_authoritarianism', relation: 'contradicts' },
+    { from: 'security_apparatus_authoritarianism', to: 'coercive_repression', relation: 'presupposes' },
+    { from: 'coercive_repression', to: 'security_apparatus_authoritarianism', relation: 'reproduces' },
+  ]
+
+  it('lays out instead of looping forever', () => {
+    const graph = buildGraph(cyclic, cyclicRelations)
+    expect(graph.nodes).toHaveLength(3)
+    expect(graph.edges).toHaveLength(3)
+    expect(graph.height).toBeGreaterThan(0)
+  })
+
+  it('still ranks a chain by depth around the cycle', () => {
+    const graph = buildGraph(cyclic, cyclicRelations)
+    const at = (id: string) => graph.nodes.find((n) => n.id === id)!
+    expect(at('mass_party_authoritarianism').position.y).toBeLessThan(
+      at('security_apparatus_authoritarianism').position.y,
+    )
+    expect(at('security_apparatus_authoritarianism').position.y).toBeLessThan(
+      at('coercive_repression').position.y,
+    )
+  })
+
+  it('lays out a loop nothing outside it points at', () => {
+    const ring = [
+      { id: 'a', term: 'surplus drain' },
+      { id: 'b', term: 'dependency' },
+      { id: 'c', term: 'underdevelopment' },
+    ]
+    const ringRelations = [
+      { from: 'a', to: 'b', relation: 'determines' },
+      { from: 'b', to: 'c', relation: 'reproduces' },
+      { from: 'c', to: 'a', relation: 'presupposes' },
+    ]
+    const graph = buildGraph(ring, ringRelations)
+    expect(graph.nodes).toHaveLength(3)
+    expect(new Set(graph.nodes.map((n) => n.position.y)).size).toBeGreaterThan(1)
+  })
+
+  it('draws an arrow an idea draws to itself without hanging', () => {
+    const selfLoop = [{ id: 'a', term: 'expansionism' }, { id: 'b', term: 'dependency' }]
+    const graph = buildGraph(selfLoop, [
+      { from: 'a', to: 'a', relation: 'reproduces' },
+      { from: 'a', to: 'b', relation: 'determines' },
+      { from: 'b', to: 'a', relation: 'presupposes' },
+    ])
+    expect(graph.edges).toHaveLength(3)
+    expect(graph.nodes).toHaveLength(2)
+  })
+
+  it('keeps a two-way pair apart rather than stacking it', () => {
+    const pair = buildGraph(
+      [{ id: 'a', term: 'expansionism' }, { id: 'b', term: 'dependency' }],
+      [
+        { from: 'a', to: 'b', relation: 'determines' },
+        { from: 'b', to: 'a', relation: 'presupposes' },
+      ],
+    )
+    const [first, second] = pair.nodes
+    expect(first!.position.y).not.toBe(second!.position.y)
+    expect(pair.edges).toHaveLength(2)
+  })
+})
+
 describe('segmentHitsBox', () => {
   const box = { left: 342, right: 494, top: 116, bottom: 163 }
 

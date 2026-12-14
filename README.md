@@ -174,7 +174,6 @@ docker/
   Dockerfile
   frontend.Dockerfile
 docs/                    this documentation site
-planning/                intents, phases, FUTURE.md
 samples/
 scripts/
 ```

@@ -3,10 +3,12 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	db "github.com/commoddity/tributary/backend/database/sqlc"
@@ -90,6 +92,67 @@ func (s *Store) AppendResearchTurn(ctx context.Context, turn ResearchTurn) (uuid
 		return uuid.Nil, err
 	}
 	return id, nil
+}
+
+// ReplaceResearchReportTurn rewrites the report turn a job already wrote and swaps its
+// citations, so a review round updates the reader's report instead of appending a second
+// one. It reports whether the job already had such a turn, and whether it was replaced: a
+// revision citing fewer sources leaves the wider one standing and reports a turn that was
+// found but not taken.
+func (s *Store) ReplaceResearchReportTurn(ctx context.Context, turn ResearchTurn, jobID uuid.UUID) (found, replaced bool, err error) {
+	raw, err := json.Marshal(turn.Payload)
+	if err != nil {
+		return false, false, err
+	}
+	err = s.WithinTx(ctx, func(q db.Querier) error {
+		existing, err := q.ResearchReportTurnForJob(ctx, db.ResearchReportTurnForJobParams{
+			ConversationID: pgUUID(turn.ConversationID), JobID: jobID.String(),
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("store: read report turn: %w", err)
+		}
+		found = true
+		if existing > int32(len(turn.Citations)) {
+			return nil
+		}
+		messageID, err := q.UpdateResearchReportTurn(ctx, db.UpdateResearchReportTurnParams{
+			Content: turn.Content, Payload: raw,
+			ConversationID: pgUUID(turn.ConversationID), JobID: jobID.String(),
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("store: update report turn: %w", err)
+		}
+		replaced = true
+		if err := q.DeleteMessageCitations(ctx, messageID); err != nil {
+			return fmt.Errorf("store: delete report citations: %w", err)
+		}
+		for _, c := range turn.Citations {
+			loc, err := json.Marshal(c.Locator)
+			if err != nil {
+				return fmt.Errorf("store: marshal locator: %w", err)
+			}
+			if err := q.InsertMessageCitation(ctx, db.InsertMessageCitationParams{
+				MessageID: messageID, N: int32(c.N), ChunkID: c.ChunkID,
+				DocumentID: c.DocumentID, Title: c.Title, Kind: c.Kind, Source: c.Source,
+				PublishedAt: publishedAtOrNull(c.PublishedAt), Quote: c.Quote, Locator: loc,
+				DeepLink: c.DeepLink, SourceName: c.SourceName, SourceUrl: c.SourceURL,
+				Authors: nonNilStrings(c.Authors), SourceLink: c.SourceLink,
+			}); err != nil {
+				return fmt.Errorf("store: insert report citation: %w", err)
+			}
+		}
+		return q.TouchConversationForResearch(ctx, pgUUID(turn.ConversationID))
+	})
+	if err != nil {
+		return false, false, err
+	}
+	return found, replaced, nil
 }
 
 // LinkResearchJob attaches a job to the conversation that asked for it.

@@ -426,7 +426,7 @@ what produced the failure that started this: a question about the book's recepti
 - **Where the editing half lives now:** [`planning/intents/F11.md`](planning/intents/F11.md) (T68–T71)
   owns reader editing of a plan, and [`planning/intents/F12.md`](planning/intents/F12.md) (T72–T73)
   makes the edited skeleton a contract the writer and reviewer answer. This item keeps the
-  layout-library half. Do not build a second editor; T72's endpoint and validator are the ones to use.
+  layout-library half. Do not build a second editor; the plan endpoint and validator are the ones to use.
 - **How to start:** Swap `buildGraph`'s layout step for the library, keeping its return shape
   (`nodes`, `edges`, `width`, `height`) so the "no scrolling" contract and its tests survive. Measure a
   twenty-node graph before and after. Only then add edge editing, and make an edited relation a stored
@@ -675,11 +675,11 @@ F11 on 2026-12-12 because it changes what every report looks like and will want 
 
 - **What:** Let a reader add a concept the plan's named works cannot ground, and have the report
   say so rather than drop it.
-- **Why deferred:** The skeleton becomes a contract in T73, and a declared relation the evidence
-  cannot support is currently a coverage failure. Whether the writer should answer around it or
+- **Why deferred:** The skeleton is a contract, and a declared relation the evidence cannot
+  support is currently a coverage failure. Whether the writer should answer around it or
   the reviewer should refuse the plan is a product question, and it needs the coverage dimension
-  from T73 to measure.
-- **Depends on:** T73's skeleton-coverage dimension.
+  to measure.
+- **Depends on:** The skeleton-coverage dimension `researchDimensions` carries.
 - **How to start:** Measure how often a real plan declares a relation the evidence cannot reach.
   If it is common, the checkpoint is the place to warn, not the writer.
 

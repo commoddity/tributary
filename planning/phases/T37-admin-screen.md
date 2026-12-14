@@ -396,7 +396,7 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-Needs the local stack with auth (`make auth-up`, `make dev-up-auth`) and an admin user.
+Needs the local stack with auth (`make auth-up`, `make dev-up`) and an admin user.
 
 1. Get an admin token and open the screen:
 

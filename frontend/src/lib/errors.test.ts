@@ -40,12 +40,15 @@ describe('noticeFor', () => {
       'wrong_state', 'stale_plan', 'plan_invalid', 'invalid_plan', 'unknown_method',
       'limit_reached', 'unauthorized', 'not_found', 'too_large', 'not_configured',
       'invalid_question', 'invalid_body', 'invalid_filter', 'invalid_conversation',
-      'invalid_limit', 'cancelled',
+      'invalid_limit', 'cancelled', 'relations_underived',
     ]
     for (const code of codes) {
       const { message } = noticeFor(new APIError(400, code, 'x'))
       expect(message, code).not.toContain('The technical detail says why')
     }
+    expect(noticeFor(new APIError(502, 'relations_underived', 'x')).message).toContain(
+      'still staged',
+    )
   })
 
   it('keys on status when the body carries no code', () => {

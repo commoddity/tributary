@@ -45,6 +45,7 @@ var Transitions = []Transition{
 	{From: Writing, To: Reviewing},
 	{From: Reviewing, To: Done},
 	{From: Reviewing, To: Harvesting, OnReviewCap: true},
+	{From: Reviewing, To: Writing, OnReviewCap: true},
 }
 
 // Allowed reports whether the machine permits from → to. A terminal state has no

@@ -19,6 +19,7 @@ import (
 	"github.com/commoddity/tributary/backend/report"
 	"github.com/commoddity/tributary/backend/search"
 	"github.com/commoddity/tributary/backend/skills"
+	"github.com/commoddity/tributary/backend/usage"
 )
 
 // titleResolver turns a titled work into the document the corpus holds.
@@ -26,8 +27,10 @@ type titleResolver interface {
 	ResolveDocumentTitles(ctx context.Context, titles []string) (map[string]store.DocumentTitle, error)
 }
 
-// expectedSources previews the works a plan will draw on.
-func (s *Service) expectedSources(ctx context.Context, plan Plan) []planWork {
+// expectedSources previews the works a plan will draw on. A confined plan searches
+// only its named works, so the preview is confined too: listing the rest of the corpus
+// beside a card that promises "only these" is the contradiction readers reported.
+func (s *Service) expectedSources(ctx context.Context, plan Plan, scope *SubQuestionScope) []planWork {
 	if s.Harvest.Retriever == nil || len(plan.Concepts) == 0 {
 		return nil
 	}
@@ -46,12 +49,16 @@ func (s *Service) expectedSources(ctx context.Context, plan Plan) []planWork {
 	if len(terms) > maxPreviewTerms {
 		terms = terms[:maxPreviewTerms]
 	}
-	resp, err := s.Harvest.Retriever.Search(ctx, search.SearchRequest{
+	req := search.SearchRequest{
 		Query:      strings.Join(terms, " "),
 		Limit:      previewCandidates,
 		SkipRerank: true,
 		ProseOnly:  true,
-	})
+	}
+	if scope != nil {
+		req.DocumentIDs = scope.DocumentIDs
+	}
+	resp, err := s.Harvest.Retriever.Search(ctx, req)
 	if err != nil || len(resp.Hits) == 0 {
 		return nil
 	}
@@ -74,8 +81,6 @@ func (s *Service) expectedSources(ctx context.Context, plan Plan) []planWork {
 	return out
 }
 
-const minScopedWorks = 2
-
 // maxPreviewTerms bounds how many of a plan's ideas go into the preview query.
 const maxPreviewTerms = 6
 
@@ -83,24 +88,36 @@ const maxPreviewTerms = 6
 // of what will be read, few enough to stay a summary.
 const previewCandidates = 8
 
-func (s *Service) planIsScoped(ctx context.Context, plan Plan) bool {
+func (s *Service) planScope(ctx context.Context, plan Plan) *SubQuestionScope {
 	resolver, ok := s.Harvest.Store.(titleResolver)
 	if !ok {
+		return nil
+	}
+	return s.resolveScope(ctx, resolver, plan)
+}
+
+func (s *Service) confinesToWorks(method string) bool {
+	if s.Methods == nil {
 		return false
 	}
-	return s.resolveScope(ctx, resolver, plan) != nil
+	loaded, err := s.Methods.Get(method)
+	if err != nil {
+		return false
+	}
+	return loaded.WorksMode == skills.WorksFilter
 }
 
 func (s *Service) resolveScope(ctx context.Context, resolver titleResolver, plan Plan) *SubQuestionScope {
+	if !plan.FocusOnly && !s.confinesToWorks(plan.Method) {
+		return nil
+	}
 	named := make([]string, 0, len(plan.Concepts))
 	for _, c := range plan.Concepts {
 		if !isWorkKind(c.Kind) {
 			continue
 		}
-		if plan.FocusOnly || !c.AddedByReader {
-			if term := strings.TrimSpace(c.Term); term != "" {
-				named = append(named, term)
-			}
+		if term := strings.TrimSpace(c.Term); term != "" {
+			named = append(named, term)
 		}
 	}
 	if len(named) == 0 {
@@ -110,10 +127,7 @@ func (s *Service) resolveScope(ctx context.Context, resolver titleResolver, plan
 	if err != nil || len(found) == 0 {
 		return nil
 	}
-	if !plan.FocusOnly && len(found) < minScopedWorks {
-		return nil
-	}
-	scope := &SubQuestionScope{}
+	scope := &SubQuestionScope{OnlyNamedWorks: true}
 	for _, title := range named {
 		doc, ok := found[title]
 		if !ok {
@@ -129,7 +143,7 @@ func (s *Service) resolveScope(ctx context.Context, resolver titleResolver, plan
 }
 
 func (s *Service) extraWorks(ctx context.Context, plan Plan) []int64 {
-	if plan.FocusOnly {
+	if plan.FocusOnly || s.confinesToWorks(plan.Method) {
 		return nil
 	}
 	resolver, ok := s.Harvest.Store.(titleResolver)
@@ -218,6 +232,7 @@ type View struct {
 	// PlanRevision is what an edit must send back. It is monotonic, so a second
 	// editor holding an old number is refused rather than overwriting.
 	PlanRevision int
+	Scope        store.JobScope
 }
 
 // ReportView is the stored report as the HTTP layer returns it.
@@ -259,6 +274,31 @@ type focusOnlyStore interface {
 	SetResearchFocusOnly(ctx context.Context, id uuid.UUID, focusOnly bool) error
 }
 
+type planSpendStore interface {
+	RecordPlanSpend(ctx context.Context, subject string, jobID uuid.UUID, records []store.UsageRecord) error
+}
+
+func (s *Service) recordPlanSpend(ctx context.Context, job store.ResearchJob, calls []model.UsageRecord) {
+	if len(calls) == 0 {
+		return
+	}
+	writer, ok := s.Store.(planSpendStore)
+	if !ok {
+		return
+	}
+	rows := make([]store.UsageRecord, 0, len(calls))
+	for _, call := range calls {
+		rows = append(rows, store.UsageRecord{
+			Provider: call.Provider, Model: call.Model, Usage: call.Usage,
+			CostUSD: call.Usage.WithCostAt(s.Engine.Prices, call.Provider, call.Model, call.At).USD,
+			JobID:   job.ID.String(),
+		})
+	}
+	if err := writer.RecordPlanSpend(ctx, job.Owner, job.ID, rows); err != nil && s.Log != nil {
+		s.Log.Warn("research", "outcome", "failure", "operation", "plan_spend", "job_id", job.ID.String())
+	}
+}
+
 // setFocusOnly records the choice when the store can hold it.
 func (s *Service) setFocusOnly(ctx context.Context, id uuid.UUID) error {
 	writer, ok := s.Store.(focusOnlyStore)
@@ -297,7 +337,9 @@ type Service struct {
 	Log  *slog.Logger
 	once sync.Once
 	// nextGaps carries a self-review's gaps into the next harvest.
-	nextGaps []string
+	nextGaps       []string
+	lastGapText    map[string]string
+	nextDraftNotes []string
 	// lastUnanswered names the sub-questions the last harvest could not fill,
 	// so the writer can mark them in the report.
 	lastUnanswered    []string
@@ -323,9 +365,10 @@ func (s *Service) Start(ctx context.Context, owner string, conversationID *uuid.
 }
 
 // StartScoped creates a first question with the reader's scope already resolved
-// and the works they named carried onto the job.
-func (s *Service) StartScoped(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string, focusWorks []string, scope store.JobScope) (View, error) {
-	return s.start(ctx, owner, conversationID, attach, question, method, uuid.Nil, focusWorks, false, scope)
+// and the works they named carried onto the job. FocusOnly confines the search to
+// those works rather than adding them to the corpus, as a follow-up already can.
+func (s *Service) StartScoped(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string, focusWorks []string, focusOnly bool, scope store.JobScope) (View, error) {
+	return s.start(ctx, owner, conversationID, attach, question, method, uuid.Nil, focusWorks, focusOnly, scope)
 }
 
 // ResolveJobScopeRequest turns a create's request into the ceiling the job will
@@ -412,7 +455,7 @@ func (s *Service) start(ctx context.Context, owner string, conversationID *uuid.
 		if followUpOf != uuid.Nil {
 			return s.Engine.CreateFollowUp(ctx, owner, question, method, followUpOf, focusWorks)
 		}
-		return s.Engine.Create(ctx, owner, question, method)
+		return s.Engine.Create(ctx, owner, question, method, focusWorks)
 	}
 	job, err := create()
 	if err != nil {
@@ -597,6 +640,8 @@ func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepRes
 	deps := s.Writer
 	deps.Partial = job.State == string(Writing) && job.Error == "budget_exhausted"
 	deps.Unanswered = s.unansweredNames(job.ID, plan)
+	deps.DraftNotes = s.nextDraftNotes
+	s.nextDraftNotes = nil
 	deps.Continues = s.continuationOf(ctx, job)
 	deps.Model = s.Trace.traced(ctx, s.Log, job.ID, TraceEvent{Stage: string(Writing), Kind: "write"}, deps.Model)
 	rep, err := Write(ctx, job, plan, job.ReviewRounds+1, deps)
@@ -701,32 +746,45 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 	}
 	reviewDeps := s.Writer
 	reviewDeps.Model = s.Trace.traced(ctx, s.Log, job.ID, TraceEvent{Stage: string(Reviewing), Kind: "review"}, s.Writer.Model)
-	draft, err := Review(ctx, job, rep, reviewDeps)
+	var plan Plan
+	if len(job.Plan) > 0 {
+		_ = json.Unmarshal(job.Plan, &plan)
+	}
+	draft, err := Review(ctx, job, plan, rep, reviewDeps)
 	if err != nil {
 		return s.skipReview(ctx, job, err)
 	}
-	gaps := append([]string{}, draft.Gaps...)
+	relationGaps := skeletonGaps(plan, rep)
+	draftNotes := append([]string{}, relationGaps...)
 	for _, claim := range draft.Unsupported {
 		if trimmed := strings.TrimSpace(claim); trimmed != "" {
-			gaps = append(gaps, "The evidence does not support this claim; find support or drop it: "+trimmed)
+			draftNotes = append(draftNotes, "The evidence does not support this claim; drop it or support it from evidence already cited: "+trimmed)
 		}
 	}
 	reviewVersion, _ := s.Writer.Loader.Version(reviewPromptFile)
+	payload := map[string]any{
+		"unsupported": draft.Unsupported, "gaps": draft.Gaps,
+		"draft_notes": draftNotes, "rounds": job.ReviewRounds, "prompt_version": reviewVersion,
+	}
+	step := StepResult{Next: Done}
+	switch {
+	case len(draft.Gaps) > 0 && job.ReviewRounds < 2 && job.SpendUSD < job.BudgetUSD:
+		step = StepResult{Next: Harvesting, Reason: reasonReviewGaps}
+		s.nextGaps = draft.Gaps
+		s.noteReviewLoop(ctx, job, draft.Gaps)
+	case len(draftNotes) > 0 && job.ReviewRounds < 1:
+		step = StepResult{Next: Writing, Reason: reasonReviewRewrite}
+		s.nextDraftNotes = draftNotes
+		s.noteRewrite(ctx, job, draftNotes)
+	case len(draft.Gaps)+len(draftNotes) > 0:
+		step.Reason = reasonReviewGapsUnresolved
+		payload["unresolved"] = append(append([]string{}, draft.Gaps...), draftNotes...)
+		s.noteUnresolved(ctx, job, append(append([]string{}, draft.Gaps...), draftNotes...))
+	}
 	s.Trace.record(ctx, s.Log, job.ID, TraceEvent{
-		Stage: string(Reviewing), Kind: "review_verdict",
-		Payload: map[string]any{
-			"unsupported": draft.Unsupported, "gaps": draft.Gaps,
-			"rounds": job.ReviewRounds, "prompt_version": reviewVersion,
-		},
+		Stage: string(Reviewing), Kind: "review_verdict", Payload: payload,
 	})
-	if len(gaps) == 0 {
-		return StepResult{Next: Done}, nil
-	}
-	if job.ReviewRounds >= 2 || job.SpendUSD >= job.BudgetUSD {
-		return StepResult{Next: Done}, nil
-	}
-	s.nextGaps = gaps
-	return StepResult{Next: Harvesting, Reason: "review_gaps"}, nil
+	return step, nil
 }
 
 func (s *Service) skipReview(ctx context.Context, job store.ResearchJob, err error) (StepResult, error) {
@@ -738,6 +796,17 @@ func (s *Service) skipReview(ctx context.Context, job store.ResearchJob, err err
 	}
 	return StepResult{Next: Done}, nil
 }
+
+// reasonFocusWorksUnavailable is how a confined search fails when the library lacks its works.
+const reasonFocusWorksUnavailable = "focus_works_unavailable"
+
+// reasonReviewGaps is the transition a review takes back to harvest with work left.
+const reasonReviewGaps = "review_gaps"
+
+const reasonReviewRewrite = "review_rewrite"
+
+// reasonReviewGapsUnresolved marks a report that finished with a gap the review would have harvested again.
+const reasonReviewGapsUnresolved = "review_gaps_unresolved"
 
 // harvestStep runs the plan's sub-questions and moves the job to writing with
 // the evidence it kept. A harvest that kept nothing fails the job with a
@@ -763,6 +832,10 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 	if len(s.nextGaps) > 0 {
 		deps.Gaps = s.nextGaps
 		s.nextGaps = nil
+		s.lastGapText = make(map[string]string, len(deps.Gaps))
+		for i, gap := range deps.Gaps {
+			s.lastGapText[gapIDForReviewPass(job, i)] = gap
+		}
 	}
 	deps.Method = s.methodSections()
 	if resolver, ok := s.Harvest.Store.(titleResolver); ok {
@@ -770,6 +843,9 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 			deps.Scope = scope
 		}
 		plan = s.resolvePins(ctx, resolver, plan)
+	}
+	if plan.FocusOnly && deps.Scope == nil {
+		return StepResult{Next: Failed, Reason: reasonFocusWorksUnavailable}, nil
 	}
 	deps.ExtraWorks = s.extraWorks(ctx, plan)
 	if parent := s.parentReport(ctx, job); parent != nil {
@@ -799,13 +875,18 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 
 // unansweredNames turns the harvest's unanswered sub-question ids into the
 // sentences from the plan, so the report names the question rather than "sq4".
+// A gap id is internal: the plan does not hold it, so its sentence comes from the
+// review that named it. Printing the id told a reader "gap-5".
 func (s *Service) unansweredNames(jobID uuid.UUID, plan Plan) []string {
 	if len(s.lastUnanswered) == 0 || s.lastUnansweredJob != jobID {
 		return nil
 	}
-	text := make(map[string]string, len(plan.SubQuestions))
+	text := make(map[string]string, len(plan.SubQuestions)+len(s.lastGapText))
 	for _, sub := range plan.SubQuestions {
 		text[sub.ID] = sub.Text
+	}
+	for id, gap := range s.lastGapText {
+		text[id] = gap
 	}
 	out := make([]string, 0, len(s.lastUnanswered))
 	for _, id := range s.lastUnanswered {
@@ -855,12 +936,22 @@ func (s *Service) planStep(ctx context.Context, job store.ResearchJob) (StepResu
 
 // mergeFocusWorks adds the works the reader pinned to a plan the model drafted.
 func mergeFocusWorks(plan Plan, works []string) Plan {
+	pinned := make(map[string]bool, len(works))
+	for _, work := range works {
+		if key := strings.ToLower(strings.TrimSpace(work)); key != "" {
+			pinned[key] = true
+		}
+	}
 	seen := make(map[string]bool, len(plan.Concepts))
 	sources := 0
-	for _, concept := range plan.Concepts {
-		seen[strings.ToLower(strings.TrimSpace(concept.Term))] = true
+	for i, concept := range plan.Concepts {
+		key := strings.ToLower(strings.TrimSpace(concept.Term))
+		seen[key] = true
 		if isSourceKind(concept.Kind) {
 			sources++
+			if pinned[key] && isWorkKind(concept.Kind) {
+				plan.Concepts[i].AddedByReader = true
+			}
 		}
 	}
 	for _, work := range works {
@@ -888,7 +979,7 @@ func viewOf(job store.ResearchJob) View {
 	}
 	return View{
 		ID: job.ID, Question: job.Question, State: job.State, Method: job.Method,
-		Plan: plan, Error: job.Error, PlanRevision: job.PlanRevision,
+		Plan: plan, Error: job.Error, PlanRevision: job.PlanRevision, Scope: job.Scope,
 	}
 }
 
@@ -911,10 +1002,10 @@ func (s *Service) List(ctx context.Context, owner string, limit int) ([]Summary,
 	return out, nil
 }
 
-func (s *Service) MethodSummaries() []map[string]string {
-	out := make([]map[string]string, 0, len(s.MethodNames))
+func (s *Service) MethodSummaries() []map[string]any {
+	out := make([]map[string]any, 0, len(s.MethodNames))
 	for _, name := range s.MethodNames {
-		entry := map[string]string{"name": name}
+		entry := map[string]any{"name": name}
 		if s.Methods != nil {
 			if method, err := s.Methods.Get(name); err == nil {
 				if method.Description != "" {
@@ -925,6 +1016,9 @@ func (s *Service) MethodSummaries() []map[string]string {
 				}
 				if method.WorksMode != "" {
 					entry["works_mode"] = method.WorksMode
+				}
+				if method.Requires.StatedRange {
+					entry["needs_range"] = true
 				}
 				if !method.Requires.Empty() {
 					entry["requirement"] = requirementSummary(method.Requires)
@@ -937,9 +1031,15 @@ func (s *Service) MethodSummaries() []map[string]string {
 }
 
 func requirementSummary(req skills.Requirements) string {
+	if req.Summary != "" {
+		return req.Summary
+	}
 	var parts []string
 	if req.MinWorks > 0 {
 		parts = append(parts, fmt.Sprintf("At least %d works", req.MinWorks))
+	}
+	if req.MinPeriods > 0 {
+		parts = append(parts, fmt.Sprintf("At least %d periods", req.MinPeriods))
 	}
 	if req.StatedRange {
 		parts = append(parts, "A stated period or all time")
@@ -962,7 +1062,38 @@ func (s *Service) MethodRequirements() map[string]skills.Requirements {
 	return out
 }
 
+func (s *Service) settleArrows(ctx context.Context, job store.ResearchJob, stored, plan Plan) (Plan, error) {
+	if !planChanged(stored, plan) {
+		return plan, nil
+	}
+	plan, err := s.redraftArrows(ctx, job, plan)
+	if err != nil {
+		return Plan{}, err
+	}
+	plan, err = Normalize(plan, s.MethodNames)
+	if err != nil {
+		return Plan{}, fmt.Errorf("%w: %v", ErrPlanInvalid, err)
+	}
+	return plan, nil
+}
+
+func (s *Service) redraftArrows(ctx context.Context, job store.ResearchJob, plan Plan) (Plan, error) {
+	if s.Model == nil {
+		return Plan{}, fmt.Errorf("%w: the model that redraws them is not configured", ErrRelationsUnderived)
+	}
+	updated, err := rederiveRelations(ctx, s.Model, s.Loader, job.Question, plan)
+	if err != nil {
+		if s.Log != nil {
+			s.Log.Warn("research", "outcome", "failed", "operation", "rederive_relations", "job_id", job.ID.String(), "error", err.Error())
+		}
+		return Plan{}, fmt.Errorf("%w: %v", ErrRelationsUnderived, err)
+	}
+	return updated, nil
+}
+
 func (s *Service) UpdatePlan(ctx context.Context, owner string, id uuid.UUID, revision int, plan Plan) (View, error) {
+	calls := &usage.Recorder{}
+	ctx = usage.WithRecorder(ctx, calls)
 	job, err := s.Engine.Backend.Get(ctx, id)
 	if errors.Is(err, store.ErrResearchJobNotFound) {
 		return View{}, ErrNotFound
@@ -983,8 +1114,14 @@ func (s *Service) UpdatePlan(ctx context.Context, owner string, id uuid.UUID, re
 	if err != nil {
 		return View{}, fmt.Errorf("%w: %v", ErrPlanInvalid, err)
 	}
-	if err := Validate(plan, s.MethodNames); err != nil {
+	plan = markReaderAdditionsFromStored(stored, plan)
+	plan, err = Normalize(plan, s.MethodNames)
+	if err != nil {
 		return View{}, fmt.Errorf("%w: %v", ErrPlanInvalid, err)
+	}
+	plan, err = s.settleArrows(ctx, job, stored, plan)
+	if err != nil {
+		return View{}, err
 	}
 	raw, err := json.Marshal(plan)
 	if err != nil {
@@ -994,11 +1131,14 @@ func (s *Service) UpdatePlan(ctx context.Context, owner string, id uuid.UUID, re
 	if err != nil {
 		return View{}, err
 	}
+	s.recordPlanSpend(ctx, job, calls.Records())
 	s.refreshPlanTurn(ctx, updated, plan)
 	return s.Get(ctx, owner, id)
 }
 
 func (s *Service) EditPlan(ctx context.Context, owner string, id uuid.UUID, instruction, method string) (View, string, error) {
+	calls := &usage.Recorder{}
+	ctx = usage.WithRecorder(ctx, calls)
 	job, err := s.Engine.Backend.Get(ctx, id)
 	if errors.Is(err, store.ErrResearchJobNotFound) {
 		return View{}, "", ErrNotFound
@@ -1057,6 +1197,7 @@ func (s *Service) EditPlan(ctx context.Context, owner string, id uuid.UUID, inst
 	if err != nil {
 		return View{}, "", err
 	}
+	s.recordPlanSpend(ctx, job, calls.Records())
 	s.refreshPlanTurn(ctx, updated, revised)
 	view, err := s.Get(ctx, owner, id)
 	if err != nil {
@@ -1209,6 +1350,26 @@ func (s *Service) Cancel(ctx context.Context, owner string, id uuid.UUID) (View,
 	return s.Get(ctx, owner, id)
 }
 
+// Stop pauses a running job and puts its plan back under review. Unlike Cancel it
+// leaves the job alive, because a reader who stops a run usually wants to change
+// the plan rather than throw the question away.
+func (s *Service) Stop(ctx context.Context, owner string, id uuid.UUID) (View, error) {
+	job, err := s.ownJob(ctx, owner, id)
+	if err != nil {
+		return View{}, err
+	}
+	switch state := State(job.State); {
+	case state == AwaitingReview:
+		return viewOf(job), nil
+	case Terminal(state):
+		return View{}, store.ErrWrongState
+	}
+	if err := s.Engine.Stop(ctx, id, owner); err != nil {
+		return View{}, err
+	}
+	return s.Get(ctx, owner, id)
+}
+
 func (s *Service) own(ctx context.Context, owner string, id uuid.UUID) error {
 	_, err := s.ownJob(ctx, owner, id)
 	return err
@@ -1259,7 +1420,20 @@ func (s *Service) Export(ctx context.Context, owner string, id uuid.UUID) (repor
 		return report.Report{}, err
 	}
 	rep.Question = job.Question
+	rep.Method = job.Method
+	rep.Scope = storedReportScope(job)
 	return rep, nil
+}
+
+func storedReportScope(job store.ResearchJob) *report.Scope {
+	if len(job.Plan) == 0 {
+		return nil
+	}
+	var plan Plan
+	if err := json.Unmarshal(job.Plan, &plan); err != nil {
+		return nil
+	}
+	return scopeOf(job, plan)
 }
 
 // Report returns the stored report, with the same ownership rule as the job.
@@ -1318,24 +1492,56 @@ type SourceOption struct {
 	SourceName string   `json:"source_name,omitempty"`
 }
 
-// SearchSources finds corpus works by title for the Modify plan section.
-func (s *Service) SearchSources(ctx context.Context, query string) ([]SourceOption, error) {
-	searcher, ok := s.Harvest.Store.(interface {
-		SearchDocuments(ctx context.Context, query string, limit int) ([]store.DocumentTitle, error)
-	})
+// SourceSearch is one page of a work search as the API answers it. Total excludes the
+// works the reader already chose; Matched includes them, so a picker can say "all
+// already chosen" rather than "no match".
+type SourceSearch struct {
+	Sources []SourceOption `json:"sources"`
+	Total   int            `json:"total"`
+	Matched int            `json:"matched"`
+	Page    int            `json:"page"`
+	PerPage int            `json:"per_page"`
+}
+
+type sourceSearcher interface {
+	SearchDocuments(ctx context.Context, q store.SourceQuery) (store.SourcePage, error)
+}
+
+// SearchSources finds corpus works by title, author, publication or subject, one page
+// at a time, skipping the works the reader has already chosen.
+func (s *Service) SearchSources(ctx context.Context, q SourceQuery) (SourceSearch, error) {
+	searcher, ok := s.Harvest.Store.(sourceSearcher)
 	if !ok {
-		return nil, nil
+		return SourceSearch{Sources: []SourceOption{}, Page: 1, PerPage: SourcePageSize}, nil
 	}
-	found, err := searcher.SearchDocuments(ctx, query, 0)
+	found, err := searcher.SearchDocuments(ctx, store.SourceQuery{
+		Text: q.Text, Kinds: q.Kinds, Excluded: q.Excluded,
+		Page: q.Page, PerPage: SourcePageSize,
+	})
 	if err != nil {
-		return nil, err
+		return SourceSearch{}, err
 	}
-	out := make([]SourceOption, 0, len(found))
-	for _, doc := range found {
+	out := make([]SourceOption, 0, len(found.Works))
+	for _, doc := range found.Works {
 		out = append(out, SourceOption{
 			ID: doc.ID, Title: doc.Title, Authors: doc.Author,
 			Year: doc.Year, Kind: doc.Kind, SourceName: doc.SourceName,
 		})
 	}
-	return out, nil
+	return SourceSearch{
+		Sources: out, Total: found.Total, Matched: found.Matched,
+		Page: max(q.Page, 1), PerPage: SourcePageSize,
+	}, nil
+}
+
+// SourcePageSize is how many works one page of a picker shows.
+const SourcePageSize = 20
+
+// SourceQuery is a picker's request: what to search for, which media types it may show,
+// which works are already chosen, and which page it wants.
+type SourceQuery struct {
+	Text     string
+	Kinds    []string
+	Excluded []string
+	Page     int
 }

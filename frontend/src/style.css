@@ -85,6 +85,10 @@ body {
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-stop: var(--stop);
+  --color-stop-foreground: var(--stop-foreground);
+  --color-start: var(--start);
+  --color-start-foreground: var(--start-foreground);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -124,6 +128,13 @@ body {
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
+  /* Deep, not bright: Stop is a destructive action and reads as one from across the page. */
+  --stop: oklch(0.42 0.16 27);
+  --stop-foreground: oklch(0.985 0 0);
+  /* Deep green for the action that starts work, so Start and Stop differ by hue and
+     luminance at once rather than only by the word on them. */
+  --start: oklch(0.38 0.09 155);
+  --start-foreground: oklch(0.985 0 0);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
@@ -160,6 +171,10 @@ body {
   --accent: oklch(0.269 0 0);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
+  --stop: oklch(0.48 0.17 27);
+  --stop-foreground: oklch(0.985 0 0);
+  --start: oklch(0.52 0.1 155);
+  --start-foreground: oklch(0.145 0 0);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.556 0 0);
@@ -181,6 +196,19 @@ body {
 @layer base {
   * {
     @apply border-border outline-ring/50;
+  }
+
+  /* `!important` is deliberate: a `font-display` utility outranks an element selector,
+     which is how the wordmark face reached the Stop button. */
+  button,
+  button *,
+  [role='button'],
+  [role='button'] *,
+  [role='radio'],
+  [role='radio'] *,
+  [role='tab'],
+  [role='tab'] * {
+    font-family: var(--font-sans) !important;
   }
 
   body {

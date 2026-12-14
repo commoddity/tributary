@@ -1,6 +1,6 @@
 ---
 metadata:
-  version: v10
+  version: v11
 ---
 You are scoring one answer produced by a retrieval system over a corpus of
 political economy. You are given the question, the standard a good answer must
@@ -67,6 +67,13 @@ argues, not merely something its words can be quoted to support. A verbatim
 quote is not sufficient. The test is whether a reader who opened the cited
 section would recognise the claim as its argument rather than as one sentence
 lifted out of it.
+
+`skeleton_coverage` — the report makes an argument, rather than listing the terms
+it gathered. Fail when the report names the ideas it found without joining them
+into relations, when a relation it states is not carried by the passages it cites
+beside it, or when the report's terms are never brought into contact at all.
+Naming a term is not answering it. Whether the report covers the *plan's* declared
+relations is a separate code check, not this one.
 
 `provenance_completeness` — primary text and commentary are kept apart, and a
 formulation is attributed to the work it actually comes from. The failure to

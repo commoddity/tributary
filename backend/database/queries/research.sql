@@ -14,7 +14,7 @@ INSERT INTO research_jobs (
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
   created_at, updated_at, follow_up_of, focus_works, focus_only,
-  include_journalism, kinds, published_after, published_before, range_stated;
+  include_journalism, news_mode, kinds, published_after, published_before, range_stated;
 
 -- name: InsertResearchReservation :exec
 INSERT INTO usage_reservations (subject, kind, request_id, estimate_usd)
@@ -27,13 +27,14 @@ DELETE FROM usage_reservations WHERE request_id = $1;
 SELECT id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
   created_at, updated_at, plan, plan_revision, follow_up_of, focus_works, focus_only,
-  include_journalism, kinds, published_after, published_before, range_stated
+  include_journalism, news_mode, kinds, published_after, published_before, range_stated
 FROM research_jobs
 WHERE id = $1;
 
 -- name: SetResearchScope :exec
 UPDATE research_jobs SET
   include_journalism = sqlc.arg(include_journalism)::boolean,
+  news_mode = sqlc.arg(news_mode)::text,
   kinds = sqlc.arg(kinds)::text[],
   published_after = sqlc.narg(published_after)::timestamptz,
   published_before = sqlc.narg(published_before)::timestamptz,
@@ -96,7 +97,7 @@ WHERE j.id = (
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
   created_at, updated_at, plan, follow_up_of, focus_works, focus_only,
-  include_journalism, kinds, published_after, published_before, range_stated;
+  include_journalism, news_mode, kinds, published_after, published_before, range_stated;
 
 -- name: ClaimResearchJobByID :one
 UPDATE research_jobs AS j
@@ -109,7 +110,7 @@ WHERE j.id = sqlc.arg(id)
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
   created_at, updated_at, plan, follow_up_of, focus_works, focus_only,
-  include_journalism, kinds, published_after, published_before, range_stated;
+  include_journalism, news_mode, kinds, published_after, published_before, range_stated;
 
 -- name: ReleaseResearchLease :exec
 UPDATE research_jobs
@@ -166,6 +167,26 @@ WHERE id = $1 AND state = 'awaiting_review';
 UPDATE research_jobs
 SET state = 'cancelled', lease_until = NULL, leased_by = '', updated_at = now()
 WHERE id = $1 AND state NOT IN ('done', 'failed', 'cancelled');
+
+-- name: StopResearchJob :execrows
+-- A stop is the human's pause, not an ending: the plan goes back to review so the
+-- reader can change it and start again. Only a runnable job can be stopped, because
+-- awaiting_review is already stopped and a finished job has nothing to release.
+UPDATE research_jobs
+SET state = 'awaiting_review', lease_until = NULL, leased_by = '',
+    evidence_count = 0, error = '', review_rounds = 0,
+    attempts = 0, attempt_state = '', updated_at = now()
+WHERE id = sqlc.arg(id)
+  AND state IN ('planning', 'harvesting', 'writing', 'reviewing');
+
+-- name: ClearResearchHarvest :exec
+-- A stop discards what the harvest had read, because the plan it read for is about
+-- to be editable: keeping a finished sub-question would let a rewritten line be
+-- skipped and the report cite evidence for the line the reader replaced.
+DELETE FROM research_harvests WHERE job_id = sqlc.arg(job_id);
+
+-- name: ClearResearchEvidence :exec
+DELETE FROM research_evidence WHERE job_id = sqlc.arg(job_id);
 
 -- name: ResolveDocumentByTitle :one
 -- Turns a titled work the question names into the one document the corpus
@@ -243,14 +264,18 @@ UPDATE research_jobs
 SET attempts = 0, attempt_state = ''
 WHERE id = sqlc.arg(id);
 
--- name: SearchDocumentsByTitle :many
--- Finds works by title for the plan checkpoint's Sources control.
+-- name: SearchDocuments :many
+-- Finds works for the plan checkpoint's Sources control.
 --
 -- Distinct from ResolveDocumentByTitle, and deliberately so. That one is an
 -- exact case-insensitive match used to scope a sub-question to a work the
 -- question named; a fuzzy match there would silently scope a question to the
 -- wrong book. Here the reader is choosing from a list, so a substring match is
 -- what they expect, and a wrong hit is visible and rejected.
+--
+-- A reader types what they remember, which is as often an author or a subject as
+-- a title, so all three are searched. Topics are matched through EXISTS rather
+-- than a join so one work with two matching subjects is listed once.
 --
 -- `documents` has no index, so this is a sequential scan. On a local corpus of a
 -- few thousand rows that is well under a millisecond; it is the right trade
@@ -259,6 +284,11 @@ WHERE id = sqlc.arg(id);
 --
 -- The kind and year are returned so a picker can disambiguate two works sharing a
 -- title, which a bare title list cannot.
+--
+-- An empty kinds array searches the whole library: a picker with no filter
+-- selected must still find works. COALESCE is load-bearing: a caller that passes no
+-- kinds at all gives cardinality a NULL, and `NULL = 0` is not true, so without it
+-- every search with an unfiltered picker returned nothing.
 SELECT d.id,
   d.title,
   d.authors,
@@ -267,6 +297,60 @@ SELECT d.id,
   COALESCE(s.name, '')::text AS source_name
 FROM documents d
 LEFT JOIN sources s ON s.id = d.source_id
-WHERE d.title ILIKE '%' || sqlc.arg(q)::text || '%'
-ORDER BY d.title, d.id
-LIMIT sqlc.arg(row_limit)::int;
+WHERE (
+    d.title ILIKE '%' || sqlc.arg(q)::text || '%'
+    OR array_to_string(d.authors, ' ') ILIKE '%' || sqlc.arg(q)::text || '%'
+    OR COALESCE(s.name, '') ILIKE '%' || sqlc.arg(q)::text || '%'
+    OR EXISTS (
+      SELECT 1
+      FROM document_topics dt
+      JOIN topics t ON t.id = dt.topic_id
+      WHERE dt.document_id = d.id
+        AND (t.name ILIKE '%' || sqlc.arg(q)::text || '%'
+             OR t.slug ILIKE '%' || sqlc.arg(q)::text || '%')
+    )
+  )
+  AND (COALESCE(cardinality(sqlc.arg(kinds)::text[]), 0) = 0 OR d.kind = ANY(sqlc.arg(kinds)::text[]))
+  AND NOT EXISTS (
+    SELECT 1 FROM unnest(COALESCE(sqlc.arg(excluded)::text[], '{}'::text[])) AS ex(title)
+    WHERE lower(ex.title) = lower(d.title)
+  )
+ORDER BY (d.title ILIKE '%' || sqlc.arg(q)::text || '%') DESC, d.title, d.id
+LIMIT sqlc.arg(row_limit)::int OFFSET sqlc.arg(row_offset)::int;
+
+-- name: CountSourceMatches :one
+-- Counts the works a SearchDocuments page is drawn from, so a picker can say "1-20
+-- of 3,053" rather than implying its first page is the whole library.
+--
+-- Matched is counted before the excluded titles are removed. Without it a picker whose
+-- every match was already chosen would report no match at all, which is the same lie
+-- the unfiltered list used to tell: the work exists, the reader already has it.
+--
+-- The predicate must stay in step with SearchDocuments: a count that disagreed with
+-- the rows would make the last page wrong, which is worse than not paging at all.
+WITH matches AS (
+  SELECT d.title,
+    EXISTS (
+      SELECT 1 FROM unnest(COALESCE(sqlc.arg(excluded)::text[], '{}'::text[])) AS ex(title)
+      WHERE lower(ex.title) = lower(d.title)
+    ) AS chosen
+  FROM documents d
+  LEFT JOIN sources s ON s.id = d.source_id
+  WHERE (
+      d.title ILIKE '%' || sqlc.arg(q)::text || '%'
+      OR array_to_string(d.authors, ' ') ILIKE '%' || sqlc.arg(q)::text || '%'
+      OR COALESCE(s.name, '') ILIKE '%' || sqlc.arg(q)::text || '%'
+      OR EXISTS (
+        SELECT 1
+        FROM document_topics dt
+        JOIN topics t ON t.id = dt.topic_id
+        WHERE dt.document_id = d.id
+          AND (t.name ILIKE '%' || sqlc.arg(q)::text || '%'
+               OR t.slug ILIKE '%' || sqlc.arg(q)::text || '%')
+      )
+    )
+    AND (COALESCE(cardinality(sqlc.arg(kinds)::text[]), 0) = 0 OR d.kind = ANY(sqlc.arg(kinds)::text[]))
+)
+SELECT count(*) FILTER (WHERE NOT chosen)::bigint AS total,
+  count(*)::bigint AS matched
+FROM matches;

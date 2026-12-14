@@ -28,7 +28,7 @@ const maxResearchBody = 16_384
 type ResearchRunner interface {
 	Start(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string) (research.View, error)
 	// StartScoped creates a first question with the reader's scope resolved.
-	StartScoped(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string, focusWorks []string, scope store.JobScope) (research.View, error)
+	StartScoped(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string, focusWorks []string, focusOnly bool, scope store.JobScope) (research.View, error)
 	// ResolveJobScopeRequest turns a create's request into the ceiling the job stores.
 	ResolveJobScopeRequest(ctx context.Context, req research.JobScopeRequest) (store.JobScope, error)
 	// CheckScopeRequirement refuses a scope its method cannot accept.
@@ -37,15 +37,16 @@ type ResearchRunner interface {
 	StartFollowUp(ctx context.Context, owner string, req research.FollowUp) (research.View, error)
 	Get(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
 	List(ctx context.Context, owner string, limit int) ([]research.Summary, error)
-	MethodSummaries() []map[string]string
+	MethodSummaries() []map[string]any
 	UpdatePlan(ctx context.Context, owner string, id uuid.UUID, revision int, plan research.Plan) (research.View, error)
 	Approve(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
 	Cancel(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
+	// Stop pauses a running job and puts its plan back under review.
+	Stop(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
 	EditPlan(ctx context.Context, owner string, id uuid.UUID, instruction, method string) (research.View, string, error)
-	// SearchSources finds corpus works by title, for the checkpoint's Sources
-	// control. The reader adds a work by picking it, so this returns enough to
-	// disambiguate two works with the same title.
-	SearchSources(ctx context.Context, query string) ([]research.SourceOption, error)
+	// SearchSources finds corpus works one page at a time, skipping the works the
+	// reader has already chosen, so a picker can show the true total.
+	SearchSources(ctx context.Context, q research.SourceQuery) (research.SourceSearch, error)
 	Subscribe(jobID string) (<-chan research.Event, func())
 	Report(ctx context.Context, owner string, id uuid.UUID) (research.ReportView, error)
 	Export(ctx context.Context, owner string, id uuid.UUID) (report.Report, error)
@@ -77,6 +78,7 @@ type ResearchHandlers struct {
 	Edit            http.Handler
 	Approve         http.Handler
 	Cancel          http.Handler
+	Stop            http.Handler
 	Events          http.Handler
 	Report          http.Handler
 	ExportMarkdown  http.Handler
@@ -104,6 +106,7 @@ func NewResearch(runner ResearchRunner, log *slog.Logger) ResearchHandlers {
 		Edit:            http.HandlerFunc(h.edit),
 		Approve:         http.HandlerFunc(h.approve),
 		Cancel:          http.HandlerFunc(h.cancel),
+		Stop:            http.HandlerFunc(h.stop),
 		Events:          http.HandlerFunc(h.events),
 		Report:          http.HandlerFunc(h.report),
 		ExportMarkdown:  http.HandlerFunc(h.exportMarkdown),
@@ -305,6 +308,7 @@ func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
 		Mode            string     `json:"mode"`
 		Kinds           []string   `json:"kinds"`
 		IncludeNews     *bool      `json:"include_journalism"`
+		NewsMode        string     `json:"news_mode"`
 		PublishedAfter  *time.Time `json:"published_after"`
 		PublishedBefore *time.Time `json:"published_before"`
 		RangeStated     *bool      `json:"range_stated"`
@@ -345,7 +349,7 @@ func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
 		})
 	} else {
 		scope, serr := h.runner.ResolveJobScopeRequest(r.Context(), research.JobScopeRequest{
-			Kinds: body.Kinds, IncludeJournalism: body.IncludeNews,
+			Kinds: body.Kinds, IncludeJournalism: body.IncludeNews, NewsMode: body.NewsMode,
 			PublishedAfter: body.PublishedAfter, PublishedBefore: body.PublishedBefore,
 			RangeStated: body.RangeStated,
 		})
@@ -357,7 +361,7 @@ func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
 			h.writeScopeErr(w, serr)
 			return
 		}
-		view, err = h.runner.StartScoped(r.Context(), id.Subject, convID, attach, body.Question, body.Method, body.FocusWorks, scope)
+		view, err = h.runner.StartScoped(r.Context(), id.Subject, convID, attach, body.Question, body.Method, body.FocusWorks, body.FocusOnly, scope)
 	}
 	if err != nil {
 		h.writeStartErr(w, err, view)
@@ -454,18 +458,34 @@ func (h *researchHandler) sources(w http.ResponseWriter, r *http.Request) {
 	}
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
 	if query == "" {
-		writeJSON(w, http.StatusOK, map[string]any{"sources": []research.SourceOption{}})
+		writeJSON(w, http.StatusOK, research.SourceSearch{
+			Sources: []research.SourceOption{}, Page: 1, PerPage: research.SourcePageSize,
+		})
 		return
 	}
-	found, err := h.runner.SearchSources(r.Context(), query)
+	page := 1
+	if raw := strings.TrimSpace(r.URL.Query().Get("page")); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 1 {
+			h.fail(w, http.StatusBadRequest, "bad_page", "page must be a positive integer")
+			return
+		}
+		page = parsed
+	}
+	found, err := h.runner.SearchSources(r.Context(), research.SourceQuery{
+		Text:     query,
+		Kinds:    r.URL.Query()["kind"],
+		Excluded: r.URL.Query()["exclude"],
+		Page:     page,
+	})
 	if err != nil {
 		h.failWithLog(w, http.StatusInternalServerError, "internal", "internal error", err, "source_search_failed")
 		return
 	}
-	if found == nil {
-		found = []research.SourceOption{}
+	if found.Sources == nil {
+		found.Sources = []research.SourceOption{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"sources": found})
+	writeJSON(w, http.StatusOK, found)
 }
 
 func (h *researchHandler) patchPlan(w http.ResponseWriter, r *http.Request) {
@@ -504,6 +524,10 @@ func (h *researchHandler) patchPlan(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, research.ErrNotFound):
 		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+	case errors.Is(err, research.ErrRelationsUnderived):
+		h.failWithLog(w, http.StatusBadGateway, "relations_underived",
+			"The plan's connections could not be redrawn, so nothing was saved. Try again.", err,
+			"rederive_relations_failed")
 	case errors.Is(err, research.ErrPlanInvalid):
 		h.log.Info("research", "outcome", "plan_invalid", "job_id", jobID.String())
 		writeAPIError(w, http.StatusBadRequest, "invalid_plan", planMessage(err))
@@ -575,12 +599,20 @@ func (h *researchHandler) cancel(w http.ResponseWriter, r *http.Request) {
 	h.move(w, r, "cancelled", h.cancelOne)
 }
 
+func (h *researchHandler) stop(w http.ResponseWriter, r *http.Request) {
+	h.move(w, r, "stopped", h.stopOne)
+}
+
 func (h *researchHandler) approveOne(ctx context.Context, owner string, id uuid.UUID) (research.View, error) {
 	return h.runner.Approve(ctx, owner, id)
 }
 
 func (h *researchHandler) cancelOne(ctx context.Context, owner string, id uuid.UUID) (research.View, error) {
 	return h.runner.Cancel(ctx, owner, id)
+}
+
+func (h *researchHandler) stopOne(ctx context.Context, owner string, id uuid.UUID) (research.View, error) {
+	return h.runner.Stop(ctx, owner, id)
 }
 
 func (h *researchHandler) move(w http.ResponseWriter, r *http.Request, outcome string, run func(context.Context, string, uuid.UUID) (research.View, error)) {
@@ -721,6 +753,8 @@ func (h *researchHandler) writeScopeErr(w http.ResponseWriter, err error) {
 		writeAPIError(w, http.StatusBadRequest, "invalid_scope", "the from date is after the to date")
 	case errors.Is(err, research.ErrScopeRangeSilent):
 		writeAPIError(w, http.StatusBadRequest, "invalid_scope", "say whether the range was chosen, or clear the dates")
+	case errors.Is(err, research.ErrScopeUnknownNewsMode):
+		writeAPIError(w, http.StatusBadRequest, "invalid_scope", "news mode must be all, only or exclude")
 	default:
 		h.failWithLog(w, http.StatusInternalServerError, "internal", "internal error", err, "scope_resolve_failed")
 	}
@@ -784,7 +818,7 @@ func researchJSON(view research.View) map[string]any {
 	if len(plan) == 0 {
 		plan = json.RawMessage(`{}`)
 	}
-	return map[string]any{
+	out := map[string]any{
 		"id": view.ID, "question": view.Question, "state": view.State,
 		"method": view.Method, "plan": plan,
 		"error":           failureDetail(view),
@@ -792,6 +826,27 @@ func researchJSON(view research.View) map[string]any {
 		"plan_revision":   view.PlanRevision,
 		"conversation_id": conversationID(view),
 	}
+	if scope := scopeJSON(view.Scope); scope != nil {
+		out["scope"] = scope
+	}
+	return out
+}
+
+func scopeJSON(scope store.JobScope) map[string]any {
+	if len(scope.Kinds) == 0 && scope.PublishedAfter == nil && scope.PublishedBefore == nil && scope.NewsMode == "" {
+		return nil
+	}
+	out := map[string]any{
+		"kinds": scope.Kinds, "include_journalism": scope.IncludeJournalism,
+		"news_mode": scope.NewsMode, "range_stated": scope.RangeStated,
+	}
+	if scope.PublishedAfter != nil {
+		out["published_after"] = scope.PublishedAfter.UTC().Format(time.RFC3339)
+	}
+	if scope.PublishedBefore != nil {
+		out["published_before"] = scope.PublishedBefore.UTC().Format(time.RFC3339)
+	}
+	return out
 }
 
 // conversationID is the thread a job belongs to, empty when it has none.

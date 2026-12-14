@@ -13,6 +13,21 @@ export function methodLabel(name: string): string {
     .join(' ')
 }
 
+/**
+ * METHOD_ORDER is the sequence the three shipped methods are offered in. The
+ * server lists them alphabetically, which puts the default last.
+ */
+export const METHOD_ORDER = ['literature-review', 'compare-sources', 'build-a-timeline']
+
+/** orderMethods puts the shipped methods in reading order, then any others by name. */
+export function orderMethods<T extends { name: string }>(methods: T[]): T[] {
+  const rank = (name: string) => {
+    const at = METHOD_ORDER.indexOf(name)
+    return at >= 0 ? at : METHOD_ORDER.length
+  }
+  return [...methods].sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name))
+}
+
 /** METHOD_EXPLAINER is the hardcoded line above the dropdown, always visible. */
 export const METHOD_EXPLAINER =
   'The method decides which passages the research looks for and what shape the report takes.'

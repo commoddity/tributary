@@ -60,17 +60,24 @@ const (
 	WorksAdd    = "add"
 )
 
-// Requirements is what a method declares a plan must satisfy. Message is what a
-// reader sees when a requirement is unmet, and it carries no colon because the
-// API strips everything before the first one.
+// Requirements is what a method declares a plan must satisfy. Message and
+// PeriodMessage are what a reader sees when each is unmet; a method can declare
+// both, refused at different moments. Summary replaces the composed list.
 type Requirements struct {
-	MinWorks    int
-	StatedRange bool
-	Message     string
+	MinWorks      int
+	MinPeriods    int
+	StatedRange   bool
+	Message       string
+	PeriodMessage string
+	Summary       string
 }
 
 // Empty reports whether the method declares nothing.
-func (r Requirements) Empty() bool { return r.MinWorks <= 0 && !r.StatedRange }
+func (r Requirements) Empty() bool {
+	return r.MinWorks <= 0 && r.MinPeriods <= 0 && !r.StatedRange
+}
+
+func (r Requirements) needsMessage() bool { return r.MinWorks > 0 || r.StatedRange }
 
 // Catalog is the shipped examples plus any operator files, sorted by name.
 type Catalog struct {
@@ -311,6 +318,18 @@ func decodeRequires(path string, node yaml.Node) (Requirements, error) {
 				return Requirements{}, fmt.Errorf("skills: %s: requires.min_works must be a positive integer", path)
 			}
 			out.MinWorks = n
+		case "min_periods":
+			var n int
+			if err := value.Decode(&n); err != nil || n < 2 {
+				return Requirements{}, fmt.Errorf("skills: %s: requires.min_periods must be an integer of at least 2", path)
+			}
+			out.MinPeriods = n
+		case "periods_message":
+			var s string
+			if err := value.Decode(&s); err != nil {
+				return Requirements{}, fmt.Errorf("skills: %s: requires.periods_message must be a string", path)
+			}
+			out.PeriodMessage = strings.TrimSpace(s)
 		case "stated_range":
 			var b bool
 			if err := value.Decode(&b); err != nil {
@@ -323,15 +342,24 @@ func decodeRequires(path string, node yaml.Node) (Requirements, error) {
 				return Requirements{}, fmt.Errorf("skills: %s: requires.message must be a string", path)
 			}
 			out.Message = strings.TrimSpace(s)
+		case "summary":
+			var s string
+			if err := value.Decode(&s); err != nil {
+				return Requirements{}, fmt.Errorf("skills: %s: requires.summary must be a string", path)
+			}
+			out.Summary = strings.TrimSpace(s)
 		default:
 			return Requirements{}, fmt.Errorf("skills: %s: requires: unknown key %q", path, key)
 		}
 	}
-	if !out.Empty() && out.Message == "" {
+	if out.needsMessage() && out.Message == "" {
 		return Requirements{}, fmt.Errorf("skills: %s: requires declares a requirement with no message", path)
 	}
-	if out.Message != "" && strings.Contains(out.Message, ":") {
-		return Requirements{}, fmt.Errorf("skills: %s: requires.message must not contain a colon", path)
+	if out.MinPeriods > 0 && out.PeriodMessage == "" {
+		return Requirements{}, fmt.Errorf("skills: %s: requires.min_periods has no periods_message", path)
+	}
+	if strings.Contains(out.Message, ":") || strings.Contains(out.PeriodMessage, ":") {
+		return Requirements{}, fmt.Errorf("skills: %s: a requirement message must not contain a colon", path)
 	}
 	return out, nil
 }

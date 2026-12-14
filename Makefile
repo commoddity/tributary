@@ -22,9 +22,9 @@ COMPOSE ?= docker compose -f docker/compose/compose.yaml
 GOOS_LIST ?= linux darwin
 GOARCH_LIST ?= amd64 arm64
 
-.PHONY: help lint lint-comments lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live vet fmt test test-integration test-e2e web-test web-lint web-typecheck build build-binary build-all web-build verify verify-all clean \
+.PHONY: help lint lint-comments lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live vet fmt test test-integration test-e2e web-test web-lint web-typecheck build build-binary build-all web-build verify verify-fast verify-all clean \
 	install-hooks docs samples-push check-private-terms stack-up stack-down dev-up dev-down sqlc sqlc-generate sqlc-check erd erd-check \
-	auth-up auth-down auth-status auth-certs auth-trust-system dev-up-auth quickstart \
+	auth-up auth-down auth-status auth-certs auth-trust-system quickstart \
 	db-create db-use db-list db-which db-count eval-retrieval eval-run eval-floor
 
 help:
@@ -53,14 +53,13 @@ help:
 	@echo "  make stack-up/down      - start/stop full Compose stack (db + container app)"
 	@echo "  make stack-db           - start ParadeDB only (for source serve / dev-up)"
 	@echo "  make quickstart         - ask for API keys, then start Tributary with the sample library"
-	@echo "  make dev-up             - DB + migrate + fakeembed + API + Vite + samples (one command)"
+	@echo "  make dev-up             - DB + migrate + auth + fakeembed + API + Vite + samples (one command)"
 	@echo "  make dev-down           - stop the API, Vite, and fakeembed (keeps the database)"
 	@echo "  make auth-certs         - create the local dev CA and server certificate (once)"
 	@echo "  make auth-trust-system  - trust the CA system-wide (needs sudo; fixes every browser)"
-	@echo "  make auth-up            - start the optional local auth server (zeroauthy) and assign roles"
+	@echo "  make auth-up            - start the local auth server (zeroauthy) alone; dev-up does this for you"
 	@echo "  make auth-down          - stop the auth server and discard its data"
 	@echo "  make auth-status        - show the auth server and the values .env.local needs"
-	@echo "  make dev-up-auth        - dev stack with authentication enabled (needs make auth-up)"
 	@echo "  make sqlc               - regenerate backend/database/sqlc and the schema ERD"
 	@echo "  make erd                - regenerate the Mermaid ERD on the docs schema page"
 	@echo "  make samples-push       - push the public-domain sample corpus to a running server"
@@ -107,25 +106,37 @@ fmt:
 test:
 	$(GO) test $(GO_PKGS)
 
-web-test:
+web-test: web-deps
 	@if [ -f "$(WEB_DIR)/package.json" ]; then \
-	  cd "$(WEB_DIR)" && yarn install --immutable && yarn test; \
+	  cd "$(WEB_DIR)" && yarn test; \
 	else \
 	  echo "web-test: $(WEB_DIR)/package.json not present, skipping"; \
 	fi
 
-web-lint:
+web-lint: web-deps
 	@if [ -f "$(WEB_DIR)/eslint.config.js" ]; then \
-	  cd "$(WEB_DIR)" && yarn install --immutable && yarn eslint .; \
+	  cd "$(WEB_DIR)" && yarn eslint .; \
 	else \
 	  echo "web-lint: $(WEB_DIR)/eslint.config.js not present, skipping"; \
 	fi
 
-web-typecheck:
+web-typecheck: web-deps
 	@if [ -f "$(WEB_DIR)/package.json" ]; then \
-	  cd "$(WEB_DIR)" && yarn install --immutable && yarn typecheck; \
+	  cd "$(WEB_DIR)" && yarn typecheck; \
 	else \
 	  echo "web-typecheck: $(WEB_DIR)/package.json not present, skipping"; \
+	fi
+
+# One install for every web target, keyed on the lockfile, so four targets share
+# it instead of each running `yarn install --immutable` for ~1.2s.
+WEB_STAMP := $(WEB_DIR)/node_modules/.install-stamp
+web-deps: $(WEB_STAMP)
+
+$(WEB_STAMP): $(WEB_DIR)/package.json $(WEB_DIR)/yarn.lock
+	@if [ -f "$(WEB_DIR)/package.json" ]; then \
+	  cd "$(WEB_DIR)" && yarn install --immutable && touch node_modules/.install-stamp; \
+	else \
+	  echo "web-deps: $(WEB_DIR)/package.json not present, skipping"; \
 	fi
 
 test-integration:
@@ -211,9 +222,9 @@ sqlc-check:
 
 # Builds the web app in frontend/. Output stays in frontend/dist.
 # Skipped until frontend/package.json exists.
-web-build:
+web-build: web-deps
 	@if [ -f "$(WEB_DIR)/package.json" ]; then \
-	  cd "$(WEB_DIR)" && yarn install --immutable && yarn build; \
+	  cd "$(WEB_DIR)" && yarn build; \
 	else \
 	  echo "web-build: $(WEB_DIR)/package.json not present, skipping"; \
 	fi
@@ -241,6 +252,14 @@ build-all:
 	done
 
 verify: lint lint-comments lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live sqlc-check test web-lint web-typecheck web-test web-build build fixture-terms
+
+# What the pre-commit hook runs. It keeps the checks that catch the mistakes that
+# actually happen — the comment policy, import boundaries, generated-code drift, a
+# broken build, a bad Vue binding — and drops the three heaviest (go test, yarn
+# test, yarn build), which is 38s of the 55s. The full `verify` runs on push.
+# The comment and fixture-term scans are absent here because the hook runs their
+# --staged forms itself; running them --all again is the same work twice.
+verify-fast: lint lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live sqlc-check build web-typecheck
 
 docs:
 	@if [ -f "$(DOCS_DIR)/package.json" ]; then \
@@ -513,14 +532,11 @@ auth-status:
 	@echo "  TRIBUTARY_WEB_AUTH__LOGOUT_REDIRECT_URI=http://127.0.0.1:5173/"
 	@echo ""
 	@echo "docker/compose/compose.auth.yaml already sets all of these, so"
-	@echo "'make dev-up-auth' is enough. .env.local is only for overrides."
+	@echo "'make dev-up' is enough. .env.local is only for overrides."
 	@echo ""
 	@echo "Signed-in users created by the seed (recreated on every auth start):"
 	@echo "  reader@example.test  Local-Reader-Password-1  (chat:use)"
 	@echo "  admin@example.test   Local-Admin-Password-1   (chat, research, admin)"
-
-dev-up-auth:
-	scripts/dev-up-auth.sh
 
 quickstart:
 	@scripts/quickstart.sh

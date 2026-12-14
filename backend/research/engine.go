@@ -91,6 +91,9 @@ func (b StoreBackend) Approve(ctx context.Context, id uuid.UUID, actor string) e
 func (b StoreBackend) Cancel(ctx context.Context, id uuid.UUID, actor string) error {
 	return b.Store.CancelResearchJob(ctx, id, actor)
 }
+func (b StoreBackend) Stop(ctx context.Context, id uuid.UUID, actor string) error {
+	return b.Store.StopResearchJob(ctx, id, actor)
+}
 func (b StoreBackend) SetScope(ctx context.Context, id uuid.UUID, scope store.JobScope) error {
 	return b.Store.SetResearchScope(ctx, id, scope)
 }
@@ -119,9 +122,10 @@ type Engine struct {
 	OnFailed        func(ctx context.Context, job store.ResearchJob, reason string)
 }
 
-// Create starts a job in planning.
-func (e *Engine) Create(ctx context.Context, owner, question, method string) (store.ResearchJob, error) {
-	return e.Backend.Create(ctx, owner, question, method, uuid.Nil, nil, e.BudgetUSD, e.now())
+// Create starts a first question. FocusWorks travel with it: a reader who pins a book
+// to the question gets a plan that names it, exactly as a follow-up does.
+func (e *Engine) Create(ctx context.Context, owner, question, method string, focusWorks []string) (store.ResearchJob, error) {
+	return e.Backend.Create(ctx, owner, question, method, uuid.Nil, focusWorks, e.BudgetUSD, e.now())
 }
 
 // CreateFollowUp starts a job that continues a finished one.
@@ -151,6 +155,27 @@ func (e *Engine) Cancel(ctx context.Context, id uuid.UUID, actor string) error {
 		return err
 	}
 	e.transition(id, State(job.State), Cancelled, actor)
+	return nil
+}
+
+type jobStopper interface {
+	Stop(ctx context.Context, id uuid.UUID, actor string) error
+}
+
+// Stop returns an active job to review, keeping its plan editable.
+func (e *Engine) Stop(ctx context.Context, id uuid.UUID, actor string) error {
+	stopper, ok := e.Backend.(jobStopper)
+	if !ok {
+		return ErrStopUnsupported
+	}
+	job, err := e.Backend.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := stopper.Stop(ctx, id, actor); err != nil {
+		return err
+	}
+	e.transition(id, State(job.State), AwaitingReview, actor)
 	return nil
 }
 
@@ -218,7 +243,7 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 		reason = "budget_exhausted"
 	}
 	rounds := job.ReviewRounds
-	if State(job.State) == Reviewing && next == Harvesting {
+	if State(job.State) == Reviewing && (next == Harvesting || next == Writing) {
 		rounds = job.ReviewRounds + 1
 	}
 	if err := Allowed(State(job.State), next, job.ReviewRounds, job.FollowUpOf != uuid.Nil); err != nil {

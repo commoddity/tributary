@@ -35,6 +35,24 @@ func (f *fakeTurns) AppendResearchTurn(_ context.Context, turn store.ResearchTur
 	return uuid.New(), nil
 }
 
+func (f *fakeTurns) ReplaceResearchReportTurn(_ context.Context, turn store.ResearchTurn, jobID uuid.UUID) (bool, bool, error) {
+	for i, existing := range f.turns {
+		if existing.Kind != store.MessageKindResearchReport || existing.Payload == nil {
+			continue
+		}
+		payload, ok := existing.Payload.(reportPayload)
+		if !ok || payload.JobID != jobID.String() {
+			continue
+		}
+		if len(existing.Citations) > len(turn.Citations) {
+			return true, false, nil
+		}
+		f.turns[i] = turn
+		return true, true, nil
+	}
+	return false, false, nil
+}
+
 func (f *fakeTurns) ResearchJobConversation(context.Context, uuid.UUID) (uuid.UUID, bool) {
 	return f.conv, f.attached
 }
@@ -178,6 +196,42 @@ func TestPlanTurnCarriesTheQuestion(t *testing.T) {
 	}
 	if writer.turns[0].Payload.(planPayload).Question != question {
 		t.Fatalf("payload question = %q", writer.turns[0].Payload.(planPayload).Question)
+	}
+}
+
+func TestPlanTurnCarriesTheScope(t *testing.T) {
+	writer := &fakeTurns{conv: uuid.New(), attached: true}
+	svc := &Service{Conversations: writer}
+	after := time.Date(2010, 1, 1, 0, 0, 0, 0, time.UTC)
+	job := store.ResearchJob{
+		ID: uuid.New(), Question: "q",
+		Scope: store.JobScope{
+			IncludeJournalism: false, Kinds: []string{"book"},
+			PublishedAfter: &after, RangeStated: true,
+		},
+	}
+	if err := svc.planTurn(context.Background(), job, samplePlan()); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(writer.turns[0].Payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload planPayload
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.Scope.IncludeJournalism {
+		t.Fatal("the plan turn reports news as included")
+	}
+	if len(payload.Scope.Kinds) != 1 || payload.Scope.Kinds[0] != "book" {
+		t.Fatalf("scope kinds = %v", payload.Scope.Kinds)
+	}
+	if payload.Scope.PublishedAfter == nil || !payload.Scope.PublishedAfter.Equal(after) {
+		t.Fatalf("scope lower bound = %v", payload.Scope.PublishedAfter)
+	}
+	if !payload.Scope.RangeStated {
+		t.Fatal("the plan turn lost the stated range")
 	}
 }
 

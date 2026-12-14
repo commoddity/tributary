@@ -164,6 +164,7 @@ type BundlePrompt struct {
 
 var bundlePrompts = []string{
 	planPromptFile, harvestPromptFile, writePromptFile, reviewPromptFile, revisePlanPromptFile,
+	relationsPromptFile,
 	clarify.PromptFile,
 }
 

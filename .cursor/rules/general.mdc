@@ -16,9 +16,9 @@ image. Starlight docs site in `docs/`. Local Compose runs the database, the
 API, and the Vite app. Local only in v1.
 
 Layout: `backend/cmd/tributary` (serve) · `backend/cmd/tributary-cli` · `backend/<pkg>` ·
-`backend/database/migrations/` (goose) · `backend/database/queries/` + `backend/database/sqlc/sqlc.yaml` · `backend/schemas/` · `backend/prompts/`
-(Dotprompt) · `backend/openapi.yaml` · `frontend/` · `docs/` · `samples/` · `backend/evals/` ·
-`docker/compose/` · `scripts/`.
+`backend/database/` (migrations, queries, `sqlc/sqlc.yaml`, `store/`) · `backend/schemas/` ·
+`backend/prompts/` (Dotprompt) · `backend/openapi.yaml` · `backend/evals/` · `frontend/` ·
+`docs/` · `samples/` · `docker/compose/` · `scripts/`. `README.md` draws the tree.
 
 Decisions live in `planning/intents/Fnn.md`; the task sequence in
 `planning/phases/INDEX.md`. Intent beats stub beats spoke. If a rule contradicts
@@ -33,7 +33,9 @@ the intent, follow the intent and fix the rule.
 
 ## Gate and tooling
 
-- `make verify` = golangci-lint (`.golangci.yml`) + the comment, boundary, commit-subject and e2e checks + `go test ./...` + web lint and build + build. Green on every commit; lefthook (`lefthook.yml`) runs it pre-commit beside the private-term and fixture-term scans. CI runs the same target.
+- `make verify` = golangci-lint (`.golangci.yml`) + the comment, boundary, commit-subject and e2e checks + `go test ./...` + web lint and build + build. `verify-fast` (~13s) runs on every commit and the full `verify` on every push; lefthook (`lefthook.yml`) runs each beside the private-term and fixture-term scans. CI runs the full target.
+- `verify-all` before a pull request. `pre-push` verifies the working tree, not the pushed objects, so a push can pass while a pushed commit is broken; CI reports on what was pushed.
+- **A push ends the slice; it is not a wait.** Local `verify` / `verify-all` is the gate an agent acts on. CI runs afterwards, on the pushed commit, and its result is read when someone asks or when a red check is reported — never by polling, and never as a condition for starting the next task. A CI wait stalls work on a queue the agent cannot influence, and the same checks already ran locally.
 - `enforcement.mdc` pairs each rule a command can refuse with that command. A rule that only restates its check is deleted.
 - DB tests: `//go:build integration`, `make test-integration`, local Compose DB only.
 - Behavior change → write the test, see it fail for the right reason, then fix.
@@ -49,14 +51,11 @@ commit both. The same applies to any file carrying a generator's header. See `da
 Subject = one line: `F01 T05 S1 Add the document contract types.`
 Must match `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`. One slice, one
 sentence; no body, trailer, prefix or emoji. Next `S` = highest used for that task
-+ 1. Work the operator asks for outside the feature sequence — a defect found in
-a live run, a tool for debugging one — has no `Fnn`/`Tnn` to name it and uses
-`debug: <sentence>.` instead, matching `^debug: [A-Z][^.!?]*\.$`; so does a
-maintenance branch outside the feature sequence (`cleanup/<topic>`), with
-`cleanup: <sentence>.`. Both carry no feature or task, and neither mixes product
-behavior with a sweep. `scripts/lint-commit-subject.sh` refuses anything else in
-the `commit-msg` hook, and `make lint-subject` proves the check still accepts and
-refuses: it once ran with no body and passed every subject.
++ 1. Work outside the feature sequence has no `Fnn`/`Tnn` to name it and uses
+`debug: <sentence>.` (`^debug: [A-Z][^.!?]*\.$`) or, on a `cleanup/<topic>`
+branch, `cleanup: <sentence>.`. `scripts/lint-commit-subject.sh` refuses anything
+else in the `commit-msg` hook, and `make lint-subject` proves the check still
+accepts and refuses: it once ran with no body and passed every subject.
 Stage named paths (never `git add -A`). `/task-1-plan` opens the task
 branch off the current branch. Commits only from `/task-2-execute` and
 `/task-3-complete`, on that branch, never `main`. `/task-3-complete` runs
@@ -110,12 +109,10 @@ never waives this.
 - A rule a check can refuse is a check, not a rule: write the check, add its row to
  `enforcement.mdc`, delete the prose.
 - `README.md` is a short on-ramp for non-technical humans (`docs.mdc`): quick start and links — not a dependency catalog. The docs site holds the technical depth.
-- Dependency claims cite the spoke's `Docs:` URL, opened in this session; else mark
-  them unverified.
-- Feature ids (`F01`…) appear in rules only for something not yet true ("dev
-  token until F05"). When a feature's last task closes, `/task-3-complete` rewrites
-  those references as present-tense fact or deletes them. Commit-syntax examples
-  are exempt.
+- A dependency claim cites the spoke's `Docs:` URL, opened this session, else says unverified.
+- Feature ids (`F01`…) appear in rules only for something not yet true. When a
+  feature's last task closes, `/task-3-complete` rewrites those references as
+  present-tense fact or deletes them. Commit-syntax examples are exempt.
 
 ## Skills
 

@@ -21,7 +21,7 @@ func TestService_Export_keepsTheQuestion(t *testing.T) {
 			Store:  &reviewStore{rep: report.Report{Summary: "an argument"}},
 		},
 	}
-	job, err := svc.Engine.Create(context.Background(), "owner-1", question, "literature-review")
+	job, err := svc.Engine.Create(context.Background(), "owner-1", question, "literature-review", nil)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -48,7 +48,7 @@ func TestService_Export_refusesAnotherOwnersJob(t *testing.T) {
 			Store:  &reviewStore{rep: report.Report{Summary: "an argument"}},
 		},
 	}
-	job, err := svc.Engine.Create(context.Background(), "owner-1", "Q", "literature-review")
+	job, err := svc.Engine.Create(context.Background(), "owner-1", "Q", "literature-review", nil)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}

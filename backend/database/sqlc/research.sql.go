@@ -55,7 +55,7 @@ WHERE j.id = (
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
   created_at, updated_at, plan, follow_up_of, focus_works, focus_only,
-  include_journalism, kinds, published_after, published_before, range_stated
+  include_journalism, news_mode, kinds, published_after, published_before, range_stated
 `
 
 type ClaimResearchJobParams struct {
@@ -84,6 +84,7 @@ type ClaimResearchJobRow struct {
 	FocusWorks        []string
 	FocusOnly         bool
 	IncludeJournalism bool
+	NewsMode          string
 	Kinds             []string
 	PublishedAfter    pgtype.Timestamptz
 	PublishedBefore   pgtype.Timestamptz
@@ -114,6 +115,7 @@ func (q *Queries) ClaimResearchJob(ctx context.Context, arg ClaimResearchJobPara
 		&i.FocusWorks,
 		&i.FocusOnly,
 		&i.IncludeJournalism,
+		&i.NewsMode,
 		&i.Kinds,
 		&i.PublishedAfter,
 		&i.PublishedBefore,
@@ -133,7 +135,7 @@ WHERE j.id = $3
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
   created_at, updated_at, plan, follow_up_of, focus_works, focus_only,
-  include_journalism, kinds, published_after, published_before, range_stated
+  include_journalism, news_mode, kinds, published_after, published_before, range_stated
 `
 
 type ClaimResearchJobByIDParams struct {
@@ -163,6 +165,7 @@ type ClaimResearchJobByIDRow struct {
 	FocusWorks        []string
 	FocusOnly         bool
 	IncludeJournalism bool
+	NewsMode          string
 	Kinds             []string
 	PublishedAfter    pgtype.Timestamptz
 	PublishedBefore   pgtype.Timestamptz
@@ -193,12 +196,34 @@ func (q *Queries) ClaimResearchJobByID(ctx context.Context, arg ClaimResearchJob
 		&i.FocusWorks,
 		&i.FocusOnly,
 		&i.IncludeJournalism,
+		&i.NewsMode,
 		&i.Kinds,
 		&i.PublishedAfter,
 		&i.PublishedBefore,
 		&i.RangeStated,
 	)
 	return i, err
+}
+
+const clearResearchEvidence = `-- name: ClearResearchEvidence :exec
+DELETE FROM research_evidence WHERE job_id = $1
+`
+
+func (q *Queries) ClearResearchEvidence(ctx context.Context, jobID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, clearResearchEvidence, jobID)
+	return err
+}
+
+const clearResearchHarvest = `-- name: ClearResearchHarvest :exec
+DELETE FROM research_harvests WHERE job_id = $1
+`
+
+// A stop discards what the harvest had read, because the plan it read for is about
+// to be editable: keeping a finished sub-question would let a rewritten line be
+// skipped and the report cite evidence for the line the reader replaced.
+func (q *Queries) ClearResearchHarvest(ctx context.Context, jobID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, clearResearchHarvest, jobID)
+	return err
 }
 
 const clearResearchStepAttempts = `-- name: ClearResearchStepAttempts :exec
@@ -253,6 +278,62 @@ func (q *Queries) CountResearchEvents(ctx context.Context, jobID pgtype.UUID) (i
 	var n int64
 	err := row.Scan(&n)
 	return n, err
+}
+
+const countSourceMatches = `-- name: CountSourceMatches :one
+WITH matches AS (
+  SELECT d.title,
+    EXISTS (
+      SELECT 1 FROM unnest(COALESCE($1::text[], '{}'::text[])) AS ex(title)
+      WHERE lower(ex.title) = lower(d.title)
+    ) AS chosen
+  FROM documents d
+  LEFT JOIN sources s ON s.id = d.source_id
+  WHERE (
+      d.title ILIKE '%' || $2::text || '%'
+      OR array_to_string(d.authors, ' ') ILIKE '%' || $2::text || '%'
+      OR COALESCE(s.name, '') ILIKE '%' || $2::text || '%'
+      OR EXISTS (
+        SELECT 1
+        FROM document_topics dt
+        JOIN topics t ON t.id = dt.topic_id
+        WHERE dt.document_id = d.id
+          AND (t.name ILIKE '%' || $2::text || '%'
+               OR t.slug ILIKE '%' || $2::text || '%')
+      )
+    )
+    AND (COALESCE(cardinality($3::text[]), 0) = 0 OR d.kind = ANY($3::text[]))
+)
+SELECT count(*) FILTER (WHERE NOT chosen)::bigint AS total,
+  count(*)::bigint AS matched
+FROM matches
+`
+
+type CountSourceMatchesParams struct {
+	Excluded []string
+	Q        string
+	Kinds    []string
+}
+
+type CountSourceMatchesRow struct {
+	Total   int64
+	Matched int64
+}
+
+// Counts the works a SearchDocuments page is drawn from, so a picker can say "1-20
+// of 3,053" rather than implying its first page is the whole library.
+//
+// Matched is counted before the excluded titles are removed. Without it a picker whose
+// every match was already chosen would report no match at all, which is the same lie
+// the unfiltered list used to tell: the work exists, the reader already has it.
+//
+// The predicate must stay in step with SearchDocuments: a count that disagreed with
+// the rows would make the last page wrong, which is worse than not paging at all.
+func (q *Queries) CountSourceMatches(ctx context.Context, arg CountSourceMatchesParams) (CountSourceMatchesRow, error) {
+	row := q.db.QueryRow(ctx, countSourceMatches, arg.Excluded, arg.Q, arg.Kinds)
+	var i CountSourceMatchesRow
+	err := row.Scan(&i.Total, &i.Matched)
+	return i, err
 }
 
 const deleteResearchReservation = `-- name: DeleteResearchReservation :exec
@@ -311,7 +392,7 @@ const getResearchJob = `-- name: GetResearchJob :one
 SELECT id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
   created_at, updated_at, plan, plan_revision, follow_up_of, focus_works, focus_only,
-  include_journalism, kinds, published_after, published_before, range_stated
+  include_journalism, news_mode, kinds, published_after, published_before, range_stated
 FROM research_jobs
 WHERE id = $1
 `
@@ -338,6 +419,7 @@ type GetResearchJobRow struct {
 	FocusWorks        []string
 	FocusOnly         bool
 	IncludeJournalism bool
+	NewsMode          string
 	Kinds             []string
 	PublishedAfter    pgtype.Timestamptz
 	PublishedBefore   pgtype.Timestamptz
@@ -369,6 +451,7 @@ func (q *Queries) GetResearchJob(ctx context.Context, id pgtype.UUID) (GetResear
 		&i.FocusWorks,
 		&i.FocusOnly,
 		&i.IncludeJournalism,
+		&i.NewsMode,
 		&i.Kinds,
 		&i.PublishedAfter,
 		&i.PublishedBefore,
@@ -428,7 +511,7 @@ INSERT INTO research_jobs (
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
   created_at, updated_at, follow_up_of, focus_works, focus_only,
-  include_journalism, kinds, published_after, published_before, range_stated
+  include_journalism, news_mode, kinds, published_after, published_before, range_stated
 `
 
 type InsertResearchJobParams struct {
@@ -463,6 +546,7 @@ type InsertResearchJobRow struct {
 	FocusWorks        []string
 	FocusOnly         bool
 	IncludeJournalism bool
+	NewsMode          string
 	Kinds             []string
 	PublishedAfter    pgtype.Timestamptz
 	PublishedBefore   pgtype.Timestamptz
@@ -502,6 +586,7 @@ func (q *Queries) InsertResearchJob(ctx context.Context, arg InsertResearchJobPa
 		&i.FocusWorks,
 		&i.FocusOnly,
 		&i.IncludeJournalism,
+		&i.NewsMode,
 		&i.Kinds,
 		&i.PublishedAfter,
 		&i.PublishedBefore,
@@ -793,7 +878,7 @@ func (q *Queries) ResolveDocumentByTitle(ctx context.Context, title string) (Res
 	return i, err
 }
 
-const searchDocumentsByTitle = `-- name: SearchDocumentsByTitle :many
+const searchDocuments = `-- name: SearchDocuments :many
 SELECT d.id,
   d.title,
   d.authors,
@@ -802,17 +887,37 @@ SELECT d.id,
   COALESCE(s.name, '')::text AS source_name
 FROM documents d
 LEFT JOIN sources s ON s.id = d.source_id
-WHERE d.title ILIKE '%' || $1::text || '%'
-ORDER BY d.title, d.id
-LIMIT $2::int
+WHERE (
+    d.title ILIKE '%' || $1::text || '%'
+    OR array_to_string(d.authors, ' ') ILIKE '%' || $1::text || '%'
+    OR COALESCE(s.name, '') ILIKE '%' || $1::text || '%'
+    OR EXISTS (
+      SELECT 1
+      FROM document_topics dt
+      JOIN topics t ON t.id = dt.topic_id
+      WHERE dt.document_id = d.id
+        AND (t.name ILIKE '%' || $1::text || '%'
+             OR t.slug ILIKE '%' || $1::text || '%')
+    )
+  )
+  AND (COALESCE(cardinality($2::text[]), 0) = 0 OR d.kind = ANY($2::text[]))
+  AND NOT EXISTS (
+    SELECT 1 FROM unnest(COALESCE($3::text[], '{}'::text[])) AS ex(title)
+    WHERE lower(ex.title) = lower(d.title)
+  )
+ORDER BY (d.title ILIKE '%' || $1::text || '%') DESC, d.title, d.id
+LIMIT $5::int OFFSET $4::int
 `
 
-type SearchDocumentsByTitleParams struct {
-	Q        string
-	RowLimit int32
+type SearchDocumentsParams struct {
+	Q         string
+	Kinds     []string
+	Excluded  []string
+	RowOffset int32
+	RowLimit  int32
 }
 
-type SearchDocumentsByTitleRow struct {
+type SearchDocumentsRow struct {
 	ID            int64
 	Title         string
 	Authors       []string
@@ -821,13 +926,17 @@ type SearchDocumentsByTitleRow struct {
 	SourceName    string
 }
 
-// Finds works by title for the plan checkpoint's Sources control.
+// Finds works for the plan checkpoint's Sources control.
 //
 // Distinct from ResolveDocumentByTitle, and deliberately so. That one is an
 // exact case-insensitive match used to scope a sub-question to a work the
 // question named; a fuzzy match there would silently scope a question to the
 // wrong book. Here the reader is choosing from a list, so a substring match is
 // what they expect, and a wrong hit is visible and rejected.
+//
+// A reader types what they remember, which is as often an author or a subject as
+// a title, so all three are searched. Topics are matched through EXISTS rather
+// than a join so one work with two matching subjects is listed once.
 //
 // `documents` has no index, so this is a sequential scan. On a local corpus of a
 // few thousand rows that is well under a millisecond; it is the right trade
@@ -836,15 +945,26 @@ type SearchDocumentsByTitleRow struct {
 //
 // The kind and year are returned so a picker can disambiguate two works sharing a
 // title, which a bare title list cannot.
-func (q *Queries) SearchDocumentsByTitle(ctx context.Context, arg SearchDocumentsByTitleParams) ([]SearchDocumentsByTitleRow, error) {
-	rows, err := q.db.Query(ctx, searchDocumentsByTitle, arg.Q, arg.RowLimit)
+//
+// An empty kinds array searches the whole library: a picker with no filter
+// selected must still find works. COALESCE is load-bearing: a caller that passes no
+// kinds at all gives cardinality a NULL, and `NULL = 0` is not true, so without it
+// every search with an unfiltered picker returned nothing.
+func (q *Queries) SearchDocuments(ctx context.Context, arg SearchDocumentsParams) ([]SearchDocumentsRow, error) {
+	rows, err := q.db.Query(ctx, searchDocuments,
+		arg.Q,
+		arg.Kinds,
+		arg.Excluded,
+		arg.RowOffset,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []SearchDocumentsByTitleRow
+	var items []SearchDocumentsRow
 	for rows.Next() {
-		var i SearchDocumentsByTitleRow
+		var i SearchDocumentsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Title,
@@ -882,16 +1002,18 @@ func (q *Queries) SetResearchPlan(ctx context.Context, arg SetResearchPlanParams
 const setResearchScope = `-- name: SetResearchScope :exec
 UPDATE research_jobs SET
   include_journalism = $1::boolean,
-  kinds = $2::text[],
-  published_after = $3::timestamptz,
-  published_before = $4::timestamptz,
-  range_stated = $5::boolean,
+  news_mode = $2::text,
+  kinds = $3::text[],
+  published_after = $4::timestamptz,
+  published_before = $5::timestamptz,
+  range_stated = $6::boolean,
   updated_at = now()
-WHERE id = $6
+WHERE id = $7
 `
 
 type SetResearchScopeParams struct {
 	IncludeJournalism bool
+	NewsMode          string
 	Kinds             []string
 	PublishedAfter    pgtype.Timestamptz
 	PublishedBefore   pgtype.Timestamptz
@@ -902,6 +1024,7 @@ type SetResearchScopeParams struct {
 func (q *Queries) SetResearchScope(ctx context.Context, arg SetResearchScopeParams) error {
 	_, err := q.db.Exec(ctx, setResearchScope,
 		arg.IncludeJournalism,
+		arg.NewsMode,
 		arg.Kinds,
 		arg.PublishedAfter,
 		arg.PublishedBefore,
@@ -909,6 +1032,26 @@ func (q *Queries) SetResearchScope(ctx context.Context, arg SetResearchScopePara
 		arg.ID,
 	)
 	return err
+}
+
+const stopResearchJob = `-- name: StopResearchJob :execrows
+UPDATE research_jobs
+SET state = 'awaiting_review', lease_until = NULL, leased_by = '',
+    evidence_count = 0, error = '', review_rounds = 0,
+    attempts = 0, attempt_state = '', updated_at = now()
+WHERE id = $1
+  AND state IN ('planning', 'harvesting', 'writing', 'reviewing')
+`
+
+// A stop is the human's pause, not an ending: the plan goes back to review so the
+// reader can change it and start again. Only a runnable job can be stopped, because
+// awaiting_review is already stopped and a finished job has nothing to release.
+func (q *Queries) StopResearchJob(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, stopResearchJob, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateResearchPlanAwaitingReview = `-- name: UpdateResearchPlanAwaitingReview :one

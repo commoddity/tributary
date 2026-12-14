@@ -86,6 +86,16 @@ describe('App', () => {
     wrapper.unmount()
   })
 
+  it('stays above the research setup blur so the chrome is never dimmed', async () => {
+    stubFetch(false)
+    const wrapper = await mountApp('/')
+    const header = wrapper.get('[data-testid="app-header"]')
+    expect(header.classes()).toContain('relative')
+    expect(header.classes()).toContain('z-40')
+    expect(header.classes()).toContain('bg-background')
+    wrapper.unmount()
+  })
+
   it('disables the debug button on a screen with no conversation', async () => {
     stubFetch(true)
     const wrapper = await mountApp('/')

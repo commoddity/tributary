@@ -234,6 +234,9 @@ func dimensionQuestion(d Dimension) string {
 	case DimSectionFidelity:
 		return "is a claim attributed to a passage what that passage argues, rather than " +
 			"something its words can be quoted to support?"
+	case DimSkeletonCoverage:
+		return "does it make an argument, joining its ideas into relations the passages carry, " +
+			"or does it list the terms it found under headings?"
 	case DimProvenanceCompleteness:
 		return "does it keep primary text and commentary apart, and name translator and " +
 			"edition where the corpus records them?"

@@ -63,17 +63,41 @@ type ResearchJob struct {
 // range the reader never answered.
 type JobScope struct {
 	IncludeJournalism bool
+	NewsMode          string
 	Kinds             []string
 	PublishedAfter    *time.Time
 	PublishedBefore   *time.Time
 	RangeStated       bool
 }
 
+const (
+	NewsAll     = "all"
+	NewsOnly    = "only"
+	NewsExclude = "exclude"
+)
+
 // DefaultScope is what a caller that names no scope gets: every held kind, news
 // included, and a stated range. It is a function rather than a zero value
 // because this struct's zero value would exclude news outlets.
 func DefaultScope() JobScope {
-	return JobScope{IncludeJournalism: true, RangeStated: true}
+	return JobScope{IncludeJournalism: true, NewsMode: NewsAll, RangeStated: true}
+}
+
+func normalizeNewsMode(mode string) string {
+	switch mode {
+	case NewsOnly, NewsExclude:
+		return mode
+	default:
+		return NewsAll
+	}
+}
+
+func storedNewsMode(mode string, includeJournalism bool) string {
+	read := normalizeNewsMode(mode)
+	if read == NewsAll && !includeJournalism {
+		return NewsExclude
+	}
+	return read
 }
 
 // ResearchFinish is the transition a worker commits with its step output.
@@ -176,8 +200,9 @@ func (s *Store) SetResearchFocusOnly(ctx context.Context, id uuid.UUID, focusOnl
 
 // SetResearchScope writes the resolved scope a job was created with.
 func (s *Store) SetResearchScope(ctx context.Context, id uuid.UUID, scope JobScope) error {
+	mode := storedNewsMode(scope.NewsMode, scope.IncludeJournalism)
 	err := db.New(s.pool).SetResearchScope(ctx, db.SetResearchScopeParams{
-		ID: pgUUID(id), IncludeJournalism: scope.IncludeJournalism,
+		ID: pgUUID(id), IncludeJournalism: mode != NewsExclude, NewsMode: mode,
 		Kinds:           nonNilStrings(scope.Kinds),
 		PublishedAfter:  timestamptzOrNull(scope.PublishedAfter),
 		PublishedBefore: timestamptzOrNull(scope.PublishedBefore),
@@ -189,9 +214,10 @@ func (s *Store) SetResearchScope(ctx context.Context, id uuid.UUID, scope JobSco
 	return nil
 }
 
-func jobScopeOf(includeJournalism bool, kinds []string, after, before pgtype.Timestamptz, rangeStated bool) JobScope {
+func jobScopeOf(includeJournalism bool, newsMode string, kinds []string, after, before pgtype.Timestamptz, rangeStated bool) JobScope {
+	mode := storedNewsMode(newsMode, includeJournalism)
 	return JobScope{
-		IncludeJournalism: includeJournalism, Kinds: kinds,
+		IncludeJournalism: mode != NewsExclude, NewsMode: mode, Kinds: kinds,
 		PublishedAfter: timestamptzPtr(after), PublishedBefore: timestamptzPtr(before),
 		RangeStated: rangeStated,
 	}
@@ -229,7 +255,7 @@ func (s *Store) ClaimResearchJob(ctx context.Context, worker string, lease time.
 	job.FollowUpOf = parentJobOf(row.FollowUpOf)
 	job.FocusWorks = row.FocusWorks
 	job.FocusOnly = row.FocusOnly
-	job.Scope = jobScopeOf(row.IncludeJournalism, row.Kinds, row.PublishedAfter, row.PublishedBefore, row.RangeStated)
+	job.Scope = jobScopeOf(row.IncludeJournalism, row.NewsMode, row.Kinds, row.PublishedAfter, row.PublishedBefore, row.RangeStated)
 	return job, true, nil
 }
 
@@ -250,7 +276,7 @@ func (s *Store) ClaimResearchJobByID(ctx context.Context, id uuid.UUID, worker s
 	job.FollowUpOf = parentJobOf(row.FollowUpOf)
 	job.FocusWorks = row.FocusWorks
 	job.FocusOnly = row.FocusOnly
-	job.Scope = jobScopeOf(row.IncludeJournalism, row.Kinds, row.PublishedAfter, row.PublishedBefore, row.RangeStated)
+	job.Scope = jobScopeOf(row.IncludeJournalism, row.NewsMode, row.Kinds, row.PublishedAfter, row.PublishedBefore, row.RangeStated)
 	return job, true, nil
 }
 
@@ -316,6 +342,34 @@ func (s *Store) FinishResearchJob(ctx context.Context, worker string, id uuid.UU
 	})
 }
 
+// RecordPlanSpend writes the ledger rows a plan edit's model calls cost, so the spend
+// counts against the monthly cap. It takes no reservation, so the caller's edit is
+// never refused for budget after the reader has already saved it.
+func (s *Store) RecordPlanSpend(ctx context.Context, subject string, jobID uuid.UUID, records []UsageRecord) error {
+	if len(records) == 0 {
+		return nil
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		requestID := uuid.New()
+		for _, rec := range records {
+			if err := q.InsertUsageEvent(ctx, db.InsertUsageEventParams{
+				Subject: subject, Kind: "research", RequestID: pgUUID(requestID),
+				JobID:    pgtype.Text{String: jobID.String(), Valid: true},
+				Provider: rec.Provider, Model: rec.Model,
+				InputTokens:       int32(rec.Usage.InputTokens),
+				OutputTokens:      int32(rec.Usage.OutputTokens),
+				ReasoningTokens:   int32(rec.Usage.ReasoningTokens),
+				CachedInputTokens: int32(rec.Usage.CachedInputTokens),
+				CostUsd:           numericFromFloat(rec.CostUSD),
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // ApproveResearchJob moves awaiting_review to harvesting.
 func (s *Store) ApproveResearchJob(ctx context.Context, id uuid.UUID, actor string) error {
 	return moveResearch(ctx, s, id, func(q *db.Queries) (int64, string, string, error) {
@@ -340,6 +394,29 @@ func (s *Store) CancelResearchJob(ctx context.Context, id uuid.UUID, actor strin
 			return err
 		}
 		return q.DeleteResearchReservation(ctx, job.RequestID)
+	})
+}
+
+// StopResearchJob returns an active job to review and discards what its harvest had
+// read, because the plan it read for is about to be editable.
+func (s *Store) StopResearchJob(ctx context.Context, id uuid.UUID, actor string) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		job, err := q.GetResearchJob(ctx, pgUUID(id))
+		if err != nil {
+			return err
+		}
+		n, err := q.StopResearchJob(ctx, pgUUID(id))
+		if err != nil || n != 1 {
+			return err
+		}
+		if _, err := writeResearchEvent(ctx, q, id, job.State, "awaiting_review", actor, ""); err != nil {
+			return err
+		}
+		if err := q.ClearResearchHarvest(ctx, pgUUID(id)); err != nil {
+			return err
+		}
+		return q.ClearResearchEvidence(ctx, pgUUID(id))
 	})
 }
 
@@ -484,7 +561,7 @@ func (s *Store) GetResearchJob(ctx context.Context, id uuid.UUID) (ResearchJob, 
 	job.FollowUpOf = parentJobOf(row.FollowUpOf)
 	job.FocusWorks = row.FocusWorks
 	job.FocusOnly = row.FocusOnly
-	job.Scope = jobScopeOf(row.IncludeJournalism, row.Kinds, row.PublishedAfter, row.PublishedBefore, row.RangeStated)
+	job.Scope = jobScopeOf(row.IncludeJournalism, row.NewsMode, row.Kinds, row.PublishedAfter, row.PublishedBefore, row.RangeStated)
 	return job, nil
 }
 
@@ -550,19 +627,49 @@ func pgUUIDOrNull(id uuid.UUID) pgtype.UUID {
 	return pgUUID(id)
 }
 
-func (s *Store) SearchDocuments(ctx context.Context, query string, limit int) ([]DocumentTitle, error) {
-	query = strings.TrimSpace(query)
-	if query == "" {
-		return nil, nil
+// SourceQuery is what a picker asks for: the words, the media types it may show, the
+// works already chosen, and which page it wants.
+type SourceQuery struct {
+	Text     string
+	Kinds    []string
+	Excluded []string
+	Page     int
+	PerPage  int
+}
+
+// SourcePage is one page of a work search with the totals it was drawn from. Total
+// excludes the reader's own choices; Matched includes them, so a picker can tell "no
+// such work" from "you already chose every match".
+type SourcePage struct {
+	Works   []DocumentTitle
+	Total   int
+	Matched int
+}
+
+func (s *Store) SearchDocuments(ctx context.Context, q SourceQuery) (SourcePage, error) {
+	text := strings.TrimSpace(q.Text)
+	if text == "" {
+		return SourcePage{}, nil
 	}
-	if limit <= 0 || limit > maxSourceSearch {
-		limit = maxSourceSearch
+	per := q.PerPage
+	if per <= 0 || per > maxSourceSearch {
+		per = maxSourceSearch
 	}
-	rows, err := db.New(s.pool).SearchDocumentsByTitle(ctx, db.SearchDocumentsByTitleParams{
-		Q: query, RowLimit: int32(limit),
+	page := max(q.Page, 1)
+	offset := (page - 1) * per
+	q2 := db.New(s.pool)
+	total, err := q2.CountSourceMatches(ctx, db.CountSourceMatchesParams{
+		Q: text, Kinds: q.Kinds, Excluded: q.Excluded,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("store: search documents: %w", err)
+		return SourcePage{}, fmt.Errorf("store: count documents: %w", err)
+	}
+	rows, err := q2.SearchDocuments(ctx, db.SearchDocumentsParams{
+		Q: text, Kinds: q.Kinds, Excluded: q.Excluded,
+		RowLimit: int32(per), RowOffset: int32(offset),
+	})
+	if err != nil {
+		return SourcePage{}, fmt.Errorf("store: search documents: %w", err)
 	}
 	out := make([]DocumentTitle, 0, len(rows))
 	for _, row := range rows {
@@ -571,11 +678,11 @@ func (s *Store) SearchDocuments(ctx context.Context, query string, limit int) ([
 			Year: int(row.PublishedYear), Kind: row.Kind, SourceName: row.SourceName,
 		})
 	}
-	return out, nil
+	return SourcePage{Works: out, Total: int(total.Total), Matched: int(total.Matched)}, nil
 }
 
-// maxSourceSearch bounds a title search. The picker shows a short list; more
-// than this is a query the reader should narrow rather than scroll.
+// maxSourceSearch is the page size a work search returns. The picker pages through
+// the rest rather than pretending the first page is the library.
 const maxSourceSearch = 20
 
 // DocumentTitle is one titled work the corpus holds.

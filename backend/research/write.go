@@ -22,16 +22,20 @@ import (
 
 const writePromptFile = "research_write.prompt"
 
+type draftSection struct {
+	SubQuestionID string    `json:"sub_question_id"`
+	Work          string    `json:"work,omitempty"`
+	Period        string    `json:"period,omitempty"`
+	Title         string    `json:"title"`
+	Paragraphs    []string  `json:"paragraphs"`
+	Evidence      [][]int64 `json:"evidence"`
+}
+
 // writeDraft is the model's answer. It cites evidence by chunk id; the
 // footnote numbers are assigned here, never taken from the model.
 type writeDraft struct {
-	Summary  string `json:"summary"`
-	Sections []struct {
-		SubQuestionID string    `json:"sub_question_id"`
-		Title         string    `json:"title"`
-		Paragraphs    []string  `json:"paragraphs"`
-		Evidence      [][]int64 `json:"evidence"`
-	} `json:"sections"`
+	Summary   string         `json:"summary"`
+	Sections  []draftSection `json:"sections"`
 	Synthesis struct {
 		Paragraphs []string  `json:"paragraphs"`
 		Evidence   [][]int64 `json:"evidence"`
@@ -46,15 +50,19 @@ type writeDraft struct {
 	OpenQuestions []string `json:"open_questions"`
 }
 
+type looseSection struct {
+	SubQuestionID string        `json:"sub_question_id"`
+	Work          string        `json:"work,omitempty"`
+	Period        string        `json:"period,omitempty"`
+	Title         string        `json:"title"`
+	Paragraphs    []string      `json:"paragraphs"`
+	Evidence      []evidenceIDs `json:"evidence"`
+}
+
 // looseDraft is writeDraft with evidence ids that may be quoted or object-shaped.
 type looseDraft struct {
-	Summary  string `json:"summary"`
-	Sections []struct {
-		SubQuestionID string        `json:"sub_question_id"`
-		Title         string        `json:"title"`
-		Paragraphs    []string      `json:"paragraphs"`
-		Evidence      []evidenceIDs `json:"evidence"`
-	} `json:"sections"`
+	Summary   string         `json:"summary"`
+	Sections  []looseSection `json:"sections"`
 	Synthesis struct {
 		Paragraphs []string      `json:"paragraphs"`
 		Evidence   []evidenceIDs `json:"evidence"`
@@ -73,12 +81,10 @@ type looseDraft struct {
 func (l looseDraft) toStrict() writeDraft {
 	out := writeDraft{Summary: l.Summary, OpenQuestions: l.OpenQuestions}
 	for _, s := range l.Sections {
-		sec := struct {
-			SubQuestionID string    `json:"sub_question_id"`
-			Title         string    `json:"title"`
-			Paragraphs    []string  `json:"paragraphs"`
-			Evidence      [][]int64 `json:"evidence"`
-		}{SubQuestionID: s.SubQuestionID, Title: s.Title, Paragraphs: s.Paragraphs}
+		sec := draftSection{
+			SubQuestionID: s.SubQuestionID, Work: s.Work, Period: s.Period,
+			Title: s.Title, Paragraphs: s.Paragraphs,
+		}
 		for _, ids := range s.Evidence {
 			sec.Evidence = append(sec.Evidence, []int64(ids))
 		}
@@ -102,6 +108,16 @@ func (l looseDraft) toStrict() writeDraft {
 	return out
 }
 
+func sectionIdentity(section draftSection) string {
+	if work := strings.TrimSpace(section.Work); work != "" {
+		return work
+	}
+	if period := strings.TrimSpace(section.Period); period != "" {
+		return period
+	}
+	return section.SubQuestionID
+}
+
 // WriteDeps is what the writer needs.
 type WriteDeps struct {
 	Model   model.Model
@@ -114,6 +130,7 @@ type WriteDeps struct {
 	// Unanswered names sub-questions the harvest could not fill. They are
 	// carried into the report so a thin report says why it is thin.
 	Unanswered []string
+	DraftNotes []string
 	Method     func(name string) (sections skills.Sections)
 	// PassageText resolves a cited chunk to the text the writer should read.
 	PassageText func(ctx context.Context, chunkID int64) (string, bool)
@@ -144,6 +161,73 @@ type ReportStore interface {
 	EvidenceRows(ctx context.Context, jobID uuid.UUID) ([]store.EvidenceRow, error)
 	SaveReport(ctx context.Context, jobID uuid.UUID, revision int, rep report.Report, writeVersion, reviewVersion string) error
 	LatestReport(ctx context.Context, jobID uuid.UUID) (report.Report, error)
+}
+
+func skeletonBlock(plan Plan) string {
+	ideas := make([]Concept, 0, len(plan.Concepts))
+	byID := make(map[string]Concept, len(plan.Concepts))
+	for _, concept := range plan.Concepts {
+		byID[concept.ID] = concept
+		if !isSourceKind(concept.Kind) {
+			ideas = append(ideas, concept)
+		}
+	}
+	if len(ideas) == 0 && len(plan.Relations) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\n\nThe plan's argument, which this report must answer:\n")
+	for _, concept := range ideas {
+		fmt.Fprintf(&b, "- %s", concept.Term)
+		if kind := strings.TrimSpace(concept.Kind); kind != "" && kind != "concept" {
+			fmt.Fprintf(&b, " (%s)", kind)
+		}
+		if sense := strings.TrimSpace(concept.Sense); sense != "" {
+			fmt.Fprintf(&b, ": %s", sense)
+		}
+		b.WriteByte('\n')
+	}
+	if len(plan.Relations) > 0 {
+		b.WriteString("How they connect:\n")
+		for _, rel := range plan.Relations {
+			from, okFrom := byID[rel.From]
+			to, okTo := byID[rel.To]
+			if !okFrom || !okTo {
+				continue
+			}
+			fmt.Fprintf(&b, "- %s %s %s", from.Term, rel.Relation, to.Term)
+			if why := strings.TrimSpace(rel.Why); why != "" {
+				fmt.Fprintf(&b, ": %s", why)
+			}
+			b.WriteByte('\n')
+		}
+	}
+	b.WriteString("Every relation above is a claim this report has to make or refute, not a note " +
+		"about the plan. Where the evidence cannot reach one, say so in open questions.\n")
+	return b.String()
+}
+
+func acceptDraft(job store.ResearchJob, plan Plan, draft writeDraft, sources map[int64]report.Source) (report.Report, error) {
+	draft = orderSections(plan, draft)
+	if err := checkShape(plan, draft); err != nil {
+		return report.Report{}, err
+	}
+	return assemble(job, plan, draft, sources)
+}
+
+func repairDraft(ctx context.Context, d WriteDeps, job store.ResearchJob, plan Plan, retry string, sources map[int64]report.Source) (report.Report, error) {
+	resp, err := d.Model.Generate(ctx, model.GenerateRequest{
+		Messages: []model.Message{{Role: "user", Content: retry}}, MaxTokens: writeTokens(len(retry)),
+		Role: model.RoleChat, AllowShort: true,
+	})
+	if err != nil {
+		return report.Report{}, err
+	}
+	draft, err := parseDraft(resp.Text)
+	if err != nil {
+		return report.Report{}, err
+	}
+	return acceptDraft(job, plan, draft, sources)
 }
 
 // Write builds the report for a job from its stored evidence.
@@ -187,6 +271,13 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 			}
 		}
 	}
+	b.WriteString(skeletonBlock(plan))
+	if len(d.DraftNotes) > 0 {
+		b.WriteString("\n\nIts own review rejected the previous draft for these reasons. Fix each one using only the evidence below:\n")
+		for _, note := range d.DraftNotes {
+			fmt.Fprintf(&b, "- %s\n", note)
+		}
+	}
 	b.WriteString("\n\nSub-questions:\n")
 	for _, sub := range plan.SubQuestions {
 		fmt.Fprintf(&b, "- %s: %s\n", sub.ID, sub.Text)
@@ -226,31 +317,35 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 		if bigger > 32_000 {
 			bigger = 32_000
 		}
-		if again, serr := d.Model.Generate(ctx, model.GenerateRequest{
-			Messages:  []model.Message{{Role: "user", Content: promptText}},
-			MaxTokens: bigger, Role: model.RoleChat, AllowShort: true,
-		}); serr == nil && again.FinishReason != "length" {
-			if redraft, perr := parseDraft(again.Text); perr == nil {
-				draft, err = redraft, nil
+		if bigger > writeTokens(len(promptText)) {
+			if again, serr := d.Model.Generate(ctx, model.GenerateRequest{
+				Messages:  []model.Message{{Role: "user", Content: promptText}},
+				MaxTokens: bigger, Role: model.RoleChat, AllowShort: true,
+			}); serr == nil && again.FinishReason != "length" {
+				if redraft, perr := parseDraft(again.Text); perr == nil {
+					draft, err = redraft, nil
+				}
 			}
 		}
 	}
 	if err != nil {
 		return report.Report{}, err
 	}
-	rep, err := assemble(job, plan, draft, sources)
+	rep, err := acceptDraft(job, plan, draft, sources)
 	if errors.Is(err, ErrNoInlineCitations) {
-		retry := b.String() + "\n\nThe previous draft was rejected: " + err.Error() +
+		rejected := err
+		retry := b.String() + "\n\nThe previous draft was rejected: " + rejected.Error() +
 			"\nPut the evidence id in the paragraph text, immediately after the claim it supports."
-		if again, rerr := d.Model.Generate(ctx, model.GenerateRequest{
-			Messages: []model.Message{{Role: "user", Content: retry}}, MaxTokens: writeTokens(len(retry)),
-			Role: model.RoleChat, AllowShort: true,
-		}); rerr == nil {
-			if redraft, perr := parseDraft(again.Text); perr == nil {
-				if fixed, aerr := assemble(job, plan, redraft, sources); aerr == nil {
-					rep, err = fixed, nil
-				}
-			}
+		if fixed, rerr := repairDraft(ctx, d, job, plan, retry, sources); rerr == nil {
+			rep, err = fixed, nil
+		}
+	}
+	if errors.Is(err, ErrWrongShape) {
+		rejected := err
+		retry := b.String() + "\n\nThe previous draft was rejected: " + rejected.Error() +
+			"\nReorganise the sections to match the method above."
+		if fixed, rerr := repairDraft(ctx, d, job, plan, retry, sources); rerr == nil {
+			rep, err = fixed, nil
 		}
 	}
 	if err != nil {
@@ -282,12 +377,12 @@ type ReviewerDraft struct {
 
 const reviewPromptFile = "research_review.prompt"
 
-// reviewTokens is the reviewer's output budget; measured, 2_500 returned no verdict.
+// reviewTokens is the reviewer's output budget; measured, 2,500 returned no verdict.
 const reviewTokens = 16_000
 
 // Review asks the reviewer which claims the evidence does not support and
 // what is missing. A failed review call is not fatal: the report is done.
-func Review(ctx context.Context, job store.ResearchJob, rep report.Report, d WriteDeps) (ReviewerDraft, error) {
+func Review(ctx context.Context, job store.ResearchJob, plan Plan, rep report.Report, d WriteDeps) (ReviewerDraft, error) {
 	if d.Model == nil {
 		return ReviewerDraft{}, nil
 	}
@@ -299,13 +394,15 @@ func Review(ctx context.Context, job store.ResearchJob, rep report.Report, d Wri
 	b.WriteString(prompt)
 	b.WriteString("\n\nQuestion: ")
 	b.WriteString(job.Question)
+	b.WriteString(skeletonBlock(plan))
 	b.WriteString("\n\nDraft:\n")
 	b.WriteString(rep.Markdown())
 	resp, err := d.Model.Generate(ctx, model.GenerateRequest{
-		Messages:   []model.Message{{Role: "user", Content: b.String()}},
-		MaxTokens:  reviewTokens,
-		Role:       model.RoleUtility,
-		AllowShort: true,
+		Messages:        []model.Message{{Role: "user", Content: b.String()}},
+		MaxTokens:       reviewTokens,
+		Role:            model.RoleUtility,
+		ReasoningEffort: model.ReasoningEffortLow,
+		AllowShort:      true,
 	})
 	if err != nil {
 		return ReviewerDraft{}, err
@@ -322,11 +419,14 @@ func Review(ctx context.Context, job store.ResearchJob, rep report.Report, d Wri
 	return draft, nil
 }
 
-// writeTokens sizes the writer's output budget from its prompt.
+// writeTokens sizes the writer's output budget from its prompt. The ceiling is 32_000
+// because a reasoning model spends thousands of tokens thinking before it writes a word:
+// measured, a 16_000 ceiling was consumed entirely by reasoning and returned no draft, so
+// every revision paid for a second call.
 func writeTokens(promptChars int) int {
 	n := 8_000 + promptChars
-	if n > 16_000 {
-		return 16_000
+	if n > 32_000 {
+		return 32_000
 	}
 	return n
 }
@@ -336,6 +436,7 @@ func scopeOf(job store.ResearchJob, plan Plan) *report.Scope {
 	scope := &report.Scope{
 		Method: job.Method, Kinds: job.Scope.Kinds,
 		NewsExcluded: !job.Scope.IncludeJournalism,
+		NewsOnly:     job.Scope.NewsMode == "only",
 		After:        job.Scope.PublishedAfter, Before: job.Scope.PublishedBefore,
 	}
 	if job.Method == methodCompareSources {
@@ -425,7 +526,7 @@ func assemble(job store.ResearchJob, plan Plan, draft writeDraft, rows map[int64
 		if title == "" {
 			title = titles[section.SubQuestionID]
 		}
-		rep.Sections = append(rep.Sections, report.Section{ID: section.SubQuestionID, Title: title, Blocks: blocks})
+		rep.Sections = append(rep.Sections, report.Section{ID: sectionIdentity(section), Title: title, Blocks: blocks})
 	}
 	if len(draft.Synthesis.Paragraphs) > 0 {
 		blocks, used := buildBlocks(draft.Synthesis.Paragraphs, draft.Synthesis.Evidence, c)
@@ -532,7 +633,6 @@ func appendAfterLastSentence(text, marks string) string {
 	return trimmed[:end] + marks + trimmed[end:]
 }
 
-// markerPattern matches a bracketed number in report prose.
 var markerPattern = regexp.MustCompile(`\[(\d{1,9})\]`)
 
 // markerIDs lists the bracketed numbers in a paragraph, in order of appearance.

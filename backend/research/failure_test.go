@@ -15,6 +15,7 @@ func TestFailureSentenceIsASentenceNotAnEngineError(t *testing.T) {
 		{"model: all providers failed: near-empty answer", "stopped responding"},
 		{"model: all providers failed: failed to create completion: context deadline exceeded", "stopped responding"},
 		{"research: no evidence", "nothing it could cite"},
+		{"research: focus_works_unavailable", "holds none of them"},
 		{"research: unknown method \"astrology\"", "does not have loaded"},
 		{"research: plan has 9 ideas, the most a checkpoint shows is 8", "rejected"},
 	}

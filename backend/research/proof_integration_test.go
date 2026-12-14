@@ -340,7 +340,7 @@ func (s *scriptedResearchModel) Generate(ctx context.Context, req model.Generate
 		prompt = req.Messages[0].Content
 	}
 	switch {
-	case strings.Contains(prompt, "A reader rewrote one line of inquiry"):
+	case strings.Contains(prompt, queryRewriteMarker):
 		raw, _ := json.Marshal(map[string]any{
 			"queries": []string{"river", "water"}, "rationale": "The rewritten line is about the same passage.",
 		})
