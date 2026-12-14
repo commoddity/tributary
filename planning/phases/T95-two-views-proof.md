@@ -123,7 +123,9 @@ dates, the unchanged survey, and the exports byte-identical for all three.
 | S3 | Prove each method's payload names what its sections are. | `6f67b06` |
 | S4 | Prove a browser draws three shapes from one thread. | `14a666d` |
 | S5 | Prove a view's chip opens what the prose's chip opens. | `552ed82` |
-| S6 | Record close-out for the two views. | — |
+| S6 | Record close-out for the two views. | `12a4557` |
+| S7 | Record the F18 study note. | `0540626` |
+| S8 | Test the claim that a compile keeps each section's identity. | — |
 
 ## Learnings
 
