@@ -22,11 +22,17 @@ interface Props extends /* @vue-ignore */ InputGroupButtonProps {
    * an icon-only button reads as decoration next to two labelled ones.
    */
   label?: string
+  /** pinLabel holds the words to one width, so the icon does not slide as the label
+   * changes between the armed actions ("Ask", "Clarify", "Research"). A label that cannot
+   * change while it is shown, such as "Stop" for the whole of a run, wants its own width
+   * instead, or the button carries empty space beside a short word. */
+  pinLabel?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
   variant: 'default',
   size: 'icon-sm',
+  pinLabel: true,
 })
 
 const icon = computed(() => {
@@ -58,7 +64,7 @@ const iconClass = computed(() => {
   return 'size-4'
 })
 
-const { status, size, variant, class: _, ...restProps } = props
+const { status, size, variant, pinLabel: _pinned, class: _cls, ...restProps } = props
 </script>
 
 <template>
@@ -76,11 +82,14 @@ const { status, size, variant, class: _, ...restProps } = props
            "Research"), and at the button's natural width the icon slid sideways as the
            word changed length. Pinning the text means only the letters change.
            `:key` replaces the node on a label change, which restarts the fade; the width
-           is fixed above, so the new word arrives without the button moving. -->
+           is fixed above, so the new word arrives without the button moving.
+           Unpinned for a label that cannot change while it is shown: a fixed slot beside a
+           short word left the button wide with nothing in it. -->
       <span
         v-if="props.label"
         :key="props.label"
-        class="font-display action-label-fade inline-block w-[4.75rem] text-center"
+        class="font-display action-label-fade inline-block text-center"
+        :class="props.pinLabel ? 'w-[4.75rem]' : ''"
       >{{ props.label }}</span>
       <component :is="icon" :class="iconClass" />
     </slot>

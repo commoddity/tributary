@@ -92,7 +92,7 @@ async function documentBox(page: Page, locator: Locator): Promise<{ y: number; h
   return { y: (box?.y ?? 0) + scrollTop, height: box?.height ?? 0 }
 }
 
-test('opening the setup panel moves nothing behind it', async ({ page }) => {
+test('opening the setup panel moves nothing behind it, and centres itself below the header', async ({ page }) => {
   await page.route('**/v1/**', fulfill)
   await page.goto('/')
   await signIn(page)
@@ -115,15 +115,19 @@ test('opening the setup panel moves nothing behind it', async ({ page }) => {
 
   await expect.poll(async () => {
     const panel = await page.getByTestId('scope-panel-float').boundingBox()
-    return panel === null ? Number.POSITIVE_INFINITY : panel.y + panel.height
-  }).toBeLessThanOrEqual((await strip.boundingBox())!.y + 1)
+    const header = await page.getByTestId('app-header').boundingBox()
+    if (panel === null || header === null) return Number.POSITIVE_INFINITY
+    const above = panel.y - (header.y + header.height)
+    const below = 900 - (panel.y + panel.height)
+    return Math.abs(above - below)
+  }, { message: 'the panel must leave equal space above and below' }).toBeLessThanOrEqual(2)
 })
 
 test('a timeline asks for its period, and All time is the default', async ({ page }) => {
   await openPanel(page)
 
   await expect(page.getByTestId('scope-range')).toHaveCount(0)
-  await page.locator('#method-picker-select').selectOption('build-a-timeline')
+  await page.getByTestId('method-choice-build-a-timeline').click()
   await expect(page.getByTestId('scope-range')).toBeVisible()
   await expect(page.getByTestId('scope-all-time')).toHaveAttribute('data-state', 'checked')
   await expect(page.getByTestId('scope-range-from')).toHaveCount(0)

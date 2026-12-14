@@ -257,6 +257,32 @@ describe('WorksSearchDialog', () => {
     wrapper.unmount()
   })
 
+  it('keeps the page on screen and dimmed while the next page loads', async () => {
+    const wrapper = await mountDialog({
+      sourceResults: [{ id: 1, title: 'A Book' }],
+      sourceTotal: 45,
+      sourceMatched: 45,
+      perPage: 20,
+    })
+    await search('a')
+    expect(body('works-dialog-results')).not.toBeNull()
+
+    await wrapper.setProps({ searching: true })
+    await flushPromises()
+    expect(body('works-dialog-results'), 'the page stays while its replacement loads').not.toBeNull()
+    expect(body('works-dialog-searching')).toBeNull()
+    expect(body('works-dialog-results')?.className).toContain('opacity-50')
+    wrapper.unmount()
+  })
+
+  it('says it is searching only when there is nothing yet to keep on screen', async () => {
+    const wrapper = await mountDialog({ searching: true })
+    await search('a')
+    expect(body('works-dialog-searching')?.textContent).toContain('Searching')
+    expect(body('works-dialog-results')).toBeNull()
+    wrapper.unmount()
+  })
+
   it('leaves Prev disabled on the first page and Next on the last', async () => {
     const wrapper = await mountDialog({
       sourceResults: [{ id: 1, title: 'A Book' }],

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { methodLabel } from '@/lib/method-label'
+import { METHOD_HUES, methodLabel, methodTint } from '@/lib/method-label'
 
 /** MethodBadge is the method as a chip beside a dock's title, for both strips: two
  * copies of this markup drifted apart once already. */
@@ -16,23 +16,9 @@ const props = defineProps<{
  * identity is the method's own hue, so a reader learns the colour once and reads it on
  * both strips. An unknown method falls back to the neutral chip rather than a fourth hue.
  */
-const HUES: Record<string, string> = {
-  'literature-review': 'survey',
-  'compare-sources': 'compare',
-  'build-a-timeline': 'timeline',
-}
+const identity = computed(() => METHOD_HUES[props.name] ?? '')
 
-const identity = computed(() => HUES[props.name] ?? '')
-
-const tint = computed(() => {
-  const hue = identity.value
-  if (hue === '') return undefined
-  return {
-    background: `var(--method-${hue})`,
-    'border-color': `var(--method-${hue}-border)`,
-    color: `var(--method-${hue}-text)`,
-  }
-})
+const tint = computed(() => methodTint(props.name))
 </script>
 
 <template>

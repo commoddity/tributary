@@ -123,6 +123,9 @@ const emit = defineEmits<{
  * when mounted on its own. */
 const expanded = ref(props.open)
 
+/** PANEL_HEIGHT is the tallest of the three methods' controls plus the header. */
+const PANEL_HEIGHT = 608
+
 const HELP =
   'These decisions are made before the question is sent and stay with it: the method ' +
   'decides what the research looks for and the shape of the report, and what the ' +
@@ -470,6 +473,7 @@ function chooseMethod(name: string) {
     :busy="busy"
     :help="HELP"
     :external-line="lineInFooter"
+    :fixed-height="PANEL_HEIGHT"
     @update:open="setOpen"
     @close="requestClose"
   >
@@ -479,7 +483,10 @@ function chooseMethod(name: string) {
       <MethodBadge :name="shownMethod" testid="scope-panel-method-label" />
     </template>
 
-    <div class="flex flex-col gap-4 p-4">
+    <!-- Grown to the panel's own height with the action row at the foot: the panel is one
+         size for every method, so a short method would otherwise leave the Save row
+         floating in the middle of empty space. -->
+    <div class="flex flex-1 flex-col gap-4 p-4">
       <!-- A thread may change the method and nothing else: the kind, news and
            date decisions are the ceiling its job was created with, and the
            harvest has already been reading inside it. -->
@@ -654,7 +661,14 @@ function chooseMethod(name: string) {
         {{ blocked }}
       </p>
 
-      <div v-if="staging" class="border-border flex items-center justify-end gap-2 border-t pt-3">
+      <!-- Pushed to the foot of the panel: the panel's height is the same for every
+           method, and a short method leaves the space between the controls and this row
+           rather than under it. Sticky, so on a window too short for the longest method
+           the action stays reachable while the controls scroll, as the header does. -->
+      <div
+        v-if="staging"
+        class="border-border bg-popover sticky bottom-0 mt-auto flex items-center justify-end gap-2 border-t pt-3"
+      >
         <span v-if="dropWarning !== ''" class="text-amber-700 dark:text-amber-300 mr-auto text-xs" data-testid="scope-drop-warning">
           {{ dropWarning }}
         </span>

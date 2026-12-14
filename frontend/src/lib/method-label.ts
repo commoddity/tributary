@@ -14,6 +14,28 @@ export function methodLabel(name: string): string {
 }
 
 /**
+ * METHOD_HUES gives each method its token suffix, the one hue it wears wherever it
+ * appears: the dock's chip, the method control, the examples' own segments.
+ */
+export const METHOD_HUES: Record<string, string> = {
+  'literature-review': 'survey',
+  'compare-sources': 'compare',
+  'build-a-timeline': 'timeline',
+}
+
+/** methodTint is a method's filled colour, or undefined for a method with no hue of its
+ * own: an unknown method reads as the neutral control rather than inventing a fourth. */
+export function methodTint(name: string): Record<string, string> | undefined {
+  const hue = METHOD_HUES[name]
+  if (hue === undefined) return undefined
+  return {
+    background: `var(--method-${hue})`,
+    'border-color': `var(--method-${hue}-border)`,
+    color: `var(--method-${hue}-text)`,
+  }
+}
+
+/**
  * METHOD_ORDER is the sequence the three shipped methods are offered in. The
  * server lists them alphabetically, which puts the default last.
  */

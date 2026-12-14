@@ -1,4 +1,4 @@
-import { ref, type Ref } from 'vue'
+import { ref, watch, type Ref } from 'vue'
 
 export const PANEL_STORAGE_KEYS = {
   leftWidth: 'tributary.panel.left_width',
@@ -58,6 +58,14 @@ export function usePanelLayout() {
   const rightWidth = ref(readWidth(PANEL_STORAGE_KEYS.rightWidth, bounds.right.defaultWidth, bounds.right.min, bounds.right.max))
   const rightCollapsed = ref(readCollapsed(PANEL_STORAGE_KEYS.rightCollapsed))
 
+  // Watched rather than written from setCollapsed alone, because a view also assigns the
+  // refs directly (a citation opening the pane, the strip's own toggle). A write that
+  // only some callers perform left the stored state stale.
+  watch(leftWidth, (width) => write(PANEL_STORAGE_KEYS.leftWidth, String(width)))
+  watch(rightWidth, (width) => write(PANEL_STORAGE_KEYS.rightWidth, String(width)))
+  watch(leftCollapsed, (collapsed) => write(PANEL_STORAGE_KEYS.leftCollapsed, String(collapsed)))
+  watch(rightCollapsed, (collapsed) => write(PANEL_STORAGE_KEYS.rightCollapsed, String(collapsed)))
+
   function clamp(side: PanelSide, width: number): number {
     const { min, max } = bounds[side]
     return Math.min(max, Math.max(min, Math.round(width)))
@@ -67,21 +75,17 @@ export function usePanelLayout() {
     const next = clamp(side, width)
     if (side === 'left') {
       leftWidth.value = next
-      write(PANEL_STORAGE_KEYS.leftWidth, String(next))
       return
     }
     rightWidth.value = next
-    write(PANEL_STORAGE_KEYS.rightWidth, String(next))
   }
 
   function setCollapsed(side: PanelSide, collapsed: boolean): void {
     if (side === 'left') {
       leftCollapsed.value = collapsed
-      write(PANEL_STORAGE_KEYS.leftCollapsed, String(collapsed))
       return
     }
     rightCollapsed.value = collapsed
-    write(PANEL_STORAGE_KEYS.rightCollapsed, String(collapsed))
   }
 
   function toggle(side: PanelSide): void {

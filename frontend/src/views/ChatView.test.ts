@@ -385,7 +385,7 @@ describe('ChatView', () => {
     const wrapper = await mountChat()
     await wrapper.get('[data-testid="scope-panel-toggle"]').trigger('click')
     await flushPromises()
-    await wrapper.get('[data-testid="method-picker"] select').setValue('compare-sources')
+    ;(document.querySelector('[data-testid="method-choice-compare-sources"]') as HTMLElement).click()
     await flushPromises()
     ;(document.querySelector('[data-testid="scope-choose-works"]') as HTMLElement).click()
     await flushPromises()
@@ -770,6 +770,42 @@ describe('ChatView', () => {
     wrapper.unmount()
   })
 
+  it('writes the conversations panel state to storage as it changes', async () => {
+    stubStorage()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (String(url).startsWith('/v1/runtime')) return runtimeResponse()
+      if (String(url).startsWith('/v1/facets')) return facetsResponse()
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+
+    await wrapper.get('[aria-label="Hide conversations"]').trigger('click')
+    await flushPromises()
+    expect(localStorage.getItem('tributary.panel.left_collapsed')).toBe('true')
+
+    await wrapper.get('[aria-label="Show conversations"]').trigger('click')
+    await flushPromises()
+    expect(localStorage.getItem('tributary.panel.left_collapsed')).toBe('false')
+
+    wrapper.unmount()
+  })
+
+  it('opens with the conversations panel as the last visit left it', async () => {
+    stubStorage()
+    localStorage.setItem('tributary.panel.left_collapsed', 'true')
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (String(url).startsWith('/v1/runtime')) return runtimeResponse()
+      if (String(url).startsWith('/v1/facets')) return facetsResponse()
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+
+    expect(wrapper.find('aside[aria-label="Conversations"]').exists()).toBe(false)
+    expect(wrapper.get('[aria-label="Show conversations"]').attributes('aria-expanded')).toBe('false')
+
+    wrapper.unmount()
+  })
+
   it('keeps a source-panel toggle visible even with no passage open', async () => {
     stubStorage()
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
@@ -1009,8 +1045,72 @@ describe('ChatView', () => {
       await vi.waitFor(() => {
         expect(wrapper.get('[data-testid="research-status"]').text()).toContain('Reading the corpus')
       })
+      const submit = wrapper.get('[data-testid="composer-dock"] button[type="submit"]')
+      expect(submit.attributes('aria-label')).toBe('Stop')
+      expect(
+        submit.get('span').classes(),
+        'Stop never changes during a run, so it is as wide as its words',
+      ).not.toContain('w-[4.75rem]')
       expect(wrapper.find('[data-testid="research-plan-modify-toggle"]').exists()).toBe(false)
       expect(wrapper.find('[data-testid="scope-panel-toggle"]').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    it('shows the step it is on in the composer row, which the page already reserves', async () => {
+      stubStorage()
+      let narrate: (() => void) | undefined
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target.startsWith('/v1/facets')) return facetsResponse()
+        if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'harvesting',
+            method: 'literature-review', conversation_id: 'c1', plan: {},
+          }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/research/job-1/events')) {
+          const stream = new ReadableStream({
+            start(controller) {
+              narrate = () => controller.enqueue(new TextEncoder().encode(
+                'event: progress\ndata: {"phase":"searching","text":"Searching for “land tenure 1867”"}\n\n',
+              ))
+            },
+          })
+          return new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+        }
+        if (target === '/v1/research/job-1') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'harvesting',
+            method: 'literature-review', conversation_id: 'c1', plan: {},
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/conversations/c1')) return researchThread(planPayload)
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      const area = wrapper.get('[data-testid="new-research-session"] textarea')
+      await area.setValue(planPayload.question)
+      await wrapper.get('form').trigger('submit')
+      await vi.waitFor(() => {
+        expect(narrate, 'the follow stream must be open before it can narrate').toBeTypeOf('function')
+      })
+
+      narrate!()
+      await vi.waitFor(() => {
+        expect(wrapper.get('[data-testid="composer-step-narration"]').text())
+          .toContain('Searching for')
+      })
+      const narration = wrapper.get('[data-testid="composer-step-narration"]')
+      expect(
+        wrapper.get('[data-testid="composer-dock"]').element.contains(narration.element),
+        'the step detail sits in the composer, in a row the footer already had',
+      ).toBe(true)
+      expect(
+        narration.attributes('title'),
+        'the whole sentence is in the title, so the row stays one line',
+      ).toBe('Searching for “land tenure 1867”')
       wrapper.unmount()
     })
 
@@ -1856,6 +1956,21 @@ describe('ChatView', () => {
       wrapper.unmount()
     })
 
+    it('lets the submit button be as wide as its words except where the label changes', async () => {
+      const wrapper = await mountReportThread(async () => listResponse())
+      const submit = wrapper.get('[data-testid="composer-dock"] button[type="submit"]')
+      expect(
+        submit.classes().join(' '),
+        'the button is its content plus padding, not a fixed container',
+      ).not.toContain('w-[12.5rem]')
+      const label = submit.get('span')
+      expect(
+        label.classes(),
+        'the armed action keeps a pinned slot, so the icon does not slide as the word changes',
+      ).toContain('w-[4.75rem]')
+      wrapper.unmount()
+    })
+
     it('marks a continued report and says what it continues', async () => {
       const wrapper = await mountReportThread(async () => listResponse(), {
         continues: 'This report continues an earlier one on: Where does the mechanism sit?',
@@ -2101,6 +2216,28 @@ describe('ChatView', () => {
       await toggle.trigger('click')
       await flushPromises()
       expect(toggle.attributes('aria-checked')).toBe('true')
+      wrapper.unmount()
+    })
+
+    it('marks the newest turn\'s first message, so the transcript can open at its start', async () => {
+      const wrapper = await mountReportThread(async () => listResponse(), {}, 2)
+
+      const heads = wrapper.findAll('[data-turn-head]')
+      expect(heads, 'one head: the newest turn, not every turn').toHaveLength(1)
+      expect(
+        heads[0]!.text(),
+        'the first question is drawn above the scroller, so the newest turn is the second',
+      ).toContain('question 2')
+      expect(wrapper.get('[data-testid="research-question"]').text()).toContain('question 1')
+      wrapper.unmount()
+    })
+
+    it('marks the answer under the pinned question when a thread holds only one turn', async () => {
+      const wrapper = await mountReportThread(async () => listResponse())
+
+      const heads = wrapper.findAll('[data-turn-head]')
+      expect(heads).toHaveLength(1)
+      expect(heads[0]!.element.contains(wrapper.get('[data-testid="research-report"]').element)).toBe(true)
       wrapper.unmount()
     })
 

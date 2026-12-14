@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { ChevronDownIcon } from '@lucide/vue'
 
-import { METHOD_ORDER, methodLabel } from '@/lib/method-label'
+import { METHOD_ORDER, methodLabel, methodTint } from '@/lib/method-label'
 import type { Suggestion, SuggestionPools, SuggestionWork } from '@/lib/research'
 
 const props = defineProps<{
@@ -58,26 +58,12 @@ const active = ref('')
 /** blurb is the chosen method's own sentence, which the panel shows under the control. */
 const blurb = computed(() => props.blurbs?.[active.value] ?? '')
 
-/** HUES gives each method its token suffix, the same three the badge wears. */
-const HUES: Record<string, string> = {
-  'literature-review': 'survey',
-  'compare-sources': 'compare',
-  'build-a-timeline': 'timeline',
-}
-
 /** segmentStyle tints a chosen segment in its own method's colour, and leaves the rest on
  * the surface: the identity is the point, and a filled pair would read as two actions. */
 function segmentStyle(method: string, chosen: boolean) {
-  const hue = HUES[method]
-  if (!hue) return undefined
-  if (!chosen) {
-    return { color: `var(--method-${hue}-text)` }
-  }
-  return {
-    background: `var(--method-${hue})`,
-    'border-color': `var(--method-${hue}-border)`,
-    color: `var(--method-${hue}-text)`,
-  }
+  const tint = methodTint(method)
+  if (tint === undefined) return undefined
+  return chosen ? tint : { color: tint.color }
 }
 
 /** credit is one work in a caption: the author's surname and the year, or whichever of the
