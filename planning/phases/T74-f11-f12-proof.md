@@ -425,7 +425,9 @@ The last row a table can carry is always one short of the newest commit, because
 own row is itself a commit. `git log` is the record below S95.
 
 S85 names two commits. They were written in the same minute by two agents that each
-found the number free, and history is not rewritten to renumber a slice.
+found the number free, and history is not rewritten to renumber a slice. S88 is absent because
+one agent committed two logical slices together, then rewound its own unpushed commit to undo
+the mistake.
 
 The table stops at S11 and picks up again at S63; slices S13 to S62 are recorded in the branch's own
 history and were never copied into it. S12 was never used, so the count is not the gap's size.
