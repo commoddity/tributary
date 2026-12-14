@@ -213,6 +213,28 @@ It comes last because it needs the field (T64), the job's scope (T65), the requi
   a rewritten line be skipped while the report still cited what the old line found. The web app
   asks before it stops, then puts the modify-plan panel back. `TestEngineStopReturnsThePlanToReview`
   and the `ChatView` cancel-then-return test cover it.
+- **A relation gap never reached the trace, and the last round discarded it.** `reviewStep`
+  recorded only the reviewer's own `draft.Gaps`, so a gap `skeletonGaps` composed from the plan's
+  relations sent the job back to harvest but left no row saying why. Worse, on the final round
+  the composed gaps were dropped entirely and the step returned a clean `Next: Done`. A live run
+  ended with six open gaps and no `The plan says` row anywhere in the trace, which made a fired
+  check look like one that never ran. The verdict now records `gaps` (both sources) beside
+  `reviewer_gaps`, and a report finishing with a gap the review would have harvested again
+  carries `review_gaps_unresolved`. `TestASkeletonGapReachesTheVerdictAndNotOnlyTheReviewersOwnList`
+  and `TestALastRoundSkeletonGapIsRecordedRatherThanFinishingAsACleanReview` pin both.
+- **The harvest shortlist was truncated by reasoning.** A live sub-question logged
+  `shortlist_empty` with `finish: length`, 6,420 reasoning tokens against a 4,000 cap, and 50
+  tokens left for the answer. The call now asks for low reasoning effort, because picking chunk
+  ids from a list is a selection task; the retry repeats the budget rather than doubling it,
+  since a doubled budget buys more thinking rather than more answer; and `parseChunkIDs`
+  salvages complete ids from a truncated array. That last part is guarded on
+  `numberEnded`, so `[3109x` yields nothing rather than the plausible-looking `3109` a regex
+  would have accepted — the model can still only name a passage the search returned.
+- **Four integration fakes keyed on a prompt string that had changed.** Adding questions reworded
+  the re-query prompt from "A reader rewrote one line of inquiry" to "A reader set one line",
+  which no `make verify` covers because it does not run the integration suite. `make verify-all`
+  caught it as `TestResearchPath`. The marker is now one constant (`queryRewriteMarker`) that
+  both the prompt and the fakes read, so the next rewording cannot silently mute a fake.
 - **Known flake, not this task's:** `backend/corpus` fails intermittently with
   `run_test.go:38: unexpected HEAD /` from `BookDownloadURL`. It failed 2 of 3 runs with this
   task's changes stashed, and a single test passes alone, so it is order-dependent state in that
