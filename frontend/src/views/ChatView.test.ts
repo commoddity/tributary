@@ -90,21 +90,29 @@ describe('ChatView', () => {
     vi.unstubAllGlobals()
   })
 
-  it('sends a suggestion and lists conversations', async () => {
+  it('stages a chosen example without asking it, then sends it on Start', async () => {
     stubStorage()
     const bodies: unknown[] = []
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      if (String(url).startsWith('/v1/runtime')) {
+      const target = String(url)
+      if (target.startsWith('/v1/runtime')) {
         return runtimeResponse()
       }
-      if (String(url) === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+      if (target.startsWith('/v1/research/suggestions')) {
+        return new Response(JSON.stringify({
+          pools: {
+            'literature-review': [{ question: 'What subjects are in the corpus?' }],
+          },
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
         bodies.push(JSON.parse(String(init?.body)))
         return new Response(JSON.stringify({
           id: 'job-1', question: 'What subjects are in the corpus?', state: 'planning',
           method: 'literature-review', conversation_id: 'c1', plan: {},
         }), { status: 201, headers: { 'Content-Type': 'application/json' } })
       }
-      if (String(url).includes('/v1/research/job-1/events')) {
+      if (target.includes('/v1/research/job-1/events')) {
         return sse([])
       }
       return listResponse()
@@ -112,9 +120,19 @@ describe('ChatView', () => {
     const wrapper = await mountChat()
     expect(wrapper.text()).toContain('New chat')
     expect(wrapper.text()).toContain('Start a new research session')
-    const suggestion = wrapper.findAll('button').find((b) => b.text() === 'What subjects are in the corpus?')
+
+    const suggestion = wrapper.findAll('[data-testid="suggestion-bubble"]')
+      .find((b) => b.text() === 'What subjects are in the corpus?')
     expect(suggestion).toBeTruthy()
-    await suggestion?.trigger('click')
+    await suggestion!.trigger('click')
+    await flushPromises()
+    expect(bodies, 'a staged example must not reach the server').toHaveLength(0)
+    expect((wrapper.get('textarea[name="message"]').element as HTMLTextAreaElement).value)
+      .toBe('What subjects are in the corpus?')
+    await flushPromises()
+    expect(document.body.querySelector('[data-testid="staged-tip"]')).not.toBeNull()
+
+    await wrapper.get('[data-testid="start-research"]').trigger('click')
     await flushPromises()
     expect(bodies[0]).toMatchObject({ question: 'What subjects are in the corpus?' })
     wrapper.unmount()
@@ -397,7 +415,7 @@ describe('ChatView', () => {
     expect(start.classes()).toContain('bg-start')
     expect(start.classes()).not.toContain('font-display')
     expect(start.find('svg').exists()).toBe(true)
-    const stripe = start.element.parentElement!
+    const stripe = start.element.parentElement!.parentElement!
     expect(stripe.className).toContain('justify-end')
     expect(stripe.className).toContain('border-t')
     expect(stripe.className).toContain('bg-muted')

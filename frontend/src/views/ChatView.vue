@@ -89,6 +89,7 @@ import {
   type ResearchPlan,
   type SourceOption,
   type SourcePage,
+  type SuggestionPools,
 } from '@/lib/research'
 import { downloadExport, exportURL, type ExportKind } from '@/lib/export'
 import { sourceHref } from '@/lib/reader-url'
@@ -183,7 +184,7 @@ const scopeSourceResults = ref<SourceOption[]>([])
 const scopeSourceTotal = ref(0)
 const scopeSourceMatched = ref(0)
 const scopeSourceSearching = ref(false)
-const suggestions = ref<string[]>([])
+const suggestions = ref<SuggestionPools>({})
 
 const startReady = ref(false)
 
@@ -307,6 +308,45 @@ async function loadCorpusCounts() {
 
 async function loadSuggestions() {
   suggestions.value = await listSuggestions()
+}
+
+/** stagedTip is the guidance a chosen example opens, until the reader acts on it. */
+const stagedTip = ref(false)
+/** stagedPulse marks the Start button as the next step after an example was chosen. */
+const stagedPulse = ref(false)
+
+/** methodOffersWorks is whether a method's setup draws a works control at all. */
+function methodOffersWorks(name: string): boolean {
+  return (researchMethods.value.find((item) => item.name === name)?.works_mode ?? '') !== ''
+}
+
+/**
+ * stageExample fills the question box from a chosen example instead of asking it: the
+ * method and its works come along, and Start stays the reader's to press.
+ */
+function stageExample(question: string, method: string, works: string[] = []) {
+  const text = question.trim()
+  if (text === '') return
+  if (method !== '') {
+    scopeMethod.value = method
+    if (methodOffersWorks(method)) {
+      scopeWorks.value = [...works]
+    } else {
+      // A method with no works control cannot honour a choice left from another one, and a
+      // stale list would travel with the question and confine the search silently.
+      scopeWorks.value = []
+      scopeFocusOnly.value = false
+    }
+  }
+  restoreComposer(text)
+  stagedPulse.value = true
+  stagedTip.value = true
+}
+
+/** clearStaged ends the guidance, which is stale the moment the reader acts on it. */
+function clearStaged() {
+  stagedPulse.value = false
+  stagedTip.value = false
 }
 
 function openSource(citation: CitationPayload) {
@@ -832,8 +872,7 @@ const openJobState = computed(() => {
 })
 
 const composerHint = computed(() => {
-  switch (openJobState.value) {
-    case 'planning':
+  switch (openJobState.value) {    case 'planning':
       return 'Drafting a plan for your question…'
     case 'harvesting':
     case 'writing':
@@ -1080,6 +1119,11 @@ const dockContext = computed<'none' | 'setup' | 'plan' | 'continue'>(() => {
 
 watch(hideScopeStrip, (hidden) => {
   if (hidden) dockOpen.value = false
+})
+
+// The setup strip is one of the two actions the tip names, so opening it has been acted on.
+watch(dockOpen, (open) => {
+  if (open) clearStaged()
 })
 
 /** researchFollowAbort stops the SSE reader when the reader cancels a running job. */
@@ -1437,6 +1481,7 @@ const composerLocked = computed(() => {
 })
 
 function onSubmit(payload: { text: string }) {
+  clearStaged()
   if (streaming.value) {
     requestStop()
     return
@@ -1704,7 +1749,7 @@ function answerError(message: string): string {
                80px to 103px on a wide window and to 218px on a narrow one, moving the
                composer and everything below it while the reader watched. -->
           <div v-if="messages.length === 0 && startReady" class="mx-auto w-full max-w-6xl px-4 py-10">
-            <NewResearchSession :suggestions="suggestions" :counts="corpusCounts" @ask="askResearch">
+            <NewResearchSession :pools="suggestions" :counts="corpusCounts" @stage="stageExample">
               <template #prompt>
                 <!-- The pre-question setup is the composer's own header band: the method
                      and what it may read are decisions made before typing, and the
@@ -1738,6 +1783,7 @@ function answerError(message: string): string {
                   group-class="rounded-t-none border-t-0"
                   :draft="composerDraft"
                   @submit="onSubmit"
+                  @keydown="clearStaged"
                 >
                   <PromptInputTextarea
                     :disabled="composerLocked"
@@ -1760,15 +1806,33 @@ function answerError(message: string): string {
                     <span class="absolute bottom-full -right-2 -mb-[5px]">
                       <ComposerGrip v-model:height="startPromptHeight" />
                     </span>
-                    <button
-                      type="submit"
-                      class="bg-start text-start-foreground hover:bg-start/90 disabled:opacity-50 inline-flex items-center gap-2 rounded-md px-5 py-1.5 text-sm"
-                      :disabled="composerLocked"
-                      data-testid="start-research"
-                    >
-                      Start research
-                      <CornerDownLeftIcon aria-hidden="true" class="size-4 shrink-0" />
-                    </button>
+                    <!-- The tip hangs off a wrapper rather than the button: a disabled button
+                         swallows hover and focus, and the guidance has to be readable exactly
+                         when the reader has been told to press it. -->
+                    <TooltipProvider :ignore-non-keyboard-focus="true">
+                      <Tooltip :open="stagedTip">
+                        <TooltipTrigger as-child>
+                          <span class="inline-flex" data-testid="start-research-trigger">
+                            <button
+                              type="submit"
+                              class="bg-start text-start-foreground hover:bg-start/90 disabled:opacity-50 inline-flex items-center gap-2 rounded-md px-5 py-1.5 text-sm"
+                              :class="stagedPulse ? 'start-pulse' : ''"
+                              :disabled="composerLocked"
+                              data-testid="start-research"
+                              @keydown.esc="clearStaged"
+                            >
+                              Start research
+                              <CornerDownLeftIcon aria-hidden="true" class="size-4 shrink-0" />
+                            </button>
+                          </span>
+                        </TooltipTrigger>
+                        <TooltipContent class="max-w-64" data-testid="staged-tip">
+                          This question came from an example. Open <strong>Research setup</strong>
+                          to change the method or what it may read, or press
+                          <strong>Start research</strong> to begin.
+                        </TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
                   </PromptInputFooter>
                 </PromptInput>
               </template>

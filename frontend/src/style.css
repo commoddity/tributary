@@ -152,6 +152,17 @@ body {
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+  /* One hue per method, so the badge reads as that method wherever it appears. No red or
+     green: those are the Stop and Start actions. Cyan at 205, never green beside Start. */
+  --method-survey: oklch(0.95 0.035 75);
+  --method-survey-border: oklch(0.82 0.09 75);
+  --method-survey-text: oklch(0.42 0.09 62);
+  --method-compare: oklch(0.94 0.03 275);
+  --method-compare-border: oklch(0.8 0.08 275);
+  --method-compare-text: oklch(0.4 0.12 275);
+  --method-timeline: oklch(0.94 0.03 205);
+  --method-timeline-border: oklch(0.8 0.08 205);
+  --method-timeline-text: oklch(0.38 0.09 210);
 }
 
 /* Dark tokens, applied by a class: public/theme.js sets `.dark` before first paint. */
@@ -191,6 +202,17 @@ body {
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+  /* Darker surfaces with a lighter text, so the same three identities survive the theme
+     rather than turning into three pale rectangles. */
+  --method-survey: oklch(0.28 0.045 75);
+  --method-survey-border: oklch(0.42 0.07 75);
+  --method-survey-text: oklch(0.87 0.07 82);
+  --method-compare: oklch(0.27 0.05 275);
+  --method-compare-border: oklch(0.4 0.08 275);
+  --method-compare-text: oklch(0.85 0.07 275);
+  --method-timeline: oklch(0.27 0.04 205);
+  --method-timeline-border: oklch(0.4 0.07 205);
+  --method-timeline-text: oklch(0.85 0.07 205);
 }
 
 @layer base {
@@ -313,9 +335,23 @@ body {
   animation: action-select-pop 180ms ease-out;
 }
 
+@keyframes start-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--start) 45%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 6px color-mix(in oklch, var(--start) 0%, transparent);
+  }
+}
+
+.start-pulse {
+  animation: start-pulse 1.8s ease-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .action-label-fade,
-  .action-select-pop {
+  .action-select-pop,
+  .start-pulse {
     animation: none;
   }
 }
