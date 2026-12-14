@@ -406,6 +406,43 @@ describe('ResearchScopePanel', () => {
     survey.unmount()
   })
 
+  it('follows the method being chosen, not the one last saved', async () => {
+    const order = () => Array.from((body('scope-panel-float') as HTMLElement).querySelectorAll('[data-testid="method-picker"], [data-testid="scope-works"], [data-testid="scope-kinds"], [data-testid="scope-range"]'))
+      .map((el) => el.getAttribute('data-testid'))
+
+    const wrapper = mountPanel({ method: 'literature-review' })
+    await openPanel(wrapper)
+    expect(order()).toEqual(['method-picker', 'scope-kinds', 'scope-works'])
+
+    const picker = document.querySelector('#method-picker-select') as HTMLSelectElement
+    picker.value = 'compare-sources'
+    picker.dispatchEvent(new Event('change'))
+    await flushPromises()
+    expect(order()).toEqual(['method-picker', 'scope-works', 'scope-kinds'])
+    wrapper.unmount()
+  })
+
+  it('puts a timeline period directly under the method', async () => {
+    const order = () => Array.from((body('scope-panel-float') as HTMLElement).querySelectorAll('[data-testid="method-picker"], [data-testid="scope-range"], [data-testid="scope-kinds"]'))
+      .map((el) => el.getAttribute('data-testid'))
+
+    const wrapper = mountPanel({ method: 'build-a-timeline' })
+    await openPanel(wrapper)
+    expect(order()).toEqual(['method-picker', 'scope-range', 'scope-kinds'])
+    wrapper.unmount()
+  })
+
+  it('marks the method requirement on its required input, and edges it while unmet', async () => {
+    const wrapper = mountPanel({ method: 'compare-sources' })
+    await openPanel(wrapper)
+    const card = body('scope-required')!
+    expect(card).not.toBeNull()
+    expect(card.className).toContain('bg-muted')
+    expect(card.querySelector('[data-testid="scope-required-caption"]')?.textContent).toContain('At least 2 works')
+    expect(card.className).toContain('border-l-destructive')
+    wrapper.unmount()
+  })
+
   it('offers a way to add a work, so a comparison can be satisfied', async () => {
     const wrapper = mountPanel({ method: 'compare-sources' })
     await openPanel(wrapper)
