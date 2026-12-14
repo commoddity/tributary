@@ -34,6 +34,10 @@ part of the column the reader types in.
       across the foot of the closed stripe.
 - [x] The body's padding goes to zero with the height: border-box height 0 still pays for padding,
       so `pt-2` alone survived the collapse as a band under the stripe.
+- [x] Both the panel's border and the header's go transparent while closed, and the surface moves to
+      the header, so the stripe is one colour edge to edge.
+- [x] The section remembers being put away, so a reload does not reopen it.
+- [x] The prompt rule carries no margin of its own: the panel's gap spaces it evenly.
 
 ## Verification
 
@@ -68,3 +72,12 @@ is kept and made transparent or zero instead.
 | Sub | Subject | SHA |
 | --- | ------- | --- |
 | S1 | Narrow a closed panel to the prompt box's column. | `e051fc7` |
+| S2 | Name the slice in the task's own record. | `d0b01e8` |
+| S3 | Paint the whole stripe one colour when the panel is shut. | `e83f464` |
+| S4 | Remember whether the examples were put away. | `51fd6ac` |
+| S5 | Space the prompt rule evenly above and below. | `d34a4c1` |
+
+S3 arrived because the header's border was not the only edge: the panel's own border stayed
+coloured along the stripe, so both borders now go transparent together and the surface moves to
+the header. S4 and S5 came from using the closed panel: reopening the page undid the reader's
+choice, and the prompt rule's `mt-2` left the two spaces it divides unequal.

@@ -232,11 +232,14 @@ function stage(suggestion: Suggestion) {
 
          Closed, it narrows to the column the reader types in: a stripe as wide as the
          bubble row would read as the screen's own edge. The width is animated through
-         `max-w`, so both states are one element rather than a swap. -->
+         `max-w`, so both states are one element rather than a swap.
+
+         Border and radius are the prompt box's own: `border-input` outside, `border-border`
+         on the divider between the header and the body, at the same 10px corner. -->
     <section
       v-if="hasAny"
-      class="mx-auto w-full overflow-hidden rounded-xl border transition-[max-width,border-color,background-color] duration-300 ease-out motion-reduce:transition-none"
-      :class="open ? 'max-w-6xl border-border bg-muted/30' : 'max-w-2xl border-transparent bg-muted/60'"
+      class="mx-auto w-full overflow-hidden rounded-lg border transition-[max-width,border-color,background-color] duration-300 ease-out motion-reduce:transition-none"
+      :class="open ? 'max-w-6xl border-input bg-muted/30' : 'max-w-2xl border-transparent bg-muted/60'"
       data-testid="examples-panel"
     >
       <!-- Both borders stay in the box and go transparent rather than being removed, so the

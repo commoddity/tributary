@@ -143,11 +143,18 @@ describe('NewResearchSession', () => {
     const wrapper = mountSession()
     const panel = wrapper.get('[data-testid="examples-panel"]')
     expect(panel.classes()).toContain('border')
-    expect(panel.classes()).toContain('rounded-xl')
     expect(panel.classes().some((c) => c.startsWith('bg-muted'))).toBe(true)
     const toggle = wrapper.get('[data-testid="examples-toggle"]')
     expect(toggle.attributes('aria-expanded')).toBe('true')
     expect(bubbleTexts(wrapper).length).toBeGreaterThan(0)
+    wrapper.unmount()
+  })
+
+  it('wears the prompt box\'s own border and corner radius', () => {
+    const wrapper = mountSession()
+    const panel = wrapper.get('[data-testid="examples-panel"]')
+    const edges = panel.classes().filter((c) => c.startsWith('rounded-') || c.startsWith('border-'))
+    expect(edges.sort()).toEqual(['border-input', 'rounded-lg'])
     wrapper.unmount()
   })
 
@@ -188,11 +195,11 @@ describe('NewResearchSession', () => {
   it('drops the panel\'s own border when closed, so the stripe has no darker edge', async () => {
     const wrapper = mountSession()
     const panel = () => wrapper.get('[data-testid="examples-panel"]')
-    expect(panel().classes()).toContain('border-border')
+    expect(panel().classes()).toContain('border-input')
 
     await wrapper.get('[data-testid="examples-toggle"]').trigger('click')
     expect(panel().classes()).toContain('border-transparent')
-    expect(panel().classes()).not.toContain('border-border')
+    expect(panel().classes()).not.toContain('border-input')
     wrapper.unmount()
   })
 
