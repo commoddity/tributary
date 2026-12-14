@@ -5,6 +5,7 @@ import type { DateValue } from 'reka-ui'
 
 import { Calendar } from '@/components/ui/calendar'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { firstYear, lastYear } from '@/lib/date-range'
 
 /**
  * DateFieldButton is one end of a period. The calendar opens in a popover, because
@@ -29,12 +30,7 @@ const MONTHS = [
   'July', 'August', 'September', 'October', 'November', 'December',
 ]
 
-/** firstYear is as far back as the picker offers. The library's own holdings begin in the
- * nineteenth century, and a reader dating a period should not have to page to them. */
-const firstYear = 1700
-
-const lastYear = new Date().getFullYear() + 1
-
+/** years is every year the picker offers, newest first, so the common case is at the top. */
 const years = Array.from({ length: lastYear - firstYear + 1 }, (_, i) => lastYear - i)
 
 /** placeholder is the month the grid shows, so a month or year pick moves the grid without

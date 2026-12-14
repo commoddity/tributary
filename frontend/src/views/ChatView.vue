@@ -55,7 +55,7 @@ import TranscriptEdges from '@/components/TranscriptEdges.vue'
 import ResearchPlanCard from '@/components/ResearchPlanCard.vue'
 import ResearchReportMessage from '@/components/ResearchReportMessage.vue'
 import ResearchStatus from '@/components/ResearchStatus.vue'
-import { newsModeOf, type NewsMode } from '@/lib/scope-summary'
+import { newsModeOf, scopeSummary, type NewsMode } from '@/lib/scope-summary'
 import { useConversation } from '@/composables/useConversation'
 import { usePanelLayout, type PanelSide } from '@/composables/usePanelLayout'
 import { useSourcePane } from '@/composables/useSourcePane'
@@ -93,6 +93,7 @@ import {
 } from '@/lib/research'
 import { downloadExport, exportURL, type ExportKind } from '@/lib/export'
 import { dayOf, rangeProblem } from '@/lib/date-range'
+import { periodFor, spanOf } from '@/lib/period-years'
 import { sourceHref } from '@/lib/reader-url'
 
 const route = useRoute()
@@ -311,8 +312,17 @@ async function loadSuggestions() {
   suggestions.value = await listSuggestions()
 }
 
-/** stagedTip is the guidance a chosen example opens, until the reader acts on it. */
-const stagedTip = ref(false)
+/** methodBlurbs is each method's own sentence, so the examples' subheader states what the
+ * server's method document says rather than a copy the client would have to keep in step. */
+const methodBlurbs = computed<Record<string, string>>(() => {
+  const out: Record<string, string> = {}
+  for (const method of researchMethods.value) {
+    const sentence = (method.description ?? '').trim() || (method.when_to_use ?? '').trim()
+    if (sentence !== '') out[method.name] = sentence
+  }
+  return out
+})
+
 /** stagedPulse marks the Start button as the next step after an example was chosen. */
 const stagedPulse = ref(false)
 
@@ -321,10 +331,15 @@ function methodOffersWorks(name: string): boolean {
   return (researchMethods.value.find((item) => item.name === name)?.works_mode ?? '') !== ''
 }
 
-/**
- * stageExample fills the question box from a chosen example instead of asking it: the
- * method and its works come along, and Start stays the reader's to press.
- */
+/** methodNeedsRange is whether a method declares a stated range, which is the one case a
+ * period can travel with the question. */
+function methodNeedsRange(name: string): boolean {
+  return researchMethods.value.find((item) => item.name === name)?.needs_range === true
+}
+
+/** stageExample fills the question box from a chosen example instead of asking it: the
+ * method and its works come along, and Start stays the reader's to press. A segment on its
+ * own changes nothing, because no question is chosen yet. */
 function stageExample(question: string, method: string, works: string[] = []) {
   const text = question.trim()
   if (text === '') return
@@ -333,21 +348,45 @@ function stageExample(question: string, method: string, works: string[] = []) {
     if (methodOffersWorks(method)) {
       scopeWorks.value = [...works]
     } else {
-      // A method with no works control cannot honour a choice left from another one, and a
-      // stale list would travel with the question and confine the search silently.
       scopeWorks.value = []
       scopeFocusOnly.value = false
     }
+    adoptStatedPeriod(method, text)
   }
   restoreComposer(text)
   stagedPulse.value = true
-  stagedTip.value = true
 }
 
-/** clearStaged ends the guidance, which is stale the moment the reader acts on it. */
+/** adoptStatedPeriod turns a timeline question's period into the picker's bounds, so the
+ * control cannot say All time while the question names one. Every other method clears it,
+ * since a bound its control cannot show travels unseen. */
+function adoptStatedPeriod(method: string, text: string) {
+  if (!methodNeedsRange(method)) {
+    resetPeriod()
+    return
+  }
+  const span = spanOf(text)
+  if (span === null) {
+    resetPeriod()
+    return
+  }
+  const bounds = periodFor(span)
+  scopeAllTime.value = false
+  scopeFrom.value = bounds.after
+  scopeTo.value = bounds.before
+}
+
+/** resetPeriod puts the period back to the only thing a method without a date control can
+ * mean: every year the library holds. */
+function resetPeriod() {
+  scopeAllTime.value = true
+  scopeFrom.value = ''
+  scopeTo.value = ''
+}
+
+/** clearStaged ends the pulse, which is stale the moment the reader acts on it. */
 function clearStaged() {
   stagedPulse.value = false
-  stagedTip.value = false
 }
 
 function openSource(citation: CitationPayload) {
@@ -887,6 +926,20 @@ const firstTurnRequirement = computed(() => {
   }
   return ''
 })
+
+/** startScopeLine names what the first question will read, beside the button that asks it.
+ * The same function the setup strip uses, so the two cannot describe different choices. */
+const startScopeLine = computed(() =>
+  scopeSummary({
+    selectedKinds: scopeKindsOn.value,
+    offerableKinds: scopeKinds.value.map((item) => item.kind),
+    newsMode: scopeNewsMode.value,
+    works: scopeWorks.value,
+    focusOnly: scopeFocusOnly.value,
+    from: dayOf(scopeFrom.value),
+    to: dayOf(scopeTo.value),
+  }),
+)
 
 const composerHint = computed(() => {
   switch (openJobState.value) {    case 'planning':
@@ -1776,8 +1829,16 @@ function answerError(message: string): string {
                the fallback pair and fill in afterwards, which grew the example row from
                80px to 103px on a wide window and to 218px on a narrow one, moving the
                composer and everything below it while the reader watched. -->
-          <div v-if="messages.length === 0 && startReady" class="mx-auto w-full max-w-6xl px-4 py-10">
-            <NewResearchSession :pools="suggestions" :counts="corpusCounts" @stage="stageExample">
+          <div
+            v-if="messages.length === 0 && startReady"
+            class="mx-auto flex min-h-full w-full max-w-6xl items-center justify-center px-4 py-5"
+          >
+            <NewResearchSession
+              :pools="suggestions"
+              :counts="corpusCounts"
+              :blurbs="methodBlurbs"
+              @stage="stageExample"
+            >
               <template #prompt>
                 <!-- The pre-question setup is the composer's own header band: the method
                      and what it may read are decisions made before typing, and the
@@ -1799,6 +1860,7 @@ function answerError(message: string): string {
                   :source-searching="scopeSourceSearching"
                   :source-total="scopeSourceTotal"
                   :source-matched="scopeSourceMatched"
+                  :line-in-footer="true"
                   @save="saveScope"
                   @search-sources="searchScopeSources"
                 />
@@ -1825,6 +1887,17 @@ function answerError(message: string): string {
                        field with a floating button on it. The field's own bottom padding
                        is dropped so the stripe reaches the rounded corners. -->
                   <PromptInputFooter class="bg-muted border-border relative justify-end border-t px-3 py-2">
+                    <!-- The choices the question will carry, where the action that uses them
+                         is: the setup strip above names the method, and its panel holds the
+                         rest. One sentence from the same function the strip uses, so the
+                         two cannot describe different choices. -->
+                    <p
+                      v-if="startScopeLine !== '' && !dockOpen"
+                      class="text-muted-foreground mr-auto min-w-0 truncate text-xs"
+                      data-testid="start-scope-line"
+                    >
+                      {{ startScopeLine }}
+                    </p>
                     <!-- The method's own requirement, where the reader is about to press the
                          button it would refuse: the server's sentence, not a rule of the
                          client's own. -->
@@ -1845,33 +1918,22 @@ function answerError(message: string): string {
                     <span class="absolute bottom-full -right-2 -mb-[5px]">
                       <ComposerGrip v-model:height="startPromptHeight" />
                     </span>
-                    <!-- The tip hangs off a wrapper rather than the button: a disabled button
-                         swallows hover and focus, and the guidance has to be readable exactly
-                         when the reader has been told to press it. -->
-                    <TooltipProvider :ignore-non-keyboard-focus="true">
-                      <Tooltip :open="stagedTip">
-                        <TooltipTrigger as-child>
-                          <span class="inline-flex" data-testid="start-research-trigger">
-                            <button
-                              type="submit"
-                              class="bg-start text-start-foreground hover:bg-start/90 disabled:opacity-50 inline-flex items-center gap-2 rounded-md px-5 py-1.5 text-sm"
-                              :class="stagedPulse ? 'start-pulse' : ''"
-                              :disabled="composerLocked"
-                              data-testid="start-research"
-                              @keydown.esc="clearStaged"
-                            >
-                              Start research
-                              <CornerDownLeftIcon aria-hidden="true" class="size-4 shrink-0" />
-                            </button>
-                          </span>
-                        </TooltipTrigger>
-                        <TooltipContent class="max-w-64" data-testid="staged-tip">
-                          This question came from an example. Open <strong>Research setup</strong>
-                          to change the method or what it may read, or press
-                          <strong>Start research</strong> to begin.
-                        </TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
+                    <!-- A plain wrapper rather than a tooltip: the pulse is the whole
+                         prompt to act, and a tip that opened by itself covered the button
+                         it was pointing at. -->
+                    <span class="inline-flex" data-testid="start-research-trigger">
+                      <button
+                        type="submit"
+                        class="bg-start text-start-foreground hover:bg-start/90 disabled:opacity-50 inline-flex items-center gap-2 rounded-md px-5 py-1.5 text-sm"
+                        :class="stagedPulse ? 'start-pulse' : ''"
+                        :disabled="composerLocked"
+                        data-testid="start-research"
+                        @keydown.esc="clearStaged"
+                      >
+                        Start research
+                        <CornerDownLeftIcon aria-hidden="true" class="size-4 shrink-0" />
+                      </button>
+                    </span>
                   </PromptInputFooter>
                 </PromptInput>
               </template>

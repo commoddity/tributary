@@ -28,7 +28,11 @@ const pools: SuggestionPools = {
   'compare-sources': compare,
 }
 
-function mountSession(overrides: Partial<{ pools: SuggestionPools; counts: { documents: number; books: number; articles: number } }> = {}) {
+function mountSession(overrides: Partial<{
+  pools: SuggestionPools
+  counts: { documents: number; books: number; articles: number }
+  blurbs: Record<string, string>
+}> = {}) {
   return mount(NewResearchSession, { props: { pools, ...overrides } })
 }
 
@@ -99,7 +103,7 @@ describe('NewResearchSession', () => {
 
   it('spaces the sections apart', () => {
     const wrapper = mountSession()
-    expect(wrapper.get('[data-testid="new-research-session"]').classes()).toContain('gap-7')
+    expect(wrapper.get('[data-testid="new-research-session"]').classes()).toContain('gap-4')
     wrapper.unmount()
   })
 
@@ -115,15 +119,70 @@ describe('NewResearchSession', () => {
     wrapper.unmount()
   })
 
+  it('wears the header as an off-colour stripe closed by a bottom border', () => {
+    const wrapper = mountSession()
+    const toggle = wrapper.get('[data-testid="examples-toggle"]')
+    expect(toggle.classes().some((c) => c.startsWith('bg-muted'))).toBe(true)
+    expect(toggle.classes()).toContain('border-b')
+    expect(toggle.classes()).toContain('justify-center')
+    wrapper.unmount()
+  })
+
+  it('asks for the display face on the header, which a button would otherwise be denied', () => {
+    const wrapper = mountSession()
+    const toggle = wrapper.get('[data-testid="examples-toggle"]')
+    expect(toggle.attributes('data-display-face')).toBeDefined()
+    wrapper.unmount()
+  })
+
+  it('centres the control, the blurb and the bubbles in the panel', () => {
+    const wrapper = mountSession({ blurbs: { 'literature-review': 'Survey the range of positions.' } })
+    const body = wrapper.get('#examples-body')
+    expect(body.classes()).toContain('grid')
+    expect(body.get('div').classes()).toContain('items-center')
+    const row = wrapper.get('[data-testid="example-methods"]').element.parentElement!
+    expect(row.className).toContain('justify-center')
+    expect(wrapper.get('[data-testid="example-blurb"]').classes()).toContain('text-center')
+    wrapper.unmount()
+  })
+
+  it('states the chosen method\'s own sentence under the control', async () => {
+    const wrapper = mountSession({
+      blurbs: {
+        'literature-review': 'Survey the range of positions.',
+        'compare-sources': 'Set two or more sources beside each other on one question.',
+      },
+    })
+    const blurb = () => wrapper.get('[data-testid="example-blurb"]').text()
+    expect(blurb()).toBe('Survey the range of positions.')
+
+    await wrapper.get('[data-testid="example-method-compare-sources"]').trigger('click')
+    expect(blurb()).toBe('Set two or more sources beside each other on one question.')
+    wrapper.unmount()
+  })
+
+  it('tints each segment in its own method\'s colour, and only the chosen one is filled', async () => {
+    const wrapper = mountSession()
+    const survey = wrapper.get('[data-testid="example-method-literature-review"]')
+    const compare = wrapper.get('[data-testid="example-method-compare-sources"]')
+
+    expect(survey.attributes('style')).toContain('--method-survey-text')
+    expect(survey.attributes('style')).not.toContain('--method-compare')
+    expect(compare.attributes('style')).toContain('--method-compare-text')
+
+    await compare.trigger('click')
+    expect(compare.attributes('style')).toContain('background: var(--method-compare)')
+    expect(survey.attributes('style')).not.toContain('background: var(--method-survey)')
+    wrapper.unmount()
+  })
+
   it('puts the examples away when the header is pressed, and back when it is pressed again', async () => {
     const wrapper = mountSession()
     const toggle = wrapper.get('[data-testid="examples-toggle"]')
     await toggle.trigger('click')
     expect(toggle.attributes('aria-expanded')).toBe('false')
-    expect(wrapper.get('[data-testid="examples-toggle"]').text()).toContain('Show')
     await toggle.trigger('click')
     expect(toggle.attributes('aria-expanded')).toBe('true')
-    expect(wrapper.get('[data-testid="examples-toggle"]').text()).toContain('Hide')
     wrapper.unmount()
   })
 
@@ -131,6 +190,44 @@ describe('NewResearchSession', () => {
     const wrapper = mountSession({ pools: {} })
     expect(wrapper.find('[data-testid="examples-panel"]').exists()).toBe(false)
     expect(wrapper.text()).toContain('What do you want to learn about?')
+    wrapper.unmount()
+  })
+
+  it('labels the control with what it chooses', () => {
+    const wrapper = mountSession()
+    const label = wrapper.get('[data-testid="example-methods-label"]')
+    expect(label.text()).toBe('Choose a research method')
+    const control = wrapper.get('[data-testid="example-methods"]')
+    expect(label.element.compareDocumentPosition(control.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    wrapper.unmount()
+  })
+
+  it('holds its own width, so putting the examples away cannot shrink the prompt', () => {
+    const wrapper = mountSession()
+    const root = wrapper.get('[data-testid="new-research-session"]')
+    expect(root.classes()).toContain('w-full')
+    expect(root.classes()).toContain('flex-col')
+    wrapper.unmount()
+  })
+
+  it('closes the body by animating its height rather than hiding it outright', async () => {
+    const wrapper = mountSession()
+    const body = () => wrapper.get('#examples-body')
+    expect(body().classes()).toContain('grid-rows-[1fr]')
+    expect(body().classes().join(' ')).toContain('transition-[grid-template-rows]')
+
+    await wrapper.get('[data-testid="examples-toggle"]').trigger('click')
+    expect(body().classes()).toContain('grid-rows-[0fr]')
+    expect(body().attributes('style') ?? '').not.toContain('display: none')
+    wrapper.unmount()
+  })
+
+  it('holds the top rule to the prompt box\'s measure', () => {
+    const wrapper = mountSession()
+    const rule = wrapper.get('[data-testid="rule-heading"]')
+    const promptArea = wrapper.get('[data-testid="prompt-area"]')
+    const measure = (el: typeof rule) => el.classes().filter((c) => c.startsWith('max-w-'))
+    expect(measure(rule)).toEqual(measure(promptArea))
     wrapper.unmount()
   })
 
@@ -180,15 +277,98 @@ describe('NewResearchSession', () => {
     wrapper.unmount()
   })
 
-  it('reshuffles to three the reader is not already looking at', async () => {
+  it('holds the bubbles at a fixed height so a longer question cannot move the composer', () => {
     const wrapper = mountSession()
-    const before = bubbleTexts(wrapper)
-    await wrapper.get('[data-testid="example-reshuffle"]').trigger('click')
-    const after = bubbleTexts(wrapper)
-    expect(after.length).toBe(3)
-    for (const question of after) {
-      expect(before).not.toContain(question)
+    const row = wrapper.get('[data-testid="suggestion-bubbles"]')
+    expect(row.classes()).toContain('sm:h-28')
+    for (const bubble of wrapper.findAll('[data-testid="suggestion-bubble"]')) {
+      expect(bubble.classes()).toContain('px-4')
+      expect(bubble.classes()).toContain('py-3')
+      expect(bubble.attributes('title')).toBe(bubble.text())
     }
+    wrapper.unmount()
+  })
+
+  it('clamps a long question inside the bubble padding rather than against its border', () => {
+    const wrapper = mountSession()
+    for (const bubble of wrapper.findAll('[data-testid="suggestion-bubble"]')) {
+      const clamped = bubble.find('span')
+      expect(clamped.exists()).toBe(true)
+      expect(clamped.classes()).toContain('line-clamp-4')
+      expect(clamped.text()).toBe(bubble.text())
+    }
+    wrapper.unmount()
+  })
+
+  it('holds the description to the prompt box\'s own measure, so both columns line up', () => {
+    const wrapper = mount(NewResearchSession, {
+      props: { pools },
+      slots: { prompt: '<div />' },
+    })
+    const block = wrapper.get('[data-testid="description-block"]')
+    const promptArea = wrapper.get('[data-testid="prompt-area"]')
+    const measure = (el: typeof block) => el.classes().filter((c) => c.startsWith('max-w-'))
+    expect(measure(block)).toEqual(['max-w-2xl'])
+    expect(measure(promptArea), 'the copy and the box cannot share a column from two measures').toEqual(
+      measure(block),
+    )
+    expect(block.classes()).toContain('mx-auto')
+    wrapper.unmount()
+  })
+
+  it('wraps the copy at the box\'s edge rather than balancing it inside', () => {
+    const wrapper = mountSession()
+    const block = wrapper.get('[data-testid="description-block"]')
+    expect(block.classes()).not.toContain('text-balance')
+    wrapper.unmount()
+  })
+
+  it('holds the method sentence to one clamped line, so its height cannot vary', async () => {
+    const wrapper = mountSession({ blurbs: { 'compare-sources': 'Set two sources beside each other.' } })
+    const line = () => wrapper.get('[data-testid="example-blurb"]')
+    expect(line().classes()).toContain('min-h-[1.125rem]')
+    expect(line().text()).toBe('')
+
+    await wrapper.get('[data-testid="example-method-compare-sources"]').trigger('click')
+    expect(line().classes()).toContain('min-h-[1.125rem]')
+    expect(line().text()).toBe('Set two sources beside each other.')
+    wrapper.unmount()
+  })
+
+  it('keeps the same gap around the method sentence as around the control\'s label', () => {
+    const wrapper = mountSession({ blurbs: { 'compare-sources': 'Set two sources beside each other.' } })
+    const line = wrapper.get('[data-testid="example-blurb"]')
+    const label = wrapper.get('[data-testid="example-methods-label"]')
+    expect(line.classes()).toContain('py-[3px]')
+    expect(line.classes()).toContain('leading-none')
+    expect(label.classes()).not.toContain('h-8')
+    expect(line.find('span').classes()).toContain('line-clamp-1')
+    expect(line.attributes('title')).toBeDefined()
+    wrapper.unmount()
+  })
+
+  it('leaves the setup alone until a question is actually chosen', async () => {
+    const wrapper = mountSession()
+    await wrapper.get('[data-testid="example-method-compare-sources"]').trigger('click')
+    expect(wrapper.emitted('method')).toBeUndefined()
+    expect(wrapper.emitted('stage')).toBeUndefined()
+
+    await wrapper.findAll('[data-testid="suggestion-bubble"]')[0]!.trigger('click')
+    expect(wrapper.emitted('stage')?.[0]?.[1]).toBe('compare-sources')
+    wrapper.unmount()
+  })
+
+  it('offers no shuffle control', () => {
+    const wrapper = mountSession()
+    expect(wrapper.find('[data-testid="example-reshuffle"]').exists()).toBe(false)
+    expect(wrapper.text().toLowerCase()).not.toContain('shuffle')
+    wrapper.unmount()
+  })
+
+  it('shows no show-or-hide label beside the header', () => {
+    const wrapper = mountSession()
+    const text = wrapper.get('[data-testid="examples-toggle"]').text()
+    expect(text).toBe('Example questions')
     wrapper.unmount()
   })
 
@@ -219,7 +399,7 @@ describe('NewResearchSession', () => {
     const row = wrapper.get('[data-testid="suggestion-bubbles"]')
     expect(row.classes()).toContain('sm:grid-cols-3')
     for (const bubble of wrapper.findAll('[data-testid="suggestion-bubble"]')) {
-      expect(bubble.classes()).toContain('text-balance')
+      expect(bubble.find('span').classes()).toContain('text-balance')
     }
     wrapper.unmount()
   })

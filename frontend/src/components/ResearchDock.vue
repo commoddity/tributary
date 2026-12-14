@@ -30,6 +30,9 @@ const props = withDefaults(defineProps<{
   /** raised lifts the band above the blur, for a context whose submit lives in the band
    * rather than in the panel. A band under the blur cannot be clicked at all. */
   raised?: boolean
+  /** externalLine says the owner renders the summary itself from the emitted line, so
+   * this component does not draw it twice. */
+  externalLine?: boolean
 }>(), {
   line: '',
   open: false,
@@ -38,6 +41,7 @@ const props = withDefaults(defineProps<{
   keepMounted: false,
   attached: true,
   raised: false,
+  externalLine: false,
 })
 
 const emit = defineEmits<{
@@ -199,8 +203,11 @@ const panelMaxHeight = computed(() => {
          so their own clicks never toggle the panel. -->
     <div
       ref="anchorRef"
-      class="border-border bg-muted/60 hover:bg-muted relative flex flex-col gap-1 border px-3 py-2 transition-colors"
-      :class="[attached ? 'rounded-t-lg border-b' : 'rounded-lg', busy ? 'opacity-50' : '', raised && expanded ? 'z-40' : '']"
+      class="relative flex transition-colors"
+      :class="['border-border bg-muted/60 hover:bg-muted flex flex-col gap-1 border px-3 py-2 transition-colors',
+               attached ? 'rounded-t-lg border-b' : 'rounded-lg',
+               raised && expanded ? 'z-40' : '',
+               busy ? 'opacity-50' : '']"
       :data-testid="`${testid}-strip`"
     >
       <button
@@ -241,11 +248,11 @@ const panelMaxHeight = computed(() => {
           </InfoTip>
         </span>
       </div>
-      <!-- A line of its own, so the summary reads whole instead of competing
-           with the controls beside it for the row's width. -->
+      <!-- When the view shows the summary beside the action instead, it renders this
+           same string from the emitted value, so the sentence has one source. -->
       <span
-        v-if="line !== ''"
-        class="text-muted-foreground pointer-events-none text-xs leading-snug"
+        v-if="line !== '' && !externalLine"
+        class="text-muted-foreground pointer-events-none block text-xs leading-snug"
         :data-testid="`${testid}-summary`"
       >
         {{ line }}

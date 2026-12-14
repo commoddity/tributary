@@ -84,10 +84,14 @@ const props = withDefaults(defineProps<{
   threadScope?: ThreadScope
   /** busy disables every control while a job runs. */
   busy?: boolean
+  /** lineInFooter says the owner renders the summary beside the action instead, so this
+   * panel does not draw it under the title as well. */
+  lineInFooter?: boolean
 }>(), {
   mode: 'staging',
   open: false,
   busy: false,
+  lineInFooter: false,
   sourceResults: () => [],
   sourceSearching: false,
   sourceTotal: 0,
@@ -105,6 +109,9 @@ const emit = defineEmits<{
   (e: 'save', value: StagedScope): void
   (e: 'update:method', name: string): void
   (e: 'blocked', reason: string): void
+  /** line is the collapsed sentence, so an owner that shows it beside the action reads
+   * the same string rather than recomputing it and drifting. */
+  (e: 'line', value: string): void
   /** searchSources carries the kinds the dialog's filter holds, so the server can
    * confine the search rather than the client discarding hits after the fact, and the
    * page the reader asked for. */
@@ -462,6 +469,7 @@ function chooseMethod(name: string) {
     :line="line"
     :busy="busy"
     :help="HELP"
+    :external-line="lineInFooter"
     @update:open="setOpen"
     @close="requestClose"
   >

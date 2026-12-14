@@ -233,6 +233,13 @@ body {
     font-family: var(--font-sans) !important;
   }
 
+  /* A heading that happens to be clickable is a heading, not an action: the example panel's
+     header opt-in by attribute so the rule above still keeps the display face off Stop. */
+  [data-display-face],
+  [data-display-face] * {
+    font-family: var(--font-display) !important;
+  }
+
   body {
     @apply bg-background text-foreground;
     @apply font-sans;
@@ -335,23 +342,49 @@ body {
   animation: action-select-pop 180ms ease-out;
 }
 
+/* The prompt box clips its own overflow and leaves the button 9px of room below, so the
+   glow is a 2px ring plus a halo reaching 8px: it reads as the button lighting up rather
+   than as a border drawn inside it. */
 @keyframes start-pulse {
   0%, 100% {
-    box-shadow: 0 0 0 0 color-mix(in oklch, var(--start) 45%, transparent);
+    box-shadow:
+      0 0 0 0 color-mix(in oklch, var(--start) 65%, transparent),
+      0 0 0 0 color-mix(in oklch, var(--start) 0%, transparent);
+    filter: brightness(1);
   }
   50% {
-    box-shadow: 0 0 0 6px color-mix(in oklch, var(--start) 0%, transparent);
+    box-shadow:
+      0 0 0 2px color-mix(in oklch, var(--start) 75%, transparent),
+      0 0 6px 2px color-mix(in oklch, var(--start) 50%, transparent);
+    filter: brightness(1.12);
   }
 }
 
 .start-pulse {
-  animation: start-pulse 1.8s ease-out infinite;
+  animation: start-pulse 1.4s ease-in-out infinite;
+}
+
+/* A method switch swaps the blurb and the bubbles, and the key on each makes Vue remount
+   them so this replays. Fade only: a rise into place read as a pop, and the reader is
+   changing a selection, not receiving something new. */
+@keyframes example-swap {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.example-swap {
+  animation: example-swap 220ms ease-out;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .action-label-fade,
   .action-select-pop,
-  .start-pulse {
+  .start-pulse,
+  .example-swap {
     animation: none;
   }
 }
