@@ -163,6 +163,19 @@ export function periodRanges(
   })
 }
 
+/** rangeOver reads one range for a period, even when the writer split it across
+ * several sections: a column's dates are the dates of everything it holds. */
+export function rangeOver(
+  sections: ReportSection[],
+  citations: CitationPayload[],
+): PeriodRange {
+  const merged: ReportSection = {
+    title: sections[0]?.title ?? '',
+    blocks: sections.flatMap((section) => section.blocks),
+  }
+  return periodRanges([merged], citations)[0]!
+}
+
 /** axisOutOfOrder names the periods whose evidence starts before the period above
  * them. The axis keeps the plan's order and the disagreement is shown, not fixed:
  * a period is what a source states, which code cannot re-sort. */

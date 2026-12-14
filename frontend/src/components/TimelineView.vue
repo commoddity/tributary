@@ -9,7 +9,7 @@ import { linkCitationMarkers } from '@/lib/citation-markdown'
 import {
   axisOutOfOrder,
   groupByWork,
-  periodRanges,
+  rangeOver,
   type ReportSection,
   type WorkColumn,
 } from '@/lib/report-view'
@@ -34,10 +34,10 @@ const columns = computed<WorkColumn[]>(() => groupByWork(props.payload.sections 
 /** Ranges are read from each column's own sections, so a period split across two
  * sections gets one range over both and never a neighbour's date. */
 const periods = computed(() =>
-  columns.value.map((column) => {
-    const [range] = periodRanges(column.sections, props.citations)
-    return { column, range }
-  }),
+  columns.value.map((column) => ({
+    column,
+    range: rangeOver(column.sections, props.citations),
+  })),
 )
 
 const outOfOrder = computed(() => axisOutOfOrder(periods.value.map((p) => p.range)))

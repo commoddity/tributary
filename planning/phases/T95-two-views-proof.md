@@ -125,7 +125,8 @@ dates, the unchanged survey, and the exports byte-identical for all three.
 | S5 | Prove a view's chip opens what the prose's chip opens. | `552ed82` |
 | S6 | Record close-out for the two views. | `12a4557` |
 | S7 | Record the F18 study note. | `0540626` |
-| S8 | Test the claim that a compile keeps each section's identity. | — |
+| S8 | Test the claim that a compile keeps each section's identity. | `2cfddad` |
+| S9 | Read a split period's date range over all its sections. | — |
 
 ## Learnings
 

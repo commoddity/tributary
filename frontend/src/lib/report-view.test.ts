@@ -5,6 +5,7 @@ import {
   columnWork,
   groupByWork,
   periodRanges,
+  rangeOver,
   placeDisagreements,
   proseWithoutSections,
   readDisagreements,
@@ -92,6 +93,14 @@ describe('periodRanges', () => {
     )
     expect(ranges[0]?.period).toBe('later period')
     expect(ranges[1]?.period).toBe('earlier period')
+  })
+
+  it('reads one range over a period split across two sections', () => {
+    const split = [section('after independence', [4]), section('after independence', [1, 2])]
+    const range = rangeOver(split, dated)
+    expect(range.earliest).toBe('1975-03-02T00:00:00Z')
+    expect(range.latest).toBe('2010-01-01T00:00:00Z')
+    expect(range.dated).toBe(true)
   })
 
   it('ignores a footnote that resolves to no citation', () => {
