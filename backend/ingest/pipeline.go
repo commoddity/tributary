@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -341,6 +342,7 @@ embedPass:
 		return oneResult{doc: res, runError: runHas}
 	}
 	p.logDoc(ctx, res, status, errClass)
+	p.warnBookShape(ctx, doc, chunks)
 	return oneResult{doc: res}
 }
 
@@ -396,4 +398,40 @@ func (p *Pipeline) logDoc(ctx context.Context, res DocumentResult, outcome, errC
 		attrs = append(attrs, "error_class", errClass)
 	}
 	p.Log.Info("ingest document", attrs...)
+}
+
+// A book is flagged only when it is one flat section *and* shorter than a plausible
+// book: the corpus median is 176 chunks per book and 4 per article. A warning, never
+// a refusal — a single-file monograph is real.
+const (
+	minBookSections        = 2
+	minPlausibleBookChunks = 20
+)
+
+func (p *Pipeline) warnBookShape(ctx context.Context, doc contract.Document, chunks []chunk.Chunk) {
+	if p.Log == nil || doc.Kind != contract.KindBook || len(chunks) == 0 {
+		return
+	}
+	if len(chunks) >= minPlausibleBookChunks {
+		return
+	}
+	paths := 0
+	seen := make(map[string]bool, 1)
+	chars := 0
+	for _, c := range chunks {
+		chars += len(c.Text)
+		key := strings.Join(c.SectionPath, "\x00")
+		if !seen[key] {
+			seen[key] = true
+			paths++
+		}
+	}
+	if paths >= minBookSections {
+		return
+	}
+	p.Log.Warn("ingest book has one section",
+		"component", "ingest", "event", "ingest_book_one_section",
+		"request_id", requestID(ctx),
+		"provider", doc.Provider, "external_id", doc.ExternalID,
+		"chunks", len(chunks), "chars", chars)
 }
