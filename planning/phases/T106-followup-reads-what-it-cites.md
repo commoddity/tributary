@@ -69,7 +69,7 @@ of runs that closes the feature.
       citation points at the sentence it quotes. Measured on one run: citation 49's locator ran
       569,014–570,829 while the quoted "foco" sentence sits at char 566,623.
       `backend/clarify/assemble.go`.
-- [ ] **S5, the docs say what a clarification reads.** Two sentences become inaccurate, in
+- [x] **S5, the docs say what a clarification reads.** Two sentences become inaccurate, in
       different ways. `docs/src/content/docs/concepts/research.md:113` says a clarification
       "answers only from the report's evidence and the passages a search of the cited works
       returns" — still true of the sources, imprecise about the order, and it must say the
@@ -77,7 +77,9 @@ of runs that closes the feature.
       **Line 165 is the one that becomes wrong**: it calls a clarification "one retrieval
       confined to the report's cited works plus one generation", and after this task there are
       two reads (cited chunk texts, then a search over the cited works) before one generation.
-      Both lines are fixed, and the reduced-set behaviour is described.
+      Both lines are fixed. The reduced-set *line* is T107's, so the docs do not
+      claim it yet; what is described here is that the bundle records how much was
+      supplied.
       `docs/src/content/docs/reference/debug-export.md` gains the `chat` knobs and the clarify
       record.
 

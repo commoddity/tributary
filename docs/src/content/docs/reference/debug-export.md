@@ -59,7 +59,7 @@ One JSON document, with the run in the order it happened:
 
 | Field | Contents |
 | --- | --- |
-| `meta` | the binary version stamped at build time (`dev` when nothing stamped it), the generation time, the conversation, and the knobs that shaped the run: job budget, lease, harvest window, tool calls, rerank, temperature, method names. |
+| `meta` | the binary version stamped at build time (`dev` when nothing stamped it), the generation time, the conversation, and the knobs that shaped the run: job budget, lease, harvest window, tool calls, rerank, temperature, method names, and the `chat` object a clarification answers under — `context_budget_tokens`, `min_passages`, and `search_keep`, which is the `search.keep` setting the clarify engine borrows. |
 | `conversation` | every turn with its kind, payload, model, provider, prompt version, token counts and citation count. |
 | `jobs[]` | each research job in the thread, oldest first, with `follow_up_of` so the chain is visible. |
 | `jobs[].plan` | the accepted plan. |
@@ -85,6 +85,7 @@ A trace row is one of:
 | `reviewing` | `review` | the reviewer prompt and its answer. |
 | `reviewing` | `review_verdict` | the gaps and unsupported claims the review found, and the round it was asked in. `gaps` are what another search could find; `draft_notes` are the findings a rewrite must fix instead, so a round that searched for a drafting fault is visible as `gaps` that should have been notes. |
 | `reviewing` | `review_skipped` | why the review could not be read. The report still ships; the state alone cannot tell a skipped review from a clean one, so this row can. |
+| `clarify` | `clarify` | a follow-up answered from this job's report: the question, the prompt version that answered it, how many cited sources there were, how many passages the budget supplied, how many it omitted, the tokens spent against the budget, the search keep, and the chunk ids that were supplied. A bundle without this row cannot tell a follow-up that read four passages from one that read fifty-seven. The row is written under the report's job, so a clarification appears in `jobs[].trace[]` and not in the conversation's own fields. |
 
 Trace ids are the order of arrival across the whole job, not per sub-question.
 A harvest runs several sub-questions concurrently, so the ids show which
