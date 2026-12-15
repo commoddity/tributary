@@ -1,7 +1,6 @@
 package chunk
 
 import (
-	"regexp"
 	"sort"
 	"strings"
 )
@@ -54,9 +53,6 @@ func IsNonProse(path []string) bool {
 	if nonProseTitles[last] {
 		return true
 	}
-	if unnamedSection.MatchString(last) {
-		return true
-	}
 	if i := strings.LastIndexAny(last, "—-: "); i >= 0 && i+1 < len(last) {
 		tail := strings.TrimSpace(last[i+1:])
 		if !strings.Contains(tail, " ") && nonProseTitles[tail] {
@@ -65,10 +61,6 @@ func IsNonProse(path []string) bool {
 	}
 	return false
 }
-
-// unnamedSection matches the placeholder headings an extractor produces when it
-// cannot read a section's title.
-var unnamedSection = regexp.MustCompile(`^section \d+$`)
 
 // MinProseChars is the length below which a chunk is treated as an artifact.
 const MinProseChars = 120

@@ -153,7 +153,7 @@ func writeFiltersFor(b *strings.Builder, args *[]any, n int, f Filter, joined bo
 			sectionPrefix,
 		)
 		fmt.Fprintf(b, `
-AND NOT (%[1]s = ANY($%[2]d::text[]) OR %[1]s ~ '^section [0-9]+$')
+AND NOT (%[1]s = ANY($%[2]d::text[]))
 AND length(%[3]s) >= $%[4]d`, leaf, n, textCol, n+1)
 		*args = append(*args, chunk.NonProseTitles(), int32(chunk.MinProseChars))
 		n += 2

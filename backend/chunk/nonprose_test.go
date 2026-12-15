@@ -33,6 +33,8 @@ func TestIsNonProse(t *testing.T) {
 		{"Contents of Capital"},
 		{"Notes on the Text"},
 		{"Notes toward a Theory of Underdevelopment"},
+		{"Section 1"},
+		{"Section 47"},
 		{},
 		nil,
 	}
