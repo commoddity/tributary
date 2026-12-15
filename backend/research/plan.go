@@ -61,9 +61,9 @@ type SubQuestion struct {
 	Rationale   string   `json:"rationale,omitempty"`
 	PinnedWorks []string `json:"pinned_works,omitempty"`
 	PinnedIDs   []int64  `json:"-"`
-	// Scope is the work this sub-question is confined to, filled in at harvest
+	// ScopeTitles is the works this sub-question is confined to, filled in at harvest
 	// time from the plan's concepts. It is not part of the stored plan: it is	// derived when the job runs, so it never drifts from the corpus.
-	Scope string `json:"-"`
+	ScopeTitles []string `json:"-"`
 }
 
 // UnmarshalJSON accepts `question`, `search_queries` and `why` as well as the

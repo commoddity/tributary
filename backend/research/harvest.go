@@ -39,16 +39,6 @@ type SubQuestionScope struct {
 	OnlyNamedWorks bool
 }
 
-// Title is the scope described for a prompt: one title, or a list when the
-// question named several. Never empty, because a scope with no titles is no
-// scope at all.
-func (s *SubQuestionScope) Title() string {
-	if s == nil || len(s.Titles) == 0 {
-		return ""
-	}
-	return strings.Join(s.Titles, " and ")
-}
-
 // harvestPromptFile is the system prompt for one sub-agent.
 const harvestPromptFile = "research_harvest.prompt"
 
@@ -145,7 +135,7 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 		scoped := make([]SubQuestion, len(subs))
 		copy(scoped, subs)
 		for i := range scoped {
-			scoped[i].Scope = d.Scope.Title()
+			scoped[i].ScopeTitles = d.Scope.Titles
 		}
 		subs = scoped
 	}
@@ -331,6 +321,29 @@ func (d HarvestDeps) selectedWorkHits(ctx context.Context, job store.ResearchJob
 	return roundRobin(perWork)
 }
 
+// perWorkSearchMin is two because one request across a shelf is one ranked list, and a long work fills it.
+const perWorkSearchMin = 2
+
+func (d HarvestDeps) searchPerWork(ctx context.Context, req search.SearchRequest) (search.SearchResponse, error) {
+	ids := req.DocumentIDs
+	perWork := make([][]search.Hit, 0, len(ids))
+	var out search.SearchResponse
+	for _, docID := range ids {
+		one := req
+		one.DocumentIDs = []int64{docID}
+		resp, err := d.Retriever.Search(ctx, one)
+		if err != nil {
+			return search.SearchResponse{}, err
+		}
+		out.Warnings = append(out.Warnings, resp.Warnings...)
+		out.TookMS += resp.TookMS
+		out.Reranked = out.Reranked || resp.Reranked
+		perWork = append(perWork, resp.Hits)
+	}
+	out.Hits = roundRobin(perWork)
+	return out, nil
+}
+
 func gapIDForReviewPass(job store.ResearchJob, i int) string {
 	return fmt.Sprintf("gap-r%d-%d", job.ReviewRounds, i+1)
 }
@@ -404,6 +417,7 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 			continue
 		}
 		searched[query] = true
+		perWork := shapeFor(plan.Method).everyWorkRead && len(scopeIDs) >= perWorkSearchMin
 		req := search.SearchRequest{
 			Query: query, Limit: candidates, SkipRerank: d.SkipRerank,
 			DocumentIDs: scopeIDs,
@@ -417,7 +431,13 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 		d.step(job, sub, "searching", fmt.Sprintf("Searching for “%s”", clip(query, 70)), map[string]any{
 			"query": query, "turn": call + 1,
 		})
-		resp, gerr := d.Retriever.Search(ctx, req)
+		var resp search.SearchResponse
+		var gerr error
+		if perWork {
+			resp, gerr = d.searchPerWork(ctx, req)
+		} else {
+			resp, gerr = d.Retriever.Search(ctx, req)
+		}
 		if gerr != nil {
 			d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
 				Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: call + 1, Kind: "query",
@@ -475,7 +495,7 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 			},
 		})
 
-		shortlist := shortlistPrompt(prompt, job, sub, method, glossary, query, resp.Hits, d.StandingQuestion)
+		shortlist := shortlistPrompt(prompt, job, sub, method, glossary, query, resp.Hits, d.StandingQuestion, shapeFor(plan.Method).everyWorkRead)
 		budget := shortlistTokens(len(shortlist))
 		choice, gerr := d.Model.Generate(ctx, model.GenerateRequest{
 			Messages:        []model.Message{{Role: "user", Content: shortlist}},
@@ -535,6 +555,9 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 			continue
 		}
 		wanted := parseChunkIDs(choice.Text, visible)
+		if shapeFor(plan.Method).everyWorkRead {
+			wanted = coverEveryWork(wanted, shownInShortlist(resp.Hits))
+		}
 		d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
 			Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: call + 1, Kind: "shortlist",
 			Payload: map[string]any{
@@ -567,6 +590,28 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 		}
 	}
 	return kept, dropped, nil
+}
+
+func coverEveryWork(chosen, shown []search.Hit) []search.Hit {
+	if len(chosen) >= maxReadPerTurn {
+		return chosen
+	}
+	covered := make(map[int64]bool, len(chosen))
+	for _, hit := range chosen {
+		covered[hit.DocumentID] = true
+	}
+	out := chosen
+	for _, hit := range shown {
+		if len(out) == maxReadPerTurn {
+			break
+		}
+		if len(hit.ChunkIDs) == 0 || covered[hit.DocumentID] {
+			continue
+		}
+		covered[hit.DocumentID] = true
+		out = append(out, hit)
+	}
+	return out
 }
 
 func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.ResearchJob, sub SubQuestion, method string, glossary map[string]string, chosen []search.Hit, turn int) (int, int, error) {
@@ -780,7 +825,7 @@ const shortlistBudget = 12_000
 // readBudget bounds the passage text in one stage-two prompt, in characters.
 const readBudget = 14_000
 
-func shortlistPrompt(base string, job store.ResearchJob, sub SubQuestion, method string, glossary map[string]string, query string, hits []search.Hit, standing string) string {
+func shortlistPrompt(base string, job store.ResearchJob, sub SubQuestion, method string, glossary map[string]string, query string, hits []search.Hit, standing string, everyWork bool) string {
 	var b strings.Builder
 	b.WriteString(base)
 	b.WriteString("\n\nStage 1 of 2: choose passages worth reading.\n")
@@ -799,6 +844,9 @@ func shortlistPrompt(base string, job store.ResearchJob, sub SubQuestion, method
 	}
 	if len(shownHits) < len(hits) {
 		fmt.Fprintf(&b, "\n(%d further results were not shown; decide from those above.)\n", len(hits)-len(shownHits))
+	}
+	if everyWork {
+		b.WriteString("\nThis comparison gives each work its own section, so choose at least one passage from every work above that speaks to the sub-question: a work left unread cannot be compared.\n")
 	}
 	b.WriteString("\nAnswer with the chunk ids worth reading in full, as a JSON array of numbers, and nothing else. Example: [12, 15]\n")
 	fmt.Fprintf(&b, "Choose at most %d. Choose only passages that bear on the sub-question. If none do, answer [].\n", maxReadPerTurn)
@@ -864,10 +912,19 @@ func writeContext(b *strings.Builder, job store.ResearchJob, sub SubQuestion, me
 		b.WriteString(standing)
 		b.WriteString("\nA pronoun or a bare noun in the sub-question refers to that report's subject, not to the corpus at large.")
 	}
-	if sub.Scope != "" {
-		b.WriteString("\n\nThese results are confined to the work \"")
-		b.WriteString(sub.Scope)
-		b.WriteString("\". A passage that states how that work argues is on point even when it does not name the work.")
+	if len(sub.ScopeTitles) > 0 {
+		b.WriteString("\n\nThese results are confined to the works you named: ")
+		for i, title := range sub.ScopeTitles {
+			if i > 0 {
+				b.WriteString("; ")
+			}
+			b.WriteString("\"" + title + "\"")
+		}
+		b.WriteString(". A passage that states how one of them argues is on point even when it does not name the work")
+		if len(sub.ScopeTitles) > 1 {
+			b.WriteString(", and every one of them has to be reached: a comparison that reads only some of them has nothing to compare")
+		}
+		b.WriteString(".")
 	}
 	if method != "" {
 		b.WriteString("\n\nMethod:\n")
