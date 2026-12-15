@@ -38,7 +38,7 @@ the fix.
       omitted for length, an absence here is not evidence about the report.
       The sentence *"the passages it cited, and further passages from the same works"* must be
       gone.
-- [ ] **S2, a reduced run says so, in the stored answer.** Append one `Limit:` line to the
+- [x] **S2, a reduced run says so, in the stored answer.** Append one `Limit:` line to the
       answer content when the selection was reduced — e.g. `Limit: this answer read 12 of the
       report's 57 cited passages; the rest were left out for length, so an absence here is not
       evidence about the report.` `splitResearchNotes` already parses a trailing `Limit:` line
@@ -52,7 +52,7 @@ the fix.
       the line in the content. **Settled 2026-12-15 in the execution plan:** the line reaches the
       content as one final `EventToken` on `EventDone`, not an append after the stream, so the
       live answer and the reloaded one are the same text.
-- [ ] The full-run case shows nothing: the line is appended only when something was omitted.
+- [x] The full-run case shows nothing: the line is appended only when something was omitted.
 
 ## Execution plan (filled by /task-1-plan)
 
@@ -234,7 +234,7 @@ make verify
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | State the selection the answer was given. | — |
+| S1 | State the selection the answer was given. | `3683c38` |
 | S2 | Say in the stored answer how much it read. | — |
 | S3 | Prove a reduced line renders beside the answer's own notes. | — |
 | S4 | Record the eval run the prompt bump needed. | — |

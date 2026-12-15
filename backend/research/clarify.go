@@ -110,6 +110,7 @@ func (c CorpusClarifier) Clarify(ctx context.Context, owner string, id uuid.UUID
 	var content strings.Builder
 	var cites []store.StoredCitation
 	save := store.AssistantSave{MessageID: turn.AssistantMessageID, PromptVersion: promptVer}
+	note := reducedSetNote(passages.Selection)
 	forward := func(ev clarify.Event) error {
 		switch ev.Type {
 		case clarify.EventToken:
@@ -122,6 +123,12 @@ func (c CorpusClarifier) Clarify(ctx context.Context, owner string, id uuid.UUID
 				SourceURL: ev.SourceURL, Authors: ev.Authors, SourceLink: ev.SourceLink,
 			})
 		case clarify.EventDone:
+			if note != "" {
+				content.WriteString("\n\n" + note)
+				if err := sink(clarify.Event{Type: clarify.EventToken, Text: "\n\n" + note}); err != nil {
+					return err
+				}
+			}
 			save.DoneReceived = true
 			save.Model, save.Provider, save.Usage = ev.Model, ev.Provider, ev.Usage
 		}
