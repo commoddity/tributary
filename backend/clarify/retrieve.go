@@ -101,8 +101,9 @@ func (e *Engine) Gather(ctx context.Context, question string, cited []report.Sou
 		out.Warnings = append(out.Warnings, resp.Warnings...)
 	}
 	texts := e.chunkTexts(ctx, cited)
+	ranked := rankCited(question, cited, texts)
 	order := make([]candidate, 0, len(cited)+len(hits))
-	for _, src := range cited {
+	for _, src := range ranked {
 		if src.ChunkID == 0 {
 			continue
 		}

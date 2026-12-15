@@ -60,7 +60,7 @@ of runs that closes the feature.
       `backend/stack/research_service.go`, and build cited passages from it before any
       expansion. Search hits over the cited works stay second, filling what is left.
       `backend/clarify/retrieve.go`, `assemble.go`, `engine.go`.
-- [ ] **S3, the cited passages are ordered by what the question asks.** Rank by question-term
+- [x] **S3, the cited passages are ordered by what the question asks.** Rank by question-term
       overlap across title, section and text, so "Cuban" floats `39297`, `66230`, `67843`,
       `67938` to the front. Ties keep citation order; a question sharing no term falls back to
       citation order unchanged.
