@@ -1,6 +1,6 @@
 # T106 — A follow-up reads the passage it cites
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F18
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T101
@@ -19,6 +19,7 @@ Subjects are `F18 T106 Sn <sentence>.`
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-15 | created | — | Pending | A debug bundle showed a follow-up given 4 of a report's 57 cited passages, and none of the ones its question named | |
 | 2026-12-15 | planned | Pending | Planned | The clarify trace reuses the service's own `TraceFunc` instead of a new store method, and the reduced-set *line* is left to T107 while the bundle record lands here | |
+| 2026-12-15 | completed | Planned | Done | 48 of 48 cited chunks supplied inside the 16,000-token budget at 14,928 tokens; the old path took 3 at 18,483 with 45 omitted | |
 
 ## Description
 
@@ -274,18 +275,118 @@ make verify
 - Any change to `chat.context_budget_tokens` or its default.
 - The report's prose, the writer prompt and the planner.
 
+## Verification
+
+- `make verify` green on `T95-two-views-proof`: golangci-lint, the comment, boundary, numeral,
+  subject, guard, channel, e2e-live and sqlc checks, `go test ./...`, web lint/typecheck/test/build,
+  Go build, fixture-term scan.
+- `go -C backend vet -tags integration ./...` clean.
+- `go -C backend test ./clarify/... ./research/... ./stack/ ./api/` green.
+- Measured, not assumed: `TestClarifySuppliesCitedChunksWithinBudget` supplies **48 of 48** cited
+  chunks inside a 16,000-token budget at 14,928 tokens used;
+  `TestClarifyWithoutChunkTextsCollapsesToAFewPassages` shows the old path taking **3** at 18,483
+  tokens with 45 omitted — the shape the bundle reported as 4 of 57.
+- The ranking test fails without the ranking (`[1 2 3 4]`, citation order) and passes with it
+  (`[3 4 6 8]`), checked by reverting `rankCited`'s early return temporarily.
+- `make docs` builds 60 pages.
+- `make verify-all` stays for T110: this task added no route and no browser path.
+- Definition of done: security — no untrusted input path changed, no auth, no secret; the clarify
+  route and its permission are untouched. Observability — the path already logs `context_budget`
+  at info, and it now also records a `clarify` trace row gated by `debug.research_export`; a chunk
+  text read that fails logs `clarify_chunk_texts outcome=failed` with the store's error.
+
+## Files Modified
+
+- `backend/clarify/retrieve.go` — `Engine.Gather`, `candidate`, `assembleBudgeted`, `Selection`.
+- `backend/clarify/rank.go` (new), `rank_test.go` (new), `retrieve_test.go`, `assemble.go`,
+  `assemble_test.go`, `engine.go`
+- `backend/research/clarify.go`, `clarify_trace.go` (new), `clarify_test.go` (new), `debug.go`,
+  `debug_test.go`
+- `backend/stack/research_service.go`, `research_service_test.go`
+- `docs/src/content/docs/concepts/research.md`, `docs/src/content/docs/reference/debug-export.md`
+- `.cursor/rules/harness.mdc`
+
 ## Commits
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
 | S1 | Record what a clarification read in the bundle. | `c6cc145` |
-| S2 | Supply a cited passage as its own chunk. | — |
-| S3 | Read the cited chunks the question names first. | — |
-| S4 | Cite the span a windowed passage rendered. | — |
-| S5 | Describe what a clarification now reads. | — |
+| S2 | Supply a cited passage as its own chunk. | `d809799` |
+| S3 | Read the cited chunks the question names first. | `0eb7f09` |
+| S4 | Cite the span a windowed passage rendered. | `ee3d835` |
+| S5 | Describe what a clarification now reads. | `ab7015f` |
+| S6 | Record close-out for the follow-up that reads what it cites. | — |
 
 ## Notes
 
 The execution plan above supersedes the earlier stub text where the two differ: the clarify trace
 rides the service's existing `TraceFunc` rather than a new `ClarifyStore` method, and the reduced
 answer's `Limit:` line belongs to T107.
+
+## Learnings
+
+**A budget spent on the wrong unit is not a budget that is too small.** The bundle said
+`passages=4 omitted=31 candidates=57`, which reads as an answer starved of context. The unit was the
+defect: each cited source was expanded to its 200k-character parent section, so one passage cost
+4,000 tokens and the ceiling was reached after three. The same 16,000 tokens hold 48 chunk bodies.
+Raising `chat.context_budget_tokens` would have bought four more passages and left the ratio intact —
+which is why the intent excludes it.
+
+**A ranked list has a winner, so a cited set needs an order of its own.** Citation order is the
+report's reading order, not the follow-up's. The four Cuba citations sat last of 57 and were cut
+before they were considered. Scoring each cited chunk by the question's own terms costs one pass over
+text that was already being read, and it degrades to citation order when the question shares no term
+— so a vague "more detail" is unaffected.
+
+**A locator guard that compares the wrong pair of ids passes for the wrong reason.** The first
+version of `passageLocator` compared `Unit.Locator.DocumentID` with `Hit.DocumentID`; the hit's own
+`DocumentID` field is 0 when only the locator is populated, so the guard never fired and the window's
+span was silently discarded — the same class of bug the task fixes. The test caught it because it
+asserted a specific character offset rather than "a locator exists". The guard now asks whether the
+unit carries a span at all, which is the property it actually needs.
+
+**Instrumentation that arrives after the proof is instrumentation nobody reads.** T110's runs are
+taken once, after T109. A bundle without `meta.knobs.chat` and a `clarify` trace row would leave the
+supplied and omitted counts in a container log that is not part of the record, and the fix's effect
+would be unverifiable exactly where it matters. The bundle fields therefore ship in the first slice,
+before the behaviour they measure.
+
+## Manual test
+
+1. Start the local stack with the debug export on:
+
+   ```bash
+   printf 'debug:\n  research_export: true\n' >> /tmp/tributary-debug.yaml
+   ```
+
+   then run `make stack-up` and `go -C backend run ./cmd/tributary serve --config <your config>` with
+   `debug.research_export: true` in that config. Success: the header shows a **DEBUG** button.
+
+2. Ask a research question that cites many works, then send a follow-up naming one of them
+   ("what did it say about <a term only one work uses>?"). Success: the answer answers from that
+   work's own passage rather than the report's opening.
+
+3. Download the bundle: press **DEBUG**, or
+
+   ```bash
+   curl -sS -H "Authorization: Bearer $TOKEN" \
+     "http://127.0.0.1:8080/v1/conversations/$CONVERSATION_ID/debug.json" -o debug.json
+   jq '.meta.knobs.chat, [.jobs[].trace[] | select(.stage=="clarify")]' debug.json
+   ```
+
+   Success: `context_budget_tokens`, `min_passages` and `search_keep` are present, and the `clarify`
+   row carries `supplied`, `omitted`, `candidates`, `prompt_version` and `supplied_chunk_ids`.
+
+4. Confirm the supplied set is large where it used to be four:
+
+   ```bash
+   jq '[.jobs[].trace[] | select(.stage=="clarify") | {supplied, omitted, candidates, used_tokens, budget_tokens}]' debug.json
+   ```
+
+   Success: `supplied` is close to `candidates` for a report whose sections are large, rather than a
+   single-digit number of a fifty-plus candidate set.
+
+5. Open a citation chip on the follow-up's answer and check the reader lands on the quoted sentence.
+   Success: the highlighted span contains the words the answer quoted, rather than starting hundreds
+   of thousands of characters later.
+
