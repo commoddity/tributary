@@ -37,10 +37,10 @@ behaviour T106–T109 changed.
 | `build-a-timeline` | sections with `kind: period` matching the plan's declared periods and order, and each period's cited sources carrying the `published_at` it states | the axis in plan order, the out-of-order marking where a date disagrees, the "no date stated" chip |
 | `literature-review` | sub-question sections, nothing regressed; the clarify record shows the supplied and omitted counts | renders as it did before F18: no columns, no axis |
 
-A fourth check rides on any run whose follow-up path is exercised: `clarify.Reduced{Possible,
-Supplied}` appears in the bundle and, when the set was reduced, one quiet line appears under the
-answer. A survey-only walk does not exercise it; if no run does, that check is recorded as
-unproven rather than assumed.
+A fourth check rides on any run whose follow-up path is exercised: the bundle's clarify record
+shows the supplied and omitted counts, and when the set was reduced the stored answer ends with
+the `Limit:` line that says so — visible on reload, not only at stream time. A survey-only walk
+does not exercise it; if no run does, that check is recorded as unproven rather than assumed.
 
 ## Requirements
 

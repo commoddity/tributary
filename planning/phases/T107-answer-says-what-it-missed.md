@@ -37,17 +37,30 @@ the fix.
       omitted for length, an absence here is not evidence about the report.
       The sentence *"the passages it cited, and further passages from the same works"* must be
       gone.
-- [ ] **S2, a reduced run says so in the answer.** Emit `clarify.Reduced{Possible, Supplied}`
-      through `EventWarning`; `CitedAnswer.vue` shows one quiet line under the prose, reusing
-      `splitResearchNotes`' `Limit:` vocabulary so it looks like the notes already there.
-      `backend/clarify/engine.go`, `backend/api/clarify.go`, `frontend/src/components/CitedAnswer.vue`.
-- [ ] The full-run case shows nothing: the line appears only when something was omitted.
+- [ ] **S2, a reduced run says so, in the stored answer.** Append one `Limit:` line to the
+      answer content when the selection was reduced — e.g. `Limit: this answer read 12 of the
+      report's 57 cited passages; the rest were left out for length, so an absence here is not
+      evidence about the report.` `splitResearchNotes` already parses a trailing `Limit:` line
+      and `CitedAnswer.vue` already renders it in the notes block, so the line survives a
+      reload and needs no new client state.
+      **The plan this task absorbed proposed an `EventWarning` instead; that was wrong.**
+      `CorpusClarifier.Clarify` persists only `save.Content` and `save.Citations`
+      (`backend/research/clarify.go:118-121`), so a warning event renders once and is gone on
+      the next load — for a fact about what the answer did *not* read, that is the wrong
+      lifetime. A warning may still be emitted for a live-only signal, but the durable record is
+      the line in the content.
+- [ ] The full-run case shows nothing: the line is appended only when something was omitted.
 
 ## Tests to add
 
 - `TestClarifyPromptStatesTheSelection` — v19 carries the supplied-of-cited counts and no
   exhaustiveness claim.
-- `TestReducedSetEmitsOneWarning` — a reduced run emits `Reduced` once; a full run emits none.
+- `TestReducedAnswerEndsWithALimitLine` — a run that omitted passages stores a content ending in
+  one `Limit:` line naming the supplied and cited counts; a full run stores none. The assertion
+  is on the **stored** content, which is what makes the line survive a reload.
+- `research-notes.test.ts` — a content whose last line is the reduced-set `Limit:` line parses to
+  that one note and a body without it; two `Limit:` lines are still two notes, so appending one
+  cannot eat a note the answer wrote itself.
 - `CitedAnswer.test.ts` — a reduced payload renders the line once; a full payload renders no
   line, and the existing notes still render.
 
@@ -66,3 +79,10 @@ make verify
   wording is reverted, not the fix.
 - The line must not read as an error. It is a scope note, in the same voice as the existing
   `Limit:` notes, and it disappears when nothing was omitted.
+- **The answer may already end with its own `Limit:` line.** `clarify_answer.prompt` asks for one
+  ("what they do establish, and what they do not", line 66), so a reduced answer can legitimately
+  carry two: the model's about the evidence's limits, ours about the selection. `splitResearchNotes`
+  collects every trailing note line rather than one, so both render and neither overwrites the
+  other — which is why the parser test asserts two stay two. If they read as redundant in
+  practice, fold the selection into the prompt's own instruction instead of appending a line, and
+  the counts have to be in the prompt for that to work.
