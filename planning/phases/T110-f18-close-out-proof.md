@@ -16,6 +16,7 @@
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-15 | created | — | Pending | F18's holistic proof, extended past T95 to the four follow-up tasks and the live runs that close the feature | |
 | 2026-12-15 | pre-flight | Pending | Pending | `make verify-all` green on this branch before any paid run: `make_exit=0`, 16 e2e specs passed. The integration suite was cached in that run, so it was re-run with `-count=1`: `integration_exit=0`, every package `ok`, zero FAIL — including `backend/research` (9s) and `backend/search` (89s). Recorded so a red suite cannot later be mistaken for a finding from the runs. | |
+| 2026-12-15 | stack ready | Pending | Pending | Stack ready for the three runs: API image rebuilt at 17:32 and confirmed to embed `clarify_answer.prompt` v19 and `research_review.prompt` v2 (extracted `/tributary` from the image and grepped the strings); the active config is `tributary.local.yaml`, whose only `debug` block is `research_export: true`, and neither overlay overrides it; corpus is 4,576 documents and 68,126 chunks (150 books, 4,426 articles); auth server healthy, OIDC discovery 200; web 200. | |
 
 ## Description
 
@@ -123,6 +124,11 @@ Plus the three live runs and their follow-ups, which are paid and operator-trigg
 - The prompt versions a run records are the ones that ran; `prompts[]` is what the binary
   carries now. Where they disagree, the recorded version is the fact (this is the trap
   `/debug-research` names, and it matters here because T107 and T109 both bump a prompt).
+- **`401` from the debug route says nothing about the flag.** Auth runs before the handler, so an
+  unauthenticated probe answers `401` whether `debug.research_export` is on or off — the `404` that
+  would prove it off is never reached. The sound checks are the config composition (the active file
+  sets the flag, and neither overlay overrides it) and a bundle arriving at all. Measured here on
+  2026-12-15: probing with a bogus token returned `401` and I wrongly read it as confirmation.
 
 ## Out of scope
 
