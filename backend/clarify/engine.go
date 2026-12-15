@@ -29,6 +29,7 @@ type Engine struct {
 	// leaves the per-passage cap in force, which is what tests that do not care
 	// about budgeting get.
 	Budget     reading.Budget
+	ChunkTexts func(ctx context.Context, ids []int64) (map[int64]string, error)
 	OnPassages func([]Passage)
 	OnRenumber func(map[int]int)
 }

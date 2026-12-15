@@ -40,7 +40,7 @@ of runs that closes the feature.
 
 ## Requirements
 
-- [ ] **S1, the bundle says what clarify read.** `BundleKnobs` (`backend/research/debug.go:50`)
+- [x] **S1, the bundle says what clarify read.** `BundleKnobs` (`backend/research/debug.go:50`)
       has no chat field at all today, so it gains a `chat` object carrying
       `context_budget_tokens` and `min_passages` (from `cfg.ChatContextBudgetTokens` and
       `cfg.ChatMinPassages`, `research_service.go:89-90`) **and `keep`** — which is
@@ -55,7 +55,7 @@ of runs that closes the feature.
       path is the service's existing `TraceFunc` (settled 2026-12-15, see the execution plan): the
       clarifier receives it, so `ClarifyStore` gains no method and the debug flag gates this stage
       like every other. A bundle from this run states 4 supplied of 57; today it says nothing.
-- [ ] **S2, a cited passage is supplied as its own chunk.** Add `Engine.ChunkTexts
+- [x] **S2, a cited passage is supplied as its own chunk.** Add `Engine.ChunkTexts
       func(ctx, []int64) (map[int64]string, error)` wired to `store.ListChunkTexts` in
       `backend/stack/research_service.go`, and build cited passages from it before any
       expansion. Search hits over the cited works stay second, filling what is left.
@@ -276,7 +276,7 @@ make verify
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | Record what a clarification read in the bundle. | — |
+| S1 | Record what a clarification read in the bundle. | `c6cc145` |
 | S2 | Supply a cited passage as its own chunk. | — |
 | S3 | Read the cited chunks the question names first. | — |
 | S4 | Cite the span a windowed passage rendered. | — |

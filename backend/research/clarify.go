@@ -84,7 +84,7 @@ func (c CorpusClarifier) Clarify(ctx context.Context, owner string, id uuid.UUID
 		return err
 	}
 	start, _ := c.Store.HighestCitationNumber(ctx, conv)
-	passages, err := clarify.Gather(ctx, c.Engine.Retriever, question, rep.Sources, documents, c.Engine.Keep, c.Engine.Budget, c.Engine.Log)
+	passages, err := c.Engine.Gather(ctx, question, rep.Sources, documents)
 	if err != nil {
 		return err
 	}
