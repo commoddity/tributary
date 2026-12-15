@@ -80,7 +80,7 @@ A trace row is one of:
 | `harvesting` | `query` | the query, its limit and the document ids it was confined to. A second row, when the reader selected works, names those `extra_document_ids`, how many passages they returned, and shows them. |
 | `harvesting` | `candidates` | the exact window the model was shown: chunk id, document, title, section, score and passage. |
 | `harvesting` | `shortlist` | the stage-one prompt, the raw answer, and the chunks chosen. |
-| `harvesting` | `read` | the stage-two prompt, the raw answer, and whether it parsed. |
+| `harvesting` | `read` | the stage-two prompt, the raw answer, and whether it parsed. Its `chosen[]` entries carry `chunk_id` and `chunks`: the prompt labels every constituent of a hit that covers several adjacent chunks, and `chunks` lists them, so a quote can be traced to the one that actually holds it. |
 | `writing` | `write` | the writer prompt and the raw draft. |
 | `reviewing` | `review` | the reviewer prompt and its answer. |
 | `reviewing` | `review_verdict` | the gaps and unsupported claims the review found, and the round it was asked in. `gaps` are what another search could find; `draft_notes` are the findings a rewrite must fix instead, so a round that searched for a drafting fault is visible as `gaps` that should have been notes. |
