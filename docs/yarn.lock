@@ -303,9 +303,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@astrojs/starlight@npm:0.43.2":
-  version: 0.43.2
-  resolution: "@astrojs/starlight@npm:0.43.2"
+"@astrojs/starlight@npm:0.43.3":
+  version: 0.43.3
+  resolution: "@astrojs/starlight@npm:0.43.3"
   dependencies:
     "@astrojs/markdown-satteri": "npm:^0.4.3"
     "@astrojs/mdx": "npm:^8.0.3"
@@ -329,7 +329,6 @@ __metadata:
     pagefind: "npm:^1.5.2"
     remark-directive: "npm:^4.0.0"
     satteri: "npm:^0.10.3"
-    ultrahtml: "npm:^1.6.0"
     unified: "npm:^11.0.5"
     unist-util-visit: "npm:^5.1.0"
     vfile: "npm:^6.0.3"
@@ -340,7 +339,7 @@ __metadata:
   peerDependenciesMeta:
     "@astrojs/markdown-remark":
       optional: true
-  checksum: 10c0/2916dc346c85c53d5f8f541a0f8de499a9f0a17439da9334508c9b1dca83e9536352e4d9f739b2f0137462aa91cd0489e37f27c56aaa60f965e00814cb8e34d3
+  checksum: 10c0/521473a5f4ca14209ad7e161c7e16f41731a746b613126b9ef365c2a66713a0867cc0c32ffd2f5068309977a712253036e1e6f68537c72e739cb57924c055327
   languageName: node
   linkType: hard
 
@@ -5308,7 +5307,7 @@ __metadata:
   resolution: "tributary-docs@workspace:."
   dependencies:
     "@astrojs/check": "npm:0.9.12"
-    "@astrojs/starlight": "npm:0.43.2"
+    "@astrojs/starlight": "npm:0.43.3"
     astro: "npm:7.5.1"
     astro-mermaid: "npm:2.2.2"
     mermaid: "npm:12.4.1"
@@ -5509,7 +5508,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ultrahtml@npm:^1.6.0, ultrahtml@npm:^1.7.0":
+"ultrahtml@npm:^1.7.0":
   version: 1.7.0
   resolution: "ultrahtml@npm:1.7.0"
   checksum: 10c0/a56907b3ea4b0c16d30c37cb814138f8ae47044892a9d1c5ecca0731e24c2c4cd1c9cfa53d57bf508b21bc3b993e3c02bf3f9c3bfc156d18ed7e12c62a140f75
