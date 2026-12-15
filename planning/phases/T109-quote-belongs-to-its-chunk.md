@@ -55,6 +55,9 @@ arrives. It is in what the prompt labels and what the save loop validates agains
       `backend/prompts/research_review.prompt` v1 → v2.
 - [x] The 240-rune clip stays for *rendering*: it is a footnote line, and shortening it is not
       this task's business. Only the reviewer's input changes.
+- [x] **S3, the docs say which chunk a quote belongs to.** `research.md` states that a quote is
+      stored against the chunk that holds it, that a quote in none is dropped, and that the
+      reviewer reads the evidence rather than the rendered footnote lines.
 
 ## Execution plan (filled by /task-1-plan)
 
