@@ -149,6 +149,7 @@ type WriteDeps struct {
 	Unanswered []string
 	DraftNotes []string
 	Method     func(name string) (sections skills.Sections)
+	Scope      *SubQuestionScope
 	// PassageText resolves a cited chunk to the text the writer should read.
 	PassageText func(ctx context.Context, chunkID int64) (string, bool)
 }
@@ -180,7 +181,33 @@ type ReportStore interface {
 	LatestReport(ctx context.Context, jobID uuid.UUID) (report.Report, error)
 }
 
-func skeletonBlock(plan Plan) string {
+func sectionsBlock(plan Plan, unread map[string]bool) string {
+	shape := shapeFor(plan.Method)
+	if shape.sectionKey == sectionKindSubQuestion {
+		return ""
+	}
+	var b strings.Builder
+	names := compareWorks(plan)
+	label := "This comparison organises its sections by work"
+	if shape.sectionKey == sectionKindPeriod {
+		names = planPeriods(plan)
+		label = "This timeline organises its sections by period, in this order"
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	fmt.Fprintf(&b, "\n\n%s. Each section carries `%s`, copied from this list:\n", label, shape.sectionKey)
+	for _, name := range names {
+		fmt.Fprintf(&b, "- %s", name)
+		if unread[strings.ToLower(name)] {
+			b.WriteString(" (the evidence holds no passage from this one: name the gap in open questions instead of writing its section)")
+		}
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
+func skeletonBlock(plan Plan, unread map[string]bool) string {
 	ideas := make([]Concept, 0, len(plan.Concepts))
 	byID := make(map[string]Concept, len(plan.Concepts))
 	for _, concept := range plan.Concepts {
@@ -190,9 +217,10 @@ func skeletonBlock(plan Plan) string {
 		}
 	}
 	if len(ideas) == 0 && len(plan.Relations) == 0 {
-		return ""
+		return sectionsBlock(plan, unread)
 	}
 	var b strings.Builder
+	b.WriteString(sectionsBlock(plan, unread))
 	b.WriteString("\n\nThe plan's argument, which this report must answer:\n")
 	for _, concept := range ideas {
 		fmt.Fprintf(&b, "- %s", concept.Term)
@@ -224,15 +252,15 @@ func skeletonBlock(plan Plan) string {
 	return b.String()
 }
 
-func acceptDraft(job store.ResearchJob, plan Plan, draft writeDraft, sources map[int64]report.Source) (report.Report, error) {
+func acceptDraft(job store.ResearchJob, plan Plan, draft writeDraft, sources map[int64]report.Source, unread map[string]bool) (report.Report, error) {
 	draft = orderSections(plan, draft)
-	if err := checkShape(plan, draft); err != nil {
+	if err := checkShape(plan, draft, unread); err != nil {
 		return report.Report{}, err
 	}
 	return assemble(job, plan, draft, sources)
 }
 
-func repairDraft(ctx context.Context, d WriteDeps, job store.ResearchJob, plan Plan, retry string, sources map[int64]report.Source) (report.Report, error) {
+func repairDraft(ctx context.Context, d WriteDeps, job store.ResearchJob, plan Plan, retry string, sources map[int64]report.Source, unread map[string]bool) (report.Report, error) {
 	resp, err := d.Model.Generate(ctx, model.GenerateRequest{
 		Messages: []model.Message{{Role: "user", Content: retry}}, MaxTokens: writeTokens(len(retry)),
 		Role: model.RoleChat, AllowShort: true,
@@ -244,7 +272,58 @@ func repairDraft(ctx context.Context, d WriteDeps, job store.ResearchJob, plan P
 	if err != nil {
 		return report.Report{}, err
 	}
-	return acceptDraft(job, plan, draft, sources)
+	return acceptDraft(job, plan, draft, sources, unread)
+}
+
+func unreadWorks(plan Plan, scope *SubQuestionScope, rows []store.EvidenceRow) (map[string]bool, []string) {
+	if shapeFor(plan.Method).sectionKey != sectionKindWork {
+		return nil, nil
+	}
+	if scope == nil || len(scope.DocumentIDs) == 0 {
+		return unreadByTitle(plan, rows)
+	}
+	read := make(map[int64]bool, len(rows))
+	for _, row := range rows {
+		read[row.DocumentID] = true
+	}
+	var skip map[string]bool
+	var names []string
+	for i, id := range scope.DocumentIDs {
+		if read[id] || i >= len(scope.Titles) {
+			continue
+		}
+		work := scope.Titles[i]
+		if strings.TrimSpace(work) == "" {
+			continue
+		}
+		if skip == nil {
+			skip = make(map[string]bool, len(scope.Titles))
+		}
+		skip[strings.ToLower(work)] = true
+		names = append(names, work)
+	}
+	return skip, names
+}
+
+func unreadByTitle(plan Plan, rows []store.EvidenceRow) (map[string]bool, []string) {
+	read := make(map[string]bool, len(rows))
+	for _, row := range rows {
+		read[strings.ToLower(strings.TrimSpace(row.Title))] = true
+	}
+	var skip map[string]bool
+	var names []string
+	for _, work := range compareWorks(plan) {
+		key := strings.ToLower(work)
+		if key == "" || read[key] {
+			continue
+		}
+		if skip == nil {
+			skip = make(map[string]bool, len(plan.Concepts))
+		}
+		skip[key] = true
+		names = append(names, work)
+	}
+	return skip, names
 }
 
 // Write builds the report for a job from its stored evidence.
@@ -264,6 +343,7 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 		return report.Report{}, err
 	}
 	sources := sourcesOf(rows)
+	unread, unreadNames := unreadWorks(plan, d.Scope, rows)
 	var b strings.Builder
 	b.WriteString(prompt)
 	b.WriteString("\n\nQuestion: ")
@@ -288,7 +368,7 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 			}
 		}
 	}
-	b.WriteString(skeletonBlock(plan))
+	b.WriteString(skeletonBlock(plan, unread))
 	if len(d.DraftNotes) > 0 {
 		b.WriteString("\n\nIts own review rejected the previous draft for these reasons. Fix each one using only the evidence below:\n")
 		for _, note := range d.DraftNotes {
@@ -348,12 +428,12 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 	if err != nil {
 		return report.Report{}, err
 	}
-	rep, err := acceptDraft(job, plan, draft, sources)
+	rep, err := acceptDraft(job, plan, draft, sources, unread)
 	if errors.Is(err, ErrNoInlineCitations) {
 		rejected := err
 		retry := b.String() + "\n\nThe previous draft was rejected: " + rejected.Error() +
 			"\nPut the evidence id in the paragraph text, immediately after the claim it supports."
-		if fixed, rerr := repairDraft(ctx, d, job, plan, retry, sources); rerr == nil {
+		if fixed, rerr := repairDraft(ctx, d, job, plan, retry, sources, unread); rerr == nil {
 			rep, err = fixed, nil
 		}
 	}
@@ -361,7 +441,7 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 		rejected := err
 		retry := b.String() + "\n\nThe previous draft was rejected: " + rejected.Error() +
 			"\nReorganise the sections to match the method above."
-		if fixed, rerr := repairDraft(ctx, d, job, plan, retry, sources); rerr == nil {
+		if fixed, rerr := repairDraft(ctx, d, job, plan, retry, sources, unread); rerr == nil {
 			rep, err = fixed, nil
 		}
 	}
@@ -369,7 +449,7 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 		return report.Report{}, err
 	}
 	rep.Partial = d.Partial
-	rep.Unanswered = d.Unanswered
+	rep.Unanswered = append(slices.Clone(d.Unanswered), unreadNames...)
 	rep.Continues = d.Continues
 	rep.GeneratedAt = time.Now().UTC()
 	writeVersion, _ := d.Loader.Version(writePromptFile)
@@ -411,7 +491,7 @@ func Review(ctx context.Context, job store.ResearchJob, plan Plan, rep report.Re
 	b.WriteString(prompt)
 	b.WriteString("\n\nQuestion: ")
 	b.WriteString(job.Question)
-	b.WriteString(skeletonBlock(plan))
+	b.WriteString(skeletonBlock(plan, nil))
 	b.WriteString("\n\nDraft:\n")
 	b.WriteString(rep.Markdown())
 	resp, err := d.Model.Generate(ctx, model.GenerateRequest{

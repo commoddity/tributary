@@ -38,7 +38,7 @@ func TestTheWriterIsNotSentThePlansWorksAsArgument(t *testing.T) {
 	withWork.Concepts = append(withWork.Concepts, Concept{
 		ID: "w1", Term: "A Study of Uneven Growth", Kind: "work",
 	})
-	block := skeletonBlock(withWork)
+	block := skeletonBlock(withWork, nil)
 	if strings.Contains(block, "A Study of Uneven Growth") {
 		t.Fatalf("a work reached the argument block, where it reads as something to argue about:\n%s", block)
 	}

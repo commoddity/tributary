@@ -642,6 +642,9 @@ func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepRes
 	deps.Unanswered = s.unansweredNames(job.ID, plan)
 	deps.DraftNotes = s.nextDraftNotes
 	s.nextDraftNotes = nil
+	if resolver, ok := s.Harvest.Store.(titleResolver); ok {
+		deps.Scope = s.resolveScope(ctx, resolver, plan)
+	}
 	deps.Continues = s.continuationOf(ctx, job)
 	deps.Model = s.Trace.traced(ctx, s.Log, job.ID, TraceEvent{Stage: string(Writing), Kind: "write"}, deps.Model)
 	rep, err := Write(ctx, job, plan, job.ReviewRounds+1, deps)
