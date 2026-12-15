@@ -1,0 +1,99 @@
+# T110 — F18 closes on three live runs
+
+**Status**: Pending
+**Feature**: F18
+**Parent INDEX**: [INDEX.md](./INDEX.md)
+**Depends-on**: T109
+**Next**: —
+**Layer**: L8
+**Behavior change**: no
+**Irreversible**: no
+
+## Status History
+
+| Timestamp | Event | From | To | Details | User |
+| --------- | ----- | ---- | -- | ------- | ---- |
+| 2026-12-15 | created | — | Pending | F18's holistic proof, extended past T95 to the four follow-up tasks and the live runs that close the feature | |
+
+## Description
+
+Path: the operator runs one question under each method against the real corpus, reads each
+bundle, and the feature is done when all three behave as this intent says and every defect the
+bundles name is either fixed or recorded as open.
+
+T95 proved the views against a survey that did not change, using stubs. What it could not prove
+is what a real run produces — and the run that motivated T101 showed why: three consecutive
+comparisons failed on the real corpus while every test was green. So F18 closes on three live
+runs, one per method, each with a bundle, plus a confirmation run for any method whose
+behaviour T106–T109 changed.
+
+**Both eval runs and all live runs are pause points: paid API calls, explicit cap, human yes.**
+
+## What each run must show
+
+| Method | The bundle must show | The screen must show |
+| --- | --- | --- |
+| `compare-sources` | each work searched on its own (`query.document_ids` of length 1), the smaller work present in `candidates` and `shortlist.chosen`, `checkPerWork` passing or the work named in the unanswered line, sections with `kind: work`, the weight clause in the scope line where the works differ by an order of magnitude | two columns, one per work, each drawing its own section's prose |
+| `build-a-timeline` | sections with `kind: period` matching the plan's declared periods and order, and each period's cited sources carrying the `published_at` it states | the axis in plan order, the out-of-order marking where a date disagrees, the "no date stated" chip |
+| `literature-review` | sub-question sections, nothing regressed; the clarify record shows the supplied and omitted counts | renders as it did before F18: no columns, no axis |
+
+A fourth check rides on any run whose follow-up path is exercised: `clarify.Reduced{Possible,
+Supplied}` appears in the bundle and, when the set was reduced, one quiet line appears under the
+answer. A survey-only walk does not exercise it; if no run does, that check is recorded as
+unproven rather than assumed.
+
+## Requirements
+
+- [ ] Three live runs, one per method, from the web app on the local corpus with the real model
+      chain — `make eval-run` cannot produce two of them, because `backend/cli/eval.go` hardcodes
+      `literature-review` and `evals.Question` has no method field.
+- [ ] Each bundle is read through `/debug-research` and its findings recorded: fixed, or open
+      with the reason.
+- [ ] One confirmation run per method whose behaviour T106–T109 changed, showing the defect
+      absent. Diagnosis and confirmation are different runs; a single run cannot show both.
+- [ ] The published-date caveat is recorded once, not rediscovered: `published_at` is 100%
+      populated and almost every value is a placeholder first-of-month or first-of-year, and
+      *Capital* I and II are swapped at 1887/1867. The timeline will therefore render
+      precise-looking ranges from year-granular metadata, and will order Volume II before
+      Volume I. That is the source data and F18's rule is to show the disagreement rather than
+      hide it (Decision 5), so it is a recorded caveat — the repair is F13's defect 7.
+- [ ] `planning/learnings/F18.md` records what the runs taught, in the house shape.
+- [ ] PR #45 merges, and F18's INDEX row reads T93–T110.
+
+## Tests to add
+
+None. This task is the walk; its evidence is the bundles and the figures it records. A test that
+asserts a live run's outcome would be a stub of the thing this task exists to check.
+
+## Verify commands
+
+```bash
+make verify-all
+bash scripts/check-private-terms.sh --all
+bash scripts/check-fixture-terms.sh --all
+```
+
+Plus the three live runs and their confirmations, which are paid and operator-triggered.
+
+## Risks / pitfalls
+
+- **A green suite is not evidence here.** T101 exists because three real comparisons failed
+  while every test passed. The bundles are the evidence, and a run that fails is a finding
+  rather than a flake.
+- **The views cannot be proved from a bundle.** `ComparisonView.vue`, `TimelineView.vue` and
+  `report-view.ts` are client-side and covered by their own suites; a bundle settles the data
+  and prose contract, and the rendering needs the screen. Both halves are required, which is why
+  the table has two columns.
+- **A bundle from the wrong binary is worthless.** `report.Section.Kind` is new in T93 and
+  serialises as a Go field name, so a bundle from a pre-T101 image has no kind on its sections
+  and cannot prove a view's inputs. The image is rebuilt on the branch before the runs.
+- The prompt versions a run records are the ones that ran; `prompts[]` is what the binary
+  carries now. Where they disagree, the recorded version is the fact (this is the trap
+  `/debug-research` names, and it matters here because T107 and T109 both bump a prompt).
+
+## Out of scope
+
+- Raising `chat.context_budget_tokens`, rewriting the writer prompt, and any change to the F18
+  views' behaviour. T106–T109 fix the evidence and the reading of it; they do not re-ask for the
+  prose.
+- Repairing the corpus's dates, which is F13's defect 7.

@@ -30,7 +30,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | F15 | Diagrams of the running system | horizontal layers (pinned renderer → architecture picture → lifecycle picture → schema check → close-out hook) | [`planning/intents/F15.md`](../intents/F15.md) | T81–T86 |
 | F16 | Ingest your own sources | vertical user paths (missing work → add it → cite it) | [`planning/intents/F16.md`](../intents/F16.md) | T87–T89 |
 | F17 | Research quality judged by people who asked the questions | vertical user paths (peer asks → report runs → peer grades → agreement published) | [`planning/intents/F17.md`](../intents/F17.md) | T90–T92 |
-| F18 | Two methods get a view worth their name | vertical user paths (comparison side by side; periods on an axis; survey unchanged) | [`planning/intents/F18.md`](../intents/F18.md) | T93–T101 |
+| F18 | Two methods get a view worth their name | vertical user paths (comparison side by side; periods on an axis; survey unchanged) | [`planning/intents/F18.md`](../intents/F18.md) | T93–T110 |
 
 ## Tasks
 
@@ -136,7 +136,12 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T98 | F18 | [The examples say something a reader can understand](./T98-legible-examples.md) | ✅ | T97 | T99 | L6 | Path: a new chat → three comparison examples → a general question about a claim in dispute, with its two works carried as data |
 | T99 | F18 | [The running status takes only the room it needs](./T99-tight-status-band.md) | ✅ | T98 | T100 | L6 | Path: a job starts → the status band holds its height without reserving empty lines above the composer |
 | T100 | F18 | [A closed panel is a stripe](./T100-closed-panel-stripe.md) | ✅ | T99 | T101 | L6 | Path: the examples are put away → one stripe as wide as the prompt box, with every rule bounding that column |
-| T101 | F18 | [A comparison reads every work it names](./T101-comparison-reads-every-work.md) | ✅ | T100 | — | L6 | Path: a two-work comparison → each work searched on its own → a section per work, or a work named as unread |
+| T101 | F18 | [A comparison reads every work it names](./T101-comparison-reads-every-work.md) | ✅ | T100 | T106 | L6 | Path: a two-work comparison → each work searched on its own → a section per work, or a work named as unread |
+| T106 | F18 | [A follow-up reads the passage it cites](./T106-followup-reads-what-it-cites.md) | Pending | T101 | T107 | L6 | Path: a follow-up on a finished report → clarify supplies the report's own cited chunks, the ones the question needs first → the answer is about what the report said. The bundle records what clarify read |
+| T107 | F18 | [The answer says what it did not read](./T107-answer-says-what-it-missed.md) | Pending | T106 | T108 | L6 | Path: a follow-up the passages only partly answer → the prompt states the selection, not the whole → one quiet line says it read a subset |
+| T108 | F18 | [A report's revision rounds are one block in its card](./T108-report-revision-block.md) | Pending | T107 | T109 | L6 | Path: a job revises twice → one collapsed block above the report's prose, not three paragraphs below it |
+| T109 | F18 | [A quote belongs to the chunk that holds it](./T109-quote-belongs-to-its-chunk.md) | Pending | T108 | T110 | L6 | Path: a joined passage → the row stores the chunk the quote came from → the reviewer is given the writer's evidence, so "unsupported" means what it says |
+| T110 | F18 | [F18 closes on three live runs](./T110-f18-close-out-proof.md) | Pending | T109 | — | L8 | Three live runs, one per method, each bundle read and its findings fixed or recorded; a confirmation run wherever T106–T109 changed behaviour |
 
 ## Slice shape
 
@@ -216,3 +221,7 @@ Confirmed intents: `planning/intents/F01.md` … `planning/intents/F18.md` (F13,
 On 2026-12-14 **F18** was appended as T93–T95. It was requested as "F12a — Compare Sources" and "F12b — Build a Timeline"; the commit gate requires `^F[0-9]{2,} T[0-9]{2,} S…`, so the pair is one numeric feature rather than two `F12a`/`F12b` ids. Its intent records that, and its first task depends on `T74` because it continues F12's report work rather than waiting for peer grading.
 
 On 2026-12-15 **F13 was extended** to T102–T105, and those ids are **reserved, not yet listed above** because a row links to a task file and the files are written by `/task-1-plan`. A plan folded into `planning/intents/F13.md` had proposed T96–T99, which are F18's and closed; the intent records why the ids moved. F13's execution order is T102 → T103 → T75 (S1 the date, then S2 the guard → S3 the TOC → S4 the ladder) → T76 → T104 → T105 → T77, so the id order is not the execution order and each row's `Depends-on` is what says when a task starts.
+
+Later the same day **F18 was extended** to T106–T110: four follow-up tasks and a close-out proof, listed above because their files exist. This leaves F18's ids (**T93–T101, T106–T110**) numerically around F13's reserved **T102–T105** — an inversion, because the ids were assigned by when each was planned, not by when it will build.
+
+**Build order, which the ids do not show: F18 T106–T110 first, then F13.** F18 is in flight — PR #45 is open on `T95-two-views-proof` and T106–T110 commit onto it — and F13 branches off `main` afterwards, which cannot happen until #45 merges. Because T75 (F13) is the first `Pending` row in this table, `/task-1-plan` with no argument would pick the wrong feature: name the task, `/task-1-plan T106`. Within a feature, `Depends-on` is the order; T95 is no longer F18's last task either, T110 is, and it is the proof, because a proof on stubs could not see what T101's three failed live comparisons showed.
