@@ -31,6 +31,13 @@ land so they confirm those fixes rather than diagnose them.
 
 **Both eval runs and all live runs are pause points: paid API calls, explicit cap, human yes.**
 
+**What these three runs should cost.** The day's bill leaves **at most** $0.11 a job for the 12 eval
+research jobs already run (T109's Verification shows the arithmetic, and why it is a residual rather
+than a measurement — the eval's research chain records nothing). So three live runs plus three
+follow-up clarifications is cents, not dollars. That matters here for one reason: a re-run on finding
+a new defect is not a decision about money, so the rule that a first-time defect cannot be confirmed
+by the run that found it costs a few cents to honour.
+
 ## What each run must show
 
 | Method | The bundle must show | The screen must show |
