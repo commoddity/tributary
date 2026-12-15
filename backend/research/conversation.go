@@ -523,12 +523,18 @@ func (s *Service) NoteProgress(ctx context.Context, job store.ResearchJob, line 
 	s.progressTurn(ctx, job, line)
 }
 
-// progressTurn writes the line and swallows a write failure.
+// progressPayload is what a progress turn carries besides its sentence. A report card
+// groups the turns its own job wrote, so each one names the round it opened and the items
+// it found: the sentence truncates them, and a card that lists them needs every item.
 type progressPayload struct {
 	JobID string `json:"job_id"`
 	// Failed marks the line that records a job giving up. It is the only terminal
 	// progress line: done is implied by the report turn that follows it.
-	Failed bool `json:"failed,omitempty"`
+	Failed      bool     `json:"failed,omitempty"`
+	Rounds      int      `json:"rounds,omitempty"`
+	Gaps        []string `json:"gaps,omitempty"`
+	Unsupported []string `json:"unsupported,omitempty"`
+	Unresolved  []string `json:"unresolved,omitempty"`
 }
 
 func (s *Service) progressTurn(ctx context.Context, job store.ResearchJob, line string) {
@@ -556,7 +562,9 @@ func (s *Service) noteUnresolved(ctx context.Context, job store.ResearchJob, gap
 	_, _ = s.Conversations.AppendResearchTurn(ctx, store.ResearchTurn{
 		ConversationID: conv, Kind: store.MessageKindResearchProgress,
 		Content: UnresolvedSentence(gaps),
-		Payload: progressPayload{JobID: job.ID.String()},
+		Payload: progressPayload{
+			JobID: job.ID.String(), Rounds: job.ReviewRounds + 1, Unresolved: gaps,
+		},
 	})
 }
 
@@ -571,7 +579,7 @@ func (s *Service) noteReviewLoop(ctx context.Context, job store.ResearchJob, gap
 	_, _ = s.Conversations.AppendResearchTurn(ctx, store.ResearchTurn{
 		ConversationID: conv, Kind: store.MessageKindResearchProgress,
 		Content: ReviewLoopSentence(gaps),
-		Payload: progressPayload{JobID: job.ID.String()},
+		Payload: progressPayload{JobID: job.ID.String(), Rounds: job.ReviewRounds + 1, Gaps: gaps},
 	})
 }
 
@@ -586,7 +594,9 @@ func (s *Service) noteRewrite(ctx context.Context, job store.ResearchJob, notes 
 	_, _ = s.Conversations.AppendResearchTurn(ctx, store.ResearchTurn{
 		ConversationID: conv, Kind: store.MessageKindResearchProgress,
 		Content: RewriteSentence(notes),
-		Payload: progressPayload{JobID: job.ID.String()},
+		Payload: progressPayload{
+			JobID: job.ID.String(), Rounds: job.ReviewRounds + 1, Unsupported: notes,
+		},
 	})
 }
 

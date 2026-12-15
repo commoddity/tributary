@@ -1,6 +1,6 @@
 # T108 — A report's revision rounds are one block in its card
 
-**Status**: Pending
+**Status**: Planned
 **Feature**: F18
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T107
@@ -32,7 +32,7 @@ so the card cannot yet draw a round.
 
 ## Requirements
 
-- [ ] **S1, the payload carries the round.** `progressPayload` gains `rounds`, `gaps` (all of
+- [x] **S1, the payload carries the round.** `progressPayload` gains `rounds`, `gaps` (all of
       them, not the 3 the current line shows), `unsupported` and `unresolved`.
 - [ ] **S2, the card draws them as one block.** `ResearchReportMessage.vue` takes a `revisions`
       prop fed by the thread's `research_progress` turns whose `payload.job_id` matches the
@@ -44,30 +44,152 @@ so the card cannot yet draw a round.
 - [ ] A `research_progress` turn with `payload.failed` stays a paragraph outside the card: it is
       the terminal line a job wrote, not a revision of a report that exists.
 
-## Tests to add
+## Execution plan (filled by /task-1-plan)
 
-- `ResearchReportMessage.test.ts` — a report with two rounds renders one collapsed block listing
-  the deduped unresolved items, and draws nothing when it has no rounds.
-- `ChatView.test.ts` — this thread's eight messages render the report with one collapsed block
-  above its prose, in place of three paragraphs below it; a failed job's line still renders
-  outside the card.
-- A Go test that `progressPayload` carries the four fields and that `gaps` is the whole list.
+**Date:** 2026-12-15
+**Codebase snapshot:** `0b995b7` on `T95-two-views-proof`
+**Feature:** F18
+**Behavior change:** yes
+**Irreversible:** no
 
-## Verify commands
+### Context for executor
+
+A job that revises its report writes a `research_progress` turn per round (`noteReviewLoop`,
+`noteRewrite`, `noteUnresolved`, `backend/research/conversation.go:548-605`). Those turns are
+appended after the report row, and `ListMessagesByConversation` orders by `created_at`, so the three
+paragraphs render *below* the prose they explain. No timestamp repair is honest: the report row
+genuinely predates them. Grouping is the fix, and grouping needs the report card to know which
+progress turns belong to its job.
+
+Key files: `backend/research/conversation.go` (payload + the four note writers),
+`backend/research/service.go:760-790` (where each is called), `frontend/src/lib/api.ts`
+(`ResearchTurnPayload`), `frontend/src/components/ResearchReportMessage.vue`,
+`frontend/src/views/ChatView.vue` (`:2029` the progress paragraph, `:1140` `planStopped`).
+
+Invariants (`vue.mdc`): a component test that asserts rendered prose needs `await flushPromises()`
+and `vi.waitFor`; `make web-typecheck` must be given `-p tsconfig.app.json`; `Collapsible` comes from
+`@/components/ui/collapsible` (`PlanSection.vue:4` is the pattern). No new dependency.
+
+### Reality check
+
+- `progressPayload` is unexported and marshalled straight into the turn payload, so adding fields is
+  backward compatible: an older stored turn simply has none, which reads as "no rounds".
+- All five writers share the shape `AppendResearchTurn{Kind, Content, Payload: progressPayload{...}}`;
+  each one already has the items it prints in hand, so the payload gains them without new plumbing.
+- `service.go:760` already builds `payload := map[string]any{"unsupported", "gaps", "draft_notes",
+  "rounds", "prompt_version"}` for the trace, so the four numbers exist at the same call site.
+- `ChatView.vue:2029` renders the progress paragraph for every such turn, and `:1140`
+  (`planStopped`) already matches a failed progress turn by `payload.job_id` — the same lookup this
+  task needs, so it is one helper away.
+- `ResearchReportMessage.vue` takes `payload`, `citations` and `content` today; `Collapsible` is
+  already used by `PlanSection.vue`, so the block needs no new primitive.
+
+### Steps
+
+1. **S1 — the payload carries the round.**
+   - In `backend/research/conversation.go`, `progressPayload` gains `Rounds int json:"rounds,omitempty"`,
+     `Gaps []string json:"gaps,omitempty"`, `Unsupported []string json:"unsupported,omitempty"` and
+     `Unresolved []string json:"unresolved,omitempty"`. Keep `JobID` and `Failed` as they are.
+   - `noteReviewLoop` fills `Rounds: job.ReviewRounds+1`, `Gaps: gaps` — the whole list, not the
+     three the visible sentence shows. `noteRewrite` fills `Rounds` and `Unsupported: notes`.
+     `noteUnresolved` fills `Rounds`, `Unresolved: append(gaps, notes...)` **and** `Gaps`/`Unsupported`
+     split at the call site, so the card can label each item. `noteFailure` sets `Failed` only.
+   → verify: `TestProgressPayloadCarriesTheRound` fails first (no such fields, so the JSON has no
+     `rounds`), then passes: a job with `ReviewRounds` 2 and seven gaps writes a payload whose
+     `gaps` has seven entries, where the sentence names three.
+
+2. **S2 — the card draws one block.**
+   - In `frontend/src/lib/api.ts`, add `rounds`, `gaps`, `unsupported`, `unresolved` to
+     `ResearchTurnPayload` as optional fields, with the `job_id` already present making a progress
+     turn's payload the same type.
+   - `ResearchReportMessage.vue` gains a `revisions` prop
+     (`{ rounds: number; unresolved: string[] } | null`). When it is present and non-empty, render
+     one `Collapsible` **above the `SectionHeading`** and above `CitedAnswer`, with a trigger
+     reading `How this report was revised · N rounds · M open`, open while `payload` names a live
+     job (`revisionOpen` prop, default false), collapsed otherwise. Its content lists the deduped
+     unresolved items, one per row.
+   - Dedupe happens in the component over a case-insensitive trimmed key, so the same gap reported in
+     three rounds is one row — which is what makes "19 open" mean nineteen distinct items.
+   → verify: `ResearchReportMessage.test.ts` gains a case for two rounds whose `unresolved` share one
+     item: the block renders `2 rounds`, lists the deduped rows, and draws nothing when `revisions`
+     is null.
+
+3. **S3 — the flat paragraphs stop.**
+   - In `ChatView.vue`, add `revisionsFor(jobId)` returning the merged rounds/unresolved for a job's
+     progress turns, and pass it to `ResearchReportMessage` as `:revisions="revisionsFor(message.payload.job_id)"`.
+   - The `v-else-if="message.kind === 'research_progress'"` paragraph gains
+     `&& !revisionsFor(message.payload?.job_id).rounds` (or equivalently keeps rendering only when
+     the turn is a failure or has no rounds), so a failed job's terminal line still renders outside
+     the card.
+   → verify: `ChatView.test.ts` gains a case where the thread holds a report plus two progress turns:
+     the report renders one collapsed block and no `research-progress` paragraph exists; a third case
+     with a failed progress turn still finds `research-progress-failed`.
+
+4. **S4 — the docs say a report carries its history.**
+   - `docs/src/content/docs/concepts/research.md` near line 165's follow-up section, or the report
+     section's "A thread holds one report per job" paragraph: one sentence saying a report's revision
+     rounds are one block above its prose, open while the job runs.
+   → verify: `make verify` green, `make docs` builds.
+
+### Tests to add
+
+- `backend/research/report_revision_test.go` (exists): `TestProgressPayloadCarriesTheRound` — a job
+  with `ReviewRounds: 2` and seven gaps writes a `research_progress` payload carrying
+  `rounds`, `gaps` (all seven), and, for an unresolved note, `unresolved`.
+- `frontend/src/components/ResearchReportMessage.test.ts`: `renders two rounds as one block` and
+  `draws no revision block without rounds`.
+- `frontend/src/views/ChatView.test.ts`: `a report carries its revision rounds above its prose`, and
+  the existing failed-progress case still passes.
+
+### Commit subjects
+
+1. `F18 T108 S1 Carry each revision round on the progress turn.`
+2. `F18 T108 S2 Draw a report's revision rounds as one block.`
+3. `F18 T108 S3 Show a report with its history, not three paragraphs below it.`
+4. `F18 T108 S4 Describe where a report keeps its revision history.`
+
+### Verify commands
 
 ```bash
+go -C backend test ./research/ -run TestProgressPayloadCarriesTheRound -v
 yarn --cwd frontend vitest run src/components/ResearchReportMessage.test.ts src/views/ChatView.test.ts
-go -C backend test ./research/ -v
+make web-typecheck
 make verify
 ```
 
-## Risks / pitfalls
+### Risks / pitfalls
 
-- **This changes a shape a browser test pins.** The spec in `ChatView.test.ts` that asserts the
-  flat paragraphs moves with the block rather than being deleted.
-- **PR #45 is open on this same file.** `ResearchReportMessage.vue` is where T93 and T94's views
-  live and what #45 rewrote, so this task is the one likely conflict when the branch rebases.
-- The dedupe is per unresolved item across rounds, not per round: the same gap reported in three
-  rounds is one line, which is what makes "19 open" mean nineteen distinct items.
-- A job that is still running keeps the block open; a finished one collapses it. That is the only
-  state distinction, and it follows `payload.failed` and the report's existence, not a timestamp.
+- **This changes a shape a browser test pins.** The spec in `ChatView.test.ts` that asserts the flat
+  paragraphs moves with the block rather than being deleted: it becomes "the paragraph is gone and
+  the block is there", not a deleted assertion.
+- **A failed progress turn stays outside the card.** It is the terminal sentence a job wrote about
+  itself, not a revision of a report that exists — so the condition is `failed || no rounds`, and the
+  case is tested.
+- The dedupe is per unresolved item across rounds, not per round.
+- **`revisionsFor` must not merge another job's turns.** Two reports can live in one thread, so the
+  match is on `payload.job_id` exactly as `planStopped` already does.
+
+### Pause points
+
+- none. No auth, no migration, no deletion, no paid run; the change is a payload field and a render.
+
+### Out of scope
+
+- A `created_at` change or a migration: the order is not repairable by a timestamp.
+- Re-asking the writer or the reviewer for anything (T109 covers the reviewer's evidence).
+- A per-item expand/collapse inside the block.
+
+## Commits
+
+| Sub | Subject | SHA |
+| --- | ------- | --- |
+| S1 | Carry each revision round on the progress turn. | — |
+| S2 | Draw a report's revision rounds as one block. | — |
+| S3 | Show a report with its history, not three paragraphs below it. | — |
+| S4 | Describe where a report keeps its revision history. | — |
+
+## Notes
+
+**PR #45 is open on this same file.** `ResearchReportMessage.vue` is where T93 and T94's views live
+and what #45 rewrote, so this task is the one likely conflict when the branch rebases. The file is
+already this branch's, so the conflict is against `main`, not against the task.
