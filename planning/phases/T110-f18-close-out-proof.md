@@ -71,8 +71,7 @@ and it was happening on 1 of 3 eval jobs before T109's budget fix.
 
 - [ ] Three live runs, one per method, from the web app on the local corpus with the real model
       chain — `make eval-run` cannot produce two of them, because `backend/cli/eval.go` hardcodes
-      `literature-review` and `evals.Question` has no method field.
-- [ ] **Every run carries a follow-up question on its own report.** Settled 2026-12-15: no
+      `literature-review` and `evals.Question` has no method field.- [ ] **Every run carries a follow-up question on its own report.** Settled 2026-12-15: no
       baseline set is taken, so these three are the only runs, and T106–T107's clarify behaviour
       is only exercised by a clarification. A run without a follow-up leaves half of T106 and
       all of T107 unproven.
@@ -136,3 +135,24 @@ Plus the three live runs and their follow-ups, which are paid and operator-trigg
   views' behaviour. T106–T109 fix the evidence and the reading of it; they do not re-ask for the
   prose.
 - Repairing the corpus's dates, which is F13's defect 7.
+- **Fixing the eval harness's cost accounting.** This task records the defect and the shape of its
+  fix in `planning/FUTURE.md` (F08). Correcting `evals.Cost` and the research arm's padding is that
+  feature's work, not a proof task's.
+
+## Commits
+
+The walk itself adds no code; these are the pre-flight and the corrections that came out of it.
+
+| Sub | Subject | SHA |
+| --- | ------- | --- |
+| S1 | Say what a bundle must show for the four landed fixes. | `74fc1fc` |
+| S2 | Record that both suites were green before the paid runs. | `b128bfb` |
+| S3 | Correct the cost figures the eval harness overstated. | `eea0893` |
+| S4 | Say the residual is a bound, not a decomposition. | `6de1550` |
+| S5 | Bound what the three live runs should cost. | `3f16ffa` |
+| S6 | Record the stack's state and the 401 probe that proves nothing. | `9a93d25` |
+| S7 | Say what a follow-up's budget buys and what a read row lists. | `2c52538` |
+| S8 | Name the harvest's chunk read and the ledger gap. | `93a4486` |
+| S9 | Tell an operator a research-arm cost is a bound. | `e0c832c` |
+| S10 | Record the pre-flight commits and what this task leaves out. | — |
+
