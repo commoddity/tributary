@@ -8,6 +8,10 @@
 **Layer**: L6
 **Behavior change**: yes
 **Irreversible**: no
+**Branch**: commits on `T95-two-views-proof`, not a new `T106-…` branch — the four follow-up
+tasks are F18's and PR #45 already heads that branch. `/task-1-plan` would normally open a branch
+named for the task file; the operator chose otherwise on 2026-12-15, and T107–T110 follow suit.
+Subjects are `F18 T106 Sn <sentence>.`
 
 ## Status History
 
