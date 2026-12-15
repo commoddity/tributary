@@ -39,6 +39,45 @@ func TestAssemble_carriesTruncation(t *testing.T) {
 	}
 }
 
+func TestWindowedPassageCitesTheRenderedSpan(t *testing.T) {
+	unitStart, unitEnd := 566_623, 567_001
+	hitStart, hitEnd := 569_014, 570_829
+	exp := []ExpandedHit{
+		{
+			Hit: search.Hit{ChunkIDs: []int64{26847}, Locator: reading.Locator{
+				DocumentID: 4, SectionPath: []string{"Part Three"}, StartChar: &hitStart, EndChar: &hitEnd,
+			}},
+			Unit: reading.Unit{
+				ChunkID: 26847, Text: "…the foco sentence…", Truncated: true,
+				Locator: reading.Locator{
+					DocumentID: 4, SectionPath: []string{"Part Three"}, StartChar: &unitStart, EndChar: &unitEnd,
+				},
+			},
+		},
+		{
+			Hit: search.Hit{ChunkIDs: []int64{11}, Locator: reading.Locator{
+				DocumentID: 4, SectionPath: []string{"Part One"}, StartChar: &hitStart, EndChar: &hitEnd,
+			}},
+			Unit: reading.Unit{
+				ChunkID: 11, Text: "the whole section",
+				Locator: reading.Locator{
+					DocumentID: 4, SectionPath: []string{"Part One"}, StartChar: &unitStart, EndChar: &unitEnd,
+				},
+			},
+		},
+	}
+	got := Assemble(exp)
+	if len(got) != 2 {
+		t.Fatalf("passages = %d, want 2", len(got))
+	}
+	if start := got[1].Locator.StartChar; start == nil || *start != unitStart {
+		t.Fatalf("a windowed passage starts at %v, want the rendered span's %d", start, unitStart)
+	}
+	if start := got[0].Locator.StartChar; start == nil || *start != hitStart {
+		t.Fatalf("a whole passage starts at %v, want the chunk's own %d", start, hitStart)
+	}
+}
+
 func TestFormatPassages_labelsProvenance(t *testing.T) {
 	published := time.Date(1894, 10, 1, 0, 0, 0, 0, time.UTC)
 	tests := []struct {

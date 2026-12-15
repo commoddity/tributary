@@ -64,7 +64,7 @@ of runs that closes the feature.
       overlap across title, section and text, so "Cuban" floats `39297`, `66230`, `67843`,
       `67938` to the front. Ties keep citation order; a question sharing no term falls back to
       citation order unchanged.
-- [ ] **S4, a windowed passage cites the span it rendered.** `Passage.Locator` comes from the
+- [x] **S4, a windowed passage cites the span it rendered.** `Passage.Locator` comes from the
       reading unit's own span when a passage was windowed, not from `e.Hit.Locator`, so a
       citation points at the sentence it quotes. Measured on one run: citation 49's locator ran
       569,014–570,829 while the quoted "foco" sentence sits at char 566,623.

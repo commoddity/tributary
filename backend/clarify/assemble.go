@@ -40,11 +40,22 @@ func Assemble(expanded []ExpandedHit) []Passage {
 			PublishedAt: e.Hit.PublishedAt,
 			DeepLink:    e.Hit.DeepLink,
 			SourceLink:  e.Hit.SourceLink,
-			Locator:     e.Hit.Locator,
+			Locator:     passageLocator(e),
 			Truncated:   e.Unit.Truncated,
 		})
 	}
 	return out
+}
+
+func passageLocator(e ExpandedHit) reading.Locator {
+	if e.Unit.Truncated && carriesSpan(e.Unit.Locator) {
+		return e.Unit.Locator
+	}
+	return e.Hit.Locator
+}
+
+func carriesSpan(l reading.Locator) bool {
+	return l.StartChar != nil || l.StartMs != nil
 }
 
 func primaryChunk(h search.Hit) int64 {
