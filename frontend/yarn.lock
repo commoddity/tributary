@@ -1730,9 +1730,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@xyflow/system@npm:1.0.1":
-  version: 1.0.1
-  resolution: "@xyflow/system@npm:1.0.1"
+"@xyflow/system@npm:1.0.2":
+  version: 1.0.2
+  resolution: "@xyflow/system@npm:1.0.2"
   dependencies:
     "@types/d3-drag": "npm:^3.0.7"
     "@types/d3-interpolate": "npm:^3.0.4"
@@ -1743,20 +1743,20 @@ __metadata:
     d3-interpolate: "npm:^3.0.1"
     d3-selection: "npm:^3.0.0"
     d3-zoom: "npm:^3.0.0"
-  checksum: 10c0/d58cff49de09b858512292eb43dd907e1d9fde9bfbfaba960c2e930fd05f5e0cf592768d9a0cb510937f41bbaaf7351d1e97632af4ba2078b748c13e4f93f40d
+  checksum: 10c0/ef4537d2f6646aa932c345b19af3e497d5539cd42d71e024851411c6d031db4f03108d4ed9827d2a2305e00b3e72a1c5df60745c681279ab7b1b3dda68fd13a4
   languageName: node
   linkType: hard
 
-"@xyflow/vue@npm:^2.0.3":
-  version: 2.0.3
-  resolution: "@xyflow/vue@npm:2.0.3"
+"@xyflow/vue@npm:^2.1.0":
+  version: 2.1.0
+  resolution: "@xyflow/vue@npm:2.1.0"
   dependencies:
     "@vueuse/core": "npm:^14.3.0"
-    "@xyflow/system": "npm:1.0.1"
+    "@xyflow/system": "npm:1.0.2"
   peerDependencies:
     "@vue/reactivity": ^3.5.27
     vue: ^3.5.27
-  checksum: 10c0/33ea2698479994197c0bf6e784ac3b9c951919d616e2457e6fad772c83a6643714c00401b94b644ef117c15cba1fd4313130f0c1755acd44d34507b8c964f870
+  checksum: 10c0/491b14d1a7e64409c92006fd2ecdbec63d87e89a5a199365aa7fb815059570f36ba5af093fad95ee9641f030efbc6c7d14450a027dee66822ad02f6b455962d6
   languageName: node
   linkType: hard
 
@@ -5867,7 +5867,7 @@ __metadata:
     "@vitejs/plugin-vue": "npm:6.1.1"
     "@vue/test-utils": "npm:2.6.0"
     "@vueuse/core": "npm:15.1.0"
-    "@xyflow/vue": "npm:^2.0.3"
+    "@xyflow/vue": "npm:^2.1.0"
     class-variance-authority: "npm:^0.7.1"
     cn: "npm:^0.5.2"
     embla-carousel-vue: "npm:^8.6.0"
