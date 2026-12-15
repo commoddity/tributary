@@ -58,7 +58,8 @@ unproven rather than assumed.
       Volume I. That is the source data and F18's rule is to show the disagreement rather than
       hide it (Decision 5), so it is a recorded caveat — the repair is F13's defect 7.
 - [ ] `planning/learnings/F18.md` records what the runs taught, in the house shape.
-- [ ] PR #45 merges, and F18's INDEX row reads T93–T110.
+- [ ] PR #45 merges, and F18's INDEX row still reads **T93–T110** (it does now; this is the
+      check that the range and the merged history agree).
 
 ## Tests to add
 
