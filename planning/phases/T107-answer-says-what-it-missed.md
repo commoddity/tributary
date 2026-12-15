@@ -17,6 +17,7 @@
 | 2026-12-15 | created | — | Pending | `clarify_answer.prompt` v18 told the model it had *the report's evidence* while the selection supplied 4 of 57 passages | |
 | 2026-12-15 | planned | Pending | Planned | The prompt states the selection through a `{{selection}}` placeholder, so the corpus-scope path keeps working; the reduced line rides the token stream so live and stored text agree | |
 | 2026-12-15 | completed | Planned | Done | v19 + a stored `Limit:` line; the eval arms measured v18 68.9% and v19 70.3% on the same 11 questions | |
+| 2026-12-15 | corrected | Done | Done | The arms' reported costs were overstated: every call was priced at the peak sheet during an off-peak window, so the reported $2.45 was billed as $1.23. Dimensions and rates are unchanged; the cost columns now say so. | |
 
 ## Description
 
@@ -259,13 +260,14 @@ prices with `Usage.WithCost` — a zero timestamp, which `model/price.go` docume
 taking the **peak** sheet so a cap cannot under-report. So the runs were charged at double their real
 rate. The halves are arithmetic, not a reading from a bill.
 
-What the bill does say is the day's total, **$2.72**, and it reconciles against these halves plus the
-research-arm run in T109: $1.2269 for these two arms, $0.2200 for that run's clarify and judge tokens
-(reported there as $0.4401 at peak), and the remaining **$1.2730** as the research jobs' own model
-calls — about $0.11 a job over the 12 eval jobs recorded today (3 in the stopped run, 9 scored). That
-last part is the third defect: the eval builds the research chain with a nil usage recorder, so those
-calls are never measured and the report can only bound them. Dimension counts and rates are unaffected
-by any of this — only the money was wrong, and only ever overstated.
+What the bill does say is the day's total, **$2.72**. Subtracting the two measured parts — $1.2269 for
+these two arms and $0.2200 for that run's clarify and judge tokens (reported there as $0.4401 at peak)
+— leaves **at most $1.2730** for the research jobs' own model calls, about $0.11 a job over the 12 eval
+jobs recorded today (3 in the stopped run, 9 scored). "At most" because the bill covers the whole day,
+so this is a residual and not a reading. That residual is the third defect: the eval builds the research
+chain with a nil usage recorder, so those calls are never measured and the report can only bound them.
+Dimension counts and rates are unaffected by any of this — only the money was wrong, and only ever
+overstated.
 
 The two totals differ because a judge call failed on one question in the v19 arm and those
 dimensions were never scored; the comparison is therefore per dimension, not on the totals alone:

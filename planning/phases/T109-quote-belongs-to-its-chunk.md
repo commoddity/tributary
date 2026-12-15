@@ -17,6 +17,7 @@
 | 2026-12-15 | created | — | Pending | 13 of 95 quotes in one run are absent from the chunk their evidence row names, and the reviewer judged 240-rune clips instead of passages | |
 | 2026-12-15 | planned | Pending | Planned | The harvest takes a chunk-text resolver rather than splitting the joined passage; the reviewer reads the writer's evidence block; a fourth slice for the budget the larger prompt needs | |
 | 2026-12-15 | completed | Planned | Done | Quote attribution, the reviewer's evidence, and a review budget that scales — the fixed ceiling had been skipping reviews silently on 1 of 3 jobs | |
+| 2026-12-15 | corrected | Done | Done | The run's reported `$2.6901` is mostly not spend: $2.25 is `9 × research.job_budget_usd` padding, and the rest was priced at the peak sheet during an off-peak window. The dimension table is unaffected. | |
 
 ## Description
 
@@ -254,9 +255,9 @@ $2.25 is `9 × research.job_budget_usd` — `evalResearchBaseline` adds the *who
 per question as a stand-in, because the research job's own model calls are made through a chain built
 with a nil recorder (`eval.go:728`, `model.NewChainFromConfig(…, nil)`), so nothing measures them.
 Of the remaining $0.4401 of clarify and judge tokens, about $0.22 is real: those calls ran off-peak
-and were priced at the peak sheet. The jobs themselves are not in this number at all — the day's bill
-puts them at about $0.11 a job over 12 jobs, measured by nothing. Read the cost column in this task and in T107 as
-a bound, not a bill.
+and were priced at the peak sheet. The jobs themselves are not in this number at all — what the day's
+bill leaves after everything measurable is removed puts their model calls at **at most** $0.11 a job,
+over 12 jobs, measured by nothing. Read the cost column in this task and in T107 as a bound, not a bill.
 
 So S4 is proved by comparison: the same prompt skipped a review under the fixed ceiling and skipped
 none once the budget scaled. The second arm also shows reviews really ran rather than being skipped
