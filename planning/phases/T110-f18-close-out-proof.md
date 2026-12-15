@@ -43,6 +43,21 @@ shows the supplied and omitted counts, and when the set was reduced the stored a
 the `Limit:` line that says so — visible on reload, not only at stream time. A survey-only walk
 does not exercise it; if no run does, that check is recorded as unproven rather than assumed.
 
+## What the four landed tasks changed, so the bundles can be read against them
+
+T106–T109 landed on 2026-12-15, before these runs. Each leaves a mark a bundle can show; a run
+that predates the image carries none of them, so rebuild with `make dev-up` first.
+
+| Task | Look in the bundle for | A run that shows it confirms |
+| --- | --- | --- |
+| T106 | `meta.knobs.chat` with `context_budget_tokens`, `min_passages`, `search_keep`; a `trace` row with `stage: clarify` carrying `report_cited`, `report_supplied`, `supplied`, `omitted`, `supplied_chunk_ids`, `prompt_version` | the follow-up read the report's own cited chunks rather than a few whole sections: `report_supplied` should be far above the 4-of-57 the defect produced |
+| T107 | the clarify prompt version is `v19`; a reduced answer's stored `conversation.messages[].content` ends in a `Limit:` line naming the supplied and cited counts, and a full one does not | the prompt no longer claims the whole report's evidence, and the reduced-set note survives a reload |
+| T108 | each `research_progress` payload carrying `rounds`, and `unresolved` on the round that left items open; the report card's block derives from those | the report's history is one block above its prose, headed with the round count and the open count |
+| T109 | a `read` trace's `chosen[]` entries carrying `chunks`; `jobs[].prompt_versions["research_review.prompt"]` = `v2`; no `review_skipped` row whose error is `finish reason "length"`; evidence rows whose chunk's own text contains the stored quote | a quote is stored against the chunk that holds it, and the reviewer read the evidence |
+
+`review_skipped` is the one to check by count, not by eye: a skipped review is silent on screen,
+and it was happening on 1 of 3 eval jobs before T109's budget fix.
+
 ## Requirements
 
 - [ ] Three live runs, one per method, from the web app on the local corpus with the real model
