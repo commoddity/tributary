@@ -247,7 +247,16 @@ make verify
 | Run | Review prompt | Jobs | Review skips | Result |
 | --- | --- | --- | --- | --- |
 | first (stopped) | v2 + evidence, **fixed 16,000 budget** | 3 | **1** — `finish reason "length"` | review silently skipped |
-| second (complete) | v2 + evidence, **budget scales** (S4) | 11 | **0** | 113/144 dimensions, $2.6901 |
+| second (complete) | v2 + evidence, **budget scales** (S4) | 11 | **0** | 113/144 dimensions |
+
+**The run reports `cost_usd: $2.6901`, and almost none of that is measured spend.** Decomposed:
+$2.25 is `9 × research.job_budget_usd` — `evalResearchBaseline` adds the *whole per-job budget* once
+per question as a stand-in, because the research job's own model calls are made through a chain built
+with a nil recorder (`eval.go:728`, `model.NewChainFromConfig(…, nil)`), so nothing measures them.
+Of the remaining $0.4401 of clarify and judge tokens, about $0.22 is real: those calls ran off-peak
+and were priced at the peak sheet. The jobs themselves are not in this number at all — the day's bill
+puts them at about $0.11 a job over 12 jobs, measured by nothing. Read the cost column in this task and in T107 as
+a bound, not a bill.
 
 So S4 is proved by comparison: the same prompt skipped a review under the fixed ceiling and skipped
 none once the budget scaled. The second arm also shows reviews really ran rather than being skipped

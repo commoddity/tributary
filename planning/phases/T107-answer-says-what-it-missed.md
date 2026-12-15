@@ -248,10 +248,24 @@ make verify
 Both arms were therefore run in this session over the same 11-question `public-sample` set, against
 `test_evals`, with `--max-cost 3`:
 
-| Arm | Prompt | Dimensions | Rate | Cost |
-| --- | ------ | ---------- | ---- | ---- |
-| v18 baseline | `clarify_answer.prompt` v18 | 113 / 164 | 68.9% | $1.3232 |
-| v19 (this task) | v19 | 104 / 148 | **70.3%** | $1.1307 |
+| Arm | Prompt | Dimensions | Rate | Reported cost | At the off-peak sheet |
+| --- | ------ | ---------- | ---- | ------------- | --------------------- |
+| v18 baseline | `clarify_answer.prompt` v18 | 113 / 164 | 68.9% | $1.3232 | $0.6616 |
+| v19 (this task) | v19 | 104 / 148 | **70.3%** | $1.1307 | $0.5654 |
+
+**The second cost column is half the first, and that is a harness defect, not a discount.** Every run
+today fell outside this provider's peak windows (01:00–04:00 and 06:00–10:00 UTC), and `evals.Cost`
+prices with `Usage.WithCost` — a zero timestamp, which `model/price.go` documents as deliberately
+taking the **peak** sheet so a cap cannot under-report. So the runs were charged at double their real
+rate. The halves are arithmetic, not a reading from a bill.
+
+What the bill does say is the day's total, **$2.72**, and it reconciles against these halves plus the
+research-arm run in T109: $1.2269 for these two arms, $0.2200 for that run's clarify and judge tokens
+(reported there as $0.4401 at peak), and the remaining **$1.2730** as the research jobs' own model
+calls — about $0.11 a job over the 12 eval jobs recorded today (3 in the stopped run, 9 scored). That
+last part is the third defect: the eval builds the research chain with a nil usage recorder, so those
+calls are never measured and the report can only bound them. Dimension counts and rates are unaffected
+by any of this — only the money was wrong, and only ever overstated.
 
 The two totals differ because a judge call failed on one question in the v19 arm and those
 dimensions were never scored; the comparison is therefore per dimension, not on the totals alone:

@@ -516,6 +516,16 @@ what produced the failure that started this: a question about the book's recepti
 
 ## F08 — Evaluation
 
+### An eval report's cost is a bound, not a bill
+
+- **What:** Make a judged run report what it spent. Two defects, both measured on 2026-12-15 against a real account.
+- **Why:** A run's `cost_usd` is what an operator reads, and it was wrong in two independent ways at once:
+  1. **Every call is priced at the peak sheet.** `evals.Cost` and `Runner.cost` call `Usage.WithCost`, whose zero timestamp `model/price.go` documents as deliberately taking the peak rate "so a cap cannot under-report". On a provider with an `off_peak` row — this one's is exactly half — a run outside the peak windows is reported at double. Both of the day's clarify arms were, which is why their reported $2.45 was billed as $1.23.
+  2. **The research arm's cost is mostly a placeholder.** `evalResearchBaseline` adds `9 × research.job_budget_usd` for nine questions, because it builds the chain with `model.NewChainFromConfig(…, nil)` — a nil usage recorder, so the jobs' own model calls are never measured. A run reporting $2.6901 had $2.25 of budget padding in it: $0.4401 of clarify and judge tokens, about $0.22 real at the off-peak sheet.
+- **Measured:** the day's bill was **$2.72** and reconciled exactly as $1.2269 (two clarify arms) + $0.2200 (a research arm's clarify and judge tokens) + $1.2730 (12 research jobs' model calls, at about $0.11 a job, measured by nothing).
+- **Depends on:** Nothing. It is arithmetic in `backend/evals/` and `backend/cli/eval.go`.
+- **How to start:** Give the eval's research chain a real recorder so `research_jobs.spend_usd` is populated, then sum it instead of adding the budget. Price with `WithCostAt` at the call's own time, and keep the peak sheet only for the cap estimate, where over-reporting is the safe direction. A test that runs one priced call in a windowed config and asserts the report equals the token arithmetic at the off-peak rate would have caught the first defect; one asserting the reported total is not a multiple of the job budget would have caught the second.
+
 ### Scheduled regression runs
 
 - **What:** Run the public eval set on a schedule.
