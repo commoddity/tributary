@@ -280,9 +280,11 @@ func (e *Engine) maxAttempts() int {
 
 // maxAttemptsFor is the failure budget for one error. A plan that replaced the
 // subject is not retried: the same prompt produced a plan about another field
-// once, and the second run would spend the budget to produce another.
+// once, and the second run would spend the budget to produce another. A report in
+// the wrong shape is not retried either: Write already asked the model once to
+// reorganise, and a repeat pays twice for the same answer.
 func (e *Engine) maxAttemptsFor(err error) int {
-	if errors.Is(err, ErrPlanOffTopic) {
+	if errors.Is(err, ErrPlanOffTopic) || errors.Is(err, ErrWrongShape) {
 		return 1
 	}
 	return e.maxAttempts()

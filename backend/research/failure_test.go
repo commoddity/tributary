@@ -45,6 +45,41 @@ func TestAnUnknownFailureStillSaysSomethingUseful(t *testing.T) {
 	}
 }
 
+func TestAWrongShapeFailureNamesTheMethodAndDoesNotAskForARetry(t *testing.T) {
+	reason := "research: the report's sections do not follow the method: compare-sources needs one section per work"
+	got := FailureSentence(methodCompareSources, reason)
+	if !strings.Contains(got, "No comparison was written") {
+		t.Fatalf("a comparison's shape failure did not say what was not written: %q", got)
+	}
+	if strings.Contains(got, "Trying again") {
+		t.Fatalf("a deterministic shape failure asked the reader to retry: %q", got)
+	}
+	if !strings.HasSuffix(got, ".") {
+		t.Fatalf("not a sentence: %q", got)
+	}
+	timeline := FailureSentence(methodTimeline, reason)
+	if !strings.Contains(timeline, "No timeline was written") {
+		t.Fatalf("a timeline's shape failure borrowed the comparison's words: %q", timeline)
+	}
+}
+
+func TestAWrongShapeFailureHasItsOwnCode(t *testing.T) {
+	reason := "research: the report's sections do not follow the method"
+	if got := FailureCode(reason); got != "report_shape" {
+		t.Fatalf("FailureCode = %q, want report_shape", got)
+	}
+}
+
+func TestAWrongShapeIsNotRetriedByTheEngine(t *testing.T) {
+	e := &Engine{}
+	if got := e.maxAttemptsFor(ErrWrongShape); got != 1 {
+		t.Fatalf("attempts for a wrong shape = %d, want 1: the writer already asked once", got)
+	}
+	if got := e.maxAttemptsFor(ErrNoInlineCitations); got != defaultMaxStepAttempts {
+		t.Fatalf("attempts for a citation failure = %d, want the full budget", got)
+	}
+}
+
 // TestFailureCodesAreStable pins the value a caller may switch on, so the prose can
 // change without breaking code that reads the class.
 func TestFailureCodesAreStable(t *testing.T) {
