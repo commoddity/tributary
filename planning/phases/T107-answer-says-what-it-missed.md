@@ -1,6 +1,6 @@
 # T107 — The answer says what it did not read
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F18
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T106
@@ -15,6 +15,8 @@
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-15 | created | — | Pending | `clarify_answer.prompt` v18 told the model it had *the report's evidence* while the selection supplied 4 of 57 passages | |
+| 2026-12-15 | planned | Pending | Planned | The prompt states the selection through a `{{selection}}` placeholder, so the corpus-scope path keeps working; the reduced line rides the token stream so live and stored text agree | |
+| 2026-12-15 | completed | Planned | Done | v19 + a stored `Limit:` line; the eval arms measured v18 68.9% and v19 70.3% on the same 11 questions | |
 
 ## Description
 
@@ -293,12 +295,95 @@ this task's prompt sentence and note describe.
   and its permission are untouched. Observability — the path already logs `context_budget`, and the
   `clarify` trace row now carries `report_cited` and `report_supplied` beside the supplied counts.
 
+## Files Modified
+
+- `backend/prompts/clarify_answer.prompt` (v19), `backend/prompts/prompts_test.go`
+- `backend/clarify/retrieve.go` (`Scope`, `ReportCited`, `ReportSupplied`, `InitialRetrieve` →
+  `Context`), `engine.go` (`AnswerFrom` takes a `Context`, `answerPrompt`, `selectionSentence`),
+  `retrieve_test.go`, `terse_test.go`, `selection_test.go` (new)
+- `backend/research/clarify.go`, `clarify_note.go` (new), `clarify_trace.go`, `clarify_test.go`
+- `frontend/src/lib/research-notes.test.ts`, `frontend/src/components/CitedAnswer.test.ts`
+- `docs/src/content/docs/concepts/research.md`, `docs/src/content/docs/reference/debug-export.md`
+- `.cursor/rules/enforcement.mdc`, `.cursor/rules/evals.mdc`
+
 ## Commits
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | State the selection the answer was given. | `3683c38` |
-| S2 | Say in the stored answer how much it read. | `1584589` |
+| S1 | State the selection the answer was given. | `3683c38` || S2 | Say in the stored answer how much it read. | `1584589` |
 | S3 | Prove a reduced line renders beside the answer's own notes. | `a28307b` |
-| S4 | Record the eval run the prompt bump needed. | — |
-| S5 | Describe how an answer says it read a subset. | — |
+| S4 | Record the eval run the prompt bump needed. | `5f3eeca` |
+| S5 | Describe how an answer says it read a subset. | `1b221a8` |
+| S6 | Record close-out for the answer that says what it missed. | — |
+
+## Notes
+
+**One prompt serves two paths, so the selection had to be told, not asserted.** `PromptFile` is
+read by the corpus-wide `Engine.Answer` the eval runner drives as well as by the report follow-up.
+A prompt that hardcoded "N of the report's M cited passages" would have to lie on the eval path, so
+the sentence is a `{{selection}}` placeholder filled from `Selection.Scope`.
+
+**Two numbers, not one.** `Selection.Supplied` counts cited passages *and* search hits, and
+`Candidates` counts the same union. The line's fraction is `ReportSupplied / ReportCited`, which is
+why those two fields exist; using `Supplied/Candidates` would overstate how much of the report was
+read by exactly the number of search hits.
+
+**The note rides the token stream.** Appending it only to `save.Content` would make the live answer
+and the reloaded one differ, with a note appearing on refresh. Emitting it as the last
+`EventToken` before `Done` means `forward` writes it into `content` the same way it writes the
+answer's own tokens, so the two are identical — asserted by comparing the streamed text to the
+stored row in the test.
+
+## Learnings
+
+**A prompt that asserts more than it was given turns an absence into a finding.** v18 told the model
+the passages were "that report's evidence"; the selection was 4 of 57. The model did not lie — it
+answered the question it was told it had. The fix is not a longer prompt but an accurate one, and
+the honest version needs the *selection*, which is why T106's `Selection` shipped first.
+
+**A prompt version bump needs a comparable run, and "comparable" is the hard part.** The committed
+reports were single-question sets at v16; no committed run could measure a v19 change. Both arms
+were therefore run in this session over the same 11 questions. Two totals from different question
+counts are not comparable either — one judge call failed in one arm — so the comparison is
+per-dimension failure rates and the reading is "no dimension moved by more than one question", not
+"the totals went up".
+
+**A durable note must be in the text, because a turn persists nothing else.** A clarify turn keeps
+its content and citations. An SSE warning would render once and vanish on reload, which for a
+statement about what the answer did *not* read is the wrong lifetime — the reader who reloads is
+exactly the one who needs it.
+
+**The client needed no change, and that is worth proving rather than asserting.** `splitResearchNotes`
+already collects *every* trailing `Limit:`/`Disagreement:` line in a loop, so a second `Limit:` line
+sits beside the model's own. Two test cases pin that (one note stays one, three stay three in
+order); the production slice for S3 is empty, and saying so is more useful than a refactor.
+
+## Manual test
+
+1. Start the local stack with the debug export on (`debug.research_export: true`) via `make stack-up`
+   and `go -C backend run ./cmd/tributary serve`.
+
+2. Run a research question over the local corpus that cites many works, then send a follow-up naming
+   something only one cited work discusses.
+
+3. Read the answer. Success: it answers from the passages it read and does **not** say "the report
+   does not address…" about anything the selection left out.
+
+4. Scroll to the end of the answer. When the selection was reduced, success is one quiet line:
+
+   ```text
+   Limit: this answer read 12 of the report's 57 cited passages; the rest were left out for length, so an absence here is not evidence about the report.
+   ```
+
+   A run given every cited passage shows no such line.
+
+5. Reload the page. Success: the same line is still there, because it is part of the stored answer.
+
+6. Download the bundle (`DEBUG` in the header, or the `debug.json` route) and inspect it:
+
+   ```bash
+   jq '[.jobs[].trace[] | select(.stage=="clarify") | {report_cited, report_supplied, supplied, omitted, prompt_version}]' debug.json
+   ```
+
+   Success: `prompt_version` is `v19`, and `report_supplied`/`report_cited` match the note's fraction.
+
