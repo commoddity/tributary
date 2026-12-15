@@ -55,6 +55,7 @@ import TranscriptEdges from '@/components/TranscriptEdges.vue'
 import ResearchPlanCard from '@/components/ResearchPlanCard.vue'
 import ResearchReportMessage from '@/components/ResearchReportMessage.vue'
 import ResearchStatus from '@/components/ResearchStatus.vue'
+import { mergeRevisions } from '@/lib/report-view'
 import { newsModeOf, scopeSummary, type NewsMode } from '@/lib/scope-summary'
 import { useConversation } from '@/composables/useConversation'
 import { usePanelLayout, type PanelSide } from '@/composables/usePanelLayout'
@@ -1147,6 +1148,36 @@ function planKnown(jobId: string): string {
   return jobFacts.value[jobId]?.state ?? ''
 }
 
+/** revisionsFor folds a job's own progress turns into the block its report card
+ * draws; ungrouped they land below the prose they explain, because the report row
+ * keeps its earlier created_at. */
+function revisionsFor(jobId: string | undefined) {
+  if (!jobId) return null
+  const payloads = messages.value
+    .filter((message) => message.kind === 'research_progress' && message.payload?.job_id === jobId)
+    .map((message) => message.payload!)
+  const merged = mergeRevisions(payloads)
+  return merged.rounds > 0 ? merged : null
+}
+
+/** hasReport says whether a job wrote a report turn, which is what makes its
+ * rounds belong in that card rather than in a paragraph of their own. */
+function hasReport(jobId: string | undefined): boolean {
+  if (!jobId) return false
+  return messages.value.some(
+    (message) => message.kind === 'research_report' && message.payload?.job_id === jobId,
+  )
+}
+
+/** jobRunning says whether the job is still working, the one state where its
+ * revision history stays open. */
+function jobRunning(jobId: string | undefined): boolean {
+  if (!jobId) return false
+  const state = planKnown(jobId)
+  if (state === '') return false
+  return state !== 'done' && state !== 'failed' && state !== 'cancelled'
+}
+
 async function settlePlans() {
   for (let i = messages.value.length - 1; i >= 0; i--) {
     const message = messages.value[i]
@@ -2017,16 +2048,24 @@ function answerError(message: string): string {
                     :payload="message.payload"
                     :citations="message.citations"
                     :content="message.content"
+                    :revisions="revisionsFor(message.payload.job_id)"
+                    :revision-open="jobRunning(message.payload.job_id)"
                     @open="openSource"
                     @copy="copyAnswer(message.content, message.citations)"
                     @export="(kind) => runExport(message.payload!, kind)"
                   />
                   <!-- A progress line is what the job said while it worked: the review
-                       found more to read, or it rewrote the report. It was written to the
-                       thread and never rendered, so a review round looked like the same
-                       research turn running twice with no explanation. -->
+                       found more to read, or it rewrote the report. A turn that opened a
+                       revision round is drawn inside the report's own block, above the
+                       prose it explains; a failure has no report to belong to and stays
+                       here, because it is the terminal line a job wrote. -->
                   <p
-                    v-else-if="message.kind === 'research_progress'"
+                    v-else-if="
+                      message.kind === 'research_progress' &&
+                      (message.payload?.failed ||
+                        !hasReport(message.payload?.job_id) ||
+                        !revisionsFor(message.payload?.job_id))
+                    "
                     class="border-border text-muted-foreground border-l-2 pl-3 text-sm"
                     :class="message.payload?.failed ? 'text-destructive border-destructive/50' : ''"
                     :data-testid="message.payload?.failed ? 'research-progress-failed' : 'research-progress'"

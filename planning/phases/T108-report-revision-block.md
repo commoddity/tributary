@@ -34,15 +34,17 @@ so the card cannot yet draw a round.
 
 - [x] **S1, the payload carries the round.** `progressPayload` gains `rounds`, `gaps` (all of
       them, not the 3 the current line shows), `unsupported` and `unresolved`.
-- [ ] **S2, the card draws them as one block.** `ResearchReportMessage.vue` takes a `revisions`
+- [x] **S2, the card draws them as one block.** `ResearchReportMessage.vue` takes a `revisions`
       prop fed by the thread's `research_progress` turns whose `payload.job_id` matches the
       report's job, and draws them with `Collapsible` under a header — *"How this report was
       revised · 2 rounds · 19 open"* — open while the job runs, collapsed once done. Unresolved
       items are deduped across rounds before rendering.
-- [ ] **S3, the flat paragraphs stop.** `ChatView.vue` stops rendering those turns as flat
+- [x] **S3, the flat paragraphs stop.** `ChatView.vue` stops rendering those turns as flat
       paragraphs **when a report exists for that job**. No `created_at` change and no migration.
-- [ ] A `research_progress` turn with `payload.failed` stays a paragraph outside the card: it is
+- [x] A `research_progress` turn with `payload.failed` stays a paragraph outside the card: it is
       the terminal line a job wrote, not a revision of a report that exists.
+- [x] A round whose job never wrote a report keeps its line too: there is no card to group it
+      into, so hiding it would delete the only record of what the job did.
 
 ## Execution plan (filled by /task-1-plan)
 
@@ -184,7 +186,7 @@ make verify
 | Sub | Subject | SHA |
 | --- | ------- | --- |
 | S1 | Carry each revision round on the progress turn. | `90df0be` |
-| S2 | Draw a report's revision rounds as one block. | — |
+| S2 | Draw a report's revision rounds as one block. | `12976f4` |
 | S3 | Show a report with its history, not three paragraphs below it. | — |
 | S4 | Describe where a report keeps its revision history. | — |
 

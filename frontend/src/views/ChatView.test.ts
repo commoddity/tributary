@@ -1593,7 +1593,7 @@ describe('ChatView', () => {
       wrapper.unmount()
     })
 
-    it('renders the line a review round wrote, so a rewrite has a stated reason', async () => {
+    it('carries a review round into the report card, not into a paragraph below it', async () => {
       stubStorage()
       vi.stubGlobal('fetch', vi.fn(async (url: string) => {
         const target = String(url)
@@ -1609,13 +1609,19 @@ describe('ChatView', () => {
               {
                 id: 'm1', role: 'assistant', kind: 'research_progress',
                 content: 'The draft is written, and its own review found 9 points it would search again for.',
-                payload: { job_id: 'job-1' },
+                payload: { job_id: 'job-1', rounds: 2, gaps: ['gap one', 'gap two', 'gap three'] },
                 created_at: '2026-01-01T00:00:01Z',
+              },
+              {
+                id: 'm1b', role: 'assistant', kind: 'research_progress',
+                content: 'Two points remain open.',
+                payload: { job_id: 'job-1', rounds: 2, unresolved: ['gap one', 'a claim unsupported'] },
+                created_at: '2026-01-01T00:00:02Z',
               },
               {
                 id: 'm2', role: 'assistant', content: 'It narrowed [1].', kind: 'research_report',
                 payload: { job_id: 'job-1', question: 'q', exports: {}, revision: 2 },
-                created_at: '2026-01-01T00:00:02Z',
+                created_at: '2026-01-01T00:00:03Z',
               },
             ],
           }), { status: 200, headers: { 'Content-Type': 'application/json' } })
@@ -1628,9 +1634,89 @@ describe('ChatView', () => {
       await vi.waitFor(() => {
         expect(wrapper.find('[data-testid="research-report"]').exists()).toBe(true)
       })
-      const line = wrapper.get('[data-testid="research-progress"]')
-      expect(line.text()).toContain('its own review found 9 points')
+      const block = wrapper.get('[data-testid="research-report-revisions"]')
+      expect(block.text()).toContain('2 rounds')
+      expect(wrapper.find('[data-testid="research-progress"]').exists()).toBe(false)
       expect(wrapper.get('[data-testid="research-report-revision"]').text()).toContain('Version 2')
+      wrapper.unmount()
+    })
+
+    it('keeps a round\'s line when the job never wrote a report', async () => {
+      stubStorage()
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target.startsWith('/v1/facets')) return facetsResponse()
+        if (target.includes('/v1/conversations/c1')) {
+          return new Response(JSON.stringify({
+            id: 'c1',
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-02T00:00:00Z',
+            messages: [
+              { id: 'm0', role: 'user', content: 'q', created_at: '2026-01-01T00:00:00Z' },
+              {
+                id: 'm1', role: 'assistant', kind: 'research_progress',
+                content: 'The draft is written, and its own review found 4 points it would search again for.',
+                payload: { job_id: 'job-1', rounds: 1, gaps: ['one gap'] },
+                created_at: '2026-01-01T00:00:01Z',
+              },
+            ],
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-progress"]').exists()).toBe(true)
+      })
+      expect(wrapper.get('[data-testid="research-progress"]').text()).toContain('4 points')
+      wrapper.unmount()
+    })
+
+    it('keeps a failed job\'s line outside the report card', async () => {
+      stubStorage()
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target.startsWith('/v1/facets')) return facetsResponse()
+        if (target.includes('/v1/conversations/c1')) {
+          return new Response(JSON.stringify({
+            id: 'c1',
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-02T00:00:00Z',
+            messages: [
+              { id: 'm0', role: 'user', content: 'q', created_at: '2026-01-01T00:00:00Z' },
+              {
+                id: 'm1', role: 'assistant', kind: 'research_progress',
+                content: 'The draft is written, and its own review found 4 points it would search again for.',
+                payload: { job_id: 'job-1', rounds: 1, gaps: ['one gap'] },
+                created_at: '2026-01-01T00:00:01Z',
+              },
+              {
+                id: 'm2', role: 'assistant', content: 'It narrowed [1].', kind: 'research_report',
+                payload: { job_id: 'job-1', question: 'q', exports: {} },
+                created_at: '2026-01-01T00:00:02Z',
+              },
+              {
+                id: 'm3', role: 'assistant', kind: 'research_progress',
+                content: 'This job stopped before it wrote a report.',
+                payload: { job_id: 'job-2', failed: true },
+                created_at: '2026-01-01T00:00:03Z',
+              },
+            ],
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-report-revisions"]').exists()).toBe(true)
+      })
+      expect(wrapper.get('[data-testid="research-progress-failed"]').text()).toContain('stopped before')
       wrapper.unmount()
     })
 
