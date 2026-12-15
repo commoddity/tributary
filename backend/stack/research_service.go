@@ -89,7 +89,7 @@ func NewResearchService(cfg config.Config, st *store.Store, retriever search.Ret
 			Tokens:      cfg.ChatContextBudgetTokens,
 			MinPassages: cfg.ChatMinPassages,
 		}
-		svc.Clarifier = research.CorpusClarifier{Store: st, Engine: engine, Prompts: prompts.Loader{}}
+		svc.Clarifier = research.CorpusClarifier{Store: st, Engine: engine, Prompts: prompts.Loader{}, Trace: svc.Trace}
 	}
 	return svc, nil
 }

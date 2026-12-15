@@ -4,13 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/commoddity/tributary/backend/clarify"
 	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/prompts"
+	"github.com/commoddity/tributary/backend/reading"
 	"github.com/commoddity/tributary/backend/report"
 )
 
@@ -203,6 +206,33 @@ func TestDebugBundle_omitsTheParentOfAFirstQuestion(t *testing.T) {
 	}
 	if jobs[1]["follow_up_of"] != parent.String() {
 		t.Fatalf("follow_up_of = %v, want %s", jobs[1]["follow_up_of"], parent)
+	}
+}
+
+func TestDebugBundle_carriesTheChatKnobsAClarificationRanUnder(t *testing.T) {
+	id := uuid.New()
+	st := &checkpointStore{bundleStore{
+		detail: store.ConversationDetail{ConversationSummary: store.ConversationSummary{ID: id}},
+	}}
+	svc := newBundleService(st)
+	svc.Clarifier = CorpusClarifier{Engine: &clarify.Engine{
+		Budget: reading.Budget{Tokens: 16_000, MinPassages: 3}, Keep: 12,
+	}}
+
+	bundle, err := svc.DebugBundle(context.Background(), "dev", id)
+	if err != nil {
+		t.Fatalf("DebugBundle: %v", err)
+	}
+	got := bundle.Meta.Knobs.Chat
+	if got.ContextBudgetTokens != 16_000 || got.MinPassages != 3 || got.SearchKeep != 12 {
+		t.Fatalf("chat knobs = %+v, want the budget, the floor and search.keep", got)
+	}
+	raw, err := json.Marshal(bundle.Meta.Knobs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"search_keep":12`) {
+		t.Fatalf("the field is not named search_keep, so a reader cannot tell which knob it is: %s", raw)
 	}
 }
 

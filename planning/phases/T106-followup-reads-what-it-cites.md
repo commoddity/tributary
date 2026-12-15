@@ -1,6 +1,6 @@
 # T106 — A follow-up reads the passage it cites
 
-**Status**: Pending
+**Status**: Planned
 **Feature**: F18
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T101
@@ -18,6 +18,7 @@ Subjects are `F18 T106 Sn <sentence>.`
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-15 | created | — | Pending | A debug bundle showed a follow-up given 4 of a report's 57 cited passages, and none of the ones its question named | |
+| 2026-12-15 | planned | Pending | Planned | The clarify trace reuses the service's own `TraceFunc` instead of a new store method, and the reduced-set *line* is left to T107 while the bundle record lands here | |
 
 ## Description
 
@@ -50,13 +51,10 @@ of runs that closes the feature.
       A `clarify` trace record then carries the passages supplied, the omitted count and
       `clarify_answer.prompt`'s version
       (`backend/research/debug.go`, `docs/src/content/docs/reference/debug-export.md`). No
-      migration — `research_trace` rows key on `job_id` and the column set is unchanged — **but
-      the write path does not exist yet**: `ClarifyStore` (`backend/research/clarify.go:17`) has
-      `LatestReport`, `BeginChatTurn`, `SaveAssistantMessage` and no trace writer, and
-      `TraceFunc` is only reachable from the research deps (`harvest.go`, `service.go`). So S1
-      adds one method to that interface (and to the store, reusing `InsertResearchTrace`) and
-      calls it from `CorpusClarifier.Clarify`, where the passages and the omitted count are
-      already in hand. A bundle from this run states 4 supplied of 57; today it says nothing.
+      migration — `research_trace` rows key on `job_id` and the column set is unchanged. The write
+      path is the service's existing `TraceFunc` (settled 2026-12-15, see the execution plan): the
+      clarifier receives it, so `ClarifyStore` gains no method and the debug flag gates this stage
+      like every other. A bundle from this run states 4 supplied of 57; today it says nothing.
 - [ ] **S2, a cited passage is supplied as its own chunk.** Add `Engine.ChunkTexts
       func(ctx, []int64) (map[int64]string, error)` wired to `store.ListChunkTexts` in
       `backend/stack/research_service.go`, and build cited passages from it before any
@@ -83,33 +81,209 @@ of runs that closes the feature.
       `docs/src/content/docs/reference/debug-export.md` gains the `chat` knobs and the clarify
       record.
 
-## Tests to add
+## Execution plan (filled by /task-1-plan)
 
-- `TestClarifySuppliesCitedChunksWithinBudget` — 48 cited chunks over a 200k-char section all
-  arrive inside a 16,000-token budget, where today four pass.
-- `TestClarifyRanksCitedChunksByQuestionTerms` — a fixture rebuilt from this run's 95 evidence
-  rows supplies the four Cuba chunks, in a follow-up that names "Cuban".
-- `TestClarifyFallsBackToCitationOrderOnAVagueQuestion` — "more detail" matches no term and
-  leaves the order untouched.
-- `TestBundleRecordsWhatClarifyRead` — the bundle carries the supplied count, the omitted count
-  and the prompt version.
-- `TestWindowedPassageCitesTheRenderedSpan` — a windowed passage's locator contains its quoted
-  sentence; the locator this run recorded for chunk `26847` does not.
+**Date:** 2026-12-15
+**Codebase snapshot:** `16483dc` on `T95-two-views-proof`
+**Feature:** F18
+**Behavior change:** yes
+**Irreversible:** no
 
-## Verify commands
+### Context for executor
+
+A clarification must read the report's own cited chunks first, so the evidence it needs fits inside
+`chat.context_budget_tokens`. Today every cited source is expanded *whole* — `hitOf(src)` builds a
+`search.Hit` and `AssembleBudgeted` calls `ExpandWhole` on it — and two 200k-character sections
+spend the entire 16,000-token budget on four passages.
+
+The fix is already half-built: `store.ListChunkTexts` returns chunk bodies, `(*store.Store).ChunkTextsByID`
+(`backend/database/store/research_debug.go:110`) already wraps it as `map[int64]string`, and a
+chunk's body is ~390 tokens. Supply that instead of expanding.
+
+**Two stub corrections this planning pass settles** (the stub is superseded where it differs):
+
+1. **The clarify trace reuses the service's `TraceFunc`, not a new store method.** The stub proposed
+   adding a trace writer to `ClarifyStore`. The `Service` already carries `s.Trace TraceFunc`
+   (`backend/research/service.go:333`), wired to `store.SaveTrace` only when `debug.research_export`
+   is on (`backend/stack/research_service.go:82-84`), and a clarification knows the job id it is
+   about — so `CorpusClarifier` gains a `Trace TraceFunc` field and the clarify record is written
+   under that job. No interface method, no store method, and the flag keeps doing exactly what it
+   does for every other stage.
+2. **The reduced-set line is T107's, not this task's.** The stub's Risks line already hands it over;
+   the Requirements do not. S1 records the counts in the bundle; nothing here writes the `Limit:`
+   line into stored content. T107 does that and would otherwise duplicate this slice.
+
+Key files: `backend/clarify/retrieve.go`, `assemble.go`, `engine.go`, `passage.go`,
+`backend/research/clarify.go`, `debug.go`, `backend/stack/research_service.go`,
+`docs/src/content/docs/concepts/research.md`, `docs/src/content/docs/reference/debug-export.md`.
+
+Invariants that apply (`harness.mdc`, `retrieval.mdc`, `go.mdc`): the harness reads the corpus only
+through `search.Retriever`; a citation must resolve to a verified passage; never iterate a map for
+ordered output; no test calls a paid API (fakes only); comments follow `comments.mdc` — no comment
+inside a function body.
+
+### Reality check
+
+- `AssembleBudgeted` (`clarify/retrieve.go:109`) logs `context_budget` with `passages`, `omitted`
+  and `candidates` but returns only `[]Passage`, so nothing downstream can record the counts. It has
+  two callers, both in `clarify` (`InitialRetrieve`, `Gather`).
+- `Gather` (`clarify/retrieve.go:63`) has exactly one caller: `CorpusClarifier.Clarify`
+  (`research/clarify.go:86`). It takes nine parameters; a tenth would be unreadable.
+- `report.Source` carries `ChunkID`, `DocumentID`, `Locator` and `Quote`, so a cited chunk's
+  locator is already the span the report's own footnote points at. Nothing new is needed for it.
+- `Passage.Locator` is set from `e.Hit.Locator` (`clarify/assemble.go:43`). A windowed unit's own
+  span is on `e.Unit.Locator` and is currently discarded — that is S4's defect.
+- `BundleKnobs` (`research/debug.go:50`) has no chat field. The values live on
+  `svc.Clarifier.Engine` (`.Budget.Tokens`, `.Budget.MinPassages`, `.Keep`), not on `Service`, so
+  the bundle reads them from there and no constructor changes.
+- `PromptFile = "clarify_answer.prompt"` is exported by `clarify` and already in `bundlePrompts`,
+  so the prompt text and version are in the bundle; what is missing is which version a *turn* ran.
+- `store.ChunkTextsByID` already has the exact signature S2 needs.
+
+### Steps
+
+1. **S1 — the bundle says what clarify read.**
+   - In `backend/research/debug.go`, add `Chat BundleChat `json:"chat"`` to `BundleKnobs` with
+     `ContextBudgetTokens int `json:"context_budget_tokens"``, `MinPassages int `json:"min_passages"``
+     and `SearchKeep int `json:"search_keep"``. Read them in `DebugBundle` **and** `DebugJobBundle`
+     from `s.Clarifier.Engine` (a nil engine or zero budget yields zeros, which reads as "not
+     configured" rather than a wrong number). The `search_keep` field's doc comment names it as the
+     `search.keep` setting, because the value sits in the chat object for where it acts, not for
+     which section of the config it comes from.
+   - In `backend/research/clarify.go`, add `Trace TraceFunc` to `CorpusClarifier` and record one
+     `TraceEvent{Stage: "clarify", Kind: "clarify"}` under the report's job id, with a payload of
+     `cited` (sources considered), `supplied`, `omitted`, `candidates`, `used_tokens`,
+     `budget_tokens`, `supplied_chunk_ids` and `prompt_version`. Record it after the prompt version
+     is read and before the model call, so a turn that fails to generate still leaves its record.
+   - In `backend/stack/research_service.go`, pass `Trace: svc.Trace` when building the
+     `CorpusClarifier`. The flag that already gates every other stage gates this one.
+   → verify: `TestBundleRecordsWhatClarifyRead` fails first (no `chat` object, no trace row), then
+     passes; `TestNewResearchService_wiresTheClarifier` still passes with the flag off, and a new
+     case in `backend/stack/research_service_test.go` asserts the clarifier's trace is nil when
+     `debug.research_export` is off and non-nil when it is on.
+
+2. **S2 — a cited passage is supplied as its own chunk.**
+   - `clarify.Engine` gains `ChunkTexts func(ctx context.Context, ids []int64) (map[int64]string, error)`.
+   - `Gather` becomes a method, `func (e *Engine) Gather(ctx context.Context, question string, cited []report.Source, documents []int64) (Context, error)`, because a tenth parameter is unreadable; `CorpusClarifier.Clarify` calls `c.Engine.Gather(...)`.
+   - Turn `AssembleBudgeted` into `assembleBudgeted(ctx, r, candidates []candidate, budget, log) ([]Passage, Selection)`
+     where `candidate` is `{Hit search.Hit; Text string}`: a non-empty `Text` is used as the unit body
+     with no expansion, an empty one goes through the existing `ExpandWhole`/`Expand` path. Build the
+     cited candidates from `e.ChunkTexts` over `cited`'s chunk ids; a cited chunk whose text did not
+     come back is dropped rather than expanded, and search hits over the cited works follow.
+   - `Context` gains `Selection` (`Supplied`, `Omitted`, `Candidates`, `UsedTokens`, `BudgetTokens`),
+     filled from the same `reading.Used` the log line already reads.
+   → verify: `TestClarifySuppliesCitedChunksWithinBudget` fails first — 48 cited chunks of ~300 tokens
+     over a section that `ExpandWhole` reports as 200k characters supply 4 passages today, and 48
+     after — then passes.
+
+3. **S3 — the cited passages are ordered by what the question asks.**
+   - In `backend/clarify`, add `rankCited(question string, cited []report.Source, texts map[int64]string) []report.Source`
+     scoring each source by how many distinct question terms appear in its `Title`, its `SectionPath`
+     and its chunk text (case-folded, punctuation trimmed, terms under 4 runes and function words
+     dropped through a small local table — `clarify` cannot import `research`, and copying its
+     `queryStop` table is the alternative the one-way dependency rules out).
+   - Stable-sort by score descending; zero scores keep citation order, so a question sharing no term
+     with any chunk leaves the list untouched with no separate branch. Call it in `Gather` before
+     the candidates are built.
+   → verify: `TestClarifyRanksCitedChunksByQuestionTerms` fails first (four Cuba chunks arrive
+     fourth-eighth, so a budget of four passages misses them) and passes; 
+     `TestClarifyFallsBackToCitationOrderOnAVagueQuestion` passes and would fail if the ranker
+     reordered equal scores.
+
+4. **S4 — a windowed passage cites the span it rendered.**
+   - In `clarify/assemble.go`, take `Locator` from `e.Unit.Locator` when `e.Unit.Truncated` is set and
+     the unit carries one, and from `e.Hit.Locator` otherwise. A whole unit keeps pointing at the
+     chunk the report names; only a window, whose text extends past that chunk, points at the window.
+   → verify: `TestWindowedPassageCitesTheRenderedSpan` fails first (a truncated unit's locator is
+     replaced by the hit's) and passes; the existing `TestAssemble_numbering` and
+     `TestAssemble_carriesTruncation` stay green.
+
+5. **S5 — the docs say what a clarification reads.**
+   - `docs/src/content/docs/concepts/research.md:113`: state that the report's own cited chunks are
+     read first, ordered by what the question names, and a search of the cited works fills what the
+     budget leaves.
+   - `docs/src/content/docs/concepts/research.md:165`: the "one retrieval confined to the report's
+     cited works plus one generation" sentence becomes two reads then one generation.
+   - `docs/src/content/docs/reference/debug-export.md`: `meta.knobs.chat` in the knobs table (naming
+     `search_keep` as the `search.keep` setting) and a `clarify` row in the trace table.
+   → verify: `make verify` green; the two sentences no longer say one retrieval.
+
+### Tests to add
+
+- `clarify/retrieve_test.go`: `TestClarifySuppliesCitedChunksWithinBudget` — 48 cited sources whose
+  chunk texts are ~300 tokens each, an `ExpandWholeFn` that reports a 200,000-character section and
+  an `ExpandFn` that returns a 4,000-token window, budget `{Tokens: 16_000, MinPassages: 3}`: all 48
+  arrive, and every supplied passage's text is its chunk body, not a section.
+- `clarify/retrieve_test.go`: `TestClarifyRanksCitedChunksByQuestionTerms` — eight cited sources
+  where four mention "Cuban" in title, section path and body; the question names Cuban agriculture;
+  a budget that fits four passages supplies exactly those four.
+- `clarify/retrieve_test.go`: `TestClarifyFallsBackToCitationOrderOnAVagueQuestion` — "more detail
+  please" shares no term, and the supplied passages are the first cited sources in citation order.
+- `clarify/assemble_test.go`: `TestWindowedPassageCitesTheRenderedSpan` — a truncated unit whose own
+  locator spans 566,623–567,000 and whose hit spans 569,014–570,829 produces a passage locator at
+  the unit's span; a whole unit keeps the hit's.
+- `research/clarify_test.go` (new, unit, with a fake implementing `ClarifyStore` and a captured
+  `TraceFunc`): `TestBundleRecordsWhatClarifyRead` — the bundle's `meta.knobs.chat` carries the
+  budget, the floor and `search.keep` from the engine; the recorded trace row names the supplied and
+  omitted counts and the prompt version.
+- `backend/stack/research_service_test.go`: the clarifier's `Trace` is set when
+  `debug.research_export` is on and nil when it is off.
+
+### Commit subjects
+
+1. `F18 T106 S1 Record what a clarification read in the bundle.`
+2. `F18 T106 S2 Supply a cited passage as its own chunk.`
+3. `F18 T106 S3 Read the cited chunks the question names first.`
+4. `F18 T106 S4 Cite the span a windowed passage rendered.`
+5. `F18 T106 S5 Describe what a clarification now reads.`
+
+### Verify commands
 
 ```bash
 go -C backend test ./clarify/... -v
 go -C backend test ./research/ -run TestBundleRecordsWhatClarifyRead -v
+go -C backend test ./stack/ -run TestNewResearchService -v
 make verify
 ```
 
-## Risks / pitfalls
+### Risks / pitfalls
 
-- **Supplying chunk text changes what clarify answers from.** A follow-up needing a sentence
-  outside the cited chunk loses it; search hits over the cited works are the second tier for
-  that case, and T107's reduced-set note stops the loss from reading as a finding.
-- **Ranking by question terms is brittle on a vague follow-up.** It falls back to citation
-  order when no term matches, and that fallback is tested rather than assumed.
-- Raising `chat.context_budget_tokens` is **not** the fix: the selection is the cause, not the
-  ceiling.
+- **A cited passage's locator is the report's own.** `store.ChunkText` carries no char span, so a
+  cited passage takes `report.Source.Locator`, which is the span the report's footnote already
+  points at. That keeps the two views agreeing; T109 revisits attribution for merged hits.
+- **Supplying chunk text changes what clarify answers from.** A follow-up needing a sentence outside
+  the cited chunk loses it; search hits over the cited works are the second tier for that case, and
+  T107's reduced-set note stops the loss from reading as a finding.
+- **Ranking by question terms is brittle on a vague follow-up.** It falls back to citation order when
+  no term matches, and that fallback is tested rather than assumed.
+- Raising `chat.context_budget_tokens` is **not** the fix: the selection is the cause, not the ceiling.
+- Do not change `InitialRetrieve`'s behaviour beyond the signature: the corpus-wide quick path has no
+  cited chunks and must keep expanding.
+
+### Pause points
+
+- none. No auth, no migration, no deletion, no paid run: every test uses fakes, and the model calls a
+  live clarification makes are the operator's normal use of the app.
+
+### Out of scope
+
+- The `Limit:` line a reduced answer carries (T107).
+- Re-attributing a quote to the chunk that holds it, and the reviewer's evidence (T109).
+- Any change to `chat.context_budget_tokens` or its default.
+- The report's prose, the writer prompt and the planner.
+
+## Commits
+
+| Sub | Subject | SHA |
+| --- | ------- | --- |
+| S1 | Record what a clarification read in the bundle. | — |
+| S2 | Supply a cited passage as its own chunk. | — |
+| S3 | Read the cited chunks the question names first. | — |
+| S4 | Cite the span a windowed passage rendered. | — |
+| S5 | Describe what a clarification now reads. | — |
+
+## Notes
+
+The execution plan above supersedes the earlier stub text where the two differ: the clarify trace
+rides the service's existing `TraceFunc` rather than a new `ClarifyStore` method, and the reduced
+answer's `Limit:` line belongs to T107.

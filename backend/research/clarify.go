@@ -49,6 +49,7 @@ type CorpusClarifier struct {
 	Store   ClarifyStore
 	Engine  *clarify.Engine
 	Prompts prompts.Loader
+	Trace   TraceFunc
 }
 
 // Clarify answers a follow-up from the report this service's job wrote.
@@ -87,6 +88,16 @@ func (c CorpusClarifier) Clarify(ctx context.Context, owner string, id uuid.UUID
 	if err != nil {
 		return err
 	}
+	promptVer, _ := c.Prompts.Version("clarify_answer.prompt")
+	c.Trace.record(ctx, c.Engine.Log, id, TraceEvent{
+		Stage: "clarify", Kind: "clarify",
+		Payload: clarifyRecord{
+			Question: question, Cited: len(rep.Sources), Supplied: passages.Selection.Supplied,
+			Omitted: passages.Selection.Omitted, Candidates: passages.Selection.Candidates,
+			UsedTokens: passages.Selection.UsedTokens, BudgetTokens: passages.Selection.BudgetTokens,
+			Keep: c.Engine.Keep, PromptVersion: promptVer, SuppliedChunkIDs: suppliedChunks(passages.Passages),
+		},
+	})
 	if err := sink(clarify.Event{
 		Type:           clarify.EventMeta,
 		ConversationID: conv.String(), MessageID: turn.AssistantMessageID.String(),
@@ -96,7 +107,6 @@ func (c CorpusClarifier) Clarify(ctx context.Context, owner string, id uuid.UUID
 
 	var content strings.Builder
 	var cites []store.StoredCitation
-	promptVer, _ := c.Prompts.Version("clarify_answer.prompt")
 	save := store.AssistantSave{MessageID: turn.AssistantMessageID, PromptVersion: promptVer}
 	forward := func(ev clarify.Event) error {
 		switch ev.Type {

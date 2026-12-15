@@ -14,8 +14,20 @@ import (
 )
 
 type Context struct {
-	Passages []Passage
-	Warnings []string
+	Passages  []Passage
+	Warnings  []string
+	Selection Selection
+}
+
+// Selection is how much of a clarification's candidate set reached the answer.
+// Without it a bundle cannot tell four passages of fifty-seven from fifty-seven,
+// and an absence in the answer reads as a finding.
+type Selection struct {
+	Supplied     int
+	Omitted      int
+	Candidates   int
+	UsedTokens   int
+	BudgetTokens int
 }
 
 // InitialRetrieve searches the question, expands, and assembles passages.
@@ -56,7 +68,8 @@ func InitialRetrieve(ctx context.Context, r search.Retriever, question string, f
 	if keep > 0 && len(unique) > keep {
 		unique = unique[:keep]
 	}
-	return AssembleBudgeted(ctx, r, unique, budget, log), nil
+	passages, _ := AssembleBudgeted(ctx, r, unique, budget, log)
+	return passages, nil
 }
 
 // Gather builds the reading set for one clarification.
@@ -89,7 +102,7 @@ func Gather(ctx context.Context, r search.Retriever, question string, cited []re
 		order = append(order, hitOf(src))
 	}
 	order = append(order, hits...)
-	out.Passages = AssembleBudgeted(ctx, r, order, budget, log)
+	out.Passages, out.Selection = AssembleBudgeted(ctx, r, order, budget, log)
 	return out, nil
 }
 
@@ -106,7 +119,7 @@ func hitOf(src report.Source) search.Hit {
 	return h
 }
 
-func AssembleBudgeted(ctx context.Context, r search.Retriever, order []search.Hit, budget reading.Budget, log *slog.Logger) []Passage {
+func AssembleBudgeted(ctx context.Context, r search.Retriever, order []search.Hit, budget reading.Budget, log *slog.Logger) ([]Passage, Selection) {
 	var used reading.Used
 	used.Budget = budget
 	seenSection := make(map[string]struct{}, len(order))
@@ -124,7 +137,7 @@ func AssembleBudgeted(ctx context.Context, r search.Retriever, order []search.Hi
 		if budget.Tokens <= 0 {
 			u, err := r.Expand(ctx, id)
 			if err != nil {
-				return nil
+				return nil, Selection{}
 			}
 			expanded = append(expanded, ExpandedHit{Hit: hit, Unit: u})
 			continue
@@ -159,6 +172,10 @@ func AssembleBudgeted(ctx context.Context, r search.Retriever, order []search.Hi
 		}
 		expanded = append(expanded, ExpandedHit{Hit: hit, Unit: u})
 	}
+	sel := Selection{
+		Supplied: used.Count, Omitted: used.Omitted(), Candidates: len(order),
+		UsedTokens: used.Tokens, BudgetTokens: budget.Tokens,
+	}
 	if log != nil {
 		log.Info("context_budget",
 			slog.Int("budget_tokens", budget.Tokens),
@@ -167,7 +184,7 @@ func AssembleBudgeted(ctx context.Context, r search.Retriever, order []search.Hi
 			slog.Int("omitted", used.Omitted()),
 			slog.Int("candidates", len(order)))
 	}
-	return Assemble(expanded)
+	return Assemble(expanded), sel
 }
 
 func sectionKey(u reading.Unit) (string, bool) {
