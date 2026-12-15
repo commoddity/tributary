@@ -58,6 +58,7 @@ func NewResearchService(cfg config.Config, st *store.Store, retriever search.Ret
 		Retriever: retriever, Model: mdl, Store: st, Methods: methods,
 		Config: research.DefaultHarvest(), Log: logx.WithComponent(handler, "research"),
 		SkipRerank: !cfg.ResearchRerank,
+		ChunkTexts: st.ChunkTextsByID,
 	}
 	writer := research.WriteDeps{
 		Model: mdl, Loader: prompts.Loader{}, Store: st,

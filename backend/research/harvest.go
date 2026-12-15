@@ -93,7 +93,10 @@ type HarvestDeps struct {
 	// Emit receives progress for the SSE stream. Nil is fine.
 	Emit             func(event string, detail map[string]any)
 	StandingQuestion string
-	Trace            TraceFunc
+	// ChunkTexts is read so a quote can be attributed to the chunk that holds it. Nil
+	// leaves a joined hit's quote dropped rather than blamed on its first chunk.
+	ChunkTexts func(ctx context.Context, ids []int64) (map[int64]string, error)
+	Trace      TraceFunc
 }
 
 // TargetedHarvest runs only the gaps a self-review listed. It reuses the
@@ -621,7 +624,8 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 	d.step(job, sub, "reading", fmt.Sprintf("Reading %d %s: %s",
 		len(chosen), plural(len(chosen), "passage", "passages"), titlesOf(chosen)),
 		map[string]any{"reading": len(chosen), "works": titlesOf(chosen)})
-	prompt := readPrompt(base, job, sub, method, glossary, chosen, d.StandingQuestion)
+	texts := d.chunkTexts(ctx, chosen)
+	prompt := readPrompt(base, job, sub, method, glossary, chosen, d.StandingQuestion, texts)
 	answer, err := d.Model.Generate(ctx, model.GenerateRequest{
 		Messages:   []model.Message{{Role: "user", Content: prompt}},
 		MaxTokens:  readTokens(len(prompt)),
@@ -677,19 +681,13 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 		return 0, 1, nil
 	}
 	kept, dropped := 0, 0
-	byID := make(map[int64]search.Hit, len(chosen))
-	for _, hit := range chosen {
-		if len(hit.ChunkIDs) > 0 {
-			byID[hit.ChunkIDs[0]] = hit
-		}
-	}
 	for _, item := range items {
-		hit, ok := byID[item.ChunkID]
-		if !ok || !quoteIn(item.Quote, hit.Passage) {
+		owner, ok := attributeQuote(chosen, texts, item)
+		if !ok {
 			dropped++
 			continue
 		}
-		if err := d.Store.SaveEvidence(ctx, job.ID, evidenceOf(sub.ID, hit, item)); err != nil {
+		if err := d.Store.SaveEvidence(ctx, job.ID, evidenceOf(sub.ID, owner.hit, owner)); err != nil {
 			return kept, dropped, err
 		}
 		kept++
@@ -697,8 +695,76 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 	return kept, dropped, nil
 }
 
+type attributed struct {
+	hit     search.Hit
+	chunkID int64
+	quote   string
+	note    string
+}
+
+func attributeQuote(chosen []search.Hit, texts map[int64]string, item evidenceItem) (attributed, bool) {
+	owner := search.Hit{}
+	var ids []int64
+	for _, hit := range chosen {
+		if !containsID(hit.ChunkIDs, item.ChunkID) {
+			continue
+		}
+		owner, ids = hit, hit.ChunkIDs
+		break
+	}
+	if owner.DocumentID == 0 && len(ids) == 0 {
+		return attributed{}, false
+	}
+	if len(ids) == 1 {
+		if !quoteIn(item.Quote, owner.Passage) {
+			return attributed{}, false
+		}
+		return attributed{hit: owner, chunkID: ids[0], quote: item.Quote, note: item.Note}, true
+	}
+	for _, id := range ids {
+		text, ok := texts[id]
+		if !ok {
+			continue
+		}
+		if quoteIn(item.Quote, text) {
+			return attributed{hit: owner, chunkID: id, quote: item.Quote, note: item.Note}, true
+		}
+	}
+	return attributed{}, false
+}
+
+func (d HarvestDeps) chunkTexts(ctx context.Context, chosen []search.Hit) map[int64]string {
+	out := map[int64]string{}
+	if d.ChunkTexts == nil {
+		return out
+	}
+	ids := make([]int64, 0, len(chosen))
+	for _, hit := range chosen {
+		ids = append(ids, hit.ChunkIDs...)
+	}
+	if len(ids) == 0 {
+		return out
+	}
+	texts, err := d.ChunkTexts(ctx, ids)
+	if err != nil {
+		d.logInfo("research_harvest", "outcome", "chunk_texts_failed", "error", err.Error())
+		return out
+	}
+	return texts
+}
+
+func containsID(ids []int64, want int64) bool {
+	for _, id := range ids {
+		if id == want {
+			return true
+		}
+	}
+	return false
+}
+
 type traceHit struct {
 	ChunkID    int64    `json:"chunk_id"`
+	Chunks     []int64  `json:"chunks,omitempty"`
 	DocumentID int64    `json:"document_id"`
 	Title      string   `json:"title"`
 	Section    []string `json:"section"`
@@ -713,7 +779,8 @@ func traceHits(hits []search.Hit) []traceHit {
 			continue
 		}
 		out = append(out, traceHit{
-			ChunkID: hit.ChunkIDs[0], DocumentID: hit.DocumentID, Title: hit.Title,
+			ChunkID: hit.ChunkIDs[0], Chunks: append([]int64(nil), hit.ChunkIDs...),
+			DocumentID: hit.DocumentID, Title: hit.Title,
 			Section: hit.SectionPath, Score: hit.Score, Passage: hit.Passage,
 		})
 	}
@@ -870,9 +937,7 @@ func shownInShortlist(hits []search.Hit) []search.Hit {
 	return out
 }
 
-// readPrompt sends the chosen passages whole, so every quote comes from text
-// the model actually read.
-func readPrompt(base string, job store.ResearchJob, sub SubQuestion, method string, glossary map[string]string, hits []search.Hit, standing string) string {
+func readPrompt(base string, job store.ResearchJob, sub SubQuestion, method string, glossary map[string]string, hits []search.Hit, standing string, texts map[int64]string) string {
 	var b strings.Builder
 	b.WriteString(base)
 	b.WriteString("\n\nStage 2 of 2: keep what you can quote.\n")
@@ -889,17 +954,39 @@ func readPrompt(base string, job store.ResearchJob, sub SubQuestion, method stri
 		spent += len(hit.Passage)
 		shown++
 		section := strings.Join(hit.SectionPath, " › ")
-		fmt.Fprintf(&b, "\n[chunk %d] %s", hit.ChunkIDs[0], hit.Title)
-		if section != "" {
-			fmt.Fprintf(&b, " — %s", section)
+		if !labelsEveryConstituent(hit, texts) {
+			writePassage(&b, hit.ChunkIDs[0], hit.Title, section, hit.Passage)
+			continue
 		}
-		b.WriteString("\n")
-		b.WriteString(hit.Passage)
-		b.WriteString("\n")
+		for _, id := range hit.ChunkIDs {
+			writePassage(&b, id, hit.Title, section, texts[id])
+		}
 	}
 	b.WriteString("\nAnswer with a JSON array and nothing else: [{\"chunk_id\": 12, \"quote\": \"words copied from that passage\", \"note\": \"why it matters\"}]\n")
 	b.WriteString("The quote must appear word for word in the passage. If nothing answers the sub-question, answer [].\n")
 	return b.String()
+}
+
+func writePassage(b *strings.Builder, id int64, title, section, text string) {
+	fmt.Fprintf(b, "\n[chunk %d] %s", id, title)
+	if section != "" {
+		fmt.Fprintf(b, " — %s", section)
+	}
+	b.WriteString("\n")
+	b.WriteString(text)
+	b.WriteString("\n")
+}
+
+func labelsEveryConstituent(hit search.Hit, texts map[int64]string) bool {
+	if len(hit.ChunkIDs) < 2 {
+		return false
+	}
+	for _, id := range hit.ChunkIDs {
+		if _, ok := texts[id]; !ok {
+			return false
+		}
+	}
+	return true
 }
 
 func writeContext(b *strings.Builder, job store.ResearchJob, sub SubQuestion, method string, glossary map[string]string, standing string) {
@@ -1058,15 +1145,15 @@ func quoteIn(quote, passage string) bool {
 	return reading.QuoteAppears(quote, passage)
 }
 
-func evidenceOf(sub string, hit search.Hit, item evidenceItem) store.Evidence {
+func evidenceOf(sub string, hit search.Hit, item attributed) store.Evidence {
 	var published *time.Time
 	if !hit.PublishedAt.IsZero() {
 		t := hit.PublishedAt
 		published = &t
 	}
 	return store.Evidence{
-		ChunkID: item.ChunkID, DocumentID: hit.DocumentID, SubQuestion: sub,
-		Quote: item.Quote, Note: item.Note, Title: hit.Title, Kind: string(hit.Kind),
+		ChunkID: item.chunkID, DocumentID: hit.DocumentID, SubQuestion: sub,
+		Quote: item.quote, Note: item.note, Title: hit.Title, Kind: string(hit.Kind),
 		SourceName: hit.SourceName, Authors: hit.Authors, PublishedAt: published,
 		DeepLink: hit.DeepLink, SourceLink: hit.SourceLink,
 		SectionPath: hit.SectionPath, Truncated: false, Locator: hit.Locator,

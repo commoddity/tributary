@@ -88,7 +88,7 @@ func TestAFollowUpCarriesItsStandingQuestionIntoTheHarvest(t *testing.T) {
 		t.Fatalf("the shortlist prompt did not say what a pronoun refers to:\n%s", with)
 	}
 
-	read := readPrompt("base", job, sub, "literature-review", nil, nil, standing)
+	read := readPrompt("base", job, sub, "literature-review", nil, nil, standing, nil)
 	if !strings.Contains(read, "anti-terror laws") {
 		t.Fatalf("the read prompt omitted the standing question:\n%s", read)
 	}
