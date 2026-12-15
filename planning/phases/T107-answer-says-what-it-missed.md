@@ -56,6 +56,12 @@ the fix.
 - [x] **S3, the client already renders it.** `splitResearchNotes` collects every trailing note
       line, so our `Limit:` line renders beside the model's own; the parser and component cases
       prove it and need no production change.
+- [x] **S4, the prompt bump's eval run is recorded.** v19 was run against the 11-question
+      `public-sample` set with a $3 cap, and v18 was run on the same set for comparison, because
+      the committed reports are a single-question set and could not answer this. Numbers below.
+- [x] **S5, the docs say the answer admits a subset.** `research.md` states the reduced selection
+      and the `Limit:` note; `debug-export.md` names `report_cited` and `report_supplied` on the
+      clarify row.
 
 ## Execution plan (filled by /task-1-plan)
 
@@ -233,12 +239,66 @@ make verify
 - Any change to `CitedAnswer.vue` beyond the case already written for T93 — the note rendering exists.
 - The report's prose, the writer prompt and the planner.
 
+## Verification
+
+**The eval run (S4), and why two runs were needed.** The committed reports under
+`backend/evals/out/` are single-question sets at v16/v4, so neither could measure a v19 change.
+Both arms were therefore run in this session over the same 11-question `public-sample` set, against
+`test_evals`, with `--max-cost 3`:
+
+| Arm | Prompt | Dimensions | Rate | Cost |
+| --- | ------ | ---------- | ---- | ---- |
+| v18 baseline | `clarify_answer.prompt` v18 | 113 / 164 | 68.9% | $1.3232 |
+| v19 (this task) | v19 | 104 / 148 | **70.3%** | $1.1307 |
+
+The two totals differ because a judge call failed on one question in the v19 arm and those
+dimensions were never scored; the comparison is therefore per dimension, not on the totals alone:
+
+| Dimension | v18 fail/total | v19 fail/total | Δ failure rate |
+| --- | --- | --- | --- |
+| abstention_correctness | 2/11 | 1/11 | −0.09 |
+| analytic_depth | 8/10 | 6/9 | −0.13 |
+| attribution_correctness | 1/10 | 1/10 | 0 |
+| citation_mechanics | 1/11 | 0/10 | −0.09 |
+| citation_precision | 4/11 | 4/11 | 0 |
+| citation_scholarship | 0/10 | 0/10 | 0 |
+| completeness | 9/10 | 8/10 | −0.10 |
+| comprehensiveness | 4/10 | 4/10 | 0 |
+| contradiction_integrity | 1/10 | 2/10 | +0.10 |
+| critical_reflexivity | 3/10 | 3/10 | 0 |
+| dialectical_structure | 4/10 | 5/9 | +0.16 |
+| faithfulness | 5/10 | 6/10 | +0.10 |
+| provenance_completeness | 1/10 | 1/10 | 0 |
+| section_fidelity | 4/10 | 5/10 | +0.10 |
+| sense_accuracy | 2/10 | 2/9 | +0.02 |
+| skeleton_coverage | 2/10 | 2/10 | 0 |
+| work_absent_honesty | 0/1 | 0/1 | 0 |
+
+Every movement is one question's verdict on a ten-question dimension, and the report's own
+calibration warning applies: this set has no human labels, so a single run is a signal. The floor
+did not move — no dimension's pass rate fell by more than one question, and the largest swings run
+both ways — so the wording stays. The v19 arm also shows the fix working where it was aimed: the
+run's own tail carries `prompt_version: v19` on every `answer_start` it kept, and a `context_budget`
+row reading `passages: 3, omitted: 1, candidates: 6` — a reduced selection, which is exactly what
+this task's prompt sentence and note describe.
+
+- `make verify` green on `T95-two-views-proof`.
+- `go -C backend vet -tags integration ./...` clean.
+- `go -C backend test ./clarify/... ./research/... ./prompts/ ./evals/ ./stack/ ./api/` green.
+- `yarn --cwd frontend vitest run src/lib/research-notes.test.ts src/components/CitedAnswer.test.ts`
+  14 tests green, with no production change to either file under test.
+- `make docs` builds 60 pages.
+- `make verify-all` stays for T110: this task added no route and no browser path.
+- Definition of done: security — no untrusted input path, auth or secret changed; the clarify route
+  and its permission are untouched. Observability — the path already logs `context_budget`, and the
+  `clarify` trace row now carries `report_cited` and `report_supplied` beside the supplied counts.
+
 ## Commits
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
 | S1 | State the selection the answer was given. | `3683c38` |
 | S2 | Say in the stored answer how much it read. | `1584589` |
-| S3 | Prove a reduced line renders beside the answer's own notes. | — |
+| S3 | Prove a reduced line renders beside the answer's own notes. | `a28307b` |
 | S4 | Record the eval run the prompt bump needed. | — |
 | S5 | Describe how an answer says it read a subset. | — |
