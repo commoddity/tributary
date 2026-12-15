@@ -35,12 +35,24 @@ of runs that closes the feature.
 
 ## Requirements
 
-- [ ] **S1, the bundle says what clarify read.** `meta.knobs.chat` gains
-      `context_budget_tokens`, `min_passages` and `keep`, and a `clarify` trace record carries
-      the passages supplied, the omitted count and `clarify_answer.prompt`'s version
+- [ ] **S1, the bundle says what clarify read.** `BundleKnobs` (`backend/research/debug.go:50`)
+      has no chat field at all today, so it gains a `chat` object carrying
+      `context_budget_tokens` and `min_passages` (from `cfg.ChatContextBudgetTokens` and
+      `cfg.ChatMinPassages`, `research_service.go:89-90`) **and `keep`** — which is
+      `search.keep`, a search setting the clarify engine borrows
+      (`clarify.NewEngine(retriever, chain, log, cfg.SearchKeep)`), so it is reported under the
+      chat object because that is where it shapes the answer, and the field says
+      `search.keep` so a reader is not misled about which knob it is.
+      A `clarify` trace record then carries the passages supplied, the omitted count and
+      `clarify_answer.prompt`'s version
       (`backend/research/debug.go`, `docs/src/content/docs/reference/debug-export.md`). No
-      migration: the rows key on the job. A bundle from this run states 4 supplied of 57; today
-      it says nothing.
+      migration — `research_trace` rows key on `job_id` and the column set is unchanged — **but
+      the write path does not exist yet**: `ClarifyStore` (`backend/research/clarify.go:17`) has
+      `LatestReport`, `BeginChatTurn`, `SaveAssistantMessage` and no trace writer, and
+      `TraceFunc` is only reachable from the research deps (`harvest.go`, `service.go`). So S1
+      adds one method to that interface (and to the store, reusing `InsertResearchTrace`) and
+      calls it from `CorpusClarifier.Clarify`, where the passages and the omitted count are
+      already in hand. A bundle from this run states 4 supplied of 57; today it says nothing.
 - [ ] **S2, a cited passage is supplied as its own chunk.** Add `Engine.ChunkTexts
       func(ctx, []int64) (map[int64]string, error)` wired to `store.ListChunkTexts` in
       `backend/stack/research_service.go`, and build cited passages from it before any
@@ -55,12 +67,16 @@ of runs that closes the feature.
       citation points at the sentence it quotes. Measured on one run: citation 49's locator ran
       569,014–570,829 while the quoted "foco" sentence sits at char 566,623.
       `backend/clarify/assemble.go`.
-- [ ] **S5, the docs say what a clarification reads.** `docs/src/content/docs/concepts/research.md`
-      says a clarification answers "only from the report's evidence and the passages a search of
-      the cited works returns" (lines 113, 165) — which describes the old behaviour of expanding
-      whole sections. It now reads the report's own cited chunks first, then search hits over the
-      cited works to fill the budget, and it says when it read a subset.
-      `docs/src/content/docs/reference/debug-export.md` gains `meta.knobs.chat` and the clarify
+- [ ] **S5, the docs say what a clarification reads.** Two sentences become inaccurate, in
+      different ways. `docs/src/content/docs/concepts/research.md:113` says a clarification
+      "answers only from the report's evidence and the passages a search of the cited works
+      returns" — still true of the sources, imprecise about the order, and it must say the
+      report's own cited chunks are read first and a search fills what is left.
+      **Line 165 is the one that becomes wrong**: it calls a clarification "one retrieval
+      confined to the report's cited works plus one generation", and after this task there are
+      two reads (cited chunk texts, then a search over the cited works) before one generation.
+      Both lines are fixed, and the reduced-set behaviour is described.
+      `docs/src/content/docs/reference/debug-export.md` gains the `chat` knobs and the clarify
       record.
 
 ## Tests to add
