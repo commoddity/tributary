@@ -15,6 +15,7 @@
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-15 | created | — | Pending | F18's holistic proof, extended past T95 to the four follow-up tasks and the live runs that close the feature | |
+| 2026-12-15 | pre-flight | Pending | Pending | `make verify-all` green on this branch before any paid run: `make_exit=0`, 16 e2e specs passed. The integration suite was cached in that run, so it was re-run with `-count=1`: `integration_exit=0`, every package `ok`, zero FAIL — including `backend/research` (9s) and `backend/search` (89s). Recorded so a red suite cannot later be mistaken for a finding from the runs. | |
 
 ## Description
 
