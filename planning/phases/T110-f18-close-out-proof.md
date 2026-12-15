@@ -24,8 +24,8 @@ bundles name is either fixed or recorded as open.
 T95 proved the views against a survey that did not change, using stubs. What it could not prove
 is what a real run produces — and the run that motivated T101 showed why: three consecutive
 comparisons failed on the real corpus while every test was green. So F18 closes on three live
-runs, one per method, each with a bundle, plus a confirmation run for any method whose
-behaviour T106–T109 changed.
+runs, one per method, each with a bundle and a follow-up question, taken **after** T106–T109
+land so they confirm those fixes rather than diagnose them.
 
 **Both eval runs and all live runs are pause points: paid API calls, explicit cap, human yes.**
 
@@ -47,10 +47,18 @@ does not exercise it; if no run does, that check is recorded as unproven rather 
 - [ ] Three live runs, one per method, from the web app on the local corpus with the real model
       chain — `make eval-run` cannot produce two of them, because `backend/cli/eval.go` hardcodes
       `literature-review` and `evals.Question` has no method field.
+- [ ] **Every run carries a follow-up question on its own report.** Settled 2026-12-15: no
+      baseline set is taken, so these three are the only runs, and T106–T107's clarify behaviour
+      is only exercised by a clarification. A run without a follow-up leaves half of T106 and
+      all of T107 unproven.
 - [ ] Each bundle is read through `/debug-research` and its findings recorded: fixed, or open
       with the reason.
-- [ ] One confirmation run per method whose behaviour T106–T109 changed, showing the defect
-      absent. Diagnosis and confirmation are different runs; a single run cannot show both.
+- [ ] Every defect T106–T109 fixes is confirmed absent in **these** runs, because they are taken
+      after those tasks land.
+- [ ] **A defect first noticed in these runs is not proved fixed by them.** If a bundle names
+      something nobody predicted, the fix lands and that one method is re-run — a fourth run,
+      paid and approved — or the defect is recorded as open with its reason. One set of runs
+      cannot be both the discovery and the confirmation of the same defect.
 - [ ] The published-date caveat is recorded once, not rediscovered: `published_at` is 100%
       populated and almost every value is a placeholder first-of-month or first-of-year, and
       *Capital* I and II are swapped at 1887/1867. The timeline will therefore render
@@ -74,7 +82,7 @@ bash scripts/check-private-terms.sh --all
 bash scripts/check-fixture-terms.sh --all
 ```
 
-Plus the three live runs and their confirmations, which are paid and operator-triggered.
+Plus the three live runs and their follow-ups, which are paid and operator-triggered.
 
 ## Risks / pitfalls
 

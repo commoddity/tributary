@@ -27,9 +27,11 @@ never supplied; the only passage that was is chunk `26847`. Each cited source wa
 fell back to a ~4,000-token window per passage (`backend/clarify/retrieve.go`). Four passages
 then spent the whole budget.
 
-The instrumentation ships first, because the live trials are what prove the rest: a bundle
-captured before it cannot show the passage count, and the finding above would exist only in the
-operator's logs.
+The instrumentation ships first, because the proof runs come last and cannot show what the
+bundle does not record: T110's three runs are taken after T109, so a bundle without these fields
+would leave the passage count existing only in the operator's logs. Settled 2026-12-15: no
+baseline run is taken, so this is the only chance to have the fields in place before the one set
+of runs that closes the feature.
 
 ## Requirements
 
