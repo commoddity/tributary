@@ -45,6 +45,8 @@ so the card cannot yet draw a round.
       the terminal line a job wrote, not a revision of a report that exists.
 - [x] A round whose job never wrote a report keeps its line too: there is no card to group it
       into, so hiding it would delete the only record of what the job did.
+- [x] **S4, the docs say where a report keeps its history.** `research.md` states the block, why a
+      timestamp could not fix the order, and the two cases that stay outside the card.
 
 ## Execution plan (filled by /task-1-plan)
 
