@@ -20,18 +20,32 @@ type Context struct {
 }
 
 // Selection is how much of a clarification's candidate set reached the answer.
-// Without it a bundle cannot tell four passages of fifty-seven from fifty-seven,
-// and an absence in the answer reads as a finding.
+// ReportCited and ReportSupplied are the numbers a sentence about the report needs;
+// Supplied and Candidates also count the search hits over the cited works.
 type Selection struct {
-	Supplied     int
-	Omitted      int
-	Candidates   int
-	UsedTokens   int
-	BudgetTokens int
+	Scope          Scope
+	ReportCited    int
+	ReportSupplied int
+	Supplied       int
+	Omitted        int
+	Candidates     int
+	UsedTokens     int
+	BudgetTokens   int
 }
 
+// Scope is where a clarification's passages came from.
+type Scope string
+
+const (
+	// ScopeReport is a follow-up answered from a finished report's own evidence.
+	ScopeReport Scope = "report"
+	// ScopeCorpus is an answer from a search of the whole corpus.
+	ScopeCorpus Scope = "corpus"
+)
+
 // InitialRetrieve searches the question, expands, and assembles passages.
-func InitialRetrieve(ctx context.Context, r search.Retriever, question string, filters search.SearchRequest, keep int, budget reading.Budget, log *slog.Logger) ([]Passage, error) {
+func InitialRetrieve(ctx context.Context, r search.Retriever, question string, filters search.SearchRequest, keep int, budget reading.Budget, log *slog.Logger) (Context, error) {
+	var out Context
 	var order []search.Hit
 	if q := strings.TrimSpace(question); q != "" {
 		req := filters
@@ -41,9 +55,10 @@ func InitialRetrieve(ctx context.Context, r search.Retriever, question string, f
 		}
 		resp, err := r.Search(ctx, req)
 		if err != nil {
-			return nil, err
+			return out, err
 		}
 		order = resp.Hits
+		out.Warnings = append(out.Warnings, resp.Warnings...)
 	}
 	best := map[int64]search.Hit{}
 	for _, h := range order {
@@ -72,8 +87,9 @@ func InitialRetrieve(ctx context.Context, r search.Retriever, question string, f
 	for _, hit := range unique {
 		cands = append(cands, candidate{Hit: hit})
 	}
-	passages, _ := assembleBudgeted(ctx, r, cands, budget, log)
-	return passages, nil
+	out.Passages, out.Selection = assembleBudgeted(ctx, r, cands, budget, log)
+	out.Selection.Scope = ScopeCorpus
+	return out, nil
 }
 
 // Gather builds the reading set for one clarification. A cited chunk is supplied as
@@ -113,7 +129,26 @@ func (e *Engine) Gather(ctx context.Context, question string, cited []report.Sou
 		order = append(order, candidate{Hit: hit})
 	}
 	out.Passages, out.Selection = assembleBudgeted(ctx, e.Retriever, order, e.Budget, e.Log)
+	out.Selection.Scope = ScopeReport
+	out.Selection.ReportCited = len(cited)
+	out.Selection.ReportSupplied = citedSupplied(cited, out.Passages)
 	return out, nil
+}
+
+func citedSupplied(cited []report.Source, passages []Passage) int {
+	ids := make(map[int64]struct{}, len(cited))
+	for _, src := range cited {
+		if src.ChunkID != 0 {
+			ids[src.ChunkID] = struct{}{}
+		}
+	}
+	n := 0
+	for _, p := range passages {
+		if _, ok := ids[p.Unit.ChunkID]; ok {
+			n++
+		}
+	}
+	return n
 }
 
 func (e *Engine) chunkTexts(ctx context.Context, cited []report.Source) map[int64]string {

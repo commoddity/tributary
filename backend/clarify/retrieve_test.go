@@ -22,8 +22,8 @@ func TestInitialRetrieve_merge(t *testing.T) {
 		return reading.Unit{Text: "body"}, nil
 	}}
 	got, err := InitialRetrieve(context.Background(), fake, "question", search.SearchRequest{}, 2, reading.Budget{}, nil)
-	if err != nil || len(got) != 1 {
-		t.Fatalf("len=%d err=%v", len(got), err)
+	if err != nil || len(got.Passages) != 1 {
+		t.Fatalf("len=%d err=%v", len(got.Passages), err)
 	}
 	if calls != 1 {
 		t.Fatalf("searches = %d, want one", calls)
@@ -87,16 +87,16 @@ func TestInitialRetrieve_budget(t *testing.T) {
 			if err != nil {
 				t.Fatalf("InitialRetrieve: %v", err)
 			}
-			if len(got) != tt.wantPassages {
-				t.Fatalf("passages = %d, want %d", len(got), tt.wantPassages)
+			if len(got.Passages) != tt.wantPassages {
+				t.Fatalf("passages = %d, want %d", len(got.Passages), tt.wantPassages)
 			}
 			for i, want := range tt.wantTexts {
-				if got[i].Text != want {
-					t.Fatalf("passage %d = %q, want %q", i, got[i].Text, want)
+				if got.Passages[i].Text != want {
+					t.Fatalf("passage %d = %q, want %q", i, got.Passages[i].Text, want)
 				}
 			}
 			clipped := map[string]bool{}
-			for _, p := range got {
+			for _, p := range got.Passages {
 				if p.Truncated {
 					clipped[p.Text] = true
 				}
@@ -135,11 +135,11 @@ func TestInitialRetrieve_dedupesSection(t *testing.T) {
 	if err != nil {
 		t.Fatalf("InitialRetrieve: %v", err)
 	}
-	if len(got) != 2 {
-		t.Fatalf("passages = %d, want 2 (one per section)", len(got))
+	if len(got.Passages) != 2 {
+		t.Fatalf("passages = %d, want 2 (one per section)", len(got.Passages))
 	}
-	if got[0].Text != "body of First" || got[1].Text != "body of Second" {
-		t.Fatalf("passages = %q, %q", got[0].Text, got[1].Text)
+	if got.Passages[0].Text != "body of First" || got.Passages[1].Text != "body of Second" {
+		t.Fatalf("passages = %q, %q", got.Passages[0].Text, got.Passages[1].Text)
 	}
 }
 

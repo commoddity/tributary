@@ -1,6 +1,5 @@
 // The record a clarification leaves in the debug bundle: what it was given, how
-// much of it fitted, and which instruction answered. A bundle without this cannot
-// tell a follow-up that read four passages from one that read fifty-seven.
+// much of it fitted, and which instruction answered.
 
 package research
 
@@ -9,7 +8,8 @@ import "github.com/commoddity/tributary/backend/clarify"
 type clarifyRecord struct {
 	Question         string  `json:"question"`
 	PromptVersion    string  `json:"prompt_version"`
-	Cited            int     `json:"cited"`
+	ReportCited      int     `json:"report_cited"`
+	ReportSupplied   int     `json:"report_supplied"`
 	Candidates       int     `json:"candidates"`
 	Supplied         int     `json:"supplied"`
 	Omitted          int     `json:"omitted"`

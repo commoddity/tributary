@@ -92,10 +92,12 @@ func (c CorpusClarifier) Clarify(ctx context.Context, owner string, id uuid.UUID
 	c.Trace.record(ctx, c.Engine.Log, id, TraceEvent{
 		Stage: "clarify", Kind: "clarify",
 		Payload: clarifyRecord{
-			Question: question, Cited: len(rep.Sources), Supplied: passages.Selection.Supplied,
-			Omitted: passages.Selection.Omitted, Candidates: passages.Selection.Candidates,
-			UsedTokens: passages.Selection.UsedTokens, BudgetTokens: passages.Selection.BudgetTokens,
-			Keep: c.Engine.Keep, PromptVersion: promptVer, SuppliedChunkIDs: suppliedChunks(passages.Passages),
+			Question: question, ReportCited: passages.Selection.ReportCited,
+			ReportSupplied: passages.Selection.ReportSupplied,
+			Supplied:       passages.Selection.Supplied, Omitted: passages.Selection.Omitted,
+			Candidates: passages.Selection.Candidates, UsedTokens: passages.Selection.UsedTokens,
+			BudgetTokens: passages.Selection.BudgetTokens, Keep: c.Engine.Keep,
+			PromptVersion: promptVer, SuppliedChunkIDs: suppliedChunks(passages.Passages),
 		},
 	})
 	if err := sink(clarify.Event{
@@ -125,7 +127,7 @@ func (c CorpusClarifier) Clarify(ctx context.Context, owner string, id uuid.UUID
 		}
 		return sink(ev)
 	}
-	runErr := c.Engine.AnswerFrom(ctx, question, passages.Passages, start, forward)
+	runErr := c.Engine.AnswerFrom(ctx, question, passages, start, forward)
 	save.Content = content.String()
 	save.Citations = cites
 	_ = c.Store.SaveAssistantMessage(context.WithoutCancel(ctx), save)

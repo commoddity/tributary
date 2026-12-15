@@ -48,14 +48,18 @@ func NewEngine(r search.Retriever, chain *model.Chain, log *slog.Logger, keep in
 // Answer runs retrieve → generate → verify → stream.
 func (e *Engine) Answer(ctx context.Context, question string, filters search.SearchRequest, sink Sink) error {
 	_ = sink(Event{Type: EventStatus, Phase: StatusSearching})
-	passages, err := InitialRetrieve(ctx, e.Retriever, question, filters, e.Keep, e.Budget, e.Log)
+	gathered, err := InitialRetrieve(ctx, e.Retriever, question, filters, e.Keep, e.Budget, e.Log)
 	if err != nil {
 		return err
 	}
-	return e.AnswerFrom(ctx, question, passages, 0, sink)
+	return e.AnswerFrom(ctx, question, gathered, 0, sink)
 }
 
-func (e *Engine) AnswerFrom(ctx context.Context, question string, passages []Passage, start int, sink Sink) error {
+// AnswerFrom answers from a set someone else selected. in is the passages and what the
+// selection was, and the prompt states the selection, so an absence in a reduced set is
+// not read as a finding about the report. start is the numbering offset, for a turn
+// that continues a conversation.
+func (e *Engine) AnswerFrom(ctx context.Context, question string, in Context, start int, sink Sink) error {
 	ansText, err := e.Prompts.Text(PromptFile)
 	if err != nil {
 		return err
@@ -66,6 +70,7 @@ func (e *Engine) AnswerFrom(ctx context.Context, question string, passages []Pas
 	}
 	e.Log.Info("answer_start", slog.String("prompt_version", ansVer))
 
+	passages := in.Passages
 	emit := func(ev Event) error { return sink(ev) }
 	if len(passages) == 0 {
 		return streamNotCovered(emit)
@@ -76,7 +81,7 @@ func (e *Engine) AnswerFrom(ctx context.Context, question string, passages []Pas
 
 	resp, err := e.Chain.Generate(ctx, model.GenerateRequest{
 		Role:       model.RoleChat,
-		Messages:   []model.Message{{Role: "system", Content: answerPrompt(ansText, question, passages)}},
+		Messages:   []model.Message{{Role: "system", Content: answerPrompt(ansText, question, in)}},
 		Extra:      map[string]any{"prompt_version": ansVer},
 		AllowShort: true,
 	})
@@ -149,9 +154,28 @@ func (e *Engine) AnswerFrom(ctx context.Context, question string, passages []Pas
 }
 
 // answerPrompt fills the answer template with the numbered passages and the question.
-func answerPrompt(tmpl, question string, passages []Passage) string {
-	body := strings.ReplaceAll(tmpl, "{{passages}}", formatPassages(passages))
+func answerPrompt(tmpl, question string, in Context) string {
+	body := strings.ReplaceAll(tmpl, "{{passages}}", formatPassages(in.Passages))
+	body = strings.ReplaceAll(body, "{{selection}}", selectionSentence(in.Selection))
 	return strings.ReplaceAll(body, "{{question}}", question)
+}
+
+func selectionSentence(sel Selection) string {
+	switch {
+	case sel.Scope == ScopeReport && sel.ReportCited > 0 && sel.ReportSupplied < sel.ReportCited:
+		return fmt.Sprintf("These are %d of the report's %d cited passages; the rest were left "+
+			"out for length, so an absence here is not evidence about what the report says.",
+			sel.ReportSupplied, sel.ReportCited)
+	case sel.Scope == ScopeReport && sel.ReportCited > 0:
+		return fmt.Sprintf("This is every one of the report's %d cited passages.", sel.ReportCited)
+	case sel.Scope == ScopeCorpus:
+		return fmt.Sprintf("These are the %d passages a search of the corpus returned for this question.",
+			sel.Supplied)
+	case sel.ReportCited > 0:
+		return fmt.Sprintf("These are %d of the report's %d cited passages.", sel.ReportSupplied, sel.ReportCited)
+	default:
+		return fmt.Sprintf("These are the %d passages supplied for this question.", sel.Supplied)
+	}
 }
 
 // formatPassages renders the numbered context the answer model reads.
