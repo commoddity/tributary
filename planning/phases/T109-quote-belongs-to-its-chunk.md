@@ -309,8 +309,12 @@ is why 9 of 11 are scored.
 | S2 | Hand the reviewer the evidence the writer had. | `172a736` |
 | S3 | Describe which chunk a quote belongs to. | `e6f237c` |
 | S4 | Size the review budget from the prompt it reads. | `dee87f3` |
-| S5 | Record the eval run the review prompt bump needed. | — |
-| S6 | Record close-out for the quote that names its own chunk. | — |
+| S5 | Record the eval run the review prompt bump needed. | folded into S6 |
+| S6 | Record close-out for the quote that names its own chunk. | `fa3af71` |
+
+The eval run's record and the close-out landed in one commit: the run produced no code, so its table
+and the Verification section that reads it were one diff.
+
 
 ## Notes
 
