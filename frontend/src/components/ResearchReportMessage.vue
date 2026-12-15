@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, provide } from 'vue'
+import { computed, provide, ref, watch } from 'vue'
 import { ChevronDownIcon } from '@lucide/vue'
 
 import CitedAnswer from '@/components/CitedAnswer.vue'
@@ -77,6 +77,17 @@ const revisionHead = computed(() => {
 })
 
 const unresolvedItems = computed(() => props.revisions?.unresolved ?? [])
+
+/** revisionShown owns the disclosure's state: a one-way :open prop made the
+ * trigger inert, emitting update:open without changing it. Starts from the
+ * prop, following it when a running job starts or stops. */
+const revisionShown = ref(props.revisionOpen)
+watch(
+  () => props.revisionOpen,
+  (open) => {
+    revisionShown.value = open
+  },
+)
 </script>
 
 <template>
@@ -123,9 +134,9 @@ const unresolvedItems = computed(() => props.revisions?.unresolved ?? [])
          prose they explain; grouping them above is what fixes an order no
          timestamp can. Open while the job is still working, because a reader
          watching it revise wants to see the rounds. -->
-    <Collapsible
+      <Collapsible
       v-if="revisionHead !== ''"
-      :open="revisionOpen"
+      v-model:open="revisionShown"
       data-testid="research-report-revisions"
       class="border-border bg-muted/40 rounded-md border px-3 py-2"
     >

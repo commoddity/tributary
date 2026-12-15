@@ -593,15 +593,41 @@ type citer struct {
 	rows    map[int64]report.Source
 	order   []int64
 	numbers map[int64]int
+	alias   map[int64]int64
 }
 
 func newCiter(rows map[int64]report.Source) *citer {
-	return &citer{rows: rows, numbers: make(map[int64]int, len(rows))}
+	c := &citer{
+		rows:    rows,
+		numbers: make(map[int64]int, len(rows)),
+		alias:   make(map[int64]int64),
+	}
+	seen := make(map[string]int64, len(rows))
+	ids := make([]int64, 0, len(rows))
+	for id := range rows {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	for _, id := range ids {
+		key := sourceDedupeKey(rows[id])
+		if key == "" {
+			continue
+		}
+		if keep, ok := seen[key]; ok {
+			c.alias[id] = keep
+			continue
+		}
+		seen[key] = id
+	}
+	return c
 }
 
 // number returns the footnote number for a chunk, allocating the next one on
 // first use. False means the id is not in this job's evidence.
 func (c *citer) number(id int64) (int, bool) {
+	if keep, ok := c.alias[id]; ok {
+		id = keep
+	}
 	if _, ok := c.rows[id]; !ok {
 		return 0, false
 	}
@@ -657,8 +683,13 @@ func assemble(job store.ResearchJob, plan Plan, draft writeDraft, rows map[int64
 		rep.Synthesis = append(rep.Synthesis, blocks...)
 	}
 	for _, contradiction := range draft.Contradictions {
-		a, okA := firstFootnote(contradiction.EvidenceA, c)
-		b, okB := firstFootnote(contradiction.EvidenceB, c)
+		idA, okA := firstEvidenceID(contradiction.EvidenceA, c)
+		idB, okB := firstEvidenceID(contradiction.EvidenceB, c)
+		if !okA || !okB || sameSourceWork(c.rows[canonicalID(idA, c)], c.rows[canonicalID(idB, c)]) {
+			continue
+		}
+		a, okA := c.number(idA)
+		b, okB := c.number(idB)
 		claimA := tidyAfterDroppedMarker(strings.TrimSpace(rewriteIDs(contradiction.ClaimA, c)))
 		claimB := tidyAfterDroppedMarker(strings.TrimSpace(rewriteIDs(contradiction.ClaimB, c)))
 		if !okA || !okB || claimA == "" || claimB == "" {
@@ -678,6 +709,43 @@ func assemble(job store.ResearchJob, plan Plan, draft writeDraft, rows map[int64
 		return rep, fmt.Errorf("%w: %d of %d paragraphs cited nothing after the claim", ErrNoInlineCitations, fallbacks, total)
 	}
 	return rep, nil
+}
+
+func sourceDedupeKey(src report.Source) string {
+	q := strings.Join(strings.Fields(strings.ToLower(src.Quote)), " ")
+	if q == "" {
+		return ""
+	}
+	return q
+}
+
+func firstEvidenceID(ids []int64, c *citer) (int64, bool) {
+	for _, id := range ids {
+		canon := canonicalID(id, c)
+		if _, exists := c.rows[canon]; exists {
+			return canon, true
+		}
+	}
+	return 0, false
+}
+
+func canonicalID(id int64, c *citer) int64 {
+	if keep, ok := c.alias[id]; ok {
+		return keep
+	}
+	return id
+}
+
+func sameSourceWork(sa, sb report.Source) bool {
+	if sa.ChunkID > 0 && sa.ChunkID == sb.ChunkID {
+		return true
+	}
+	if sa.DocumentID > 0 && sa.DocumentID == sb.DocumentID {
+		return true
+	}
+	ta := strings.ToLower(strings.TrimSpace(sa.Title))
+	tb := strings.ToLower(strings.TrimSpace(sb.Title))
+	return ta != "" && ta == tb
 }
 
 func countBlocks(rep report.Report) int {
@@ -776,7 +844,7 @@ func rewriteIDs(text string, c *citer) string {
 	if strings.TrimSpace(text) == "" {
 		return text
 	}
-	return markerPattern.ReplaceAllStringFunc(text, func(match string) string {
+	out := markerPattern.ReplaceAllStringFunc(text, func(match string) string {
 		id, err := strconv.ParseInt(match[1:len(match)-1], 10, 64)
 		if err != nil {
 			return ""
@@ -786,6 +854,25 @@ func rewriteIDs(text string, c *citer) string {
 			return ""
 		}
 		return fmt.Sprintf("[%d]", n)
+	})
+	return collapseSameMarkers(out)
+}
+
+var sameMarkerRun = regexp.MustCompile(`\[\d+\](?:\s*\[\d+\])+`)
+
+func collapseSameMarkers(text string) string {
+	return sameMarkerRun.ReplaceAllStringFunc(text, func(run string) string {
+		nums := markerPattern.FindAllString(run, -1)
+		if len(nums) < 2 {
+			return run
+		}
+		kept := nums[:1]
+		for _, n := range nums[1:] {
+			if n != kept[len(kept)-1] {
+				kept = append(kept, n)
+			}
+		}
+		return strings.Join(kept, "")
 	})
 }
 
@@ -811,15 +898,6 @@ func footnoteOrder(text string) []int {
 		out = append(out, n)
 	}
 	return out
-}
-
-func firstFootnote(chunks []int64, c *citer) (int, bool) {
-	for _, id := range chunks {
-		if n, ok := c.number(id); ok {
-			return n, true
-		}
-	}
-	return 0, false
 }
 
 // evidenceIDs is one paragraph's evidence ids, tolerant of how the writer wrote them.

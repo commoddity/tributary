@@ -54,8 +54,7 @@ export function worksRead(citations: CitationPayload[]): string[] {
   const out: string[] = []
   for (const citation of citations) {
     const label = citationChipLabel(citation)
-    const id = citation.document_id
-    const key = id !== undefined && id > 0 ? `d:${id}` : label
+    const key = workKey(citation)
     if (seen.has(key)) continue
     seen.add(key)
     out.push(label)
@@ -96,10 +95,21 @@ export function citedWorks(citations: CitationPayload[]): CitedWork[] {
   return order.map((key) => byKey.get(key)).filter((work): work is CitedWork => work !== undefined)
 }
 
+/** workKey groups the copies of one work together: the same title by the same
+ * authors is one entry however many documents it was ingested as, and otherwise
+ * the document id (or title) keeps distinct works apart. */
 function workKey(citation: CitationPayload): string {
+  const title = (citation.title ?? '').trim().toLowerCase()
+  if (title !== '') {
+    const byline = (citation.authors ?? [])
+      .map((name) => name.trim().toLowerCase())
+      .filter((name) => name !== '')
+      .join(',')
+    return `t:${title}\u0000${byline}`
+  }
   const id = citation.document_id
   if (id !== undefined && id > 0) return `d:${id}`
-  return `t:${(citation.title ?? '').trim()}`
+  return ''
 }
 
 /** workTitle is the work's name without the author, for a grouped entry. */

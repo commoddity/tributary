@@ -179,6 +179,25 @@ describe('ResearchReportMessage', () => {
     ])
   })
 
+  it('toggles the revision block on click, from shut to open and back', async () => {
+    const wrapper = await mountSettled(
+      { payload, citations, content: 'The term narrowed [1].', revisions },
+      'The term narrowed',
+    )
+    const trigger = wrapper.get('[data-testid="research-report-revisions-trigger"]')
+    expect(wrapper.get('[data-testid="research-report-revisions"]').attributes('data-state')).toBe(
+      'closed',
+    )
+    await trigger.trigger('click')
+    expect(wrapper.get('[data-testid="research-report-revisions"]').attributes('data-state')).toBe(
+      'open',
+    )
+    await trigger.trigger('click')
+    expect(wrapper.get('[data-testid="research-report-revisions"]').attributes('data-state')).toBe(
+      'closed',
+    )
+  })
+
   it('draws no revision block when the job wrote no round', () => {
     const wrapper = mountReport({ payload, citations, content: 'x [1].' })
     expect(wrapper.find('[data-testid="research-report-revisions"]').exists()).toBe(false)

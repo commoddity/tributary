@@ -63,12 +63,20 @@ func (s *Service) expectedSources(ctx context.Context, plan Plan, scope *SubQues
 		return nil
 	}
 	seen := make(map[int64]bool, len(resp.Hits))
+	seenWork := make(map[string]bool, len(resp.Hits))
 	out := make([]planWork, 0, previewCandidates)
 	for _, hit := range resp.Hits {
 		if hit.DocumentID == 0 || seen[hit.DocumentID] {
 			continue
 		}
 		seen[hit.DocumentID] = true
+		key := workDedupeKey(hit.Title, hit.Authors)
+		if key != "" && seenWork[key] {
+			continue
+		}
+		if key != "" {
+			seenWork[key] = true
+		}
 		work := planWork{Title: hit.Title, InCorpus: true}
 		if len(hit.Authors) > 0 {
 			work.Author = strings.Join(hit.Authors, ", ")
@@ -79,6 +87,18 @@ func (s *Service) expectedSources(ctx context.Context, plan Plan, scope *SubQues
 		out = append(out, work)
 	}
 	return out
+}
+
+func workDedupeKey(title string, authors []string) string {
+	t := strings.Join(strings.Fields(strings.ToLower(title)), " ")
+	if t == "" {
+		return ""
+	}
+	names := make([]string, 0, len(authors))
+	for _, a := range authors {
+		names = append(names, strings.Join(strings.Fields(strings.ToLower(a)), " "))
+	}
+	return t + "\x00" + strings.Join(names, ",")
 }
 
 // maxPreviewTerms bounds how many of a plan's ideas go into the preview query.
