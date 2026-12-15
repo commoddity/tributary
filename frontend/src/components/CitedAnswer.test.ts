@@ -76,6 +76,26 @@ describe('CitedAnswer', () => {
     })
     expect(wrapper.findComponent(MessageResponse).exists()).toBe(true)
   })
+
+  const reduced = "this answer read 12 of the report's 57 cited passages; the rest were left out for length, so an absence here is not evidence about the report."
+
+  it('renders a reduced-set line once, beside the answer', async () => {
+    const wrapper = mount(CitedAnswer, {
+      props: { content: `The rate falls [1].\n\nLimit: ${reduced}`, citations },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    const notes = wrapper.get('[data-testid="research-notes"]')
+    expect(notes.text()).toContain('12 of the report')
+    expect(notes.findAllComponents(MessageResponse)).toHaveLength(1)
+    expect(wrapper.text()).toContain('The rate falls')
+    wrapper.unmount()
+  })
+
+  it('renders no notes block when every cited passage arrived', () => {
+    const wrapper = mount(CitedAnswer, { props: { content: 'The rate falls [1].', citations } })
+    expect(wrapper.find('[data-testid="research-notes"]').exists()).toBe(false)
+  })
 })
 
 describe('CitedAnswer works read', () => {

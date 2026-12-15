@@ -53,6 +53,9 @@ the fix.
       content as one final `EventToken` on `EventDone`, not an append after the stream, so the
       live answer and the reloaded one are the same text.
 - [x] The full-run case shows nothing: the line is appended only when something was omitted.
+- [x] **S3, the client already renders it.** `splitResearchNotes` collects every trailing note
+      line, so our `Limit:` line renders beside the model's own; the parser and component cases
+      prove it and need no production change.
 
 ## Execution plan (filled by /task-1-plan)
 
@@ -235,7 +238,7 @@ make verify
 | Sub | Subject | SHA |
 | --- | ------- | --- |
 | S1 | State the selection the answer was given. | `3683c38` |
-| S2 | Say in the stored answer how much it read. | — |
+| S2 | Say in the stored answer how much it read. | `1584589` |
 | S3 | Prove a reduced line renders beside the answer's own notes. | — |
 | S4 | Record the eval run the prompt bump needed. | — |
 | S5 | Describe how an answer says it read a subset. | — |
