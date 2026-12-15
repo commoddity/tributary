@@ -55,6 +55,11 @@ arrives. It is in what the prompt labels and what the save loop validates agains
       `backend/prompts/research_review.prompt` v1 → v2.
 - [x] The 240-rune clip stays for *rendering*: it is a footnote line, and shortening it is not
       this task's business. Only the reviewer's input changes.
+- [x] **S4, the review budget scales with the prompt it now reads.** The first eval run after S2
+      showed `research_review … outcome=skipped … finish reason "length"`, so the review was being
+      silently skipped: `reviewTokens` was a fixed 16,000 that the longer prompt spent on reasoning
+      before writing a verdict. It now scales like the writer's `writeTokens`, floor 16,000, ceiling
+      32,000.
 - [x] **S3, the docs say which chunk a quote belongs to.** `research.md` states that a quote is
       stored against the chunk that holds it, that a quote in none is dropped, and that the
       reviewer reads the evidence rather than the rendered footnote lines.
@@ -168,7 +173,8 @@ eval run unless no baseline scores it — the review prompt **is** scored by the
 1. `F18 T109 S1 Store a quote against the chunk that holds it.`
 2. `F18 T109 S2 Hand the reviewer the evidence the writer had.`
 3. `F18 T109 S3 Describe which chunk a quote belongs to.`
-4. `F18 T109 S4 Record the eval run the review prompt bump needed.`
+4. `F18 T109 S4 Size the review budget from the prompt it reads.`
+5. `F18 T109 S5 Record the eval run the review prompt bump needed.`
 
 ### Verify commands
 
@@ -213,6 +219,8 @@ make verify
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | Store a quote against the chunk that holds it. | — || S2 | Hand the reviewer the evidence the writer had. | — |
-| S3 | Describe which chunk a quote belongs to. | — |
-| S4 | Record the eval run the review prompt bump needed. | — |
+| S1 | Store a quote against the chunk that holds it. | `f5524e5` |
+| S2 | Hand the reviewer the evidence the writer had. | `172a736` |
+| S3 | Describe which chunk a quote belongs to. | `e6f237c` |
+| S4 | Size the review budget from the prompt it reads. | — |
+| S5 | Record the eval run the review prompt bump needed. | — |

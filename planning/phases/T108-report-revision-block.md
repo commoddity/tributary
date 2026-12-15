@@ -187,7 +187,7 @@ make verify
 | --- | ------- | --- |
 | S1 | Carry each revision round on the progress turn. | `90df0be` |
 | S2 | Draw a report's revision rounds as one block. | `12976f4` |
-| S3 | Show a report with its history, not three paragraphs below it. | — |
+| S3 | Show a report with its history, not three paragraphs below it. | `a0a2b37` |
 | S4 | Describe where a report keeps its revision history. | — |
 
 ## Notes

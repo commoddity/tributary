@@ -480,8 +480,19 @@ type ReviewerDraft struct {
 
 const reviewPromptFile = "research_review.prompt"
 
-// reviewTokens is the reviewer's output budget; measured, 2,500 returned no verdict.
-const reviewTokens = 16_000
+// reviewTokensFloor is the reviewer's minimum output budget, which scales with its prompt.
+const reviewTokensFloor = 16_000
+
+func reviewTokens(promptChars int) int {
+	n := 8_000 + promptChars
+	if n < reviewTokensFloor {
+		return reviewTokensFloor
+	}
+	if n > 32_000 {
+		return 32_000
+	}
+	return n
+}
 
 // Review asks the reviewer which claims the evidence does not support and
 // what is missing. A failed review call is not fatal: the report is done.
@@ -506,9 +517,10 @@ func Review(ctx context.Context, job store.ResearchJob, plan Plan, rep report.Re
 			b.WriteString(evidenceBlock(ctx, rows, d))
 		}
 	}
+	reviewPrompt := b.String()
 	resp, err := d.Model.Generate(ctx, model.GenerateRequest{
-		Messages:        []model.Message{{Role: "user", Content: b.String()}},
-		MaxTokens:       reviewTokens,
+		Messages:        []model.Message{{Role: "user", Content: reviewPrompt}},
+		MaxTokens:       reviewTokens(len(reviewPrompt)),
 		Role:            model.RoleUtility,
 		ReasoningEffort: model.ReasoningEffortLow,
 		AllowShort:      true,
