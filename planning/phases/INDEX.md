@@ -25,7 +25,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | F10 | Research is the only path | vertical user paths (report → clarification → cited answer; report → research further) | [`planning/intents/F10.md`](../intents/F10.md) | T60–T63 |
 | F11 | Scope, method and the reader's plan | vertical user paths (setup → method-shaped plan → reader-edited plan → a report that says what it read) | [`planning/intents/F11.md`](../intents/F11.md) | T64–T71 |
 | F12 | The skeleton is a contract | vertical user paths (reader shapes the skeleton → writer answers it → sections follow the method) | [`planning/intents/F12.md`](../intents/F12.md) | T72–T74 |
-| F13 | Ingested books say what they are | horizontal layers (EPUB structure → named chapters → a citation a reader recognises) | [`planning/intents/F13.md`](../intents/F13.md) | T75–T77 |
+| F13 | Ingested books say what they are | horizontal layers (EPUB structure → named chapters → a citation a reader recognises) | [`planning/intents/F13.md`](../intents/F13.md) | T75–T77, T102–T105 |
 | F14 | Research can reach the web | vertical user paths (report with web sources) | [`planning/intents/F14.md`](../intents/F14.md) | T78–T80 |
 | F15 | Diagrams of the running system | horizontal layers (pinned renderer → architecture picture → lifecycle picture → schema check → close-out hook) | [`planning/intents/F15.md`](../intents/F15.md) | T81–T86 |
 | F16 | Ingest your own sources | vertical user paths (missing work → add it → cite it) | [`planning/intents/F16.md`](../intents/F16.md) | T87–T89 |
@@ -110,9 +110,9 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T72 | F12 | [Skeleton alternatives and editing](./T72-skeleton-editing.md) | ✅ | T71 | T73 | L5 | Path: reader shapes the argument. Two skeletons, concepts and relations editable |
 | T73 | F12 | [Skeleton and method shape both bind the writer](./T73-skeleton-and-shape-contract.md) | ✅ | T72 | T74 | L5 | The writer answers the skeleton; the reviewer checks coverage; method-shaped sections; one eval dimension |
 | T74 | F12 | [F11 and F12 proof](./T74-f11-f12-proof.md) | ✅ | T73 | T75 | L8 | One walk: scope → method → edited plan → shaped report. Three methods, three shapes |
-| T75 | F13 | [EPUB structure](./T75-epub-structure.md) | Pending | — | T76 | L3 | Read the TOC; name sections; drop front matter. Survey every book's shape first, never replace a document with an empty one, and split a single-document book by headings, TOC anchors, then paragraph titles |
+| T75 | F13 | [EPUB structure](./T75-epub-structure.md) | Pending | T103 | T76 | L3 | Read the TOC; name sections; drop front matter; carry the date precision the source stated. Its survey moved to T102, and the date work (S1) lands before the guard (S2), so a re-import can never delete a book |
 | T76 | F13 | [Per-section attribution](./T76-section-attribution.md) | Pending | T75 | T77 | L3 | A compilation records the work it reproduces |
-| T77 | F13 | [F13 proof](./T77-f13-proof.md) | Pending | T76 | T78 | L8 | Three named works re-imported with named chapters |
+| T77 | F13 | [F13 proof](./T77-f13-proof.md) | Pending | T105 | T78 | L8 | Seven named works re-imported with named chapters, the contents list and the citation card walked |
 | T78 | F14 | [Evidence provenance](./T78-evidence-provenance.md) | Pending | T77 | T79 | L3 | Path: report with web sources. Web rows, provenance, citation fields |
 | T79 | F14 | [Web search](./T79-web-search.md) | Pending | T78 | T80 | L5 | Path: report with web sources. Search API client, labelled section, the dock's web switch, call billing |
 | T80 | F14 | [F14 proof](./T80-f14-proof.md) | Pending | T79 | T81 | L8 | A report with web sources, and a provider-down run that says so |
@@ -214,3 +214,5 @@ One commit predates the renumber and keeps its original subject: `74f9af9 F18 T8
 Confirmed intents: `planning/intents/F01.md` … `planning/intents/F18.md` (F13, F14, F16, F17 and F18 proposed; F11, F12 and F15 confirmed). F11's absorbed predecessors are in `planning/intents/absorbed/` and are not features.
 
 On 2026-12-14 **F18** was appended as T93–T95. It was requested as "F12a — Compare Sources" and "F12b — Build a Timeline"; the commit gate requires `^F[0-9]{2,} T[0-9]{2,} S…`, so the pair is one numeric feature rather than two `F12a`/`F12b` ids. Its intent records that, and its first task depends on `T74` because it continues F12's report work rather than waiting for peer grading.
+
+On 2026-12-15 **F13 was extended** to T102–T105, and those ids are **reserved, not yet listed above** because a row links to a task file and the files are written by `/task-1-plan`. A plan folded into `planning/intents/F13.md` had proposed T96–T99, which are F18's and closed; the intent records why the ids moved. F13's execution order is T102 → T103 → T75 (S1 the date, then S2 the guard → S3 the TOC → S4 the ladder) → T76 → T104 → T105 → T77, so the id order is not the execution order and each row's `Depends-on` is what says when a task starts.
