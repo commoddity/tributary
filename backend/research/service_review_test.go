@@ -13,11 +13,14 @@ import (
 	"github.com/commoddity/tributary/backend/report"
 )
 
-// reviewStore serves one stored report and records nothing.
-type reviewStore struct{ rep report.Report }
+// reviewStore serves one stored report and the evidence rows behind it.
+type reviewStore struct {
+	rep  report.Report
+	rows []store.EvidenceRow
+}
 
 func (s *reviewStore) EvidenceRows(context.Context, uuid.UUID) ([]store.EvidenceRow, error) {
-	return nil, nil
+	return s.rows, nil
 }
 
 func (s *reviewStore) SaveReport(context.Context, uuid.UUID, int, report.Report, string, string) error {

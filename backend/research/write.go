@@ -181,6 +181,28 @@ type ReportStore interface {
 	LatestReport(ctx context.Context, jobID uuid.UUID) (report.Report, error)
 }
 
+func evidenceBlock(ctx context.Context, rows []store.EvidenceRow, d WriteDeps) string {
+	var b strings.Builder
+	for _, row := range rows {
+		text := row.Quote
+		if d.PassageText != nil {
+			if full, ok := d.PassageText(ctx, row.ChunkID); ok && strings.TrimSpace(full) != "" {
+				text = full
+			}
+		}
+		fmt.Fprintf(&b, "\n[%d] %s · %s\n", row.ChunkID, row.SourceName, row.Title)
+		if prov := evidenceProvenance(row); prov != "" {
+			fmt.Fprintf(&b, "%s\n", prov)
+		}
+		if len(text) > evidenceContextChars {
+			fmt.Fprintf(&b, "%s (clipped)\n", clip(text, evidenceContextChars))
+		} else {
+			fmt.Fprintf(&b, "%s\n", text)
+		}
+	}
+	return b.String()
+}
+
 func sectionsBlock(plan Plan, unread map[string]bool) string {
 	shape := shapeFor(plan.Method)
 	if shape.sectionKey == sectionKindSubQuestion {
@@ -380,23 +402,7 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 		fmt.Fprintf(&b, "- %s: %s\n", sub.ID, sub.Text)
 	}
 	b.WriteString("\nEvidence (cite the id):\n")
-	for _, row := range rows {
-		text := row.Quote
-		if d.PassageText != nil {
-			if full, ok := d.PassageText(ctx, row.ChunkID); ok && strings.TrimSpace(full) != "" {
-				text = full
-			}
-		}
-		fmt.Fprintf(&b, "\n[%d] %s · %s\n", row.ChunkID, row.SourceName, row.Title)
-		if prov := evidenceProvenance(row); prov != "" {
-			fmt.Fprintf(&b, "%s\n", prov)
-		}
-		if len(text) > evidenceContextChars {
-			fmt.Fprintf(&b, "%s (clipped)\n", clip(text, evidenceContextChars))
-		} else {
-			fmt.Fprintf(&b, "%s\n", text)
-		}
-	}
+	b.WriteString(evidenceBlock(ctx, rows, d))
 
 	promptText := b.String()
 	resp, err := d.Model.Generate(ctx, model.GenerateRequest{
@@ -494,6 +500,12 @@ func Review(ctx context.Context, job store.ResearchJob, plan Plan, rep report.Re
 	b.WriteString(skeletonBlock(plan, nil))
 	b.WriteString("\n\nDraft:\n")
 	b.WriteString(rep.Markdown())
+	if d.Store != nil {
+		if rows, rerr := d.Store.EvidenceRows(ctx, job.ID); rerr == nil && len(rows) > 0 {
+			b.WriteString("\n\nEvidence (cite the id):\n")
+			b.WriteString(evidenceBlock(ctx, rows, d))
+		}
+	}
 	resp, err := d.Model.Generate(ctx, model.GenerateRequest{
 		Messages:        []model.Message{{Role: "user", Content: b.String()}},
 		MaxTokens:       reviewTokens,

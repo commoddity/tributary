@@ -49,11 +49,11 @@ arrives. It is in what the prompt labels and what the save loop validates agains
       save time and store that chunk id and its locator. A quote found in no constituent is
       **dropped**, never attributed to the first. `backend/research/harvest.go` (`:683`, `:688`,
       `:892`), `evidenceOf`.
-- [ ] **S2, the reviewer gets the writer's evidence.** `Review` receives the evidence block
+- [x] **S2, the reviewer gets the writer's evidence.** `Review` receives the evidence block
       `Write` builds — full chunk text per cited id, clipped at `evidenceContextChars` — instead
       of `rep.Markdown()`'s 240-rune quotes. `backend/research/write.go` (`Review`, `writeDeps`),
       `backend/prompts/research_review.prompt` v1 → v2.
-- [ ] The 240-rune clip stays for *rendering*: it is a footnote line, and shortening it is not
+- [x] The 240-rune clip stays for *rendering*: it is a footnote line, and shortening it is not
       this task's business. Only the reviewer's input changes.
 
 ## Execution plan (filled by /task-1-plan)
