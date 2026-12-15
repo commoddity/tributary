@@ -110,7 +110,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T72 | F12 | [Skeleton alternatives and editing](./T72-skeleton-editing.md) | ✅ | T71 | T73 | L5 | Path: reader shapes the argument. Two skeletons, concepts and relations editable |
 | T73 | F12 | [Skeleton and method shape both bind the writer](./T73-skeleton-and-shape-contract.md) | ✅ | T72 | T74 | L5 | The writer answers the skeleton; the reviewer checks coverage; method-shaped sections; one eval dimension |
 | T74 | F12 | [F11 and F12 proof](./T74-f11-f12-proof.md) | ✅ | T73 | T75 | L8 | One walk: scope → method → edited plan → shaped report. Three methods, three shapes |
-| T75 | F13 | [EPUB structure](./T75-epub-structure.md) | Pending | — | T76 | L3 | Read the TOC; name sections; drop front matter |
+| T75 | F13 | [EPUB structure](./T75-epub-structure.md) | Pending | — | T76 | L3 | Read the TOC; name sections; drop front matter. Survey every book's shape first, never replace a document with an empty one, and split a single-document book by headings, TOC anchors, then paragraph titles |
 | T76 | F13 | [Per-section attribution](./T76-section-attribution.md) | Pending | T75 | T77 | L3 | A compilation records the work it reproduces |
 | T77 | F13 | [F13 proof](./T77-f13-proof.md) | Pending | T76 | T78 | L8 | Three named works re-imported with named chapters |
 | T78 | F14 | [Evidence provenance](./T78-evidence-provenance.md) | Pending | T77 | T79 | L3 | Path: report with web sources. Web rows, provenance, citation fields |
