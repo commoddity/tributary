@@ -1,6 +1,6 @@
 # T108 — A report's revision rounds are one block in its card
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F18
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T107
@@ -15,6 +15,8 @@
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-15 | created | — | Pending | One thread's eight messages render the report with three revision paragraphs *below* the prose they explain | |
+| 2026-12-15 | planned | Pending | Planned | The payload carries the round; the card groups the job's own turns; a failure and a report-less round keep their lines | |
+| 2026-12-15 | completed | Planned | Done | One block above the prose, deduped unresolved items, and the hasReport guard proven necessary by reverting it | |
 
 ## Description
 
@@ -47,6 +49,9 @@ so the card cannot yet draw a round.
       into, so hiding it would delete the only record of what the job did.
 - [x] **S4, the docs say where a report keeps its history.** `research.md` states the block, why a
       timestamp could not fix the order, and the two cases that stay outside the card.
+- [x] **S5, close-out.** Verification, Files Modified, Learnings and Manual test above, and the
+      INDEX row marked ✅. The three client cases that pin the block's behaviour were written before
+      the component changed, and the `hasReport` guard was proved by reverting it.
 
 ## Execution plan (filled by /task-1-plan)
 
@@ -183,6 +188,44 @@ make verify
 - Re-asking the writer or the reviewer for anything (T109 covers the reviewer's evidence).
 - A per-item expand/collapse inside the block.
 
+## Verification
+
+- `make verify` green on `T95-two-views-proof`: golangci-lint, the comment, boundary, numeral,
+  subject, guard, channel, e2e-live and sqlc checks, `go test ./...`, web lint/typecheck/test/build,
+  Go build, fixture-term scan.
+- `go -C backend vet -tags integration ./...` clean.
+- `go -C backend test ./research/ ./report/ ./prompts/ ./stack/ ./api/` green.
+- `yarn --cwd frontend vitest run`: **826 tests, 79 files**, all green. The three files this task
+  touches directly are `ResearchReportMessage.test.ts` (21), `ChatView.test.ts` (69), and the new
+  `report-view-revisions.test.ts` (4).
+- `yarn vue-tsc --noEmit -p tsconfig.app.json` clean. A bare `vue-tsc` would have reported a pass
+  having checked nothing (`vue.mdc`).
+- `make docs` builds 60 pages.
+- `make verify-all` stays for T110: this task added no route and no browser path.
+- The `hasReport` guard was proven necessary, not assumed: reverting it to
+  `failed || !revisionsFor(...)` fails `keeps a round's line when the job never wrote a report`
+  (`1 failed | 68 passed`), and restoring it passes.
+
+### Definition of done
+
+- **Security**: no untrusted input path, auth or secret changed. The payload fields are written by
+  the server from lists it already holds and rendered as text; `v-for` interpolation cannot inject
+  markup.
+- **Observability**: `Nothing to observe` — the block renders a payload the server already writes,
+  and the progress turns it groups were already logged. The round number is the one new fact, and it
+  is persisted on the turn.
+
+
+## Files Modified
+
+- `backend/research/conversation.go` (`progressPayload`, the four note writers)
+- `backend/research/report_revision_test.go`
+- `frontend/src/lib/api.ts` (`rounds`, `gaps`, `unsupported`, `unresolved`)
+- `frontend/src/lib/report-view.ts` (`Revisions`, `mergeRevisions`), `report-view-revisions.test.ts` (new)
+- `frontend/src/components/ResearchReportMessage.vue`, `ResearchReportMessage.test.ts`
+- `frontend/src/views/ChatView.vue` (`revisionsFor`, `hasReport`, `jobRunning`, the progress paragraph), `ChatView.test.ts`
+- `docs/src/content/docs/concepts/research.md`
+
 ## Commits
 
 | Sub | Subject | SHA |
@@ -190,10 +233,66 @@ make verify
 | S1 | Carry each revision round on the progress turn. | `90df0be` |
 | S2 | Draw a report's revision rounds as one block. | `12976f4` |
 | S3 | Show a report with its history, not three paragraphs below it. | `a0a2b37` |
-| S4 | Describe where a report keeps its revision history. | — |
+| S4 | Describe where a report keeps its revision history. | `4df86bc` |
+| S5 | Record close-out for the report that keeps its history. | — |
 
 ## Notes
 
 **PR #45 is open on this same file.** `ResearchReportMessage.vue` is where T93 and T94's views live
 and what #45 rewrote, so this task is the one likely conflict when the branch rebases. The file is
 already this branch's, so the conflict is against `main`, not against the task.
+
+## Learnings
+
+**An order that is wrong in the data cannot be fixed in the view.** The three revision paragraphs sat
+below the report because the report row genuinely predates them: it keeps the `created_at` of its
+first write while each review round appends a fresh turn. Sorting by timestamp is therefore correct
+and useless. The fix a reader wanted was not a new order but a grouping — the history belongs *with*
+the thing it explains, and once the turns are grouped by job id the sort inside the group stops
+mattering.
+
+**Grouping needs an identity the payload did not carry.** `progressPayload` held only `job_id` and
+`failed`, so the card could find its turns but could not say what any of them found. Adding `rounds`,
+`gaps`, `unsupported` and `unresolved` is what turned "three paragraphs" into "2 rounds · 2 open":
+the count comes from a field, not from counting DOM nodes or parsing the sentence the model-free
+formatter wrote.
+
+**A guard that hides content needs its own test, or it deletes records.** The first version of the
+`ChatView` condition hid *every* progress turn that had a round, including one whose job never wrote
+a report — so a job that revised and then failed lost the only line saying what it had done.
+`hasReport` is the missing condition, and reverting it is how the test was proved to bite rather than
+being written to pass.
+
+**`v-if` on a collapsed `Collapsible` hides its children from the DOM.** Two test cases failed for
+that reason before the fixture set `revisionOpen: true`, which is the component being honest: a
+shut block's rows are not rendered, so a test that asserts on them must open it, exactly as a reader
+would.
+
+## Manual test
+
+1. Start the local stack with the debug export on, run a research question, and let the job reach
+   `done`. If its review found gaps, it will have revised at least once.
+
+2. Open the thread. Success: above the report's prose, one block headed:
+
+   ```text
+   How this report was revised · 2 rounds · 2 open
+   ```
+
+   with a chevron; and **no** italic progress paragraph below the report's sources list.
+
+3. Press the header. Success: it expands to a list of the items still open, each printed once even
+   when two rounds reported it.
+
+4. Confirm a running job keeps it open: start a second question and watch the card while the job is
+   in `writing`/`reviewing`. Success: the block is unfolded while the job runs and folds once the
+   report is final.
+
+5. Force the failure case. Cancel or fail a job after it has written one revision round (the easiest
+   way is a question whose budget runs out mid-review). Success: the revision line still appears as a
+   paragraph in the thread, because there is no finished report to group it into, and a failed job's
+   terminal line appears as a paragraph too.
+
+6. Reload. Success: the block is still there with the same counts, because it is derived from the
+   stored turns rather than from live state.
+
