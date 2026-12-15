@@ -183,7 +183,7 @@ make verify
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | Carry each revision round on the progress turn. | — |
+| S1 | Carry each revision round on the progress turn. | `90df0be` |
 | S2 | Draw a report's revision rounds as one block. | — |
 | S3 | Show a report with its history, not three paragraphs below it. | — |
 | S4 | Describe where a report keeps its revision history. | — |

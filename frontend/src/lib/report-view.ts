@@ -189,3 +189,34 @@ export function axisOutOfOrder(ranges: PeriodRange[]): string[] {
   }
   return marked
 }
+
+/** Revisions is what a job's progress turns amount to for its report card. */
+export type Revisions = {
+  /** The highest round the job reached, which is how many times it revised. */
+  rounds: number
+  /** Every item the review left open, deduped: the same gap in three rounds is one line. */
+  unresolved: string[]
+}
+
+/** mergeRevisions folds one job's progress payloads into the block its card draws.
+ * A failed turn carries no round, and a round's `gaps` are addressed rather than
+ * open, so only `unresolved` counts as still open. */
+export function mergeRevisions(
+  payloads: Pick<ResearchTurnPayload, 'rounds' | 'unresolved' | 'failed'>[],
+): Revisions {
+  let rounds = 0
+  const seen = new Set<string>()
+  const unresolved: string[] = []
+  for (const payload of payloads) {
+    if (payload.failed) continue
+    if ((payload.rounds ?? 0) > rounds) rounds = payload.rounds ?? 0
+    for (const item of payload.unresolved ?? []) {
+      const text = item.trim()
+      const key = text.toLowerCase()
+      if (!text || seen.has(key)) continue
+      seen.add(key)
+      unresolved.push(text)
+    }
+  }
+  return { rounds, unresolved }
+}

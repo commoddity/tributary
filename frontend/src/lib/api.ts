@@ -125,6 +125,14 @@ export type ResearchTurnPayload = {
   /** Which write produced this report. Above one, the turn replaced an earlier revision. */
   revision?: number;
   focus_works?: string[];
+  /** The revision round a progress turn opened. Zero on a turn that is not one. */
+  rounds?: number;
+  /** The gaps a review round found, as that round reported them. */
+  gaps?: string[];
+  /** The claims a review round found unsupported. */
+  unsupported?: string[];
+  /** The items the report finished with still open, which its card lists. */
+  unresolved?: string[];
 };
 
 export type ConversationDetail = {

@@ -129,6 +129,61 @@ describe('ResearchReportMessage', () => {
     expect(wrapper.find('[data-testid="research-report-revision"]').exists()).toBe(false)
   })
 
+  const revisions = {
+    rounds: 2,
+    unresolved: ['a gap about the second chapter', 'one claim unsupported'],
+  }
+
+  it('draws a report\'s revision rounds as one block above its prose', async () => {
+    const wrapper = await mountSettled(
+      { payload, citations, content: 'The term narrowed [1].', revisions },
+      'The term narrowed',
+    )
+    const block = wrapper.get('[data-testid="research-report-revisions"]')
+    expect(block.text()).toContain('2 rounds')
+    expect(block.text()).toContain('2 open')
+    const blockEl = block.element
+    const prose = wrapper.get('[data-testid="works-read"]').element
+    expect(
+      blockEl.compareDocumentPosition(prose) & Node.DOCUMENT_POSITION_FOLLOWING,
+      'the history sits above the prose it explains, which is the whole point of grouping it',
+    ).toBeTruthy()
+  })
+
+  it('keeps the block shut once the job is done', async () => {
+    const wrapper = await mountSettled(
+      { payload, citations, content: 'The term narrowed [1].', revisions },
+      'The term narrowed',
+    )
+    expect(wrapper.find('[data-testid="research-report-revision-item"]').exists()).toBe(false)
+  })
+
+  it('leaves it open while the job is still working', async () => {
+    const wrapper = await mountSettled(
+      { payload, citations, content: 'The term narrowed [1].', revisions, revisionOpen: true },
+      'The term narrowed',
+    )
+    const block = wrapper.get('[data-testid="research-report-revisions"]')
+    expect(block.attributes('data-state')).toBe('open')
+  })
+
+  it('lists each unresolved item the job left open', async () => {
+    const wrapper = await mountSettled(
+      { payload, citations, content: 'The term narrowed [1].', revisions, revisionOpen: true },
+      'The term narrowed',
+    )
+    const rows = wrapper.findAll('[data-testid="research-report-revision-item"]')
+    expect(rows.map((row) => row.text())).toEqual([
+      'a gap about the second chapter',
+      'one claim unsupported',
+    ])
+  })
+
+  it('draws no revision block when the job wrote no round', () => {
+    const wrapper = mountReport({ payload, citations, content: 'x [1].' })
+    expect(wrapper.find('[data-testid="research-report-revisions"]').exists()).toBe(false)
+  })
+
   it('heads a compiled report as one', () => {
     const wrapper = mountReport({ payload: { ...payload, compiled: true }, citations, content: 'x [1].' })
     const heading = wrapper.text()

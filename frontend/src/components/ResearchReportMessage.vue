@@ -1,21 +1,30 @@
 <script setup lang="ts">
 import { computed, provide } from 'vue'
+import { ChevronDownIcon } from '@lucide/vue'
 
 import CitedAnswer from '@/components/CitedAnswer.vue'
 import CitationMark from '@/components/CitationMark.vue'
 import ComparisonView from '@/components/ComparisonView.vue'
 import SectionHeading from '@/components/SectionHeading.vue'
 import TimelineView from '@/components/TimelineView.vue'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import type { CitationPayload, ResearchTurnPayload } from '@/lib/api'
 import { citationContextKey, citeHref, type CitationContext } from '@/lib/citation-context'
-import { proseWithoutSections, reportView } from '@/lib/report-view'
+import { proseWithoutSections, reportView, type Revisions } from '@/lib/report-view'
 
-const props = defineProps<{
-  payload: ResearchTurnPayload
-  citations: CitationPayload[]
-  /** Markdown prose with [n] markers, already rendered as the turn content. */
-  content: string
-}>()
+const props = withDefaults(
+  defineProps<{
+    payload: ResearchTurnPayload
+    citations: CitationPayload[]
+    /** Markdown prose with [n] markers, already rendered as the turn content. */
+    content: string
+    /** revisions groups the job's own progress turns. Absent for a job that wrote none. */
+    revisions?: Revisions | null
+    /** revisionOpen keeps the history unfolded, which a running job wants. */
+    revisionOpen?: boolean
+  }>(),
+  { revisions: null, revisionOpen: false },
+)
 
 const emit = defineEmits<{
   open: [citation: CitationPayload]
@@ -57,6 +66,17 @@ const revisedNote = computed(() => {
 const view = computed(() => reportView(props.payload))
 
 const prose = computed(() => proseWithoutSections(props.payload))
+
+/** revisionHead is the block's one-line summary: how many rounds, how many still open. */
+const revisionHead = computed(() => {
+  const revisions = props.revisions
+  if (!revisions || revisions.rounds <= 0) return ''
+  const rounds = revisions.rounds === 1 ? '1 round' : `${revisions.rounds} rounds`
+  if (revisions.unresolved.length === 0) return `${rounds} · nothing left open`
+  return `${rounds} · ${revisions.unresolved.length} open`
+})
+
+const unresolvedItems = computed(() => props.revisions?.unresolved ?? [])
 </script>
 
 <template>
@@ -97,6 +117,45 @@ const prose = computed(() => proseWithoutSections(props.payload))
         {{ item }}<span v-if="index < payload.unanswered.length - 1">; </span>
       </span>
     </p>
+
+    <!-- A report's history follows the report, not the clock. The row keeps its
+         earlier created_at, so revision lines written after it render below the
+         prose they explain; grouping them above is what fixes an order no
+         timestamp can. Open while the job is still working, because a reader
+         watching it revise wants to see the rounds. -->
+    <Collapsible
+      v-if="revisionHead !== ''"
+      :open="revisionOpen"
+      data-testid="research-report-revisions"
+      class="border-border bg-muted/40 rounded-md border px-3 py-2"
+    >
+      <CollapsibleTrigger
+        class="group focus-visible:ring-ring/50 flex w-full items-start gap-2 text-left focus-visible:ring-2 focus-visible:outline-none"
+        data-testid="research-report-revisions-trigger"
+      >
+        <ChevronDownIcon
+          aria-hidden="true"
+          class="text-muted-foreground mt-0.5 size-4 shrink-0 transition-transform duration-200 group-data-[state=open]:rotate-180 motion-reduce:transition-none"
+        />
+        <span class="min-w-0 flex-1 text-sm">
+          How this report was revised
+          <span class="text-muted-foreground">· {{ revisionHead }}</span>
+        </span>
+      </CollapsibleTrigger>
+      <CollapsibleContent
+        class="data-[state=open]:animate-collapsible-down data-[state=closed]:animate-collapsible-up overflow-hidden motion-reduce:animate-none"
+      >
+        <ul class="text-muted-foreground mt-2 list-disc pl-5 text-sm">
+          <li
+            v-for="item in unresolvedItems"
+            :key="item"
+            data-testid="research-report-revision-item"
+          >
+            {{ item }}
+          </li>
+        </ul>
+      </CollapsibleContent>
+    </Collapsible>
 
     <!-- The report itself needs a heading of its own: the cited-works block sits
          directly above the prose, so without one the first thing under the plan
