@@ -65,7 +65,8 @@ environment secret `TRIBUTARY_KEYS__ENCRYPTION_KEY`. Keys are validated for form
 | S3 | `V0B F01 T02 S3 Add the provider key sealing package.` | `4d6a37b` |
 | S4 | `V0B F01 T02 S4 Add the user provider keys migration and queries.` | `6d358ce` |
 | S5 | `V0B F01 T02 S5 Store encrypted user provider keys in the database.` | `7e8e4b3` |
-| S6 | `V0B F01 T02 S6 Refuse to start without a valid key-encryption secret.` | — |
+| S6 | `V0B F01 T02 S6 Refuse to start without a valid key-encryption secret.` | `d7b54fd` |
+| S7 | `V0B F01 T02 S7 Document the key-encryption secret.` | — |
 
 ## Execution plan (filled by /task-1-plan)
 

@@ -1,4 +1,7 @@
 
+# Environment-only secrets: TRIBUTARY_DB__URL, TRIBUTARY_EMBED__API_KEY,
+# TRIBUTARY_RERANK__API_KEY, TRIBUTARY_MODELS__<PROVIDER>_API_KEY and
+# TRIBUTARY_KEYS__ENCRYPTION_KEY (base64, 32 bytes; required with a database).
 http:
   listen: 127.0.0.1:8080
   shutdown_timeout: 10s
