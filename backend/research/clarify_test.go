@@ -53,6 +53,26 @@ func (c *clarifyStore) HighestCitationNumber(context.Context, uuid.UUID) (int, e
 	return 0, nil
 }
 
+func TestAssemblePrompt_countsGatheredPassages(t *testing.T) {
+	job := store.ResearchJob{ID: uuid.New(), Question: "what happened", State: string(Done)}
+	long := strings.Repeat("alpha bravo charlie delta echo foxtrot ", 1000)
+	chunks := map[int64]string{10: long}
+	rep := report.Report{Sources: []report.Source{{ChunkID: 10, DocumentID: 1, Title: "A Work"}}}
+	st := &clarifyStore{job: job, conv: uuid.New(), chunks: chunks, rep: rep}
+	engine := clarifyEngine(t, `Answer [1] "alpha bravo".`, chunks)
+	c := CorpusClarifier{Store: st, Engine: engine, Prompts: prompts.Loader{}}
+	got, err := c.AssemblePrompt(t.Context(), "dev", job.ID, "what does alpha say")
+	if err != nil {
+		t.Fatalf("AssemblePrompt: %v", err)
+	}
+	if got <= len(long) {
+		t.Fatalf("AssemblePrompt = %d bytes, want at least the passage length %d", got, len(long))
+	}
+	if len(st.saved) != 0 {
+		t.Fatalf("AssemblePrompt saved %d turns, want none", len(st.saved))
+	}
+}
+
 func clarifyEngine(t *testing.T, answer string, chunks map[int64]string) *clarify.Engine {
 	t.Helper()
 	fake := &search.FakeRetriever{
