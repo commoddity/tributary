@@ -136,11 +136,14 @@ func (s *Store) CreateResearchJob(ctx context.Context, owner, question, method s
 		if int(n) >= int(settings.DailyResearch) {
 			return &ErrLimitReached{Limit: "daily", ResetAt: day.Add(24 * time.Hour)}
 		}
-		spend, err := q.SumMonthlySpend(ctx, timestamptz(month))
+		spend, err := q.SumMonthlySpend(ctx, db.SumMonthlySpendParams{
+			Subject: owner, Since: timestamptz(month),
+		})
 		if err != nil {
 			return err
 		}
 		outstanding, err := q.SumOutstandingReservations(ctx, db.SumOutstandingReservationsParams{
+			Subject:       owner,
 			Since:         timestamptz(month),
 			MaxAgeSeconds: reservationMaxAgeSeconds,
 		})

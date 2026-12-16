@@ -43,23 +43,31 @@ func (f *fakeDirectory) RoleMembers(_ context.Context, _ []string) (map[string][
 
 // fakeUsage serves the ledger figures the admin screen shows.
 type fakeUsage struct {
-	counts map[string]int
-	spend  float64
-	out    float64
-	cap    float64
-	daily  int
+	counts  map[string]int
+	spendBy map[string]float64
+	outBy   map[string]float64
+	cap     float64
+	daily   int
 }
 
 func (f *fakeUsage) DailyCountsBySubject(_ context.Context, _ time.Time) (map[string]int, error) {
 	return f.counts, nil
 }
 
-func (f *fakeUsage) MonthlySpend(_ context.Context, _ time.Time) (float64, error) {
-	return f.spend, nil
+func (f *fakeUsage) MonthlySpend(_ context.Context, _ time.Time, subject string) (float64, error) {
+	return f.spendBy[subject], nil
 }
 
-func (f *fakeUsage) OutstandingReservations(_ context.Context, _ time.Time) (float64, error) {
-	return f.out, nil
+func (f *fakeUsage) OutstandingReservations(_ context.Context, _ time.Time, subject string) (float64, error) {
+	return f.outBy[subject], nil
+}
+
+func (f *fakeUsage) MonthlySpendBySubject(_ context.Context, _ time.Time) (map[string]float64, error) {
+	return f.spendBy, nil
+}
+
+func (f *fakeUsage) OutstandingReservationsBySubject(_ context.Context, _ time.Time) (map[string]float64, error) {
+	return f.outBy, nil
 }
 
 func (f *fakeUsage) Settings(_ context.Context) (admin.UsageSettings, error) {
@@ -96,7 +104,7 @@ func TestAdminUsersList(t *testing.T) {
 		roles:   []identity.Role{{ID: "rol_1", Name: "reader"}},
 		members: map[string][]string{"rol_1": {"auth0|a"}},
 	}
-	usage := &fakeUsage{counts: map[string]int{"auth0|a": 2}, cap: 20, daily: 20}
+	usage := &fakeUsage{counts: map[string]int{"auth0|a": 2}, spendBy: map[string]float64{"auth0|a": 1.25}, cap: 20, daily: 20}
 	srv := newServer(t, dir, usage)
 
 	rec := get(t, srv, "/v1/admin/users", "admin-token")
@@ -105,10 +113,11 @@ func TestAdminUsersList(t *testing.T) {
 	}
 	var body struct {
 		Users []struct {
-			ID         string `json:"id"`
-			Role       string `json:"role"`
-			DailyUsed  int    `json:"daily_quick_used"`
-			DailyLimit int    `json:"daily_quick_limit"`
+			ID         string  `json:"id"`
+			Role       string  `json:"role"`
+			DailyUsed  int     `json:"daily_quick_used"`
+			DailyLimit int     `json:"daily_quick_limit"`
+			SpendUSD   float64 `json:"spend_usd"`
 		} `json:"users"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
@@ -131,6 +140,9 @@ func TestAdminUsersList(t *testing.T) {
 	}
 	if body.Users[1].Role != "" {
 		t.Fatalf("role = %q, want empty for a user with no role", body.Users[1].Role)
+	}
+	if body.Users[0].SpendUSD != 1.25 || body.Users[1].SpendUSD != 0 {
+		t.Fatalf("spend = %v and %v, want 1.25 and 0", body.Users[0].SpendUSD, body.Users[1].SpendUSD)
 	}
 }
 
@@ -175,7 +187,11 @@ func TestAdminSettings(t *testing.T) {
 }
 
 func TestAdminSpend(t *testing.T) {
-	usage := &fakeUsage{spend: 3.25, out: 0.5, cap: 20}
+	usage := &fakeUsage{
+		spendBy: map[string]float64{"auth0|a": 3.0, "auth0|b": 0.25},
+		outBy:   map[string]float64{"auth0|a": 0.5, "auth0|b": 0},
+		cap:     20,
+	}
 	srv := newServer(t, &fakeDirectory{}, usage)
 
 	rec := get(t, srv, "/v1/admin/spend", "admin-token")
@@ -186,12 +202,22 @@ func TestAdminSpend(t *testing.T) {
 		SpendUSD       float64 `json:"spend_usd"`
 		OutstandingUSD float64 `json:"outstanding_usd"`
 		CapUSD         float64 `json:"cap_usd"`
+		Subjects       map[string]struct {
+			SpendUSD       float64 `json:"spend_usd"`
+			OutstandingUSD float64 `json:"outstanding_usd"`
+		} `json:"subjects"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
 	if body.SpendUSD != 3.25 || body.OutstandingUSD != 0.5 || body.CapUSD != 20 {
 		t.Fatalf("body = %+v", body)
+	}
+	if body.Subjects["auth0|a"].SpendUSD != 3 || body.Subjects["auth0|a"].OutstandingUSD != 0.5 {
+		t.Fatalf("subject a = %+v", body.Subjects["auth0|a"])
+	}
+	if body.Subjects["auth0|b"].SpendUSD != 0.25 {
+		t.Fatalf("subject b = %+v", body.Subjects["auth0|b"])
 	}
 }
 

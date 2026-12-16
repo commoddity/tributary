@@ -39,7 +39,8 @@ WHERE subject = sqlc.arg(subject)
 -- name: SumMonthlySpend :one
 SELECT COALESCE(sum(cost_usd), 0)::numeric AS spend_usd
 FROM usage_events
-WHERE created_at >= sqlc.arg(since)::timestamptz;
+WHERE subject = sqlc.arg(subject)
+  AND created_at >= sqlc.arg(since)::timestamptz;
 
 -- name: SumOutstandingReservations :one
 -- Reservations that may still belong to a request in flight.
@@ -55,7 +56,8 @@ WHERE created_at >= sqlc.arg(since)::timestamptz;
 -- Anything older is a leak, and counting it protects nothing.
 SELECT COALESCE(sum(estimate_usd), 0)::numeric AS outstanding_usd
 FROM usage_reservations
-WHERE created_at >= sqlc.arg(since)::timestamptz
+WHERE subject = sqlc.arg(subject)
+  AND created_at >= sqlc.arg(since)::timestamptz
   AND created_at >= now() - make_interval(secs => sqlc.arg(max_age_seconds)::int);
 
 -- name: ReserveUsage :one
@@ -70,10 +72,12 @@ WITH guard AS (
        AND created_at >= sqlc.arg(day_start)::timestamptz) AS daily_count,
     (SELECT COALESCE(sum(cost_usd), 0)
      FROM usage_events
-     WHERE created_at >= sqlc.arg(month_start)::timestamptz) AS spend_usd,
+     WHERE subject = sqlc.arg(subject)
+       AND created_at >= sqlc.arg(month_start)::timestamptz) AS spend_usd,
     (SELECT COALESCE(sum(estimate_usd), 0)
      FROM usage_reservations
-     WHERE created_at >= sqlc.arg(month_start)::timestamptz) AS outstanding_usd
+     WHERE subject = sqlc.arg(subject)
+       AND created_at >= sqlc.arg(month_start)::timestamptz) AS outstanding_usd
 )
 INSERT INTO usage_reservations (subject, kind, request_id, estimate_usd)
 SELECT sqlc.arg(subject), sqlc.arg(kind), sqlc.arg(request_id), sqlc.arg(estimate_usd)::numeric

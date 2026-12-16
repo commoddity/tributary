@@ -267,6 +267,7 @@ components:
         daily_quick_used: {type: integer}
         daily_quick_limit: {type: integer}
         limit_is_override: {type: boolean}
+        spend_usd: {type: number, description: Month-to-date settled spend for this user.}
         key:
           type: [object, "null"]
           properties:
@@ -785,10 +786,10 @@ paths:
   /v1/admin/spend:
     get:
       summary: Return month-to-date spend against the cap.
-      description: Requires the admin:manage permission.
+      description: Requires the admin:manage permission. The monthly cap applies to each subject separately; spend_usd and outstanding_usd are instance totals and subjects breaks them down per subject.
       responses:
         "200":
-          description: Spend, outstanding reservations and the cap.
+          description: Instance spend, outstanding reservations, the cap and the per-subject breakdown.
           content:
             application/json:
               schema:
@@ -797,6 +798,13 @@ paths:
                   spend_usd: {type: number}
                   outstanding_usd: {type: number}
                   cap_usd: {type: number}
+                  subjects:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      properties:
+                        spend_usd: {type: number}
+                        outstanding_usd: {type: number}
         "401":
           description: Missing or invalid token.
           content:

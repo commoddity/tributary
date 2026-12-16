@@ -117,9 +117,17 @@ type adminFakeUsage struct{}
 func (adminFakeUsage) DailyCountsBySubject(context.Context, time.Time) (map[string]int, error) {
 	return nil, nil
 }
-func (adminFakeUsage) MonthlySpend(context.Context, time.Time) (float64, error) { return 0, nil }
-func (adminFakeUsage) OutstandingReservations(context.Context, time.Time) (float64, error) {
+func (adminFakeUsage) MonthlySpend(context.Context, time.Time, string) (float64, error) {
 	return 0, nil
+}
+func (adminFakeUsage) OutstandingReservations(context.Context, time.Time, string) (float64, error) {
+	return 0, nil
+}
+func (adminFakeUsage) MonthlySpendBySubject(context.Context, time.Time) (map[string]float64, error) {
+	return nil, nil
+}
+func (adminFakeUsage) OutstandingReservationsBySubject(context.Context, time.Time) (map[string]float64, error) {
+	return nil, nil
 }
 func (adminFakeUsage) Settings(context.Context) (admin.UsageSettings, error) {
 	return admin.UsageSettings{}, nil

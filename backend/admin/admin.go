@@ -27,8 +27,10 @@ type UserDirectory interface {
 // UsageReader reads the ledger figures the screen shows.
 type UsageReader interface {
 	DailyCountsBySubject(ctx context.Context, since time.Time) (map[string]int, error)
-	MonthlySpend(ctx context.Context, since time.Time) (float64, error)
-	OutstandingReservations(ctx context.Context, since time.Time) (float64, error)
+	MonthlySpend(ctx context.Context, since time.Time, subject string) (float64, error)
+	OutstandingReservations(ctx context.Context, since time.Time, subject string) (float64, error)
+	MonthlySpendBySubject(ctx context.Context, since time.Time) (map[string]float64, error)
+	OutstandingReservationsBySubject(ctx context.Context, since time.Time) (map[string]float64, error)
 	Settings(ctx context.Context) (UsageSettings, error)
 }
 
@@ -47,12 +49,20 @@ func (a SettingsAdapter) DailyCountsBySubject(ctx context.Context, since time.Ti
 	return a.Store.DailyCountsBySubject(ctx, since)
 }
 
-func (a SettingsAdapter) MonthlySpend(ctx context.Context, since time.Time) (float64, error) {
-	return a.Store.MonthlySpend(ctx, since, "")
+func (a SettingsAdapter) MonthlySpend(ctx context.Context, since time.Time, subject string) (float64, error) {
+	return a.Store.MonthlySpend(ctx, since, subject)
 }
 
-func (a SettingsAdapter) OutstandingReservations(ctx context.Context, since time.Time) (float64, error) {
-	return a.Store.OutstandingReservations(ctx, since)
+func (a SettingsAdapter) OutstandingReservations(ctx context.Context, since time.Time, subject string) (float64, error) {
+	return a.Store.OutstandingReservations(ctx, since, subject)
+}
+
+func (a SettingsAdapter) MonthlySpendBySubject(ctx context.Context, since time.Time) (map[string]float64, error) {
+	return a.Store.MonthlySpendBySubject(ctx, since)
+}
+
+func (a SettingsAdapter) OutstandingReservationsBySubject(ctx context.Context, since time.Time) (map[string]float64, error) {
+	return a.Store.OutstandingReservationsBySubject(ctx, since)
 }
 
 func (a SettingsAdapter) SaveSettings(ctx context.Context, s UsageSettings) error {
@@ -117,6 +127,7 @@ type userRow struct {
 	// instance default, so the screen can show which is which.
 	Override bool         `json:"limit_is_override"`
 	Key      *keyMetaJSON `json:"key"`
+	SpendUSD float64      `json:"spend_usd"`
 }
 
 func (h *handler) listUsers(w http.ResponseWriter, r *http.Request) {
@@ -159,6 +170,12 @@ func (h *handler) listUsers(w http.ResponseWriter, r *http.Request) {
 		h.internalError(w, r, "daily_counts", err)
 		return
 	}
+	month := startOfUTCMonth(time.Now())
+	spendBySubject, err := h.deps.Usage.MonthlySpendBySubject(r.Context(), month)
+	if err != nil {
+		h.internalError(w, r, "spend_by_subject", err)
+		return
+	}
 
 	subjects := make([]string, 0, len(users))
 	for _, u := range users {
@@ -190,6 +207,7 @@ func (h *handler) listUsers(w http.ResponseWriter, r *http.Request) {
 			DailyQuickLimit: limit,
 			Override:        override,
 			Key:             key,
+			SpendUSD:        spendBySubject[u.ID],
 		})
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Email < rows[j].Email })
@@ -206,14 +224,19 @@ func (h *handler) getSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, settings)
 }
 
+type spendRow struct {
+	SpendUSD       float64 `json:"spend_usd"`
+	OutstandingUSD float64 `json:"outstanding_usd"`
+}
+
 func (h *handler) getSpend(w http.ResponseWriter, r *http.Request) {
 	month := startOfUTCMonth(time.Now())
-	spend, err := h.deps.Usage.MonthlySpend(r.Context(), month)
+	spendBy, err := h.deps.Usage.MonthlySpendBySubject(r.Context(), month)
 	if err != nil {
 		h.internalError(w, r, "spend", err)
 		return
 	}
-	outstanding, err := h.deps.Usage.OutstandingReservations(r.Context(), month)
+	outBy, err := h.deps.Usage.OutstandingReservationsBySubject(r.Context(), month)
 	if err != nil {
 		h.internalError(w, r, "outstanding", err)
 		return
@@ -223,8 +246,23 @@ func (h *handler) getSpend(w http.ResponseWriter, r *http.Request) {
 		h.internalError(w, r, "settings", err)
 		return
 	}
+	subjects := map[string]spendRow{}
+	totalSpend, totalOut := 0.0, 0.0
+	for subject, v := range spendBy {
+		subjects[subject] = spendRow{SpendUSD: v, OutstandingUSD: outBy[subject]}
+	}
+	for subject, v := range outBy {
+		if _, ok := subjects[subject]; !ok {
+			subjects[subject] = spendRow{OutstandingUSD: v}
+		}
+	}
+	for _, v := range subjects {
+		totalSpend += v.SpendUSD
+		totalOut += v.OutstandingUSD
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"spend_usd": spend, "outstanding_usd": outstanding, "cap_usd": settings.MonthlyCapUSD,
+		"spend_usd": totalSpend, "outstanding_usd": totalOut,
+		"cap_usd": settings.MonthlyCapUSD, "subjects": subjects,
 	})
 }
 

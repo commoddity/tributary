@@ -118,10 +118,12 @@ WITH guard AS (
        AND created_at >= $7::timestamptz) AS daily_count,
     (SELECT COALESCE(sum(cost_usd), 0)
      FROM usage_events
-     WHERE created_at >= $8::timestamptz) AS spend_usd,
+     WHERE subject = $1
+       AND created_at >= $8::timestamptz) AS spend_usd,
     (SELECT COALESCE(sum(estimate_usd), 0)
      FROM usage_reservations
-     WHERE created_at >= $8::timestamptz) AS outstanding_usd
+     WHERE subject = $1
+       AND created_at >= $8::timestamptz) AS outstanding_usd
 )
 INSERT INTO usage_reservations (subject, kind, request_id, estimate_usd)
 SELECT $1, $2, $3, $4::numeric
@@ -171,11 +173,17 @@ func (q *Queries) ReserveUsage(ctx context.Context, arg ReserveUsageParams) (Usa
 const sumMonthlySpend = `-- name: SumMonthlySpend :one
 SELECT COALESCE(sum(cost_usd), 0)::numeric AS spend_usd
 FROM usage_events
-WHERE created_at >= $1::timestamptz
+WHERE subject = $1
+  AND created_at >= $2::timestamptz
 `
 
-func (q *Queries) SumMonthlySpend(ctx context.Context, since pgtype.Timestamptz) (pgtype.Numeric, error) {
-	row := q.db.QueryRow(ctx, sumMonthlySpend, since)
+type SumMonthlySpendParams struct {
+	Subject string
+	Since   pgtype.Timestamptz
+}
+
+func (q *Queries) SumMonthlySpend(ctx context.Context, arg SumMonthlySpendParams) (pgtype.Numeric, error) {
+	row := q.db.QueryRow(ctx, sumMonthlySpend, arg.Subject, arg.Since)
 	var spend_usd pgtype.Numeric
 	err := row.Scan(&spend_usd)
 	return spend_usd, err
@@ -184,11 +192,13 @@ func (q *Queries) SumMonthlySpend(ctx context.Context, since pgtype.Timestamptz)
 const sumOutstandingReservations = `-- name: SumOutstandingReservations :one
 SELECT COALESCE(sum(estimate_usd), 0)::numeric AS outstanding_usd
 FROM usage_reservations
-WHERE created_at >= $1::timestamptz
-  AND created_at >= now() - make_interval(secs => $2::int)
+WHERE subject = $1
+  AND created_at >= $2::timestamptz
+  AND created_at >= now() - make_interval(secs => $3::int)
 `
 
 type SumOutstandingReservationsParams struct {
+	Subject       string
 	Since         pgtype.Timestamptz
 	MaxAgeSeconds int32
 }
@@ -205,7 +215,7 @@ type SumOutstandingReservationsParams struct {
 // capped at fifteen minutes of wall time and the client gives up after that.
 // Anything older is a leak, and counting it protects nothing.
 func (q *Queries) SumOutstandingReservations(ctx context.Context, arg SumOutstandingReservationsParams) (pgtype.Numeric, error) {
-	row := q.db.QueryRow(ctx, sumOutstandingReservations, arg.Since, arg.MaxAgeSeconds)
+	row := q.db.QueryRow(ctx, sumOutstandingReservations, arg.Subject, arg.Since, arg.MaxAgeSeconds)
 	var outstanding_usd pgtype.Numeric
 	err := row.Scan(&outstanding_usd)
 	return outstanding_usd, err

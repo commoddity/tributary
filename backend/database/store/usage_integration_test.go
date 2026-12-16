@@ -59,6 +59,159 @@ func reservationCount(t *testing.T, st *Store, requestID uuid.UUID) int {
 	return n
 }
 
+func TestMonthlySpendAndReservationsArePerSubject(t *testing.T) {
+	st := testStore
+	ctx := context.Background()
+	restore := allowUsage(t, st)
+	defer restore()
+	a := "usage-a-" + uuid.NewString()
+	b := "usage-b-" + uuid.NewString()
+	t.Cleanup(func() {
+		_, _ = st.ExecForTest(ctx, "DELETE FROM usage_reservations WHERE subject = ANY($1)", []string{a, b})
+		_, _ = st.ExecForTest(ctx, "DELETE FROM usage_events WHERE subject = ANY($1)", []string{a, b})
+	})
+	now := time.Now().UTC()
+	monthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+	dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	if _, err := st.ExecForTest(ctx,
+		`INSERT INTO usage_events (subject, kind, request_id, provider, model, input_tokens, output_tokens, cost_usd)
+		 VALUES ($1, 'quick', gen_random_uuid(), 'deepseek', 'deepseek-chat', 10, 10, 0.40)`, a); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := st.SaveSettings(ctx, UsageSettings{DailyQuick: 20, DailyResearch: 10, MonthlyCapUSD: 0.50}); err != nil {
+		t.Fatal(err)
+	}
+	reqA := ReserveRequest{
+		Subject: a, Kind: "quick", RequestID: uuid.New(), DailyLimit: 20,
+		MonthlyCapUSD: 0.50, EstimateUSD: 0.20, DayStart: dayStart, MonthStart: monthStart,
+	}
+	if _, err := st.Reserve(ctx, reqA); err == nil {
+		t.Fatal("subject A spent 0.40 of a 0.50 cap, a 0.20 reservation must be refused")
+	} else if lim, ok := err.(*ErrLimitReached); !ok || lim.Limit != "cap" {
+		t.Fatalf("subject A refusal = %v, want the cap refusal", err)
+	}
+	reqB := reqA
+	reqB.Subject = b
+	reqB.RequestID = uuid.New()
+	if _, err := st.Reserve(ctx, reqB); err != nil {
+		t.Fatalf("subject B has spent nothing and must not see A's spend: %v", err)
+	}
+
+	spendA, err := st.MonthlySpend(ctx, monthStart, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spendB, err := st.MonthlySpend(ctx, monthStart, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if spendA != 0.40 || spendB != 0 {
+		t.Fatalf("spend A = %v B = %v, want 0.40 and 0", spendA, spendB)
+	}
+	outA, err := st.OutstandingReservations(ctx, monthStart, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outB, err := st.OutstandingReservations(ctx, monthStart, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if outA != 0 || outB != 0.20 {
+		t.Fatalf("outstanding A = %v B = %v, want 0 and 0.20", outA, outB)
+	}
+	spendBy, err := st.MonthlySpendBySubject(ctx, monthStart)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if spendBy[a] != 0.40 || spendBy[b] != 0 {
+		t.Fatalf("spend by subject: A = %v B = %v", spendBy[a], spendBy[b])
+	}
+}
+
+func TestReserveGuardIsPerSubjectAndConcurrent(t *testing.T) {
+	st := testStore
+	ctx := context.Background()
+	restore := allowUsage(t, st)
+	defer restore()
+	a := "usage-race-a-" + uuid.NewString()
+	b := "usage-race-b-" + uuid.NewString()
+	t.Cleanup(func() {
+		_, _ = st.ExecForTest(ctx, "DELETE FROM usage_reservations WHERE subject = ANY($1)", []string{a, b})
+		_, _ = st.ExecForTest(ctx, "DELETE FROM usage_events WHERE subject = ANY($1)", []string{a, b})
+	})
+	now := time.Now().UTC()
+	monthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+	dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	if _, err := st.ExecForTest(ctx,
+		`INSERT INTO usage_events (subject, kind, request_id, provider, model, input_tokens, output_tokens, cost_usd)
+		 VALUES ($1, 'quick', gen_random_uuid(), 'deepseek', 'deepseek-chat', 10, 10, 0.80)`, a); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveSettings(ctx, UsageSettings{DailyQuick: 20, DailyResearch: 10, MonthlyCapUSD: 1.00}); err != nil {
+		t.Fatal(err)
+	}
+
+	results := make(chan error, 2)
+	for range 2 {
+		go func() {
+			_, err := st.Reserve(ctx, ReserveRequest{
+				Subject: a, Kind: "quick", RequestID: uuid.New(), DailyLimit: 20,
+				MonthlyCapUSD: 1.00, EstimateUSD: 0.15, DayStart: dayStart, MonthStart: monthStart,
+			})
+			results <- err
+		}()
+	}
+	admitted, refused := 0, 0
+	for range 2 {
+		if err := <-results; err == nil {
+			admitted++
+		} else if lim, ok := err.(*ErrLimitReached); ok && lim.Limit == "cap" {
+			refused++
+		} else {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	}
+	if admitted != 1 || refused != 1 {
+		t.Fatalf("admitted = %d refused = %d, want 1 and 1", admitted, refused)
+	}
+	if _, err := st.Reserve(ctx, ReserveRequest{
+		Subject: b, Kind: "quick", RequestID: uuid.New(), DailyLimit: 20,
+		MonthlyCapUSD: 1.00, EstimateUSD: 0.15, DayStart: dayStart, MonthStart: monthStart,
+	}); err != nil {
+		t.Fatalf("subject B must not be affected by A's cap: %v", err)
+	}
+}
+
+func TestCreateResearchJobChecksOwnerSpend(t *testing.T) {
+	st := testStore
+	ctx := context.Background()
+	restore := allowUsage(t, st)
+	defer restore()
+	a := "usage-research-a-" + uuid.NewString()
+	b := "usage-research-b-" + uuid.NewString()
+	t.Cleanup(func() {
+		_, _ = st.ExecForTest(ctx, "DELETE FROM usage_reservations WHERE subject = ANY($1)", []string{a, b})
+		_, _ = st.ExecForTest(ctx, "DELETE FROM usage_events WHERE subject = ANY($1)", []string{a, b})
+		_, _ = st.ExecForTest(ctx, "DELETE FROM research_jobs WHERE owner_subject = ANY($1)", []string{a, b})
+	})
+	if err := st.SaveSettings(ctx, UsageSettings{DailyQuick: 20, DailyResearch: 10, MonthlyCapUSD: 0.50}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.ExecForTest(ctx,
+		`INSERT INTO usage_events (subject, kind, request_id, provider, model, input_tokens, output_tokens, cost_usd)
+		 VALUES ($1, 'research', gen_random_uuid(), 'deepseek', 'deepseek-chat', 10, 10, 0.45)`, a); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := st.CreateResearchJob(ctx, a, "q", "literature-review", uuid.Nil, nil, 0.10, time.Now()); err == nil {
+		t.Fatal("owner A is over the cap on its own spend and must be refused")
+	}
+	if _, err := st.CreateResearchJob(ctx, b, "q", "literature-review", uuid.Nil, nil, 0.10, time.Now()); err != nil {
+		t.Fatalf("owner B has spent nothing and must not see A's spend: %v", err)
+	}
+}
+
 // allowUsage raises the limits so a test can create a job, and restores them.
 func allowUsage(t *testing.T, st *Store) func() {
 	t.Helper()

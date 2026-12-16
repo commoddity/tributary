@@ -252,7 +252,7 @@ type Querier interface {
 	// reader can change it and start again. Only a runnable job can be stopped, because
 	// awaiting_review is already stopped and a finished job has nothing to release.
 	StopResearchJob(ctx context.Context, id pgtype.UUID) (int64, error)
-	SumMonthlySpend(ctx context.Context, since pgtype.Timestamptz) (pgtype.Numeric, error)
+	SumMonthlySpend(ctx context.Context, arg SumMonthlySpendParams) (pgtype.Numeric, error)
 	// Reservations that may still belong to a request in flight.
 	//
 	// A reservation is created before a request runs and deleted when it settles or

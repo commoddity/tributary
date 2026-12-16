@@ -58,7 +58,7 @@ func (f *fakeUsageStore) MonthlySpend(context.Context, time.Time, string) (float
 	return f.spend, nil
 }
 
-func (f *fakeUsageStore) OutstandingReservations(context.Context, time.Time) (float64, error) {
+func (f *fakeUsageStore) OutstandingReservations(context.Context, time.Time, string) (float64, error) {
 	return f.outstanding, nil
 }
 
