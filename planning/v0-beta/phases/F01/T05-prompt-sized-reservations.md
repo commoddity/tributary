@@ -29,14 +29,14 @@ bytes too.
 
 ## Requirements
 
-- [ ] The clarification handler resolves passages and renders the full prompt before
+- [x] The clarification handler resolves passages and renders the full prompt before
       calling `Reserve`, and passes `PromptBytes` estimated from that assembled prompt,
       not from `len(question)`.
-- [ ] The reservation happens before the SSE stream is opened, so a cap refusal is a
+- [x] The reservation happens before the SSE stream is opened, so a cap refusal is a
       normal HTTP error response rather than a mid-stream failure.
-- [ ] Quick chat and research step reservations are verified to estimate from their
+- [x] Quick chat and research step reservations are verified to estimate from their
       assembled prompts; any remaining `len(userMessage)` estimate is fixed.
-- [ ] Tests: a test proving the clarify reservation estimate tracks the assembled prompt
+- [x] Tests: a test proving the clarify reservation estimate tracks the assembled prompt
       size, and a test proving a refusal occurs before the stream opens; `make verify`
       green.
 
@@ -45,6 +45,7 @@ bytes too.
 - `make verify` green; `make test-integration` green where the ledger is touched.
 - Definition of done: `planning/checklists/definition-of-done.md`.
 - Reality notes (T04): there is no `POST /v1/chat` quick-chat route in the backend; the metered quick path is `POST /v1/research/{id}/clarify` (`usage.KindQuick`). Research jobs reserve a fixed `research.job_budget_usd` at creation and meter steps via `usage.Recorder`; the suggestion pool (`backend/stack/suggestion_meter.go`) already sums `len(msg.Content)` over all messages. Clarify is the only `len(question)` reservation remaining.
+- Tests: `backend/clarify/prompt_test.go` (`PromptBytes` matches `PromptText` and tracks passage size); `backend/research/clarify_test.go` (`AssemblePrompt` counts gathered passages, writes no turn); `backend/api/limits_test.go` (`fakeLimiter.lastPrompt` equals the runner's assembled 48000 bytes rather than `len(question)`, and the cap refusal is 429 JSON with no SSE bytes); `backend/api/clarify_test.go` (missing report still streams the `report_not_found` error event by falling back to `len(question)`).
 
 ## Execution plan (filled by /task-1-plan)
 
@@ -115,7 +116,15 @@ A clarification currently reserves from `len(question)` (tens of bytes) so a lar
 
 - This absorbs the old F07 item recorded in the intent (`estimation from the assembled
   prompt`). See the F07 learning note about the reservation using the wrong input.
-- The assembled-prompt estimate should reuse the existing token estimator used by
-  `usage.Limiter`/`usage.Estimator` rather than inventing a second count.
-- Keep the estimator cheap enough not to slow the first event; the prompt is already in
-  memory when passages are gathered.
+- The assembled-prompt estimate reuses `usage.Estimator` (via `PromptBytes` →
+  `usage.PromptTokens`); no second token count exists.
+- Quick chat and research: in v0-beta the metered quick path is
+  `POST /v1/research/{id}/clarify` (`usage.KindQuick`) and there is no `POST /v1/chat`
+  route. `backend/stack/suggestion_meter.go` already sums `len(msg.Content)` over all
+  request messages. Research jobs reserve the fixed `research.job_budget_usd` at
+  creation and meter each step through `usage.Recorder`. No `len(userMessage)`
+  reservation remains.
+- `AssemblePrompt` gathers passages once for the estimate and `Clarify` gathers again
+  when the stream runs (both from the same database rows; no shared cache in v0-beta).
+- Manual test: `Nothing to test` — covered by unit tests (`PromptBytes`, `AssemblePrompt`,
+  `TestPostClarify_reservesAssembledPromptSize`) and no paid API is called.
