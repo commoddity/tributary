@@ -38,14 +38,45 @@ func trailingNewline(s string) string {
 	return ""
 }
 
-// replaceVagueSubjectsLine rewrites one line.
+// replaceVagueSubjectsLine rewrites a vague subject that opens a sentence or a
+// heading. A mid-sentence reference such as "is the passage that…" stays as the
+// model wrote it: substituting a work list there produces broken grammar.
 func replaceVagueSubjectsLine(line, named string) string {
 	if checkedSources.MatchString(line) {
 		return line
 	}
-	return vagueSubject.ReplaceAllStringFunc(line, func(string) string {
-		return named
-	})
+	isHeading := headingLine.MatchString(line)
+	locs := vagueSubject.FindAllStringIndex(line, -1)
+	if len(locs) == 0 {
+		return line
+	}
+	var b strings.Builder
+	last := 0
+	for _, loc := range locs {
+		if !subjectAtSentenceStart(line, loc[0], isHeading) {
+			continue
+		}
+		b.WriteString(line[last:loc[0]])
+		b.WriteString(named)
+		last = loc[1]
+	}
+	if last == 0 {
+		return line
+	}
+	b.WriteString(line[last:])
+	return b.String()
+}
+
+func subjectAtSentenceStart(line string, start int, isHeading bool) bool {
+	if isHeading {
+		return true
+	}
+	prefix := strings.TrimSpace(line[:start])
+	if prefix == "" {
+		return true
+	}
+	last := prefix[len(prefix)-1]
+	return last == '.' || last == '!' || last == '?' || last == ':' || last == ';'
 }
 
 func citedWorks(draft string, passages []Passage) (string, int) {

@@ -49,6 +49,16 @@ func TestRepairVagueSubjects(t *testing.T) {
 			in:   "Marx sets out the distinction [1].\n\nNo year can be extracted from the texts I have checked.",
 			want: "No year can be extracted from the texts I have checked.",
 		},
+		{
+			name: "a mid-sentence reference is left alone",
+			in:   "Marx sets out the distinction [1].\n\nThe chapter is the passage that does periodise the work.",
+			want: "The chapter is the passage that does periodise the work.",
+		},
+		{
+			name: "a sentence after a full stop is rewritten",
+			in:   "Marx sets out the distinction [1]. The passages do not establish it.",
+			want: "*Capital - Volume III* do not establish it.",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
