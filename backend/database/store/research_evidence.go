@@ -14,21 +14,23 @@ import (
 
 // Evidence is one passage a sub-agent kept, with the quote it cited.
 type Evidence struct {
-	ChunkID     int64
-	DocumentID  int64
-	SubQuestion string
-	Quote       string
-	Note        string
-	Title       string
-	Kind        string
-	SourceName  string
-	Authors     []string
-	PublishedAt *time.Time
-	DeepLink    string
-	SourceLink  string
-	SectionPath []string
-	Truncated   bool
-	Locator     reading.Locator
+	ChunkID           int64
+	DocumentID        int64
+	SubQuestion       string
+	Quote             string
+	Note              string
+	Title             string
+	Kind              string
+	SourceName        string
+	Authors           []string
+	PublishedAt       *time.Time
+	DeepLink          string
+	SourceLink        string
+	SectionPath       []string
+	Truncated         bool
+	Locator           reading.Locator
+	ReproducedWork    string
+	ReproducedAuthors []string
 }
 
 // SaveEvidence upserts one item and returns nothing; a replayed sub-agent
@@ -56,6 +58,7 @@ func (s *Store) SaveEvidence(ctx context.Context, jobID uuid.UUID, e Evidence) e
 		Title: e.Title, Kind: e.Kind, SourceName: e.SourceName, Authors: authors,
 		PublishedAt: published, DeepLink: e.DeepLink, SourceLink: e.SourceLink,
 		SectionPath: path, Truncated: e.Truncated,
+		ReproducedWork: e.ReproducedWork, ReproducedAuthors: nonNilStrings(e.ReproducedAuthors),
 	})
 }
 
@@ -101,7 +104,9 @@ type EvidenceRow struct {
 	// Locator is carried so the report can build the same citation payload a
 	// chat answer uses, which is what lets a research report reuse the chat
 	// citation chips instead of inventing a second style.
-	Locator reading.Locator
+	Locator           reading.Locator
+	ReproducedWork    string
+	ReproducedAuthors []string
 }
 
 // ListEvidence returns the job's evidence in reading order.
@@ -123,6 +128,7 @@ func (s *Store) ListEvidence(ctx context.Context, jobID uuid.UUID) ([]EvidenceRo
 			SourceName: row.SourceName, Authors: row.Authors, PublishedAt: published,
 			DeepLink: row.DeepLink, SourceLink: row.SourceLink,
 			SectionPath: row.SectionPath, Truncated: row.Truncated,
+			ReproducedWork: row.ReproducedWork, ReproducedAuthors: copyStrings(row.ReproducedAuthors),
 		}
 		if len(row.Locator) > 0 {
 			_ = json.Unmarshal(row.Locator, &out[i].Locator)

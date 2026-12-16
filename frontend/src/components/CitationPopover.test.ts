@@ -143,6 +143,35 @@ describe('CitationPopover', () => {
     wrapper.unmount()
   })
 
+  it('renders the chapter, the claim and the publication line', async () => {
+    setToken('dev')
+    stubFetch()
+    const wrapper = mount(CitationPopover, {
+      props: {
+        citation: {
+          ...citation,
+          kind: 'book',
+          claim: 'The state is the product of society.',
+          locator: { document_id: 42, section_path: ['Part I', 'Chapter 2'], char_start: 10, char_end: 60 },
+        },
+        label: '[5]',
+      },
+      attachTo: document.body,
+    })
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+
+    const card = document.body.querySelector('[data-slot="popover-content"]')
+    expect(card!.textContent).toContain('Part I')
+    expect(card!.textContent).toContain('Chapter 2')
+    expect(card!.textContent).toContain('Part I › Chapter 2')
+    const claim = document.body.querySelector('[data-testid="citation-claim"]')
+    expect(claim?.textContent).toContain('The state is the product of society.')
+    expect(card!.textContent).toContain('Public Domain Shelf')
+    expect(card!.textContent).toContain('book')
+    wrapper.unmount()
+  })
+
   it('falls back to surrounding text when the quote is not found verbatim', async () => {
     setToken('dev')
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({

@@ -171,6 +171,15 @@ func (p *Pipeline) upsertOne(ctx context.Context, setID, runID int64, raw json.R
 		p.logDoc(ctx, res, "rejected", "chunk_failed")
 		return oneResult{doc: res, runError: true}
 	}
+	if len(chunks) == 0 {
+		res := DocumentResult{
+			Provider: doc.Provider, ExternalID: doc.ExternalID, Status: "rejected",
+			Reasons: []Reason{{Code: "empty_chunks", Path: "", Message: "document produced no chunks"}},
+		}
+		_ = p.Store.InsertRunItem(ctx, runID, doc.Provider, doc.ExternalID, "rejected", nil)
+		p.logDoc(ctx, res, "rejected", "empty_chunks")
+		return oneResult{doc: res, runError: true}
+	}
 	id, err := p.Store.FindDocument(ctx, doc.Provider, doc.ExternalID)
 	found := err == nil
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {

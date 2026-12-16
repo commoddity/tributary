@@ -27,6 +27,10 @@ type floorSetter interface {
 	floor() int
 }
 
+type fragmentFetcher interface {
+	Get(ctx context.Context, ref string, limit int64) ([]byte, error)
+}
+
 // HTMLPage is one fetched page, analysed once so every strategy shares the work
 // and a diagnostic can describe what the page actually looked like.
 type HTMLPage struct {
@@ -34,7 +38,7 @@ type HTMLPage struct {
 	Item Item
 	// Fetcher is the guarded client, for a strategy that needs a second
 	// request (a fragment hydrator, for example). May be nil on a file-only run.
-	Fetcher *Fetcher
+	Fetcher fragmentFetcher
 	// Raw is the response body exactly as fetched.
 	Raw []byte
 	// Stripped is Raw with elements that are boilerplate by definition
@@ -54,7 +58,7 @@ func (p *HTMLPage) Bytes() int { return len(p.Raw) }
 
 // analyseHTML parses the page once and records the facts every strategy and the
 // gate need.
-func analyseHTML(item Item, raw []byte, fetcher *Fetcher) *HTMLPage {
+func analyseHTML(item Item, raw []byte, fetcher fragmentFetcher) *HTMLPage {
 	page := &HTMLPage{Item: item, Fetcher: fetcher, Raw: raw, Stripped: raw}
 	doc, err := html.Parse(bytes.NewReader(raw))
 	if err != nil {

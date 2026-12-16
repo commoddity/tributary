@@ -308,3 +308,5 @@ because the two systems' clocks disagree.
 ## Later commands
 
 `tributary-cli eval run` scores a question set two ways: retrieval, with `--retrieval-only` (recall, nDCG and MRR, no model call), and answers plus judgments with the judge rubric. Baselines and model sweeps are not built yet, and the flags that would select them are rejected rather than ignored. See [Evaluation](/tributary/evaluation/).
+
+`tributary-cli eval ingest --manifest PATH` walks a JSONL manifest of local files through the real extractor, scores each work's shape and diffs it against the previous scorecard; `--stored` proves a changed fingerprint rewrites stored rows against a throwaway database (`make eval-ingest`, `make eval-ingest-stored`). See [Evaluation](/tributary/evaluation/#the-ingest-eval).

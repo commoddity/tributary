@@ -37,10 +37,13 @@ type StoredCitation struct {
 	DeepLink    string
 	// Provenance is captured at answer time so a replayed conversation shows
 	// the same author, publication and outbound link as the live citation.
-	SourceName string
-	SourceURL  string
-	Authors    []string
-	SourceLink string
+	SourceName        string
+	SourceURL         string
+	Authors           []string
+	SourceLink        string
+	ReproducedWork    string
+	ReproducedAuthors []string
+	Claim             string
 }
 
 // AssistantSave finishes one assistant message after streaming.
@@ -265,7 +268,8 @@ func (s *Store) SaveAssistantMessage(ctx context.Context, in AssistantSave) erro
 				DocumentID: c.DocumentID, Title: c.Title, Kind: c.Kind, Source: c.Source,
 				PublishedAt: pub, Quote: c.Quote, Locator: loc, DeepLink: c.DeepLink,
 				SourceName: c.SourceName, SourceUrl: c.SourceURL, Authors: nonNilStrings(c.Authors),
-				SourceLink: c.SourceLink,
+				SourceLink: c.SourceLink, ReproducedWork: c.ReproducedWork,
+				ReproducedAuthors: nonNilStrings(c.ReproducedAuthors), Claim: c.Claim,
 			}); err != nil {
 				return fmt.Errorf("store: insert citation: %w", err)
 			}
@@ -404,7 +408,8 @@ func citationFromRow(c db.MessageCitation) StoredCitation {
 		N: int(c.N), ChunkID: c.ChunkID, DocumentID: c.DocumentID, Title: c.Title,
 		Kind: c.Kind, Source: c.Source, Quote: c.Quote, DeepLink: c.DeepLink,
 		SourceName: c.SourceName, SourceURL: c.SourceUrl, Authors: copyStrings(c.Authors),
-		SourceLink: c.SourceLink,
+		SourceLink: c.SourceLink, ReproducedWork: c.ReproducedWork,
+		ReproducedAuthors: copyStrings(c.ReproducedAuthors), Claim: c.Claim,
 	}
 	if c.PublishedAt.Valid {
 		t := c.PublishedAt.Time.UTC()

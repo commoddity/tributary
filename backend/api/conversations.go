@@ -212,6 +212,15 @@ func presentCitations(pol policy.Settings, cites []store.StoredCitation) []map[s
 		if c.PublishedAt != nil {
 			row["published_at"] = c.PublishedAt.UTC().Format(time.RFC3339)
 		}
+		if c.ReproducedWork != "" {
+			row["reproduced_work"] = c.ReproducedWork
+		}
+		if len(c.ReproducedAuthors) > 0 {
+			row["reproduced_authors"] = c.ReproducedAuthors
+		}
+		if c.Claim != "" {
+			row["claim"] = c.Claim
+		}
 		out[i] = row
 	}
 	return out

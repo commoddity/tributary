@@ -171,7 +171,7 @@ func (s *Store) CreateDocument(ctx context.Context, in NewDocument) (int64, erro
 			Title:          d.Title,
 			Authors:        authors,
 			SourceID:       sourceID,
-			PublishedAt:    pgtype.Timestamptz{Time: d.PublishedAt, Valid: true},
+			PublishedAt:    timestamptzOfPtr(d.PublishedAt),
 			UpdatedAt:      pgtype.Timestamptz{Time: d.UpdatedAt, Valid: true},
 			Language:       text(d.Language),
 			CanonicalUrl:   text(d.CanonicalURL),
@@ -180,6 +180,7 @@ func (s *Store) CreateDocument(ctx context.Context, in NewDocument) (int64, erro
 			Summary:        text(d.Summary),
 			EmbeddingState: state,
 			IsJournalism:   d.IsJournalism,
+			DatePrecision:  datePrecision(d.DatePrecision),
 		})
 		if err != nil {
 			return fmt.Errorf("store: document: %w", err)
@@ -209,9 +210,16 @@ func (s *Store) CreateDocument(ctx context.Context, in NewDocument) (int64, erro
 
 func insertSectionsSegments(ctx context.Context, q db.Querier, id int64, d contract.Document) error {
 	for i, sec := range d.Sections {
+		var work string
+		var authors []string
+		if sec.Attribution != nil {
+			work = sec.Attribution.Work
+			authors = sec.Attribution.Authors
+		}
 		if err := q.InsertSection(ctx, db.InsertSectionParams{
 			DocumentID: id, Ordinal: int32(i), Path: sec.Path, Title: sec.Title, Text: sec.Text,
 			StartChar: int32(sec.StartChar), EndChar: int32(sec.EndChar),
+			ReproducedWork: work, ReproducedAuthors: nonNilStrings(authors),
 		}); err != nil {
 			return fmt.Errorf("store: section %d: %w", i, err)
 		}
@@ -260,9 +268,10 @@ func chunkParams(documentID int64, doc contract.Document, c chunk.Chunk) db.Inse
 		ChunkerVersion: c.ChunkerVersion, SectionPath: c.SectionPath, SectionIndex: int4(c.SectionIndex),
 		StartChar: int4(c.StartChar), EndChar: int4(c.EndChar), StartMs: bigint(c.StartMs),
 		EndMs: bigint(c.EndMs), SegmentStart: int4(c.SegmentStart), SegmentEnd: int4(c.SegmentEnd),
-		FilterKind: string(doc.Kind), FilterPublishedAt: pgtype.Timestamptz{Time: doc.PublishedAt, Valid: true},
+		FilterKind: string(doc.Kind), FilterPublishedAt: timestamptzOfPtr(doc.PublishedAt),
 		FilterLanguage: lang, FilterSource: doc.Source.ID, FilterProvider: doc.Provider, FilterTopics: topics,
 		FilterJournalism: doc.IsJournalism,
+		ReproducedWork:   c.ReproducedWork, ReproducedAuthors: nonNilStrings(c.ReproducedAuthors),
 	}
 }
 
@@ -517,8 +526,9 @@ type DocumentMeta struct {
 	Title          string
 	Authors        []string
 	Source         contract.Source
-	PublishedAt    time.Time
+	PublishedAt    *time.Time
 	UpdatedAt      time.Time
+	DatePrecision  contract.DatePrecision
 	Language       *string
 	CanonicalURL   *string
 	MediaURL       *string
@@ -606,8 +616,9 @@ func (s *Store) GetDocumentMeta(ctx context.Context, id int64) (DocumentMeta, er
 		Title:          row.Title,
 		Authors:        row.Authors,
 		Source:         contract.Source{ID: row.ExternalID, Name: row.Name, URL: row.Url},
-		PublishedAt:    row.PublishedAt.Time.UTC(),
+		PublishedAt:    timePtrFromPG(row.PublishedAt),
 		UpdatedAt:      row.UpdatedAt.Time.UTC(),
+		DatePrecision:  contract.DatePrecision(row.DatePrecision),
 		Language:       textPtr(row.Language),
 		CanonicalURL:   textPtr(row.CanonicalUrl),
 		MediaURL:       textPtr(row.MediaUrl),
@@ -658,11 +669,11 @@ func (s *Store) UpdateDocumentMeta(ctx context.Context, id int64, doc contract.D
 		}
 		if err := q.UpdateDocument(ctx, db.UpdateDocumentParams{
 			ID: id, Kind: string(doc.Kind), ContentKind: contentKind, Title: doc.Title, Authors: authors,
-			SourceID: sourceID, PublishedAt: pgtype.Timestamptz{Time: doc.PublishedAt, Valid: true},
+			SourceID: sourceID, PublishedAt: timestamptzOfPtr(doc.PublishedAt),
 			UpdatedAt: pgtype.Timestamptz{Time: doc.UpdatedAt, Valid: true}, Language: text(doc.Language),
 			CanonicalUrl: text(doc.CanonicalURL), MediaUrl: text(doc.MediaURL), DurationS: int4(doc.DurationS),
 			Summary: text(doc.Summary), EmbeddingState: embeddingState,
-			IsJournalism: doc.IsJournalism,
+			IsJournalism: doc.IsJournalism, DatePrecision: datePrecision(doc.DatePrecision),
 		}); err != nil {
 			return fmt.Errorf("store: update document: %w", err)
 		}
@@ -716,11 +727,11 @@ func (s *Store) ReplaceDocumentContent(ctx context.Context, id int64, in NewDocu
 		}
 		if err := q.UpdateDocument(ctx, db.UpdateDocumentParams{
 			ID: id, Kind: string(d.Kind), ContentKind: contentKind, Title: d.Title, Authors: authors,
-			SourceID: sourceID, PublishedAt: pgtype.Timestamptz{Time: d.PublishedAt, Valid: true},
+			SourceID: sourceID, PublishedAt: timestamptzOfPtr(d.PublishedAt),
 			UpdatedAt: pgtype.Timestamptz{Time: d.UpdatedAt, Valid: true}, Language: text(d.Language),
 			CanonicalUrl: text(d.CanonicalURL), MediaUrl: text(d.MediaURL), DurationS: int4(d.DurationS),
 			Summary: text(d.Summary), EmbeddingState: state,
-			IsJournalism: d.IsJournalism,
+			IsJournalism: d.IsJournalism, DatePrecision: datePrecision(d.DatePrecision),
 		}); err != nil {
 			return fmt.Errorf("store: update document: %w", err)
 		}
@@ -849,4 +860,26 @@ func (s *Store) GetRun(ctx context.Context, id int64) (IngestRun, error) {
 		}
 	}
 	return run, nil
+}
+
+func timestamptzOfPtr(t *time.Time) pgtype.Timestamptz {
+	if t == nil || t.IsZero() {
+		return pgtype.Timestamptz{}
+	}
+	return pgtype.Timestamptz{Time: t.UTC(), Valid: true}
+}
+
+func timePtrFromPG(t pgtype.Timestamptz) *time.Time {
+	if !t.Valid {
+		return nil
+	}
+	u := t.Time.UTC()
+	return &u
+}
+
+func datePrecision(p contract.DatePrecision) string {
+	if p == "" {
+		return string(contract.PrecisionDay)
+	}
+	return string(p)
 }

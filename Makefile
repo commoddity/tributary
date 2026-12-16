@@ -410,6 +410,26 @@ eval-load:
 	@echo "loading samples/ into $(EVAL_DB)"
 	@TRIBUTARY_DB__URL='$(EVAL_DB_URL)' $(GO) run $(CLI_PKG) push samples/
 
+# eval-ingest surveys the extraction shape of a manifest of local EPUBs with no
+# model, database or network. The manifest is operator material; point
+# INGEST_MANIFEST at it.
+INGEST_MANIFEST ?= .private/ingest-manifest.jsonl
+eval-ingest:
+	@if [ ! -f '$(INGEST_MANIFEST)' ]; then \
+		echo "eval-ingest: no manifest at $(INGEST_MANIFEST); set INGEST_MANIFEST to a JSONL manifest of local EPUBs" >&2; \
+		exit 1; \
+	fi
+	$(GO) run $(CLI_PKG) eval ingest --manifest $(CURDIR)/$(INGEST_MANIFEST) --out $(CURDIR)/backend/evals/out/ingest
+
+
+# eval-ingest-stored proves a repeated import rewrites rows under a changed
+# fingerprint, against a throwaway database with a fake embedder.
+eval-ingest-stored:
+	@if [ ! -f '$(INGEST_MANIFEST)' ]; then \
+		echo "eval-ingest-stored: no manifest at $(INGEST_MANIFEST); set INGEST_MANIFEST" >&2; exit 1; \
+	fi
+	TRIBUTARY_DB__URL='$(EVAL_DB_URL)' $(GO) run $(CLI_PKG) eval ingest --stored --manifest $(CURDIR)/$(INGEST_MANIFEST)
+
 # eval-retrieval scores retrieval only: no model call, and the reranker stays off
 # unless EVAL_RERANK=1.
 eval-retrieval:

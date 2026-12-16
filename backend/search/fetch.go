@@ -32,18 +32,27 @@ type FetchResult struct {
 	SourceLink string
 }
 
+// DocumentSection is one heading in a document's contents list.
+type DocumentSection struct {
+	Ordinal int
+	Path    []string
+	Title   string
+}
+
 // DocumentInfo is document metadata without passage text.
 type DocumentInfo struct {
-	ID           int64
-	Title        string
-	Kind         contract.Kind
-	Authors      []string
-	Source       contract.Source
-	PublishedAt  time.Time
-	Language     string
-	CanonicalURL string
-	MediaURL     string
-	Topics       []contract.Topic
+	ID            int64
+	Title         string
+	Kind          contract.Kind
+	Authors       []string
+	Source        contract.Source
+	PublishedAt   *time.Time
+	DatePrecision contract.DatePrecision
+	Language      string
+	CanonicalURL  string
+	MediaURL      string
+	Topics        []contract.Topic
+	Sections      []DocumentSection
 }
 
 // Fetch loads document metadata and, when MaxChars is positive, one untrimmed page.
@@ -57,6 +66,11 @@ func (s *Service) Fetch(ctx context.Context, req FetchRequest) (FetchResult, err
 	}
 	info := documentInfo(req.DocumentID, meta)
 	if req.MaxChars == 0 {
+		titles, err := s.store.ListReadingSectionTitles(ctx, req.DocumentID)
+		if err != nil {
+			return FetchResult{}, err
+		}
+		info.Sections = documentSections(titles)
 		return FetchResult{Document: info, Offset: req.Offset}, nil
 	}
 	body, section, base, err := s.pageSource(ctx, req, meta.ContentKind)
@@ -117,11 +131,20 @@ func (s *Service) pageSource(ctx context.Context, req FetchRequest, contentKind 
 	return "", nil, 0, ErrSectionNotFound
 }
 
+func documentSections(titles []store.ReadingSectionTitle) []DocumentSection {
+	out := make([]DocumentSection, len(titles))
+	for i, t := range titles {
+		out[i] = DocumentSection{Ordinal: t.Ordinal, Path: append([]string{}, t.Path...), Title: t.Title}
+	}
+	return out
+}
+
 func documentInfo(id int64, meta store.DocumentMeta) DocumentInfo {
 	return DocumentInfo{
 		ID: id, Title: meta.Title, Kind: meta.Kind,
 		Authors: append([]string{}, meta.Authors...), Source: meta.Source, PublishedAt: meta.PublishedAt,
-		Language: textField(meta.Language), CanonicalURL: textField(meta.CanonicalURL), MediaURL: textField(meta.MediaURL),
+		DatePrecision: meta.DatePrecision,
+		Language:      textField(meta.Language), CanonicalURL: textField(meta.CanonicalURL), MediaURL: textField(meta.MediaURL),
 		Topics: append([]contract.Topic{}, meta.Topics...),
 	}
 }

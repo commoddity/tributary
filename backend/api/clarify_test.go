@@ -262,7 +262,7 @@ func TestPostClarify_citationCarriesProvenance(t *testing.T) {
 	h.SourceURL = "https://example.test/shelf"
 	h.Summary = "What it argues."
 	h.Authors = []string{"A. Writer"}
-	h.PublishedAt = when
+	h.PublishedAt = &when
 	h.SourceLink = "https://example.test/river"
 	st := newClarifyStore()
 	st.report.Sources = []report.Source{{

@@ -35,7 +35,7 @@ func writePart(h hash.Hash, s string) {
 	_, _ = h.Write([]byte{0})
 }
 
-const extractorVersion = "t40-v2"
+const extractorVersion = "t77-v3"
 
 // loadState reads the resume state. A missing or unreadable file is an empty
 // state, not an error: the run then re-extracts, which is merely slower.

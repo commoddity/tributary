@@ -405,7 +405,8 @@ func TestSplitText(t *testing.T) {
 	t.Run("header inputs", func(t *testing.T) {
 		base := split(t, fixture(t, "book.json"), defaultConfig)[0]
 		clock := fixture(t, "book.json")
-		clock.PublishedAt = time.Date(2020, 6, 15, 1, 0, 0, 0, time.UTC)
+		at := time.Date(2020, 6, 15, 1, 0, 0, 0, time.UTC)
+		clock.PublishedAt = &at
 		id := fixture(t, "book.json")
 		id.Source.ID = "other-id"
 		name := fixture(t, "book.json")
@@ -508,6 +509,19 @@ func TestSplitArticle(t *testing.T) {
 	}
 }
 
+func TestSplitKeepsArticleWhoseTitleEndsInNotes(t *testing.T) {
+	doc := fixture(t, "article.json")
+	doc.Sections = []contract.Section{{
+		Path:  []string{"A Long Investigation Into Municipal Water Contracts, And Other Notes"},
+		Title: "A Long Investigation Into Municipal Water Contracts, And Other Notes",
+		Text:  strings.Repeat("A full paragraph of the article's prose that must survive splitting. ", 5),
+	}}
+	chunks := split(t, contract.Normalize(doc), defaultConfig)
+	if len(chunks) == 0 {
+		t.Fatal("an article whose title ends in Notes was dropped by the apparatus filter")
+	}
+}
+
 func TestSplitBook(t *testing.T) {
 	doc := fixture(t, "book.json")
 	chunks := split(t, doc, defaultConfig)
@@ -534,6 +548,25 @@ func TestSplitBook(t *testing.T) {
 	chunks[0].SectionPath[0] = "changed"
 	if doc.Sections[0].Path[0] != "Part I" {
 		t.Errorf("chunk path aliases the document path")
+	}
+}
+
+func TestSplitCarriesSectionAttribution(t *testing.T) {
+	doc := fixture(t, "book.json")
+	doc.Sections[0].Attribution = &contract.Attribution{Work: "Harbor Notes", Authors: []string{"A. Writer"}}
+	chunks := split(t, doc, defaultConfig)
+	if len(chunks) != 2 {
+		t.Fatalf("got %d chunks, want 2", len(chunks))
+	}
+	if chunks[0].ReproducedWork != "Harbor Notes" || !slices.Equal(chunks[0].ReproducedAuthors, []string{"A. Writer"}) {
+		t.Fatalf("chunk 0 attribution = %q %v", chunks[0].ReproducedWork, chunks[0].ReproducedAuthors)
+	}
+	if chunks[1].ReproducedWork != "" || len(chunks[1].ReproducedAuthors) != 0 {
+		t.Fatalf("chunk 1 attribution = %q %v, want none", chunks[1].ReproducedWork, chunks[1].ReproducedAuthors)
+	}
+	chunks[0].ReproducedAuthors[0] = "changed"
+	if doc.Sections[0].Attribution.Authors[0] != "A. Writer" {
+		t.Fatal("chunk authors alias the document attribution")
 	}
 }
 

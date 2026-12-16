@@ -33,8 +33,11 @@ type Source struct {
 	Truncated   bool
 	// Locator is carried through so a report's source becomes the same
 	// citation payload a chat answer uses.
-	Locator reading.Locator
-	N       int
+	Locator           reading.Locator
+	ReproducedWork    string
+	ReproducedAuthors []string
+	Claim             string
+	N                 int
 }
 
 func (r Report) numberAt(i int) int {
@@ -384,6 +387,13 @@ func (s Source) Definition() string {
 		parts = append(parts, s.SourceName)
 	}
 	line := strings.Join(parts, ", ")
+	if s.ReproducedWork != "" {
+		line += " (reproducing " + s.ReproducedWork
+		if len(s.ReproducedAuthors) > 0 {
+			line += ", " + strings.Join(s.ReproducedAuthors, ", ")
+		}
+		line += ")"
+	}
 	if s.Truncated {
 		line += " (section supplied in part)"
 	}

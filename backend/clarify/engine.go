@@ -130,6 +130,7 @@ func (e *Engine) AnswerFrom(ctx context.Context, question string, in Context, st
 	for _, p := range passages {
 		byN[p.Number] = p
 	}
+	claimText := verified
 	seen := map[int]bool{}
 	for _, v := range ok {
 		n := dense[v.PassageN]
@@ -141,13 +142,14 @@ func (e *Engine) AnswerFrom(ctx context.Context, question string, in Context, st
 			n += start
 		}
 		p := byN[v.PassageN]
-		when := p.PublishedAt
 		_ = emit(Event{
 			Type: EventCitation, N: n, ChunkID: p.Unit.ChunkID, DocumentID: p.DocumentID,
 			Title: p.Title, Kind: string(p.Kind), Source: p.Source, SourceName: p.SourceName,
 			SourceURL: p.SourceURL, Summary: p.Summary, Authors: append([]string(nil), p.Authors...),
-			PublishedAt: &when,
-			Quote:       v.Ref.Quote, Locator: p.Locator, DeepLink: p.DeepLink, SourceLink: p.SourceLink,
+			PublishedAt: p.PublishedAt, DatePrecision: string(p.DatePrecision),
+			Quote: v.Ref.Quote, Locator: p.Locator, DeepLink: p.DeepLink, SourceLink: p.SourceLink,
+			ReproducedWork: p.ReproducedWork, ReproducedAuthors: append([]string(nil), p.ReproducedAuthors...),
+			Claim: ClaimFor(claimText, n),
 		})
 	}
 	return emit(Event{Type: EventDone, Model: resp.Model, Provider: resp.Provider, Usage: resp.Usage})
@@ -207,7 +209,7 @@ func passageLabel(p Passage) string {
 	if p.SourceName != "" {
 		parts = append(parts, p.SourceName)
 	}
-	if !p.PublishedAt.IsZero() {
+	if p.PublishedAt != nil && !p.PublishedAt.IsZero() {
 		parts = append(parts, p.PublishedAt.UTC().Format("2006-01-02"))
 	}
 	if len(p.Locator.SectionPath) > 0 {

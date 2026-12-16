@@ -51,6 +51,31 @@ describe('formatDate', () => {
 })
 
 describe('citationDetails', () => {
+  it('splits a nested section path into a part and a chapter', () => {
+    const details = citationDetails({
+      n: 1,
+      quote: 'a span',
+      locator: { section_path: [' Part I ', 'Chapter 2', '  '] },
+    })
+    expect(details.sectionPath).toEqual(['Part I', 'Chapter 2'])
+    expect(details.section).toBe('Part I · Chapter 2')
+  })
+
+  it('separates the container from the reproduced work', () => {
+    const details = citationDetails({
+      n: 1,
+      quote: 'a span',
+      title: 'Curriculum',
+      authors: ['An Editor'],
+      reproduced_work: 'The State and Revolution',
+      reproduced_authors: ['V. I. Lenin'],
+    })
+    expect(details.title).toBe('Curriculum')
+    expect(details.authors).toBe('An Editor')
+    expect(details.reproducedWork).toBe('The State and Revolution')
+    expect(details.reproducedAuthors).toBe('V. I. Lenin')
+  })
+
   it('shows the publication name and never the provider slug', () => {
     const details = citationDetails({
       n: 1,

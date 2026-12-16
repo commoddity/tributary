@@ -97,7 +97,8 @@ describe('ReaderPanel', () => {
     expect(wrapper.text()).toContain('book')
     expect(wrapper.text()).toContain('Public Domain Shelf')
     expect(wrapper.text()).toContain('1912')
-    expect(wrapper.text()).toContain('Part I › Chapter 2')
+    expect(wrapper.get('header').text()).toContain('Part I')
+    expect(wrapper.get('header').text()).toContain('Chapter 2')
     const header = wrapper.get('header')
     expect(header.text()).toContain('River Notes')
     expect(header.text()).toContain('A. Example')
@@ -416,5 +417,67 @@ describe('ReaderPanel', () => {
     const wrapper = mount(ReaderPanel, { props: { ...spanProps, startMs: 12000 } })
     await flushPromises()
     expect(wrapper.get('audio').attributes('src')).toMatch(/\/ep\.mp3$/)
+  })
+
+  it('lists a book contents and jumps to a section', async () => {
+    const withContents = {
+      ...documentJson,
+      sections: [
+        { ordinal: 0, path: ['Part I', 'Chapter 1'], title: 'Chapter 1' },
+        { ordinal: 1, path: ['Part I', 'Chapter 2'], title: 'Chapter 2' },
+      ],
+    }
+    requests.length = 0
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const target = String(url)
+      requests.push({ url: target, headers: new Headers(init?.headers) })
+      const path = new URL(target, 'http://local').pathname
+      if (path.endsWith('/content')) {
+        const parsed = new URL(target, 'http://local')
+        const section = parsed.searchParams.getAll('section')
+        return jsonResponse({
+          document_id: 42,
+          section,
+          offset: 0,
+          text: section.includes('Chapter 1') ? 'first chapter text' : 'second chapter text',
+          truncated: false,
+          deep_link: '',
+        })
+      }
+      return jsonResponse(withContents)
+    }))
+    const wrapper = mount(ReaderPanel, { props: spanProps })
+    await flushPromises()
+    const toggle = wrapper.findAll('button').find((button) => button.text() === 'Contents')
+    expect(toggle).toBeTruthy()
+    expect(wrapper.find('[data-testid="reader-contents"]').text()).not.toContain('Chapter 1')
+    await toggle!.trigger('click')
+    expect(wrapper.find('[data-testid="reader-contents"]').text()).toContain('Part I › Chapter 1')
+    const second = wrapper.findAll('[data-testid="reader-contents"] button')
+      .find((button) => button.text().includes('Chapter 2'))
+    await second!.trigger('click')
+    await flushPromises()
+    expect(wrapper.emitted('navigate')?.[0]).toEqual([['Part I', 'Chapter 2']])
+    const contentRequests = requests.filter((r) => r.url.includes('/content'))
+    const last = new URL(contentRequests[contentRequests.length - 1]!.url, 'http://local')
+    expect(last.searchParams.getAll('section')).toEqual(['Part I', 'Chapter 2'])
+    expect(wrapper.text()).toContain('second chapter text')
+  })
+
+  it('shows a nested path as a part and a chapter', async () => {
+    stubFetch({
+      document_id: 42,
+      section: ['Part I', 'Chapter 2'],
+      offset: 0,
+      text: 'alpha beta gamma',
+      truncated: false,
+      deep_link: '',
+    })
+    const wrapper = mount(ReaderPanel, { props: spanProps })
+    await flushPromises()
+    const header = wrapper.get('header')
+    expect(header.text()).toContain('Part I')
+    expect(header.text()).toContain('Chapter 2')
+    expect(header.text()).not.toContain('Part I › Chapter 2 · ')
   })
 })

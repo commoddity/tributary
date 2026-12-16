@@ -137,3 +137,19 @@ func TestNormalizeDoesNotValidate(t *testing.T) {
 		t.Fatalf("input mutated: title %q text %q", in.Title, in.Sections[0].Text)
 	}
 }
+
+func TestNormalizeAttribution(t *testing.T) {
+	in := oneSection("T", "x")
+	in.Sections[0].Attribution = &contract.Attribution{
+		Work:    "Caf" + "e\u0301 Notes",
+		Authors: []string{"A. Writ" + "e\u0301r"},
+	}
+	out := contract.Normalize(in)
+	attr := out.Sections[0].Attribution
+	if attr == nil || attr.Work != "Café Notes" || len(attr.Authors) != 1 || attr.Authors[0] != "A. Writér" {
+		t.Fatalf("attribution = %+v", attr)
+	}
+	if in.Sections[0].Attribution.Work != "Caf"+"e\u0301 Notes" {
+		t.Fatal("input attribution was mutated")
+	}
+}

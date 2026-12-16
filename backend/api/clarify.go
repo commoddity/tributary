@@ -230,6 +230,15 @@ func (h *clarifyHandler) emitClarifyEvent(sw *sseWriter, ev clarify.Event) error
 		if ev.PublishedAt != nil {
 			payload["published_at"] = ev.PublishedAt.UTC().Format(time.RFC3339)
 		}
+		if ev.ReproducedWork != "" {
+			payload["reproduced_work"] = ev.ReproducedWork
+		}
+		if len(ev.ReproducedAuthors) > 0 {
+			payload["reproduced_authors"] = ev.ReproducedAuthors
+		}
+		if ev.Claim != "" {
+			payload["claim"] = ev.Claim
+		}
 		return sw.WriteEvent("citation", payload)
 	case clarify.EventWarning:
 		return sw.WriteEvent("warning", map[string]string{"message": ev.Message})

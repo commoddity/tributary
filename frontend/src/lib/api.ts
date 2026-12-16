@@ -6,6 +6,8 @@ export type CitationLocator = {
   section_path?: string[];
   char_start?: number;
   char_end?: number;
+  reproduced_work?: string;
+  reproduced_authors?: string[];
 };
 
 export type CitationPayload = {
@@ -23,12 +25,17 @@ export type CitationPayload = {
   summary?: string;
   /** Document authors, when the server has them. */
   authors?: string[];
-  published_at?: string;
+  published_at?: string | null;
   kind?: string;
   document_id?: number;
   locator?: CitationLocator;
   deep_link?: string;
   source_link?: string;
+  /** The work a compilation section reproduces, separate from its container. */
+  reproduced_work?: string;
+  reproduced_authors?: string[];
+  /** The claim the passage was quoted for, built from server facts. */
+  claim?: string;
 };
 
 export type ConversationSummary = {
@@ -297,16 +304,23 @@ export async function getRuntime(): Promise<RuntimeResponse> {
   return (await res.json()) as RuntimeResponse;
 }
 
+export type DocumentSection = {
+  ordinal: number;
+  path: string[];
+  title: string;
+};
+
 export type DocumentMeta = {
   id: number;
   title: string;
   kind: string;
   authors?: string[];
   source?: { id: string; name: string; url?: string };
-  published_at?: string;
+  published_at?: string | null;
   language?: string;
   canonical_url?: string;
   media_url?: string;
+  sections?: DocumentSection[];
 };
 
 export type ContentPage = {
@@ -390,7 +404,7 @@ export type SearchHit = {
   kind: string;
   source: string;
   authors: string[];
-  published_at: string;
+  published_at: string | null;
   snippet: string;
   locator: {
     document_id: number;

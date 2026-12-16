@@ -100,7 +100,7 @@ func textDoc(provider, externalID, body string) NewDocument {
 		Kind:        contract.KindArticle,
 		Authors:     []string{"A. Writer"},
 		Source:      contract.Source{ID: "src-1", Name: "Example Source", URL: "https://example.com/"},
-		PublishedAt: published,
+		PublishedAt: &published,
 		UpdatedAt:   published,
 		Topics:      []contract.Topic{{Slug: provider + "-coast", Name: "Coast", Category: "place"}},
 		Sections:    []contract.Section{{Path: []string{"Intro"}, Title: "Intro", Text: body, StartChar: 0, EndChar: len([]rune(body))}},
@@ -131,7 +131,7 @@ func transcriptDoc(provider, externalID string) NewDocument {
 		Title:       "Morning show",
 		Kind:        contract.KindPodcastEpisode,
 		Source:      contract.Source{ID: "src-2", Name: "Example Audio", URL: "https://example.com/audio"},
-		PublishedAt: published,
+		PublishedAt: &published,
 		UpdatedAt:   published,
 		Segments: []contract.Segment{{
 			StartMs: 0, EndMs: 1500, Speaker: ptr("Host"), Text: "Welcome aboard.",
@@ -580,5 +580,49 @@ func TestSearchCosine(t *testing.T) {
 	}
 	if _, err := testStore.SearchCosine(ctx, setID, unitVector(0), 0); err == nil {
 		t.Fatal("limit 0 accepted")
+	}
+}
+
+func TestUndatedDocumentIsStoredAndSearchable(t *testing.T) {
+	ctx := t.Context()
+	p := newProvider(t)
+	const term = "qxvundatedterm"
+	in := textDoc(p, "undated-1", "undated note "+term)
+	in.Doc.PublishedAt = nil
+	in.Doc.DatePrecision = contract.PrecisionUnknown
+	in.Chunks[0].ContentHash = hashOf("undated" + term)
+	id, err := testStore.CreateDocument(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta, err := testStore.GetDocumentMeta(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if meta.PublishedAt != nil || meta.DatePrecision != contract.PrecisionUnknown {
+		t.Fatalf("published=%v precision=%q", meta.PublishedAt, meta.DatePrecision)
+	}
+	hits, err := testStore.SearchBM25Filtered(ctx, term, Filter{}, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, h := range hits {
+		if h.DocumentID == id {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("undated document not returned by unfiltered search: %v", docIDs(hits))
+	}
+	after := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	filtered, err := testStore.SearchBM25Filtered(ctx, term, Filter{PublishedAfter: &after}, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range filtered {
+		if h.DocumentID == id {
+			t.Fatal("date filter returned an undated document")
+		}
 	}
 }

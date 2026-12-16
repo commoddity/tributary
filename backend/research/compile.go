@@ -76,6 +76,8 @@ func (s *Service) CompileIntoThread(ctx context.Context, owner string, id uuid.U
 			Title: src.Title, Kind: src.Kind, SourceName: src.SourceName,
 			Authors: src.Authors, PublishedAt: src.PublishedAt, Quote: src.Quote,
 			DeepLink: src.DeepLink, SourceLink: src.SourceLink, Locator: src.Locator,
+			ReproducedWork: src.ReproducedWork, ReproducedAuthors: append([]string(nil), src.ReproducedAuthors...),
+			Claim: src.Claim,
 		})
 	}
 	_, err = s.Conversations.AppendResearchTurn(ctx, store.ResearchTurn{
@@ -193,6 +195,8 @@ func turnOf(question string, payload reportPayload, citations []store.StoredCita
 			Authors: c.Authors, SourceName: c.SourceName, PublishedAt: c.PublishedAt,
 			DeepLink: c.DeepLink, SourceLink: c.SourceLink, Quote: c.Quote,
 			Locator: c.Locator, N: c.N,
+			ReproducedWork: c.ReproducedWork, ReproducedAuthors: append([]string(nil), c.ReproducedAuthors...),
+			Claim: c.Claim,
 		})
 	}
 	return turn

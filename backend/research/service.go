@@ -85,7 +85,7 @@ func (s *Service) expectedSources(ctx context.Context, plan Plan, scope *SubQues
 		if len(hit.Authors) > 0 {
 			work.Author = strings.Join(hit.Authors, ", ")
 		}
-		if !hit.PublishedAt.IsZero() {
+		if hit.PublishedAt != nil && !hit.PublishedAt.IsZero() {
 			work.Year = hit.PublishedAt.Year()
 		}
 		out = append(out, work)
@@ -1592,6 +1592,12 @@ func (s *Service) Report(ctx context.Context, owner string, id uuid.UUID) (Repor
 		}
 		if src.PublishedAt != nil {
 			entry["published_at"] = src.PublishedAt.UTC().Format(time.RFC3339)
+		}
+		if src.ReproducedWork != "" {
+			entry["reproduced_work"] = src.ReproducedWork
+		}
+		if len(src.ReproducedAuthors) > 0 {
+			entry["reproduced_authors"] = src.ReproducedAuthors
 		}
 		out.Sources = append(out.Sources, entry)
 	}

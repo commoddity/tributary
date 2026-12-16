@@ -80,3 +80,14 @@ func TestASingleFileMonographIsNotFlagged(t *testing.T) {
 		t.Fatalf("a long single-section book was flagged as a mislabelled article:\n%s", log)
 	}
 }
+
+func TestProof_aLegitimatelyOneSectionEPUBIsNotSplit(t *testing.T) {
+	body := strings.Repeat("A sentence of the kind a short pamphlet carries. ", 12)
+	log := ingestOne(t, oneSectionDocument(contract.KindBook, body))
+	if !strings.Contains(log, `"outcome":"created"`) {
+		t.Fatalf("the one-section book was not stored:\n%s", log)
+	}
+	if !strings.Contains(log, "ingest book has one section") {
+		t.Fatalf("a short one-section book must say so:\n%s", log)
+	}
+}

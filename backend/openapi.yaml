@@ -243,13 +243,18 @@ components:
                 type: array
                 items: {type: string}
               source_name: {type: string}
-              published_at: {type: string}
+              published_at: {type: [string, "null"], format: date-time}
               section_path:
                 type: array
                 items: {type: string}
               deep_link: {type: string}
               source_link: {type: string}
               quote: {type: string}
+              claim: {type: string, description: The claim the passage was quoted for, built on the server.}
+              reproduced_work: {type: string, description: The work a compilation section reproduces.}
+              reproduced_authors:
+                type: array
+                items: {type: string}
               truncated: {type: boolean}
     AdminUser:
       type: object
@@ -275,7 +280,7 @@ components:
         score: {type: number}
     SearchHit:
       type: object
-      required: [chunk_id, document_id, title, kind, source, authors, published_at, snippet, locator, deep_link, score, rank_sources]
+      required: [chunk_id, document_id, title, kind, source, authors, snippet, locator, deep_link, score, rank_sources]
       properties:
         chunk_id: {type: integer}
         document_id: {type: integer}
@@ -285,7 +290,8 @@ components:
         authors:
           type: array
           items: {type: string}
-        published_at: {type: string, format: date-time}
+        published_at: {type: [string, "null"], format: date-time}
+        date_precision: {type: string, enum: [year, month, day, unknown]}
         snippet: {type: string}
         locator:
           type: object
@@ -340,7 +346,7 @@ components:
         category: {type: string}
     Document:
       type: object
-      required: [id, title, kind, authors, source, published_at, language, canonical_url, media_url, topics]
+      required: [id, title, kind, authors, source, language, canonical_url, media_url, topics]
       properties:
         id: {type: integer}
         title: {type: string}
@@ -349,13 +355,26 @@ components:
           type: array
           items: {type: string}
         source: {$ref: "#/components/schemas/Source"}
-        published_at: {type: string, format: date-time}
+        published_at: {type: [string, "null"], format: date-time}
+        date_precision: {type: string, enum: [year, month, day, unknown]}
         language: {type: string}
         canonical_url: {type: string}
         media_url: {type: string}
         topics:
           type: array
           items: {$ref: "#/components/schemas/Topic"}
+        sections:
+          type: array
+          description: Titles-only contents list in ordinal order.
+          items:
+            type: object
+            required: [ordinal, path, title]
+            properties:
+              ordinal: {type: integer}
+              path:
+                type: array
+                items: {type: string}
+              title: {type: string}
     Content:
       type: object
       required: [document_id, section, offset, text, truncated, deep_link]

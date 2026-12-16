@@ -446,6 +446,8 @@ export type ReportSource = {
   source_link: string
   quote: string
   truncated: boolean
+  reproduced_work?: string
+  reproduced_authors?: string[]
 }
 
 export async function getReport(id: string): Promise<ResearchReport> {
@@ -483,7 +485,15 @@ export function sourceLine(source: ReportSource): string {
   if (source.source_name) {
     parts.push(source.source_name)
   }
-  return parts.join(', ')
+  let line = parts.join(', ')
+  if (source.reproduced_work) {
+    line += ` (reproducing ${source.reproduced_work}`
+    if (source.reproduced_authors?.length) {
+      line += `, ${source.reproduced_authors.join(', ')}`
+    }
+    line += ')'
+  }
+  return line
 }
 
 export async function approveResearch(id: string): Promise<ResearchJob> {

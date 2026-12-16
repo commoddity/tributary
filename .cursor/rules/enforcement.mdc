@@ -21,6 +21,10 @@ needs no prose, and a bullet that only restates its check is deleted.
 | Generated sqlc output matches its source | `make sqlc-check` |
 | ERD matches the migrations | `make erd-check` |
 | Every mounted route is in `openapi.yaml` | `TestRoutesMatchSpec` |
+| An empty extraction is refused (`empty_chunks`), a placeholder path stays chunks, and a stated date is kept at its precision | `TestImportRefusesEmptyChunkList`, `TestBareSectionPathIsChunked`, `TestImportStoresThePrecisionTheSourceStated`, `TestImportNeverStampsTheClock`, `TestImportRefusesAFutureDate` (`backend/ingest/t75_test.go`) |
+| Leading title/rights stubs drop while a later book-titled section survives, and a long article title ending in apparatus wording stays prose | `TestDropLeadingTitleStubs_*`, `TestExtractEPUB_dropsLeadingTitleAndRightsStubs` (`backend/corpus/extract_epub_test.go`), `TestSplitKeepsArticleWhoseTitleEndsInNotes` (`backend/chunk/chunk_test.go`) |
+| A declared page-per-file shape passes the survey gate, and a file-located fragment resolves from `Canonical` | `TestSurveyReportsPagePerFileFromShape` (`backend/evals/ingest_test.go`), `TestDeferrableFragmentUsesCanonicalURLForFileItem` (`backend/corpus/html_strategy_test.go`) |
+| Stored citations carry their claim and attribution | `TestReportCitationCarriesClaimAndAttribution` (`backend/research/conversation_test.go`) |
 | A search is confined only by the reader's switch or a filter method | `TestAPlannerNamedWorkDoesNotScope`, `TestCompareSourcesConfinesItsOwnWorksWithoutASwitch` (unit); `TestASurveyNamingTwoHeldWorksStillSearchesTheLibrary` (`make test-integration`) |
 | Every route bound to the intended permission | `backend/cmd/tributary/routes_test.go` |
 | One server notice sentence per error code | `notice-for.test.ts` |

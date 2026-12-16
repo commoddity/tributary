@@ -25,6 +25,8 @@ var (
 	urlPattern      = regexp.MustCompile(`^https?://[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:/[^\s]*)?$`)
 	dateTimePattern = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?:Z|[+-][0-9]{2}:[0-9]{2})$`)
 	datePattern     = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
+	monthPattern    = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}$`)
+	yearPattern     = regexp.MustCompile(`^[0-9]{4}$`)
 )
 
 const (
@@ -80,6 +82,7 @@ func (v *validator) invalid(path string) { v.add(CodeInvalidValue, path, "invali
 
 func (v *validator) document(obj object) Document {
 	v.unknown("", obj, "provider", "external_id", "kind", "title", "authors", "source", "published_at",
+		"date_precision",
 		"language", "canonical_url", "media_url", "duration_s", "topics", "summary", "updated_at", "sections", "segments",
 		"translator", "edition", "is_journalism")
 
@@ -132,9 +135,11 @@ func (v *validator) document(obj object) Document {
 			doc.Source.URL = s
 		}
 	}
-	if s, ok := v.requiredString(obj, "", "published_at"); ok {
-		doc.PublishedAt = v.timestamp("/published_at", s, true)
+	if s, ok := v.optionalString(obj, "published_at"); ok {
+		t := v.timestamp("/published_at", s, true)
+		doc.PublishedAt = &t
 	}
+	doc.DatePrecision = v.datePrecision(obj, doc.PublishedAt != nil)
 	if s, ok := v.optionalString(obj, "language"); ok {
 		if !languagePattern.MatchString(s) {
 			v.add(CodeInvalidLanguage, "/language", "invalid language")
@@ -188,6 +193,9 @@ func (v *validator) document(obj object) Document {
 	}
 	if s, ok := v.requiredString(obj, "", "updated_at"); ok {
 		doc.UpdatedAt = v.timestamp("/updated_at", s, false)
+	}
+	if doc.PublishedAt != nil && !doc.UpdatedAt.IsZero() && doc.PublishedAt.After(doc.UpdatedAt) {
+		v.add(CodeInvalidTime, "/published_at", "published_at is after updated_at")
 	}
 	v.content(obj, &doc)
 	v.canonicalRequired(&doc)
@@ -297,7 +305,7 @@ func (v *validator) section(path string, raw json.RawMessage) (Section, bool) {
 	if !ok {
 		return Section{}, false
 	}
-	v.unknown(path, obj, "path", "title", "text")
+	v.unknown(path, obj, "path", "title", "text", "attribution")
 	var s Section
 	if items, ok := v.requiredArray(obj, path, "path"); ok {
 		if len(items) > 16 {
@@ -319,7 +327,46 @@ func (v *validator) section(path string, raw json.RawMessage) (Section, bool) {
 	if t, ok := v.requiredString(obj, path, "text"); ok {
 		s.Text = t
 	}
+	if raw, ok := obj["attribution"]; ok && !isNull(raw) {
+		s.Attribution = v.attribution(path+"/attribution", raw)
+	}
 	return s, true
+}
+
+func (v *validator) attribution(path string, raw json.RawMessage) *Attribution {
+	obj, ok := v.object(path, raw)
+	if !ok {
+		return nil
+	}
+	v.unknown(path, obj, "work", "authors")
+	attr := &Attribution{}
+	if work, ok := v.requiredString(obj, path, "work"); ok {
+		if v.text(path+"/work", work, 1, 256, true) {
+			attr.Work = work
+		}
+	}
+	rawAuthors, ok := obj["authors"]
+	if !ok || isNull(rawAuthors) {
+		return attr
+	}
+	items, ok := v.array(path+"/authors", rawAuthors)
+	if !ok {
+		return attr
+	}
+	if len(items) > 64 {
+		v.invalid(path + "/authors")
+		return attr
+	}
+	attr.Authors = make([]string, 0, len(items))
+	for i, item := range items {
+		p := fmt.Sprintf("%s/authors/%d", path, i)
+		if a, ok := v.str(p, item); ok {
+			if v.text(p, a, 1, 256, true) {
+				attr.Authors = append(attr.Authors, a)
+			}
+		}
+	}
+	return attr
 }
 
 // segment checks one segment. prevEnd is the end of the last segment whose
@@ -585,7 +632,49 @@ func (v *validator) checkURL(path, s string) {
 	}
 }
 
-// timestamp parses RFC 3339 and, when dateOnly is set, a bare date at midnight UTC.
+// datePrecision reads the stated precision, defaulting to day when a date is
+// present and unknown when published_at is absent or null.
+func (v *validator) datePrecision(obj object, hasDate bool) DatePrecision {
+	raw, ok := obj["date_precision"]
+	if !ok || isNull(raw) {
+		if !hasDate {
+			return PrecisionUnknown
+		}
+		if s, ok := obj["published_at"]; ok {
+			var pub string
+			if json.Unmarshal(s, &pub) == nil {
+				switch {
+				case yearPattern.MatchString(pub):
+					return PrecisionYear
+				case monthPattern.MatchString(pub):
+					return PrecisionMonth
+				}
+			}
+		}
+		return PrecisionDay
+	}
+	var s string
+	if err := json.Unmarshal(raw, &s); err != nil {
+		v.add(CodeInvalidTime, "/date_precision", "invalid date_precision")
+		if hasDate {
+			return PrecisionDay
+		}
+		return PrecisionUnknown
+	}
+	switch p := DatePrecision(s); p {
+	case PrecisionYear, PrecisionMonth, PrecisionDay, PrecisionUnknown:
+		return p
+	default:
+		v.add(CodeInvalidTime, "/date_precision", "invalid date_precision")
+		if hasDate {
+			return PrecisionDay
+		}
+		return PrecisionUnknown
+	}
+}
+
+// timestamp parses RFC 3339, and when dateOnly is set also a bare date, a
+// year-month (stored as the first), or a bare year (stored as 1 January).
 func (v *validator) timestamp(path, s string, dateOnly bool) time.Time {
 	if dateTimePattern.MatchString(s) {
 		for _, layout := range []string{time.RFC3339Nano, time.RFC3339} {
@@ -599,12 +688,20 @@ func (v *validator) timestamp(path, s string, dateOnly bool) time.Time {
 			return t.UTC()
 		}
 	}
+	if dateOnly && monthPattern.MatchString(s) {
+		if t, err := time.Parse("2006-01", s); err == nil {
+			return t.UTC()
+		}
+	}
+	if dateOnly && yearPattern.MatchString(s) {
+		if t, err := time.Parse("2006", s); err == nil {
+			return t.UTC()
+		}
+	}
 	v.add(CodeInvalidTime, path, "invalid time at "+path)
 	return time.Time{}
 }
 
-// jsonType returns '"', '[', '{', 'n' (number), 'b' (bool), or 0 (null or
-// unknown) for a raw JSON value.
 func jsonType(raw json.RawMessage) byte {
 	raw = bytes.TrimSpace(raw)
 	if len(raw) == 0 {

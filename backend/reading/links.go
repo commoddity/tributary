@@ -12,29 +12,33 @@ import (
 
 // Locator is the citation position carried on a unit and a hit.
 type Locator struct {
-	DocumentID  int64    `json:"document_id"`
-	SectionPath []string `json:"section_path,omitempty"`
-	StartMs     *int64   `json:"start_ms,omitempty"`
-	EndMs       *int64   `json:"end_ms,omitempty"`
-	StartChar   *int     `json:"char_start,omitempty"`
-	EndChar     *int     `json:"char_end,omitempty"`
+	DocumentID        int64    `json:"document_id"`
+	SectionPath       []string `json:"section_path,omitempty"`
+	StartMs           *int64   `json:"start_ms,omitempty"`
+	EndMs             *int64   `json:"end_ms,omitempty"`
+	StartChar         *int     `json:"char_start,omitempty"`
+	EndChar           *int     `json:"char_end,omitempty"`
+	ReproducedWork    string   `json:"reproduced_work,omitempty"`
+	ReproducedAuthors []string `json:"reproduced_authors,omitempty"`
 }
 
 type LinkInput struct {
-	Kind           contract.Kind
-	Title          string
-	CanonicalURL   string
-	MediaURL       string
-	DocumentID     int64
-	SectionPath    []string
-	Passage        string
-	StartChar      *int
-	EndChar        *int
-	StartMs        *int64
-	EndMs          *int64
-	ChunkID        int64
-	DenyHosts      []string
-	OmitReaderLink bool
+	Kind              contract.Kind
+	Title             string
+	CanonicalURL      string
+	MediaURL          string
+	DocumentID        int64
+	SectionPath       []string
+	Passage           string
+	StartChar         *int
+	EndChar           *int
+	StartMs           *int64
+	EndMs             *int64
+	ChunkID           int64
+	DenyHosts         []string
+	OmitReaderLink    bool
+	ReproducedWork    string
+	ReproducedAuthors []string
 }
 
 type Links struct {
@@ -83,12 +87,14 @@ func sourceLink(in LinkInput) string {
 // LocatorFrom copies span onto a document id.
 func LocatorFrom(documentID int64, span Span) Locator {
 	return Locator{
-		DocumentID:  documentID,
-		SectionPath: span.SectionPath,
-		StartMs:     span.StartMs,
-		EndMs:       span.EndMs,
-		StartChar:   span.StartChar,
-		EndChar:     span.EndChar,
+		DocumentID:        documentID,
+		SectionPath:       span.SectionPath,
+		StartMs:           span.StartMs,
+		EndMs:             span.EndMs,
+		StartChar:         span.StartChar,
+		EndChar:           span.EndChar,
+		ReproducedWork:    span.ReproducedWork,
+		ReproducedAuthors: span.ReproducedAuthors,
 	}
 }
 
@@ -96,10 +102,18 @@ func citation(in LinkInput) string {
 	if in.Kind != contract.KindBook && in.Kind != contract.KindReport {
 		return ""
 	}
-	if len(in.SectionPath) == 0 {
-		return in.Title
+	line := in.Title
+	if len(in.SectionPath) > 0 {
+		line += " — " + strings.Join(in.SectionPath, " > ")
 	}
-	return in.Title + " — " + strings.Join(in.SectionPath, " > ")
+	if in.ReproducedWork != "" {
+		line += " (reproducing " + in.ReproducedWork
+		if len(in.ReproducedAuthors) > 0 {
+			line += ", " + strings.Join(in.ReproducedAuthors, ", ")
+		}
+		line += ")"
+	}
+	return line
 }
 
 func readerLink(in LinkInput) string {

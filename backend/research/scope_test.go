@@ -338,8 +338,8 @@ func TestThePreviewListsARepublishedWorkOnce(t *testing.T) {
 	recent := time.Date(2026, 2, 12, 0, 0, 0, 0, time.UTC)
 	earlier := time.Date(2025, 12, 22, 0, 0, 0, 0, time.UTC)
 	retriever := &capturingRetriever{hits: []search.Hit{
-		{DocumentID: 985, Title: "European Russophobia", Authors: []string{"Jeffrey D. Sachs"}, PublishedAt: recent},
-		{DocumentID: 1366, Title: "European  Russophobia", Authors: []string{"Jeffrey D. Sachs"}, PublishedAt: earlier},
+		{DocumentID: 985, Title: "European Russophobia", Authors: []string{"Jeffrey D. Sachs"}, PublishedAt: &recent},
+		{DocumentID: 1366, Title: "European  Russophobia", Authors: []string{"Jeffrey D. Sachs"}, PublishedAt: &earlier},
 		{DocumentID: 2017, Title: "The War in Ukraine", Authors: []string{"Thomas I Palley"}},
 	}}
 	svc := &Service{Harvest: HarvestDeps{Retriever: retriever}}

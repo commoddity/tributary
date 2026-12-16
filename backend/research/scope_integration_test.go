@@ -79,7 +79,7 @@ func seedTestDocument(t *testing.T, st *store.Store, title string) {
 		Kind:        contract.KindArticle,
 		Authors:     []string{"A. Writer"},
 		Source:      contract.Source{ID: "src-" + suffix, Name: "Example Source", URL: "https://example.com/"},
-		PublishedAt: time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC),
+		PublishedAt: ptrTime(time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)),
 		UpdatedAt:   time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC),
 		Sections: []contract.Section{{
 			Path: []string{"Intro"}, Title: "Intro", Text: body, StartChar: 0, EndChar: len([]rune(body)),
@@ -116,3 +116,5 @@ func seedTestDocument(t *testing.T, st *store.Store, title string) {
 		}
 	})
 }
+
+func ptrTime(t time.Time) *time.Time { return &t }

@@ -40,13 +40,23 @@ func TestFetch(t *testing.T) {
 	}
 
 	t.Run("metadata only", func(t *testing.T) {
-		st := &fetchStore{meta: meta, sectionsErr: errors.New("sections called")}
+		st := &fetchStore{
+			meta:        meta,
+			sectionsErr: errors.New("sections called"),
+			titles: []store.ReadingSectionTitle{
+				{Ordinal: 0, Path: []string{"Part I", "Chapter 1"}, Title: "Chapter 1"},
+				{Ordinal: 1, Path: []string{"Part I", "Chapter 2"}, Title: "Chapter 2"},
+			},
+		}
 		got, err := New(st, nil, nil, Settings{}).Fetch(t.Context(), FetchRequest{DocumentID: 7, MaxChars: 0})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if got.Document.ID != 7 || got.Document.Title != "The Social Cancer" || got.Text != "" || got.NextOffset != nil {
 			t.Fatalf("%+v", got)
+		}
+		if len(got.Document.Sections) != 2 || got.Document.Sections[0].Title != "Chapter 1" || len(got.Document.Sections[0].Path) != 2 {
+			t.Fatalf("sections %+v", got.Document.Sections)
 		}
 	})
 
@@ -152,6 +162,8 @@ type fetchStore struct {
 	metaErr     error
 	sections    []store.ReadingSection
 	sectionsErr error
+	titles      []store.ReadingSectionTitle
+	titlesErr   error
 }
 
 func (f *fetchStore) GetDocumentMeta(context.Context, int64) (store.DocumentMeta, error) {
@@ -166,6 +178,13 @@ func (f *fetchStore) ListReadingSections(context.Context, int64) ([]store.Readin
 		return nil, f.sectionsErr
 	}
 	return f.sections, nil
+}
+
+func (f *fetchStore) ListReadingSectionTitles(context.Context, int64) ([]store.ReadingSectionTitle, error) {
+	if f.titlesErr != nil {
+		return nil, f.titlesErr
+	}
+	return f.titles, nil
 }
 
 func (f *fetchStore) ActiveEmbeddingSet(context.Context) (store.EmbeddingSet, error) {

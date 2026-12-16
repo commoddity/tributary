@@ -1147,8 +1147,8 @@ func quoteIn(quote, passage string) bool {
 
 func evidenceOf(sub string, hit search.Hit, item attributed) store.Evidence {
 	var published *time.Time
-	if !hit.PublishedAt.IsZero() {
-		t := hit.PublishedAt
+	if hit.PublishedAt != nil && !hit.PublishedAt.IsZero() {
+		t := *hit.PublishedAt
 		published = &t
 	}
 	return store.Evidence{
@@ -1157,6 +1157,7 @@ func evidenceOf(sub string, hit search.Hit, item attributed) store.Evidence {
 		SourceName: hit.SourceName, Authors: hit.Authors, PublishedAt: published,
 		DeepLink: hit.DeepLink, SourceLink: hit.SourceLink,
 		SectionPath: hit.SectionPath, Truncated: false, Locator: hit.Locator,
+		ReproducedWork: hit.ReproducedWork, ReproducedAuthors: append([]string(nil), hit.ReproducedAuthors...),
 	}
 }
 

@@ -13,11 +13,14 @@ SELECT
   c.end_ms,
   c.segment_start,
   c.segment_end,
+  c.reproduced_work,
+  c.reproduced_authors,
   d.kind,
   d.content_kind,
   d.title,
   d.authors,
   d.published_at,
+  d.date_precision,
   d.canonical_url,
   d.media_url,
   s.name AS source_name,
@@ -29,7 +32,13 @@ LEFT JOIN sources s ON s.id = d.source_id
 WHERE c.id = $1;
 
 -- name: ListReadingSections :many
-SELECT ordinal, path, title, text, start_char, end_char
+SELECT ordinal, path, title, text, start_char, end_char, reproduced_work, reproduced_authors
+FROM sections
+WHERE document_id = $1
+ORDER BY ordinal;
+
+-- name: ListReadingSectionTitles :many
+SELECT ordinal, path, title
 FROM sections
 WHERE document_id = $1
 ORDER BY ordinal;
@@ -41,6 +50,6 @@ WHERE document_id = $1
 ORDER BY ordinal;
 
 -- name: ListChunkTexts :many
-SELECT id, ordinal, text, document_id
+SELECT id, ordinal, text, document_id, reproduced_work, reproduced_authors
 FROM chunks
 WHERE id = ANY($1::bigint[]);

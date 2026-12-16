@@ -155,7 +155,7 @@ type WriteDeps struct {
 }
 
 func evidenceProvenance(row store.EvidenceRow) string {
-	parts := make([]string, 0, 4)
+	parts := make([]string, 0, 5)
 	if len(row.Authors) > 0 {
 		parts = append(parts, strings.Join(row.Authors, ", "))
 	}
@@ -167,6 +167,13 @@ func evidenceProvenance(row store.EvidenceRow) string {
 	}
 	if path := strings.Join(row.SectionPath, " > "); strings.TrimSpace(path) != "" {
 		parts = append(parts, path)
+	}
+	if row.ReproducedWork != "" {
+		reproduced := "reproduces " + row.ReproducedWork
+		if len(row.ReproducedAuthors) > 0 {
+			reproduced += " (" + strings.Join(row.ReproducedAuthors, ", ") + ")"
+		}
+		parts = append(parts, reproduced)
 	}
 	return strings.Join(parts, " · ")
 }
@@ -582,7 +589,9 @@ func sourcesOf(rows []store.EvidenceRow) map[int64]report.Source {
 			SourceName: row.SourceName, PublishedAt: row.PublishedAt,
 			SectionPath: row.SectionPath, DeepLink: row.DeepLink,
 			SourceLink: row.SourceLink, Quote: row.Quote, Truncated: row.Truncated,
-			Locator: row.Locator,
+			Locator: row.Locator, ReproducedWork: row.ReproducedWork,
+			ReproducedAuthors: append([]string(nil), row.ReproducedAuthors...),
+			Claim:             row.Note,
 		}
 	}
 	return out

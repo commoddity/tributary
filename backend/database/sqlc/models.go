@@ -36,6 +36,8 @@ type Chunk struct {
 	FilterProvider    string
 	FilterTopics      []string
 	FilterJournalism  bool
+	ReproducedWork    string
+	ReproducedAuthors []string
 }
 
 type ChunkEmbedding struct {
@@ -79,6 +81,7 @@ type Document struct {
 	EmbeddingState string
 	CreatedAt      pgtype.Timestamptz
 	IsJournalism   bool
+	DatePrecision  string
 }
 
 type DocumentTopic struct {
@@ -129,21 +132,24 @@ type Message struct {
 }
 
 type MessageCitation struct {
-	MessageID   pgtype.UUID
-	N           int32
-	ChunkID     int64
-	DocumentID  int64
-	Title       string
-	Kind        string
-	Source      string
-	PublishedAt pgtype.Timestamptz
-	Quote       string
-	Locator     []byte
-	DeepLink    string
-	SourceName  string
-	SourceUrl   string
-	Authors     []string
-	SourceLink  string
+	MessageID         pgtype.UUID
+	N                 int32
+	ChunkID           int64
+	DocumentID        int64
+	Title             string
+	Kind              string
+	Source            string
+	PublishedAt       pgtype.Timestamptz
+	Quote             string
+	Locator           []byte
+	DeepLink          string
+	SourceName        string
+	SourceUrl         string
+	Authors           []string
+	SourceLink        string
+	ReproducedWork    string
+	ReproducedAuthors []string
+	Claim             string
 }
 
 type Provider struct {
@@ -170,23 +176,25 @@ type ResearchEvent struct {
 }
 
 type ResearchEvidence struct {
-	JobID         pgtype.UUID
-	SubQuestionID string
-	ChunkID       int64
-	DocumentID    int64
-	Quote         string
-	Note          string
-	Locator       []byte
-	Title         string
-	Kind          string
-	SourceName    string
-	Authors       []string
-	PublishedAt   pgtype.Timestamptz
-	DeepLink      string
-	SourceLink    string
-	SectionPath   []string
-	Truncated     bool
-	CreatedAt     pgtype.Timestamptz
+	JobID             pgtype.UUID
+	SubQuestionID     string
+	ChunkID           int64
+	DocumentID        int64
+	Quote             string
+	Note              string
+	Locator           []byte
+	Title             string
+	Kind              string
+	SourceName        string
+	Authors           []string
+	PublishedAt       pgtype.Timestamptz
+	DeepLink          string
+	SourceLink        string
+	SectionPath       []string
+	Truncated         bool
+	CreatedAt         pgtype.Timestamptz
+	ReproducedWork    string
+	ReproducedAuthors []string
 }
 
 type ResearchHarvest struct {
@@ -269,14 +277,16 @@ type ResearchTrace struct {
 }
 
 type Section struct {
-	ID         int64
-	DocumentID int64
-	Ordinal    int32
-	Path       []string
-	Title      string
-	Text       string
-	StartChar  int32
-	EndChar    int32
+	ID                int64
+	DocumentID        int64
+	Ordinal           int32
+	Path              []string
+	Title             string
+	Text              string
+	StartChar         int32
+	EndChar           int32
+	ReproducedWork    string
+	ReproducedAuthors []string
 }
 
 type Segment struct {

@@ -31,17 +31,19 @@ type Filter struct {
 
 // CandidateRow is one BM25 or vector hit in scan order, with its locator.
 type CandidateRow struct {
-	ChunkID     int64
-	DocumentID  int64
-	Score       float64
-	Ordinal     int
-	Provider    string
-	Source      string
-	SectionPath []string
-	StartChar   *int
-	EndChar     *int
-	StartMS     *int64
-	EndMS       *int64
+	ChunkID           int64
+	DocumentID        int64
+	Score             float64
+	Ordinal           int
+	Provider          string
+	Source            string
+	SectionPath       []string
+	StartChar         *int
+	EndChar           *int
+	StartMS           *int64
+	EndMS             *int64
+	ReproducedWork    string
+	ReproducedAuthors []string
 }
 
 func bm25SQL(query string, f Filter, limit int) (string, []any) {
@@ -270,6 +272,7 @@ func locate(ctx context.Context, q db.Querier, hits []scoredHit) ([]CandidateRow
 			SectionPath: append([]string(nil), row.SectionPath...),
 			StartChar:   int4Ptr(row.StartChar), EndChar: int4Ptr(row.EndChar),
 			StartMS: int8Ptr(row.StartMs), EndMS: int8Ptr(row.EndMs),
+			ReproducedWork: row.ReproducedWork, ReproducedAuthors: copyStrings(row.ReproducedAuthors),
 		})
 	}
 	return out, nil

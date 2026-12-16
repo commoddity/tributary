@@ -185,6 +185,23 @@ func TestDeferrableFragmentUsesThemeAction(t *testing.T) {
 	}
 }
 
+func TestDeferrableFragmentUsesCanonicalURLForFileItem(t *testing.T) {
+	raw := []byte(`<!doctype html><html><body>
+<article data-post-id="202787" class="js-article-content"><div class="upt-loader"></div></article>
+<script>var s = {"wordpressAjaxUrl":"https://monthlyreview.org/wp-admin/admin-ajax.php"};</script>
+</body></html>`)
+	page := analyseHTML(Item{Locator: LocatorFile, Canonical: "https://monthlyreview.org/articles/x/"}, raw, nil)
+	target, ok := deferrableFragment(page)
+	if !ok {
+		t.Fatal("want a fragment target from the canonical URL")
+	}
+	for _, want := range []string{"action=monthly_ajax_article_content", "postId=202787"} {
+		if !strings.Contains(target, want) {
+			t.Fatalf("target %q missing %q", target, want)
+		}
+	}
+}
+
 // A page with furniture paragraphs still qualifies: the container looking
 // populated is exactly what a skeleton does.
 func TestDeferrablePageIgnoresParagraphCount(t *testing.T) {
@@ -213,5 +230,55 @@ func TestAnalyseHTMLEmptyArticleContainer(t *testing.T) {
 	page := analyseHTML(Item{}, raw, nil)
 	if page.ParagraphsInArticle != 0 {
 		t.Fatalf("paragraphs = %d, want 0 for a client-rendered shell", page.ParagraphsInArticle)
+	}
+}
+
+type stubFetcher struct {
+	target string
+	body   []byte
+	err    error
+}
+
+func (s *stubFetcher) Get(_ context.Context, ref string, _ int64) ([]byte, error) {
+	s.target = ref
+	if s.err != nil {
+		return nil, s.err
+	}
+	return s.body, nil
+}
+
+func TestDeferStrategyFetchesFragmentAndAcceptsBody(t *testing.T) {
+	shell := []byte(`<!doctype html><html><body>
+<article data-post-id="202787" class="js-article-content"><div class="upt-loader"></div></article>
+<script>var s = {"wordpressAjaxUrl":"https://monthlyreview.org/wp-admin/admin-ajax.php"};</script>
+</body></html>`)
+	body := "<div><p>" + strings.ReplaceAll(prose, "\n", " ") + "</p></div>"
+	fetcher := &stubFetcher{body: []byte(body)}
+	page := analyseHTML(Item{
+		Locator: LocatorURL,
+		URL:     "https://monthlyreview.org/articles/x/",
+		Title:   "A Piece",
+	}, shell, fetcher)
+	p := HTMLPipeline{Strategies: DefaultHTMLStrategies}
+	text, attempts, err := p.Run(context.Background(), page)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if !strings.Contains(text, "speech protection") {
+		t.Fatalf("text = %q, want the fetched fragment prose", text)
+	}
+	if fetcher.target == "" {
+		t.Fatal("the deferred strategy did not fetch a fragment")
+	}
+	for _, want := range []string{"action=monthly_ajax_article_content", "postId=202787"} {
+		if !strings.Contains(fetcher.target, want) {
+			t.Fatalf("target %q missing %q", fetcher.target, want)
+		}
+	}
+	if len(attempts) == 0 || attempts[len(attempts)-1].Strategy != "deferred-fragment" {
+		t.Fatalf("attempts = %+v, want deferred-fragment last", attempts)
+	}
+	if attempts[len(attempts)-1].Verdict != "accepted" {
+		t.Fatalf("deferred attempt verdict = %q, want accepted", attempts[len(attempts)-1].Verdict)
 	}
 }

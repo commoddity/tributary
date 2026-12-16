@@ -91,7 +91,7 @@ func TestFormatPassages_labelsProvenance(t *testing.T) {
 			passage: Passage{
 				Number: 1, Title: "Capital - Volume III", Text: "Text.",
 				Kind: contract.KindBook, Authors: []string{"A. Writer"},
-				SourceName: "Example Archive", PublishedAt: published,
+				SourceName: "Example Archive", PublishedAt: &published,
 				Locator: reading.Locator{SectionPath: []string{"Chapter 14. Counteracting Influences"}},
 			},
 			want: []string{

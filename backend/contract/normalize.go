@@ -49,7 +49,7 @@ func Normalize(doc Document) Document {
 			}
 			text := prose(s.Text)
 			end := cursor + utf8.RuneCountInString(text)
-			out.Sections[i] = Section{Path: nfcAll(s.Path), Title: nfc(s.Title), Text: text, StartChar: cursor, EndChar: end}
+			out.Sections[i] = Section{Path: nfcAll(s.Path), Title: nfc(s.Title), Text: text, StartChar: cursor, EndChar: end, Attribution: nfcAttribution(s.Attribution)}
 			cursor = end
 		}
 	}
@@ -65,6 +65,17 @@ func Normalize(doc Document) Document {
 			}
 			out.Segments[i] = seg
 		}
+	}
+	return out
+}
+
+func nfcAttribution(a *Attribution) *Attribution {
+	if a == nil {
+		return nil
+	}
+	out := &Attribution{Work: nfc(a.Work)}
+	if a.Authors != nil {
+		out.Authors = nfcAll(a.Authors)
 	}
 	return out
 }

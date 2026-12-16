@@ -552,3 +552,100 @@ func TestRunFailedExtractDoesNotAdvanceWatermark(t *testing.T) {
 }
 
 var _ = io.Discard
+
+func TestEPUBPagePerFileBookWarnsOfItsShape(t *testing.T) {
+	page := "<html><head><title>Page %d</title></head><body><p>" + longPara + "</p></body></html>"
+	files := baseEPUBFiles(
+		`<item id="p1" href="p1.xhtml" media-type="application/xhtml+xml"/><item id="p2" href="p2.xhtml" media-type="application/xhtml+xml"/>`,
+		`<itemref idref="p1"/><itemref idref="p2"/>`,
+		map[string]string{
+			"OEBPS/p1.xhtml": strings.Replace(page, "%d", "1", 1),
+			"OEBPS/p2.xhtml": strings.Replace(page, "%d", "2", 1),
+		},
+	)
+	body := extractFixture(t, files)
+	if body.Meta.Shape != ShapePagePerFile {
+		t.Fatalf("shape = %q, want %q", body.Meta.Shape, ShapePagePerFile)
+	}
+	found := false
+	for _, w := range body.Warnings {
+		if strings.Contains(w, "page-per-file") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("warnings = %v, want a page-per-file warning", body.Warnings)
+	}
+}
+
+func TestImportWarnsWhenTheFileDisagreesWithTheManifest(t *testing.T) {
+	fake := &fakeServer{}
+	srv := httptest.NewServer(fake.handler(t))
+	defer srv.Close()
+
+	extract := func(_ context.Context, item Item, _ Options) (Body, error) {
+		return Body{
+			Sections: []Section{{Path: []string{"Chapter"}, Title: "Chapter", Text: "Extracted body."}},
+			Meta:     ArtifactMeta{PublishedAt: "1867-01-31"},
+		}, nil
+	}
+	log, buf := importLogger(t, slog.LevelWarn)
+	manifest := writeManifest(t,
+		`{"url":"https://example.org/books/one","kind":"book","title":"One","external_id":"one","source":{"name":"S"},"published_at":"1888-01-01"}`,
+	)
+	opts := RunOptions{
+		ManifestPath: manifest,
+		ServerURL:    srv.URL,
+		Token:        "test-token",
+		Kind:         contract.KindBook,
+		StatePath:    filepath.Join(t.TempDir(), "state.json"),
+		CacheDir:     t.TempDir(),
+		Extract:      extract,
+		Log:          log,
+		Now:          func() time.Time { return time.Date(2026, 6, 1, 3, 0, 0, 0, time.UTC) },
+	}
+	res, err := Run(context.Background(), opts)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if res.Created != 1 {
+		t.Fatalf("created = %d, want 1", res.Created)
+	}
+	if !strings.Contains(buf.String(), "import date disagreement") ||
+		!strings.Contains(buf.String(), "1867-01-31") || !strings.Contains(buf.String(), "1888-01-01") {
+		t.Fatalf("expected disagreement warning with both dates, got %s", buf.String())
+	}
+	raw, _ := json.Marshal(fake.batches[0][0])
+	if !strings.Contains(string(raw), "1867-01-31") {
+		t.Fatalf("file date not kept: %s", raw)
+	}
+}
+
+func TestImportRefusesAFutureDate(t *testing.T) {
+	fake := &fakeServer{}
+	srv := httptest.NewServer(fake.handler(t))
+	defer srv.Close()
+	manifest := writeManifest(t,
+		`{"url":"https://example.org/books/one","kind":"book","title":"One","external_id":"one","source":{"name":"S"},"published_at":"2030-01-01"}`,
+	)
+	opts := RunOptions{
+		ManifestPath: manifest,
+		ServerURL:    srv.URL,
+		Token:        "test-token",
+		Kind:         contract.KindBook,
+		StatePath:    filepath.Join(t.TempDir(), "state.json"),
+		CacheDir:     t.TempDir(),
+		Extract:      (&fakeExtractor{}).extract,
+		Now:          func() time.Time { return time.Date(2026, 6, 1, 3, 0, 0, 0, time.UTC) },
+	}
+	res, err := Run(context.Background(), opts)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if res.Failed != 1 || res.Created != 0 {
+		t.Fatalf("future date: created=%d failed=%d", res.Created, res.Failed)
+	}
+	if len(fake.batches) != 0 {
+		t.Fatalf("future-dated item was sent: %d batches", len(fake.batches))
+	}
+}

@@ -13,7 +13,7 @@ func TestFormatPassages_keepsPrimaryAndCommentaryApart(t *testing.T) {
 		Number: 1, Title: "Capital - Volume III", Text: "The rate of profit does not fall because…",
 		Kind: contract.KindBook, Authors: []string{"A. Writer"},
 		SourceName:  "Example Archive",
-		PublishedAt: time.Date(1894, 10, 1, 0, 0, 0, 0, time.UTC),
+		PublishedAt: timePtr(time.Date(1894, 10, 1, 0, 0, 0, 0, time.UTC)),
 		Locator:     reading.Locator{SectionPath: []string{"Chapter 14. Counteracting Influences"}},
 	}
 	commentary := Passage{
@@ -49,3 +49,5 @@ func indexOf(haystack, needle string) int {
 	}
 	return -1
 }
+
+func timePtr(t time.Time) *time.Time { return &t }

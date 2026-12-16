@@ -121,6 +121,8 @@ func (c CorpusClarifier) Clarify(ctx context.Context, owner string, id uuid.UUID
 				Kind: ev.Kind, Source: ev.Source, PublishedAt: ev.PublishedAt, Quote: ev.Quote,
 				Locator: ev.Locator, DeepLink: ev.DeepLink, SourceName: ev.SourceName,
 				SourceURL: ev.SourceURL, Authors: ev.Authors, SourceLink: ev.SourceLink,
+				ReproducedWork: ev.ReproducedWork, ReproducedAuthors: append([]string(nil), ev.ReproducedAuthors...),
+				Claim: ev.Claim,
 			})
 		case clarify.EventDone:
 			if note != "" {

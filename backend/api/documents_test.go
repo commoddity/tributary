@@ -128,8 +128,11 @@ func TestDocument(t *testing.T) {
 			ID: req.DocumentID, Title: "The Pigeons", Kind: contract.KindArticle,
 			Authors:     []string{"Henrique Coelho Netto"},
 			Source:      contract.Source{ID: "pg-21040", Name: "Press", URL: "https://example.test/s"},
-			PublishedAt: published, Language: "en", CanonicalURL: "https://example.test/pigeons",
+			PublishedAt: &published, Language: "en", CanonicalURL: "https://example.test/pigeons",
 			Topics: []contract.Topic{{Slug: "fiction", Name: "Fiction", Category: "Literature"}},
+			Sections: []search.DocumentSection{
+				{Ordinal: 0, Path: []string{"Part I", "Chapter 1"}, Title: "Chapter 1"},
+			},
 		}}, nil
 	}}
 	w := serveAPI(t, token, fake, policy.Settings{FullText: policy.QuotesOnly, QuoteWords: 60},
@@ -153,6 +156,23 @@ func TestDocument(t *testing.T) {
 	source, _ := body["source"].(map[string]any)
 	if source["id"] != "pg-21040" || source["name"] != "Press" {
 		t.Fatalf("source %v", body["source"])
+	}
+	if _, ok := body["sections"]; !ok {
+		t.Fatal("metadata is missing sections")
+	}
+	sections, _ := body["sections"].([]any)
+	if len(sections) != 1 {
+		t.Fatalf("sections %v", body["sections"])
+	}
+	first, _ := sections[0].(map[string]any)
+	if first["title"] != "Chapter 1" {
+		t.Fatalf("section %v", first)
+	}
+	if _, ok := first["text"]; ok {
+		t.Fatal("section includes text")
+	}
+	if _, ok := first["path"]; !ok {
+		t.Fatal("section is missing path")
 	}
 }
 

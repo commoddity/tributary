@@ -264,3 +264,16 @@ func TestLocatorFrom(t *testing.T) {
 		t.Fatal("text locator has media times")
 	}
 }
+
+func TestCitation_separatesContainerFromSource(t *testing.T) {
+	in := reading.LinkInput{
+		Kind: contract.KindBook, Title: "Curriculum", DocumentID: 4,
+		SectionPath:    []string{"Stage 2", "Chapter 13"},
+		ReproducedWork: "The State and Revolution", ReproducedAuthors: []string{"V. I. Lenin"},
+	}
+	got := reading.Link(in)
+	want := "Curriculum — Stage 2 > Chapter 13 (reproducing The State and Revolution, V. I. Lenin)"
+	if got.Citation != want {
+		t.Fatalf("citation = %q, want %q", got.Citation, want)
+	}
+}

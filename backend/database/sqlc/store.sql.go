@@ -255,7 +255,7 @@ const getDocumentMeta = `-- name: GetDocumentMeta :one
 SELECT
   d.kind, d.content_kind, d.title, d.authors, d.published_at, d.updated_at,
   d.language, d.canonical_url, d.media_url, d.duration_s, d.summary, d.embedding_state,
-  d.is_journalism,
+  d.is_journalism, d.date_precision,
   s.external_id, s.name, s.url
 FROM documents d
 JOIN sources s ON s.id = d.source_id
@@ -276,6 +276,7 @@ type GetDocumentMetaRow struct {
 	Summary        pgtype.Text
 	EmbeddingState string
 	IsJournalism   bool
+	DatePrecision  string
 	ExternalID     string
 	Name           string
 	Url            string
@@ -298,6 +299,7 @@ func (q *Queries) GetDocumentMeta(ctx context.Context, id int64) (GetDocumentMet
 		&i.Summary,
 		&i.EmbeddingState,
 		&i.IsJournalism,
+		&i.DatePrecision,
 		&i.ExternalID,
 		&i.Name,
 		&i.Url,
@@ -383,10 +385,10 @@ INSERT INTO chunks (
   chunker_version, section_path, section_index, start_char, end_char,
   start_ms, end_ms, segment_start, segment_end,
   filter_kind, filter_published_at, filter_language, filter_source, filter_provider, filter_topics,
-  filter_journalism
+  filter_journalism, reproduced_work, reproduced_authors
 ) VALUES (
   $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
-  $17, $18, $19, $20, $21, $22, $23
+  $17, $18, $19, $20, $21, $22, $23, $24, $25
 )
 RETURNING id
 `
@@ -415,6 +417,8 @@ type InsertChunkParams struct {
 	FilterProvider    string
 	FilterTopics      []string
 	FilterJournalism  bool
+	ReproducedWork    string
+	ReproducedAuthors []string
 }
 
 func (q *Queries) InsertChunk(ctx context.Context, arg InsertChunkParams) (int64, error) {
@@ -442,6 +446,8 @@ func (q *Queries) InsertChunk(ctx context.Context, arg InsertChunkParams) (int64
 		arg.FilterProvider,
 		arg.FilterTopics,
 		arg.FilterJournalism,
+		arg.ReproducedWork,
+		arg.ReproducedAuthors,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -479,9 +485,9 @@ const insertDocument = `-- name: InsertDocument :one
 INSERT INTO documents (
   provider_id, external_id, kind, content_kind, title, authors, source_id,
   published_at, updated_at, language, canonical_url, media_url, duration_s,
-  summary, embedding_state, is_journalism
+  summary, embedding_state, is_journalism, date_precision
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17
 )
 RETURNING id
 `
@@ -503,6 +509,7 @@ type InsertDocumentParams struct {
 	Summary        pgtype.Text
 	EmbeddingState string
 	IsJournalism   bool
+	DatePrecision  string
 }
 
 func (q *Queries) InsertDocument(ctx context.Context, arg InsertDocumentParams) (int64, error) {
@@ -523,6 +530,7 @@ func (q *Queries) InsertDocument(ctx context.Context, arg InsertDocumentParams) 
 		arg.Summary,
 		arg.EmbeddingState,
 		arg.IsJournalism,
+		arg.DatePrecision,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -602,18 +610,22 @@ func (q *Queries) InsertIngestRunItem(ctx context.Context, arg InsertIngestRunIt
 }
 
 const insertSection = `-- name: InsertSection :exec
-INSERT INTO sections (document_id, ordinal, path, title, text, start_char, end_char)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO sections (
+  document_id, ordinal, path, title, text, start_char, end_char,
+  reproduced_work, reproduced_authors
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 `
 
 type InsertSectionParams struct {
-	DocumentID int64
-	Ordinal    int32
-	Path       []string
-	Title      string
-	Text       string
-	StartChar  int32
-	EndChar    int32
+	DocumentID        int64
+	Ordinal           int32
+	Path              []string
+	Title             string
+	Text              string
+	StartChar         int32
+	EndChar           int32
+	ReproducedWork    string
+	ReproducedAuthors []string
 }
 
 func (q *Queries) InsertSection(ctx context.Context, arg InsertSectionParams) error {
@@ -625,6 +637,8 @@ func (q *Queries) InsertSection(ctx context.Context, arg InsertSectionParams) er
 		arg.Text,
 		arg.StartChar,
 		arg.EndChar,
+		arg.ReproducedWork,
+		arg.ReproducedAuthors,
 	)
 	return err
 }
@@ -730,22 +744,24 @@ func (q *Queries) ListChunksByDocument(ctx context.Context, documentID int64) ([
 
 const listChunksByIDs = `-- name: ListChunksByIDs :many
 SELECT id, document_id, ordinal, section_path, start_char, end_char, start_ms, end_ms,
-  filter_provider, filter_source
+  filter_provider, filter_source, reproduced_work, reproduced_authors
 FROM chunks
 WHERE id = ANY($1::bigint[])
 `
 
 type ListChunksByIDsRow struct {
-	ID             int64
-	DocumentID     int64
-	Ordinal        int32
-	SectionPath    []string
-	StartChar      pgtype.Int4
-	EndChar        pgtype.Int4
-	StartMs        pgtype.Int8
-	EndMs          pgtype.Int8
-	FilterProvider string
-	FilterSource   string
+	ID                int64
+	DocumentID        int64
+	Ordinal           int32
+	SectionPath       []string
+	StartChar         pgtype.Int4
+	EndChar           pgtype.Int4
+	StartMs           pgtype.Int8
+	EndMs             pgtype.Int8
+	FilterProvider    string
+	FilterSource      string
+	ReproducedWork    string
+	ReproducedAuthors []string
 }
 
 func (q *Queries) ListChunksByIDs(ctx context.Context, dollar_1 []int64) ([]ListChunksByIDsRow, error) {
@@ -768,6 +784,8 @@ func (q *Queries) ListChunksByIDs(ctx context.Context, dollar_1 []int64) ([]List
 			&i.EndMs,
 			&i.FilterProvider,
 			&i.FilterSource,
+			&i.ReproducedWork,
+			&i.ReproducedAuthors,
 		); err != nil {
 			return nil, err
 		}
@@ -1020,7 +1038,8 @@ UPDATE documents SET
   duration_s = $12,
   summary = $13,
   embedding_state = $14,
-  is_journalism = $15
+  is_journalism = $15,
+  date_precision = $16
 WHERE id = $1
 `
 
@@ -1040,6 +1059,7 @@ type UpdateDocumentParams struct {
 	Summary        pgtype.Text
 	EmbeddingState string
 	IsJournalism   bool
+	DatePrecision  string
 }
 
 func (q *Queries) UpdateDocument(ctx context.Context, arg UpdateDocumentParams) error {
@@ -1059,6 +1079,7 @@ func (q *Queries) UpdateDocument(ctx context.Context, arg UpdateDocumentParams) 
 		arg.Summary,
 		arg.EmbeddingState,
 		arg.IsJournalism,
+		arg.DatePrecision,
 	)
 	return err
 }

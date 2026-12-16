@@ -24,22 +24,24 @@ type Config struct {
 // Chunk is one ordered piece of a document. Header is used only for
 // embedding and keyword search.
 type Chunk struct {
-	Ordinal        int
-	Header         string
-	Text           string
-	SearchText     string
-	TokenCount     int
-	ContentHash    string
-	ChunkerVersion string
-	SectionPath    []string
-	SectionIndex   *int
-	StartChar      *int
-	EndChar        *int
-	StartMs        *int64
-	EndMs          *int64
-	SegmentStart   *int
-	SegmentEnd     *int
-	Words          []contract.Word
+	Ordinal           int
+	Header            string
+	Text              string
+	SearchText        string
+	TokenCount        int
+	ContentHash       string
+	ChunkerVersion    string
+	SectionPath       []string
+	SectionIndex      *int
+	StartChar         *int
+	EndChar           *int
+	StartMs           *int64
+	EndMs             *int64
+	SegmentStart      *int
+	SegmentEnd        *int
+	Words             []contract.Word
+	ReproducedWork    string
+	ReproducedAuthors []string
 }
 
 // Split turns a normalized document into ordered chunks. It does not validate
@@ -67,9 +69,23 @@ func header(doc contract.Document, tail string) string {
 		doc.Title,
 		strings.Join(doc.Authors, ", "),
 		doc.Source.Name,
-		doc.PublishedAt.UTC().Format("2006-01-02"),
+		dateLabel(doc),
 		tail,
 	}, " | ")
+}
+
+func dateLabel(doc contract.Document) string {
+	if doc.PublishedAt == nil {
+		return ""
+	}
+	switch doc.DatePrecision {
+	case contract.PrecisionYear:
+		return doc.PublishedAt.UTC().Format("2006")
+	case contract.PrecisionMonth:
+		return doc.PublishedAt.UTC().Format("2006-01")
+	default:
+		return doc.PublishedAt.UTC().Format("2006-01-02")
+	}
 }
 
 // finish sets the ordinal, text, header and the fields derived from them.

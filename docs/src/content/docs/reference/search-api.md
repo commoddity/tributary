@@ -27,7 +27,7 @@ A nil search service is 503 `not_configured` / `search is not configured`. A sea
 
 Query keys: `q`, `limit`, `kind`, `topic`, `source`, `document_id`, `language`, `provider`, `published_after`, `published_before`. Repeat `kind`, `topic`, `source`, and `document_id` to send more than one value. Dates are RFC3339.
 
-Response: `results[]` with `chunk_id`, `document_id`, `title`, `kind`, `source`, `authors`, `published_at`, `snippet`, `locator`, `deep_link`, `score`, and `rank_sources` (`bm25`, `vector`, `rerank`; a missing branch is null). `warnings` is an array (only `rerank_degraded`). `meta` has `took_ms` and `reranked`.
+Response: `results[]` with `chunk_id`, `document_id`, `title`, `kind`, `source`, `authors`, `published_at` (omitted or null when the source stated no date), `date_precision`, `snippet`, `locator`, `deep_link`, `score`, and `rank_sources` (`bm25`, `vector`, `rerank`; a missing branch is null). `warnings` is an array (only `rerank_degraded`). `meta` has `took_ms` and `reranked`.
 
 ## POST /v1/search
 
@@ -35,7 +35,7 @@ Same filters as GET, in one JSON object: `q`, `limit`, `kinds`, `topics`, `sourc
 
 ## GET /v1/documents/{id}
 
-Metadata only: `id`, `title`, `kind`, `authors`, `source` (`id`, `name`, `url`), `published_at`, `language`, `canonical_url`, `media_url`, and `topics` (`slug`, `name`, `category`). No passage text. Unknown id is 404 `document not found`.
+Metadata only: `id`, `title`, `kind`, `authors`, `source` (`id`, `name`, `url`), `published_at` (omitted or null when the source stated no date), `date_precision`, `language`, `canonical_url`, `media_url`, `topics` (`slug`, `name`, `category`), and `sections` (titles-only contents list in ordinal order). No passage text. Unknown id is 404 `document not found`.
 
 ## GET /v1/documents/{id}/content
 

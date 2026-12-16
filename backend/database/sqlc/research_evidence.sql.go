@@ -75,28 +75,30 @@ func (q *Queries) ListFinishedHarvests(ctx context.Context, jobID pgtype.UUID) (
 const listResearchEvidence = `-- name: ListResearchEvidence :many
 SELECT chunk_id, document_id, quote, note, title, kind, source_name, authors,
   published_at, deep_link, source_link, section_path, truncated, sub_question_id,
-  locator
+  locator, reproduced_work, reproduced_authors
 FROM research_evidence
 WHERE job_id = $1
 ORDER BY sub_question_id, chunk_id
 `
 
 type ListResearchEvidenceRow struct {
-	ChunkID       int64
-	DocumentID    int64
-	Quote         string
-	Note          string
-	Title         string
-	Kind          string
-	SourceName    string
-	Authors       []string
-	PublishedAt   pgtype.Timestamptz
-	DeepLink      string
-	SourceLink    string
-	SectionPath   []string
-	Truncated     bool
-	SubQuestionID string
-	Locator       []byte
+	ChunkID           int64
+	DocumentID        int64
+	Quote             string
+	Note              string
+	Title             string
+	Kind              string
+	SourceName        string
+	Authors           []string
+	PublishedAt       pgtype.Timestamptz
+	DeepLink          string
+	SourceLink        string
+	SectionPath       []string
+	Truncated         bool
+	SubQuestionID     string
+	Locator           []byte
+	ReproducedWork    string
+	ReproducedAuthors []string
 }
 
 func (q *Queries) ListResearchEvidence(ctx context.Context, jobID pgtype.UUID) ([]ListResearchEvidenceRow, error) {
@@ -124,6 +126,8 @@ func (q *Queries) ListResearchEvidence(ctx context.Context, jobID pgtype.UUID) (
 			&i.Truncated,
 			&i.SubQuestionID,
 			&i.Locator,
+			&i.ReproducedWork,
+			&i.ReproducedAuthors,
 		); err != nil {
 			return nil, err
 		}
@@ -139,14 +143,15 @@ const upsertResearchEvidence = `-- name: UpsertResearchEvidence :exec
 INSERT INTO research_evidence (
   job_id, sub_question_id, chunk_id, document_id, quote, note, locator,
   title, kind, source_name, authors, published_at, deep_link, source_link,
-  section_path, truncated
+  section_path, truncated, reproduced_work, reproduced_authors
 ) VALUES (
   $1, $2, $3,
   $4, $5, $6,
   $7::jsonb,
   $8, $9, $10, $11,
   $12, $13, $14,
-  $15, $16
+  $15, $16,
+  $17, $18
 )
 ON CONFLICT (job_id, sub_question_id, chunk_id) DO UPDATE SET
   quote = EXCLUDED.quote,
@@ -160,26 +165,30 @@ ON CONFLICT (job_id, sub_question_id, chunk_id) DO UPDATE SET
   deep_link = EXCLUDED.deep_link,
   source_link = EXCLUDED.source_link,
   section_path = EXCLUDED.section_path,
-  truncated = EXCLUDED.truncated
+  truncated = EXCLUDED.truncated,
+  reproduced_work = EXCLUDED.reproduced_work,
+  reproduced_authors = EXCLUDED.reproduced_authors
 `
 
 type UpsertResearchEvidenceParams struct {
-	JobID         pgtype.UUID
-	SubQuestionID string
-	ChunkID       int64
-	DocumentID    int64
-	Quote         string
-	Note          string
-	Locator       []byte
-	Title         string
-	Kind          string
-	SourceName    string
-	Authors       []string
-	PublishedAt   pgtype.Timestamptz
-	DeepLink      string
-	SourceLink    string
-	SectionPath   []string
-	Truncated     bool
+	JobID             pgtype.UUID
+	SubQuestionID     string
+	ChunkID           int64
+	DocumentID        int64
+	Quote             string
+	Note              string
+	Locator           []byte
+	Title             string
+	Kind              string
+	SourceName        string
+	Authors           []string
+	PublishedAt       pgtype.Timestamptz
+	DeepLink          string
+	SourceLink        string
+	SectionPath       []string
+	Truncated         bool
+	ReproducedWork    string
+	ReproducedAuthors []string
 }
 
 func (q *Queries) UpsertResearchEvidence(ctx context.Context, arg UpsertResearchEvidenceParams) error {
@@ -200,6 +209,8 @@ func (q *Queries) UpsertResearchEvidence(ctx context.Context, arg UpsertResearch
 		arg.SourceLink,
 		arg.SectionPath,
 		arg.Truncated,
+		arg.ReproducedWork,
+		arg.ReproducedAuthors,
 	)
 	return err
 }
