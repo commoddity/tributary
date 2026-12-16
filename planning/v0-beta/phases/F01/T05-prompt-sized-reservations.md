@@ -1,6 +1,6 @@
 # T05 — Estimate usage reservations from assembled prompts
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F01
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T04
@@ -26,6 +26,7 @@ bytes too.
 | 2026-12-16 | created | — | Pending | stub from the confirmed F01 intent | |
 | 2026-12-16 | planned | Pending | Planned | execution plan filled on v0b-F01-T05-prompt-sized-reservations | |
 | 2026-12-16 | started | Planned | InProgress | execution started | |
+| 2026-12-16 | closed | InProgress | Done | S1-S4 committed; make verify green | |
 
 ## Requirements
 
@@ -39,6 +40,10 @@ bytes too.
 - [x] Tests: a test proving the clarify reservation estimate tracks the assembled prompt
       size, and a test proving a refusal occurs before the stream opens; `make verify`
       green.
+
+## Manual test
+
+Nothing to test — the change is covered by unit tests (`PromptBytes`, `AssemblePrompt`, `TestPostClarify_reservesAssembledPromptSize`) and no paid API is called.
 
 ## Verification
 
@@ -128,3 +133,17 @@ A clarification currently reserves from `len(question)` (tens of bytes) so a lar
   when the stream runs (both from the same database rows; no shared cache in v0-beta).
 - Manual test: `Nothing to test` — covered by unit tests (`PromptBytes`, `AssemblePrompt`,
   `TestPostClarify_reservesAssembledPromptSize`) and no paid API is called.
+
+## Learnings
+
+Nothing to capture — session was routine.
+
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S1 | V0B F01 T05 S1 Record the prompt-sized reservations plan. | `7490499` |
+| S2 | V0B F01 T05 S2 Assemble the clarification prompt before reserving. | `4eb7b46` |
+| S3 | V0B F01 T05 S3 Reserve clarification usage from the assembled prompt. | `b24a1db` |
+| S4 | V0B F01 T05 S4 Record prompt-sized reservation verification. | `28c6219` |
+| S5 | V0B F01 T05 S5 Record close-out for the prompt-sized reservations. | — |
