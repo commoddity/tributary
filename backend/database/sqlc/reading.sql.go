@@ -150,6 +150,39 @@ func (q *Queries) ListChunkTexts(ctx context.Context, dollar_1 []int64) ([]ListC
 	return items, nil
 }
 
+const listReadingSectionTitles = `-- name: ListReadingSectionTitles :many
+SELECT ordinal, path, title
+FROM sections
+WHERE document_id = $1
+ORDER BY ordinal
+`
+
+type ListReadingSectionTitlesRow struct {
+	Ordinal int32
+	Path    []string
+	Title   string
+}
+
+func (q *Queries) ListReadingSectionTitles(ctx context.Context, documentID int64) ([]ListReadingSectionTitlesRow, error) {
+	rows, err := q.db.Query(ctx, listReadingSectionTitles, documentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListReadingSectionTitlesRow
+	for rows.Next() {
+		var i ListReadingSectionTitlesRow
+		if err := rows.Scan(&i.Ordinal, &i.Path, &i.Title); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listReadingSections = `-- name: ListReadingSections :many
 SELECT ordinal, path, title, text, start_char, end_char, reproduced_work, reproduced_authors
 FROM sections

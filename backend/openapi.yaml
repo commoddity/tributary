@@ -358,6 +358,18 @@ components:
         topics:
           type: array
           items: {$ref: "#/components/schemas/Topic"}
+        sections:
+          type: array
+          description: Titles-only contents list in ordinal order.
+          items:
+            type: object
+            required: [ordinal, path, title]
+            properties:
+              ordinal: {type: integer}
+              path:
+                type: array
+                items: {type: string}
+              title: {type: string}
     Content:
       type: object
       required: [document_id, section, offset, text, truncated, deep_link]

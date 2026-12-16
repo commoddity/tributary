@@ -51,6 +51,13 @@ type ReadingSection struct {
 	ReproducedAuthors  []string
 }
 
+// ReadingSectionTitle is one stored section's heading without passage text.
+type ReadingSectionTitle struct {
+	Ordinal int
+	Path    []string
+	Title   string
+}
+
 // ReadingSegment is one stored transcript segment in ordinal order.
 type ReadingSegment struct {
 	Ordinal        int
@@ -104,6 +111,19 @@ func (s *Store) ListReadingSections(ctx context.Context, documentID int64) ([]Re
 			StartChar: int(row.StartChar), EndChar: int(row.EndChar),
 			ReproducedWork: row.ReproducedWork, ReproducedAuthors: copyStrings(row.ReproducedAuthors),
 		}
+	}
+	return out, nil
+}
+
+// ListReadingSectionTitles returns a document's section headings in ordinal order.
+func (s *Store) ListReadingSectionTitles(ctx context.Context, documentID int64) ([]ReadingSectionTitle, error) {
+	rows, err := db.New(s.pool).ListReadingSectionTitles(ctx, documentID)
+	if err != nil {
+		return nil, fmt.Errorf("store: list reading section titles: %w", err)
+	}
+	out := make([]ReadingSectionTitle, len(rows))
+	for i, row := range rows {
+		out[i] = ReadingSectionTitle{Ordinal: int(row.Ordinal), Path: copyStrings(row.Path), Title: row.Title}
 	}
 	return out, nil
 }

@@ -28,11 +28,15 @@ func (h *handler) getDocument(w http.ResponseWriter, r *http.Request) {
 	for _, topic := range doc.Topics {
 		topics = append(topics, topicJSON{Slug: topic.Slug, Name: topic.Name, Category: topic.Category})
 	}
+	sections := make([]documentSectionJSON, 0, len(doc.Sections))
+	for _, sec := range doc.Sections {
+		sections = append(sections, documentSectionJSON{Ordinal: sec.Ordinal, Path: orEmpty(sec.Path), Title: sec.Title})
+	}
 	writeJSON(w, http.StatusOK, documentJSON{
 		ID: doc.ID, Title: doc.Title, Kind: string(doc.Kind), Authors: orEmpty(doc.Authors),
 		Source:      sourceJSON{ID: doc.Source.ID, Name: doc.Source.Name, URL: doc.Source.URL},
 		PublishedAt: doc.PublishedAt, DatePrecision: string(doc.DatePrecision), Language: doc.Language, CanonicalURL: doc.CanonicalURL,
-		MediaURL: doc.MediaURL, Topics: topics,
+		MediaURL: doc.MediaURL, Topics: topics, Sections: sections,
 	})
 }
 
@@ -124,17 +128,24 @@ func (h *handler) documentID(w http.ResponseWriter, r *http.Request) (int64, boo
 }
 
 type documentJSON struct {
-	ID            int64       `json:"id"`
-	Title         string      `json:"title"`
-	Kind          string      `json:"kind"`
-	Authors       []string    `json:"authors"`
-	Source        sourceJSON  `json:"source"`
-	PublishedAt   *time.Time  `json:"published_at"`
-	DatePrecision string      `json:"date_precision,omitempty"`
-	Language      string      `json:"language"`
-	CanonicalURL  string      `json:"canonical_url"`
-	MediaURL      string      `json:"media_url"`
-	Topics        []topicJSON `json:"topics"`
+	ID            int64                 `json:"id"`
+	Title         string                `json:"title"`
+	Kind          string                `json:"kind"`
+	Authors       []string              `json:"authors"`
+	Source        sourceJSON            `json:"source"`
+	PublishedAt   *time.Time            `json:"published_at"`
+	DatePrecision string                `json:"date_precision,omitempty"`
+	Language      string                `json:"language"`
+	CanonicalURL  string                `json:"canonical_url"`
+	MediaURL      string                `json:"media_url"`
+	Topics        []topicJSON           `json:"topics"`
+	Sections      []documentSectionJSON `json:"sections"`
+}
+
+type documentSectionJSON struct {
+	Ordinal int      `json:"ordinal"`
+	Path    []string `json:"path"`
+	Title   string   `json:"title"`
 }
 
 type contentJSON struct {

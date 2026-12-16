@@ -75,6 +75,7 @@ type searchStore interface {
 	SearchCosineFiltered(ctx context.Context, embeddingSetID int64, v pgvector.HalfVector, f store.Filter, limit int) ([]store.CandidateRow, error)
 	GetReadingChunk(ctx context.Context, id int64) (store.ReadingChunk, error)
 	ListReadingSections(ctx context.Context, documentID int64) ([]store.ReadingSection, error)
+	ListReadingSectionTitles(ctx context.Context, documentID int64) ([]store.ReadingSectionTitle, error)
 	ListReadingSegments(ctx context.Context, documentID int64) ([]store.ReadingSegment, error)
 	ListChunkTexts(ctx context.Context, ids []int64) ([]store.ChunkText, error)
 	GetDocumentMeta(ctx context.Context, id int64) (store.DocumentMeta, error)

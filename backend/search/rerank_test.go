@@ -341,6 +341,10 @@ func (m *memStore) ListReadingSections(context.Context, int64) ([]store.ReadingS
 	return nil, nil
 }
 
+func (m *memStore) ListReadingSectionTitles(context.Context, int64) ([]store.ReadingSectionTitle, error) {
+	return nil, nil
+}
+
 func (m *memStore) ListReadingSegments(context.Context, int64) ([]store.ReadingSegment, error) {
 	return nil, nil
 }

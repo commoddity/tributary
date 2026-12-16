@@ -94,6 +94,10 @@ func (s *textStub) GetReadingChunk(context.Context, int64) (store.ReadingChunk, 
 func (s *textStub) ListReadingSections(context.Context, int64) ([]store.ReadingSection, error) {
 	return nil, nil
 }
+
+func (s *textStub) ListReadingSectionTitles(context.Context, int64) ([]store.ReadingSectionTitle, error) {
+	return nil, nil
+}
 func (s *textStub) ListReadingSegments(context.Context, int64) ([]store.ReadingSegment, error) {
 	return nil, nil
 }

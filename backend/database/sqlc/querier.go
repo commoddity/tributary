@@ -149,6 +149,7 @@ type Querier interface {
 	ListFinishedHarvests(ctx context.Context, jobID pgtype.UUID) ([]string, error)
 	ListIngestRunItems(ctx context.Context, ingestRunID int64) ([]ListIngestRunItemsRow, error)
 	ListMessagesByConversation(ctx context.Context, conversationID pgtype.UUID) ([]Message, error)
+	ListReadingSectionTitles(ctx context.Context, documentID int64) ([]ListReadingSectionTitlesRow, error)
 	ListReadingSections(ctx context.Context, documentID int64) ([]ListReadingSectionsRow, error)
 	ListReadingSegments(ctx context.Context, documentID int64) ([]ListReadingSegmentsRow, error)
 	ListResearchEvents(ctx context.Context, jobID pgtype.UUID) ([]ListResearchEventsRow, error)

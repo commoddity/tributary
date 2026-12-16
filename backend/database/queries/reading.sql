@@ -37,6 +37,12 @@ FROM sections
 WHERE document_id = $1
 ORDER BY ordinal;
 
+-- name: ListReadingSectionTitles :many
+SELECT ordinal, path, title
+FROM sections
+WHERE document_id = $1
+ORDER BY ordinal;
+
 -- name: ListReadingSegments :many
 SELECT ordinal, start_ms, end_ms, text
 FROM segments
