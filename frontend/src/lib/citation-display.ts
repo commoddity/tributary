@@ -35,6 +35,9 @@ export type CitationDetails = {
   /** File URL for the download action, when `source_link` is a book/report file. */
   downloadUrl: string
   quote: string
+  /** For a compilation, the work the passage reproduces and its authors. */
+  reproducedWork: string
+  reproducedAuthors: string
 }
 
 export function citationChipLabel(citation: CitationPayload): string {
@@ -189,6 +192,8 @@ export function citationDetails(citation: CitationPayload): CitationDetails {
     externalUrl: pageURL(citation),
     downloadUrl: webURL(link) && isFileLink(link) ? link : '',
     quote: (citation.quote ?? '').trim(),
+    reproducedWork: (citation.reproduced_work ?? '').trim(),
+    reproducedAuthors: formatAuthors(citation.reproduced_authors),
   }
 }
 

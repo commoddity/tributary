@@ -60,9 +60,11 @@ type ReadingSegment struct {
 
 // ChunkText is the passage text of one chunk.
 type ChunkText struct {
-	ID, DocumentID int64
-	Ordinal        int
-	Text           string
+	ID, DocumentID    int64
+	Ordinal           int
+	Text              string
+	ReproducedWork    string
+	ReproducedAuthors []string
 }
 
 // ReadingDoc is the document metadata a deep link needs.
@@ -127,7 +129,10 @@ func (s *Store) ListChunkTexts(ctx context.Context, ids []int64) ([]ChunkText, e
 	}
 	out := make([]ChunkText, len(rows))
 	for i, row := range rows {
-		out[i] = ChunkText{ID: row.ID, DocumentID: row.DocumentID, Ordinal: int(row.Ordinal), Text: row.Text}
+		out[i] = ChunkText{
+			ID: row.ID, DocumentID: row.DocumentID, Ordinal: int(row.Ordinal), Text: row.Text,
+			ReproducedWork: row.ReproducedWork, ReproducedAuthors: copyStrings(row.ReproducedAuthors),
+		}
 	}
 	return out, nil
 }

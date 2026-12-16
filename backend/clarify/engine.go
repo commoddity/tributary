@@ -147,6 +147,7 @@ func (e *Engine) AnswerFrom(ctx context.Context, question string, in Context, st
 			SourceURL: p.SourceURL, Summary: p.Summary, Authors: append([]string(nil), p.Authors...),
 			PublishedAt: p.PublishedAt, DatePrecision: string(p.DatePrecision),
 			Quote: v.Ref.Quote, Locator: p.Locator, DeepLink: p.DeepLink, SourceLink: p.SourceLink,
+			ReproducedWork: p.ReproducedWork, ReproducedAuthors: append([]string(nil), p.ReproducedAuthors...),
 		})
 	}
 	return emit(Event{Type: EventDone, Model: resp.Model, Provider: resp.Provider, Usage: resp.Usage})

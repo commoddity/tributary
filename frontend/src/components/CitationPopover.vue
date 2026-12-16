@@ -161,6 +161,12 @@ const open = ref(false)
             <span v-if="details.section">{{ details.section }}</span>
           </p>
 
+          <p v-if="details.reproducedWork" class="text-xs text-muted-foreground">
+            Reproducing <span class="font-medium">{{ details.reproducedWork }}</span><span
+              v-if="details.reproducedAuthors"
+            >, {{ details.reproducedAuthors }}</span>
+          </p>
+
           <p v-if="details.summary" class="text-sm leading-relaxed">
             {{ details.summary }}
           </p>

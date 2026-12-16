@@ -386,6 +386,7 @@ func readingChunk(row store.ReadingChunk) chunk.Chunk {
 		Text: row.Text, TokenCount: row.TokenCount, SectionPath: row.SectionPath,
 		SectionIndex: row.SectionIndex, StartChar: row.StartChar, EndChar: row.EndChar,
 		StartMs: row.StartMs, EndMs: row.EndMs, SegmentStart: row.SegmentStart, SegmentEnd: row.SegmentEnd,
+		ReproducedWork: row.ReproducedWork, ReproducedAuthors: copyValues(row.ReproducedAuthors),
 	}
 }
 
@@ -395,11 +396,13 @@ func (s *Service) unit(row store.ReadingChunk, chunkID int64, text string, span 
 		DocumentID: row.DocumentID, SectionPath: span.SectionPath, Passage: row.Text,
 		StartChar: span.StartChar, EndChar: span.EndChar, StartMs: span.StartMs, EndMs: span.EndMs,
 		ChunkID: chunkID, DenyHosts: s.options.DenyHosts, OmitReaderLink: s.options.OmitReaderLink,
+		ReproducedWork: span.ReproducedWork, ReproducedAuthors: span.ReproducedAuthors,
 	})
 	return reading.Unit{
 		ChunkID: chunkID, Kind: row.Kind, Title: row.Title, Text: text, CanonicalURL: row.CanonicalURL,
 		Locator: reading.LocatorFrom(row.DocumentID, span), DeepLink: links.DeepLink,
 		Citation: links.Citation, SourceLink: links.SourceLink, Truncated: truncated,
+		ReproducedWork: span.ReproducedWork, ReproducedAuthors: append([]string(nil), span.ReproducedAuthors...),
 	}
 }
 
@@ -425,6 +428,11 @@ func (s *Service) readingDocument(ctx context.Context, row store.ReadingChunk) (
 		doc.Sections[i] = contract.Section{
 			Path: append([]string{}, sec.Path...), Title: sec.Title, Text: sec.Text,
 			StartChar: sec.StartChar, EndChar: sec.EndChar,
+		}
+		if sec.ReproducedWork != "" {
+			doc.Sections[i].Attribution = &contract.Attribution{
+				Work: sec.ReproducedWork, Authors: append([]string(nil), sec.ReproducedAuthors...),
+			}
 		}
 	}
 	return doc, nil
@@ -501,4 +509,11 @@ func toCandidates(rows []store.CandidateRow) []Candidate {
 		}
 	}
 	return out
+}
+
+func copyValues(v []string) []string {
+	if v == nil {
+		return nil
+	}
+	return append([]string{}, v...)
 }

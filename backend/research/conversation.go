@@ -385,7 +385,8 @@ func (s *Service) reportTurn(ctx context.Context, job store.ResearchJob, rep rep
 			Title: src.Title, Kind: src.Kind,
 			SourceName: src.SourceName, Authors: src.Authors, PublishedAt: src.PublishedAt,
 			Quote: src.Quote, DeepLink: src.DeepLink, SourceLink: src.SourceLink,
-			Locator: src.Locator,
+			Locator:        src.Locator,
+			ReproducedWork: src.ReproducedWork, ReproducedAuthors: append([]string(nil), src.ReproducedAuthors...),
 		})
 	}
 	payload = shiftReportFootnotes(payload, offset)

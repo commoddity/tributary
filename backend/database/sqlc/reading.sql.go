@@ -109,16 +109,18 @@ func (q *Queries) GetReadingChunk(ctx context.Context, id int64) (GetReadingChun
 }
 
 const listChunkTexts = `-- name: ListChunkTexts :many
-SELECT id, ordinal, text, document_id
+SELECT id, ordinal, text, document_id, reproduced_work, reproduced_authors
 FROM chunks
 WHERE id = ANY($1::bigint[])
 `
 
 type ListChunkTextsRow struct {
-	ID         int64
-	Ordinal    int32
-	Text       string
-	DocumentID int64
+	ID                int64
+	Ordinal           int32
+	Text              string
+	DocumentID        int64
+	ReproducedWork    string
+	ReproducedAuthors []string
 }
 
 func (q *Queries) ListChunkTexts(ctx context.Context, dollar_1 []int64) ([]ListChunkTextsRow, error) {
@@ -135,6 +137,8 @@ func (q *Queries) ListChunkTexts(ctx context.Context, dollar_1 []int64) ([]ListC
 			&i.Ordinal,
 			&i.Text,
 			&i.DocumentID,
+			&i.ReproducedWork,
+			&i.ReproducedAuthors,
 		); err != nil {
 			return nil, err
 		}

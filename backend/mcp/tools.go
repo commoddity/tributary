@@ -379,5 +379,6 @@ func locatorOf(in reading.Locator) reading.Locator {
 	return reading.Locator{
 		DocumentID: in.DocumentID, SectionPath: path,
 		StartMs: in.StartMs, EndMs: in.EndMs, StartChar: in.StartChar, EndChar: in.EndChar,
+		ReproducedWork: in.ReproducedWork, ReproducedAuthors: append([]string(nil), in.ReproducedAuthors...),
 	}
 }

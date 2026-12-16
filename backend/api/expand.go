@@ -60,6 +60,7 @@ func (h *handler) postExpand(w http.ResponseWriter, r *http.Request) {
 			DocumentID: unit.Locator.DocumentID, SectionPath: path,
 			StartMs: unit.Locator.StartMs, EndMs: unit.Locator.EndMs,
 			StartChar: unit.Locator.StartChar, EndChar: unit.Locator.EndChar,
+			ReproducedWork: unit.Locator.ReproducedWork, ReproducedAuthors: unit.Locator.ReproducedAuthors,
 		},
 		DeepLink: shown.DeepLink(), Truncated: shown.Truncated(),
 	})

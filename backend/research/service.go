@@ -1593,6 +1593,12 @@ func (s *Service) Report(ctx context.Context, owner string, id uuid.UUID) (Repor
 		if src.PublishedAt != nil {
 			entry["published_at"] = src.PublishedAt.UTC().Format(time.RFC3339)
 		}
+		if src.ReproducedWork != "" {
+			entry["reproduced_work"] = src.ReproducedWork
+		}
+		if len(src.ReproducedAuthors) > 0 {
+			entry["reproduced_authors"] = src.ReproducedAuthors
+		}
 		out.Sources = append(out.Sources, entry)
 	}
 	return out, nil

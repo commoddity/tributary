@@ -16,16 +16,18 @@ const MaxTokens = 4000
 
 // Unit is the parent text for one chunk, with its locator and deep link.
 type Unit struct {
-	ChunkID      int64
-	Kind         contract.Kind
-	Title        string
-	Text         string
-	CanonicalURL string
-	Locator      Locator
-	DeepLink     string
-	Citation     string
-	SourceLink   string
-	Truncated    bool
+	ChunkID           int64
+	Kind              contract.Kind
+	Title             string
+	Text              string
+	CanonicalURL      string
+	Locator           Locator
+	DeepLink          string
+	Citation          string
+	SourceLink        string
+	Truncated         bool
+	ReproducedWork    string
+	ReproducedAuthors []string
 }
 
 // Chapter is an optional transcript chapter that can replace the time window.
@@ -36,11 +38,13 @@ type Chapter struct {
 
 // Span is the locator of a selected unit, without a document id.
 type Span struct {
-	SectionPath []string
-	StartChar   *int
-	EndChar     *int
-	StartMs     *int64
-	EndMs       *int64
+	SectionPath       []string
+	StartChar         *int
+	EndChar           *int
+	StartMs           *int64
+	EndMs             *int64
+	ReproducedWork    string
+	ReproducedAuthors []string
 }
 
 type runeSpan struct{ start, end int }
@@ -123,13 +127,17 @@ func selectArticle(doc contract.Document, ch chunk.Chunk) (string, Span, bool, e
 		}
 		first := doc.Sections[0]
 		last := doc.Sections[len(doc.Sections)-1]
-		return whole, charSpan(path, first.StartChar, last.EndChar), false, nil
+		span := charSpan(path, first.StartChar, last.EndChar)
+		if nonEmpty == 1 {
+			span = spanWithAttribution(span, first.Attribution)
+		}
+		return whole, span, false, nil
 	}
 	sec, err := sectionAt(doc, ch)
 	if err != nil {
 		return "", Span{}, false, err
 	}
-	return sec.Text, charSpan(copyPath(sec.Path), sec.StartChar, sec.EndChar), false, nil
+	return sec.Text, spanWithAttribution(charSpan(copyPath(sec.Path), sec.StartChar, sec.EndChar), sec.Attribution), false, nil
 }
 
 func selectBook(doc contract.Document, ch chunk.Chunk) (string, Span, bool, error) {
@@ -140,12 +148,13 @@ func selectBook(doc contract.Document, ch chunk.Chunk) (string, Span, bool, erro
 	if err != nil {
 		return "", Span{}, false, err
 	}
+	span := spanWithAttribution(charSpan(copyPath(sec.Path), sec.StartChar, sec.EndChar), sec.Attribution)
 	n, err := countTokens(sec.Text)
 	if err != nil {
 		return "", Span{}, false, err
 	}
 	if n <= MaxTokens {
-		return sec.Text, charSpan(copyPath(sec.Path), *ch.StartChar, *ch.EndChar), false, nil
+		return sec.Text, span, false, nil
 	}
 	runes := []rune(sec.Text)
 	hitStart, hitEnd := clampHit(len(runes), *ch.StartChar-sec.StartChar, *ch.EndChar-sec.StartChar)
@@ -170,7 +179,8 @@ func selectBook(doc contract.Document, ch chunk.Chunk) (string, Span, bool, erro
 		return "", Span{}, false, err
 	}
 	whole := lo == 0 && hi == len(runes)
-	return string(runes[lo:hi]), charSpan(copyPath(sec.Path), sec.StartChar+lo, sec.StartChar+hi), !whole, nil
+	span = spanWithAttribution(charSpan(copyPath(sec.Path), sec.StartChar+lo, sec.StartChar+hi), sec.Attribution)
+	return string(runes[lo:hi]), span, !whole, nil
 }
 
 func sectionAt(doc contract.Document, ch chunk.Chunk) (contract.Section, error) {
@@ -421,6 +431,15 @@ func copyPath(path []string) []string {
 
 func charSpan(path []string, start, end int) Span {
 	return Span{SectionPath: path, StartChar: &start, EndChar: &end}
+}
+
+func spanWithAttribution(span Span, attr *contract.Attribution) Span {
+	if attr == nil {
+		return span
+	}
+	span.ReproducedWork = attr.Work
+	span.ReproducedAuthors = append([]string(nil), attr.Authors...)
+	return span
 }
 
 func msSpan(start, end int64) Span {

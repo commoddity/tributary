@@ -165,6 +165,7 @@ func (h *handler) searchJSON(resp search.SearchResponse) (searchResponse, error)
 				DocumentID: hit.Locator.DocumentID, SectionPath: path,
 				StartMs: hit.Locator.StartMs, EndMs: hit.Locator.EndMs,
 				StartChar: hit.Locator.StartChar, EndChar: hit.Locator.EndChar,
+				ReproducedWork: hit.Locator.ReproducedWork, ReproducedAuthors: hit.Locator.ReproducedAuthors,
 			},
 			DeepLink: shown.DeepLink(), SourceLink: hit.SourceLink,
 			Score: hit.Score, RankSources: ranksOf(hit.RankSources),

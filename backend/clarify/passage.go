@@ -20,15 +20,17 @@ type Passage struct {
 	Source     string
 	// SourceName is the publication's display name for a citation. Source stays
 	// the filter identifier and is never shown.
-	SourceName    string
-	SourceURL     string
-	Summary       string
-	Authors       []string
-	PublishedAt   *time.Time
-	DatePrecision contract.DatePrecision
-	DeepLink      string
-	SourceLink    string
-	Locator       reading.Locator
+	SourceName        string
+	SourceURL         string
+	Summary           string
+	Authors           []string
+	PublishedAt       *time.Time
+	DatePrecision     contract.DatePrecision
+	DeepLink          string
+	SourceLink        string
+	Locator           reading.Locator
+	ReproducedWork    string
+	ReproducedAuthors []string
 	// Truncated reports that Text is a window inside the section named by
 	// Locator, not the whole of it.
 	Truncated bool

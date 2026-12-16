@@ -25,24 +25,26 @@ func Assemble(expanded []ExpandedHit) []Passage {
 	out := make([]Passage, 0, len(cp))
 	for i, e := range cp {
 		out = append(out, Passage{
-			Number:        i + 1,
-			Text:          e.Unit.Text,
-			Hit:           e.Hit,
-			Unit:          e.Unit,
-			DocumentID:    e.Hit.DocumentID,
-			Title:         e.Hit.Title,
-			Kind:          e.Hit.Kind,
-			Source:        e.Hit.Source,
-			SourceName:    e.Hit.SourceName,
-			SourceURL:     e.Hit.SourceURL,
-			Summary:       e.Hit.Summary,
-			Authors:       append([]string(nil), e.Hit.Authors...),
-			PublishedAt:   e.Hit.PublishedAt,
-			DatePrecision: e.Hit.DatePrecision,
-			DeepLink:      e.Hit.DeepLink,
-			SourceLink:    e.Hit.SourceLink,
-			Locator:       passageLocator(e),
-			Truncated:     e.Unit.Truncated,
+			Number:            i + 1,
+			Text:              e.Unit.Text,
+			Hit:               e.Hit,
+			Unit:              e.Unit,
+			DocumentID:        e.Hit.DocumentID,
+			Title:             e.Hit.Title,
+			Kind:              e.Hit.Kind,
+			Source:            e.Hit.Source,
+			SourceName:        e.Hit.SourceName,
+			SourceURL:         e.Hit.SourceURL,
+			Summary:           e.Hit.Summary,
+			Authors:           append([]string(nil), e.Hit.Authors...),
+			PublishedAt:       e.Hit.PublishedAt,
+			DatePrecision:     e.Hit.DatePrecision,
+			DeepLink:          e.Hit.DeepLink,
+			SourceLink:        e.Hit.SourceLink,
+			Locator:           passageLocator(e),
+			Truncated:         e.Unit.Truncated,
+			ReproducedWork:    reproducedWork(e),
+			ReproducedAuthors: reproducedAuthors(e),
 		})
 	}
 	return out
@@ -64,4 +66,31 @@ func primaryChunk(h search.Hit) int64 {
 		return 0
 	}
 	return h.ChunkIDs[0]
+}
+
+func reproducedWork(e ExpandedHit) string {
+	if e.Hit.ReproducedWork != "" {
+		return e.Hit.ReproducedWork
+	}
+	if e.Hit.Locator.ReproducedWork != "" {
+		return e.Hit.Locator.ReproducedWork
+	}
+	if e.Unit.Locator.ReproducedWork != "" {
+		return e.Unit.Locator.ReproducedWork
+	}
+	return e.Unit.ReproducedWork
+}
+
+func reproducedAuthors(e ExpandedHit) []string {
+	for _, authors := range [][]string{
+		e.Hit.ReproducedAuthors,
+		e.Hit.Locator.ReproducedAuthors,
+		e.Unit.Locator.ReproducedAuthors,
+		e.Unit.ReproducedAuthors,
+	} {
+		if len(authors) > 0 {
+			return append([]string(nil), authors...)
+		}
+	}
+	return nil
 }

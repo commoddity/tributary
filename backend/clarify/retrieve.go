@@ -183,6 +183,7 @@ func hitOf(src report.Source) search.Hit {
 		ChunkIDs: []int64{src.ChunkID}, DocumentID: src.DocumentID, Title: src.Title,
 		Kind: contract.Kind(src.Kind), SourceName: src.SourceName, Authors: src.Authors,
 		DeepLink: src.DeepLink, SourceLink: src.SourceLink, Locator: src.Locator,
+		ReproducedWork: src.ReproducedWork, ReproducedAuthors: append([]string(nil), src.ReproducedAuthors...),
 	}
 	if src.PublishedAt != nil {
 		t := *src.PublishedAt

@@ -26,6 +26,12 @@ func Assemble(hits []Hit, rows []store.ChunkText, metas map[int64]store.ReadingD
 				return nil, fmt.Errorf("search: chunk text: %w", errMissingChunkText)
 			}
 			parts[j] = row.Text
+			if j == 0 {
+				if hit.ReproducedWork == "" && row.ReproducedWork != "" {
+					hit.ReproducedWork = row.ReproducedWork
+					hit.ReproducedAuthors = append([]string(nil), row.ReproducedAuthors...)
+				}
+			}
 		}
 		meta, ok := metas[hit.DocumentID]
 		if !ok {
@@ -37,11 +43,14 @@ func Assemble(hits []Hit, rows []store.ChunkText, metas map[int64]store.ReadingD
 		if len(hit.ChunkIDs) > 0 {
 			chunkID = hit.ChunkIDs[0]
 		}
+		span.ReproducedWork = hit.ReproducedWork
+		span.ReproducedAuthors = hit.ReproducedAuthors
 		links := reading.Link(reading.LinkInput{
 			Kind: meta.Kind, Title: meta.Title, CanonicalURL: meta.CanonicalURL, MediaURL: meta.MediaURL,
 			DocumentID: hit.DocumentID, SectionPath: span.SectionPath, Passage: passage,
 			StartChar: span.StartChar, EndChar: span.EndChar, StartMs: span.StartMs, EndMs: span.EndMs,
 			ChunkID: chunkID, DenyHosts: deny, OmitReaderLink: omitReader,
+			ReproducedWork: span.ReproducedWork, ReproducedAuthors: span.ReproducedAuthors,
 		})
 		hit.Title = meta.Title
 		hit.Kind = meta.Kind
@@ -63,12 +72,17 @@ func Assemble(hits []Hit, rows []store.ChunkText, metas map[int64]store.ReadingD
 }
 
 func hitSpan(hit Hit) reading.Span {
+	var span reading.Span
 	if hit.StartMS != nil || hit.EndMS != nil {
-		return reading.Span{StartMs: hit.StartMS, EndMs: hit.EndMS}
+		span = reading.Span{StartMs: hit.StartMS, EndMs: hit.EndMS}
+	} else {
+		span = reading.Span{
+			SectionPath: append([]string{}, hit.SectionPath...),
+			StartChar:   hit.StartChar,
+			EndChar:     hit.EndChar,
+		}
 	}
-	return reading.Span{
-		SectionPath: append([]string{}, hit.SectionPath...),
-		StartChar:   hit.StartChar,
-		EndChar:     hit.EndChar,
-	}
+	span.ReproducedWork = hit.ReproducedWork
+	span.ReproducedAuthors = append([]string(nil), hit.ReproducedAuthors...)
+	return span
 }

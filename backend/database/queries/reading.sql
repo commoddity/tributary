@@ -44,6 +44,6 @@ WHERE document_id = $1
 ORDER BY ordinal;
 
 -- name: ListChunkTexts :many
-SELECT id, ordinal, text, document_id
+SELECT id, ordinal, text, document_id, reproduced_work, reproduced_authors
 FROM chunks
 WHERE id = ANY($1::bigint[]);

@@ -63,6 +63,28 @@ func TestEvidenceProvenance_namesWhatThePassageIs(t *testing.T) {
 	}
 }
 
+func TestWriterPrompt_namesTheReproducedWork(t *testing.T) {
+	long := "The reproduced passage text."
+	m := &requestModel{text: `{"summary":"s","sections":[],"synthesis":null,"contradictions":[],"open_questions":[]}`}
+	if _, err := Write(context.Background(), store.ResearchJob{
+		ID: uuidMust(t), Question: "q", Method: "literature-review",
+	}, samplePlan(), 1, WriteDeps{
+		Model: m, Loader: prompts.Loader{}, Store: &reportMem{rows: []store.EvidenceRow{{
+			ChunkID: 12, Title: "Curriculum", SourceName: "A Source", Kind: "book",
+			Authors: []string{"An Editor"}, Quote: long,
+			SectionPath: []string{"Stage 2"}, ReproducedWork: "The State and Revolution",
+			ReproducedAuthors: []string{"V. I. Lenin"},
+		}}},
+		PassageText: func(context.Context, int64) (string, bool) { return long, true },
+	}); err != nil {
+		t.Fatal(err)
+	}
+	content := m.req.Messages[0].Content
+	if !strings.Contains(content, "The State and Revolution") || !strings.Contains(content, "V. I. Lenin") {
+		t.Fatalf("the writer prompt does not name the reproduced work:\n%s", content)
+	}
+}
+
 func TestWrite_marksAPassageClippedByTheWriter(t *testing.T) {
 	long := strings.Repeat("a passage of real argument. ", 400)
 	m := &requestModel{text: `{"summary":"s","sections":[],"synthesis":null,"contradictions":[],"open_questions":[]}`}

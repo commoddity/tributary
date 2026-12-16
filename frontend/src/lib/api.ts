@@ -6,6 +6,8 @@ export type CitationLocator = {
   section_path?: string[];
   char_start?: number;
   char_end?: number;
+  reproduced_work?: string;
+  reproduced_authors?: string[];
 };
 
 export type CitationPayload = {
@@ -29,6 +31,9 @@ export type CitationPayload = {
   locator?: CitationLocator;
   deep_link?: string;
   source_link?: string;
+  /** The work a compilation section reproduces, separate from its container. */
+  reproduced_work?: string;
+  reproduced_authors?: string[];
 };
 
 export type ConversationSummary = {
