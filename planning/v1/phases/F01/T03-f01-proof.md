@@ -1,10 +1,11 @@
-# T80 — F14 proof
+# T03 — F01 proof
 
 **Status**: Pending
-**Feature**: F14
-**Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T79
-**Next**: T81
+**Feature**: F01
+**Origin**: moved from the MVP tree (old F14) on 2026-12-16
+**Parent INDEX**: [INDEX.md](../INDEX.md)
+**Depends-on**: T02
+**Next**: —
 **Layer**: L8
 **Behavior change**: no
 **Irreversible**: no
@@ -13,8 +14,8 @@
 
 Path: report with web sources. This task proves the web leg end to end on the local
 stack with the sample corpus, scripted models and a fake search endpoint, and
-re-checks the F14 quality bar. It comes last because it needs the schema (T78) and
-the client and section (T79).
+re-checks the F01 quality bar. It comes last because it needs the schema (T01) and
+the client and section (T02).
 
 ## Status History
 

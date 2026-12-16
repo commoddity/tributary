@@ -1,10 +1,10 @@
-# T90 — Peer question intake
+# Peer question intake
 
 **Status**: Pending
-**Feature**: F17
-**Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T89
-**Next**: T91
+**Feature**: F05
+**Parent INDEX**: [INDEX.md](../INDEX.md)
+**Depends-on**: awaiting stage numbering
+**Next**: awaiting stage numbering
 **Layer**: L4
 **Behavior change**: yes
 **Irreversible**: no
@@ -20,14 +20,14 @@ The sheet already exists and is tracked: `backend/evals/sample/question-intake.m
 form. What does not exist is the step that turns a returned sheet into a `Question` in the
 set, with the peer recorded as its author.
 
-This comes first in F17 because every later step depends on there being questions the
+This comes first in F05 because every later step depends on there being questions the
 operator did not write.
 
 ## Status History
 
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
-| 2026-12-12 | created | — | Pending | First F17 task; written when the renumber revealed the file never existed | |
+| 2026-12-12 | created | — | Pending | First F05 task; written when the renumber revealed the file never existed | |
 
 ## Requirements
 
@@ -40,7 +40,7 @@ operator did not write.
       is written to the set.
 - [ ] A peer's question that the corpus cannot answer is accepted and flagged, not dropped:
       `work_absent` and `unanswerable` are scored on behaviour, and a peer asking about a book
-      the library lacks is exactly the case T89's sibling path in F16 handles.
+      the library lacks is exactly the case the v1 source-upload path handles.
 - [ ] The intake path makes no model call. Reading a sheet and appending a question is text
       handling.
 - [ ] `Question` gains the author field in `backend/evals/set.go` and the set parser accepts a
@@ -57,7 +57,7 @@ operator did not write.
 
 ## Notes
 
-- The sheet is deliberately not a web form. `planning/intents/F17.md` sets the bar: a
+- The sheet is deliberately not a web form. `planning/v0-beta/intents/F05.md` sets the bar: a
   spreadsheet or a YAML edit is the grading UI, and this feature does not raise it.
 - Peer questions carry corpus text in their notes, so their reports live under
   `backend/evals/out/` like every other private artefact (`private-material.mdc`).

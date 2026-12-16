@@ -17,4 +17,4 @@ The server is `net/http` with Go 1.22 routing patterns and a graceful shutdown. 
 
 Later HTTP APIs mount on this server and reuse the error object. Readiness stays 503 until the database check passes. The current check is documented on the configuration page.
 
-Intent: [F01](https://github.com/commoddity/tributary/blob/main/planning/intents/F01.md) decision 5.
+Intent: [F01](https://github.com/commoddity/tributary/blob/main/planning/completed/mvp/intents/F01.md) decision 5.

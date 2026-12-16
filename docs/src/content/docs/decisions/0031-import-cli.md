@@ -27,4 +27,4 @@ The [command line](/tributary/reference/cli/) page describes the flags that run 
 
 Existing `tributary-import --manifest` and `--export` invocations stop working when T57 lands. Scripts and the Compose or systemd notes in `planning/FUTURE.md` have to name `manifest`, `export`, or `sync`. The import results do not change.
 
-Intent: [F09](https://github.com/commoddity/tributary/blob/main/planning/intents/F09.md) decisions 1 through 7.
+Intent: [F09](https://github.com/commoddity/tributary/blob/main/planning/completed/mvp/intents/F09.md) decisions 1 through 7.

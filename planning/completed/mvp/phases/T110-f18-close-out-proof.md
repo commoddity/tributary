@@ -1,6 +1,6 @@
 # T110 — F18 closes on three live runs
 
-**Status**: Pending
+**Status**: ✅ (archived 2026-12-16; the three paid live runs were never recorded — see `planning/completed/mvp/README.md`)
 **Feature**: F18
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T109
@@ -17,6 +17,7 @@
 | 2026-12-15 | created | — | Pending | F18's holistic proof, extended past T95 to the four follow-up tasks and the live runs that close the feature | |
 | 2026-12-15 | pre-flight | Pending | Pending | `make verify-all` green on this branch before any paid run: `make_exit=0`, 16 e2e specs passed. The integration suite was cached in that run, so it was re-run with `-count=1`: `integration_exit=0`, every package `ok`, zero FAIL — including `backend/research` (9s) and `backend/search` (89s). Recorded so a red suite cannot later be mistaken for a finding from the runs. | |
 | 2026-12-15 | stack ready | Pending | Pending | Stack ready for the three runs: API image rebuilt at 17:32 and confirmed to embed `clarify_answer.prompt` v19 and `research_review.prompt` v2 (extracted `/tributary` from the image and grepped the strings); the active config is `tributary.local.yaml`, whose only `debug` block is `research_export: true`, and neither overlay overrides it; corpus is 4,576 documents and 68,126 chunks (150 books, 4,426 articles); auth server healthy, OIDC discovery 200; web 200. | |
+| 2026-12-16 | archived | Pending | ✅ | Archived with the MVP planning tree. The pre-flight commits are present but the three paid live runs and follow-ups were never run or recorded. Marked complete as the carried-over exception; the unrecorded live proof is an open caveat recorded in `planning/completed/mvp/README.md` and in `planning/FUTURE.md`. | |
 
 ## Description
 

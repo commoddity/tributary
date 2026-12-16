@@ -1,8 +1,8 @@
 ---
 name: task-1-plan
 description: >
-  Plan or re-plan a single phase task from planning/phases/. Produce a
-  handoff-ready plan, including Fnn Tnn Sn commit subjects, so the next phase
+  Plan or re-plan a single phase task from planning/<stage>/phases/. Produce a
+  handoff-ready plan, including V0B Fnn Tnn Sn commit subjects, so the next phase
   can run /task-2-execute. Manual only — /task-1-plan TXX.
 disable-model-invocation: true
 allowed-tools: Bash, Read, Grep, Glob, Edit, Write, WebFetch, WebSearch, Task
@@ -10,7 +10,7 @@ allowed-tools: Bash, Read, Grep, Glob, Edit, Write, WebFetch, WebSearch, Task
 
 # /task-1-plan — Plan one atomic phase task
 
-You refine **one** task file under `planning/phases/` so the next phase can
+You refine **one** task file under `planning/<stage>/phases/` so the next phase can
 run `/task-2-execute` without rediscovering the design. Stay on the model
 the human selected. You do **not** implement product code.
 
@@ -25,17 +25,19 @@ size-check failure becomes more slices inside this task, not a split. Return
 `NEEDS_HUMAN` (see that skill) only when the intent cannot settle a choice that
 changes scope, cost or security.
 
+Resolve `<stage>` from `planning/ACTIVE` (currently `v0-beta`); all planning paths below are relative to `planning/<stage>/`. The commit stage token is `V0B` for `v0-beta` and `V1` for `v1`; the branch token is `v0b` or `v1`.
+
 ## Arguments
 
-- Task id: `T01` … `Tnn` (or a path like `planning/phases/T03-….md`)
-- If omitted: read `planning/phases/INDEX.md` and pick the first `Pending` or
-  `Planned` task whose Depends-on is `✅` or `—`
+- Task id: `T01` … `Tnn` (or a path like `planning/<stage>/phases/Fnn/T03-….md`)
+- If omitted: read `planning/<stage>/phases/INDEX.md` and pick the first `Pending` task
+  whose Depends-on is `✅` or `—` (or a `Planned` task with no open execution plan)
 
 ## Hard constraints
 
 Tributary specifics:
 
-- `planning/intents/Fnn.md` is the decision record. Where the stub or a spoke
+- `planning/<stage>/intents/Fnn.md` is the decision record. Where the stub or a spoke
   disagrees with it, the intent wins; note the fix for the stub.
 - Plans never call paid APIs from tests: name the fake or recorded fixture.
 - DB-backed steps use `//go:build integration` and `make test-integration`.
@@ -54,8 +56,8 @@ Tributary specifics:
 7. Use the stack stated in the hub. Do not switch languages or toolchains.
 8. If the task is ambiguous, stop and ask.
 9. Commit subjects follow **Commit messages** in the hub:
-    `F01 T04 S1 Add the tunnel URL parser.`
-    Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
+    `V0B F01 T01 S1 Add the tunnel URL parser.`
+    Machine check: `^(V0B|V1) F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 10. Behavior changes plan a failing test before the production edit. Renames
     and scaffolding do not.
 11. Any irreversible step (auth, destructive migration, deletion, payments,
@@ -66,8 +68,9 @@ Tributary specifics:
 
 ### 0. Branch off the current branch
 
-Do this before editing the plan. The branch name is the task filename without
-`.md` (`T01-skeleton`).
+Do this before editing the plan. The branch name is the staged branch stem:
+`<stage>-Fnn-Tnn-<slug>` (for example `v0b-F01-T01-skeleton`, `v1-F01-T01-evidence-provenance`),
+where `<stage>` is `v0b` for `v0-beta` and `v1` for `v1` (lower-case, no hyphen).
 
 When this is the first task of its feature (no earlier INDEX row has the same
 feature id) and a lower feature id exists, run the merge check from
@@ -84,10 +87,10 @@ feature:
 Then open this task's branch from the branch you are on:
 
 ```bash
-git checkout -b <stub-stem>
+git checkout -b <branch-stem>
 ```
 
-If that branch already exists, `git checkout <stub-stem>` and stay there. Do
+If that branch already exists, `git checkout <branch-stem>` and stay there. Do
 not recreate it and do not retarget it. This skill does not commit or push.
 Later tasks of the same feature branch off the task branch you are already on.
 
@@ -95,15 +98,16 @@ Later tasks of the same feature branch off the task branch you are already on.
 
 - Spokes are terse: they list constraints, not procedures. Missing guidance
   is normal; derive it from the intent and the library docs.
-- Read `planning/phases/INDEX.md` and the target task file
-- Read the feature’s `planning/intents/Fnn.md` (the Feature field on the task
+- Read `planning/<stage>/phases/INDEX.md` and the target task file
+- Read the feature’s `planning/<stage>/intents/Fnn.md` (the Feature field on the task
   and the INDEX row). If that file is missing, stop and tell the human to run
   `/grill-me`.
-- Read depends-on **Learnings** and **Verification** when that task is `✅`
+- When the Depends-on task is `✅`, read its **Learnings** and **Verification** sections
+  and its committed code before writing the plan
 - Read the hub, the domain spokes for this task, and the file-craft spokes
   whose globs match the paths you will edit. Leave `debug.mdc` and `review.mdc`
   closed.
-- When a choice will bind a later task and `planning/intents/Fnn.md` does not
+- When a choice will bind a later task and `planning/<stage>/intents/Fnn.md` does not
   already record it, write it in this task's execution plan. Do not open
   `.cursor/rules/decisions.mdc` to append a journal entry. Leave that file closed.
 - Check the repo yourself. Use a subagent only for several independent
@@ -113,11 +117,13 @@ Later tasks of the same feature branch off the task branch you are already on.
 ### 2. Reality check
 
 List what exists against what the task assumes. Update notes when the codebase
-diverged. Record **Reality notes** left by an upstream close-out.
+diverged. Record **Reality notes** left by an upstream close-out. Honour the
+`**Origin**` line on moved stubs (old feature/task ids are historical, not
+current stage ids).
 
 ### 3. Size check
 
-Stop and ask the human to split the task (via `/setup-tasks`) when any of
+Stop and ask the human to split the task (via `/setup-tasks` for the active stage) when any of
 these are true:
 
 - The title joins two capabilities with “and”
@@ -136,7 +142,9 @@ Write for a junior executor. No implied context.
 
 **Date:** YYYY-MM-DD
 **Codebase snapshot:** …
-**Feature:** Fnn
+**Stage:** <stage> (`planning/ACTIVE`)
+**Feature:** Fnn (stage-local id)
+**Task:** Tnn
 **Behavior change:** yes | no
 **Irreversible:** yes | no
 
@@ -158,8 +166,8 @@ pass condition. Otherwise do not add a measurement step.
 - …
 
 ### Commit subjects
-1. `Fnn Tnn S1 One imperative sentence.`
-2. `Fnn Tnn S2 One imperative sentence.`
+1. `<COMMIT-STAGE> Fnn Tnn S1 One imperative sentence.`
+2. `<COMMIT-STAGE> Fnn Tnn S2 One imperative sentence.`
 
 ### Verify commands
 - `make verify`
@@ -203,7 +211,7 @@ next: `/task-2-execute TXX`
 | “One commit for the whole task is simpler.” | Write one subject per slice. Execute commits each slice locally. |
 | “Auth is just another step in the plan.” | Mark it Pause. Execute waits for a human. |
 | “The title’s ‘and’ is stylistic.” | Two capabilities are two tasks. Stop and ask for a split. |
-| “I’ll skip the intent file; the stub is enough.” | Read `planning/intents/Fnn.md`. The stub does not replace it. |
+| “I’ll skip the intent file; the stub is enough.” | Read `planning/<stage>/intents/Fnn.md`. The stub does not replace it. |
 
 ## Red flags
 
@@ -222,13 +230,13 @@ next: `/task-2-execute TXX`
 
 ## Verification
 
-- [ ] Stub branch exists and was opened off the current branch
+- [ ] Staged task branch (`<branch-token>-Fnn-Tnn-<slug>`) exists and was opened off the current branch
 - [ ] The previous feature's pull request was merged before this feature's first branch
-- [ ] Intent file, INDEX, task, hub, and spokes were read
+- [ ] Intent file (`planning/<stage>/intents/Fnn.md`), INDEX, task (with any `Origin`), hub, and spokes were read
 - [ ] Reality check recorded
 - [ ] Size check passed, or a split was requested
 - [ ] Every step has `→ verify:`
 - [ ] Behavior changes start with a failing test
-- [ ] Every planned subject matches `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
+- [ ] Every planned subject matches `^(V0B|V1) F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 - [ ] Irreversible steps are Pause points
 - [ ] Status is Planned only when the handoff bar is met

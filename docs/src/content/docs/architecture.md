@@ -29,7 +29,7 @@ docker/
   Dockerfile
   frontend.Dockerfile
 docs/                    this site
-planning/                intents, phases, FUTURE.md
+planning/                completed/mvp, v0-beta, v1, FUTURE.md
 samples/
 scripts/
 ```

@@ -1,10 +1,11 @@
-# T87 — Source upload
+# T04 — Source upload
 
 **Status**: Pending
-**Feature**: F16
-**Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T86
-**Next**: T88
+**Feature**: F02
+**Origin**: moved from the MVP tree (old F16) on 2026-12-16
+**Parent INDEX**: [INDEX.md](../INDEX.md)
+**Depends-on**: T03
+**Next**: T05
 **Layer**: L4
 **Behavior change**: yes
 **Irreversible**: no

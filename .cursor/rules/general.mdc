@@ -20,8 +20,10 @@ Layout: `backend/cmd/tributary` (serve) · `backend/cmd/tributary-cli` · `backe
 `backend/prompts/` (Dotprompt) · `backend/openapi.yaml` · `backend/evals/` · `frontend/` ·
 `docs/` · `samples/` · `docker/compose/` · `scripts/`. `README.md` draws the tree.
 
-Decisions live in `planning/intents/Fnn.md`; the task sequence in
-`planning/phases/INDEX.md`. Intent beats stub beats spoke. If a rule contradicts
+Decisions live in `planning/<stage>/intents/Fnn.md`; the task sequence in
+`planning/<stage>/phases/INDEX.md`, where `<stage>` is the value in `planning/ACTIVE`
+(now `v0-beta`). Completed stages are frozen under `planning/completed/`; `v1` is
+planned in `planning/v1/`. Intent beats stub beats spoke. If a rule contradicts
 the intent, follow the intent and fix the rule.
 
 ## Behavior (Karpathy)
@@ -48,23 +50,25 @@ commit both. The same applies to any file carrying a generator's header. See `da
 
 ## Commits
 
-Subject = one line: `F01 T05 S1 Add the document contract types.`
-Must match `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`. One slice, one
-sentence; no body, trailer, prefix or emoji. Next `S` = highest used for that task
-+ 1. Work outside the feature sequence has no `Fnn`/`Tnn` to name it and uses
-`debug: <sentence>.` (`^debug: [A-Z][^.!?]*\.$`) or, on a `cleanup/<topic>`
-branch, `cleanup: <sentence>.`. `scripts/lint-commit-subject.sh` refuses anything
-else in the `commit-msg` hook, and `make lint-subject` proves the check still
-accepts and refuses: it once ran with no body and passed every subject.
-Stage named paths (never `git add -A`). `/task-1-plan` opens the task
-branch off the current branch. Commits only from `/task-2-execute` and
-`/task-3-complete`, on that branch, never `main`. `/task-3-complete` runs
-lint and tests, fixes failures, and commits; it pushes only the feature's
-proof task branch (highest `Txx` for that feature in `planning/phases/INDEX.md`).
-Other task branches stay local. `/build-entire-feature` pushes once at finish
-on that proof branch, then opens the pull request into `main`. Do not
-`git push` intermediate task branches. Do not start the next feature until
-that pull request is merged.
+Subject = one line: `V0B F01 T01 S1 Add the admin invite walkthrough.`
+Must match `^(V0B|V1) F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`, where
+the stage token is the stage the task lives in (`V0B` for `v0-beta`, `V1` for `v1`).
+MVP history keeps the older `Fnn Tnn Sn` shape (`^F[0-9]{2,} T[0-9]{2,} S…$`); do
+not use it for new work. One slice, one sentence; no body, trailer, prefix or emoji.
+Next `S` = highest used for that task + 1. Work outside the feature sequence has no
+`Fnn`/`Tnn` to name it and uses `debug: <sentence>.` (`^debug: [A-Z][^.!?]*\.$`) or,
+on a `cleanup/<topic>` branch, `cleanup: <sentence>.`. `scripts/lint-commit-subject.sh`
+refuses anything else in the `commit-msg` hook, and `make lint-subject` proves the
+check still accepts and refuses: it once ran with no body and passed every subject.
+Stage named paths (never `git add -A`). `/task-1-plan` opens the task branch off the
+current branch; task branches are named `v0b-Fnn-Tnn-<slug>` (`v1-Fnn-Tnn-<slug>` in
+v1). Commits only from `/task-2-execute` and `/task-3-complete`, on that branch, never
+`main`. `/task-3-complete` runs lint and tests, fixes failures, and commits; it pushes
+only the feature's proof task branch (highest `Txx` for that feature in
+`planning/<stage>/phases/INDEX.md`). Other task branches stay local. `/build-entire-feature`
+pushes once at finish on that proof branch, then opens the pull request into `main`. Do
+not `git push` intermediate task branches. Do not start the next feature until that
+pull request is merged.
 
 Before `gh pr create`, in a skill or outside one, run `make verify-all` and
 see it green. That command is `verify` plus the database and browser suites
@@ -113,6 +117,8 @@ never waives this.
 - Feature ids (`F01`…) appear in rules only for something not yet true. When a
   feature's last task closes, `/task-3-complete` rewrites those references as
   present-tense fact or deletes them. Commit-syntax examples are exempt.
+- Editing the completed archive (`planning/completed/**`) is not allowed; it is
+  frozen history.
 
 ## Skills
 
@@ -154,7 +160,7 @@ go in the task plan, not into that file. A new spoke is added here in the same e
 | `backend/server/**`, `frontend/src/**` | `security.mdc` |
 | `backend/websession/**`, `backend/auth/**`, `frontend/src/lib/session.ts`, `frontend/src/App.vue`, `docker/auth/**`, `docker/compose/compose.auth.yaml` | `pkce.mdc`, `security.mdc` |
 | `frontend/**` | `vue.mdc` |
-| `docs/**`, `README.md`, `planning/FUTURE.md` | `astro.mdc`, `docs.mdc` |
+| `docs/**`, `README.md`, `planning/FUTURE.md`, `planning/README.md` | `astro.mdc`, `docs.mdc` |
 | `.github/**` | `ci.mdc` |
 | `docker/**` | `local-stack.mdc` |
 | `backend/evals/**` | `evals.mdc`, `private-material.mdc` |

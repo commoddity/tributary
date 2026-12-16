@@ -19,4 +19,4 @@ Health routes stay public. An empty token matches nothing. Tasks that add routes
 
 Superseded by [ADR 0019](/tributary/decisions/0019-identity/): the running server validates access tokens and the development token exists only in tests.
 
-Intent: [F01](https://github.com/commoddity/tributary/blob/main/planning/intents/F01.md) decision 9.
+Intent: [F01](https://github.com/commoddity/tributary/blob/main/planning/completed/mvp/intents/F01.md) decision 9.

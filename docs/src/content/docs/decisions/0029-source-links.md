@@ -23,4 +23,4 @@ Every citation is linkable to its full source next to the in-app preview, so a r
 
 The deny list and outbound policy stay in one place, so a blocked host is blocked in every surface. Adding a new content kind means deciding what its canonical URL is, which is the point.
 
-Intent: [F06](https://github.com/commoddity/tributary/blob/main/planning/intents/F06.md) decision 4.
+Intent: [F06](https://github.com/commoddity/tributary/blob/main/planning/completed/mvp/intents/F06.md) decision 4.

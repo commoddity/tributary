@@ -17,4 +17,4 @@ Configuration is `tributary.yaml`, selected with `--config` or `TRIBUTARY_CONFIG
 
 The [configuration](/tributary/reference/configuration/) page lists the keys that exist today. A new secret is a new environment variable, not a YAML field. A new non-secret key extends the allow-list and this page.
 
-Intent: [F01](https://github.com/commoddity/tributary/blob/main/planning/intents/F01.md) decisions 3 and 4.
+Intent: [F01](https://github.com/commoddity/tributary/blob/main/planning/completed/mvp/intents/F01.md) decisions 3 and 4.

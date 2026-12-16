@@ -1,10 +1,10 @@
-# T91 — Unanchored grading
+# Unanchored grading
 
 **Status**: Pending
-**Feature**: F17
-**Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T90
-**Next**: T92
+**Feature**: F05
+**Parent INDEX**: [INDEX.md](../INDEX.md)
+**Depends-on**: awaiting stage numbering
+**Next**: awaiting stage numbering
 **Layer**: L7
 **Behavior change**: yes
 **Irreversible**: no
@@ -14,7 +14,7 @@
 Path: a grade is recorded before any verdict is visible. A peer reads one report against one
 question, writes a score per dimension and one free-text reason, and records it. The judge's
 verdict, the rubric's answer and any earlier grade are not on the page, because anchoring is
-the defect this feature exists to avoid — `planning/learnings/F08.md` records "labelling cannot
+the defect this feature exists to avoid — `planning/completed/mvp/learnings/F08.md` records "labelling cannot
 be anchored" as a measured lesson.
 
 A grade sheet is one report at a time. It carries the rubric version the report was judged
@@ -24,7 +24,7 @@ with, so a later reader can tell which instrument a grade describes.
 
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
-| 2026-12-12 | created | — | Pending | Second F17 task; written when the renumber revealed the file never existed | |
+| 2026-12-12 | created | — | Pending | Second F05 task; written when the renumber revealed the file never existed | |
 
 ## Requirements
 

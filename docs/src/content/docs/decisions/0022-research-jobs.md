@@ -17,4 +17,4 @@ A long report is a job that a person can stop, and it needs a method for the kin
 
 The research page records the decision. The method documents page is in the reference section. Private method files are never committed.
 
-Intent: [F07](https://github.com/commoddity/tributary/blob/main/planning/intents/F07.md) decisions 1, 2, and 3.
+Intent: [F07](https://github.com/commoddity/tributary/blob/main/planning/completed/mvp/intents/F07.md) decisions 1, 2, and 3.

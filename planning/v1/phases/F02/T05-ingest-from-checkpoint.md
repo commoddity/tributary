@@ -1,10 +1,11 @@
-# T88 — Ingest from the checkpoint
+# T05 — Ingest from the checkpoint
 
 **Status**: Pending
-**Feature**: F16
-**Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T87
-**Next**: T89
+**Feature**: F02
+**Origin**: moved from the MVP tree (old F16) on 2026-12-16
+**Parent INDEX**: [INDEX.md](../INDEX.md)
+**Depends-on**: T04
+**Next**: T06
 **Layer**: L7
 **Behavior change**: yes
 **Irreversible**: no

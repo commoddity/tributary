@@ -7,7 +7,7 @@ alwaysApply: false
 
 This file is a procedure. It is not a log.
 
-A choice that binds a later task, and that `planning/intents/Fnn.md` does not already record, is written into the current task's execution plan. The later task copies only the lines it must obey into its own plan. Do not append an entry to this file.
+A choice that binds a later task, and that `planning/<stage>/intents/Fnn.md` (stage from `planning/ACTIVE`) does not already record, is written into the current task's execution plan. The later task copies only the lines it must obey into its own plan. Do not append an entry to this file.
 
 The journal that used to live here is in gitignored `.private/decisions.md`. Do not copy it back. Do not recreate it in a tracked file. Dialectic notes stay in the domain spoke.
 

@@ -21,4 +21,4 @@ Quick chat extracts filters and up to three rewrites, retrieves through the inte
 
 The chat tasks fill the [SSE](/tributary/reference/sse/) page with the event list. The display policy does not trim the text the model reads. It does trim what a caller can fetch.
 
-Intent: [F03](https://github.com/commoddity/tributary/blob/main/planning/intents/F03.md) decisions 5, 6, 7, and 8.
+Intent: [F03](https://github.com/commoddity/tributary/blob/main/planning/completed/mvp/intents/F03.md) decisions 5, 6, 7, and 8.

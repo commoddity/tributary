@@ -58,5 +58,5 @@ were already reading it.
 - A clarification has no memory beyond the report's evidence. A reader who wants a
   conversation about the report is asking for a different feature.
 
-Intent: [F10](https://github.com/commoddity/tributary/blob/main/planning/intents/F10.md)
+Intent: [F10](https://github.com/commoddity/tributary/blob/main/planning/completed/mvp/intents/F10.md)
 decisions 2, 3 and 4.

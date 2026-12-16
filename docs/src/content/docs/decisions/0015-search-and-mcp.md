@@ -17,4 +17,4 @@ The HTTP API provides search, document metadata, paged policy-aware content, exp
 
 Tasks T16 and T17 fill the [search API](/tributary/reference/search-api/) and [MCP](/tributary/reference/mcp/) pages. Consumer OAuth is deferred and listed in `planning/FUTURE.md`.
 
-Intent: [F02](https://github.com/commoddity/tributary/blob/main/planning/intents/F02.md) decisions 9, 10, 11, and 12.
+Intent: [F02](https://github.com/commoddity/tributary/blob/main/planning/completed/mvp/intents/F02.md) decisions 9, 10, 11, and 12.

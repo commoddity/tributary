@@ -17,4 +17,4 @@ Accounts need a provider-neutral identity boundary and a closed set of permissio
 
 T34 filled the [local auth setup](/tributary/self-hosting/auth/) page and the identity section of the configuration page, and replaced the development token on the running server. T36 covers browser sign-in with PKCE.
 
-Intent: [F05](https://github.com/commoddity/tributary/blob/main/planning/intents/F05.md) decisions 1, 2, 3, 4, and 5.
+Intent: [F05](https://github.com/commoddity/tributary/blob/main/planning/completed/mvp/intents/F05.md) decisions 1, 2, 3, 4, and 5.

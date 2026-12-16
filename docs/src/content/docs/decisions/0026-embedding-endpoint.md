@@ -19,4 +19,4 @@ This record supersedes the URL sentence in [Embeddings](/tributary/decisions/000
 
 The [configuration](/tributary/reference/configuration/) page documents every `embed` key. The [command-line](/tributary/reference/cli/) page documents `embed check`. The [local stack](/tributary/self-hosting/) page describes the external embedding server and the check. Tests use a deterministic fake embedder and `httptest`; they do not call a paid API.
 
-Intent: [F01](https://github.com/commoddity/tributary/blob/main/planning/intents/F01.md) decision 12.
+Intent: [F01](https://github.com/commoddity/tributary/blob/main/planning/completed/mvp/intents/F01.md) decision 12.

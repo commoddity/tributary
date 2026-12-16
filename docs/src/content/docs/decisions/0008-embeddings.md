@@ -17,4 +17,4 @@ The client posts embeddings in batches (default 32) with bounded concurrency (de
 
 Task T08 fills the embedding section of the configuration page and the self-hosting page. Tests do not call a paid embedding API. Mixed endpoints stay out of one set until the check passes.
 
-Intent: [F01](https://github.com/commoddity/tributary/blob/main/planning/intents/F01.md) decision 12.
+Intent: [F01](https://github.com/commoddity/tributary/blob/main/planning/completed/mvp/intents/F01.md) decision 12.

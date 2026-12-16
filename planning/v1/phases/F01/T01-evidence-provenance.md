@@ -1,10 +1,11 @@
-# T78 — Evidence provenance
+# T01 — Evidence provenance
 
 **Status**: Pending
-**Feature**: F14
-**Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T77
-**Next**: T79
+**Feature**: F01
+**Origin**: moved from the MVP tree (old F14) on 2026-12-16
+**Parent INDEX**: [INDEX.md](../INDEX.md)
+**Depends-on**: —
+**Next**: T02
 **Layer**: L3
 **Behavior change**: yes
 **Irreversible**: no
@@ -23,7 +24,7 @@ the writer ever sees it.
 
 This task settles the schema and changes every path that assumes a corpus row, so a
 web result can be stored, cited and rendered without a sentinel that silently merges
-sources. It comes first because every later F14 task writes evidence.
+sources. It comes first because every later v1 F01 task writes evidence.
 
 ## Status History
 

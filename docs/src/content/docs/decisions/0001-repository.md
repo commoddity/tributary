@@ -17,4 +17,4 @@ The module is `github.com/commoddity/tributary`, the binary is `tributary`, the 
 
 Later tasks add directories from this layout instead of choosing new top-level names. The development database for this project is in bounds. A shared embedding server is not.
 
-Intent: [F01](https://github.com/commoddity/tributary/blob/main/planning/intents/F01.md) decisions 1, 2, and 22.
+Intent: [F01](https://github.com/commoddity/tributary/blob/main/planning/completed/mvp/intents/F01.md) decisions 1, 2, and 22.

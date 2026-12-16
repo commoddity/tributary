@@ -19,4 +19,4 @@ The browser needs chat, citations, and a way to read the cited passage under the
 
 The web tasks build `frontend/` and do not retarget this docs site. Citation links in the product match the deep-link decision.
 
-Intent: [F03](https://github.com/commoddity/tributary/blob/main/planning/intents/F03.md) decisions 9, 10, and 11.
+Intent: [F03](https://github.com/commoddity/tributary/blob/main/planning/completed/mvp/intents/F03.md) decisions 9, 10, and 11.

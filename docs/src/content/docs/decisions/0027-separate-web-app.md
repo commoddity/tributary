@@ -17,4 +17,4 @@ The Astro UI was built into the Go binary and served from the API origin. Later 
 
 `make web-build` builds the web image input and does not copy it into the Go tree. The API image stays an API image. Client fetches stay relative to the web origin.
 
-Intent: [F04](https://github.com/commoddity/tributary/blob/main/planning/intents/F04.md) decision 1.
+Intent: [F04](https://github.com/commoddity/tributary/blob/main/planning/completed/mvp/intents/F04.md) decision 1.

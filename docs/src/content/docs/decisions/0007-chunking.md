@@ -17,4 +17,4 @@ Text chunks target 400 tokens (configurable 300–500), do not overlap, and do n
 
 A chunker change bumps the version so existing hashes miss and the chunk is rewritten. The header is a search aid, not a citation.
 
-Intent: [F01](https://github.com/commoddity/tributary/blob/main/planning/intents/F01.md) decision 11.
+Intent: [F01](https://github.com/commoddity/tributary/blob/main/planning/completed/mvp/intents/F01.md) decision 11.

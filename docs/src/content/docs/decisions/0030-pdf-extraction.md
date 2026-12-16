@@ -38,4 +38,4 @@ The structure is an inference and the package says so. It does not read ruled li
 
 Extraction is now pure and offline, so its tests need no server, no container and no network: a fixture PDF goes in and a document tree comes out. That removes the one part of the import pipeline that could not be tested in `make verify`.
 
-Intent: [F06](https://github.com/commoddity/tributary/blob/main/planning/intents/F06.md) decision 3.
+Intent: [F06](https://github.com/commoddity/tributary/blob/main/planning/completed/mvp/intents/F06.md) decision 3.

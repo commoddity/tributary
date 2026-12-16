@@ -49,4 +49,4 @@ The manifest is the only place a locator's meaning comes from. Nothing derives a
 
 The extraction stack adds no second runtime. The Go trafilatura port replaced the Python tool the project originally assumed, and a pure-Go PDF reader replaced the docling sidecar the earlier plan kept for chapter structure. The common case and the book case are both one binary with no container and no version pin that can drift.
 
-Intent: [F06](https://github.com/commoddity/tributary/blob/main/planning/intents/F06.md) decisions 1 through 8.
+Intent: [F06](https://github.com/commoddity/tributary/blob/main/planning/completed/mvp/intents/F06.md) decisions 1 through 8.

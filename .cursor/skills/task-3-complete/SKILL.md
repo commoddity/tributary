@@ -2,8 +2,8 @@
 name: task-3-complete
 description: >
   Close out one phase task: lint and tests must pass (fix them first), apply
-  the definition of done, dialectic, mark INDEX ✅, commit a clear Fnn Tnn Sn
-  subject, and push when this is the feature proof task. Manual only —
+  the definition of done, dialectic, mark INDEX ✅, commit a clear stage-prefixed
+  V0B/V1 Fnn Tnn Sn subject, and push when this is the feature proof task. Manual only —
   /task-3-complete TXX.
 disable-model-invocation: true
 allowed-tools: Bash, Read, Grep, Glob, Edit, Write, Task
@@ -30,6 +30,8 @@ Never request Opus or any other large premium model.
 **Autonomous mode** (launched by `/build-entire-feature`): never ask. A step
 that would wait for a human returns `NEEDS_HUMAN` instead. Do **not** push;
 `/build-entire-feature` pushes once at finish.
+
+Resolve `<stage>` from `planning/ACTIVE` (currently `v0-beta`); all planning paths below are relative to `planning/<stage>/`. The commit stage token is `V0B` for `v0-beta` and `V1` for `v1`; the branch token is `v0b` or `v1`.
 
 ## Arguments
 
@@ -61,11 +63,11 @@ that would wait for a human returns `NEEDS_HUMAN` instead. Do **not** push;
    not close the task.
 7. Commit subjects follow **Commit messages** in the hub. The sentence states
    what the diff does, in plain language. Example:
-   `F01 T04 S4 Record close-out for the tunnel supervisor.`
+   `V0B F01 T01 S4 Record close-out for the tunnel supervisor.`
    Machine check:
 
    ```
-   ^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$
+   ^(V0B|V1) F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$
    ```
 
    One line, one sentence, no trailer, no `Co-authored-by`. Stage named paths.
@@ -73,7 +75,7 @@ that would wait for a human returns `NEEDS_HUMAN` instead. Do **not** push;
    commit secrets. Never `--no-verify` unless the user explicitly overrides
    after seeing the hook failure.
 8. **Push** only when this task is the feature proof branch (highest `Txx` for
-   its feature in `planning/phases/INDEX.md`, usually layer L8) **and** you
+   its feature in `planning/<stage>/phases/INDEX.md`, usually layer L8) **and** you
    are not in autonomous mode. Intermediate tasks: close-out is done when
    commit succeeds; leave the branch local. Manual proof task: `git push -u
    origin HEAD` after the close-out commit. A failed push means close-out is
@@ -84,20 +86,21 @@ that would wait for a human returns `NEEDS_HUMAN` instead. Do **not** push;
 
 ## Branch naming
 
-Branch = the stub filename without `.md`: `T01-scaffold-config-slog`.
+Branch = the staged branch stem: `<branch-token>-Fnn-Tnn-<slug>` (for example `v0b-F01-T01-admin-invite-flow`; `v1-F01-T01-evidence-provenance` in v1).
 
-Do not use `task-TXX` or a `planning/phases/` prefix. Do not create the next
+Do not use `task-TXX` or a `planning/<stage>/phases/` prefix. Do not omit the stage prefix. Do not create the next
 task's branch; `/task-1-plan` opens it off this one.
 
-If you are not on the current stub stem, check it out before committing.
+If you are not on the current staged branch stem, check it out before committing.
 
 ## Procedure
 
 ### 1. Preconditions
 
+- Task file is `planning/<stage>/phases/Fnn/Tnn-<slug>.md` with stage-local `**Feature**: Fnn`
 - Acceptance criteria passed, or the task is already complete
 - Blocked or failed: stop
-- Read the feature intent and the task **Commits** table
+- Read the feature intent (`planning/<stage>/intents/Fnn.md`) and the task **Commits** table (if present; add it before the close-out commit when the task has no slice table yet)
 
 ### 2. Lint and tests
 
@@ -175,7 +178,7 @@ feature (`Fnn`) is still open. Otherwise write **Feature sweep: not last task**.
 2. For each hit in rules:
    - A temporary note ("dev token until F05", "from F05 on") → rewrite as a
      present-tense fact, or delete it if it no longer constrains anything.
-   - A pointer to `planning/intents/Fnn.md` → point to the docs ADR for that
+   - A pointer to `planning/<stage>/intents/Fnn.md` → point to the docs ADR for that
      decision when one exists, or remove the pointer.
 3. README: when this feature changed a command, flag, config key, route,
    status, exit code, or default the README states, update that sentence.
@@ -183,8 +186,9 @@ feature (`Fnn`) is still open. Otherwise write **Feature sweep: not last task**.
    Do not add a feature-status table. The Turboplan note and its link stay.
    Add a user-facing line to Getting started only when this feature made a
    new command work.
-4. Leave commit-syntax examples (`F01 T05 S1 …`) and skills' procedure text
-   alone. Never delete `planning/intents/Fnn.md`; it is history.
+4. Leave commit-syntax examples (`V0B F01 T05 S1 …`, and legacy MVP
+   `F01 T05 S1 …`) and skills' procedure text alone. Never delete
+   `planning/<stage>/intents/Fnn.md`; it is history.
 5. Re-run the rules grep. Only exempt hits may remain. List them in the output.
 6. The edited rules and README are close-out paths for step 8.
 
@@ -199,7 +203,7 @@ before each of these commits.
 Close-out paths, committed in the following step, not in the product commit:
 
 - this task file
-- `planning/phases/INDEX.md`
+- `planning/<stage>/phases/INDEX.md`
 - later stubs’ reality notes edited in this skill
 - `.cursor/rules/**` edited by dialectic, the feature sweep, or the docs check
 - `README.md`, `planning/FUTURE.md`, and `docs/**` when step 5 changed them
@@ -211,19 +215,24 @@ stop and return to `/task-2-execute`. Do not mix that diff into the close-out
 commit.
 
 Next `S` id = one greater than the highest `S` for this feature and task in
-the Commits table and in `git log --format=%s`.
+the Commits table and in `git log --format=%s`. Subjects use the resolved
+commit stage token (`V0B` for `v0-beta`, `V1` for `v1`).
 
 ### 7. Mark complete
 
-1. Task file Status → `Done`. Fill **Learnings**.
-2. INDEX Status → **`✅`**
-3. Status History on both
-4. Fill **Manual test** (see step 9) before the close-out commit so the
-   section is in the commit
+1. Task file Status → `Done`. Add and fill **Learnings** (create the section if
+   the stub has none; a routine close-out may say `Nothing to capture — session
+   was routine.`).
+2. INDEX (`planning/<stage>/phases/INDEX.md`) row Status → **`✅`**
+3. Append Status History rows on the task file (`YYYY-MM-DD | completed |
+   InProgress | Done | … | <user>`). The INDEX status column is the table cell.
+4. Add and fill **Manual test** (see step 10) before the close-out commit so the
+   section is in the commit.
 
 ### 8. Close-out commit
 
-1. Fill SHA cells for every existing **Commits** row by matching the subject
+1. Add the `## Commits` table (`| S | Subject | SHA |`) if the task has none.
+   Fill SHA cells for every existing **Commits** row by matching the subject
    to `git log --format=%h %s`. Leave a cell as `—` only when git has no
    matching subject.
 2. Choose the close-out subject. Append that row with SHA `—`. This row stays
@@ -235,10 +244,10 @@ the Commits table and in `git log --format=%s`.
 
 ```bash
 make verify
-git add -- planning/phases/<this-task>.md planning/phases/INDEX.md
+git add -- planning/<stage>/phases/Fnn/<this-task>.md planning/<stage>/phases/INDEX.md
 # plus any rule, README, or later-stub paths this skill actually changed
 git commit -m "$(cat <<'EOF'
-F01 T04 S4 Record close-out for the tunnel supervisor.
+V0B F01 T01 S4 Record close-out for the tunnel supervisor.
 EOF
 )"
 ```
@@ -253,7 +262,7 @@ id. Do not amend. Do not `--no-verify`.
 Decide from INDEX whether this `Txx` is the last task of its feature.
 
 - **Autonomous mode**, or **not** the proof task: skip `git push`. Output
-  `Push: local only (<stub-stem>)`.
+  `Push: local only (<branch-stem>)`.
 - **Manual proof task**: push once so origin has only this feature tip branch:
 
 ```bash
@@ -297,10 +306,10 @@ this one. Do not implement the next task.
 ### INDEX
 TXX → ✅
 ### Git
-- Branch: <stub-stem>
-- Commits: Fnn Tnn S1 … through Fnn Tnn Sn …
-- Push: pushed <branch> to origin | local only (<stub-stem>)
-- Still on: <stub-stem>
+- Branch: <branch-stem>
+- Commits: <COMMIT-STAGE> Fnn Tnn S1 … through <COMMIT-STAGE> Fnn Tnn Sn …
+- Push: pushed <branch> to origin | local only (<branch-stem>)
+- Still on: <branch-stem>
 ### Manual test
 …
 ### Next
@@ -361,4 +370,4 @@ TXX → ✅
 - [ ] Every new subject matches the machine check
 - [ ] Push succeeded when required (manual proof task), or was correctly skipped
 - [ ] Manual test section present
-- [ ] Worktree is still on this task's branch and the next task was not implemented
+- [ ] Worktree is still on this task's staged branch (`<branch-token>-Fnn-Tnn-<slug>`) and the next task was not implemented
