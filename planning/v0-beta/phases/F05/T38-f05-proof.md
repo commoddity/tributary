@@ -1,10 +1,11 @@
-# F05 proof
+# T38 — F05 proof
 
 **Status**: Pending
 **Feature**: F05
+**Origin**: moved from the MVP tree (old F17 T92) on 2026-12-16
 **Parent INDEX**: [INDEX.md](../INDEX.md)
-**Depends-on**: awaiting stage numbering
-**Next**: —
+**Depends-on**: T37
+**Next**: T39
 **Layer**: L8
 **Behavior change**: no
 **Irreversible**: no
@@ -26,6 +27,7 @@ quality figure calibrated rather than merely scored.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-12 | created | — | Pending | Third F05 task; written when the renumber revealed the file never existed | |
+| 2026-12-16 | numbered | Pending | Pending | assigned T38 | |
 
 ## Requirements
 

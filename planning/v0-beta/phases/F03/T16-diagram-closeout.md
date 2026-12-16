@@ -1,10 +1,11 @@
-# Refresh diagrams at feature close-out
+# T16 — Refresh diagrams at feature close-out
 
 **Status**: Pending
 **Feature**: F03
+**Origin**: moved from the MVP tree (old F15 T85) on 2026-12-16
 **Parent INDEX**: [INDEX.md](../INDEX.md)
-**Depends-on**: awaiting stage numbering
-**Next**: awaiting stage numbering
+**Depends-on**: T15
+**Next**: T17
 **Layer**: L1
 **Behavior change**: no
 **Irreversible**: no
@@ -21,6 +22,7 @@ rules where close-out looks.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-12 | created | — | Pending | Close-out hook and definition of done | |
+| 2026-12-16 | numbered | Pending | Pending | assigned T16 | |
 
 ## Requirements
 
