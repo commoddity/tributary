@@ -160,7 +160,7 @@ func (h *handler) searchJSON(resp search.SearchResponse) (searchResponse, error)
 		}
 		results = append(results, searchHit{
 			ChunkID: hit.ChunkIDs[0], DocumentID: hit.DocumentID, Title: hit.Title, Kind: string(hit.Kind),
-			Source: hit.Source, Authors: orEmpty(hit.Authors), PublishedAt: hit.PublishedAt,
+			Source: hit.Source, Authors: orEmpty(hit.Authors), PublishedAt: hit.PublishedAt, DatePrecision: string(hit.DatePrecision),
 			Snippet: shown.Body(), Locator: reading.Locator{
 				DocumentID: hit.Locator.DocumentID, SectionPath: path,
 				StartMs: hit.Locator.StartMs, EndMs: hit.Locator.EndMs,
@@ -192,19 +192,20 @@ type searchMeta struct {
 }
 
 type searchHit struct {
-	ChunkID     int64           `json:"chunk_id"`
-	DocumentID  int64           `json:"document_id"`
-	Title       string          `json:"title"`
-	Kind        string          `json:"kind"`
-	Source      string          `json:"source"`
-	Authors     []string        `json:"authors"`
-	PublishedAt time.Time       `json:"published_at"`
-	Snippet     string          `json:"snippet"`
-	Locator     reading.Locator `json:"locator"`
-	DeepLink    string          `json:"deep_link"`
-	SourceLink  string          `json:"source_link,omitempty"`
-	Score       float64         `json:"score"`
-	RankSources rankSourcesJSON `json:"rank_sources"`
+	ChunkID       int64           `json:"chunk_id"`
+	DocumentID    int64           `json:"document_id"`
+	Title         string          `json:"title"`
+	Kind          string          `json:"kind"`
+	Source        string          `json:"source"`
+	Authors       []string        `json:"authors"`
+	PublishedAt   *time.Time      `json:"published_at"`
+	DatePrecision string          `json:"date_precision,omitempty"`
+	Snippet       string          `json:"snippet"`
+	Locator       reading.Locator `json:"locator"`
+	DeepLink      string          `json:"deep_link"`
+	SourceLink    string          `json:"source_link,omitempty"`
+	Score         float64         `json:"score"`
+	RankSources   rankSourcesJSON `json:"rank_sources"`
 }
 
 type rankSourcesJSON struct {

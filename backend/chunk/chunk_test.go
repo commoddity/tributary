@@ -405,7 +405,8 @@ func TestSplitText(t *testing.T) {
 	t.Run("header inputs", func(t *testing.T) {
 		base := split(t, fixture(t, "book.json"), defaultConfig)[0]
 		clock := fixture(t, "book.json")
-		clock.PublishedAt = time.Date(2020, 6, 15, 1, 0, 0, 0, time.UTC)
+		at := time.Date(2020, 6, 15, 1, 0, 0, 0, time.UTC)
+		clock.PublishedAt = &at
 		id := fixture(t, "book.json")
 		id.Source.ID = "other-id"
 		name := fixture(t, "book.json")

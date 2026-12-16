@@ -13,9 +13,9 @@ RETURNING id;
 INSERT INTO documents (
   provider_id, external_id, kind, content_kind, title, authors, source_id,
   published_at, updated_at, language, canonical_url, media_url, duration_s,
-  summary, embedding_state, is_journalism
+  summary, embedding_state, is_journalism, date_precision
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17
 )
 RETURNING id;
 
@@ -170,7 +170,7 @@ ORDER BY c.ordinal;
 SELECT
   d.kind, d.content_kind, d.title, d.authors, d.published_at, d.updated_at,
   d.language, d.canonical_url, d.media_url, d.duration_s, d.summary, d.embedding_state,
-  d.is_journalism,
+  d.is_journalism, d.date_precision,
   s.external_id, s.name, s.url
 FROM documents d
 JOIN sources s ON s.id = d.source_id
@@ -198,7 +198,8 @@ UPDATE documents SET
   duration_s = $12,
   summary = $13,
   embedding_state = $14,
-  is_journalism = $15
+  is_journalism = $15,
+  date_precision = $16
 WHERE id = $1;
 
 -- name: DeleteSectionsByDocument :exec

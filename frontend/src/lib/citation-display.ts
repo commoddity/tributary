@@ -150,7 +150,7 @@ export function formatAuthors(authors: string[] | undefined): string {
 }
 
 /** formatDate renders an ISO date as "17 March 2026", or empty when unparseable. */
-export function formatDate(iso: string | undefined): string {
+export function formatDate(iso: string | null | undefined): string {
   if (!iso) return ''
   const at = new Date(iso)
   if (Number.isNaN(at.getTime())) return ''

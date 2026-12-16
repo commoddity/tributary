@@ -183,7 +183,7 @@ func (s *svc) search(ctx context.Context, _ *sdkmcp.CallToolRequest, in searchIn
 			URL: shown.DeepLink(), Snippet: shown.Body(), Locator: locatorOf(hit.Locator),
 			Score: hit.Score, Kind: string(hit.Kind), Source: hit.Source,
 		}
-		if !hit.PublishedAt.IsZero() {
+		if hit.PublishedAt != nil && !hit.PublishedAt.IsZero() {
 			item.Date = hit.PublishedAt.UTC().Format(time.RFC3339)
 		}
 		results = append(results, item)
@@ -242,7 +242,7 @@ func (s *svc) fetch(ctx context.Context, _ *sdkmcp.CallToolRequest, in fetchIn) 
 		Language: doc.Language, CanonicalURL: doc.CanonicalURL, MediaURL: doc.MediaURL,
 		Topics: topics, Offset: got.Offset, Truncated: shown.Truncated(),
 	}
-	if !doc.PublishedAt.IsZero() {
+	if doc.PublishedAt != nil && !doc.PublishedAt.IsZero() {
 		meta.PublishedAt = doc.PublishedAt.UTC().Format(time.RFC3339)
 	}
 	return nil, fetchOut{

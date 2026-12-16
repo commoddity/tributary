@@ -43,20 +43,22 @@ func DocumentFromItem(item Item, body Body) (contract.Document, error) {
 	if doc.Title == "" {
 		return contract.Document{}, fmt.Errorf("document from item: %s has no title", item.ExternalID)
 	}
-	doc.PublishedAt = parseTime(item.PublishedAt)
+	if pub, precision := parsePublished(item.PublishedAt, item.UpdatedAt); pub != nil {
+		doc.PublishedAt = pub
+		doc.DatePrecision = precision
+	} else {
+		doc.DatePrecision = contract.PrecisionUnknown
+	}
 	if item.Canonical != "" {
 		doc.CanonicalURL = optional(item.Canonical)
 	}
 
 	doc.Source = sourceOf(item)
-	if doc.UpdatedAt.IsZero() {
-		doc.UpdatedAt = doc.PublishedAt
+	if doc.UpdatedAt.IsZero() && doc.PublishedAt != nil {
+		doc.UpdatedAt = *doc.PublishedAt
 	}
 	if doc.UpdatedAt.IsZero() {
 		doc.UpdatedAt = time.Now().UTC()
-	}
-	if doc.PublishedAt.IsZero() && !doc.UpdatedAt.IsZero() {
-		doc.PublishedAt = doc.UpdatedAt
 	}
 
 	if item.Kind == contract.KindBook {
@@ -139,9 +141,36 @@ func optional(s string) *string {
 	return &s
 }
 
-// parseTime returns the zero time for an empty or unparseable value. The
-// contract validator rejects a document whose dates are missing, so a bad date
-// here surfaces there rather than being silently invented.
+// parsePublished reads a stated publication date and the precision it states:
+// a bare year is stored as 1 January with precision year, a year-month as the
+// first with precision month, and a full date as day. Empty yields nil and
+// unknown. A stated date after updatedAt is left for the contract to refuse.
+func parsePublished(published, updated string) (*time.Time, contract.DatePrecision) {
+	s := strings.TrimSpace(published)
+	if s == "" {
+		return nil, contract.PrecisionUnknown
+	}
+	for _, layout := range []string{time.RFC3339, "2006-01-02"} {
+		if t, err := time.Parse(layout, s); err == nil {
+			u := t.UTC()
+			return &u, contract.PrecisionDay
+		}
+	}
+	if len(s) == 4 {
+		if t, err := time.Parse("2006", s); err == nil {
+			u := t.UTC()
+			return &u, contract.PrecisionYear
+		}
+	}
+	if len(s) == 7 {
+		if t, err := time.Parse("2006-01", s); err == nil {
+			u := t.UTC()
+			return &u, contract.PrecisionMonth
+		}
+	}
+	return nil, contract.PrecisionUnknown
+}
+
 func parseTime(s string) time.Time {
 	s = strings.TrimSpace(s)
 	if s == "" {

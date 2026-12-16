@@ -9,24 +9,25 @@ import (
 )
 
 type wireDocument struct {
-	Provider     string        `json:"provider"`
-	ExternalID   string        `json:"external_id"`
-	Kind         string        `json:"kind"`
-	Title        string        `json:"title"`
-	Authors      []string      `json:"authors"`
-	Source       wireSource    `json:"source"`
-	PublishedAt  string        `json:"published_at"`
-	UpdatedAt    string        `json:"updated_at"`
-	Language     *string       `json:"language,omitempty"`
-	CanonicalURL *string       `json:"canonical_url,omitempty"`
-	MediaURL     *string       `json:"media_url,omitempty"`
-	DurationS    *int          `json:"duration_s,omitempty"`
-	Topics       []wireTopic   `json:"topics"`
-	Summary      *string       `json:"summary,omitempty"`
-	Translator   *string       `json:"translator,omitempty"`
-	Edition      *string       `json:"edition,omitempty"`
-	Sections     []wireSection `json:"sections,omitempty"`
-	Segments     []wireSegment `json:"segments,omitempty"`
+	Provider      string        `json:"provider"`
+	ExternalID    string        `json:"external_id"`
+	Kind          string        `json:"kind"`
+	Title         string        `json:"title"`
+	Authors       []string      `json:"authors"`
+	Source        wireSource    `json:"source"`
+	PublishedAt   *string       `json:"published_at,omitempty"`
+	DatePrecision string        `json:"date_precision,omitempty"`
+	UpdatedAt     string        `json:"updated_at"`
+	Language      *string       `json:"language,omitempty"`
+	CanonicalURL  *string       `json:"canonical_url,omitempty"`
+	MediaURL      *string       `json:"media_url,omitempty"`
+	DurationS     *int          `json:"duration_s,omitempty"`
+	Topics        []wireTopic   `json:"topics"`
+	Summary       *string       `json:"summary,omitempty"`
+	Translator    *string       `json:"translator,omitempty"`
+	Edition       *string       `json:"edition,omitempty"`
+	Sections      []wireSection `json:"sections,omitempty"`
+	Segments      []wireSegment `json:"segments,omitempty"`
 }
 
 type wireSource struct {
@@ -60,21 +61,22 @@ func EncodeDocument(doc contract.Document) (json.RawMessage, error) {
 		return nil, fmt.Errorf("encode document: provider and external_id are required")
 	}
 	w := wireDocument{
-		Provider:     doc.Provider,
-		ExternalID:   doc.ExternalID,
-		Kind:         string(doc.Kind),
-		Title:        doc.Title,
-		Authors:      doc.Authors,
-		Source:       wireSource{ID: doc.Source.ID, Name: doc.Source.Name, URL: doc.Source.URL},
-		PublishedAt:  formatTime(doc.PublishedAt),
-		UpdatedAt:    formatTime(doc.UpdatedAt),
-		Language:     doc.Language,
-		CanonicalURL: doc.CanonicalURL,
-		MediaURL:     doc.MediaURL,
-		DurationS:    doc.DurationS,
-		Summary:      doc.Summary,
-		Translator:   doc.Translator,
-		Edition:      doc.Edition,
+		Provider:      doc.Provider,
+		ExternalID:    doc.ExternalID,
+		Kind:          string(doc.Kind),
+		Title:         doc.Title,
+		Authors:       doc.Authors,
+		Source:        wireSource{ID: doc.Source.ID, Name: doc.Source.Name, URL: doc.Source.URL},
+		PublishedAt:   formatTimePtr(doc.PublishedAt),
+		DatePrecision: string(doc.DatePrecision),
+		UpdatedAt:     formatTime(doc.UpdatedAt),
+		Language:      doc.Language,
+		CanonicalURL:  doc.CanonicalURL,
+		MediaURL:      doc.MediaURL,
+		DurationS:     doc.DurationS,
+		Summary:       doc.Summary,
+		Translator:    doc.Translator,
+		Edition:       doc.Edition,
 	}
 	w.Topics = make([]wireTopic, 0, len(doc.Topics))
 	for _, t := range doc.Topics {
@@ -82,6 +84,9 @@ func EncodeDocument(doc contract.Document) (json.RawMessage, error) {
 	}
 	if doc.Authors == nil {
 		w.Authors = []string{}
+	}
+	if doc.DatePrecision != "" {
+		w.DatePrecision = string(doc.DatePrecision)
 	}
 	for _, s := range doc.Sections {
 		w.Sections = append(w.Sections, wireSection{Path: s.Path, Title: s.Title, Text: s.Text})
@@ -100,4 +105,12 @@ func formatTime(t time.Time) string {
 		return ""
 	}
 	return t.UTC().Format(time.RFC3339)
+}
+
+func formatTimePtr(t *time.Time) *string {
+	if t == nil || t.IsZero() {
+		return nil
+	}
+	s := t.UTC().Format(time.RFC3339)
+	return &s
 }

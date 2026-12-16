@@ -36,8 +36,8 @@ func TestEvalIngest_surveyManifest(t *testing.T) {
 	outDir := filepath.Join(dir, "out")
 	var out, errb bytes.Buffer
 	code := Execute([]string{"eval", "ingest", "--manifest", manifest, "--out", outDir, "--json"}, &out, &errb)
-	if code != 1 {
-		t.Fatalf("code = %d, want 1 (bare Section N paths), stderr = %s", code, errb.String())
+	if code != 0 {
+		t.Fatalf("code = %d, want 0 (nav titles name both sections), stderr = %s", code, errb.String())
 	}
 	var card struct {
 		Works []struct {
@@ -51,7 +51,7 @@ func TestEvalIngest_surveyManifest(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &card); err != nil {
 		t.Fatalf("json: %v\n%s", err, out.String())
 	}
-	if len(card.Works) != 1 || card.Works[0].Score.Sections != 2 || card.Works[0].Score.BarePaths != 2 {
+	if len(card.Works) != 1 || card.Works[0].Score.Sections != 2 || card.Works[0].Score.BarePaths != 0 {
 		t.Fatalf("card = %+v", card)
 	}
 	if _, err := os.Stat(filepath.Join(outDir, "scorecard.json")); err != nil {

@@ -185,7 +185,8 @@ func hitOf(src report.Source) search.Hit {
 		DeepLink: src.DeepLink, SourceLink: src.SourceLink, Locator: src.Locator,
 	}
 	if src.PublishedAt != nil {
-		h.PublishedAt = *src.PublishedAt
+		t := *src.PublishedAt
+		h.PublishedAt = &t
 	}
 	return h
 }

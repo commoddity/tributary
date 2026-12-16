@@ -79,6 +79,7 @@ type Document struct {
 	EmbeddingState string
 	CreatedAt      pgtype.Timestamptz
 	IsJournalism   bool
+	DatePrecision  string
 }
 
 type DocumentTopic struct {

@@ -18,10 +18,10 @@ func metaFixture() (store.DocumentMeta, contract.Document) {
 		Topics:   []contract.Topic{},
 		Language: nil,
 	}
-	doc.PublishedAt, doc.UpdatedAt = at, at
+	doc.PublishedAt, doc.UpdatedAt = &at, at
 	return store.DocumentMeta{
 		Kind: contract.KindArticle, ContentKind: "sections", Title: doc.Title,
-		Authors: doc.Authors, Source: doc.Source, PublishedAt: at, UpdatedAt: at,
+		Authors: doc.Authors, Source: doc.Source, PublishedAt: &at, UpdatedAt: at,
 	}, doc
 }
 

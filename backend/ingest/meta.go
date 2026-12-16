@@ -3,6 +3,7 @@ package ingest
 import (
 	"maps"
 	"slices"
+	"time"
 
 	"github.com/commoddity/tributary/backend/chunk"
 	"github.com/commoddity/tributary/backend/contract"
@@ -19,7 +20,10 @@ func metadataMatches(meta store.DocumentMeta, doc contract.Document) bool {
 	if meta.Source.ID != doc.Source.ID || meta.Source.Name != doc.Source.Name || meta.Source.URL != doc.Source.URL {
 		return false
 	}
-	if !meta.PublishedAt.Equal(doc.PublishedAt.UTC()) || !meta.UpdatedAt.Equal(doc.UpdatedAt.UTC()) {
+	if !optionalTimeEq(meta.PublishedAt, doc.PublishedAt) || !meta.UpdatedAt.Equal(doc.UpdatedAt.UTC()) {
+		return false
+	}
+	if meta.DatePrecision != doc.DatePrecision {
 		return false
 	}
 	if !optionalStringEq(meta.Language, doc.Language) ||
@@ -33,6 +37,16 @@ func metadataMatches(meta store.DocumentMeta, doc contract.Document) bool {
 		return false
 	}
 	return topicsMatch(meta.Topics, doc.Topics)
+}
+
+func optionalTimeEq(a, b *time.Time) bool {
+	if a == nil && b == nil {
+		return true
+	}
+	if a == nil || b == nil {
+		return false
+	}
+	return a.Equal(b.UTC())
 }
 
 func optionalStringEq(a, b *string) bool {

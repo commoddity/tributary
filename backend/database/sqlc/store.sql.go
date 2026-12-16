@@ -255,7 +255,7 @@ const getDocumentMeta = `-- name: GetDocumentMeta :one
 SELECT
   d.kind, d.content_kind, d.title, d.authors, d.published_at, d.updated_at,
   d.language, d.canonical_url, d.media_url, d.duration_s, d.summary, d.embedding_state,
-  d.is_journalism,
+  d.is_journalism, d.date_precision,
   s.external_id, s.name, s.url
 FROM documents d
 JOIN sources s ON s.id = d.source_id
@@ -276,6 +276,7 @@ type GetDocumentMetaRow struct {
 	Summary        pgtype.Text
 	EmbeddingState string
 	IsJournalism   bool
+	DatePrecision  string
 	ExternalID     string
 	Name           string
 	Url            string
@@ -298,6 +299,7 @@ func (q *Queries) GetDocumentMeta(ctx context.Context, id int64) (GetDocumentMet
 		&i.Summary,
 		&i.EmbeddingState,
 		&i.IsJournalism,
+		&i.DatePrecision,
 		&i.ExternalID,
 		&i.Name,
 		&i.Url,
@@ -479,9 +481,9 @@ const insertDocument = `-- name: InsertDocument :one
 INSERT INTO documents (
   provider_id, external_id, kind, content_kind, title, authors, source_id,
   published_at, updated_at, language, canonical_url, media_url, duration_s,
-  summary, embedding_state, is_journalism
+  summary, embedding_state, is_journalism, date_precision
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17
 )
 RETURNING id
 `
@@ -503,6 +505,7 @@ type InsertDocumentParams struct {
 	Summary        pgtype.Text
 	EmbeddingState string
 	IsJournalism   bool
+	DatePrecision  string
 }
 
 func (q *Queries) InsertDocument(ctx context.Context, arg InsertDocumentParams) (int64, error) {
@@ -523,6 +526,7 @@ func (q *Queries) InsertDocument(ctx context.Context, arg InsertDocumentParams) 
 		arg.Summary,
 		arg.EmbeddingState,
 		arg.IsJournalism,
+		arg.DatePrecision,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -1020,7 +1024,8 @@ UPDATE documents SET
   duration_s = $12,
   summary = $13,
   embedding_state = $14,
-  is_journalism = $15
+  is_journalism = $15,
+  date_precision = $16
 WHERE id = $1
 `
 
@@ -1040,6 +1045,7 @@ type UpdateDocumentParams struct {
 	Summary        pgtype.Text
 	EmbeddingState string
 	IsJournalism   bool
+	DatePrecision  string
 }
 
 func (q *Queries) UpdateDocument(ctx context.Context, arg UpdateDocumentParams) error {
@@ -1059,6 +1065,7 @@ func (q *Queries) UpdateDocument(ctx context.Context, arg UpdateDocumentParams) 
 		arg.Summary,
 		arg.EmbeddingState,
 		arg.IsJournalism,
+		arg.DatePrecision,
 	)
 	return err
 }

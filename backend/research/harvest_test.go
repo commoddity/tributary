@@ -18,7 +18,7 @@ import (
 
 func TestHarvestKeepsOnlyQuotedEvidence(t *testing.T) {
 	retriever := &fakeRetriever{hits: []search.Hit{
-		{ChunkIDs: []int64{7}, DocumentID: 1, Title: "River Notes", Kind: "article", SourceName: "Example Gazette", PublishedAt: time.Date(2020, 1, 2, 0, 0, 0, 0, time.UTC), Passage: "The river rises in spring and falls in autumn."},
+		{ChunkIDs: []int64{7}, DocumentID: 1, Title: "River Notes", Kind: "article", SourceName: "Example Gazette", PublishedAt: timePtr(time.Date(2020, 1, 2, 0, 0, 0, 0, time.UTC)), Passage: "The river rises in spring and falls in autumn."},
 		{ChunkIDs: []int64{8}, DocumentID: 2, Title: "Other", Kind: "article", SourceName: "Example Gazette", Passage: "Unrelated."},
 	}}
 	fake := &scriptModel{texts: []string{
@@ -213,3 +213,5 @@ func TestKeywordsDropsQuestionScaffolding(t *testing.T) {
 		t.Fatal("keywords returned empty")
 	}
 }
+
+func timePtr(t time.Time) *time.Time { return &t }

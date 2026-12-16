@@ -139,7 +139,7 @@ func (m *memStore) GetDocumentMeta(_ context.Context, id int64) (store.DocumentM
 	doc := d.doc
 	return store.DocumentMeta{
 		Kind: doc.Kind, Title: doc.Title, Authors: doc.Authors,
-		Source: doc.Source, PublishedAt: doc.PublishedAt, UpdatedAt: doc.UpdatedAt,
+		Source: doc.Source, PublishedAt: doc.PublishedAt, DatePrecision: doc.DatePrecision, UpdatedAt: doc.UpdatedAt,
 		Language: doc.Language, CanonicalURL: doc.CanonicalURL, MediaURL: doc.MediaURL,
 		DurationS: doc.DurationS, Summary: doc.Summary, EmbeddingState: d.state, Topics: doc.Topics,
 	}, nil

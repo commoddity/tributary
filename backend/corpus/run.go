@@ -164,6 +164,47 @@ func (r Result) FailureSummary() string {
 	return b.String()
 }
 
+// preferArtifactDate keeps the artifact's own date when it has one and warns
+// if the manifest differs by more than a year.
+func preferArtifactDate(log *slog.Logger, item Item, fileDate string) string {
+	if fileDate == "" {
+		return item.PublishedAt
+	}
+	if log != nil {
+		manifestDate, _ := parseStatedDate(item.PublishedAt)
+		artifactDate, _ := parseStatedDate(fileDate)
+		if manifestDate != nil && artifactDate != nil &&
+			(manifestDate.Sub(*artifactDate) > 365*24*time.Hour || artifactDate.Sub(*manifestDate) > 365*24*time.Hour) {
+			log.Warn("import date disagreement",
+				"component", "corpus-import",
+				"external_id", item.ExternalID,
+				"manifest", item.PublishedAt,
+				"file", fileDate,
+			)
+		}
+	}
+	return fileDate
+}
+
+// parseStatedDate parses the manifest or artifact date string using the same
+// precision rules as DocumentFromItem.
+func parseStatedDate(s string) (*time.Time, error) {
+	t, _ := parsePublished(s, "")
+	if t == nil {
+		return nil, nil
+	}
+	return t, nil
+}
+
+// checkFutureDate refuses a publication date that postdates the run that read
+// it, so neither a manifest nor a file's dc:date can store a future date.
+func checkFutureDate(doc contract.Document, runStart time.Time) error {
+	if doc.PublishedAt != nil && doc.PublishedAt.After(runStart) {
+		return fmt.Errorf("published_at %s is after the run clock %s", doc.PublishedAt.UTC().Format(time.RFC3339), runStart.Format(time.RFC3339))
+	}
+	return nil
+}
+
 const defaultBatchSize = 20
 
 // Run executes one import: load, extract, cache, emit, send.
@@ -330,9 +371,23 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 			res.noteFailure(opts.Log, item, "language", langErr)
 			continue
 		}
+		item.PublishedAt = preferArtifactDate(opts.Log, item, body.Meta.PublishedAt)
+		if opts.Log != nil {
+			for _, w := range body.Warnings {
+				opts.Log.Warn("import extraction warning",
+					"component", "corpus-import",
+					"external_id", item.ExternalID,
+					"warning", w,
+				)
+			}
+		}
 		doc, docErr := DocumentFromItem(item, body)
 		if docErr != nil {
 			res.noteFailure(opts.Log, item, "document", docErr)
+			continue
+		}
+		if dateErr := checkFutureDate(doc, runStart); dateErr != nil {
+			res.noteFailure(opts.Log, item, "date", dateErr)
 			continue
 		}
 		raw, marshalErr := EncodeDocument(doc)
@@ -379,14 +434,10 @@ type batchCounts struct {
 	// Accepted is how many documents the server took, in batch order, up to the
 	// first one it refused. The importer records fingerprints by position, and a
 	// rejected document must not be recorded as done.
-	Accepted int
-	// AcceptedAt marks each position the server accepted, so a rejection in the
-	// middle of a batch does not stop later documents from being recorded.
+	Accepted   int
 	AcceptedAt []bool
 }
 
-// sendBatch PUTs one batch and counts the server's per-document statuses, so a
-// run reports what actually landed rather than what was sent.
 func sendBatch(ctx context.Context, opts RunOptions, batch []json.RawMessage) (batchCounts, error) {
 	var counts batchCounts
 	payload, err := json.Marshal(struct {
@@ -454,8 +505,6 @@ func sendBatch(ctx context.Context, opts RunOptions, batch []json.RawMessage) (b
 	return counts, nil
 }
 
-// deleteDocument removes one tombstoned document through the ingest delete
-// route. Idempotent: deleting something already gone is not an error.
 func deleteDocument(ctx context.Context, opts RunOptions, item Item) error {
 	payload, err := json.Marshal(struct {
 		Documents []struct {

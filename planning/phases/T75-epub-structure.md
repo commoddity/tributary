@@ -1,6 +1,6 @@
 # T75 — EPUB structure
 
-**Status**: Pending
+**Status**: InProgress
 **Feature**: F13
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T103
@@ -47,6 +47,7 @@ this task consumes it, and T102's own file records what it reports.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-09 | created | — | Pending | from the F13 intent | |
 | 2026-12-15 | revised | Pending | Pending | Extended for the single-spine-document class, the deletion defect and the date-precision defect. The shape survey moved to T102, which shares one scorer with the ingest eval | |
+| 2026-12-16 | started | Pending | InProgress | S1-S4a implemented and verified | |
 
 ## Requirements
 

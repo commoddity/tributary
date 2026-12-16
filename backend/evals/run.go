@@ -577,7 +577,7 @@ func ToPassages(ps []clarify.Passage) []Passage {
 	out := make([]Passage, 0, len(ps))
 	for _, p := range ps {
 		pub := ""
-		if !p.PublishedAt.IsZero() {
+		if p.PublishedAt != nil && !p.PublishedAt.IsZero() {
 			pub = p.PublishedAt.UTC().Format("2006-01-02")
 		}
 		out = append(out, Passage{

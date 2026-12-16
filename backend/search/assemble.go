@@ -50,6 +50,7 @@ func Assemble(hits []Hit, rows []store.ChunkText, metas map[int64]store.ReadingD
 		hit.SourceURL = meta.SourceURL
 		hit.Summary = meta.Summary
 		hit.PublishedAt = meta.PublishedAt
+		hit.DatePrecision = meta.DatePrecision
 		hit.CanonicalURL = meta.CanonicalURL
 		hit.Passage = passage
 		hit.Locator = reading.LocatorFrom(hit.DocumentID, span)

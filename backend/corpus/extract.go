@@ -21,6 +21,18 @@ type Segment = contract.Segment
 type Body struct {
 	Sections []Section
 	Segments []Segment
+	// Meta carries what the artifact itself states, such as the EPUB OPF
+	// dc:date. Empty fields mean the artifact stated nothing.
+	Meta ArtifactMeta
+	// Warnings reports recoverable defects such as an unresolved TOC fragment.
+	Warnings []string
+}
+
+// ArtifactMeta is metadata read directly from the source file rather than the
+// manifest. PublishedAt is the raw stated string, kept as written so its
+// precision survives.
+type ArtifactMeta struct {
+	PublishedAt string
 }
 
 // itemMediaIsBookFile reports whether a book item's locator names an EPUB or
@@ -135,8 +147,6 @@ const (
 	adapterText
 )
 
-// adapterFor picks by kind and, failing that, by the path's extension. A URL
-// with no extension is treated as HTML, which is what a page is.
 func adapterFor(item Item) adapter {
 	switch item.Kind {
 	case contract.KindBook:
@@ -165,7 +175,6 @@ func pathOf(item Item) string {
 	return item.URL
 }
 
-// display renders a locator for an error without leaking a full URL into a log.
 func display(ref string) string {
 	if ref == "" {
 		return "(no locator)"

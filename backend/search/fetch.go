@@ -34,16 +34,17 @@ type FetchResult struct {
 
 // DocumentInfo is document metadata without passage text.
 type DocumentInfo struct {
-	ID           int64
-	Title        string
-	Kind         contract.Kind
-	Authors      []string
-	Source       contract.Source
-	PublishedAt  time.Time
-	Language     string
-	CanonicalURL string
-	MediaURL     string
-	Topics       []contract.Topic
+	ID            int64
+	Title         string
+	Kind          contract.Kind
+	Authors       []string
+	Source        contract.Source
+	PublishedAt   *time.Time
+	DatePrecision contract.DatePrecision
+	Language      string
+	CanonicalURL  string
+	MediaURL      string
+	Topics        []contract.Topic
 }
 
 // Fetch loads document metadata and, when MaxChars is positive, one untrimmed page.
@@ -121,7 +122,8 @@ func documentInfo(id int64, meta store.DocumentMeta) DocumentInfo {
 	return DocumentInfo{
 		ID: id, Title: meta.Title, Kind: meta.Kind,
 		Authors: append([]string{}, meta.Authors...), Source: meta.Source, PublishedAt: meta.PublishedAt,
-		Language: textField(meta.Language), CanonicalURL: textField(meta.CanonicalURL), MediaURL: textField(meta.MediaURL),
+		DatePrecision: meta.DatePrecision,
+		Language:      textField(meta.Language), CanonicalURL: textField(meta.CanonicalURL), MediaURL: textField(meta.MediaURL),
 		Topics: append([]contract.Topic{}, meta.Topics...),
 	}
 }

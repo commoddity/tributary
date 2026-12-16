@@ -101,21 +101,33 @@ type Segment struct {
 	Words          []Word
 }
 
+// DatePrecision says how much of a publication date the source stated.
+type DatePrecision string
+
+// Date precision values. Unknown is recorded when the source stated no date.
+const (
+	PrecisionYear    DatePrecision = "year"
+	PrecisionMonth   DatePrecision = "month"
+	PrecisionDay     DatePrecision = "day"
+	PrecisionUnknown DatePrecision = "unknown"
+)
+
 // Document is a v1 document. Exactly one of Sections and Segments is non-nil.
 type Document struct {
 	Provider, ExternalID, Title string
 	Kind                        Kind
 	Authors                     []string
 	Source                      Source
-	PublishedAt, UpdatedAt      time.Time
-	Language, CanonicalURL      *string
-	MediaURL, Summary           *string
-	DurationS                   *int
-	Topics                      []Topic
-	Sections                    []Section
-	Segments                    []Segment
-	// Translator and Edition are book-only provenance. Absent is valid
-	// everywhere and nothing infers them.
-	Translator, Edition *string
-	IsJournalism        bool
+	// PublishedAt is nil when the source stated no date; UpdatedAt is always set.
+	PublishedAt            *time.Time
+	DatePrecision          DatePrecision
+	UpdatedAt              time.Time
+	Language, CanonicalURL *string
+	MediaURL, Summary      *string
+	DurationS              *int
+	Topics                 []Topic
+	Sections               []Section
+	Segments               []Segment
+	Translator, Edition    *string
+	IsJournalism           bool
 }

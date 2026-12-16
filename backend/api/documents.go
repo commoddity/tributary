@@ -31,7 +31,7 @@ func (h *handler) getDocument(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, documentJSON{
 		ID: doc.ID, Title: doc.Title, Kind: string(doc.Kind), Authors: orEmpty(doc.Authors),
 		Source:      sourceJSON{ID: doc.Source.ID, Name: doc.Source.Name, URL: doc.Source.URL},
-		PublishedAt: doc.PublishedAt, Language: doc.Language, CanonicalURL: doc.CanonicalURL,
+		PublishedAt: doc.PublishedAt, DatePrecision: string(doc.DatePrecision), Language: doc.Language, CanonicalURL: doc.CanonicalURL,
 		MediaURL: doc.MediaURL, Topics: topics,
 	})
 }
@@ -124,16 +124,17 @@ func (h *handler) documentID(w http.ResponseWriter, r *http.Request) (int64, boo
 }
 
 type documentJSON struct {
-	ID           int64       `json:"id"`
-	Title        string      `json:"title"`
-	Kind         string      `json:"kind"`
-	Authors      []string    `json:"authors"`
-	Source       sourceJSON  `json:"source"`
-	PublishedAt  time.Time   `json:"published_at"`
-	Language     string      `json:"language"`
-	CanonicalURL string      `json:"canonical_url"`
-	MediaURL     string      `json:"media_url"`
-	Topics       []topicJSON `json:"topics"`
+	ID            int64       `json:"id"`
+	Title         string      `json:"title"`
+	Kind          string      `json:"kind"`
+	Authors       []string    `json:"authors"`
+	Source        sourceJSON  `json:"source"`
+	PublishedAt   *time.Time  `json:"published_at"`
+	DatePrecision string      `json:"date_precision,omitempty"`
+	Language      string      `json:"language"`
+	CanonicalURL  string      `json:"canonical_url"`
+	MediaURL      string      `json:"media_url"`
+	Topics        []topicJSON `json:"topics"`
 }
 
 type contentJSON struct {

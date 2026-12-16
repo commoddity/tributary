@@ -85,7 +85,7 @@ func (s *Service) expectedSources(ctx context.Context, plan Plan, scope *SubQues
 		if len(hit.Authors) > 0 {
 			work.Author = strings.Join(hit.Authors, ", ")
 		}
-		if !hit.PublishedAt.IsZero() {
+		if hit.PublishedAt != nil && !hit.PublishedAt.IsZero() {
 			work.Year = hit.PublishedAt.Year()
 		}
 		out = append(out, work)

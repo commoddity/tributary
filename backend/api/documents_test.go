@@ -128,7 +128,7 @@ func TestDocument(t *testing.T) {
 			ID: req.DocumentID, Title: "The Pigeons", Kind: contract.KindArticle,
 			Authors:     []string{"Henrique Coelho Netto"},
 			Source:      contract.Source{ID: "pg-21040", Name: "Press", URL: "https://example.test/s"},
-			PublishedAt: published, Language: "en", CanonicalURL: "https://example.test/pigeons",
+			PublishedAt: &published, Language: "en", CanonicalURL: "https://example.test/pigeons",
 			Topics: []contract.Topic{{Slug: "fiction", Name: "Fiction", Category: "Literature"}},
 		}}, nil
 	}}

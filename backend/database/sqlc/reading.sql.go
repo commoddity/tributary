@@ -31,6 +31,7 @@ SELECT
   d.title,
   d.authors,
   d.published_at,
+  d.date_precision,
   d.canonical_url,
   d.media_url,
   s.name AS source_name,
@@ -43,29 +44,30 @@ WHERE c.id = $1
 `
 
 type GetReadingChunkRow struct {
-	ID           int64
-	DocumentID   int64
-	Ordinal      int32
-	Text         string
-	TokenCount   int32
-	SectionPath  []string
-	SectionIndex pgtype.Int4
-	StartChar    pgtype.Int4
-	EndChar      pgtype.Int4
-	StartMs      pgtype.Int8
-	EndMs        pgtype.Int8
-	SegmentStart pgtype.Int4
-	SegmentEnd   pgtype.Int4
-	Kind         string
-	ContentKind  string
-	Title        string
-	Authors      []string
-	PublishedAt  pgtype.Timestamptz
-	CanonicalUrl pgtype.Text
-	MediaUrl     pgtype.Text
-	SourceName   pgtype.Text
-	SourceUrl    pgtype.Text
-	Summary      pgtype.Text
+	ID            int64
+	DocumentID    int64
+	Ordinal       int32
+	Text          string
+	TokenCount    int32
+	SectionPath   []string
+	SectionIndex  pgtype.Int4
+	StartChar     pgtype.Int4
+	EndChar       pgtype.Int4
+	StartMs       pgtype.Int8
+	EndMs         pgtype.Int8
+	SegmentStart  pgtype.Int4
+	SegmentEnd    pgtype.Int4
+	Kind          string
+	ContentKind   string
+	Title         string
+	Authors       []string
+	PublishedAt   pgtype.Timestamptz
+	DatePrecision string
+	CanonicalUrl  pgtype.Text
+	MediaUrl      pgtype.Text
+	SourceName    pgtype.Text
+	SourceUrl     pgtype.Text
+	Summary       pgtype.Text
 }
 
 func (q *Queries) GetReadingChunk(ctx context.Context, id int64) (GetReadingChunkRow, error) {
@@ -90,6 +92,7 @@ func (q *Queries) GetReadingChunk(ctx context.Context, id int64) (GetReadingChun
 		&i.Title,
 		&i.Authors,
 		&i.PublishedAt,
+		&i.DatePrecision,
 		&i.CanonicalUrl,
 		&i.MediaUrl,
 		&i.SourceName,

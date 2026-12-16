@@ -21,24 +21,25 @@ type Hit struct {
 	SourceName string
 	SourceURL  string
 	// Summary is the document's own abstract, shown in a citation popover.
-	Summary      string
-	SectionPath  []string
-	StartChar    *int
-	EndChar      *int
-	StartMS      *int64
-	EndMS        *int64
-	Title        string
-	Kind         contract.Kind
-	Authors      []string
-	PublishedAt  time.Time
-	CanonicalURL string
-	Passage      string
-	Locator      reading.Locator
-	DeepLink     string
-	Citation     string
-	SourceLink   string
-	RankSources  RankSources
-	Warnings     []string
+	Summary       string
+	SectionPath   []string
+	StartChar     *int
+	EndChar       *int
+	StartMS       *int64
+	EndMS         *int64
+	Title         string
+	Kind          contract.Kind
+	Authors       []string
+	PublishedAt   *time.Time
+	DatePrecision contract.DatePrecision
+	CanonicalURL  string
+	Passage       string
+	Locator       reading.Locator
+	DeepLink      string
+	Citation      string
+	SourceLink    string
+	RankSources   RankSources
+	Warnings      []string
 }
 
 // Diversify caps chunks per document and source, then merges adjacent ordinals.

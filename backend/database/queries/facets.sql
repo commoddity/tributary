@@ -32,6 +32,7 @@ ORDER BY kind;
 SELECT to_char(date_trunc('month', published_at AT TIME ZONE 'UTC'), 'YYYY-MM') AS month,
        count(*)::bigint AS document_count
 FROM documents
+WHERE published_at IS NOT NULL
 GROUP BY to_char(date_trunc('month', published_at AT TIME ZONE 'UTC'), 'YYYY-MM')
 ORDER BY month;
 

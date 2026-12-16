@@ -23,7 +23,7 @@ export type CitationPayload = {
   summary?: string;
   /** Document authors, when the server has them. */
   authors?: string[];
-  published_at?: string;
+  published_at?: string | null;
   kind?: string;
   document_id?: number;
   locator?: CitationLocator;
@@ -303,7 +303,7 @@ export type DocumentMeta = {
   kind: string;
   authors?: string[];
   source?: { id: string; name: string; url?: string };
-  published_at?: string;
+  published_at?: string | null;
   language?: string;
   canonical_url?: string;
   media_url?: string;
@@ -390,7 +390,7 @@ export type SearchHit = {
   kind: string;
   source: string;
   authors: string[];
-  published_at: string;
+  published_at: string | null;
   snippet: string;
   locator: {
     document_id: number;

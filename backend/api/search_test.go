@@ -30,7 +30,7 @@ func TestSearch(t *testing.T) {
 	start, end := 0, 10
 	hit := search.Hit{
 		ChunkIDs: []int64{1}, DocumentID: 2, Title: "The Pigeons", Kind: contract.KindArticle,
-		Source: "pg-21040", Authors: []string{"Henrique Coelho Netto"}, PublishedAt: published,
+		Source: "pg-21040", Authors: []string{"Henrique Coelho Netto"}, PublishedAt: &published,
 		Passage: passage, CanonicalURL: "https://example.test/pigeons", DeepLink: link, Score: 0.1,
 		Locator:     reading.Locator{DocumentID: 2, SectionPath: []string{}, StartChar: &start, EndChar: &end},
 		RankSources: search.RankSources{BM25: &search.Rank{Rank: 1, Score: 1.5}},

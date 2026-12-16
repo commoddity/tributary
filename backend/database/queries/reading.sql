@@ -18,6 +18,7 @@ SELECT
   d.title,
   d.authors,
   d.published_at,
+  d.date_precision,
   d.canonical_url,
   d.media_url,
   s.name AS source_name,

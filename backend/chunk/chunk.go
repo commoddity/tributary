@@ -67,9 +67,23 @@ func header(doc contract.Document, tail string) string {
 		doc.Title,
 		strings.Join(doc.Authors, ", "),
 		doc.Source.Name,
-		doc.PublishedAt.UTC().Format("2006-01-02"),
+		dateLabel(doc),
 		tail,
 	}, " | ")
+}
+
+func dateLabel(doc contract.Document) string {
+	if doc.PublishedAt == nil {
+		return ""
+	}
+	switch doc.DatePrecision {
+	case contract.PrecisionYear:
+		return doc.PublishedAt.UTC().Format("2006")
+	case contract.PrecisionMonth:
+		return doc.PublishedAt.UTC().Format("2006-01")
+	default:
+		return doc.PublishedAt.UTC().Format("2006-01-02")
+	}
 }
 
 // finish sets the ordinal, text, header and the fields derived from them.

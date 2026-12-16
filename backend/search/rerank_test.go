@@ -332,7 +332,7 @@ func (m *memStore) GetReadingChunk(_ context.Context, id int64) (store.ReadingCh
 	start, end := 0, 5
 	return store.ReadingChunk{
 		ID: id, Text: m.texts[id], Kind: contract.KindBook, Title: "Sample", ContentKind: "sections",
-		Authors: m.authors, PublishedAt: m.published,
+		Authors: m.authors, PublishedAt: &m.published,
 		SectionPath: []string{"chapter"}, StartChar: &start, EndChar: &end,
 	}, nil
 }

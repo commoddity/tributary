@@ -80,6 +80,7 @@ erDiagram
         string embedding_state
         string created_at
         boolean is_journalism
+        string date_precision
     }
     embedding_sets {
         int id PK
