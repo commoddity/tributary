@@ -115,8 +115,9 @@ type Config struct {
 
 	WebAuth WebAuthConfig
 
-	Models       ModelsConfig
-	ModelAPIKeys map[string]string
+	Models            ModelsConfig
+	ModelAPIKeys      map[string]string
+	KeysEncryptionKey string
 }
 
 const (
@@ -372,43 +373,8 @@ func load(path string, environ []string) (Config, error) {
 	}
 	var cfg Config
 	cfg.ModelAPIKeys = map[string]string{}
-	for _, kv := range environ {
-		name, value, _ := strings.Cut(kv, "=")
-		if !strings.HasPrefix(name, envPrefix) {
-			continue
-		}
-		switch name {
-		case envConfig:
-		case "TRIBUTARY_DB__URL":
-			cfg.DatabaseURL = value
-		case "TRIBUTARY_AUTH__DEV_TOKEN":
-			return Config{}, errors.New("config: TRIBUTARY_AUTH__DEV_TOKEN is not supported; configure identity.issuer and identity.audience")
-		case "TRIBUTARY_AUTH__PUSH_TOKEN":
-			cfg.PushToken = value
-		case "TRIBUTARY_EMBED__API_KEY":
-			cfg.EmbedAPIKey = value
-		case "TRIBUTARY_EMBED__LOCAL_API_KEY":
-			cfg.EmbedLocalAPIKey = value
-		case "TRIBUTARY_EMBED__BULK_API_KEY":
-			cfg.EmbedBulkAPIKey = value
-		case "TRIBUTARY_RERANK__API_KEY":
-			cfg.RerankAPIKey = value
-		case "TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_SECRET":
-			cfg.ManagementClientSecret = value
-		case "TRIBUTARY_WEB_AUTH__CLIENT_SECRET":
-			values["web_auth.client_secret"] = value
-		default:
-			if provider, ok := modelAPIKeyEnv(name); ok {
-				cfg.ModelAPIKeys[provider] = value
-				continue
-			}
-			if section := envSection(name); section != "" {
-				return Config{}, fmt.Errorf(
-					"config: %s is not a secret: set %s in the config file, which is the only channel for a non-secret setting",
-					name, section)
-			}
-			return Config{}, fmt.Errorf("config: unknown environment variable %q", name)
-		}
+	if err := applyEnvironment(&cfg, values, environ); err != nil {
+		return Config{}, err
 	}
 	for key, value := range defaults {
 		if _, ok := values[key]; !ok {
@@ -496,6 +462,52 @@ func load(path string, environ []string) (Config, error) {
 		return Config{}, err
 	}
 	return cfg, nil
+}
+
+func applyEnvironment(cfg *Config, values map[string]string, environ []string) error {
+	for _, kv := range environ {
+		name, value, _ := strings.Cut(kv, "=")
+		if !strings.HasPrefix(name, envPrefix) {
+			continue
+		}
+		switch name {
+		case envConfig:
+		case "TRIBUTARY_DB__URL":
+			cfg.DatabaseURL = value
+		case "TRIBUTARY_AUTH__DEV_TOKEN":
+			return errors.New("config: TRIBUTARY_AUTH__DEV_TOKEN is not supported; configure identity.issuer and identity.audience")
+		case "TRIBUTARY_AUTH__PUSH_TOKEN":
+			cfg.PushToken = value
+		case "TRIBUTARY_EMBED__API_KEY":
+			cfg.EmbedAPIKey = value
+		case "TRIBUTARY_EMBED__LOCAL_API_KEY":
+			cfg.EmbedLocalAPIKey = value
+		case "TRIBUTARY_EMBED__BULK_API_KEY":
+			cfg.EmbedBulkAPIKey = value
+		case "TRIBUTARY_RERANK__API_KEY":
+			cfg.RerankAPIKey = value
+		case "TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_SECRET":
+			cfg.ManagementClientSecret = value
+		case "TRIBUTARY_WEB_AUTH__CLIENT_SECRET":
+			values["web_auth.client_secret"] = value
+		default:
+			if provider, ok := modelAPIKeyEnv(name); ok {
+				cfg.ModelAPIKeys[provider] = value
+				continue
+			}
+			if name == "TRIBUTARY_KEYS__ENCRYPTION_KEY" {
+				cfg.KeysEncryptionKey = value
+				continue
+			}
+			if section := envSection(name); section != "" {
+				return fmt.Errorf(
+					"config: %s is not a secret: set %s in the config file, which is the only channel for a non-secret setting",
+					name, section)
+			}
+			return fmt.Errorf("config: unknown environment variable %q", name)
+		}
+	}
+	return nil
 }
 
 func modelAPIKeyEnv(name string) (string, bool) {

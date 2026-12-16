@@ -56,6 +56,13 @@ environment secret `TRIBUTARY_KEYS__ENCRYPTION_KEY`. Keys are validated for form
 - Never copy a real key into a fixture; tests use a planted fake such as
   `sk-test-...` that the private-term/fixture-term scans accept.
 
+## Commits
+
+| S | Subject | SHA |
+| --- | --- | --- |
+| S1 | `V0B F01 T02 S1 Record the operating files and phase stubs.` | `2835247` |
+| S2 | `V0B F01 T02 S2 Load the key-encryption secret from the environment.` | — |
+
 ## Execution plan (filled by /task-1-plan)
 
 **Date:** 2026-12-16

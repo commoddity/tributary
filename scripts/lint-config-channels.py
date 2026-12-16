@@ -30,6 +30,7 @@ SECRET = {
     "TRIBUTARY_RERANK__API_KEY": "an API key",
     "TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_SECRET": "a client secret",
     "TRIBUTARY_WEB_AUTH__CLIENT_SECRET": "a client secret",
+    "TRIBUTARY_KEYS__ENCRYPTION_KEY": "a key-encryption secret",
 }
 
 MODEL_KEY = re.compile(r"^TRIBUTARY_MODELS__[A-Z0-9_]+_API_KEY$")
@@ -100,6 +101,7 @@ def selftest() -> int:
         ("a compose default for a non-secret setting", [], [("c.yaml", "TRIBUTARY_HTTP__LISTEN")], 1),
         ("a compose secret", [], [("c.yaml", "TRIBUTARY_EMBED__API_KEY")], 0),
         ("a model API key", ["TRIBUTARY_MODELS__DEEPSEEK_API_KEY"], [], 0),
+        ("the key encryption secret", ["TRIBUTARY_KEYS__ENCRYPTION_KEY"], [], 0),
         ("the config path", [], [("c.yaml", "TRIBUTARY_CONFIG")], 0),
         ("a novel non-secret key", ["TRIBUTARY_WHATEVER__THING"], [], 1),
     ]

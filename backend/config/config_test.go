@@ -466,6 +466,13 @@ func TestLoad(t *testing.T) {
 		{name: "db secret in yaml", yaml: "db:\n  url: canary-yaml-secret\n", errHas: []string{"secret key", "db"}, errNot: "canary-yaml-secret"},
 		{name: "auth secret in yaml", yaml: "auth:\n  dev_token: canary-yaml-secret\n", errHas: []string{"secret key", "auth"}, errNot: "canary-yaml-secret"},
 		{
+			name:    "key encryption secret from env",
+			environ: []string{"TRIBUTARY_KEYS__ENCRYPTION_KEY=quJDYW5hcnlLZXlFbmNyeXB0aW9uU2VjcmV0MzJiYXRlcw=="},
+			want:    with(func(c *Config) { c.KeysEncryptionKey = "quJDYW5hcnlLZXlFbmNyeXB0aW9uU2VjcmV0MzJiYXRlcw==" }),
+		},
+		{name: "keys yaml key refused", yaml: "keys:\n  encryption_key: canary-keys-secret\n", errHas: []string{"unknown key", "keys"}, errNot: "canary-keys-secret"},
+		{name: "keys non-secret env refused", environ: []string{"TRIBUTARY_KEYS__PLAIN=canary-plain"}, errHas: []string{"TRIBUTARY_KEYS__PLAIN is not a secret"}, errNot: "canary-plain"},
+		{
 			name:    "rerank provider from file",
 			yaml:    "rerank:\n  provider: voyage\n",
 			environ: []string{"TRIBUTARY_RERANK__API_KEY=process-key"},
