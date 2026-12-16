@@ -61,7 +61,8 @@ Run on the local stack without paid APIs. Walkthrough table is in Notes. Results
 | S3 | V0B F01 T07 S3 Fix the role replacement and keyless research refusal. | `d2fafc6` |
 | S4 | V0B F01 T07 S4 Record the local auth walkthrough. | `f83d9f4` |
 | S5 | V0B F01 T07 S5 Document the auth hardening review. | `5da3847` |
-| S6 | V0B F01 T07 S6 Record close-out for the F01 proof. | — |
+| S6 | V0B F01 T07 S6 Record close-out for the F01 proof. | `29fc988` |
+| S7 | V0B F01 T07 S7 Write the F01 study note. | — |
 
 ## Execution plan (filled by /task-1-plan)
 
