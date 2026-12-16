@@ -82,6 +82,8 @@ func (s *Store) AppendResearchTurn(ctx context.Context, turn ResearchTurn) (uuid
 				PublishedAt: publishedAtOrNull(c.PublishedAt), Quote: c.Quote, Locator: loc,
 				DeepLink: c.DeepLink, SourceName: c.SourceName, SourceUrl: c.SourceURL,
 				Authors: nonNilStrings(c.Authors), SourceLink: c.SourceLink,
+				ReproducedWork: c.ReproducedWork, ReproducedAuthors: nonNilStrings(c.ReproducedAuthors),
+				Claim: c.Claim,
 			}); err != nil {
 				return fmt.Errorf("store: insert turn citation: %w", err)
 			}
@@ -143,6 +145,8 @@ func (s *Store) ReplaceResearchReportTurn(ctx context.Context, turn ResearchTurn
 				PublishedAt: publishedAtOrNull(c.PublishedAt), Quote: c.Quote, Locator: loc,
 				DeepLink: c.DeepLink, SourceName: c.SourceName, SourceUrl: c.SourceURL,
 				Authors: nonNilStrings(c.Authors), SourceLink: c.SourceLink,
+				ReproducedWork: c.ReproducedWork, ReproducedAuthors: nonNilStrings(c.ReproducedAuthors),
+				Claim: c.Claim,
 			}); err != nil {
 				return fmt.Errorf("store: insert report citation: %w", err)
 			}
