@@ -1,6 +1,6 @@
 # T77 — F13 proof
 
-**Status**: Pending
+**Status**: InProgress
 **Feature**: F13
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T105
@@ -63,6 +63,8 @@ proved on a real book by *Unity and Struggle*'s 53 resolvable fragments.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-09 | created | — | Pending | from the F13 intent | |
+| 2026-12-16 | planned | Pending | Planned | Execution plan written; branch T77-f13-proof already carries T75–T105 (85cb684). | |
+| 2026-12-16 | started | Planned | InProgress | Proof assertions added with neutral fixtures; live re-import awaits explicit operator approval. | |
 
 ## Requirements
 
@@ -142,3 +144,98 @@ Plus a manual re-import and a research run, which are paid and operator-triggere
 ## Execute model recommendation
 
 Any capable model for the assertions; the manual re-import needs the operator.
+
+## Execution plan (filled by /task-1-plan)
+
+**Date:** 2026-12-16
+**Codebase snapshot:** `85cb684` on `T77-f13-proof` (T75–T105 landed). `main` at `d22eedc`; branch is 21 commits ahead and is not yet merged.
+**Feature:** F13
+**Behavior change:** no
+**Irreversible:** yes — the live re-import of the operator's corpus rewrites stored documents and is a Pause point.
+
+### Context for executor
+
+- Goal: prove F13 against the local stack. Two parts: (1) committed tests with synthetic fixtures for every proof assertion that cannot name the operator's corpus, and (2) an operator-approved live re-import of the seven named works plus new EPUBs from the provider corpus, recording before/after figures in this file.
+- Key files:
+  - `backend/evals/ingest.go`, `backend/evals/ingest_test.go` — pure scorer (already has `ScoreIngest`, `ShapeFlags`, `SurveyGateFails`, survey helpers).
+  - `backend/evals/ingest_stored_integration_test.go` — `//go:build integration`, throwaway DB (`TEST_DATABASE_URL`, default `test_evals`), `TestReimport_rewritesAffectedRows`, `TestStoredProof_catchesNoOpBump`.
+  - `backend/corpus/extract_epub.go`, `backend/corpus/extract_epub_test.go`, `backend/corpus/testdata/epubs/*.epub` — ladder rungs and fixtures.
+  - `backend/ingest/book_shape_test.go`, `backend/ingest/pipeline.go` — one-section book warning (`warnBookShape` at `pipeline.go:420`, log message `ingest book has one section`) and `empty_chunks` refusal.
+  - `backend/api/documents.go`, `backend/openapi.yaml` — `sections` titles-only payload on `GET /v1/documents/{id}`.
+  - `backend/research/`, `backend/clarify/`, `frontend/src/components/CitationPopover.vue`, `frontend/src/lib/citation-display.ts` — claim and chapter rendering.
+  - `backend/cli/eval_ingest.go`, `backend/cli/import_parse.go`, `backend/cli/import_run.go` — survey and import commands.
+  - `.private/ingest-manifest.jsonl` (gitignored operator manifest; do not commit it).
+- Invariants:
+  - `backend/**.go` and `backend/evals/**.go` are scanned by `scripts/check-fixture-terms.sh`; never name a real work or corpus term in Go. Neutral synthetic titles only ("The Orchard", "Book One").
+  - No paid API call in any test; the live re-import uses the local API and hosted embedding API with an explicit operator yes and cost ceiling.
+  - `extractorVersion` is `t76-v1` (`backend/corpus/state.go`); do not bump it unless a product rule changes.
+  - A one-section EPUB is a legitimate shape: assert the import logs `ingest book has one section` (when short) and leaves one section, never refuses.
+  - Re-import only against the local `development` database after explicit approval; never against other projects.
+
+### Steps
+
+1. Reality check the current test coverage and existing proof assertions; confirm whether `TestProof_*` names already exist and where they should live. → verify: `rg -n "TestProof_" backend/` and `go -C backend test ./evals/ ./corpus/ ./ingest/ ./api/ -run 'TestProof|TestSurvey|TestReimport|TestABookWithOneSection' -v` show the current state.
+
+2. Write the three missing proof tests, synthetic fixtures only (behavior-neutral tests; no product change unless a test exposes a real defect):
+   - `TestProof_everyNamedWorkMeetsItsDepths` in `backend/evals/ingest_test.go` (or a new `ingest_proof_test.go`): build bodies for the shape depths — TOC-named, TOC-anchor-split, nested arabic/roman, three-level marker/numbered, page-per-file, mislabelled one-section — and assert: zero bare `Section N` paths where named, a nested path (len ≥ 2) where the book declares levels, non-empty named paths in the contents list, and `SurveyGateFails` false for page-per-file and legitimately one-section.
+   - `TestProof_theMislabelledRecordIsUnchanged` in `backend/evals/ingest_test.go`: a one-section/one-chunk body (an article URL stored as `kind=book` shape) keeps identical section/chunk counts and `kind=book` through the scorer/classification (no split, no re-kind); if the pipeline can be exercised through a fake store, assert it too.
+   - `TestProof_aLegitimatelyOneSectionEPUBIsNotSplit` in `backend/ingest/book_shape_test.go` (or `corpus`): a one-document, one-chapter synthetic EPUB fixture extracts as one section; the ingest of that section keeps it as one section and logs `ingest book has one section` for the short case, and `SurveyGateFails` is false.
+   → verify: `go -C backend test ./evals/ ./corpus/ ./ingest/ ./api/ -run 'TestProof_' -v` green; tests fail first if written before any missing behavior.
+
+3. Run the survey over the synthetic fixtures and the operator manifest (if present) to record the before figures for the seven works; save output under `backend/evals/out/ingest/` (gitignored). → verify: `go -C backend test ./evals/ ./cli/ -v` and `make eval-ingest` with a temp manifest or `INGEST_MANIFEST=.private/ingest-manifest.jsonl` when that file exists.
+
+4. Pause for the operator's explicit yes before any live write. With the yes:
+   - Apply migrations 00025–00027 to the local `development` database: `go -C backend run ./cmd/tributary-cli migrate --config tributary.local.yaml`.
+   - Mint an `ingest:write` push token against the local auth server (or use the configured `TRIBUTARY_AUTH__PUSH_TOKEN`).
+   - Re-import the seven named works from the local provider EPUB files via `tributary-cli import --manifest` (or targeted `--external-id` runs) and ingest several new EPUBs from the provider's local EPUB directory; record created/updated/unchanged counts and warnings.
+   - Confirm the running API container was rebuilt from `85cb684` (`docker compose ... up -d --build tributary`) before the re-import so the new extractor and routes are live.
+   - Capture after-figures per work (sections, chunks, bare paths, nested depths, contents list via `GET /v1/documents/{id}`, date precision, page-shaped label, mislabelled record unchanged) and record them in this task file; do not commit corpus-derived artifacts.
+   → verify: SQL queries against `development` show zero bare paths for the four named works, named nested sections for Orientalism/Liberalism, distinct page-per-file shape, surviving chunks for My People Shall Live, grammar unchanged (`15 chunks`, `1 section`, `kind=book`), `GET /v1/documents/{id}` sections non-empty; `ingest_run_items` shows `updated` (not only `unchanged`).
+
+5. Operator-triggered manual research run (paid API; only with an explicit cost-capped yes): cite one of the re-imported works and verify the report shows a chapter name, the citation popover shows the chapter and claim, and the contents list opens that chapter. Record the result or mark it not run. → verify: screenshot/payload notes or `Nothing to test` note.
+
+6. Documentation and close-out prep: check `docs/src/content/docs/concepts/citations.md`, `docs/src/content/docs/evaluation.md`, `.cursor/rules/evals.mdc`, `README.md`, `planning/FUTURE.md` state the facts F13 shipped; update any stale statement before close-out. → verify: `make verify` green, `make fixture-terms`, `scripts/check-private-terms.sh --all`.
+
+### Tests to add
+
+- `TestProof_everyNamedWorkMeetsItsDepths`
+- `TestProof_theMislabelledRecordIsUnchanged`
+- `TestProof_aLegitimatelyOneSectionEPUBIsNotSplit`
+- Existing `TestReimport_rewritesAffectedRows` remains the row-rewrite proof.
+
+### Commit subjects
+
+1. `F13 T77 S1 Add the proof assertions over the extraction depths.`
+2. `F13 T77 S2 Record the F13 proof figures and close the task.`
+3. `F13 T77 S3 Record the study note and the audit fixes for F13.` (only if the finish sequence adds them here)
+
+### Verify commands
+
+- `go -C backend test ./evals/ ./corpus/ ./ingest/ ./api/ -v`
+- `make verify`
+- `make fixture-terms`
+- `scripts/check-private-terms.sh --all`
+
+### Risks / pitfalls
+
+- **Pause point:** the live re-import rewrites stored documents in the `development` database and ingests new items; wait for explicit operator approval and use a cost cap for any hosted embedding calls. Never import into other projects or touch their containers.
+- The test names from the stub are in `backend/evals/**.go`; keep real work titles out of Go (use the gitignored manifest or a synthetic body).
+- Do not bump `extractorVersion` for the proof; `t76-v1` already forces the rewrite.
+- A one-section EPUB must stay one section and log the shape, not split.
+- `make verify-all` (integration + e2e) is required before the final push and PR.
+
+### Pause points
+
+- Step 4 (live re-import into `development` and new-provider-file ingestion) needs an explicit human yes; it changes stored documents and may spend embedding API budget.
+
+### Out of scope
+
+- Re-importing the whole corpus (including the single-document works not in the seven).
+- Merging page-per-file scans into chapters, OCR, chunking strategy changes, retrieval ranking changes.
+- Attribution quality on a real compilation beyond the fixture proof.
+
+## Commits
+
+| Subject | SHA |
+| ------- | --- |
+| F13 T77 S1 Add the proof assertions over the extraction depths. | — |

@@ -280,6 +280,18 @@ func TestExtractEPUB_OneSectionWhenNoSignal(t *testing.T) {
 	}
 }
 
+func TestProof_aLegitimatelyOneSectionEPUBIsNotSplit(t *testing.T) {
+	body := extractFixture(t, baseEPUBFiles(
+		`<item id="c" href="body.xhtml" media-type="application/xhtml+xml"/>`,
+		`<itemref idref="c"/>`,
+		map[string]string{
+			"OEBPS/body.xhtml": `<html><body><h1>Chapter One</h1><p>` + longPara + `</p><p>` + longPara + `</p></body></html>`,
+		}))
+	if len(body.Sections) != 1 {
+		t.Fatalf("sections = %d, want 1 for a legitimately one-chapter EPUB", len(body.Sections))
+	}
+}
+
 func TestParagraphRungIgnoresFootnoteList(t *testing.T) {
 	var b strings.Builder
 	b.WriteString(`<html><body>`)

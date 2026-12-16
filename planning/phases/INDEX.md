@@ -112,7 +112,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T74 | F12 | [F11 and F12 proof](./T74-f11-f12-proof.md) | ✅ | T73 | T75 | L8 | One walk: scope → method → edited plan → shaped report. Three methods, three shapes |
 | T75 | F13 | [EPUB structure](./T75-epub-structure.md) | ✅ | T103 | T76 | L3 | Read the TOC; name sections; drop front matter; carry the date precision the source stated. Its survey moved to T102, and the date work (S1) lands before the guard (S2), so a re-import can never delete a book |
 | T76 | F13 | [Per-section attribution](./T76-section-attribution.md) | ✅ | T75 | T77 | L3 | A compilation records the work it reproduces |
-| T77 | F13 | [F13 proof](./T77-f13-proof.md) | Pending | T105 | T78 | L8 | Seven named works re-imported with named chapters, the contents list and the citation card walked |
+| T77 | F13 | [F13 proof](./T77-f13-proof.md) | InProgress | T105 | T78 | L8 | Seven named works re-imported with named chapters, the contents list and the citation card walked |
 | T102 | F13 | [The ingest eval, its survey mode, and its fixtures](./T102-ingest-eval.md) | ✅ | T74 | T103 | L3 | One scorer, two modes: `eval ingest` scores a `corpus.Body`; manifest mode surveys shapes and diffs the scorecard |
 | T103 | F13 | [The stored re-import proof](./T103-stored-reimport-proof.md) | ✅ | T102 | T75 | L3 | `eval ingest --stored` proves the fingerprint rewrites rows under integration |
 | T104 | F13 | [A book's contents are visible](./T104-contents-view.md) | ✅ | T76 | T105 | L7 | Titles-only sections on `GET /v1/documents/{id}`; split paths; collapsible contents in `ReaderPanel` |
