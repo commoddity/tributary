@@ -53,7 +53,7 @@ auth docs explain the guard and how v1 will deliberately flip sign-up on.
 | S2 | `V0B F01 T01 S2 Read and guard the auth connection sign-up state.` | `d68dab5` |
 | S3 | `V0B F01 T01 S3 Disable public sign-up in the local auth seed.` | `c64a65e` |
 | S4 | `V0B F01 T01 S4 Document the startup sign-up guard in the auth guide.` | `e93a385` |
-| S5 | `V0B F01 T01 S5 Record close-out for the sign-up guard.` | — |
+| S5 | `V0B F01 T01 S5 Record close-out for the sign-up guard.` | `ef01177` |
 
 ## Verification
 
