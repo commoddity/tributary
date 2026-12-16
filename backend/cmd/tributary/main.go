@@ -316,6 +316,9 @@ func buildServer(
 		if err != nil {
 			return nil, err
 		}
+		if st != nil {
+			chain.UseResolver(stack.ProviderKeyResolver{Store: st})
+		}
 	}
 	routes.WebAuth = &cfg.WebAuth
 	if webSession != nil {
