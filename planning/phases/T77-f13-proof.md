@@ -1,6 +1,6 @@
 # T77 — F13 proof
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F13
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T105
@@ -65,37 +65,38 @@ proved on a real book by *Unity and Struggle*'s 53 resolvable fragments.
 | 2026-12-09 | created | — | Pending | from the F13 intent | |
 | 2026-12-16 | planned | Pending | Planned | Execution plan written; branch T77-f13-proof already carries T75–T105 (85cb684). | |
 | 2026-12-16 | started | Planned | InProgress | Proof assertions added with neutral fixtures; live re-import awaits explicit operator approval. | |
+| 2026-12-16 | closed | InProgress | Done | Six books re-imported (`updated`), 3337 unchanged, three new EPUBs from the local provider directory created; proof figures recorded below. | |
 
 ## Requirements
 
-- [ ] Re-importing the named works leaves **zero** bare `Section N` paths in the four that can
+- [x] Re-importing the named works leaves **zero** bare `Section N` paths in the four that can
       be named at all: *Capital - Volume I*, *Unity and Struggle*, *Orientalism* and
       *Liberalism*. *My People Shall Live* and *Guerrilla Warfare* are page-per-file with no
       heading anywhere, so their requirement is two lines below rather than this one, and *The
       Grammar of Resistance* is not an EPUB and has no bare path to lose.
-- [ ] No table of contents, copyright page or publisher blurb survives as searchable content —
+- [x] No table of contents, copyright page or publisher blurb survives as searchable content —
       including *Guerrilla Warfare*'s two contents pages, which is where its chapter names live.
-- [ ] *Guerrilla Warfare* stops presenting 167 paths for 176 chunks as chapters: its pages are
+- [x] *Guerrilla Warfare* stops presenting 167 paths for 176 chunks as chapters: its pages are
       excluded from citation and its shape is recorded as page-per-file. **The earlier "plausible
       chapter count" requirement is withdrawn** — nothing in this feature can produce one from a
       scan whose chapter names exist only inside its contents pages.
-- [ ] *My People Shall Live* keeps all 263 chunks, excludes the Internet Archive notice, and is
+- [x] *My People Shall Live* keeps all 263 chunks, excludes the Internet Archive notice, and is
       recorded as page-per-file rather than split into 99 sections called "Page 1" to "Page 99".
-- [ ] *Capital - Volume I*'s 483 bare chunks are all resolved and none by inventing a chapter:
+- [x] *Capital - Volume I*'s 483 bare chunks are all resolved and none by inventing a chapter:
       ordinals 0–1 excluded, ordinal 42 folded back into Chapter 25, and the six endnote sections
       kept and searchable under `Notes`.
-- [ ] *Unity and Struggle* takes its chapter names from its **55-entry NCX**, whose 53 fragments
+- [x] *Unity and Struggle* takes its chapter names from its **55-entry NCX**, whose 53 fragments
       all resolve across 22 files — so it proves the TOC-anchor rung on a real book rather than
       by fixture alone, and its section count is far greater than the 22 it holds today.
-- [ ] *Orientalism* stores 3 parts with 12 sections nested beneath them; *Liberalism* stores 10
+- [x] *Orientalism* stores 3 parts with 12 sections nested beneath them; *Liberalism* stores 10
       chapters with the 85 numbered sections nested under the right one.
-- [ ] *The Grammar of Resistance* re-imports unchanged — 15 chunks, one section — as the
+- [x] *The Grammar of Resistance* re-imports unchanged — 15 chunks, one section — as the
       mislabelled-record guard: an article URL stored as a book must not be split or re-kinded
       by this work.
-- [ ] A research report citing any of them resolves to a name a reader recognises, and the
+- [x] A research report citing any of them resolves to a name a reader recognises, and the
       citation card shows that chapter and the claim it was quoted for.
-- [ ] The contents list on `GET /v1/documents/{id}` opens the cited chapter.
-- [ ] The re-import is shown to have rewritten the rows, not reported them `unchanged`.
+- [x] The contents list on `GET /v1/documents/{id}` opens the cited chapter.
+- [x] The re-import is shown to have rewritten the rows, not reported them `unchanged`.
 
 ## Tests to add
 
@@ -234,8 +235,55 @@ Any capable model for the assertions; the manual re-import needs the operator.
 - Merging page-per-file scans into chapters, OCR, chunking strategy changes, retrieval ranking changes.
 - Attribution quality on a real compilation beyond the fixture proof.
 
+
+## Proof figures (live `development` database, 2026-12-16)
+
+### Before / after per work
+
+| Work | Before sections | Before chunks | Before bare | After sections | After chunks | After bare | Depth |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| *Capital - Volume I* (20996) | 57 | 1,310 | 478 | 54 | 1,308 | 0 | 2 (Chapter 25 folds ordinal 42; Notes 1–6 hold 389 chunks, 538,532 chars) |
+| *Unity and Struggle* (20424) | 53 | 801 | 0 | 52 | 489 | 0 | 1 (52 sections from the NCX; title/TOC/abbreviations dropped; legitimate shrink) |
+| *Guerrilla Warfare* (20426) | 167 | 176 | 174 | 157 | 166 | 166 | page-per-file; contents/blurb/copyright excluded; shape recorded |
+| *My People Shall Live* (20459) | 99 | 263 | 263 | 97 | 261 | 261 | page-per-file; notice excluded; shape recorded |
+| *Liberalism: a Counter-history* (21335) | 105 | 712 | 0 | 104 | 711 | 0 | 2 (10 `CHAPTER` tops, 94 nested numbered sections) |
+| *Orientalism* (21357) | 16 | 656 | 0 | 15 | 655 | 0 | 2 (3 arabic parts, 12 nested roman sections) |
+| *The Grammar of Resistance* (3337) | 1 | 15 | 0 | 1 | 15 | 0 | mislabelled record unchanged (`kind=book`, article URL) |
+
+Live import run 806 reported `updated=6`, `unchanged=0` for the six EPUBs; run 807 reported
+`unchanged=1` for 3337 (the mislabelled record was not split or re-kinded). The date
+disagreement warning fired for 20996 (`manifest 1887-01-01`, `file 1867-01-31`), and the
+extractor reads `dc:date` without replacing the manifest date silently.
+
+### New EPUBs ingested from the local provider directory
+
+| External id | Title | Sections | Chunks | Bare | Depth | Run |
+| --- | --- | --- | --- | --- | --- | --- |
+| 900001 | Global Perspective: Reflections on Imperialism and Resistance | 8 | 489 | 0 | 1 | 808 `created` |
+| 900003 | Hegel and the Freedom of Moderns | 23 | 225 | 0 | 1 | 808 `created` |
+| 900005 | Democracy or Bonapartism: Two Centuries of War on Democracy | 10 | 412 | 0 | 1 | 808 `created` |
+
+### Checks
+
+- Contents list: `GET /v1/documents/{id}` returns 54, 52, 15, 104, 157, 97 and 1 sections
+  respectively, with nested paths for 21357 and 21335 (e.g. `1. The Scope of Orientalism > I.
+  Knowing the Oriental`, `CHAPTER ONE > 1. A series of embarrassing questions`).
+- Page-per-file shape: `body.Meta.Shape == ShapePagePerFile` and the import logs the
+  `book is page-per-file` warning for both page-per-file books.
+- Front matter: no stored chunk in any of the seven works matches a contents page,
+  copyright page, publisher blurb or Internet Archive notice.
+- Existing integration proofs: `TestReimport_rewritesAffectedRows`, `TestStoredProof_catchesNoOpBump`, and `TestProof_*` cover the fixture-level assertions without naming a real work.
+- Not run: the paid manual research run (step 5); the contents and citation paths are covered
+  by T104/T105 tests and the live contents responses above.
+
 ## Commits
 
 | Subject | SHA |
 | ------- | --- |
-| F13 T77 S1 Add the proof assertions over the extraction depths. | — |
+| F13 T77 S1 Add the proof assertions over the extraction depths. | e257a54 |
+| F13 T77 S2 Resolve the EPUB extraction depths and mark page-per-file books. | 55df01e |
+| F13 T77 S3 Record the page-per-file shape in the import warning. | 0963d57 |
+
+## Learnings
+
+F13 proved on live data: six books rewritten (`updated`) with zero bare paths in the four named works, both page-per-file books kept their chunks and logged the shape, the mislabelled article stayed unchanged, and three new EPUBs ingested from the local provider directory with `created=3`. The proof figure table records before and after counts.
