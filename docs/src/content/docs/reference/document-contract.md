@@ -15,7 +15,8 @@ A provider pushes one JSON object per document. Tributary does not fetch the ori
 | `title` | yes | 1–1024 characters. |
 | `authors` | yes | Array of 0–64 names. |
 | `source` | yes | Who published it. `name` is required: the site or institute for an article, the press for a book, the show for a podcast episode, the channel for a video. `id` and `url` are optional with per-field defaults. The url is absolute `http` or `https`. |
-| `published_at` | yes | RFC 3339, or a calendar date `YYYY-MM-DD` (midnight UTC). |
+| `published_at` | no | RFC 3339, a calendar date `YYYY-MM-DD` (midnight UTC), `YYYY-MM`, or `YYYY`. Omit or `null` when the source stated no date. A published date after `updated_at` is rejected. |
+| `date_precision` | no | `year`, `month`, `day`, or `unknown`. Read from the stated `published_at` shape when omitted; `unknown` when no date is stated. |
 | `language` | no | BCP 47 tag such as `en` or `en-US`. `en-us` is stored as `en-US`. |
 | `canonical_url` | **yes, unless `kind` is `other`** | Absolute `http` or `https`. The page itself for an article, the episode for a podcast, the watch page for a video, a downloadable EPUB or PDF for a book. This is the address a citation opens; see [source links](/tributary/decisions/0029-source-links/). |
 | `media_url` | no | Absolute `http` or `https`, or `null`. |
@@ -29,7 +30,7 @@ A provider pushes one JSON object per document. Tributary does not fetch the ori
 
 `kind` does not choose the body. Content is exactly one of `sections` or `segments`.
 
-A section is `{path, title, text}`. `path` is an array of heading strings and may be empty. `text` is plain text. The provider converts HTML, EPUB, and PDF before the push.
+A section is `{path, title, text, attribution?}`. `path` is an array of heading strings and may be empty. `text` is plain text. `attribution`, when present, is `{work, authors?}` naming the work the section reproduces and its authors. The provider converts HTML, EPUB, and PDF before the push.
 
 A segment is `{start_ms, end_ms, speaker, text, words}`. `speaker` may be omitted or `null`. `words` is optional. A word is `{w, start_ms, end_ms}`. Times are integers in milliseconds. Each span has `start_ms < end_ms`. The next span may start at the previous end or later. An overlap is rejected.
 

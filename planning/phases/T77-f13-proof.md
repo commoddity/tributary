@@ -293,6 +293,7 @@ extractor reads `dc:date` without replacing the manifest date silently.
 | F13 T77 S10 Lock ingest extraction fixes with five regression tests. | d642f59 |
 | F13 T77 S11 Test that stored citations carry their claim and attribution. | 3405620 |
 | F13 T77 S12 Finish the F13 close-out sweep and study note. | — |
+| F13 T77 S13 Complete the dialectic-of-cognition and audit-rules pass. | — |
 
 ## Manual test
 

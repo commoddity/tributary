@@ -53,6 +53,8 @@ Invalid citations are dropped and logged at warning level with a short reason co
 
 Clicking a chip opens a panel with the work's metadata, then the cited passage in its context. The passage occupies its own scrollable region below the metadata, so a long chapter cannot push the actions off the card. It is fetched lazily on first open from `/v1/documents/{id}/content`, asked for the cited section starting a little before the cited span.
 
+For a compilation or a reprint, the card names the work the section reproduces (`Reproducing <work>` with its authors) before the claim line. `Cited for:` names the claim this passage was quoted for, built from the server's facts rather than paraphrased by the client. The reader's contents control lists stored section titles in ordinal order and jumps to the chosen section.
+
 The card is dark frosted glass, like the sources modal it opens from: a translucent surface with a backdrop blur. The cited passage is the exception and stays fully opaque, edge to edge inside the card. It is the only block of running text in the popover, and a paragraph at 85% opacity over a report behind it is harder to read than the same words on a solid surface. The card is 28.8rem wide — a fifth wider than the 24rem it was, so a book's paragraph reads in fewer lines.
 
 The passage request sends a section **and** a document-absolute `char_start`. The server rebases that offset onto the section's own start before slicing, because a section rarely begins at character 0 — a section starting at char 108,941 asked for its own char 139,066 returned nothing, which is why the passage could be blank. `next_offset` stays in document coordinates so paging never mixes the two.
