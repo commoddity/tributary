@@ -10,7 +10,7 @@ const props = defineProps<{
   loadSettings: () => Promise<AdminSettings>
   invite: (email: string, role: string, key?: string, label?: string) => Promise<InviteResult>
   setRole?: (id: string, role: string) => Promise<void>
-  setLimits?: (id: string, limits: { daily_quick?: number }) => Promise<void>
+  setLimits?: (id: string, limits: { daily_quick?: number; daily_research?: number }) => Promise<void>
   setKey?: (id: string, key: string, label: string) => Promise<ProviderKeyMeta>
   saveSettings: (settings: AdminSettings) => Promise<void>
 }>()
@@ -31,6 +31,9 @@ const inviteTicket = ref('')
 const capInput = ref('')
 const keyInputs = ref<Record<string, string>>({})
 const keyLabels = ref<Record<string, string>>({})
+const limitInputs = ref<Record<string, string>>({})
+const roleBusy = ref<Record<string, boolean>>({})
+const limitBusy = ref<Record<string, boolean>>({})
 
 const roles = ['reader', 'researcher', 'admin']
 
@@ -47,6 +50,9 @@ async function load() {
     spend.value = s
     settings.value = st
     capInput.value = String(st.monthly_cap_usd)
+    for (const row of u) {
+      limitInputs.value[row.id] = String(row.daily_quick_limit)
+    }
   } catch {
     // Never surface a raw error: it can carry a provider message.
     error.value = 'Could not load the admin data.'
@@ -93,6 +99,42 @@ async function submitKey(id: string) {
     await load()
   } catch {
     error.value = 'Could not save that key.'
+  }
+}
+
+
+async function changeRole(id: string, role: string) {
+  if (!props.setRole) {
+    return
+  }
+  roleBusy.value[id] = true
+  try {
+    await props.setRole(id, role)
+    await load()
+  } catch {
+    error.value = 'Could not change that role.'
+  } finally {
+    roleBusy.value[id] = false
+  }
+}
+
+async function submitLimits(id: string) {
+  if (!props.setLimits) {
+    return
+  }
+  const raw = String(limitInputs.value[id] ?? '').trim()
+  const value = raw === '' ? 0 : Number(raw)
+  if (!Number.isFinite(value) || value < 0) {
+    return
+  }
+  limitBusy.value[id] = true
+  try {
+    await props.setLimits(id, { daily_quick: value })
+    await load()
+  } catch {
+    error.value = 'Could not save that limit.'
+  } finally {
+    limitBusy.value[id] = false
   }
 }
 
@@ -197,12 +239,49 @@ onMounted(load)
           <tbody>
             <tr v-for="u in users" :key="u.id" class="border-t">
               <td class="py-1">{{ u.email }}</td>
-              <td>{{ u.role || '—' }}</td>
+              <td>
+                <select
+                  v-if="setRole"
+                  :data-testid="`user-role-${u.id}`"
+                  :value="u.role"
+                  :disabled="roleBusy[u.id]"
+                  class="border-input h-7 rounded-md border bg-transparent px-2 text-xs"
+                  @change="changeRole(u.id, ($event.target as HTMLSelectElement).value)"
+                >
+                  <option v-for="r in roles" :key="r" :value="r">{{ r }}</option>
+                </select>
+                <template v-else>{{ u.role || '—' }}</template>
+              </td>
               <td>{{ u.daily_quick_used }}</td>
               <td>${{ u.spend_usd.toFixed(2) }}</td>
               <td>
-                {{ u.daily_quick_limit }}
-                <span v-if="u.limit_is_override" class="text-muted-foreground">(custom)</span>
+                <form
+                  v-if="setLimits"
+                  class="flex flex-wrap items-center gap-1"
+                  @submit.prevent="submitLimits(u.id)"
+                >
+                  <input
+                    v-model="limitInputs[u.id]"
+                    :data-testid="`user-limit-${u.id}`"
+                    type="number"
+                    min="0"
+                    step="1"
+                    class="border-input h-7 w-16 rounded-md border bg-transparent px-2 text-xs"
+                  >
+                  <button
+                    type="submit"
+                    :data-testid="`user-limit-submit-${u.id}`"
+                    :disabled="limitBusy[u.id]"
+                    class="border-input hover:bg-accent h-7 rounded-md border px-2 text-xs"
+                  >
+                    Save
+                  </button>
+                  <span v-if="u.limit_is_override" class="text-muted-foreground">(custom)</span>
+                </form>
+                <template v-else>
+                  {{ u.daily_quick_limit }}
+                  <span v-if="u.limit_is_override" class="text-muted-foreground">(custom)</span>
+                </template>
               </td>
               <td>
                 <template v-if="u.key">

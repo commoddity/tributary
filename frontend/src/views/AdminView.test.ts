@@ -169,3 +169,37 @@ describe('AdminView provider keys', () => {
     expect((wrapper.find('[data-testid="user-key-input-auth0|a"]').element as HTMLInputElement).value).toBe('')
   })
 })
+
+describe('AdminView role and limit controls', () => {
+  it('renders a role select and saves a changed role', async () => {
+    const setRole = vi.fn(async () => {})
+    const wrapper = mountAdmin({ setRole })
+    await flushPromises()
+    const select = wrapper.find('[data-testid="user-role-auth0|a"]')
+    expect(select.exists()).toBe(true)
+    expect((select.element as HTMLSelectElement).value).toBe('reader')
+    await select.setValue('researcher')
+    await flushPromises()
+    expect(setRole).toHaveBeenCalledWith('auth0|a', 'researcher')
+  })
+
+  it('renders a daily limit input and saves a changed limit', async () => {
+    const setLimits = vi.fn(async () => {})
+    const wrapper = mountAdmin({ setLimits })
+    await flushPromises()
+    const input = wrapper.find('[data-testid="user-limit-auth0|a"]')
+    expect(input.exists()).toBe(true)
+    expect((input.element as HTMLInputElement).value).toBe('20')
+    await input.setValue('7')
+    await wrapper.find('[data-testid="user-limit-submit-auth0|a"]').trigger('submit')
+    await flushPromises()
+    expect(setLimits).toHaveBeenCalledWith('auth0|a', { daily_quick: 7 })
+  })
+
+  it('hides role and limit controls when the callbacks are absent', async () => {
+    const wrapper = mountAdmin({ setRole: undefined, setLimits: undefined })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="user-role-auth0|a"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="user-limit-auth0|a"]').exists()).toBe(false)
+  })
+})

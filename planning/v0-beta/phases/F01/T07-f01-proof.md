@@ -49,7 +49,8 @@ admin-only onboarding, the ticket handoff, and the limits UI.
 
 | S | Subject | SHA |
 | - | ------- | --- |
-| S1 | V0B F01 T07 S1 Record the F01 proof plan. | — |
+| S1 | V0B F01 T07 S1 Record the F01 proof plan. | `f09b31d` |
+| S2 | V0B F01 T07 S2 Add role and limit controls to the admin view. | — |
 
 ## Execution plan (filled by /task-1-plan)
 
