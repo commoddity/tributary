@@ -64,7 +64,8 @@ Run on the local stack without paid APIs. Walkthrough table is in Notes. Results
 | S6 | V0B F01 T07 S6 Record close-out for the F01 proof. | `29fc988` |
 | S7 | V0B F01 T07 S7 Write the F01 study note. | `1f82904` |
 | S8 | V0B F01 T07 S8 Cover the remaining auth and key claims with tests. | `0c94c45` |
-| S9 | V0B F01 T07 S9 Correct the auth policy claim in the docs. | — |
+| S9 | V0B F01 T07 S9 Correct the auth policy claim in the docs. | `c440440` |
+| S10 | V0B F01 T07 S10 Route the provider key package to its spoke. | — |
 
 ## Execution plan (filled by /task-1-plan)
 
