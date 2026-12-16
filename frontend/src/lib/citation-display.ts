@@ -28,6 +28,8 @@ export type CitationDetails = {
   kind: string
   /** Section path joined for display. Empty when the locator has none. */
   section: string
+  /** Section path split into cleaned parts, for a nested contents list. */
+  sectionPath: string[]
   /** Publication date, already formatted for display. */
   date: string
   summary: string
@@ -138,9 +140,14 @@ function surname(name: string): string {
   return parts[parts.length - 1] ?? name
 }
 
+/** splitSectionPath trims each part and drops blanks, so a nested path reads
+ * as parts rather than a flattened string. */
+export function splitSectionPath(path: string[] | undefined): string[] {
+  return (path ?? []).map((part) => part.trim()).filter((part) => part !== '')
+}
+
 function sectionLabel(citation: CitationPayload): string {
-  const path = citation.locator?.section_path ?? []
-  return path.map((part) => part.trim()).filter((part) => part !== '').join(' · ')
+  return splitSectionPath(citation.locator?.section_path).join(' · ')
 }
 
 /** formatAuthors joins a citation's authors for display, skipping blanks. */
@@ -187,6 +194,7 @@ export function citationDetails(citation: CitationPayload): CitationDetails {
     authors: formatAuthors(citation.authors),
     kind: (citation.kind ?? '').trim(),
     section: sectionLabel(citation),
+    sectionPath: splitSectionPath(citation.locator?.section_path),
     date: formatDate(citation.published_at),
     summary: (citation.summary ?? '').trim(),
     externalUrl: pageURL(citation),

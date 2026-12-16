@@ -302,6 +302,12 @@ export async function getRuntime(): Promise<RuntimeResponse> {
   return (await res.json()) as RuntimeResponse;
 }
 
+export type DocumentSection = {
+  ordinal: number;
+  path: string[];
+  title: string;
+};
+
 export type DocumentMeta = {
   id: number;
   title: string;
@@ -312,6 +318,7 @@ export type DocumentMeta = {
   language?: string;
   canonical_url?: string;
   media_url?: string;
+  sections?: DocumentSection[];
 };
 
 export type ContentPage = {

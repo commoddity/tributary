@@ -51,6 +51,16 @@ describe('formatDate', () => {
 })
 
 describe('citationDetails', () => {
+  it('splits a nested section path into a part and a chapter', () => {
+    const details = citationDetails({
+      n: 1,
+      quote: 'a span',
+      locator: { section_path: [' Part I ', 'Chapter 2', '  '] },
+    })
+    expect(details.sectionPath).toEqual(['Part I', 'Chapter 2'])
+    expect(details.section).toBe('Part I · Chapter 2')
+  })
+
   it('separates the container from the reproduced work', () => {
     const details = citationDetails({
       n: 1,

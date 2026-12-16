@@ -5,7 +5,7 @@ import MediaElement from '@/components/MediaElement.vue'
 import DownloadDialog from '@/components/DownloadDialog.vue'
 import YouTubePlayer from '@/components/YouTubePlayer.vue'
 import { APIError, getDocument, getDocumentContent, type ContentPage, type DocumentMeta } from '@/lib/api'
-import { citationActions, citationDetails, formatAuthors, formatDate } from '@/lib/citation-display'
+import { citationActions, citationDetails, formatAuthors, formatDate, splitSectionPath } from '@/lib/citation-display'
 import { highlightRange } from '@/lib/highlight'
 import { citationPresentation } from '@/lib/links'
 import { startSecondsFromDeepLink, youtubeVideoId } from '@/lib/youtube'
@@ -17,6 +17,12 @@ const props = defineProps<{
   charStart?: number
   charEnd?: number
   startMs?: number
+  /** "external" means a host deep-links on navigate; otherwise the panel loads locally. */
+  navigation?: 'external' | 'local'
+}>()
+
+const emit = defineEmits<{
+  navigate: [sectionPath: string[]]
 }>()
 
 const status = ref('')
@@ -27,6 +33,11 @@ const passage = ref<HTMLElement | null>(null)
 const player = ref<{ seek: (seconds: number) => void } | null>(null)
 
 let loadId = 0
+
+/** The section the reader is currently showing; a contents click changes it. */
+const activePath = computed(() => jumpOffset.value ?? props.sectionPath)
+
+const currentSectionKey = computed(() => activePath.value.join('\u0000'))
 
 const missingId = computed(() => {
   const id = props.documentId
@@ -166,10 +177,28 @@ const metaLine = computed(() => {
 })
 
 /** Chapter/section path when the citation landed inside one. */
-const sectionLabel = computed(() => {
-  const path = props.sectionPath.map((part) => part.trim()).filter((part) => part !== '')
-  return path.length > 0 ? path.join(' › ') : ''
-})
+const sectionPathParts = computed(() => splitSectionPath(activePath.value))
+
+/** Contents list for a book: section headings without any passage text. */
+const contents = computed(() => meta.value?.sections ?? [])
+
+const contentsOpen = ref(false)
+
+function contentsLabel(path: string[], title: string): string {
+  const parts = splitSectionPath(path)
+  return parts.length ? parts.join(' › ') : title
+}
+
+/** Jump to a section: the host updates the deep link, or the panel reloads locally. */
+const jumpOffset = ref<string[] | null>(null)
+
+function jumpToSection(path: string[]) {
+  emit('navigate', path)
+  if (props.navigation === 'external') {
+    return
+  }
+  void loadSection(path)
+}
 
 /**
  * The panel's own actions, derived from the same rules the citation popover
@@ -224,7 +253,10 @@ function playFromHere() {
   player.value?.seek(seconds.value)
 }
 
-async function load() {
+async function load(resetJump = true) {
+  if (resetJump) {
+    jumpOffset.value = null
+  }
   const current = ++loadId
   error.value = ''
   meta.value = null
@@ -240,8 +272,9 @@ async function load() {
     if (current !== loadId) {
       return
     }
+    const path = activePath.value
     const content = await getDocumentContent(id, {
-      section: props.sectionPath.length ? props.sectionPath : undefined,
+      section: path.length ? path : undefined,
       offset: fetchOffset(),
       maxChars: 20000,
     })
@@ -270,6 +303,11 @@ async function load() {
   }
 }
 
+async function loadSection(path: string[]) {
+  jumpOffset.value = path
+  await load(false)
+}
+
 watch(
   () => [props.documentId, props.sectionPath.join('\u0000'), props.charStart, props.charEnd],
   () => {
@@ -289,7 +327,39 @@ watch(
       <h2 class="text-base leading-snug font-semibold">{{ meta.title }}</h2>
       <p v-if="byline" class="text-sm">{{ byline }}</p>
       <p v-if="metaLine" class="text-muted-foreground text-xs">{{ metaLine }}</p>
-      <p v-if="sectionLabel" class="text-muted-foreground text-xs">{{ sectionLabel }}</p>
+      <p v-if="sectionPathParts.length > 0" class="text-muted-foreground flex flex-wrap items-center gap-1 text-xs">
+        <template v-for="(part, index) in sectionPathParts" :key="index">
+          <span v-if="index > 0" aria-hidden="true">›</span>
+          <span>{{ part }}</span>
+        </template>
+      </p>
+      <div v-if="contents.length > 0" class="mt-1" data-testid="reader-contents">
+        <button
+          type="button"
+          class="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs font-medium"
+          :aria-expanded="contentsOpen"
+          aria-controls="reader-contents-list"
+          @click="contentsOpen = !contentsOpen"
+        >
+          Contents
+        </button>
+        <ol
+          v-if="contentsOpen"
+          id="reader-contents-list"
+          class="mt-1 max-h-48 list-none overflow-y-auto rounded-md border p-1 text-xs"
+        >
+          <li v-for="section in contents" :key="section.ordinal">
+            <button
+              type="button"
+              class="hover:bg-muted w-full rounded px-2 py-1 text-left"
+              :aria-current="section.path.join('\u0000') === currentSectionKey ? 'true' : undefined"
+              @click="jumpToSection(section.path)"
+            >
+              {{ contentsLabel(section.path, section.title) }}
+            </button>
+          </li>
+        </ol>
+      </div>
     </header>
     <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pt-3">
       <MediaElement
