@@ -539,6 +539,33 @@ func TestReportCitationCarriesTheDocumentID(t *testing.T) {
 	}
 }
 
+func TestReportCitationCarriesClaimAndAttribution(t *testing.T) {
+	writer := &fakeTurns{conv: uuid.New(), attached: true}
+	svc := &Service{Conversations: writer}
+	rep := report.Report{
+		Summary: "It narrowed [1].",
+		Sources: []report.Source{{
+			ChunkID: 11, DocumentID: 42, Title: "River Notes", Kind: "book", Quote: "It named a relation.",
+			Claim:             "The state is the product of society.",
+			ReproducedWork:    "Harbor Notes",
+			ReproducedAuthors: []string{"A. Writer"},
+		}},
+	}
+	if err := svc.reportTurn(context.Background(), store.ResearchJob{ID: uuid.New()}, rep); err != nil {
+		t.Fatal(err)
+	}
+	if len(writer.turns) != 1 || len(writer.turns[0].Citations) != 1 {
+		t.Fatalf("turns = %+v", writer.turns)
+	}
+	c := writer.turns[0].Citations[0]
+	if c.Claim != "The state is the product of society." {
+		t.Fatalf("claim = %q, want the source claim", c.Claim)
+	}
+	if c.ReproducedWork != "Harbor Notes" || len(c.ReproducedAuthors) != 1 || c.ReproducedAuthors[0] != "A. Writer" {
+		t.Fatalf("attribution = %q %v", c.ReproducedWork, c.ReproducedAuthors)
+	}
+}
+
 func TestPlanWorksCarryTheirOrigin(t *testing.T) {
 	writer := &fakeTurns{conv: uuid.New(), attached: true}
 	svc := &Service{
