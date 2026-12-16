@@ -554,7 +554,7 @@ func TestRunFailedExtractDoesNotAdvanceWatermark(t *testing.T) {
 var _ = io.Discard
 
 func TestEPUBPagePerFileBookWarnsOfItsShape(t *testing.T) {
-	page := "<html><body><p>Page %d</p><p>" + longPara + "</p></body></html>"
+	page := "<html><head><title>Page %d</title></head><body><p>" + longPara + "</p></body></html>"
 	files := baseEPUBFiles(
 		`<item id="p1" href="p1.xhtml" media-type="application/xhtml+xml"/><item id="p2" href="p2.xhtml" media-type="application/xhtml+xml"/>`,
 		`<itemref idref="p1"/><itemref idref="p2"/>`,

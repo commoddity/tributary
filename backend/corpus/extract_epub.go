@@ -99,7 +99,7 @@ func extractEPUB(ctx context.Context, item Item, ref string, opts Options) (Body
 		if strings.TrimSpace(text) == "" {
 			continue
 		}
-		docs = append(docs, spineDoc{entry: entry, raw: raw, text: text, heading: title})
+		docs = append(docs, spineDoc{entry: entry, raw: raw, text: text, heading: title, pageHead: xhtmlTitle(raw)})
 	}
 	if len(docs) == 0 {
 		return Body{}, fmt.Errorf("extract epub: no readable sections in %s", display(ref))
@@ -198,10 +198,11 @@ func extractEPUB(ctx context.Context, item Item, ref string, opts Options) (Body
 }
 
 type spineDoc struct {
-	entry   string
-	raw     []byte
-	text    string
-	heading string
+	entry    string
+	raw      []byte
+	text     string
+	heading  string
+	pageHead string
 }
 
 func sectionsForDocWarn(d spineDoc, entries []tocEntry, t toc, singleDoc bool, docIndex int) ([]Section, int) {
@@ -965,7 +966,7 @@ func pagePerFile(docs []spineDoc) bool {
 			continue
 		}
 		total++
-		if hasPageHead(d.text) {
+		if hasPageHead(d.pageHead) {
 			pageHeaded++
 		}
 	}
@@ -1086,6 +1087,25 @@ func xhtmlText(raw []byte) (text, title string) {
 	walkText(doc, &sb, &title)
 	out := strings.Join(strings.Fields(sb.String()), " ")
 	return out, strings.TrimSpace(title)
+}
+
+func xhtmlTitle(raw []byte) string {
+	doc, err := html.Parse(bytes.NewReader(raw))
+	if err != nil {
+		return ""
+	}
+	var title string
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		if n.Type == html.ElementNode && n.Data == "title" && title == "" {
+			title = strings.Join(strings.Fields(nodeText(n)), " ")
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(doc)
+	return strings.TrimSpace(title)
 }
 
 func xhtmlParagraphs(raw []byte) (paras []string, title string) {
