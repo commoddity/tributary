@@ -1,6 +1,6 @@
 # T76 — Per-section attribution
 
-**Status**: Planned
+**Status**: Closed
 **Feature**: F13
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T75
@@ -34,15 +34,16 @@ for three pages, a review reproducing passages, and an anthology of one author's
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-09 | created | — | Pending | from the F13 intent | |
 | 2026-12-16 | planned | Pending | Planned | Execution plan written; branch T76-section-attribution opened off T75-epub-structure (0417977) | |
+| 2026-12-16 | closed | Planned | Closed | All five slices implemented and verified with make verify, web-test, fixture-terms and lint-comments | |
 
 ## Requirements
 
-- [ ] A section carries an optional attribution: the work and author whose text it reproduces.
-- [ ] The writer's evidence block names the reproduced work when a section has one, so a claim
+- [x] A section carries an optional attribution: the work and author whose text it reproduces.
+- [x] The writer's evidence block names the reproduced work when a section has one, so a claim
       from a curriculum passage reads as the quoted author's words inside that curriculum.
-- [ ] The reader-facing citation distinguishes container from source.
-- [ ] `extractorVersion` is bumped, and a re-import is shown to rewrite the affected rows.
-- [ ] The attribution is a fact the pipeline can check where possible: a section whose text
+- [x] The reader-facing citation distinguishes container from source.
+- [x] `extractorVersion` is bumped, and a re-import is shown to rewrite the affected rows.
+- [x] The attribution is a fact the pipeline can check where possible: a section whose text
       matches another document's text closely is flagged rather than trusted to a manifest.
 
 ## Tests to add
