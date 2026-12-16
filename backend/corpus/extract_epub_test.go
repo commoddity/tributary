@@ -412,3 +412,55 @@ func roman(n int) string {
 	}
 	return out
 }
+
+func TestExtractEPUB_mergesUnlabelledFragmentsAroundTitleStub(t *testing.T) {
+	files := baseEPUBFiles(
+		`<item id="a" href="a.xhtml" media-type="application/xhtml+xml"/><item id="stub" href="stub.xhtml" media-type="application/xhtml+xml"/><item id="b" href="b.xhtml" media-type="application/xhtml+xml"/><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/><item id="d" href="d.xhtml" media-type="application/xhtml+xml"/>`,
+		`<itemref idref="a"/><itemref idref="stub"/><itemref idref="b"/><itemref idref="c"/><itemref idref="d"/>`,
+		map[string]string{
+			"OEBPS/a.xhtml":    `<html><body><p>` + strings.Repeat("first chapter text ", 50) + `</p></body></html>`,
+			"OEBPS/stub.xhtml": `<html><body><p>front matter notice</p></body></html>`,
+			"OEBPS/b.xhtml":    `<html><body><p>` + strings.Repeat("second chapter text ", 50) + `</p></body></html>`,
+			"OEBPS/c.xhtml":    `<html><body><p>` + strings.Repeat("second chapter continuation ", 50) + `</p></body></html>`,
+			"OEBPS/d.xhtml":    `<html><body><p>` + strings.Repeat("third chapter text ", 50) + `</p></body></html>`,
+			"OEBPS/toc.ncx":    `<?xml version="1.0"?><ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><navMap><navPoint id="a" playOrder="1"><navLabel><text>First</text></navLabel><content src="a.xhtml"/></navPoint><navPoint id="b" playOrder="2"><navLabel><text>Second</text></navLabel><content src="b.xhtml"/></navPoint><navPoint id="d" playOrder="3"><navLabel><text>Third</text></navLabel><content src="d.xhtml"/></navPoint></navMap></ncx>`,
+		},
+	)
+	files["OEBPS/content.opf"] = strings.Replace(files["OEBPS/content.opf"],
+		`<spine>`, `<spine toc="ncx">`, 1)
+	files["OEBPS/content.opf"] = strings.Replace(files["OEBPS/content.opf"],
+		`</manifest>`, `<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/></manifest>`, 1)
+	body := extractFixture(t, files)
+	if len(body.Sections) != 3 {
+		t.Fatalf("sections = %d, want 3: %+v", len(body.Sections), body.Sections)
+	}
+	if body.Sections[1].Title != "Second" {
+		t.Fatalf("second title = %q", body.Sections[1].Title)
+	}
+	if !strings.Contains(body.Sections[1].Text, "second chapter continuation") {
+		t.Fatalf("continuation not merged into Second")
+	}
+}
+
+func TestExtractEPUB_dropsLeadingTitleAndRightsStubs(t *testing.T) {
+	const long = "A real chapter paragraph long enough to clear the stub bound and prove the filter keeps real prose. "
+	chapter := `<html><head><title>The Orchard</title></head><body><h1>The Orchard</h1><p>` + strings.Repeat(long, 20) + `</p></body></html>`
+	files := baseEPUBFiles(
+		`<item id="t" href="t.xhtml" media-type="application/xhtml+xml"/><item id="r" href="r.xhtml" media-type="application/xhtml+xml"/><item id="s" href="s.xhtml" media-type="application/xhtml+xml"/><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/>`,
+		`<itemref idref="t"/><itemref idref="r"/><itemref idref="s"/><itemref idref="c"/>`,
+		map[string]string{
+			"OEBPS/t.xhtml": `<html><body><p>Book Title by An Author</p></body></html>`,
+			"OEBPS/r.xhtml": `<html><body><p>Archive P.O. Box 1541 CC-SA (Creative Commons Attribution-Share Alike 3.0)</p></body></html>`,
+			"OEBPS/s.xhtml": `<html><body><p>Book Title</p></body></html>`,
+			"OEBPS/c.xhtml": chapter,
+		},
+	)
+	files["OEBPS/content.opf"] = strings.Replace(files["OEBPS/content.opf"], "<dc:title>Book</dc:title>", "<dc:title>Book Title by An Author</dc:title>", 1)
+	body := extractFixture(t, files)
+	if len(body.Sections) != 1 {
+		t.Fatalf("sections = %d, want 1 (leading title and rights stubs dropped): %+v", len(body.Sections), body.Sections)
+	}
+	if body.Sections[0].Title != "The Orchard" {
+		t.Fatalf("first section title = %q, want The Orchard", body.Sections[0].Title)
+	}
+}

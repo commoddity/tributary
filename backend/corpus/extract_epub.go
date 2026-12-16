@@ -37,6 +37,7 @@ func extractEPUB(ctx context.Context, item Item, ref string, opts Options) (Body
 	var pkg struct {
 		Metadata struct {
 			Dates []string `xml:"date"`
+			Title string   `xml:"title"`
 		} `xml:"metadata"`
 		Manifest struct {
 			Items []struct {
@@ -122,6 +123,12 @@ func extractEPUB(ctx context.Context, item Item, ref string, opts Options) (Body
 	}
 	docs = filterLeadingApparatus(docs, toc, spineFiles, targetIndex, lastTargetIdx)
 	docs = filterSingleDocTitleStub(docs)
+	lastTargetIdx = -1
+	for i, d := range docs {
+		if _, ok := targetIndex[d.entry]; ok {
+			lastTargetIdx = i
+		}
+	}
 	if len(docs) == 0 {
 		return Body{}, fmt.Errorf("extract epub: no readable sections in %s", display(ref))
 	}
@@ -185,6 +192,7 @@ func extractEPUB(ctx context.Context, item Item, ref string, opts Options) (Body
 			sections = append(sections, sec)
 		}
 	}
+	sections = dropLeadingTitleStubs(sections, bookTitleFromOPF(pkg.Metadata.Title))
 	if len(sections) == 0 {
 		return Body{}, fmt.Errorf("extract epub: no readable sections in %s", display(ref))
 	}
@@ -923,6 +931,38 @@ func filterSingleDocTitleStub(docs []spineDoc) []spineDoc {
 		return docs[1:]
 	}
 	return docs
+}
+
+func bookTitleFromOPF(title string) string {
+	title = strings.TrimSpace(title)
+	if i := strings.Index(title, " by "); i > 0 {
+		title = title[:i]
+	}
+	return strings.TrimSpace(title)
+}
+
+func dropLeadingTitleStubs(sections []Section, bookTitle string) []Section {
+	lowTitle := strings.ToLower(strings.TrimSpace(bookTitle))
+	cut := 0
+	for cut < len(sections) {
+		s := sections[cut]
+		text := strings.ToLower(strings.TrimSpace(s.Text))
+		title := strings.ToLower(strings.TrimSpace(s.Title))
+		if len([]rune(text)) >= 900 {
+			break
+		}
+		isBookTitle := lowTitle != "" && (strings.HasPrefix(title, lowTitle) || strings.HasPrefix(text, lowTitle))
+		isRights := strings.Contains(text, "p.o. box") && strings.Contains(text, "creative commons")
+		isRights = isRights || strings.Contains(text, "all rights reserved") || strings.Contains(text, "copyright ©")
+		if !isBookTitle && !isRights {
+			break
+		}
+		cut++
+	}
+	if cut == 0 {
+		return sections
+	}
+	return sections[cut:]
 }
 
 func filterLeadingApparatus(docs []spineDoc, _ toc, _ map[string]bool, targetIndex map[string]int, lastTargetIdx int) []spineDoc {
