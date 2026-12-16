@@ -1,6 +1,6 @@
 # T75 — EPUB structure
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F13
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T103
@@ -48,10 +48,11 @@ this task consumes it, and T102's own file records what it reports.
 | 2026-12-09 | created | — | Pending | from the F13 intent | |
 | 2026-12-15 | revised | Pending | Pending | Extended for the single-spine-document class, the deletion defect and the date-precision defect. The shape survey moved to T102, which shares one scorer with the ingest eval | |
 | 2026-12-16 | started | Pending | InProgress | S1-S4a implemented and verified | |
+| 2026-12-16 | completed | InProgress | Done | S1 landed precision and nullable dates; S2 empty-chunk guard; S3/S3a TOC parsing and fragment splitting; S4/S4a single-document ladder, front matter drop, TOC range merge | |
 
 ## Requirements
 
-- [ ] **S1, a date stops claiming a day it never had.** Landed before S2: `published_at`
+- [x] **S1, a date stops claiming a day it never had.** Landed before S2: `published_at`
       gains a `date_precision` (`year` / `month` / `day` / `unknown`, defaulting to `day` so
       every stored row reads as it does today), the import stops copying `time.Now()` into
       `PublishedAt` when a source states no date (`document.go:56`), and a `published_at` later
@@ -72,16 +73,16 @@ this task consumes it, and T102's own file records what it reports.
       radius here, and because the undated decision had to land before anything re-imports. This
       letter is reused deliberately: the survey that held `S1` moved to T102 and no T75 commit
       ever used it, so nothing is renumbered.
-- [ ] **S2, no book loses its text.** A document is never replaceable with an empty chunk list.
+- [x] **S2, no book loses its text.** A document is never replaceable with an empty chunk list.
       Ingest refuses it as a failed item, and a bare `Section N` path stops being classified as
       apparatus. A test re-imports a book whose sections are all bare and finds it still
       chunked; today the same input yields zero chunks.
-- [ ] **S3, the TOC is read.** The EPUB 3 navigation document or the NCX is parsed, and a spine
+- [x] **S3, the TOC is read.** The EPUB 3 navigation document or the NCX is parsed, and a spine
       document takes its title from the TOC entry that points at it. Hrefs resolve against the
       navigation document's directory first, then the package document's, and are
       percent-decoded: 2 EPUBs in this corpus write them relative to the nav, 102 and 244
       entries, and 2 percent-encode a space.
-- [ ] **S3a, a TOC entry that points inside a document splits it.** Naming a whole document is
+- [x] **S3a, a TOC entry that points inside a document splits it.** Naming a whole document is
       only half the rule, and the corpus says so: *Unity and Struggle*'s NCX has **55 entries
       and 53 fragments, all resolving, over 22 files — 13 of them carrying more than one entry,
       one carrying nine.** Titling the document from one entry would leave nine chapters as a
@@ -90,7 +91,7 @@ this task consumes it, and T102's own file records what it reports.
       mechanism from S4's ladder and runs before it: a book whose TOC names its chapters never
       reaches the paragraph rung. Where a fragment does not resolve, fall back to titling the
       document rather than dropping it, and report the miss.
-- [ ] **S4, a single-document book is split by the ladder.** When one spine document holds most
+- [x] **S4, a single-document book is split by the ladder.** When one spine document holds most
       of the book, split it on the first signal that exists: internal headings, then resolvable
       TOC fragments to anchors, then numbered paragraph titles. A book with none of the three
       stays one section and the import says so. Measured across the 15 single-document EPUBs:
@@ -99,17 +100,17 @@ this task consumes it, and T102's own file records what it reports.
       exact conditions, the three-level nesting (`CHAPTER` marker, then arabic parts, then roman
       sections), and the corpus-wide measurement that it splits no apparatus document are in the
       F13 intent; the constants carry that count beside them.
-- [ ] **S4a, the paragraph rung is proved against its two false friends.** A footnote list and a
+- [x] **S4a, the paragraph rung is proved against its two false friends.** A footnote list and a
       table of contents are both runs of `N.` paragraphs. Tests must show all three: a numbered
       note list produces no split (*A Dying Colonialism* has 45 such notes); a TOC section
       produces no split (36 apparatus-titled spine documents, 0 split); and a genuine two-level
       outline nests rather than flattens (*Orientalism* gives 3 parts and 12 sections, not 12
       flat sections).
-- [ ] Front matter is not searchable content: a TOC, a copyright page, a publisher blurb and an
+- [x] Front matter is not searchable content: a TOC, a copyright page, a publisher blurb and an
       Internet Archive notice are excluded. Title-based, following `nonProseTitles`: a title has
       to name apparatus explicitly to be dropped.
-- [ ] `extractorVersion` is bumped in the same commit as the adapter change.
-- [ ] A re-import rewrites the affected rows and does not report them `unchanged`.
+- [x] `extractorVersion` is bumped in the same commit as the adapter change.
+- [x] A re-import rewrites the affected rows and does not report them `unchanged`.
 
 ## Tests to add
 
@@ -224,3 +225,19 @@ make verify
 
 Any capable model for S1 and S2; S3 and S4 need care with fixtures, and the risk is in the
 fixture rather than the code.
+
+## Commits
+
+| Subject | SHA |
+| ------- | --- |
+| F13 T75 S1 Give documents a date precision, nullable dates and TOC-driven EPUB chapters. | bdd9d44 |
+| F13 T75 S2 Record close-out for the EPUB structure task. | — |
+
+## Learnings
+
+Routine implementation following the intent; the main care points were TOC href fallback resolution against the archive, keeping the empty-section guard from deleting bare-path books, and verifying the paragraph ladder against its footnote-list and numbered-list false friends.
+
+## Manual test
+
+1. Re-import an EPUB with the local stack (`go -C backend run ./cmd/tributary-cli import ...`) and inspect the stored document: sections are named from the TOC, front matter is absent, and undated books have `published_at = null` with `date_precision = unknown`.
+2. Run `make verify`: lint, boundary, comment and unit tests pass.
