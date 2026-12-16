@@ -61,7 +61,8 @@ environment secret `TRIBUTARY_KEYS__ENCRYPTION_KEY`. Keys are validated for form
 | S | Subject | SHA |
 | --- | --- | --- |
 | S1 | `V0B F01 T02 S1 Record the operating files and phase stubs.` | `2835247` |
-| S2 | `V0B F01 T02 S2 Load the key-encryption secret from the environment.` | — |
+| S2 | `V0B F01 T02 S2 Load the key-encryption secret from the environment.` | `266637c` |
+| S3 | `V0B F01 T02 S3 Add the provider key sealing package.` | — |
 
 ## Execution plan (filled by /task-1-plan)
 
