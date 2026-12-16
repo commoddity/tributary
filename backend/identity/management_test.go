@@ -337,3 +337,116 @@ func TestSetRolesRemovesExistingRolesBeforeAssigning(t *testing.T) {
 		t.Fatalf("post call = %q, want the new role", calls[2])
 	}
 }
+
+func TestCreateUserSendsThrowawayPasswordAndReturnsID(t *testing.T) {
+	m := newMgmtServer(t)
+	seen := map[string]any{}
+	m.ts.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/oauth/token") {
+			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "t", "expires_in": 3600})
+			return
+		}
+		if r.Method == http.MethodPost && r.URL.Path == "/api/v2/users" {
+			_ = json.NewDecoder(r.Body).Decode(&seen)
+			_ = json.NewEncoder(w).Encode(map[string]any{"user_id": "auth0|new"})
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	})
+	mg := newMgmt(t, m)
+	id, err := mg.CreateUser(t.Context(), "new@example.test", "Username-Password-Authentication", Limits{})
+	if err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
+	if id != "auth0|new" {
+		t.Fatalf("id = %q", id)
+	}
+	pw, _ := seen["password"].(string)
+	if len(pw) < 32 {
+		t.Fatalf("password length = %d, want a long random throwaway", len(pw))
+	}
+	if seen["connection"] != "Username-Password-Authentication" || seen["email"] != "new@example.test" {
+		t.Fatalf("body = %v", seen)
+	}
+	if seen["app_metadata"] != nil {
+		t.Fatalf("zero limits should omit app_metadata, got %v", seen["app_metadata"])
+	}
+}
+
+func TestCreateUserIncludesLimitsMetadata(t *testing.T) {
+	m := newMgmtServer(t)
+	var seen map[string]any
+	m.ts.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/oauth/token") {
+			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "t", "expires_in": 3600})
+			return
+		}
+		_ = json.NewDecoder(r.Body).Decode(&seen)
+		_ = json.NewEncoder(w).Encode(map[string]any{"user_id": "auth0|new"})
+	})
+	mg := newMgmt(t, m)
+	if _, err := mg.CreateUser(t.Context(), "new@example.test", "conn", Limits{DailyQuick: 7}); err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
+	meta, _ := seen["app_metadata"].(map[string]any)
+	trib, _ := meta["tributary"].(map[string]any)
+	if trib == nil || trib["daily_quick"] != float64(7) {
+		t.Fatalf("app_metadata = %v", seen["app_metadata"])
+	}
+}
+
+func TestPasswordChangeTicketReturnsOneTimeURL(t *testing.T) {
+	m := newMgmtServer(t)
+	var seen map[string]any
+	m.ts.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/oauth/token") {
+			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "t", "expires_in": 3600})
+			return
+		}
+		if r.Method == http.MethodPost && r.URL.Path == "/api/v2/tickets/password-change" {
+			_ = json.NewDecoder(r.Body).Decode(&seen)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ticket": "https://auth.test/cb?ticket=t1"})
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	})
+	mg := newMgmt(t, m)
+	ticket, err := mg.PasswordChangeTicket(t.Context(), "auth0|new", "https://app.test/")
+	if err != nil {
+		t.Fatalf("PasswordChangeTicket: %v", err)
+	}
+	if ticket != "https://auth.test/cb?ticket=t1" {
+		t.Fatalf("ticket = %q", ticket)
+	}
+	if seen["user_id"] != "auth0|new" || seen["result_url"] != "https://app.test/" || seen["mark_email_as_verified"] != true {
+		t.Fatalf("body = %v", seen)
+	}
+}
+
+func TestUpdateLimitsPatchesAppMetadata(t *testing.T) {
+	m := newMgmtServer(t)
+	var method, path string
+	var seen map[string]any
+	m.ts.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/oauth/token") {
+			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "t", "expires_in": 3600})
+			return
+		}
+		method, path = r.Method, r.URL.Path
+		_ = json.NewDecoder(r.Body).Decode(&seen)
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{}`))
+	})
+	mg := newMgmt(t, m)
+	if err := mg.UpdateLimits(t.Context(), "auth0|u", Limits{DailyQuick: 7, DailyResearch: 2}); err != nil {
+		t.Fatalf("UpdateLimits: %v", err)
+	}
+	if method != http.MethodPatch || !strings.HasSuffix(path, "/api/v2/users/auth0|u") {
+		t.Fatalf("%s %s", method, path)
+	}
+	meta, _ := seen["app_metadata"].(map[string]any)
+	trib, _ := meta["tributary"].(map[string]any)
+	if trib["daily_quick"] != float64(7) || trib["daily_research"] != float64(2) {
+		t.Fatalf("body = %v", seen)
+	}
+}
