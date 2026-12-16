@@ -1,6 +1,6 @@
 # T04 — Execute metered generation with the subject's DeepSeek key
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F01
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T03
@@ -25,6 +25,7 @@ subject (for example `system:suggestions`) keeps the instance environment key.
 | 2026-12-16 | created | — | Pending | stub from the confirmed F01 intent | |
 | 2026-12-16 | planned | Pending | Planned | execution plan filled | |
 | 2026-12-16 | started | Planned | InProgress | execution started | |
+| 2026-12-16 | closed | InProgress | Done | S1-S5 committed; make verify green | |
 
 ## Requirements
 

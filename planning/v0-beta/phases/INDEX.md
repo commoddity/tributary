@@ -33,7 +33,7 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | T01 | F01 | [Refuse public sign-up at startup](./F01/T01-refuse-public-signup.md) | ✅ | — | T02 | L3 | Startup guard on the configured auth connection; local seed disables sign-up |
 | T02 | F01 | [Store encrypted per-user provider keys](./F01/T02-user-provider-key-store.md) | ✅ | T01 | T03 | L3 | `user_provider_keys` table, AES-256-GCM, env encryption secret |
 | T03 | F01 | [Admin endpoints and view for user provider keys](./F01/T03-admin-key-capture.md) | ✅ | T02 | T04 | L7 | Invite key, `PUT /v1/admin/users/{id}/key`, metadata in admin view and OpenAPI |
-| T04 | F01 | [Execute metered generation with the subject's DeepSeek key](./F01/T04-per-subject-deepseek-execution.md) | InProgress | T03 | T05 | L5 | Dynamic chain key resolution; no instance DeepSeek fallback |
+| T04 | F01 | [Execute metered generation with the subject's DeepSeek key](./F01/T04-per-subject-deepseek-execution.md) | ✅ | T03 | T05 | L5 | Dynamic chain key resolution; no instance DeepSeek fallback |
 | T05 | F01 | [Estimate usage reservations from assembled prompts](./F01/T05-prompt-sized-reservations.md) | Pending | T04 | T06 | L4 | Clarify reserves from the assembled prompt before opening SSE |
 | T06 | F01 | [Enforce monthly cap per subject](./F01/T06-per-subject-monthly-cap.md) | Pending | T05 | T07 | L4 | Per-subject sums in ledger, research creation and admin spend |
 | T07 | F01 | [F01 proof](./F01/T07-f01-proof.md) | Pending | T06 | T08 | L8 | Manual ZeroAuthy walkthrough, auth hardening, docs |
