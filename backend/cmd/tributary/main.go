@@ -386,11 +386,13 @@ func buildServer(
 				read := admin.Deps{
 					Directory: mgmt,
 					Usage:     admin.SettingsAdapter{Store: st},
+					Keys:      admin.ProviderKeyAdapter{Store: st},
 					Log:       slog.New(handler),
 				}
 				write := admin.WriteDeps{
 					Writer: mgmt, Overrides: invalidator,
 					Settings:   admin.SettingsAdapter{Store: st},
+					Keys:       admin.ProviderKeyAdapter{Store: st},
 					Roles:      adminRoles(mgmt),
 					Connection: cfg.IdentityConnection,
 					ResultURL:  cfg.WebAuth.LogoutRedirectURI,

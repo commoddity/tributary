@@ -267,6 +267,18 @@ components:
         daily_quick_used: {type: integer}
         daily_quick_limit: {type: integer}
         limit_is_override: {type: boolean}
+        key:
+          type: [object, "null"]
+          properties:
+            provider: {type: string}
+            label: {type: string}
+            last4: {type: string}
+    ProviderKeyMeta:
+      type: object
+      properties:
+        provider: {type: string}
+        label: {type: string}
+        last4: {type: string}
     AdminSettings:
       type: object
       properties:
@@ -584,6 +596,8 @@ paths:
               properties:
                 email: {type: string}
                 role: {type: string, enum: [reader, researcher, admin]}
+                key: {type: string, description: Optional DeepSeek API key stored encrypted for the new user.}
+                label: {type: string, description: Optional label for the key, at most 64 bytes.}
       responses:
         "201":
           description: The created user and its ticket URL.
@@ -595,7 +609,7 @@ paths:
                   id: {type: string}
                   ticket: {type: string}
         "400":
-          description: The email or role is not valid.
+          description: The email or role is not valid, or the key is not a valid DeepSeek key.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
@@ -677,6 +691,48 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
         "403":
           description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/admin/users/{id}/key:
+    put:
+      summary: Set or replace one user's DeepSeek API key.
+      description: Requires admin:manage. Returns metadata only, never the key, hash or ciphertext.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key]
+              properties:
+                key: {type: string, description: DeepSeek API key starting with sk-.}
+                label: {type: string, description: Optional label, at most 64 bytes.}
+      responses:
+        "200":
+          description: The stored key metadata.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProviderKeyMeta"}
+        "400":
+          description: The key is not a valid DeepSeek key or the label is too long.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "500":
+          description: The key store is unavailable or failed.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}

@@ -53,6 +53,7 @@ type WriteDeps struct {
 	Connection string
 	// ResultURL is where the password-change ticket sends the invitee.
 	ResultURL string
+	Keys      ProviderKeyStore
 	Log       *slog.Logger
 }
 
@@ -66,6 +67,7 @@ type WriteHandlers struct {
 	Invite    http.Handler
 	SetRoles  http.Handler
 	SetLimits http.Handler
+	SetKey    http.Handler
 	Save      http.Handler
 }
 
@@ -84,6 +86,7 @@ func NewWrites(d WriteDeps) WriteHandlers {
 		Invite:    http.HandlerFunc(h.inviteUser),
 		SetRoles:  http.HandlerFunc(h.setRoles),
 		SetLimits: http.HandlerFunc(h.setLimits),
+		SetKey:    http.HandlerFunc(h.setKey),
 		Save:      http.HandlerFunc(h.saveSettings),
 	}
 }
@@ -94,6 +97,8 @@ func (h *writeHandler) inviteUser(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Email string `json:"email"`
 		Role  string `json:"role"`
+		Key   string `json:"key"`
+		Label string `json:"label"`
 	}
 	if err := decode(w, r, &body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_body", "body must be JSON")
@@ -109,6 +114,17 @@ func (h *writeHandler) inviteUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_role", "role is not one this instance assigns")
 		return
 	}
+	label := ""
+	if body.Key != "" {
+		if valid, message := h.validKey(body.Key); !valid {
+			writeError(w, http.StatusBadRequest, "invalid_key", message)
+			return
+		}
+		if label, ok = normalizeKeyLabel(body.Label); !ok {
+			writeError(w, http.StatusBadRequest, "invalid_label", "label is too long")
+			return
+		}
+	}
 
 	id, err := h.deps.Writer.CreateUser(r.Context(), email, h.deps.Connection, identity.Limits{})
 	if err != nil {
@@ -117,6 +133,9 @@ func (h *writeHandler) inviteUser(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := h.deps.Writer.SetRoles(r.Context(), id, []string{roleID}); err != nil {
 		h.writeError(w, r, "set_roles", "invite user", err)
+		return
+	}
+	if body.Key != "" && !h.storeProviderKey(w, r, id, label, body.Key) {
 		return
 	}
 	ticket, err := h.deps.Writer.PasswordChangeTicket(r.Context(), id, h.deps.ResultURL)

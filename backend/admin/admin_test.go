@@ -7,12 +7,14 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/commoddity/tributary/backend/admin"
 	"github.com/commoddity/tributary/backend/auth"
 	"github.com/commoddity/tributary/backend/auth/authtest"
+	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/identity"
 	"github.com/commoddity/tributary/backend/server"
 )
@@ -205,5 +207,75 @@ func TestAdminDirectoryError(t *testing.T) {
 	}
 	if body["error"] != "identity_unavailable" {
 		t.Fatalf("body = %v", body)
+	}
+}
+
+type fakeKeyReader struct {
+	metas map[string]store.ProviderKeyMeta
+	got   []string
+}
+
+func (f *fakeKeyReader) ListProviderKeyMeta(_ context.Context, subjects []string) (map[string]store.ProviderKeyMeta, error) {
+	f.got = subjects
+	out := map[string]store.ProviderKeyMeta{}
+	for _, s := range subjects {
+		if m, ok := f.metas[s]; ok {
+			out[s] = m
+		}
+	}
+	return out, nil
+}
+
+func newServerWithKeys(t *testing.T, dir admin.UserDirectory, usage admin.UsageReader, keys admin.ProviderKeyReader) *server.Server {
+	t.Helper()
+	srv := server.New(server.Options{
+		Handler: slog.DiscardHandler, Auth: authtest.Token("admin-token", auth.AdminManage),
+	})
+	read := admin.Deps{Directory: dir, Usage: usage, Keys: keys}
+	server.Mount(srv, server.Deps{Admin: &server.AdminDeps{Read: &read}})
+	return srv
+}
+
+func TestAdminUsersKeyMetadata(t *testing.T) {
+	dir := &fakeDirectory{
+		users: []identity.User{
+			{ID: "auth0|a", Email: "a@example.test"},
+			{ID: "auth0|b", Email: "b@example.test"},
+		},
+	}
+	usage := &fakeUsage{daily: 20}
+	keys := &fakeKeyReader{metas: map[string]store.ProviderKeyMeta{
+		"auth0|a": {Provider: "deepseek", Label: "primary", Last4: "abcd"},
+	}}
+	srv := newServerWithKeys(t, dir, usage, keys)
+
+	rec := get(t, srv, "/v1/admin/users", "admin-token")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body %s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		Users []struct {
+			ID  string `json:"id"`
+			Key *struct {
+				Provider string `json:"provider"`
+				Label    string `json:"label"`
+				Last4    string `json:"last4"`
+			} `json:"key"`
+		} `json:"users"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("body: %v %s", err, rec.Body.String())
+	}
+	if len(body.Users) != 2 {
+		t.Fatalf("users = %d, want 2", len(body.Users))
+	}
+	if body.Users[0].Key == nil || body.Users[0].Key.Last4 != "abcd" || body.Users[0].Key.Label != "primary" {
+		t.Fatalf("user a key = %+v", body.Users[0].Key)
+	}
+	if body.Users[1].Key != nil {
+		t.Fatalf("user b key = %+v, want nil", body.Users[1].Key)
+	}
+	if strings.Contains(rec.Body.String(), "key_hash") || strings.Contains(rec.Body.String(), "ciphertext") {
+		t.Fatal("response leaked key hash or ciphertext")
 	}
 }

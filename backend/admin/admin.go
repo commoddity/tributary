@@ -75,6 +75,7 @@ func (a SettingsAdapter) Settings(ctx context.Context) (UsageSettings, error) {
 type Deps struct {
 	Directory UserDirectory
 	Usage     UsageReader
+	Keys      ProviderKeyReader
 	Log       *slog.Logger
 }
 
@@ -114,7 +115,8 @@ type userRow struct {
 	DailyQuickLimit int    `json:"daily_quick_limit"`
 	// Override reports whether the limit came from app_metadata rather than the
 	// instance default, so the screen can show which is which.
-	Override bool `json:"limit_is_override"`
+	Override bool         `json:"limit_is_override"`
+	Key      *keyMetaJSON `json:"key"`
 }
 
 func (h *handler) listUsers(w http.ResponseWriter, r *http.Request) {
@@ -158,6 +160,18 @@ func (h *handler) listUsers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	subjects := make([]string, 0, len(users))
+	for _, u := range users {
+		subjects = append(subjects, u.ID)
+	}
+	var keyMetas map[string]store.ProviderKeyMeta
+	if h.deps.Keys != nil {
+		keyMetas, err = h.deps.Keys.ListProviderKeyMeta(r.Context(), subjects)
+		if err != nil {
+			h.internalError(w, r, "provider_keys", err)
+			return
+		}
+	}
 	rows := make([]userRow, 0, len(users))
 	for _, u := range users {
 		limit := u.Limits.DailyQuick
@@ -165,12 +179,17 @@ func (h *handler) listUsers(w http.ResponseWriter, r *http.Request) {
 		if !override {
 			limit = settings.DailyQuick
 		}
+		var key *keyMetaJSON
+		if meta, ok := keyMetas[u.ID]; ok {
+			key = &keyMetaJSON{Provider: meta.Provider, Label: meta.Label, Last4: meta.Last4}
+		}
 		rows = append(rows, userRow{
 			ID: u.ID, Email: u.Email, EmailVerified: u.EmailVerified, Blocked: u.Blocked,
 			Role:            subjectRole[u.ID],
 			DailyQuickUsed:  counts[u.ID],
 			DailyQuickLimit: limit,
 			Override:        override,
+			Key:             key,
 		})
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Email < rows[j].Email })
