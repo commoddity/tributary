@@ -49,6 +49,8 @@ erDiagram
         string filter_provider
         string filter_topics
         boolean filter_journalism
+        string reproduced_work
+        string reproduced_authors
     }
     conversations {
         string id PK
@@ -120,6 +122,8 @@ erDiagram
         string source_url
         string authors
         string source_link
+        string reproduced_work
+        string reproduced_authors
     }
     messages {
         string id PK
@@ -174,6 +178,8 @@ erDiagram
         string section_path
         boolean truncated
         string created_at
+        string reproduced_work
+        string reproduced_authors
     }
     research_harvests {
         string job_id PK, FK
@@ -253,6 +259,8 @@ erDiagram
         string text
         int start_char
         int end_char
+        string reproduced_work
+        string reproduced_authors
     }
     segments {
         int id PK

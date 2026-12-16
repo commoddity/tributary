@@ -210,9 +210,16 @@ func (s *Store) CreateDocument(ctx context.Context, in NewDocument) (int64, erro
 
 func insertSectionsSegments(ctx context.Context, q db.Querier, id int64, d contract.Document) error {
 	for i, sec := range d.Sections {
+		var work string
+		var authors []string
+		if sec.Attribution != nil {
+			work = sec.Attribution.Work
+			authors = sec.Attribution.Authors
+		}
 		if err := q.InsertSection(ctx, db.InsertSectionParams{
 			DocumentID: id, Ordinal: int32(i), Path: sec.Path, Title: sec.Title, Text: sec.Text,
 			StartChar: int32(sec.StartChar), EndChar: int32(sec.EndChar),
+			ReproducedWork: work, ReproducedAuthors: nonNilStrings(authors),
 		}); err != nil {
 			return fmt.Errorf("store: section %d: %w", i, err)
 		}
@@ -264,6 +271,7 @@ func chunkParams(documentID int64, doc contract.Document, c chunk.Chunk) db.Inse
 		FilterKind: string(doc.Kind), FilterPublishedAt: timestamptzOfPtr(doc.PublishedAt),
 		FilterLanguage: lang, FilterSource: doc.Source.ID, FilterProvider: doc.Provider, FilterTopics: topics,
 		FilterJournalism: doc.IsJournalism,
+		ReproducedWork:   c.ReproducedWork, ReproducedAuthors: nonNilStrings(c.ReproducedAuthors),
 	}
 }
 

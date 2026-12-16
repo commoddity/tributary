@@ -20,8 +20,10 @@ INSERT INTO documents (
 RETURNING id;
 
 -- name: InsertSection :exec
-INSERT INTO sections (document_id, ordinal, path, title, text, start_char, end_char)
-VALUES ($1, $2, $3, $4, $5, $6, $7);
+INSERT INTO sections (
+  document_id, ordinal, path, title, text, start_char, end_char,
+  reproduced_work, reproduced_authors
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
 
 -- name: InsertSegment :exec
 INSERT INTO segments (document_id, ordinal, start_ms, end_ms, speaker, text, words)
@@ -33,10 +35,10 @@ INSERT INTO chunks (
   chunker_version, section_path, section_index, start_char, end_char,
   start_ms, end_ms, segment_start, segment_end,
   filter_kind, filter_published_at, filter_language, filter_source, filter_provider, filter_topics,
-  filter_journalism
+  filter_journalism, reproduced_work, reproduced_authors
 ) VALUES (
   $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
-  $17, $18, $19, $20, $21, $22, $23
+  $17, $18, $19, $20, $21, $22, $23, $24, $25
 )
 RETURNING id;
 
@@ -237,7 +239,7 @@ ORDER BY id;
 
 -- name: ListChunksByIDs :many
 SELECT id, document_id, ordinal, section_path, start_char, end_char, start_ms, end_ms,
-  filter_provider, filter_source
+  filter_provider, filter_source, reproduced_work, reproduced_authors
 FROM chunks
 WHERE id = ANY($1::bigint[]);
 

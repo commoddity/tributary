@@ -62,6 +62,10 @@ func splitSections(doc contract.Document, maxTokens int) ([]Chunk, error) {
 				StartChar:    ptr(sec.StartChar + sp.start),
 				EndChar:      ptr(sec.StartChar + sp.end),
 			}
+			if sec.Attribution != nil {
+				c.ReproducedWork = sec.Attribution.Work
+				c.ReproducedAuthors = append([]string(nil), sec.Attribution.Authors...)
+			}
 			if err := finish(&c, len(chunks), hdr, string(runes[sp.start:sp.end])); err != nil {
 				return nil, err
 			}

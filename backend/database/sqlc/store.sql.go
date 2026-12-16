@@ -385,10 +385,10 @@ INSERT INTO chunks (
   chunker_version, section_path, section_index, start_char, end_char,
   start_ms, end_ms, segment_start, segment_end,
   filter_kind, filter_published_at, filter_language, filter_source, filter_provider, filter_topics,
-  filter_journalism
+  filter_journalism, reproduced_work, reproduced_authors
 ) VALUES (
   $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
-  $17, $18, $19, $20, $21, $22, $23
+  $17, $18, $19, $20, $21, $22, $23, $24, $25
 )
 RETURNING id
 `
@@ -417,6 +417,8 @@ type InsertChunkParams struct {
 	FilterProvider    string
 	FilterTopics      []string
 	FilterJournalism  bool
+	ReproducedWork    string
+	ReproducedAuthors []string
 }
 
 func (q *Queries) InsertChunk(ctx context.Context, arg InsertChunkParams) (int64, error) {
@@ -444,6 +446,8 @@ func (q *Queries) InsertChunk(ctx context.Context, arg InsertChunkParams) (int64
 		arg.FilterProvider,
 		arg.FilterTopics,
 		arg.FilterJournalism,
+		arg.ReproducedWork,
+		arg.ReproducedAuthors,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -606,18 +610,22 @@ func (q *Queries) InsertIngestRunItem(ctx context.Context, arg InsertIngestRunIt
 }
 
 const insertSection = `-- name: InsertSection :exec
-INSERT INTO sections (document_id, ordinal, path, title, text, start_char, end_char)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO sections (
+  document_id, ordinal, path, title, text, start_char, end_char,
+  reproduced_work, reproduced_authors
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 `
 
 type InsertSectionParams struct {
-	DocumentID int64
-	Ordinal    int32
-	Path       []string
-	Title      string
-	Text       string
-	StartChar  int32
-	EndChar    int32
+	DocumentID        int64
+	Ordinal           int32
+	Path              []string
+	Title             string
+	Text              string
+	StartChar         int32
+	EndChar           int32
+	ReproducedWork    string
+	ReproducedAuthors []string
 }
 
 func (q *Queries) InsertSection(ctx context.Context, arg InsertSectionParams) error {
@@ -629,6 +637,8 @@ func (q *Queries) InsertSection(ctx context.Context, arg InsertSectionParams) er
 		arg.Text,
 		arg.StartChar,
 		arg.EndChar,
+		arg.ReproducedWork,
+		arg.ReproducedAuthors,
 	)
 	return err
 }
@@ -734,22 +744,24 @@ func (q *Queries) ListChunksByDocument(ctx context.Context, documentID int64) ([
 
 const listChunksByIDs = `-- name: ListChunksByIDs :many
 SELECT id, document_id, ordinal, section_path, start_char, end_char, start_ms, end_ms,
-  filter_provider, filter_source
+  filter_provider, filter_source, reproduced_work, reproduced_authors
 FROM chunks
 WHERE id = ANY($1::bigint[])
 `
 
 type ListChunksByIDsRow struct {
-	ID             int64
-	DocumentID     int64
-	Ordinal        int32
-	SectionPath    []string
-	StartChar      pgtype.Int4
-	EndChar        pgtype.Int4
-	StartMs        pgtype.Int8
-	EndMs          pgtype.Int8
-	FilterProvider string
-	FilterSource   string
+	ID                int64
+	DocumentID        int64
+	Ordinal           int32
+	SectionPath       []string
+	StartChar         pgtype.Int4
+	EndChar           pgtype.Int4
+	StartMs           pgtype.Int8
+	EndMs             pgtype.Int8
+	FilterProvider    string
+	FilterSource      string
+	ReproducedWork    string
+	ReproducedAuthors []string
 }
 
 func (q *Queries) ListChunksByIDs(ctx context.Context, dollar_1 []int64) ([]ListChunksByIDsRow, error) {
@@ -772,6 +784,8 @@ func (q *Queries) ListChunksByIDs(ctx context.Context, dollar_1 []int64) ([]List
 			&i.EndMs,
 			&i.FilterProvider,
 			&i.FilterSource,
+			&i.ReproducedWork,
+			&i.ReproducedAuthors,
 		); err != nil {
 			return nil, err
 		}

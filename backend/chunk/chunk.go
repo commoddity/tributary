@@ -24,22 +24,24 @@ type Config struct {
 // Chunk is one ordered piece of a document. Header is used only for
 // embedding and keyword search.
 type Chunk struct {
-	Ordinal        int
-	Header         string
-	Text           string
-	SearchText     string
-	TokenCount     int
-	ContentHash    string
-	ChunkerVersion string
-	SectionPath    []string
-	SectionIndex   *int
-	StartChar      *int
-	EndChar        *int
-	StartMs        *int64
-	EndMs          *int64
-	SegmentStart   *int
-	SegmentEnd     *int
-	Words          []contract.Word
+	Ordinal           int
+	Header            string
+	Text              string
+	SearchText        string
+	TokenCount        int
+	ContentHash       string
+	ChunkerVersion    string
+	SectionPath       []string
+	SectionIndex      *int
+	StartChar         *int
+	EndChar           *int
+	StartMs           *int64
+	EndMs             *int64
+	SegmentStart      *int
+	SegmentEnd        *int
+	Words             []contract.Word
+	ReproducedWork    string
+	ReproducedAuthors []string
 }
 
 // Split turns a normalized document into ordered chunks. It does not validate

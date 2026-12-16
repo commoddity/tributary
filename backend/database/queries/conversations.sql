@@ -130,14 +130,14 @@ DELETE FROM message_citations WHERE message_id = $1;
 -- name: InsertMessageCitation :exec
 INSERT INTO message_citations (
   message_id, n, chunk_id, document_id, title, kind, source, published_at, quote, locator, deep_link,
-  source_name, source_url, authors, source_link
+  source_name, source_url, authors, source_link, reproduced_work, reproduced_authors
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17
 );
 
 -- name: ListCitationsByMessage :many
 SELECT message_id, n, chunk_id, document_id, title, kind, source, published_at, quote, locator, deep_link,
-  source_name, source_url, authors, source_link
+  source_name, source_url, authors, source_link, reproduced_work, reproduced_authors
 FROM message_citations
 WHERE message_id = $1
 ORDER BY n ASC;

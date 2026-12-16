@@ -203,28 +203,30 @@ func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (I
 const insertMessageCitation = `-- name: InsertMessageCitation :exec
 INSERT INTO message_citations (
   message_id, n, chunk_id, document_id, title, kind, source, published_at, quote, locator, deep_link,
-  source_name, source_url, authors, source_link
+  source_name, source_url, authors, source_link, reproduced_work, reproduced_authors
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17
 )
 `
 
 type InsertMessageCitationParams struct {
-	MessageID   pgtype.UUID
-	N           int32
-	ChunkID     int64
-	DocumentID  int64
-	Title       string
-	Kind        string
-	Source      string
-	PublishedAt pgtype.Timestamptz
-	Quote       string
-	Locator     []byte
-	DeepLink    string
-	SourceName  string
-	SourceUrl   string
-	Authors     []string
-	SourceLink  string
+	MessageID         pgtype.UUID
+	N                 int32
+	ChunkID           int64
+	DocumentID        int64
+	Title             string
+	Kind              string
+	Source            string
+	PublishedAt       pgtype.Timestamptz
+	Quote             string
+	Locator           []byte
+	DeepLink          string
+	SourceName        string
+	SourceUrl         string
+	Authors           []string
+	SourceLink        string
+	ReproducedWork    string
+	ReproducedAuthors []string
 }
 
 func (q *Queries) InsertMessageCitation(ctx context.Context, arg InsertMessageCitationParams) error {
@@ -244,13 +246,15 @@ func (q *Queries) InsertMessageCitation(ctx context.Context, arg InsertMessageCi
 		arg.SourceUrl,
 		arg.Authors,
 		arg.SourceLink,
+		arg.ReproducedWork,
+		arg.ReproducedAuthors,
 	)
 	return err
 }
 
 const listCitationsByMessage = `-- name: ListCitationsByMessage :many
 SELECT message_id, n, chunk_id, document_id, title, kind, source, published_at, quote, locator, deep_link,
-  source_name, source_url, authors, source_link
+  source_name, source_url, authors, source_link, reproduced_work, reproduced_authors
 FROM message_citations
 WHERE message_id = $1
 ORDER BY n ASC
@@ -281,6 +285,8 @@ func (q *Queries) ListCitationsByMessage(ctx context.Context, messageID pgtype.U
 			&i.SourceUrl,
 			&i.Authors,
 			&i.SourceLink,
+			&i.ReproducedWork,
+			&i.ReproducedAuthors,
 		); err != nil {
 			return nil, err
 		}

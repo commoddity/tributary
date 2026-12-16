@@ -26,6 +26,8 @@ SELECT
   c.end_ms,
   c.segment_start,
   c.segment_end,
+  c.reproduced_work,
+  c.reproduced_authors,
   d.kind,
   d.content_kind,
   d.title,
@@ -44,30 +46,32 @@ WHERE c.id = $1
 `
 
 type GetReadingChunkRow struct {
-	ID            int64
-	DocumentID    int64
-	Ordinal       int32
-	Text          string
-	TokenCount    int32
-	SectionPath   []string
-	SectionIndex  pgtype.Int4
-	StartChar     pgtype.Int4
-	EndChar       pgtype.Int4
-	StartMs       pgtype.Int8
-	EndMs         pgtype.Int8
-	SegmentStart  pgtype.Int4
-	SegmentEnd    pgtype.Int4
-	Kind          string
-	ContentKind   string
-	Title         string
-	Authors       []string
-	PublishedAt   pgtype.Timestamptz
-	DatePrecision string
-	CanonicalUrl  pgtype.Text
-	MediaUrl      pgtype.Text
-	SourceName    pgtype.Text
-	SourceUrl     pgtype.Text
-	Summary       pgtype.Text
+	ID                int64
+	DocumentID        int64
+	Ordinal           int32
+	Text              string
+	TokenCount        int32
+	SectionPath       []string
+	SectionIndex      pgtype.Int4
+	StartChar         pgtype.Int4
+	EndChar           pgtype.Int4
+	StartMs           pgtype.Int8
+	EndMs             pgtype.Int8
+	SegmentStart      pgtype.Int4
+	SegmentEnd        pgtype.Int4
+	ReproducedWork    string
+	ReproducedAuthors []string
+	Kind              string
+	ContentKind       string
+	Title             string
+	Authors           []string
+	PublishedAt       pgtype.Timestamptz
+	DatePrecision     string
+	CanonicalUrl      pgtype.Text
+	MediaUrl          pgtype.Text
+	SourceName        pgtype.Text
+	SourceUrl         pgtype.Text
+	Summary           pgtype.Text
 }
 
 func (q *Queries) GetReadingChunk(ctx context.Context, id int64) (GetReadingChunkRow, error) {
@@ -87,6 +91,8 @@ func (q *Queries) GetReadingChunk(ctx context.Context, id int64) (GetReadingChun
 		&i.EndMs,
 		&i.SegmentStart,
 		&i.SegmentEnd,
+		&i.ReproducedWork,
+		&i.ReproducedAuthors,
 		&i.Kind,
 		&i.ContentKind,
 		&i.Title,
@@ -141,19 +147,21 @@ func (q *Queries) ListChunkTexts(ctx context.Context, dollar_1 []int64) ([]ListC
 }
 
 const listReadingSections = `-- name: ListReadingSections :many
-SELECT ordinal, path, title, text, start_char, end_char
+SELECT ordinal, path, title, text, start_char, end_char, reproduced_work, reproduced_authors
 FROM sections
 WHERE document_id = $1
 ORDER BY ordinal
 `
 
 type ListReadingSectionsRow struct {
-	Ordinal   int32
-	Path      []string
-	Title     string
-	Text      string
-	StartChar int32
-	EndChar   int32
+	Ordinal           int32
+	Path              []string
+	Title             string
+	Text              string
+	StartChar         int32
+	EndChar           int32
+	ReproducedWork    string
+	ReproducedAuthors []string
 }
 
 func (q *Queries) ListReadingSections(ctx context.Context, documentID int64) ([]ListReadingSectionsRow, error) {
@@ -172,6 +180,8 @@ func (q *Queries) ListReadingSections(ctx context.Context, documentID int64) ([]
 			&i.Text,
 			&i.StartChar,
 			&i.EndChar,
+			&i.ReproducedWork,
+			&i.ReproducedAuthors,
 		); err != nil {
 			return nil, err
 		}

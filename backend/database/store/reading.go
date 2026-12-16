@@ -13,30 +13,32 @@ import (
 
 // ReadingChunk is one stored chunk plus the document fields Expand needs.
 type ReadingChunk struct {
-	ID            int64
-	DocumentID    int64
-	Ordinal       int
-	Text          string
-	TokenCount    int
-	SectionPath   []string
-	SectionIndex  *int
-	StartChar     *int
-	EndChar       *int
-	StartMs       *int64
-	EndMs         *int64
-	SegmentStart  *int
-	SegmentEnd    *int
-	Kind          contract.Kind
-	ContentKind   string
-	Title         string
-	Authors       []string
-	PublishedAt   *time.Time
-	DatePrecision contract.DatePrecision
-	CanonicalURL  string
-	MediaURL      string
-	SourceName    string
-	SourceURL     string
-	Summary       string
+	ID                int64
+	DocumentID        int64
+	Ordinal           int
+	Text              string
+	TokenCount        int
+	SectionPath       []string
+	SectionIndex      *int
+	StartChar         *int
+	EndChar           *int
+	StartMs           *int64
+	EndMs             *int64
+	SegmentStart      *int
+	SegmentEnd        *int
+	ReproducedWork    string
+	ReproducedAuthors []string
+	Kind              contract.Kind
+	ContentKind       string
+	Title             string
+	Authors           []string
+	PublishedAt       *time.Time
+	DatePrecision     contract.DatePrecision
+	CanonicalURL      string
+	MediaURL          string
+	SourceName        string
+	SourceURL         string
+	Summary           string
 }
 
 // ReadingSection is one stored section in ordinal order.
@@ -45,6 +47,8 @@ type ReadingSection struct {
 	Path               []string
 	Title, Text        string
 	StartChar, EndChar int
+	ReproducedWork     string
+	ReproducedAuthors  []string
 }
 
 // ReadingSegment is one stored transcript segment in ordinal order.
@@ -96,6 +100,7 @@ func (s *Store) ListReadingSections(ctx context.Context, documentID int64) ([]Re
 		out[i] = ReadingSection{
 			Ordinal: int(row.Ordinal), Path: copyStrings(row.Path), Title: row.Title, Text: row.Text,
 			StartChar: int(row.StartChar), EndChar: int(row.EndChar),
+			ReproducedWork: row.ReproducedWork, ReproducedAuthors: copyStrings(row.ReproducedAuthors),
 		}
 	}
 	return out, nil
@@ -134,6 +139,7 @@ func readingChunk(row db.GetReadingChunkRow) ReadingChunk {
 		SectionIndex: int4Ptr(row.SectionIndex), StartChar: int4Ptr(row.StartChar), EndChar: int4Ptr(row.EndChar),
 		StartMs: int8Ptr(row.StartMs), EndMs: int8Ptr(row.EndMs),
 		SegmentStart: int4Ptr(row.SegmentStart), SegmentEnd: int4Ptr(row.SegmentEnd),
+		ReproducedWork: row.ReproducedWork, ReproducedAuthors: copyStrings(row.ReproducedAuthors),
 		Kind: contract.Kind(row.Kind), ContentKind: row.ContentKind, Title: row.Title,
 		Authors: append([]string{}, row.Authors...), PublishedAt: timestamptzPtr(row.PublishedAt), DatePrecision: contract.DatePrecision(row.DatePrecision),
 		CanonicalURL: textString(row.CanonicalUrl), MediaURL: textString(row.MediaUrl),

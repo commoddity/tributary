@@ -538,6 +538,25 @@ func TestSplitBook(t *testing.T) {
 	}
 }
 
+func TestSplitCarriesSectionAttribution(t *testing.T) {
+	doc := fixture(t, "book.json")
+	doc.Sections[0].Attribution = &contract.Attribution{Work: "Harbor Notes", Authors: []string{"A. Writer"}}
+	chunks := split(t, doc, defaultConfig)
+	if len(chunks) != 2 {
+		t.Fatalf("got %d chunks, want 2", len(chunks))
+	}
+	if chunks[0].ReproducedWork != "Harbor Notes" || !slices.Equal(chunks[0].ReproducedAuthors, []string{"A. Writer"}) {
+		t.Fatalf("chunk 0 attribution = %q %v", chunks[0].ReproducedWork, chunks[0].ReproducedAuthors)
+	}
+	if chunks[1].ReproducedWork != "" || len(chunks[1].ReproducedAuthors) != 0 {
+		t.Fatalf("chunk 1 attribution = %q %v, want none", chunks[1].ReproducedWork, chunks[1].ReproducedAuthors)
+	}
+	chunks[0].ReproducedAuthors[0] = "changed"
+	if doc.Sections[0].Attribution.Authors[0] != "A. Writer" {
+		t.Fatal("chunk authors alias the document attribution")
+	}
+}
+
 func TestSplitLongChaptersStayApart(t *testing.T) {
 	harbor := grow(t, "", "The harbor bell rang.", 400)
 	mountain := grow(t, "", "The mountain road climbed.", 400)

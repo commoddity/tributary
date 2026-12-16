@@ -13,6 +13,8 @@ SELECT
   c.end_ms,
   c.segment_start,
   c.segment_end,
+  c.reproduced_work,
+  c.reproduced_authors,
   d.kind,
   d.content_kind,
   d.title,
@@ -30,7 +32,7 @@ LEFT JOIN sources s ON s.id = d.source_id
 WHERE c.id = $1;
 
 -- name: ListReadingSections :many
-SELECT ordinal, path, title, text, start_char, end_char
+SELECT ordinal, path, title, text, start_char, end_char, reproduced_work, reproduced_authors
 FROM sections
 WHERE document_id = $1
 ORDER BY ordinal;
