@@ -1,16 +1,17 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 
-import type { AdminSettings, AdminSpend, AdminUser, InviteResult } from '@/lib/admin'
+import type { AdminSettings, AdminSpend, AdminUser, InviteResult, ProviderKeyMeta } from '@/lib/admin'
 
 // Props carry every call, so the view tests without a network or a token.
 const props = defineProps<{
   loadUsers: () => Promise<AdminUser[]>
   loadSpend: () => Promise<AdminSpend>
   loadSettings: () => Promise<AdminSettings>
-  invite: (email: string, role: string) => Promise<InviteResult>
+  invite: (email: string, role: string, key?: string, label?: string) => Promise<InviteResult>
   setRole?: (id: string, role: string) => Promise<void>
   setLimits?: (id: string, limits: { daily_quick?: number }) => Promise<void>
+  setKey?: (id: string, key: string, label: string) => Promise<ProviderKeyMeta>
   saveSettings: (settings: AdminSettings) => Promise<void>
 }>()
 
@@ -22,10 +23,14 @@ const settings = ref<AdminSettings | null>(null)
 
 const inviteEmail = ref('')
 const inviteRole = ref('reader')
+const inviteKey = ref('')
+const inviteLabel = ref('')
 const inviteError = ref('')
 const inviteTicket = ref('')
 
 const capInput = ref('')
+const keyInputs = ref<Record<string, string>>({})
+const keyLabels = ref<Record<string, string>>({})
 
 const roles = ['reader', 'researcher', 'admin']
 
@@ -57,13 +62,37 @@ async function submitInvite() {
     inviteError.value = 'Enter a valid email address.'
     return
   }
+  const key = inviteKey.value.trim()
+  const label = inviteLabel.value.trim()
   try {
-    const result = await props.invite(inviteEmail.value.trim(), inviteRole.value)
+    const result = key
+      ? await props.invite(inviteEmail.value.trim(), inviteRole.value, key, label || undefined)
+      : await props.invite(inviteEmail.value.trim(), inviteRole.value)
     inviteTicket.value = result.ticket
     inviteEmail.value = ''
+    inviteKey.value = ''
+    inviteLabel.value = ''
     await load()
   } catch {
     inviteError.value = 'Could not invite that address.'
+  }
+}
+
+async function submitKey(id: string) {
+  if (!props.setKey) {
+    return
+  }
+  const key = (keyInputs.value[id] ?? '').trim()
+  if (!key) {
+    return
+  }
+  try {
+    await props.setKey(id, key, (keyLabels.value[id] ?? '').trim())
+    keyInputs.value[id] = ''
+    keyLabels.value[id] = ''
+    await load()
+  } catch {
+    error.value = 'Could not save that key.'
   }
 }
 
@@ -114,6 +143,26 @@ onMounted(load)
               <option v-for="r in roles" :key="r" :value="r">{{ r }}</option>
             </select>
           </label>
+          <label class="flex flex-col gap-1 text-xs">
+            DeepSeek key <span class="text-muted-foreground">(optional)</span>
+            <input
+              v-model="inviteKey"
+              data-testid="invite-key"
+              type="password"
+              autocomplete="off"
+              class="border-input h-8 rounded-md border bg-transparent px-2 text-sm"
+            >
+          </label>
+          <label class="flex flex-col gap-1 text-xs">
+            Key label
+            <input
+              v-model="inviteLabel"
+              data-testid="invite-label"
+              type="text"
+              autocomplete="off"
+              class="border-input h-8 rounded-md border bg-transparent px-2 text-sm"
+            >
+          </label>
           <button
             type="submit"
             data-testid="invite-submit"
@@ -140,6 +189,8 @@ onMounted(load)
               <th>Role</th>
               <th>Today</th>
               <th>Daily limit</th>
+              <th>Key</th>
+              <th>Replace key</th>
             </tr>
           </thead>
           <tbody>
@@ -150,6 +201,42 @@ onMounted(load)
               <td>
                 {{ u.daily_quick_limit }}
                 <span v-if="u.limit_is_override" class="text-muted-foreground">(custom)</span>
+              </td>
+              <td>
+                <template v-if="u.key">
+                  {{ u.key.label ? `${u.key.label} ` : '' }}••••{{ u.key.last4 }}
+                </template>
+                <template v-else>—</template>
+              </td>
+              <td>
+                <form
+                  v-if="setKey"
+                  class="flex flex-wrap items-center gap-1"
+                  @submit.prevent="submitKey(u.id)"
+                >
+                  <input
+                    v-model="keyInputs[u.id]"
+                    :data-testid="`user-key-input-${u.id}`"
+                    type="password"
+                    autocomplete="off"
+                    placeholder="sk-..."
+                    class="border-input h-7 w-28 rounded-md border bg-transparent px-2 text-xs"
+                  >
+                  <input
+                    v-model="keyLabels[u.id]"
+                    :data-testid="`user-key-label-${u.id}`"
+                    type="text"
+                    placeholder="label"
+                    class="border-input h-7 w-20 rounded-md border bg-transparent px-2 text-xs"
+                  >
+                  <button
+                    type="submit"
+                    :data-testid="`user-key-submit-${u.id}`"
+                    class="border-input hover:bg-accent h-7 rounded-md border px-2 text-xs"
+                  >
+                    Save
+                  </button>
+                </form>
               </td>
             </tr>
           </tbody>

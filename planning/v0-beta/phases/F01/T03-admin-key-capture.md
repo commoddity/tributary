@@ -61,8 +61,8 @@ updated.
 | --- | --- | --- |
 | S1 | `V0B F01 T03 S1 Record the admin key capture plan.` | `89de2f0` |
 | S2 | `V0B F01 T03 S2 Add the provider key metadata list query.` | `3a1a83c` |
-| S3 | `V0B F01 T03 S3 Accept provider keys in the admin write handlers.` | — |
-| S4 | `V0B F01 T03 S4 Document the admin provider key payloads and route.` | — |
+| S3 | `V0B F01 T03 S3 Accept provider keys in the admin write handlers.` | `b8497f3` |
+| S4 | `V0B F01 T03 S4 Document the admin provider key payloads and route.` | `de899bc` |
 | S5 | `V0B F01 T03 S5 Add provider key fields and actions to the admin view.` | — |
 
 ## Execution plan (filled by /task-1-plan)

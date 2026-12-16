@@ -16,6 +16,7 @@ const users: AdminUser[] = [
     limit_is_override: false,
     blocked: false,
     email_verified: true,
+    key: { provider: 'deepseek', label: 'primary', last4: 'abcd' },
   },
   {
     id: 'auth0|b',
@@ -26,6 +27,7 @@ const users: AdminUser[] = [
     limit_is_override: true,
     blocked: false,
     email_verified: false,
+    key: null,
   },
 ]
 
@@ -116,5 +118,40 @@ describe('AdminView', () => {
     await wrapper.find('[data-testid="cap-submit"]').trigger('submit')
     await flushPromises()
     expect(saveSettings).toHaveBeenCalledWith({ daily_quick: 20, daily_research: 1, monthly_cap_usd: 25 })
+  })
+})
+
+describe('AdminView provider keys', () => {
+  it('shows key metadata in the users table', async () => {
+    const wrapper = mountAdmin()
+    await flushPromises()
+    const text = wrapper.text()
+    expect(text).toContain('primary')
+    expect(text).toContain('abcd')
+  })
+
+  it('passes an optional key on invite and clears it after success', async () => {
+    const invite = vi.fn(async () => ({ id: 'auth0|new', ticket: 'https://auth.test/ticket/1' }))
+    const wrapper = mountAdmin({ invite })
+    await flushPromises()
+    await wrapper.find('[data-testid="invite-email"]').setValue('new@example.test')
+    await wrapper.find('[data-testid="invite-key"]').setValue('sk-test-planted-invite-key-0009')
+    await wrapper.find('[data-testid="invite-label"]').setValue('primary')
+    await wrapper.find('[data-testid="invite-submit"]').trigger('submit')
+    await flushPromises()
+    expect(invite).toHaveBeenCalledWith('new@example.test', 'reader', 'sk-test-planted-invite-key-0009', 'primary')
+    expect((wrapper.find('[data-testid="invite-key"]').element as HTMLInputElement).value).toBe('')
+  })
+
+  it('replaces a user key and clears the input', async () => {
+    const setKey = vi.fn(async () => {})
+    const wrapper = mountAdmin({ setKey })
+    await flushPromises()
+    await wrapper.find('[data-testid="user-key-input-auth0|a"]').setValue('sk-test-planted-replace-key-0010')
+    await wrapper.find('[data-testid="user-key-label-auth0|a"]').setValue('rotated')
+    await wrapper.find('[data-testid="user-key-submit-auth0|a"]').trigger('submit')
+    await flushPromises()
+    expect(setKey).toHaveBeenCalledWith('auth0|a', 'sk-test-planted-replace-key-0010', 'rotated')
+    expect((wrapper.find('[data-testid="user-key-input-auth0|a"]').element as HTMLInputElement).value).toBe('')
   })
 })
