@@ -40,7 +40,7 @@ describe('noticeFor', () => {
       'wrong_state', 'stale_plan', 'plan_invalid', 'invalid_plan', 'unknown_method',
       'limit_reached', 'unauthorized', 'not_found', 'too_large', 'not_configured',
       'invalid_question', 'invalid_body', 'invalid_filter', 'invalid_conversation',
-      'invalid_limit', 'cancelled', 'relations_underived',
+      'invalid_limit', 'cancelled', 'relations_underived', 'key_missing',
     ]
     for (const code of codes) {
       const { message } = noticeFor(new APIError(400, code, 'x'))

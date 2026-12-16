@@ -295,3 +295,41 @@ func TestPostClarify_citationCarriesProvenance(t *testing.T) {
 		}
 	}
 }
+
+type missingKeyRunner struct{ subject string }
+
+func (m *missingKeyRunner) Get(_ context.Context, owner string, id uuid.UUID) (research.View, error) {
+	return research.View{ID: id, State: "done"}, nil
+}
+
+func (m *missingKeyRunner) Clarify(ctx context.Context, _ string, _ uuid.UUID, _ string, _ func(clarify.Event) error) error {
+	m.subject = model.SubjectFromContext(ctx)
+	return model.ErrSubjectKeyMissing
+}
+
+func TestPostClarify_missingKeyEvent(t *testing.T) {
+	st := newClarifyStore()
+	runner := &missingKeyRunner{}
+	srv := serveClarify(t, clarifyDeps{runner: runner, store: st})
+	rec := postClarify(t, srv, uuid.New().String(), `{"question":"q"}`, true)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var found bool
+	for _, f := range parseSSE(rec.Body.String()) {
+		if f.event != "error" {
+			continue
+		}
+		var payload map[string]string
+		_ = json.Unmarshal([]byte(f.data), &payload)
+		if payload["code"] == "key_missing" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("no key_missing error event in: %s", rec.Body.String())
+	}
+	if runner.subject != "dev" {
+		t.Fatalf("runner subject = %q, want dev", runner.subject)
+	}
+}

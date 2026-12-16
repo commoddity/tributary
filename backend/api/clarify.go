@@ -156,6 +156,7 @@ func (h *clarifyHandler) postClarify(w http.ResponseWriter, r *http.Request) {
 	engineCtx, cancel := context.WithCancel(r.Context())
 	callRecorder := &usage.Recorder{}
 	engineCtx = usage.WithRecorder(engineCtx, callRecorder)
+	engineCtx = model.WithSubject(engineCtx, id.Subject)
 	defer cancel()
 
 	var done bool
@@ -170,6 +171,12 @@ func (h *clarifyHandler) postClarify(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(runErr, context.Canceled), errors.Is(runErr, context.DeadlineExceeded):
 	case errors.Is(runErr, store.ErrReportNotFound):
 		_ = sw.WriteEvent("error", map[string]string{"code": "report_not_found", "message": "this job has no report yet"})
+	case errors.Is(runErr, model.ErrSubjectKeyMissing):
+		h.log.Info("clarify", "outcome", "failure", "operation", "clarify", "error_class", "key_missing")
+		_ = sw.WriteEvent("error", map[string]string{
+			"code":    "key_missing",
+			"message": "add a DeepSeek API key in the admin panel before asking questions",
+		})
 	case errors.Is(runErr, model.ErrRefused):
 		h.log.Info("clarify", "outcome", "failure", "operation", "clarify",
 			"error_class", "model_refused", "error", redactedClarifyErr(runErr))

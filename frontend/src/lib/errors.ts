@@ -89,6 +89,11 @@ export function noticeFor(err: unknown, fallback = ''): ErrorNotice {
         message: 'Research is not set up on this instance yet. An administrator needs to finish configuring it.',
         detail,
       }
+    case 'key_missing':
+      return {
+        message: 'Your account has no DeepSeek API key yet. Ask an administrator to add one in the admin panel, then try again.',
+        detail,
+      }
     case 'model_refused':
       return {
         message:

@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/commoddity/tributary/backend/database/store"
+	"github.com/commoddity/tributary/backend/model"
 )
 
 func TestEngineWalksToDone(t *testing.T) {
@@ -661,4 +662,25 @@ func TestEveryWayAJobGivesUpIsRecorded(t *testing.T) {
 	if reasons[0] != "budget_exhausted" {
 		t.Fatalf("reason = %q, want budget_exhausted", reasons[0])
 	}
+}
+
+func TestEngineStepCarriesJobOwnerAsSubject(t *testing.T) {
+	mem := newMem()
+	eng := engine(mem, nil)
+	var got string
+	eng.Steps = map[State]Step{
+		Planning: func(ctx context.Context, job store.ResearchJob) (StepResult, error) {
+			got = model.SubjectFromContext(ctx)
+			return StepResult{Next: AwaitingReview}, nil
+		},
+	}
+	job, err := eng.Create(context.Background(), "owner-subject", "question", "literature-review", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustRun(t, eng, "w")
+	if got != "owner-subject" {
+		t.Fatalf("subject in step ctx = %q, want owner-subject", got)
+	}
+	_ = job
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/commoddity/tributary/backend/auth"
 	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/logx"
+	"github.com/commoddity/tributary/backend/model"
 	"github.com/commoddity/tributary/backend/report"
 	"github.com/commoddity/tributary/backend/research"
 )
@@ -528,6 +529,8 @@ func (h *researchHandler) patchPlan(w http.ResponseWriter, r *http.Request) {
 		h.failWithLog(w, http.StatusBadGateway, "relations_underived",
 			"The plan's connections could not be redrawn, so nothing was saved. Try again.", err,
 			"rederive_relations_failed")
+	case errors.Is(err, model.ErrSubjectKeyMissing):
+		h.fail(w, http.StatusBadRequest, "key_missing", "add a DeepSeek API key in the admin panel before starting research")
 	case errors.Is(err, research.ErrPlanInvalid):
 		h.log.Info("research", "outcome", "plan_invalid", "job_id", jobID.String())
 		writeAPIError(w, http.StatusBadRequest, "invalid_plan", planMessage(err))
@@ -577,6 +580,8 @@ func (h *researchHandler) edit(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
 	case errors.Is(err, store.ErrWrongState):
 		h.fail(w, http.StatusConflict, "wrong_state", "only a plan awaiting review can be changed")
+	case errors.Is(err, model.ErrSubjectKeyMissing):
+		h.fail(w, http.StatusBadRequest, "key_missing", "add a DeepSeek API key in the admin panel before starting research")
 	case errors.Is(err, research.ErrPlanInvalid):
 		h.fail(w, http.StatusBadRequest, "invalid_plan", planMessage(err))
 	case err != nil && strings.Contains(err.Error(), "unknown method"):
@@ -770,6 +775,8 @@ func (h *researchHandler) writeStartErr(w http.ResponseWriter, err error, view r
 			"message":   researchLimitMessage(limited.Limit),
 			"resets_at": limited.ResetAt.UTC().Format(time.RFC3339),
 		})
+	case errors.Is(err, model.ErrSubjectKeyMissing):
+		h.fail(w, http.StatusBadRequest, "key_missing", "add a DeepSeek API key in the admin panel before starting research")
 	case errors.Is(err, research.ErrPlanInvalid):
 		h.log.Info("research", "outcome", "plan_invalid", "job_id", view.ID.String(), "reason", planMessage(err))
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{

@@ -9,6 +9,7 @@ import (
 
 	"github.com/commoddity/tributary/backend/clarify"
 	"github.com/commoddity/tributary/backend/database/store"
+	"github.com/commoddity/tributary/backend/model"
 	"github.com/commoddity/tributary/backend/prompts"
 	"github.com/commoddity/tributary/backend/report"
 )
@@ -63,6 +64,7 @@ func (s *Service) Clarify(ctx context.Context, owner string, id uuid.UUID, quest
 // Clarify reads the report, gathers its cited works, streams the answer, and stores it
 // as a chat turn with its citations.
 func (c CorpusClarifier) Clarify(ctx context.Context, owner string, id uuid.UUID, question string, sink func(clarify.Event) error) error {
+	ctx = model.WithSubject(ctx, owner)
 	rep, err := c.Store.LatestReport(ctx, id)
 	if err != nil {
 		return err
