@@ -40,7 +40,7 @@ is simple (search a directory, fetch a doc). Never pass a `model` argument.
 Never request Opus or any other large premium model. A phase of this skill
 is not one of those lookups.
 
-Resolve `<stage>` from `planning/ACTIVE` (currently `v0-beta`); all planning paths below are relative to `planning/<stage>/`.
+Resolve `<stage>` from `planning/ACTIVE` (currently `v0-beta`); all planning paths below are relative to `planning/<stage>/`. The commit stage token is `V0B` for `v0-beta` and `V1` for `v1`; the branch token is `v0b` or `v1`. PR titles and branch names carry the stage token so stage-local feature ids cannot collide.
 
 ## Arguments
 
@@ -117,8 +117,8 @@ Fail fast. Do not plan, branch, or execute until every item below passes.
 - **Previous feature is merged into `main`.** If a lower feature id exists:
   1. Every INDEX row of that feature is `✅`. If not, stop and say to finish it with `/build-entire-feature` for that id.
   2. `git fetch origin main`.
-  3. `gh pr list --base main --state open --json number,title,url` has no pull request whose title starts with that feature id. If one is open, stop and give the URL. Tell the human to merge it, then re-run. Do not start this feature.
-  4. `gh pr list --base main --state merged --json number,title` has a pull request whose title starts with that feature id. If none is merged, stop with the same instruction.
+  3. `gh pr list --base main --state open --json number,title,url` has no pull request whose title starts with `<PR-STAGE> <feature id> ` (for v0-beta: `V0B F01 `; for v1: `V1 F01 `). If one is open, stop and give the URL. Tell the human to merge it, then re-run. Do not start this feature.
+  4. `gh pr list --base main --state merged --json number,title` has a pull request whose title starts with that same prefix. If none is merged, stop with the same instruction.
   5. `git checkout main` and `git pull --ff-only origin main`.
 - The first feature (no lower id) starts on `main`. If `origin/main` exists, fast-forward it. If `main` has no commits yet, stay on it.
 - Tell the user, in one line, which tasks will run.
@@ -150,8 +150,7 @@ human. `NEEDS_HUMAN` repeats the same step after the answer. Never answer a
 
 When no `Fnn` row is open, every task has local commits on the proof tip
 branch but nothing was pushed during the task loop. Confirm that, then run the
-finish sequence. Slice commits happen inside the task skills. The finish sequence
-commits the study note, the claim check commits any tests it adds, and
+finish sequence. Slice commits happen inside the task skills. The finish sequence commits the study note, the claim check commits any tests it adds, and
 an audit fix is its own commit. The first `git push` for this feature is step 8, after `make verify-all` is green.
 
 1. `git status --porcelain` is empty. If it is not, read and follow `/task-3-complete` (`.cursor/skills/task-3-complete/SKILL.md`) for the last task again and stop this step until that returns `COMPLETED`.
@@ -166,7 +165,7 @@ an audit fix is its own commit. The first `git push` for this feature is step 8,
 10. If `gh pr view --json url` finds an open pull request for this branch, use that URL. Otherwise create one:
 
 ```bash
-gh pr create --base main --head "$(git branch --show-current)" --title "F01 Foundation and ingest." --body "$(cat <<'EOF'
+gh pr create --base main --head "$(git branch --show-current)" --title "V0B F01 Auth: users created by an admin." --body "$(cat <<'EOF'
 ## Summary
 - <what this feature ships, from the intent outcome>
 
@@ -178,8 +177,8 @@ EOF
 )"
 ```
 
-The title starts with the feature id and the feature name from INDEX, and it
-is one sentence. `--base` is `main`. Give the user the pull request URL.
+The title starts with `<PR-STAGE> <feature id> ` (`V0B` for v0-beta, `V1` for v1)
+and the feature name from INDEX, and it is one sentence. `--base` is `main`. Give the user the pull request URL.
 Do not merge it. The next feature does not start until the user merges this
 pull request.
 
@@ -271,5 +270,6 @@ and the claim that has no test.
 - [ ] The working tree was clean, the branch was pushed, and a pull request into `main` was opened
 - [ ] Docs, README, and `planning/FUTURE.md` match the code this feature shipped
 - [ ] `planning/<stage>/learnings/Fnn.md` is committed, cites this feature's code by file and line, includes a diagram for each flow the feature built, a **Glossary** with learn-more links near the top, and ends with copy-paste **Manual testing** steps
+- [ ] Commit subjects, branch stems and the PR title carry the stage token (`V0B`/`v0b` or `V1`/`v1`)
 - [ ] The claim check in this chat reported `CLAIMS OK`
 - [ ] `/audit-rules` reports nothing except `PENDING_SCAFFOLD`

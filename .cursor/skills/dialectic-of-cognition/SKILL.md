@@ -15,7 +15,9 @@ written only after an agent actually hit it in a session. Run it in this
 chat. Do not spawn a subagent, and do not switch to a larger model.
 
 **Store (this project)**: `.cursor/rules/*.mdc` only. The hub (`general.mdc`)
-gets no problem classes.
+gets no problem classes. Planning paths use the active stage from
+`planning/ACTIVE` (`planning/<stage>/...`); completed stages are frozen under
+`planning/completed/` and are never edited.
 
 **Triggers:** debugging took >5 minutes · external docs were consulted · more
 than one corrective attempt · root cause non-obvious from the error. Typos,

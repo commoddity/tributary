@@ -15,7 +15,7 @@ existing project. You do **not** rewrite rules,
 skills, or the hub. You only produce new `planning/<stage>/phases/Fnn/TXX-….md` stubs
 appended to INDEX.
 
-Resolve `<stage>` from `planning/ACTIVE` (currently `v0-beta`); all planning paths below are relative to `planning/<stage>/`.
+Resolve `<stage>` from `planning/ACTIVE` (currently `v0-beta`); all planning paths below are relative to `planning/<stage>/`. The commit stage token is `V0B` for `v0-beta` and `V1` for `v1`; the branch token is `v0b` or `v1`.
 
 ## Arguments (user provides in the invocation)
 
@@ -60,8 +60,9 @@ the intent file. Ask the human only about gaps the file marks Open or Deferred.
    behavior acceptance criteria need more than five bullets, or the work
    touches two independent subsystems.
 3. Create stubs in the shape of an existing stub (e.g. `T05-document-contract.md`) under `planning/<stage>/phases/Fnn/Tnn-slug.md`:
-   same headings, **Feature: Fnn** (stage-local id), acceptance criteria, a definition-of-done
-   pointer, an empty execution plan, and an empty Commits table.
+   same headings, **Feature: Fnn** (stage-local id), `**Parent INDEX**: [INDEX.md](../INDEX.md)`,
+   acceptance criteria, a definition-of-done pointer, an empty execution plan, and an
+   empty Commits table.
 4. Assign `Tnn` in stage-global feature order: the first task of `F01` is `T01`; each later
    feature starts at the previous feature's final `Tnn` + 1. Moved slug-only stubs in a feature
    folder are numbered here in the same pass. Append INDEX rows. Set the previous tail’s **Next**
@@ -99,8 +100,10 @@ the intent file. Ask the human only about gaps the file marks Open or Deferred.
 - Appended after TYY
 
 ### First action
-- /task-1-plan TXX
+- /task-1-plan Tnn
 ```
+
+Report the first task's branch stem too: `<branch-token>-Fnn-Tnn-<slug>`.
 
 ## Do not
 

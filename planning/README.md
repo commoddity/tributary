@@ -13,10 +13,11 @@ The active stage is `v0-beta`, in [`v0-beta/`](v0-beta/):
 | Feature | Name | Intent | Tasks |
 | ------- | ---- | ------ | ----- |
 | F01 | Auth: admin-created users | [`v0-beta/intents/F01.md`](v0-beta/intents/F01.md) | none yet |
-| F02 | Production deployment | [`v0-beta/intents/F02.md`](v0-beta/intents/F02.md) | none yet |
+| F02 | Home-server corpus database and local Compose stack | [`v0-beta/intents/F02.md`](v0-beta/intents/F02.md) | none yet |
 | F03 | Docs site | [`v0-beta/intents/F03.md`](v0-beta/intents/F03.md) | moved stubs awaiting numbering |
 | F04 | North Star research quality | [`v0-beta/intents/F04.md`](v0-beta/intents/F04.md) | none yet |
 | F05 | Peer-grade research quality | [`v0-beta/intents/F05.md`](v0-beta/intents/F05.md) | moved stubs awaiting numbering |
+| F06 | Public VPS deployment | [`v0-beta/intents/F06.md`](v0-beta/intents/F06.md) | none yet |
 
 The sequence of record is [`v0-beta/phases/INDEX.md`](v0-beta/phases/INDEX.md). Each feature runs `/grill-me` (confirms the intent) → `/setup-tasks` (assigns the next T numbers in feature order) → `/build-entire-feature`.
 

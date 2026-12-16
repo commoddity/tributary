@@ -77,6 +77,7 @@ Extract from every skill: frontmatter, path refs, tool allowances.
   **Rules hygiene** and the skills list. Missing → `MISSING`. The rule-growth
   procedure lives in `/dialectic-of-cognition`; the ponytail size rule in
   `/task-2-execute`.
+- **Stage layout:** `planning/ACTIVE` exists with one stage name; `planning/<stage>/intents/`, `planning/<stage>/phases/INDEX.md`, `planning/<stage>/learnings/` exist. Completed stages stay under `planning/completed/`. A stale `planning/intents/` or `planning/phases/` path in rules or skills is `STALE`.
 - **Commit subjects:** execute and complete forbid `git add -A` and never use it as a step. Mentioning the phrase in a “do not” list is expected. Execute commits locally and does not push. Complete pushes only the feature proof branch (manual) or skips push in autonomous mode. Both contain the machine check `^(V0B|V1) F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`.
 - **Intent:** `planning/<stage>/intents/` exists. A missing `Fnn.md` before `/grill-me`
   is `PENDING_SCAFFOLD`. Grill’s skill requires an explicit yes before writing

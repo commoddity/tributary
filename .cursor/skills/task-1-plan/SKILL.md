@@ -25,7 +25,7 @@ size-check failure becomes more slices inside this task, not a split. Return
 `NEEDS_HUMAN` (see that skill) only when the intent cannot settle a choice that
 changes scope, cost or security.
 
-Resolve `<stage>` from `planning/ACTIVE` (currently `v0-beta`); all planning paths below are relative to `planning/<stage>/`.
+Resolve `<stage>` from `planning/ACTIVE` (currently `v0-beta`); all planning paths below are relative to `planning/<stage>/`. The commit stage token is `V0B` for `v0-beta` and `V1` for `v1`; the branch token is `v0b` or `v1`.
 
 ## Arguments
 

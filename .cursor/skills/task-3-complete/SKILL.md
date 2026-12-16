@@ -31,7 +31,7 @@ Never request Opus or any other large premium model.
 that would wait for a human returns `NEEDS_HUMAN` instead. Do **not** push;
 `/build-entire-feature` pushes once at finish.
 
-Resolve `<stage>` from `planning/ACTIVE` (currently `v0-beta`); all planning paths below are relative to `planning/<stage>/`.
+Resolve `<stage>` from `planning/ACTIVE` (currently `v0-beta`); all planning paths below are relative to `planning/<stage>/`. The commit stage token is `V0B` for `v0-beta` and `V1` for `v1`; the branch token is `v0b` or `v1`.
 
 ## Arguments
 
@@ -91,7 +91,7 @@ Branch = the staged branch stem: `v0b-F01-T01-scaffold-config-slog` (or `v1-F01-
 Do not use `task-TXX` or a `planning/<stage>/phases/` prefix. Do not omit the stage prefix. Do not create the next
 task's branch; `/task-1-plan` opens it off this one.
 
-If you are not on the current stub stem, check it out before committing.
+If you are not on the current staged branch stem, check it out before committing.
 
 ## Procedure
 

@@ -25,7 +25,7 @@ only when several independent lookups can run at once and each one is simple.
 Never pass a `model` argument. Never request Opus or any other large premium
 model.
 
-Resolve `<stage>` from `planning/ACTIVE` (currently `v0-beta`); all planning paths below are relative to `planning/<stage>/`.
+Resolve `<stage>` from `planning/ACTIVE` (currently `v0-beta`); all planning paths below are relative to `planning/<stage>/`. The commit stage token is `V0B` for `v0-beta` and `V1` for `v1`; the branch token is `v0b` or `v1`.
 
 ## Arguments
 
@@ -105,11 +105,12 @@ irreversible step on your own. A plan too vague to follow returns `REPLAN`.
 - Read the task, its feature intent `planning/<stage>/intents/Fnn.md`, and INDEX
 - Depends-on is `✅` or `—`
 - An execution plan exists. If it does not, run `/task-1-plan` first
-- Branch is the stub stem `/task-1-plan` opened (filename without `.md`, for
-  example `T04-tunnel-supervisor`). If you are on `main` or `master`, stop and
-  send the task back to `/task-1-plan`. If that branch exists and you are not
-  on it, check it out. Do not create a branch here. Do not commit on `main`
-  or `master`.
+- Branch is the staged branch stem `/task-1-plan` opened:
+  `<stage>-Fnn-Tnn-<slug>` (for example `v0b-F01-T04-tunnel-supervisor` or
+  `v1-F01-T01-evidence-provenance`; `<stage>` is `v0b` for `v0-beta`, `v1` for
+  `v1`). If you are on `main` or `master`, stop and send the task back to
+  `/task-1-plan`. If that branch exists and you are not on it, check it out. Do
+  not create a branch here. Do not commit on `main` or `master`.
 
 ### 1. Status → `InProgress`
 
