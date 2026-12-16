@@ -21,3 +21,6 @@ var ErrWrongState = errors.New("store: research job is in the wrong state")
 
 // ErrReportNotFound is a job with no stored report.
 var ErrReportNotFound = errors.New("store: research report not found")
+
+// ErrProviderKeyNotFound reports that a subject has no stored key for a provider.
+var ErrProviderKeyNotFound = errors.New("store: provider key not found")
