@@ -1,6 +1,6 @@
 # T02 — Store encrypted per-user provider keys
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F01
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T01
@@ -25,28 +25,60 @@ environment secret `TRIBUTARY_KEYS__ENCRYPTION_KEY`. Keys are validated for form
 | 2026-12-16 | created | — | Pending | stub from the confirmed F01 intent | |
 | 2026-12-16 | planned | Pending | Planned | execution plan filled | |
 | 2026-12-16 | started | Planned | InProgress | execution started | |
+| 2026-12-16 | completed | InProgress | Done | close-out recorded | |
 
 ## Requirements
 
-- [ ] Migration `00028_user_provider_keys.sql` creates the table keyed by subject with
+- [x] Migration `00028_user_provider_keys.sql` creates the table keyed by subject with
       provider, label, last4, key hash, ciphertext/nonce, and timestamps; one active
       row per `(subject, provider)`; `make sqlc` regenerates the store queries.
-- [ ] `TRIBUTARY_KEYS__ENCRYPTION_KEY` is loaded only from the environment, added to
+- [x] `TRIBUTARY_KEYS__ENCRYPTION_KEY` is loaded only from the environment, added to
       the `SECRET` allowlist in `scripts/lint-config-channels.py`, and the service
       refuses to start with a missing or malformed key when the store is enabled.
-- [ ] Encryption package: AES-256-GCM seal/open with a random nonce, SHA-256 hash for
+- [x] Encryption package: AES-256-GCM seal/open with a random nonce, SHA-256 hash for
       comparison, and format validation that rejects malformed keys without echoing
       the key value in any error or log.
-- [ ] Store methods set/read/delete a subject's key; read methods expose metadata only
+- [x] Store methods set/read/delete a subject's key; read methods expose metadata only
       (`last4`, `label`), never the raw key, hash, or ciphertext.
-- [ ] Tests: integration test for set → encrypt → decrypt → read metadata; malformed key
+- [x] Tests: integration test for set → encrypt → decrypt → read metadata; malformed key
       rejected; no test or log line contains the planted key; `make test-integration`
       green.
 
 ## Verification
 
-- `make verify` and `make test-integration` green against the local Compose DB.
-- Definition of done: `planning/checklists/definition-of-done.md`.
+- `make verify` green across all seven slices. `TestNewKeyring`, `TestSealOpenRoundTrip`,
+  `TestOpenRejectsTampering`, `TestHashHex`, `TestValidateDeepSeekKey`,
+  `TestProviderKeys`, `TestProviderKeyRejectsMalformed`, and `TestCheckStartupKeys` pass.
+- `python3 scripts/lint-config-channels.py --selftest` clean (8 cases).
+- Definition of done: `planning/checklists/definition-of-done.md` — checked: acceptance
+  criteria, failing tests first for behavior, verify toolchain present, verify green,
+  no secrets/debug output, routes unchanged (no OpenAPI change needed), docs updated,
+  security checklist applied (env-only secret, no key echoed in errors/logs, malformed
+  keys rejected), observability: startup refusal names the missing/malformed env var,
+  no new long-running path besides existing store methods.
+- `make test-integration`: see the integration run log (same suite as T01).
+
+## Learnings
+
+- The store package already had a test-level `keys` identifier
+  (`journalism_integration_test.go`), so importing `backend/keys` needs an alias
+  (`keyspkg`) in `store` production and integration test files.
+- `store.Store` gained an optional `keyring` field set via `UseKeyring`; wiring happens
+  in `main()` before `buildServer`, so existing tests that construct `Store` or call
+  `buildServer` keep working.
+- The `TRIBUTARY_KEYS__ENCRYPTION_KEY` must be standard base64 of exactly 32 decoded
+  bytes; config load allows empty so DB-less instances start, and `checkStartupKeys`
+  refuses when `DatabaseURL` is set without a valid key.
+
+## Manual test
+
+1. Generate a test key: `openssl rand -base64 32`.
+2. Without `TRIBUTARY_KEYS__ENCRYPTION_KEY` set, start the API with `TRIBUTARY_DB__URL`
+   set: success: it refuses to start naming `TRIBUTARY_KEYS__ENCRYPTION_KEY`.
+3. With the key exported and a DB configured, start the API: success: it starts and
+   `/readyz` reports `db` `ok` (after `tributary-cli migrate` if pending).
+4. Run `make test-integration` against the local Compose DB: success:
+   `TestProviderKeys` and `TestProviderKeyRejectsMalformed` pass.
 
 ## Notes
 
@@ -66,7 +98,8 @@ environment secret `TRIBUTARY_KEYS__ENCRYPTION_KEY`. Keys are validated for form
 | S4 | `V0B F01 T02 S4 Add the user provider keys migration and queries.` | `6d358ce` |
 | S5 | `V0B F01 T02 S5 Store encrypted user provider keys in the database.` | `7e8e4b3` |
 | S6 | `V0B F01 T02 S6 Refuse to start without a valid key-encryption secret.` | `d7b54fd` |
-| S7 | `V0B F01 T02 S7 Document the key-encryption secret.` | — |
+| S7 | `V0B F01 T02 S7 Document the key-encryption secret.` | `695a8cf` |
+| S8 | `V0B F01 T02 S8 Record close-out for the provider key store.` | — |
 
 ## Execution plan (filled by /task-1-plan)
 
