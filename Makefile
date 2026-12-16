@@ -421,6 +421,15 @@ eval-ingest:
 	fi
 	$(GO) run $(CLI_PKG) eval ingest --manifest $(CURDIR)/$(INGEST_MANIFEST) --out $(CURDIR)/backend/evals/out/ingest
 
+
+# eval-ingest-stored proves a repeated import rewrites rows under a changed
+# fingerprint, against a throwaway database with a fake embedder.
+eval-ingest-stored:
+	@if [ ! -f '$(INGEST_MANIFEST)' ]; then \
+		echo "eval-ingest-stored: no manifest at $(INGEST_MANIFEST); set INGEST_MANIFEST" >&2; exit 1; \
+	fi
+	TRIBUTARY_DB__URL='$(EVAL_DB_URL)' $(GO) run $(CLI_PKG) eval ingest --stored --manifest $(CURDIR)/$(INGEST_MANIFEST)
+
 # eval-retrieval scores retrieval only: no model call, and the reranker stays off
 # unless EVAL_RERANK=1.
 eval-retrieval:

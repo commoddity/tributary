@@ -26,6 +26,7 @@ network.
   --manifest PATH   JSONL manifest of local file items (required)
   --out DIR         directory for scorecard.json (default backend/evals/out/ingest)
   --json            print the scorecard as JSON instead of a table
+  --stored          prove stored rows are rewritten against a throwaway database
 
 Exit status is 1 when any multi-section work carries a bare Section N path or
 cannot be extracted. A genuinely one-section book passes.
@@ -37,6 +38,7 @@ func evalIngest(args []string, stdout, stderr io.Writer) int {
 	manifestPath := fs.String("manifest", "", "JSONL manifest of local file items")
 	outDir := fs.String("out", filepath.Join(evals.PrivateOutDir, "ingest"), "directory for scorecard.json")
 	asJSON := fs.Bool("json", false, "print the scorecard as JSON")
+	stored := fs.Bool("stored", false, "prove stored rows are rewritten against a throwaway database")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			_, _ = fmt.Fprint(stdout, evalIngestUsage)
@@ -61,6 +63,9 @@ func evalIngest(args []string, stdout, stderr io.Writer) int {
 	if len(itemErrs) > 0 {
 		_, _ = fmt.Fprintf(stderr, "tributary: manifest has %d error(s): %s\n", len(itemErrs), itemErrs[0].Message)
 		return 1
+	}
+	if *stored {
+		return evalIngestStored(items, stdout, stderr)
 	}
 	card, failed := surveyItems(items)
 	prev, err := evals.ReadScorecard(filepath.Join(*outDir, "scorecard.json"))
