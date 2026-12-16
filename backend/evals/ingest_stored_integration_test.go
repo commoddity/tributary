@@ -15,7 +15,7 @@ import (
 	"github.com/commoddity/tributary/backend/ingest"
 )
 
-func TestStoredProof_rewritesRows(t *testing.T) {
+func TestReimport_rewritesAffectedRows(t *testing.T) {
 	ctx := context.Background()
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
@@ -33,10 +33,10 @@ func TestStoredProof_rewritesRows(t *testing.T) {
 	_ = embed.NewFake
 	item := corpus.Item{
 		Line: 1, Kind: "book", Locator: corpus.LocatorFile,
-		File: "../corpus/testdata/epubs/single-document.epub",
+		File:  "../corpus/testdata/epubs/single-document.epub",
 		Title: "Stored Proof Book", Provider: "f13proof", ExternalID: "stored-proof-1",
-		Canonical: "https://example.invalid/stored-proof.epub",
-		Source: corpus.Source{Name: "Neutral Press"},
+		Canonical:   "https://example.invalid/stored-proof.epub",
+		Source:      corpus.Source{Name: "Neutral Press"},
 		PublishedAt: "1901-01-01", UpdatedAt: "1901-01-01",
 	}
 	body, err := corpus.Extract(ctx, item, corpus.Options{})
@@ -115,4 +115,74 @@ func mustDocID(t *testing.T, st *store.Store, provider, externalID string) int64
 		t.Fatal(err)
 	}
 	return id
+}
+
+func TestStoredProof_catchesNoOpBump(t *testing.T) {
+	ctx := context.Background()
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		url = "postgres://tributary:tributary@127.0.0.1:5432/test_evals?sslmode=disable"
+	}
+	st, err := store.Open(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	item := corpus.Item{
+		Line: 1, Kind: "book", Locator: corpus.LocatorFile,
+		File:  "../corpus/testdata/epubs/single-document.epub",
+		Title: "Stored Proof Book", Provider: "f13proof", ExternalID: "stored-proof-noop",
+		Canonical: "https://example.invalid/stored-proof-noop.epub",
+		Source:    corpus.Source{Name: "Neutral Press"}, Revision: "r1",
+		PublishedAt: "1901-01-01", UpdatedAt: "1901-01-01",
+	}
+	body, err := corpus.Extract(ctx, item, corpus.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := corpus.DocumentFromItem(item, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := corpus.EncodeDocument(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	model, label := "stored-proof", "stored-proof"
+	active, aerr := st.ActiveEmbeddingSet(ctx)
+	if aerr == nil {
+		model, label = active.ModelID, active.EndpointLabel
+	}
+	p := &ingest.Pipeline{
+		Store: st, Embedder: embed.NewFake("stored proof"), MaxDocumentBytes: 10_000_000,
+		MaxTokens: 400, TranscriptWindow: 90 * time.Second,
+		EmbedModel: model, EmbedEndpointLabel: label,
+	}
+	first, err := p.Upsert(ctx, []json.RawMessage{raw})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first.Documents) != 1 || first.Documents[0].Status != "created" {
+		t.Fatalf("first = %+v", first)
+	}
+	bumped := item
+	bumped.Revision = "r2"
+	if bumped.Revision == item.Revision {
+		t.Fatal("the revision did not change")
+	}
+	second, err := p.Upsert(ctx, []json.RawMessage{raw})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(second.Documents) != 1 || second.Documents[0].Status != "unchanged" {
+		t.Fatalf("identical content after a bump must be caught as unchanged, got %+v", second.Documents[0])
+	}
+	t.Cleanup(func() {
+		if id, err := p.Store.FindDocument(ctx, "f13proof", "stored-proof-noop"); err == nil {
+			_ = p.Store.DeleteDocument(ctx, id)
+		}
+	})
 }

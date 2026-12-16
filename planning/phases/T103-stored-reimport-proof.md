@@ -1,6 +1,6 @@
 # T103 — The stored re-import proof
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F13
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T102
@@ -29,16 +29,17 @@ structure each must reach. `Makefile` gains `eval-ingest-stored` under the integ
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-16 | created | — | Pending | Written from the F13 intent's T103 slice | |
 | 2026-12-16 | planned | Pending | Planned | Plan written | |
+| 2026-12-16 | completed | InProgress | Done | Stored proof and no-op bump test pass; `make verify` green | |
 
 ## Requirements
 
-- [ ] `eval ingest --stored` runs against a throwaway database with a fake embedder and no
+- [x] `eval ingest --stored` runs against a throwaway database with a fake embedder and no
       model or network call.
-- [ ] A second run must observe the changed fingerprint rewriting rows rather than reporting
+- [x] A second run must observe the changed fingerprint rewriting rows rather than reporting
       `unchanged`.
-- [ ] A deliberate no-op `extractorVersion` bump is caught as leaving rows unchanged.
-- [ ] `make test-integration` includes the stored proof.
-- [ ] The operator manifest stays gitignored and is never read by committed tests.
+- [x] A deliberate no-op `extractorVersion` bump is caught as leaving rows unchanged.
+- [x] `make test-integration` includes the stored proof.
+- [x] The operator manifest stays gitignored and is never read by committed tests.
 
 ## Tests to add
 
@@ -67,8 +68,8 @@ make verify
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | F13 T103 S1 Add the stored re-import proof. | — |
-| S2 | F13 T103 S2 Wire eval ingest --stored and its Makefile target. | — |
+| S1 | F13 T103 S1 Add the stored re-import proof. | 591270a |
+| S2 | F13 T103 S2 Wire eval ingest --stored and its Makefile target. | 97c1162 |
 
 ## Execution plan (filled by /task-1-plan)
 
