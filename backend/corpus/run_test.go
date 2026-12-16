@@ -553,6 +553,31 @@ func TestRunFailedExtractDoesNotAdvanceWatermark(t *testing.T) {
 
 var _ = io.Discard
 
+func TestEPUBPagePerFileBookWarnsOfItsShape(t *testing.T) {
+	page := "<html><body><p>Page %d</p><p>" + longPara + "</p></body></html>"
+	files := baseEPUBFiles(
+		`<item id="p1" href="p1.xhtml" media-type="application/xhtml+xml"/><item id="p2" href="p2.xhtml" media-type="application/xhtml+xml"/>`,
+		`<itemref idref="p1"/><itemref idref="p2"/>`,
+		map[string]string{
+			"OEBPS/p1.xhtml": strings.Replace(page, "%d", "1", 1),
+			"OEBPS/p2.xhtml": strings.Replace(page, "%d", "2", 1),
+		},
+	)
+	body := extractFixture(t, files)
+	if body.Meta.Shape != ShapePagePerFile {
+		t.Fatalf("shape = %q, want %q", body.Meta.Shape, ShapePagePerFile)
+	}
+	found := false
+	for _, w := range body.Warnings {
+		if strings.Contains(w, "page-per-file") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("warnings = %v, want a page-per-file warning", body.Warnings)
+	}
+}
+
 func TestImportWarnsWhenTheFileDisagreesWithTheManifest(t *testing.T) {
 	fake := &fakeServer{}
 	srv := httptest.NewServer(fake.handler(t))

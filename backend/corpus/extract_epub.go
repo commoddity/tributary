@@ -191,6 +191,7 @@ func extractEPUB(ctx context.Context, item Item, ref string, opts Options) (Body
 	body.Sections = sections
 	if pagePerFile(docs) {
 		body.Meta.Shape = ShapePagePerFile
+		warnings = append(warnings, "book is page-per-file")
 	}
 	body.Warnings = warnings
 	return body, nil
