@@ -1,10 +1,11 @@
-# T89 — F16 proof
+# T06 — F02 proof
 
 **Status**: Pending
-**Feature**: F16
-**Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T88
-**Next**: T90
+**Feature**: F02
+**Origin**: moved from the MVP tree (old F16) on 2026-12-16
+**Parent INDEX**: [INDEX.md](../INDEX.md)
+**Depends-on**: T05
+**Next**: —
 **Layer**: L8
 **Behavior change**: no
 **Irreversible**: no
@@ -47,6 +48,6 @@ F07: the system knows exactly which work it needs and can now accept it.
 
 ## Notes
 
-- `planning/intents/F16.md`'s open questions must all be settled by the time this task
+- `planning/v1/intents/F02.md`'s open questions must all be settled by the time this task
   closes: the provider attribution for an uploaded file, the permission a reader needs, the
   progress source, and whether an EPUB's chapters are one work or several.

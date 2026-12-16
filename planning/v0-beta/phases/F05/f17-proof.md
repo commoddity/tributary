@@ -1,9 +1,9 @@
-# T92 — F17 proof
+# F05 proof
 
 **Status**: Pending
-**Feature**: F17
-**Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T91
+**Feature**: F05
+**Parent INDEX**: [INDEX.md](../INDEX.md)
+**Depends-on**: awaiting stage numbering
 **Next**: —
 **Layer**: L8
 **Behavior change**: no
@@ -12,7 +12,7 @@
 ## Description
 
 Path: a peer's question runs through the finished product and the peer grades the report
-without seeing a verdict. This task proves F17 end to end, and it proves the product: it is
+without seeing a verdict. This task proves F05 end to end, and it proves the product: it is
 the last task in the sequence, and its graders see a plan that is scoped, method-shaped and
 reader-edited rather than the F07 original.
 
@@ -25,7 +25,7 @@ quality figure calibrated rather than merely scored.
 
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
-| 2026-12-12 | created | — | Pending | Third F17 task; written when the renumber revealed the file never existed | |
+| 2026-12-12 | created | — | Pending | Third F05 task; written when the renumber revealed the file never existed | |
 
 ## Requirements
 
@@ -50,7 +50,7 @@ quality figure calibrated rather than merely scored.
 - `make verify-all` green.
 - `tributary-cli eval publish-check` accepts the set: at least 30 human labels, agreement
   computed, no synthetic label presented as reliability.
-- The sheet's unanchored property is checked by T91's assertion; this task re-checks that the
+- The sheet's unanchored property is checked by the unanchored-grading stub's assertion; this task re-checks that the
   labels it produced came through that path rather than being written by hand.
 - Manual: thirty grades are collected by people, which no test can do. This task's job is to
   make the collection unanchored and the result publishable; whether the peers are diligent is

@@ -1,10 +1,11 @@
-# T79 — Web search
+# T02 — Web search
 
 **Status**: Pending
-**Feature**: F14
-**Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T78
-**Next**: T80
+**Feature**: F01
+**Origin**: moved from the MVP tree (old F14) on 2026-12-16
+**Parent INDEX**: [INDEX.md](../INDEX.md)
+**Depends-on**: T01
+**Next**: T03
 **Layer**: L5
 **Behavior change**: yes
 **Irreversible**: no
@@ -37,7 +38,7 @@ time the server's egress targets a search service.
 - [ ] A job records whether the web leg runs, in `research_jobs.web_search`
       (`NOT NULL DEFAULT false`), so a reloaded job can say what it did; the request field
       and the column are added together. This task also adds the one control that writes it:
-      a **Search the web** switch in F11's research-setup dock (T71), rendered only when a
+      a **Search the web** switch in the MVP's research-setup dock (F11 T71), rendered only when a
       search provider is configured, with the copy the intent settled. Until now the dock
       shipped without that control on purpose, so no reader met a switch nothing answered.
 - [ ] Client for `POST /v1/tools/search` with `need_content: true`, returning title, url,
@@ -45,7 +46,7 @@ time the server's egress targets a search service.
 - [ ] A minimum `rerank_score` (and optionally `authority`) gates what may be cited, so a
       content farm cannot enter a report by ranking.
 - [ ] The harvest runs a web search per sub-question only when the job enables it, recording
-      the results as web evidence through T78's shape.
+      the results as web evidence through T01's shape.
 - [ ] The page content is stored, and a quote that does not appear in it is dropped rather than
       printed. The writer prompt has a measured output cap, so page bodies are bounded rather
       than pasted whole.

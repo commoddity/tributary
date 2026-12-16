@@ -1,10 +1,10 @@
-# T82 — Publish the runtime architecture diagram
+# Publish the runtime architecture diagram
 
 **Status**: Pending
-**Feature**: F15
-**Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T81
-**Next**: T83
+**Feature**: F03
+**Parent INDEX**: [INDEX.md](../INDEX.md)
+**Depends-on**: awaiting stage numbering
+**Next**: awaiting stage numbering
 **Layer**: L7
 **Behavior change**: yes
 **Irreversible**: no
@@ -31,7 +31,7 @@ directory tree already on that page stays. The README sketch stays.
       `/tributary/diagrams/architecture.html` and links to that file full page. The
       directory tree on the page stays.
 - [ ] The README Mermaid sketch is unchanged.
-- [ ] Finalize uses the T81 pin and runs with the update check and the update notice
+- [ ] Finalize uses the the pin pin and runs with the update check and the update notice
       disabled.
 
 ## Verification

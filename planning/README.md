@@ -1,0 +1,42 @@
+# Planning
+
+Single map for the planning tree. The active stage is named in [`ACTIVE`](ACTIVE) (`v0-beta`).
+
+## What is done
+
+The MVP sequence (F01–F18, tasks T01–T110) is archived and frozen under [`completed/mvp/`](completed/mvp/README.md). It holds the MVP intents (including `absorbed/`), the task index and stubs, and all study notes (`learnings/`). T110 is archived complete with the unrecorded three live runs recorded as an open caveat.
+
+## What is next
+
+The active stage is `v0-beta`, in [`v0-beta/`](v0-beta/):
+
+| Feature | Name | Intent | Tasks |
+| ------- | ---- | ------ | ----- |
+| F01 | Auth: admin-created users | [`v0-beta/intents/F01.md`](v0-beta/intents/F01.md) | none yet |
+| F02 | Production deployment | [`v0-beta/intents/F02.md`](v0-beta/intents/F02.md) | none yet |
+| F03 | Docs site | [`v0-beta/intents/F03.md`](v0-beta/intents/F03.md) | moved stubs awaiting numbering |
+| F04 | North Star research quality | [`v0-beta/intents/F04.md`](v0-beta/intents/F04.md) | none yet |
+| F05 | Peer-grade research quality | [`v0-beta/intents/F05.md`](v0-beta/intents/F05.md) | moved stubs awaiting numbering |
+
+The sequence of record is [`v0-beta/phases/INDEX.md`](v0-beta/phases/INDEX.md). Each feature runs `/grill-me` (confirms the intent) → `/setup-tasks` (assigns the next T numbers in feature order) → `/build-entire-feature`.
+
+## What is planned but out of scope for v0-beta
+
+`v1` is the next stage after v0-beta, in [`v1/`](v1/). Its intents are proposed, not active:
+
+| Feature | Name | Intent |
+| ------- | ---- | ------ |
+| F01 | Research can reach the web | [`v1/intents/F01.md`](v1/intents/F01.md) |
+| F02 | Ingest your own sources from the UI | [`v1/intents/F02.md`](v1/intents/F02.md) |
+| F03 | Auth: self-service sign-up | [`v1/intents/F03.md`](v1/intents/F03.md) |
+
+Its task sequence is [`v1/phases/INDEX.md`](v1/phases/INDEX.md). v1 opens when `planning/ACTIVE` changes to `v1`.
+
+## What is noted as future work but not yet planned
+
+[`FUTURE.md`](FUTURE.md) holds only unscheduled deferred items. Items absorbed into v0-beta or moved to v1 are no longer there; they live in the stage intents above.
+
+## Shared planning files
+
+- [`checklists/`](checklists/) — definition of done, security and observability checks apply to every stage.
+- [`spoke-seeds/`](spoke-seeds/) — templates for new rules spokes.

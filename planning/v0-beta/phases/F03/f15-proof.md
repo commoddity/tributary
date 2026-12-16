@@ -1,10 +1,10 @@
-# T86 — F15 proof
+# F03 proof — diagrams and docs site
 
 **Status**: Pending
-**Feature**: F15
-**Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T85
-**Next**: T87
+**Feature**: F03
+**Parent INDEX**: [INDEX.md](../INDEX.md)
+**Depends-on**: awaiting stage numbering
+**Next**: awaiting stage numbering
 **Layer**: L8
 **Behavior change**: no
 **Irreversible**: no
@@ -29,7 +29,7 @@ migrations, the README sketch is untouched, and close-out names the refresh rule
 - [ ] The README still has its Mermaid sketch and does not embed an Archify HTML
       file.
 - [ ] `/task-3-complete` and `planning/checklists/definition-of-done.md` contain the
-      T85 rules.
+      the close-out hook rules.
 - [ ] The published HTML was finalized with the update notice disabled.
 
 ## Verification

@@ -19,7 +19,7 @@ is the same bar.
 
 - [ ] The diff matches the task. Adjacent refactors are noted, not folded in
 - [ ] No debug output, dead code, or secrets
-- [ ] Each commit subject matches `Fnn Tnn Sn One sentence.`
+- [ ] Each commit subject matches `Vnn Fnn Tnn Sn One sentence.` (MVP history matches `Fnn Tnn Sn`)
 
 ## Integration
 

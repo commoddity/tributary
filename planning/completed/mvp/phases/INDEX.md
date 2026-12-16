@@ -1,5 +1,7 @@
 # MVP Phase Index
 
+Archived 2026-12-16. Frozen history: do not append or renumber here. The active sequence is `planning/v0-beta/phases/INDEX.md`.
+
 **Product**: Tributary
 **Feature**: F01 (initial product) · later features F02–F18 appended by `/setup-tasks`
 **Slice shape**: horizontal layers (F01) — per-feature slice shapes in the Features table below
@@ -145,7 +147,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T107 | F18 | [The answer says what it did not read](./T107-answer-says-what-it-missed.md) | ✅ | T106 | T108 | L6 | Path: a follow-up the passages only partly answer → the prompt states the selection, not the whole → one quiet line says it read a subset |
 | T108 | F18 | [A report's revision rounds are one block in its card](./T108-report-revision-block.md) | ✅ | T107 | T109 | L6 | Path: a job revises twice → one collapsed block above the report's prose, not three paragraphs below it |
 | T109 | F18 | [A quote belongs to the chunk that holds it](./T109-quote-belongs-to-its-chunk.md) | ✅ | T108 | T110 | L6 | Path: a joined passage → the row stores the chunk the quote came from → the reviewer is given the writer's evidence, so "unsupported" means what it says |
-| T110 | F18 | [F18 closes on three live runs](./T110-f18-close-out-proof.md) | Pending | T109 | — | L8 | Three live runs, one per method, each bundle read and its findings fixed or recorded; a confirmation run wherever T106–T109 changed behaviour |
+| T110 | F18 | [F18 closes on three live runs](./T110-f18-close-out-proof.md) | ✅ | T109 | — | L8 | Archived complete with MVP. Caveat: the three paid live runs and their follow-ups were never recorded; see the archived README. |
 
 ## Slice shape
 

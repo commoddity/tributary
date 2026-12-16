@@ -1,10 +1,10 @@
-# T85 — Refresh diagrams at feature close-out
+# Refresh diagrams at feature close-out
 
 **Status**: Pending
-**Feature**: F15
-**Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T84
-**Next**: T86
+**Feature**: F03
+**Parent INDEX**: [INDEX.md](../INDEX.md)
+**Depends-on**: awaiting stage numbering
+**Next**: awaiting stage numbering
 **Layer**: L1
 **Behavior change**: no
 **Irreversible**: no
@@ -13,7 +13,7 @@
 
 The last task of a feature re-reads the architecture diagram and the lifecycle
 diagram, and fixes one only when the feature made it false. A migration task is
-already required, by T84's check, to update the ERD. This task writes those two
+already required, by the schema check's check, to update the ERD. This task writes those two
 rules where close-out looks.
 
 ## Status History

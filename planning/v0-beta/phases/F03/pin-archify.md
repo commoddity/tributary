@@ -1,10 +1,10 @@
-# T81 — Pin the Archify renderer
+# Pin the Archify renderer
 
 **Status**: Pending
-**Feature**: F15
-**Parent INDEX**: [INDEX.md](./INDEX.md)
+**Feature**: F03
+**Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: —
-**Next**: T82
+**Next**: awaiting stage numbering
 **Layer**: L6
 **Behavior change**: yes
 **Irreversible**: no
@@ -47,7 +47,7 @@ system that is built when the later tasks run.
 ## Notes
 
 - Finalize's browser check needs Chromium on the machine that renders. That need
-  belongs to T82–T84. This task only makes the binary reachable.
+  belongs to the diagram tasks. This task only makes the binary reachable.
 - Read the pinned package's own skill for the finalize command. Do not invent flags.
 - Docs opened for the pin: https://github.com/tt-a1i/archify (tag `v3.3.5`, stable
   line stated in the README as of 2026-12-12).
