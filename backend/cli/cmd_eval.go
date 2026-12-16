@@ -79,6 +79,11 @@ func (r *runtime) cmdEval() *cobra.Command {
 			c.Flags().StringArray("group", nil, "LABEL=DIR (repeatable)")
 			c.Flags().String("metric", "recall@5", "metric to compare")
 		}),
+		r.legacyCmd("ingest", "Score EPUB extraction shapes before an import", evalIngest, func(c *cobra.Command) {
+			c.Flags().String("manifest", "", "JSONL manifest of local file items")
+			c.Flags().String("out", "backend/evals/out/ingest", "directory for scorecard.json")
+			c.Flags().Bool("json", false, "print the scorecard as JSON")
+		}),
 		r.cmdEvalControls(),
 		r.cmdEvalFloor(),
 	)
