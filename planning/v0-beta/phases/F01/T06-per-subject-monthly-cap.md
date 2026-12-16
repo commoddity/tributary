@@ -1,6 +1,6 @@
 # T06 — Enforce the monthly cap per subject
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F01
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T05
@@ -25,25 +25,47 @@ reviewed with no new pages.
 | 2026-12-16 | created | — | Pending | stub from the confirmed F01 intent | |
 | 2026-12-16 | planned | Pending | Planned | execution plan filled on v0b-F01-T06-per-subject-monthly-cap | |
 | 2026-12-16 | started | Planned | InProgress | execution started | |
+| 2026-12-16 | closed | InProgress | Done | S1-S5 committed; make verify green; make test-integration green | |
 
 ## Requirements
 
-- [ ] `SumMonthlySpend`, `SumOutstandingReservations` and the `ReserveUsage` guard filter
+- [x] `SumMonthlySpend`, `SumOutstandingReservations` and the `ReserveUsage` guard filter
       on the request's subject; two subjects each get their own monthly cap and one
       subject's spend never counts against another's.
-- [ ] Research job creation checks the owner subject's own monthly spend and outstanding
+- [x] Research job creation checks the owner subject's own monthly spend and outstanding
       reservations rather than the instance-wide sum.
-- [ ] Admin spend read returns per-subject spend (and instance totals where the screen
+- [x] Admin spend read returns per-subject spend (and instance totals where the screen
       already shows them), and the limits UI is reviewed without adding pages.
-- [ ] A concurrency test proves two concurrent over-cap requests for the same subject
+- [x] A concurrency test proves two concurrent over-cap requests for the same subject
       cannot both pass a cap that admits one; `make sqlc` regenerates any changed query.
-- [ ] Existing ledger behavior tests updated for per-subject semantics; `make verify` and
+- [x] Existing ledger behavior tests updated for per-subject semantics; `make verify` and
       `make test-integration` green.
 
 ## Verification
 
-- `make verify` and `make test-integration` green against the local Compose DB.
-- Definition of done: `planning/checklists/definition-of-done.md`.
+- `make verify` green (golangci-lint, comment/boundary/subject/e2e checks, go test ./..., web lint/build, build).
+- `make test-integration` green against the local Compose DB, including `TestMonthlySpendAndReservationsArePerSubject`, `TestReserveGuardIsPerSubjectAndConcurrent`, `TestCreateResearchJobChecksOwnerSpend` and `TestFinishedJobReleasesItsReservation` in `backend/database/store/usage_integration_test.go`.
+- `make sqlc` regenerated `backend/database/sqlc/usage.sql.go` and `querier.go` from `usage.sql`; ERD matches.
+- Definition of done: `planning/checklists/definition-of-done.md` — accepted. Security: not applicable (no untrusted input, auth or secret change; parameterized queries only). Observability: Nothing to observe — existing limit counter/logging paths unchanged; refusal reads are logged by the limiter as before.
+
+## Manual test
+
+Nothing to test — covered by unit tests (`TestLimiterReserveFiltersBySubject`, `backend/admin` spend/users tests, `AdminView.test.ts`) and DB integration tests (`backend/database/store/usage_integration_test.go`); no paid API is called.
+
+## Learnings
+
+Nothing to capture — session was routine.
+
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S1 | V0B F01 T06 S1 Record the per-subject monthly cap plan. | `bcb332c` |
+| S2 | V0B F01 T06 S2 Enforce the monthly cap per subject in the ledger. | `a390c12` |
+| S3 | V0B F01 T06 S3 Show each user's monthly spend in the admin view. | `28bc99f` |
+| S4 | V0B F01 T06 S4 Document the per-subject monthly cap. | `fe9ef1a` |
+| S5 | V0B F01 T06 S5 Document the per-subject admin spend fields. | `eb3cf39` |
+| S6 | V0B F01 T06 S6 Record close-out for the per-subject monthly cap. | — |
 
 ## Notes
 
