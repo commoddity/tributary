@@ -30,7 +30,7 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 
 | ID | Feature | Title | Status | Depends-on | Next | Layer | Notes |
 | -- | ------- | ----- | ------ | ---------- | ---- | ----- | ----- |
-| T01 | F01 | [Refuse public sign-up at startup](./F01/T01-refuse-public-signup.md) | InProgress | — | T02 | L3 | Startup guard on the configured auth connection; local seed disables sign-up |
+| T01 | F01 | [Refuse public sign-up at startup](./F01/T01-refuse-public-signup.md) | ✅ | — | T02 | L3 | Startup guard on the configured auth connection; local seed disables sign-up |
 | T02 | F01 | [Store encrypted per-user provider keys](./F01/T02-user-provider-key-store.md) | Pending | T01 | T03 | L3 | `user_provider_keys` table, AES-256-GCM, env encryption secret |
 | T03 | F01 | [Admin endpoints and view for user provider keys](./F01/T03-admin-key-capture.md) | Pending | T02 | T04 | L7 | Invite key, `PUT /v1/admin/users/{id}/key`, metadata in admin view and OpenAPI |
 | T04 | F01 | [Execute metered generation with the subject's DeepSeek key](./F01/T04-per-subject-deepseek-execution.md) | Pending | T03 | T05 | L5 | Dynamic chain key resolution; no instance DeepSeek fallback |

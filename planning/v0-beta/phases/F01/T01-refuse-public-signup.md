@@ -1,6 +1,6 @@
 # T01 — Refuse public sign-up at startup
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F01
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: —
@@ -27,6 +27,7 @@ auth docs explain the guard and how v1 will deliberately flip sign-up on.
 | 2026-12-16 | created | — | Pending | stub from the confirmed F01 intent | |
 | 2026-12-16 | planned | Pending | Planned | plan written; guard in main(), list connections endpoint | |
 | 2026-12-16 | started | Planned | InProgress | execution started | |
+| 2026-12-16 | completed | InProgress | Done | guard implemented, seed updated with human approval, docs updated | |
 
 ## Requirements
 
@@ -51,12 +52,51 @@ auth docs explain the guard and how v1 will deliberately flip sign-up on.
 | S1 | `V0B F01 T01 S1 Record the operating files and phase stubs.` | `2fff734` |
 | S2 | `V0B F01 T01 S2 Read and guard the auth connection sign-up state.` | `d68dab5` |
 | S3 | `V0B F01 T01 S3 Disable public sign-up in the local auth seed.` | `c64a65e` |
-| S4 | `V0B F01 T01 S4 Document the startup sign-up guard in the auth guide.` | — |
+| S4 | `V0B F01 T01 S4 Document the startup sign-up guard in the auth guide.` | `e93a385` |
+| S5 | `V0B F01 T01 S5 Record close-out for the sign-up guard.` | — |
 
 ## Verification
 
-- `make verify` green; auth-server config change approved by the human before commit.
-- Definition of done: `planning/checklists/definition-of-done.md`.
+- `make verify` green (lint, lint-comments, boundaries, numerals, subject, guard,
+  channels, e2e-live lint, sqlc-check, go test, web-lint, web-typecheck, web-test,
+  web-build, go build, fixture-terms). `TestManagementConnection`, `TestCheckSignUpDisabled`,
+  `TestCheckStartupSignUpRequiresManagement`, and `TestCompose_authSeedDisablesSignUp` pass.
+  A transient flake in `backend/corpus` (`TestExportRunSecondPassExtractsNothing`) passed
+  on isolation and on the second full verify run.
+- Auth-server config change: paused and approved by the human via `AskQuestion` before
+  editing `docker/auth/seed.yaml` (approved).
+- Definition of done: `planning/checklists/definition-of-done.md` — checked:
+  acceptance criteria, failing test first for behavior, verify toolchain present, verify
+  green, no secrets/debug output, routes unchanged, docs updated, security checklist
+  applied (auth change paused and approved; no secrets logged), observability: startup
+  guard refuses with a clear error naming the connection, no new server/log path beyond
+  the existing startup error, manual test below.
+
+## Learnings
+
+- zeroauthy's connection single-GET endpoint (`GET /api/v2/connections/{name}`) answers
+  400; list `GET /api/v2/connections` and match by `name`. `options.disable_signup`
+  reflects the seed's `disable_signup: true` only after the auth stack restarts.
+- The startup guard must live in `main()` (not `buildServer`) so existing tests calling
+  `buildServer` with an empty identity config keep passing; the guard fails closed when
+  the Management API client is unconfigured.
+- `docker/auth/seed.yaml` supports `disable_signup: true` directly on a connection
+  (`DisableSignup` in zeroauthy's seed schema).
+
+## Manual test
+
+1. Restart the local auth stack (its storage is memory://, the seed applies at start):
+   `make auth-down && make auth-up` — success: the bootstrap script prints role
+   assignments and the CA trust message.
+2. Check the connection now disables sign-up:
+   `TOKEN=$(curl -s --cacert docker/auth/certs/ca.pem -X POST https://localhost:8443/oauth/token -H 'content-type: application/x-www-form-urlencoded' --data-urlencode grant_type=client_credentials --data-urlencode client_id=tributary-admin --data-urlencode client_secret=local-admin-secret-not-for-production --data-urlencode audience=https://localhost:8443/api/v2/ | python3 -c 'import sys,json; print(json.load(sys.stdin)["access_token"])'); curl -s --cacert docker/auth/certs/ca.pem -H "Authorization: Bearer $TOKEN" https://localhost:8443/api/v2/connections | python3 -m json.tool | grep -A2 disable_signup`
+   — success: `"disable_signup": true`.
+3. Start the API against the local auth stack (`make dev-up` or `go -C backend run
+   ./cmd/tributary serve` with the auth overlay): success: the API starts and `/healthz`
+   answers `{"status":"ok"}`.
+4. If you flip the seed back to `disable_signup: false` and restart the auth stack, the
+   API refuses to start with an error naming `Username-Password-Authentication`; restore
+   `disable_signup: true` afterwards.
 
 ## Notes
 
