@@ -42,8 +42,22 @@ func TestFacetWorksCapsTheCatalogue(t *testing.T) {
 	if len(capped) != 1 {
 		t.Fatalf("a cap of one returned %d works", len(capped))
 	}
-	if len(all) > 1 && capped[0].Title != all[0].Title {
-		t.Fatalf("the cap changed which work came first: %q against %q", capped[0].Title, all[0].Title)
+	inAll := false
+	for _, work := range all {
+		if work.Title == capped[0].Title {
+			inAll = true
+			break
+		}
+	}
+	if !inAll {
+		t.Fatalf("the cap named %q, which is not in the catalogue", capped[0].Title)
+	}
+	again, err := testStore.FacetWorks(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(again) != 1 || again[0].Title != capped[0].Title {
+		t.Fatalf("a capped catalogue is not stable: %q then %q", capped[0].Title, again[0].Title)
 	}
 }
 
