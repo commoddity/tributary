@@ -262,6 +262,48 @@ func (m *Management) PasswordChangeTicket(ctx context.Context, userID, resultURL
 	return out.Ticket, nil
 }
 
+// Connection is one auth-server connection as the sign-up guard needs it.
+type Connection struct {
+	Name          string
+	DisableSignUp bool
+}
+
+// ListConnections returns the tenant's connections. zeroauthy implements the list
+// endpoint and answers 400 for a single connection fetched by name, so the guard
+// reads the list and matches by name.
+func (m *Management) ListConnections(ctx context.Context) ([]Connection, error) {
+	var raw []struct {
+		Name    string `json:"name"`
+		Options struct {
+			DisableSignUp *bool `json:"disable_signup"`
+		} `json:"options"`
+	}
+	if err := m.do(ctx, http.MethodGet, "/api/v2/connections?per_page=100", nil, &raw); err != nil {
+		return nil, err
+	}
+	out := make([]Connection, 0, len(raw))
+	for _, c := range raw {
+		disabled := c.Options.DisableSignUp != nil && *c.Options.DisableSignUp
+		out = append(out, Connection{Name: c.Name, DisableSignUp: disabled})
+	}
+	return out, nil
+}
+
+// Connection returns one connection by name. A name that is not in the tenant's
+// list is errNotFound, which callers treat as unreadable.
+func (m *Management) Connection(ctx context.Context, name string) (Connection, error) {
+	conns, err := m.ListConnections(ctx)
+	if err != nil {
+		return Connection{}, err
+	}
+	for _, c := range conns {
+		if c.Name == name {
+			return c, nil
+		}
+	}
+	return Connection{}, errNotFound
+}
+
 // errNotFound lets SetRoles treat a missing membership as already cleared.
 var errNotFound = errors.New("identity: management not found")
 

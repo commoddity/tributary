@@ -44,6 +44,13 @@ auth docs explain the guard and how v1 will deliberately flip sign-up on.
 - [ ] Auth-server configuration change: pause for explicit human yes before editing
       `docker/auth/seed.yaml` or any auth setting.
 
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S1 | `V0B F01 T01 S1 Record the operating files and phase stubs.` | `2fff734` |
+| S2 | `V0B F01 T01 S2 Read and guard the auth connection sign-up state.` | — |
+
 ## Verification
 
 - `make verify` green; auth-server config change approved by the human before commit.

@@ -55,6 +55,45 @@ func TestCompose_webService(t *testing.T) {
 	}
 }
 
+func TestCompose_authSeedDisablesSignUp(t *testing.T) {
+	data, err := os.ReadFile("../../../docker/auth/seed.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var root yaml.Node
+	if err := yaml.Unmarshal(data, &root); err != nil {
+		t.Fatal(err)
+	}
+	var conns *yaml.Node
+	var walk func(*yaml.Node)
+	walk = func(n *yaml.Node) {
+		if n == nil {
+			return
+		}
+		if n.Kind == yaml.MappingNode {
+			if k := mapGet(n, "connections"); k != nil && k.Kind == yaml.SequenceNode {
+				conns = k
+			}
+		}
+		for _, c := range n.Content {
+			walk(c)
+		}
+	}
+	walk(&root)
+	if conns == nil {
+		t.Fatal("seed has no connections block")
+	}
+	for _, item := range conns.Content {
+		if mapGet(item, "name") != nil && mapGet(item, "name").Value == "Username-Password-Authentication" {
+			if v := mapGet(item, "disable_signup"); v == nil || v.Value != "true" {
+				t.Fatalf("Username-Password-Authentication disable_signup = %v, want true", v)
+			}
+			return
+		}
+	}
+	t.Fatal("seed has no Username-Password-Authentication connection")
+}
+
 func docMap(t *testing.T, root *yaml.Node) *yaml.Node {
 	t.Helper()
 	if root.Kind == yaml.DocumentNode && len(root.Content) == 1 {

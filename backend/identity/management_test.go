@@ -21,6 +21,7 @@ type mgmtServer struct {
 	calls  []string
 	users  []map[string]any
 	roles  []map[string]any
+	conns  []map[string]any
 	// status is returned instead of 200 when set.
 	status int
 	// pageSize forces paging when non-zero.
@@ -35,6 +36,10 @@ func newMgmtServer(t *testing.T) *mgmtServer {
 			{"user_id": "auth0|b", "email": "b@example.test"},
 		},
 		roles: []map[string]any{{"id": "rol_1", "name": "reader"}, {"id": "rol_2", "name": "admin"}},
+		conns: []map[string]any{
+			{"name": "Username-Password-Authentication", "options": map[string]any{"disable_signup": true}},
+			{"name": "open-signup", "options": map[string]any{"disable_signup": false}},
+		},
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/oauth/token", func(w http.ResponseWriter, r *http.Request) {
@@ -71,6 +76,18 @@ func newMgmtServer(t *testing.T) *mgmtServer {
 			"total":  len(m.users),
 			"users":  m.users,
 		})
+	})
+	mux.HandleFunc("/api/v2/connections", func(w http.ResponseWriter, _ *http.Request) {
+		m.mu.Lock()
+		m.calls = append(m.calls, "connections")
+		status := m.status
+		conns := m.conns
+		m.mu.Unlock()
+		if status != 0 {
+			w.WriteHeader(status)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(conns)
 	})
 	mux.HandleFunc("/api/v2/roles", func(w http.ResponseWriter, _ *http.Request) {
 		m.mu.Lock()
@@ -222,6 +239,46 @@ func TestManagementTypedErrors(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestManagementConnection(t *testing.T) {
+	t.Run("disabled sign-up", func(t *testing.T) {
+		m := newMgmtServer(t)
+		mg := newMgmt(t, m)
+		c, err := mg.Connection(t.Context(), "Username-Password-Authentication")
+		if err != nil {
+			t.Fatalf("Connection: %v", err)
+		}
+		if !c.DisableSignUp {
+			t.Fatal("DisableSignUp = false, want true")
+		}
+	})
+	t.Run("enabled sign-up", func(t *testing.T) {
+		m := newMgmtServer(t)
+		mg := newMgmt(t, m)
+		c, err := mg.Connection(t.Context(), "open-signup")
+		if err != nil {
+			t.Fatalf("Connection: %v", err)
+		}
+		if c.DisableSignUp {
+			t.Fatal("DisableSignUp = true, want false")
+		}
+	})
+	t.Run("missing connection", func(t *testing.T) {
+		m := newMgmtServer(t)
+		mg := newMgmt(t, m)
+		if _, err := mg.Connection(t.Context(), "no-such-connection"); !errors.Is(err, errNotFound) {
+			t.Fatalf("err = %v, want errNotFound", err)
+		}
+	})
+	t.Run("unreadable connection", func(t *testing.T) {
+		m := newMgmtServer(t)
+		m.status = http.StatusInternalServerError
+		mg := newMgmt(t, m)
+		if _, err := mg.Connection(t.Context(), "Username-Password-Authentication"); err == nil {
+			t.Fatal("err = nil, want an error")
+		}
+	})
 }
 
 func TestManagementNewValidates(t *testing.T) {

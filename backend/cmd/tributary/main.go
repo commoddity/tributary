@@ -70,6 +70,10 @@ func main() {
 	}
 	_ = authn.Refresh(ctx)
 
+	if err := checkStartupSignUp(ctx, cfg, handler); err != nil {
+		fmt.Fprintf(os.Stderr, "tributary: %v\n", err)
+		os.Exit(1)
+	}
 	srv, err := buildServer(cfg, handler, st, checks, authn)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "tributary: embed: invalid configuration")
