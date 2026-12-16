@@ -111,3 +111,20 @@ func (q *Queries) LatestResearchReport(ctx context.Context, jobID pgtype.UUID) (
 	)
 	return i, err
 }
+
+const setResearchReportReviewVersion = `-- name: SetResearchReportReviewVersion :exec
+UPDATE research_reports
+SET prompt_review = $1
+WHERE job_id = $2 AND revision = $3
+`
+
+type SetResearchReportReviewVersionParams struct {
+	PromptReview string
+	JobID        pgtype.UUID
+	Revision     int32
+}
+
+func (q *Queries) SetResearchReportReviewVersion(ctx context.Context, arg SetResearchReportReviewVersionParams) error {
+	_, err := q.db.Exec(ctx, setResearchReportReviewVersion, arg.PromptReview, arg.JobID, arg.Revision)
+	return err
+}

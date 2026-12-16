@@ -15,8 +15,10 @@ import (
 
 // reviewStore serves one stored report and the evidence rows behind it.
 type reviewStore struct {
-	rep  report.Report
-	rows []store.EvidenceRow
+	rep           report.Report
+	rows          []store.EvidenceRow
+	reviewVersion string
+	reviewedRev   int
 }
 
 func (s *reviewStore) EvidenceRows(context.Context, uuid.UUID) ([]store.EvidenceRow, error) {
@@ -29,6 +31,12 @@ func (s *reviewStore) SaveReport(context.Context, uuid.UUID, int, report.Report,
 
 func (s *reviewStore) LatestReport(context.Context, uuid.UUID) (report.Report, error) {
 	return s.rep, nil
+}
+
+func (s *reviewStore) SetReportReviewVersion(_ context.Context, _ uuid.UUID, rev int, version string) error {
+	s.reviewedRev = rev
+	s.reviewVersion = version
+	return nil
 }
 
 // reviewModel answers with the review JSON it was configured to give.
@@ -93,13 +101,14 @@ func TestService_reviewStep_stopsWhenTheBudgetIsSpent(t *testing.T) {
 // for no reason: a job that spends its budget again on an empty list is slower for nothing.
 func TestService_reviewStep_finishesWhenNothingIsFlagged(t *testing.T) {
 	m := &reviewModel{reply: `{"unsupported":[],"gaps":[]}`}
+	rs := &reviewStore{rep: report.Report{Question: "Q"}}
 	svc := &Service{
 		Writer: WriteDeps{
 			Model: m, Loader: prompts.Loader{},
-			Store: &reviewStore{rep: report.Report{Question: "Q"}},
+			Store: rs,
 		},
 	}
-	job := store.ResearchJob{ID: uuid.New(), Question: "Q"}
+	job := store.ResearchJob{ID: uuid.New(), Question: "Q", ReviewRounds: 1}
 
 	step, err := svc.reviewStep(context.Background(), job)
 	if err != nil {
@@ -110,6 +119,13 @@ func TestService_reviewStep_finishesWhenNothingIsFlagged(t *testing.T) {
 	}
 	if len(svc.nextGaps) != 0 {
 		t.Fatalf("gaps were recorded for a clean review: %+v", svc.nextGaps)
+	}
+	wantVersion, _ := prompts.Loader{}.Version(reviewPromptFile)
+	if rs.reviewVersion != wantVersion || rs.reviewVersion == "" {
+		t.Fatalf("recorded review prompt version = %q, want %q", rs.reviewVersion, wantVersion)
+	}
+	if rs.reviewedRev != job.ReviewRounds+1 {
+		t.Fatalf("recorded review revision = %d, want %d", rs.reviewedRev, job.ReviewRounds+1)
 	}
 }
 

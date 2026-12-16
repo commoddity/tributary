@@ -90,3 +90,10 @@ func (s *Store) LatestReportMarkdown(ctx context.Context, jobID uuid.UUID) (stri
 	}
 	return row.Markdown, nil
 }
+
+// SetReportReviewVersion records the review prompt version that read the job's latest revision.
+func (s *Store) SetReportReviewVersion(ctx context.Context, jobID uuid.UUID, revision int, version string) error {
+	return db.New(s.pool).SetResearchReportReviewVersion(ctx, db.SetResearchReportReviewVersionParams{
+		JobID: pgUUID(jobID), Revision: int32(revision), PromptReview: version,
+	})
+}

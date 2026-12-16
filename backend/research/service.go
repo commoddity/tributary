@@ -27,6 +27,10 @@ type titleResolver interface {
 	ResolveDocumentTitles(ctx context.Context, titles []string) (map[string]store.DocumentTitle, error)
 }
 
+type reviewVersionRecorder interface {
+	SetReportReviewVersion(ctx context.Context, jobID uuid.UUID, revision int, version string) error
+}
+
 // expectedSources previews the works a plan will draw on. A confined plan searches
 // only its named works, so the preview is confined too: listing the rest of the corpus
 // beside a card that promises "only these" is the contradiction readers reported.
@@ -785,6 +789,11 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 		}
 	}
 	reviewVersion, _ := s.Writer.Loader.Version(reviewPromptFile)
+	if recorder, ok := s.Writer.Store.(reviewVersionRecorder); ok && reviewVersion != "" {
+		if err := recorder.SetReportReviewVersion(ctx, job.ID, job.ReviewRounds+1, reviewVersion); err != nil && s.Log != nil {
+			s.Log.Warn("research_review", "outcome", "failed", "operation", "record_version", "job_id", job.ID.String(), "error", err.Error())
+		}
+	}
 	payload := map[string]any{
 		"unsupported": draft.Unsupported, "gaps": draft.Gaps,
 		"draft_notes": draftNotes, "rounds": job.ReviewRounds, "prompt_version": reviewVersion,

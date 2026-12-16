@@ -241,6 +241,7 @@ type Querier interface {
 	SetConversationArchived(ctx context.Context, arg SetConversationArchivedParams) (SetConversationArchivedRow, error)
 	SetEmbeddingState(ctx context.Context, arg SetEmbeddingStateParams) error
 	SetResearchPlan(ctx context.Context, arg SetResearchPlanParams) error
+	SetResearchReportReviewVersion(ctx context.Context, arg SetResearchReportReviewVersionParams) error
 	SetResearchScope(ctx context.Context, arg SetResearchScopeParams) error
 	// A stop is the human's pause, not an ending: the plan goes back to review so the
 	// reader can change it and start again. Only a runnable job can be stopped, because
