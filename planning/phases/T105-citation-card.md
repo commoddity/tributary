@@ -1,6 +1,6 @@
 # T105 — The citation card says where and why
 
-**Status**: Pending
+**Status**: Closed
 **Feature**: F13
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T104
@@ -29,15 +29,16 @@ marker in `backend/clarify`. It reaches `research/conversation.go`, `research/co
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-16 | created | — | Pending | Written from the F13 intent's T105 slice | |
+| 2026-12-16 | closed | Pending | Closed | Claim carried on report and clarify paths, popover re-ranked, duplicate components deleted; verify passed | |
 
 ## Requirements
 
-- [ ] The citation payload carries a `claim` string on both the report and clarify paths.
-- [ ] `CitationPopover.vue` is re-ranked around the chapter with publication in a footer
+- [x] The citation payload carries a `claim` string on both the report and clarify paths.
+- [x] `CitationPopover.vue` is re-ranked around the chapter with publication in a footer
       line and the path split.
-- [ ] `CitationChip.vue` and `frontend/src/components/ai-elements/inline-citation/` are
+- [x] `CitationChip.vue` and `frontend/src/components/ai-elements/inline-citation/` are
       deleted with no remaining references.
-- [ ] `backend/openapi.yaml` and `frontend/src/lib/api.ts` carry the claim.
+- [x] `backend/openapi.yaml` and `frontend/src/lib/api.ts` carry the claim.
 
 ## Tests to add
 

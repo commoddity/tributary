@@ -116,7 +116,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T102 | F13 | [The ingest eval, its survey mode, and its fixtures](./T102-ingest-eval.md) | ✅ | T74 | T103 | L3 | One scorer, two modes: `eval ingest` scores a `corpus.Body`; manifest mode surveys shapes and diffs the scorecard |
 | T103 | F13 | [The stored re-import proof](./T103-stored-reimport-proof.md) | ✅ | T102 | T75 | L3 | `eval ingest --stored` proves the fingerprint rewrites rows under integration |
 | T104 | F13 | [A book's contents are visible](./T104-contents-view.md) | ✅ | T76 | T105 | L7 | Titles-only sections on `GET /v1/documents/{id}`; split paths; collapsible contents in `ReaderPanel` |
-| T105 | F13 | [The citation card says where and why](./T105-citation-card.md) | Pending | T104 | T77 | L7 | Chapter-first popover, claim from the server, delete the duplicate citation components |
+| T105 | F13 | [The citation card says where and why](./T105-citation-card.md) | ✅ | T104 | T77 | L7 | Chapter-first popover, claim from the server, delete the duplicate citation components |
 | T78 | F14 | [Evidence provenance](./T78-evidence-provenance.md) | Pending | T77 | T79 | L3 | Path: report with web sources. Web rows, provenance, citation fields |
 | T79 | F14 | [Web search](./T79-web-search.md) | Pending | T78 | T80 | L5 | Path: report with web sources. Search API client, labelled section, the dock's web switch, call billing |
 | T80 | F14 | [F14 proof](./T80-f14-proof.md) | Pending | T79 | T81 | L8 | A report with web sources, and a provider-down run that says so |
