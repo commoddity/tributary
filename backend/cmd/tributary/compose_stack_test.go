@@ -88,6 +88,11 @@ func TestCompose_authSeedDisablesSignUp(t *testing.T) {
 			if v := mapGet(item, "disable_signup"); v == nil || v.Value != "true" {
 				t.Fatalf("Username-Password-Authentication disable_signup = %v, want true", v)
 			}
+			opts := mapGet(item, "password_options")
+			complexity := mapGet(opts, "complexity")
+			if v := mapGet(complexity, "min_length"); v == nil || v.Value != "12" {
+				t.Fatalf("Username-Password-Authentication password_options.complexity.min_length = %v, want 12", v)
+			}
 			return
 		}
 	}

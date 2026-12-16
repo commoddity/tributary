@@ -52,7 +52,8 @@ admin-only onboarding, the ticket handoff, and the limits UI.
 | S1 | V0B F01 T07 S1 Record the F01 proof plan. | `f09b31d` |
 | S2 | V0B F01 T07 S2 Add role and limit controls to the admin view. | `fe61096` |
 | S3 | V0B F01 T07 S3 Fix the role replacement and keyless research refusal. | `d2fafc6` |
-| S4 | V0B F01 T07 S4 Record the local auth walkthrough. | — |
+| S4 | V0B F01 T07 S4 Record the local auth walkthrough. | `f83d9f4` |
+| S5 | V0B F01 T07 S5 Document the auth hardening review. | — |
 
 ## Execution plan (filled by /task-1-plan)
 
@@ -169,6 +170,7 @@ and keys below are placeholders.
 | Limits override | `PUT /v1/admin/users/{id}/limits` `{"daily_quick":7,"daily_research":2}` | `204`; admin row shows `daily_quick_limit: 7`, `limit_is_override: true` |
 | No key refusal | `POST /v1/research` as keyless `researcher` | `400 {"error":"key_missing","message":"add a DeepSeek API key in the admin panel before starting research"}`; created job is cancelled and its reservation released |
 | Key set | `PUT /v1/admin/users/{id}/key` with synthetic `sk-test-…` key | `200 {"provider":"deepseek","label":"walkthrough key","last4":"0001"}`; admin list shows metadata only (no raw key; raw key absent from API logs); malformed key returns `400 invalid_key` |
+| Sign-in limits / password policy review | `GET /api/v2/connections` after `make auth-down && make auth-up` with approved seed | `disable_signup: true`, `brute_force_protection: true`, `password_options.complexity.min_length: 12` |
 | Metered call | API pointed at a local fake DeepSeek endpoint; keyed `researcher` creates research | `200` plan created; fake received 1 `chat/completions` call with the user's stored key (suffix `0004`), not the instance env key; `GET /v1/admin/spend` records non-zero `spend_usd` against that subject (`outstanding_usd: 0`) |
 
 Gaps found and fixed while walking the path:
@@ -176,3 +178,24 @@ Gaps found and fixed while walking the path:
 - A keyless research start wrapped `ErrSubjectKeyMissing` with `%v` into `422 plan_invalid` and retried the planner, leaving a planning job behind; now the planner does not retry a missing key, `Service.start` cancels the job and returns the sentinel, and the route answers `400 key_missing` (`backend/research/planner.go`, `service.go`, tests in `planner_test.go`/`service_test.go`).
 - The running local API container predated T02–T06 and lacked `TRIBUTARY_KEYS__ENCRYPTION_KEY`; rebuilt with a local gitignored `.env.local` secret and applied migration 00028.
 - Throwaway walkthrough users (`walk-*`, `meter*`) remain in the auth server's in-memory store; `make auth-down` / next auth start resets them.
+
+### Auth rate-limit and password-policy review (S5)
+
+Reviewed live local connection `Username-Password-Authentication`:
+- `disable_signup: true` (fail-closed startup guard in the API).
+- `brute_force_protection: true` (auth-server throttling; no separate Tributary limiter).
+- `password_options.complexity.min_length` defaulted to 8, `character_type_rule: all`,
+  dictionary/history inactive.
+
+**Pause decision:** explicit human yes obtained via `AskQuestion` before editing
+`docker/auth/seed.yaml`. Applied `password_options.complexity.min_length: 12` on the
+connection, added the seed-shape assertion in
+`TestCompose_authSeedDisablesSignUp`, recreated the auth stack (`make auth-down && make
+auth-up`, which also restarts the API for new signing keys), and verified the live
+connection reports `min_length 12`. Dictionary/history checks were left off (not needed
+for a cheap local hardening and not verified accepted by the seed schema).
+
+Docs updated in `docs/src/content/docs/self-hosting/auth.md`: new "Onboarding policy and
+ticket handoff" and "Sign-in limits and password policy" sections, sign-up guard updated,
+admin screen paragraph de-duplicated and matched to the S2 controls, and `key_missing`
+refusal behavior documented. No throwaway auth users remain after the auth reset.
