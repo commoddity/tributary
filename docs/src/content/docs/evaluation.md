@@ -366,3 +366,7 @@ That names a check id you can edit, so the work is "tighten DS-F2" rather than "
 - **Cost estimates are a bracket, not a figure.** `--dry-run` lists the calls a run will make and states the cap, but cannot price an answer before retrieval happens: prompt cost depends on the retrieved section length. A falsely precise number would be worse than an honest bracket.
 - **A run needs prices for every model it calls.** A model with no `models.prices` row is treated as free, which would make the cost cap meaningless, so `eval run` refuses to start and names the unpriced model.
 - **Citation scholarship is one judgment.** Keeping a commentary off the primary author is not checked in code. Author, title, section and kind are rendered from the passage record, so the judge is not asked to score that typography.
+
+## The ingest eval
+
+`tributary eval ingest --manifest PATH` walks a JSONL manifest of local files through the same extractor an import uses, scores each work's extracted shape and prints a per-work scorecard: sections, distinct paths, bare `Section N` paths, chapters found, apparatus sections and shape classes such as one-document, page-per-file and nav-in-spine. It calls no model and needs no database or network. The scorecard is written to `backend/evals/out/ingest/scorecard.json` and diffed against the previous run. Exit status is 1 when a multi-section work still carries a bare `Section N` path or cannot be extracted; a legitimately one-section book passes. `make eval-ingest INGEST_MANIFEST=PATH` runs the same command.
