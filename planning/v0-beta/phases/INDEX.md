@@ -36,7 +36,7 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | T04 | F01 | [Execute metered generation with the subject's DeepSeek key](./F01/T04-per-subject-deepseek-execution.md) | ✅ | T03 | T05 | L5 | Dynamic chain key resolution; no instance DeepSeek fallback |
 | T05 | F01 | [Estimate usage reservations from assembled prompts](./F01/T05-prompt-sized-reservations.md) | ✅ | T04 | T06 | L4 | Clarify reserves from the assembled prompt before opening SSE |
 | T06 | F01 | [Enforce monthly cap per subject](./F01/T06-per-subject-monthly-cap.md) | ✅ | T05 | T07 | L4 | Per-subject sums in ledger, research creation and admin spend |
-| T07 | F01 | [F01 proof](./F01/T07-f01-proof.md) | Pending | T06 | T08 | L8 | Manual ZeroAuthy walkthrough, auth hardening, docs |
+| T07 | F01 | [F01 proof](./F01/T07-f01-proof.md) | InProgress | T06 | T08 | L8 | Manual ZeroAuthy walkthrough, auth hardening, docs |
 | T08 | F02 | [Home-server Compose project and stack config](./F02/T08-home-compose-stack.md) | Pending | T07 | T09 | L4 | Namespaced `tributary-*` stack, `tributary-prod-db`, proxy network, digests |
 | T09 | F02 | [Ingest the real corpus into the home database](./F02/T09-real-corpus-ingest.md) | Pending | T08 | T10 | L5 | `tributary-cli` ingest, DeepInfra Qwen3-8B, confirmed cost cap |
 | T10 | F02 | [F02 proof](./F02/T10-f02-proof.md) | Pending | T09 | T11 | L8 | Query, research report, clarification on the real corpus |
