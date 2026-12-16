@@ -194,18 +194,18 @@ Validation errors never echo the configured value. An invalid issuer reports `co
 
 ## Usage and limits
 
-Every answered question is metered. Before the model call, Tributary reserves a cost estimate against the subject's daily count and the instance's month-to-date spend; afterwards it records one row per model call with the actual tokens and cost. The estimate is sized from the assembled prompt for a clarification (the report's gathered passages plus the question), and from the request messages for the suggestion pool, not from the raw question text.
+Every answered question is metered. Before the model call, Tributary reserves a cost estimate against the subject's daily count and the subject's month-to-date spend; afterwards it records one row per model call with the actual tokens and cost. The estimate is sized from the assembled prompt for a clarification (the report's gathered passages plus the question), and from the request messages for the suggestion pool, not from the raw question text.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `daily_quick` | `20` | Answers per subject per UTC day. `0` refuses every answer. |
 | `daily_research` | `1` | Research jobs per subject per UTC day. A job counts when it is created. |
-| `monthly_cap_usd` | `20` | Instance spending cap per UTC month. `0` refuses every model call. |
+| `monthly_cap_usd` | `20` | Spending cap per subject per UTC month. `0` refuses every model call. |
 | `estimate_output_tokens` | `800` | Output-token budget reserved before a call, between 1 and 8192. |
 
 These values seed the database on first migration; the admin API changes them at runtime without a restart. A negative value fails startup with `config: invalid usage.<key>`.
 
-A refusal is HTTP 429 `{"code":"limit_reached","message":"…","resets_at":"<RFC3339>"}` before the stream opens. `resets_at` is the next UTC midnight for the daily limit and 00:00 UTC on the first of next month for the cap. If the cap is reached, model calls pause for everyone, but search, document fetch, expand, facets and MCP keep working.
+A refusal is HTTP 429 `{"code":"limit_reached","message":"…","resets_at":"<RFC3339>"}` before the stream opens. `resets_at` is the next UTC midnight for the daily limit and 00:00 UTC on the first of next month for the cap. Each subject has its own cap; one subject reaching it does not pause another. Utility work such as the suggestion pool is its own `system:suggestions` subject with the same cap. When a subject's cap is reached, its model calls pause, but search, document fetch, expand, facets and MCP keep working. `GET /v1/admin/spend` returns the instance totals plus a `subjects` map of per-subject spend and outstanding reservations.
 
 ## Admin
 

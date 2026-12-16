@@ -221,10 +221,10 @@ The guard needs `read:connections` on the Management API client, already on the 
 
 ## The admin screen
 
-An operator holding `admin:manage` gets a screen at `/admin`: users with their role and
-today's usage, an invite form with an optional DeepSeek API key and label, a key column
-showing metadata (`label` and `last4`), a replace-key action per user, a role select,
-per-user daily limits, month-to-date spend and the instance cap. The raw key is never
+An operator holding `admin:manage` gets a screen at `/admin`: users with their role,
+today's usage and month-to-date spend, an invite form with an optional DeepSeek API key
+and label, a key column showing metadata (`label` and `last4`), a replace-key action per
+user, a role select, per-user daily limits, month-to-date spend and the per-subject cap. The raw key is never
 shown again, logged, or returned by any read route.
 
 The backend calls the auth server's Management API, so it needs a machine-to-machine client
