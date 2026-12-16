@@ -52,6 +52,11 @@ to run `/grill-me` first. A vague one-liner is not a feature yet.
 Take goal, scope, non-goals, constraints, dependencies, and slice shape from
 the intent file. Ask the human only about gaps the file marks Open or Deferred.
 
+**Feature order guard.** `Tnn` ids are stage-global and feature-ordered. If any
+lower feature id in this stage still has no INDEX task rows, stop and tell the
+human to run `/setup-tasks` for that lower feature first. Do not assign numbers
+out of feature order.
+
 ### 3. Propose tasks
 
 1. Place new tasks on the existing Depends-on graph. Follow the INDEX slice
@@ -59,19 +64,40 @@ the intent file. Ask the human only about gaps the file marks Open or Deferred.
 2. Split before writing when the title joins two capabilities with “and”,
    behavior acceptance criteria need more than five bullets, or the work
    touches two independent subsystems.
-3. Create stubs in the shape of an existing stub (e.g. `T05-document-contract.md`) under `planning/<stage>/phases/Fnn/Tnn-slug.md`:
-   same headings, **Feature: Fnn** (stage-local id), `**Parent INDEX**: [INDEX.md](../INDEX.md)`,
-   acceptance criteria, a definition-of-done pointer, an empty execution plan, and an
-   empty Commits table.
+3. Create stubs in the shape of a current stage stub (for example
+   `planning/v1/phases/F01/T01-evidence-provenance.md` or a numbered v0-beta stub)
+   under `planning/<stage>/phases/Fnn/Tnn-slug.md`. Same header fields and headings:
+   `# Tnn — Title`, **Status**: Pending, **Feature**: Fnn (stage-local id),
+   **Parent INDEX**: [INDEX.md](../INDEX.md), **Depends-on**, **Next**, **Layer**,
+   **Behavior change**, **Irreversible**; then `## Description`, `## Status History`,
+   `## Requirements` (acceptance criteria), `## Verification` (including the
+   definition-of-done pointer), and `## Notes`. Do not add an Execution plan or
+   Commits section: `/task-1-plan` adds `## Execution plan (filled by /task-1-plan)`
+   and `/task-2-execute` tracks commits.
 4. Assign `Tnn` in stage-global feature order: the first task of `F01` is `T01`; each later
-   feature starts at the previous feature's final `Tnn` + 1. Moved slug-only stubs in a feature
-   folder are numbered here in the same pass. Append INDEX rows. Set the previous tail’s **Next**
-   when it was `—`. Do not renumber existing rows or change their feature ids.
-5. New dependency: ask before creating a spoke. If yes, open the official
+   feature starts at the previous feature's final `Tnn` + 1. Append INDEX rows. Set the
+   previous tail’s **Next** when it was `—`. Do not renumber existing rows or change their
+   feature ids.
+5. Number moved slug-only stubs in the same pass. For each `planning/<stage>/phases/Fnn/<slug>.md`
+   with no `Tnn` prefix, in dependency order:
+   - `git mv` it to `Tnn-<slug>.md`; drop an old feature prefix in a proof slug (for
+     example `f15-proof.md` becomes `T04-f03-proof.md`, `f17-proof.md` becomes
+     `Tnn-f05-proof.md`).
+   - Change the heading to `# Tnn — <Title>`.
+   - Replace every `awaiting stage numbering` placeholder in **Depends-on** and **Next**
+     with the real `Tnn` id, or `—` where there is no dependency/next task. Add an
+     **Origin** line if the stub does not already carry one.
+   - Append a Status History row for the numbering (`YYYY-MM-DD | numbered | Pending |
+     Pending | assigned Tnn |` and the user).
+   - Add the INDEX Tasks row and move the task out of the awaiting-numbering helper
+     table; update the Features table `Tasks` cell to the feature's `Tnn` range (for
+     example `T01–T06`). Update the `Tasks` cell for that feature in `planning/README.md`
+     if it still says `none yet` or `moved stubs awaiting numbering`.
+6. New dependency: ask before creating a spoke. If yes, open the official
    docs, write a lean spoke (globs, `Docs:` line, pin, gotchas; ≤ ~40 lines,
    no problem classes); link it from README only if humans need the name in the quick start.
    Unopened docs stay unverified.
-6. If the intent removes or replaces a public surface, copy
+7. If the intent removes or replaces a public surface, copy
    `planning/spoke-seeds/deprecation.mdc` to `.cursor/rules/deprecation.mdc`
    and set its globs to that surface. Otherwise leave the seed where it is.
    This skill never edits the hub.
@@ -96,8 +122,11 @@ the intent file. Ask the human only about gaps the file marks Open or Deferred.
 | -- | ------- | ----- | ----- | ---------- |
 | TXX | Fnn     | …     | LX    | TYY        |
 
+### Moved stubs numbered (if any)
+- `old-slug.md` → `Tnn-new-slug.md`
+
 ### INDEX updated
-- Appended after TYY
+- Appended after TYY; Features `Tasks` cell and `planning/README.md` updated
 
 ### First action
 - /task-1-plan Tnn
@@ -139,8 +168,12 @@ Report the first task's branch stem too: `<branch-token>-Fnn-Tnn-<slug>`.
 ## Verification
 
 - [ ] `planning/<stage>/intents/Fnn.md` was read and is Confirmed
+- [ ] Every lower feature id in the stage has INDEX task rows (or none exists)
 - [ ] Stubs live in `planning/<stage>/phases/Fnn/` with stage-global, feature-ordered `Tnn` ids
+- [ ] Moved stubs were renamed to `Tnn-slug.md`, their heading updated, and no
+      `awaiting stage numbering` placeholders remain
 - [ ] New stubs and INDEX rows use that feature id
+- [ ] Features table `Tasks` cell and `planning/README.md` updated
 - [ ] Slice shape of the INDEX was followed
 - [ ] Existing rows were not reordered or renumbered
 - [ ] Output names `/task-1-plan` on the first new task and stops
