@@ -1,6 +1,6 @@
 # T07 — F01 proof
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F01
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T06
@@ -24,6 +24,7 @@ admin-only onboarding, the ticket handoff, and the limits UI.
 | 2026-12-16 | created | — | Pending | stub from the confirmed F01 intent | |
 | 2026-12-16 | planned | Pending | Planned | execution plan filled on v0b-F01-T07-f01-proof | |
 | 2026-12-16 | started | Planned | InProgress | execution started | |
+| 2026-12-16 | done | InProgress | Done | make verify-all green; docs and seed hardening committed | |
 
 ## Requirements
 
@@ -32,18 +33,24 @@ admin-only onboarding, the ticket handoff, and the limits UI.
       that key; spend is recorded against the subject.
 - [x] A user with no key is refused with a clear message; an invited user's role and
       limits behave as configured in the admin screen.
-- [ ] Sign-in rate-limit and password-policy settings are reviewed and cheap config
+- [x] Sign-in rate-limit and password-policy settings are reviewed and cheap config
       hardening applied (any auth-setting change pauses for explicit human yes).
-- [ ] Self-hosting auth docs describe the admin-only onboarding policy, the ticket
+- [x] Self-hosting auth docs describe the admin-only onboarding policy, the ticket
       handoff, the sign-up guard, and the limits UI; gaps found while walking the path
       are fixed here rather than deferred.
-- [ ] `make verify-all` green.
+- [x] `make verify-all` green.
 
 ## Verification
 
-- `make verify-all` green.
-- The walkthrough is recorded in this task's completion notes (no secrets in the record).
-- Definition of done: `planning/checklists/definition-of-done.md`.
+- `make verify-all` green: golangci-lint + comment/boundary/subject/e2e checks + `go test ./...` + web lint/build + `make test-integration` + 16 Playwright e2e tests passing.
+- Local ZeroAuthy walkthrough recorded in Notes (redacted): invite → ticket → password set → invitee sign-in → role/limits behave → keyless refusal (`400 key_missing`) → key set → metered call used the user's stored key and spend recorded against the subject.
+- Live auth connection verified after approved seed hardening: `disable_signup: true`, `brute_force_protection: true`, `password_options.complexity.min_length: 12`.
+- Docs updated in `docs/src/content/docs/self-hosting/auth.md` (onboarding policy and ticket handoff, sign-up guard, limits UI, sign-in limits/password policy, duplicate-spend fix).
+- Definition of done: `planning/checklists/definition-of-done.md` — accepted. Security: reviewed (`planning/checklists/security.md`); raw keys never returned by read routes or logged; ticket URLs redacted in records; seed edit paused for explicit human yes. Observability: key refusal logged as `key_missing` on clarify and existing admin/usage logging unchanged.
+
+## Manual test
+
+Run on the local stack without paid APIs. Walkthrough table is in Notes. Results: admin invite returned `201` with redacted ticket; invitee set password and signed in as `reader` (403 on research); role change replaced `reader` with `researcher`; limits override appeared in admin row; keyless research refused `400 key_missing` and cancelled the job; synthetic key stored metadata-only; metered research against a local fake DeepSeek endpoint used the stored subject key and recorded spend against the subject.
 
 ## Commits
 
@@ -53,7 +60,8 @@ admin-only onboarding, the ticket handoff, and the limits UI.
 | S2 | V0B F01 T07 S2 Add role and limit controls to the admin view. | `fe61096` |
 | S3 | V0B F01 T07 S3 Fix the role replacement and keyless research refusal. | `d2fafc6` |
 | S4 | V0B F01 T07 S4 Record the local auth walkthrough. | `f83d9f4` |
-| S5 | V0B F01 T07 S5 Document the auth hardening review. | — |
+| S5 | V0B F01 T07 S5 Document the auth hardening review. | `5da3847` |
+| S6 | V0B F01 T07 S6 Record close-out for the F01 proof. | — |
 
 ## Execution plan (filled by /task-1-plan)
 
