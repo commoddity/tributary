@@ -108,6 +108,13 @@ func (l looseDraft) toStrict() writeDraft {
 	return out
 }
 
+// The kinds of thing a report section can stand for.
+const (
+	sectionKindWork        = "work"
+	sectionKindPeriod      = "period"
+	sectionKindSubQuestion = "sub_question"
+)
+
 func sectionIdentity(section draftSection) string {
 	if work := strings.TrimSpace(section.Work); work != "" {
 		return work
@@ -116,6 +123,16 @@ func sectionIdentity(section draftSection) string {
 		return period
 	}
 	return section.SubQuestionID
+}
+
+func sectionKind(section draftSection) string {
+	if strings.TrimSpace(section.Work) != "" {
+		return sectionKindWork
+	}
+	if strings.TrimSpace(section.Period) != "" {
+		return sectionKindPeriod
+	}
+	return sectionKindSubQuestion
 }
 
 // WriteDeps is what the writer needs.
@@ -132,6 +149,7 @@ type WriteDeps struct {
 	Unanswered []string
 	DraftNotes []string
 	Method     func(name string) (sections skills.Sections)
+	Scope      *SubQuestionScope
 	// PassageText resolves a cited chunk to the text the writer should read.
 	PassageText func(ctx context.Context, chunkID int64) (string, bool)
 }
@@ -163,7 +181,55 @@ type ReportStore interface {
 	LatestReport(ctx context.Context, jobID uuid.UUID) (report.Report, error)
 }
 
-func skeletonBlock(plan Plan) string {
+func evidenceBlock(ctx context.Context, rows []store.EvidenceRow, d WriteDeps) string {
+	var b strings.Builder
+	for _, row := range rows {
+		text := row.Quote
+		if d.PassageText != nil {
+			if full, ok := d.PassageText(ctx, row.ChunkID); ok && strings.TrimSpace(full) != "" {
+				text = full
+			}
+		}
+		fmt.Fprintf(&b, "\n[%d] %s · %s\n", row.ChunkID, row.SourceName, row.Title)
+		if prov := evidenceProvenance(row); prov != "" {
+			fmt.Fprintf(&b, "%s\n", prov)
+		}
+		if len(text) > evidenceContextChars {
+			fmt.Fprintf(&b, "%s (clipped)\n", clip(text, evidenceContextChars))
+		} else {
+			fmt.Fprintf(&b, "%s\n", text)
+		}
+	}
+	return b.String()
+}
+
+func sectionsBlock(plan Plan, unread map[string]bool) string {
+	shape := shapeFor(plan.Method)
+	if shape.sectionKey == sectionKindSubQuestion {
+		return ""
+	}
+	var b strings.Builder
+	names := compareWorks(plan)
+	label := "This comparison organises its sections by work"
+	if shape.sectionKey == sectionKindPeriod {
+		names = planPeriods(plan)
+		label = "This timeline organises its sections by period, in this order"
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	fmt.Fprintf(&b, "\n\n%s. Each section carries `%s`, copied from this list:\n", label, shape.sectionKey)
+	for _, name := range names {
+		fmt.Fprintf(&b, "- %s", name)
+		if unread[strings.ToLower(name)] {
+			b.WriteString(" (the evidence holds no passage from this one: name the gap in open questions instead of writing its section)")
+		}
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
+func skeletonBlock(plan Plan, unread map[string]bool) string {
 	ideas := make([]Concept, 0, len(plan.Concepts))
 	byID := make(map[string]Concept, len(plan.Concepts))
 	for _, concept := range plan.Concepts {
@@ -173,9 +239,10 @@ func skeletonBlock(plan Plan) string {
 		}
 	}
 	if len(ideas) == 0 && len(plan.Relations) == 0 {
-		return ""
+		return sectionsBlock(plan, unread)
 	}
 	var b strings.Builder
+	b.WriteString(sectionsBlock(plan, unread))
 	b.WriteString("\n\nThe plan's argument, which this report must answer:\n")
 	for _, concept := range ideas {
 		fmt.Fprintf(&b, "- %s", concept.Term)
@@ -207,15 +274,15 @@ func skeletonBlock(plan Plan) string {
 	return b.String()
 }
 
-func acceptDraft(job store.ResearchJob, plan Plan, draft writeDraft, sources map[int64]report.Source) (report.Report, error) {
+func acceptDraft(job store.ResearchJob, plan Plan, draft writeDraft, sources map[int64]report.Source, unread map[string]bool) (report.Report, error) {
 	draft = orderSections(plan, draft)
-	if err := checkShape(plan, draft); err != nil {
+	if err := checkShape(plan, draft, unread); err != nil {
 		return report.Report{}, err
 	}
 	return assemble(job, plan, draft, sources)
 }
 
-func repairDraft(ctx context.Context, d WriteDeps, job store.ResearchJob, plan Plan, retry string, sources map[int64]report.Source) (report.Report, error) {
+func repairDraft(ctx context.Context, d WriteDeps, job store.ResearchJob, plan Plan, retry string, sources map[int64]report.Source, unread map[string]bool) (report.Report, error) {
 	resp, err := d.Model.Generate(ctx, model.GenerateRequest{
 		Messages: []model.Message{{Role: "user", Content: retry}}, MaxTokens: writeTokens(len(retry)),
 		Role: model.RoleChat, AllowShort: true,
@@ -227,7 +294,58 @@ func repairDraft(ctx context.Context, d WriteDeps, job store.ResearchJob, plan P
 	if err != nil {
 		return report.Report{}, err
 	}
-	return acceptDraft(job, plan, draft, sources)
+	return acceptDraft(job, plan, draft, sources, unread)
+}
+
+func unreadWorks(plan Plan, scope *SubQuestionScope, rows []store.EvidenceRow) (map[string]bool, []string) {
+	if shapeFor(plan.Method).sectionKey != sectionKindWork {
+		return nil, nil
+	}
+	if scope == nil || len(scope.DocumentIDs) == 0 {
+		return unreadByTitle(plan, rows)
+	}
+	read := make(map[int64]bool, len(rows))
+	for _, row := range rows {
+		read[row.DocumentID] = true
+	}
+	var skip map[string]bool
+	var names []string
+	for i, id := range scope.DocumentIDs {
+		if read[id] || i >= len(scope.Titles) {
+			continue
+		}
+		work := scope.Titles[i]
+		if strings.TrimSpace(work) == "" {
+			continue
+		}
+		if skip == nil {
+			skip = make(map[string]bool, len(scope.Titles))
+		}
+		skip[strings.ToLower(work)] = true
+		names = append(names, work)
+	}
+	return skip, names
+}
+
+func unreadByTitle(plan Plan, rows []store.EvidenceRow) (map[string]bool, []string) {
+	read := make(map[string]bool, len(rows))
+	for _, row := range rows {
+		read[strings.ToLower(strings.TrimSpace(row.Title))] = true
+	}
+	var skip map[string]bool
+	var names []string
+	for _, work := range compareWorks(plan) {
+		key := strings.ToLower(work)
+		if key == "" || read[key] {
+			continue
+		}
+		if skip == nil {
+			skip = make(map[string]bool, len(plan.Concepts))
+		}
+		skip[key] = true
+		names = append(names, work)
+	}
+	return skip, names
 }
 
 // Write builds the report for a job from its stored evidence.
@@ -247,6 +365,7 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 		return report.Report{}, err
 	}
 	sources := sourcesOf(rows)
+	unread, unreadNames := unreadWorks(plan, d.Scope, rows)
 	var b strings.Builder
 	b.WriteString(prompt)
 	b.WriteString("\n\nQuestion: ")
@@ -271,7 +390,7 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 			}
 		}
 	}
-	b.WriteString(skeletonBlock(plan))
+	b.WriteString(skeletonBlock(plan, unread))
 	if len(d.DraftNotes) > 0 {
 		b.WriteString("\n\nIts own review rejected the previous draft for these reasons. Fix each one using only the evidence below:\n")
 		for _, note := range d.DraftNotes {
@@ -283,23 +402,7 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 		fmt.Fprintf(&b, "- %s: %s\n", sub.ID, sub.Text)
 	}
 	b.WriteString("\nEvidence (cite the id):\n")
-	for _, row := range rows {
-		text := row.Quote
-		if d.PassageText != nil {
-			if full, ok := d.PassageText(ctx, row.ChunkID); ok && strings.TrimSpace(full) != "" {
-				text = full
-			}
-		}
-		fmt.Fprintf(&b, "\n[%d] %s · %s\n", row.ChunkID, row.SourceName, row.Title)
-		if prov := evidenceProvenance(row); prov != "" {
-			fmt.Fprintf(&b, "%s\n", prov)
-		}
-		if len(text) > evidenceContextChars {
-			fmt.Fprintf(&b, "%s (clipped)\n", clip(text, evidenceContextChars))
-		} else {
-			fmt.Fprintf(&b, "%s\n", text)
-		}
-	}
+	b.WriteString(evidenceBlock(ctx, rows, d))
 
 	promptText := b.String()
 	resp, err := d.Model.Generate(ctx, model.GenerateRequest{
@@ -331,12 +434,12 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 	if err != nil {
 		return report.Report{}, err
 	}
-	rep, err := acceptDraft(job, plan, draft, sources)
+	rep, err := acceptDraft(job, plan, draft, sources, unread)
 	if errors.Is(err, ErrNoInlineCitations) {
 		rejected := err
 		retry := b.String() + "\n\nThe previous draft was rejected: " + rejected.Error() +
 			"\nPut the evidence id in the paragraph text, immediately after the claim it supports."
-		if fixed, rerr := repairDraft(ctx, d, job, plan, retry, sources); rerr == nil {
+		if fixed, rerr := repairDraft(ctx, d, job, plan, retry, sources, unread); rerr == nil {
 			rep, err = fixed, nil
 		}
 	}
@@ -344,7 +447,7 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 		rejected := err
 		retry := b.String() + "\n\nThe previous draft was rejected: " + rejected.Error() +
 			"\nReorganise the sections to match the method above."
-		if fixed, rerr := repairDraft(ctx, d, job, plan, retry, sources); rerr == nil {
+		if fixed, rerr := repairDraft(ctx, d, job, plan, retry, sources, unread); rerr == nil {
 			rep, err = fixed, nil
 		}
 	}
@@ -352,7 +455,7 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 		return report.Report{}, err
 	}
 	rep.Partial = d.Partial
-	rep.Unanswered = d.Unanswered
+	rep.Unanswered = append(slices.Clone(d.Unanswered), unreadNames...)
 	rep.Continues = d.Continues
 	rep.GeneratedAt = time.Now().UTC()
 	writeVersion, _ := d.Loader.Version(writePromptFile)
@@ -377,8 +480,19 @@ type ReviewerDraft struct {
 
 const reviewPromptFile = "research_review.prompt"
 
-// reviewTokens is the reviewer's output budget; measured, 2,500 returned no verdict.
-const reviewTokens = 16_000
+// reviewTokensFloor is the reviewer's minimum output budget, which scales with its prompt.
+const reviewTokensFloor = 16_000
+
+func reviewTokens(promptChars int) int {
+	n := 8_000 + promptChars
+	if n < reviewTokensFloor {
+		return reviewTokensFloor
+	}
+	if n > 32_000 {
+		return 32_000
+	}
+	return n
+}
 
 // Review asks the reviewer which claims the evidence does not support and
 // what is missing. A failed review call is not fatal: the report is done.
@@ -394,12 +508,19 @@ func Review(ctx context.Context, job store.ResearchJob, plan Plan, rep report.Re
 	b.WriteString(prompt)
 	b.WriteString("\n\nQuestion: ")
 	b.WriteString(job.Question)
-	b.WriteString(skeletonBlock(plan))
+	b.WriteString(skeletonBlock(plan, nil))
 	b.WriteString("\n\nDraft:\n")
 	b.WriteString(rep.Markdown())
+	if d.Store != nil {
+		if rows, rerr := d.Store.EvidenceRows(ctx, job.ID); rerr == nil && len(rows) > 0 {
+			b.WriteString("\n\nEvidence (cite the id):\n")
+			b.WriteString(evidenceBlock(ctx, rows, d))
+		}
+	}
+	reviewPrompt := b.String()
 	resp, err := d.Model.Generate(ctx, model.GenerateRequest{
-		Messages:        []model.Message{{Role: "user", Content: b.String()}},
-		MaxTokens:       reviewTokens,
+		Messages:        []model.Message{{Role: "user", Content: reviewPrompt}},
+		MaxTokens:       reviewTokens(len(reviewPrompt)),
 		Role:            model.RoleUtility,
 		ReasoningEffort: model.ReasoningEffortLow,
 		AllowShort:      true,
@@ -472,15 +593,41 @@ type citer struct {
 	rows    map[int64]report.Source
 	order   []int64
 	numbers map[int64]int
+	alias   map[int64]int64
 }
 
 func newCiter(rows map[int64]report.Source) *citer {
-	return &citer{rows: rows, numbers: make(map[int64]int, len(rows))}
+	c := &citer{
+		rows:    rows,
+		numbers: make(map[int64]int, len(rows)),
+		alias:   make(map[int64]int64),
+	}
+	seen := make(map[string]int64, len(rows))
+	ids := make([]int64, 0, len(rows))
+	for id := range rows {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	for _, id := range ids {
+		key := sourceDedupeKey(rows[id])
+		if key == "" {
+			continue
+		}
+		if keep, ok := seen[key]; ok {
+			c.alias[id] = keep
+			continue
+		}
+		seen[key] = id
+	}
+	return c
 }
 
 // number returns the footnote number for a chunk, allocating the next one on
 // first use. False means the id is not in this job's evidence.
 func (c *citer) number(id int64) (int, bool) {
+	if keep, ok := c.alias[id]; ok {
+		id = keep
+	}
 	if _, ok := c.rows[id]; !ok {
 		return 0, false
 	}
@@ -526,7 +673,9 @@ func assemble(job store.ResearchJob, plan Plan, draft writeDraft, rows map[int64
 		if title == "" {
 			title = titles[section.SubQuestionID]
 		}
-		rep.Sections = append(rep.Sections, report.Section{ID: sectionIdentity(section), Title: title, Blocks: blocks})
+		rep.Sections = append(rep.Sections, report.Section{
+			ID: sectionIdentity(section), Kind: sectionKind(section), Title: title, Blocks: blocks,
+		})
 	}
 	if len(draft.Synthesis.Paragraphs) > 0 {
 		blocks, used := buildBlocks(draft.Synthesis.Paragraphs, draft.Synthesis.Evidence, c)
@@ -534,8 +683,13 @@ func assemble(job store.ResearchJob, plan Plan, draft writeDraft, rows map[int64
 		rep.Synthesis = append(rep.Synthesis, blocks...)
 	}
 	for _, contradiction := range draft.Contradictions {
-		a, okA := firstFootnote(contradiction.EvidenceA, c)
-		b, okB := firstFootnote(contradiction.EvidenceB, c)
+		idA, okA := firstEvidenceID(contradiction.EvidenceA, c)
+		idB, okB := firstEvidenceID(contradiction.EvidenceB, c)
+		if !okA || !okB || sameSourceWork(c.rows[canonicalID(idA, c)], c.rows[canonicalID(idB, c)]) {
+			continue
+		}
+		a, okA := c.number(idA)
+		b, okB := c.number(idB)
 		claimA := tidyAfterDroppedMarker(strings.TrimSpace(rewriteIDs(contradiction.ClaimA, c)))
 		claimB := tidyAfterDroppedMarker(strings.TrimSpace(rewriteIDs(contradiction.ClaimB, c)))
 		if !okA || !okB || claimA == "" || claimB == "" {
@@ -555,6 +709,43 @@ func assemble(job store.ResearchJob, plan Plan, draft writeDraft, rows map[int64
 		return rep, fmt.Errorf("%w: %d of %d paragraphs cited nothing after the claim", ErrNoInlineCitations, fallbacks, total)
 	}
 	return rep, nil
+}
+
+func sourceDedupeKey(src report.Source) string {
+	q := strings.Join(strings.Fields(strings.ToLower(src.Quote)), " ")
+	if q == "" {
+		return ""
+	}
+	return q
+}
+
+func firstEvidenceID(ids []int64, c *citer) (int64, bool) {
+	for _, id := range ids {
+		canon := canonicalID(id, c)
+		if _, exists := c.rows[canon]; exists {
+			return canon, true
+		}
+	}
+	return 0, false
+}
+
+func canonicalID(id int64, c *citer) int64 {
+	if keep, ok := c.alias[id]; ok {
+		return keep
+	}
+	return id
+}
+
+func sameSourceWork(sa, sb report.Source) bool {
+	if sa.ChunkID > 0 && sa.ChunkID == sb.ChunkID {
+		return true
+	}
+	if sa.DocumentID > 0 && sa.DocumentID == sb.DocumentID {
+		return true
+	}
+	ta := strings.ToLower(strings.TrimSpace(sa.Title))
+	tb := strings.ToLower(strings.TrimSpace(sb.Title))
+	return ta != "" && ta == tb
 }
 
 func countBlocks(rep report.Report) int {
@@ -653,7 +844,7 @@ func rewriteIDs(text string, c *citer) string {
 	if strings.TrimSpace(text) == "" {
 		return text
 	}
-	return markerPattern.ReplaceAllStringFunc(text, func(match string) string {
+	out := markerPattern.ReplaceAllStringFunc(text, func(match string) string {
 		id, err := strconv.ParseInt(match[1:len(match)-1], 10, 64)
 		if err != nil {
 			return ""
@@ -663,6 +854,25 @@ func rewriteIDs(text string, c *citer) string {
 			return ""
 		}
 		return fmt.Sprintf("[%d]", n)
+	})
+	return collapseSameMarkers(out)
+}
+
+var sameMarkerRun = regexp.MustCompile(`\[\d+\](?:\s*\[\d+\])+`)
+
+func collapseSameMarkers(text string) string {
+	return sameMarkerRun.ReplaceAllStringFunc(text, func(run string) string {
+		nums := markerPattern.FindAllString(run, -1)
+		if len(nums) < 2 {
+			return run
+		}
+		kept := nums[:1]
+		for _, n := range nums[1:] {
+			if n != kept[len(kept)-1] {
+				kept = append(kept, n)
+			}
+		}
+		return strings.Join(kept, "")
 	})
 }
 
@@ -688,15 +898,6 @@ func footnoteOrder(text string) []int {
 		out = append(out, n)
 	}
 	return out
-}
-
-func firstFootnote(chunks []int64, c *citer) (int, bool) {
-	for _, id := range chunks {
-		if n, ok := c.number(id); ok {
-			return n, true
-		}
-	}
-	return 0, false
 }
 
 // evidenceIDs is one paragraph's evidence ids, tolerant of how the writer wrote them.

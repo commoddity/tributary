@@ -54,6 +54,16 @@ type BundleKnobs struct {
 	SkipRerank      bool          `json:"skip_rerank"`
 	Temperature     *float64      `json:"temperature,omitempty"`
 	Methods         []string      `json:"methods"`
+	Chat            BundleChat    `json:"chat"`
+}
+
+// BundleChat is the knobs a clarification answers under. They are reported
+// together because that is where they act, not because they share a config
+// section: SearchKeep is the search.keep setting the clarify engine borrows.
+type BundleChat struct {
+	ContextBudgetTokens int `json:"context_budget_tokens"`
+	MinPassages         int `json:"min_passages"`
+	SearchKeep          int `json:"search_keep"`
 }
 
 type BundleConversation struct {
@@ -168,6 +178,18 @@ var bundlePrompts = []string{
 	clarify.PromptFile,
 }
 
+func (s *Service) chatKnobs() BundleChat {
+	e := s.Clarifier.Engine
+	if e == nil {
+		return BundleChat{}
+	}
+	return BundleChat{
+		ContextBudgetTokens: e.Budget.Tokens,
+		MinPassages:         e.Budget.MinPassages,
+		SearchKeep:          e.Keep,
+	}
+}
+
 // DebugBundle assembles the debug export for one conversation.
 func (s *Service) DebugBundle(ctx context.Context, owner string, conversationID uuid.UUID) (Bundle, error) {
 	db, ok := s.Store.(DebugStore)
@@ -196,7 +218,7 @@ func (s *Service) DebugBundle(ctx context.Context, owner string, conversationID 
 			Knobs: BundleKnobs{
 				JobBudgetUSD: s.Engine.BudgetUSD, LeaseTTLSeconds: s.Engine.Lease.Seconds(),
 				Harvest: harvest, SkipRerank: s.Harvest.SkipRerank,
-				Temperature: s.Temperature, Methods: s.MethodNames,
+				Temperature: s.Temperature, Methods: s.MethodNames, Chat: s.chatKnobs(),
 			},
 		},
 		Conversation: BundleConversation{
@@ -246,7 +268,7 @@ func (s *Service) DebugJobBundle(ctx context.Context, jobID uuid.UUID) (Bundle, 
 			Knobs: BundleKnobs{
 				JobBudgetUSD: s.Engine.BudgetUSD, LeaseTTLSeconds: s.Engine.Lease.Seconds(),
 				Harvest: harvest, SkipRerank: s.Harvest.SkipRerank,
-				Temperature: s.Temperature, Methods: s.MethodNames,
+				Temperature: s.Temperature, Methods: s.MethodNames, Chat: s.chatKnobs(),
 			},
 		},
 		Prompts: promptCopies(),

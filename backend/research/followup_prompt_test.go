@@ -80,7 +80,7 @@ func TestAFollowUpCarriesItsStandingQuestionIntoTheHarvest(t *testing.T) {
 	sub := SubQuestion{ID: "sq1", Text: "What evidence do the sources give?", Rationale: "r"}
 	standing := "What happened to civil liberties in countries that adopted anti-terror laws for another conflict?"
 
-	with := shortlistPrompt("base", job, sub, "literature-review", nil, "q", nil, standing)
+	with := shortlistPrompt("base", job, sub, "literature-review", nil, "q", nil, standing, false)
 	if !strings.Contains(with, "anti-terror laws") {
 		t.Fatalf("the shortlist prompt omitted the standing question:\n%s", with)
 	}
@@ -88,12 +88,12 @@ func TestAFollowUpCarriesItsStandingQuestionIntoTheHarvest(t *testing.T) {
 		t.Fatalf("the shortlist prompt did not say what a pronoun refers to:\n%s", with)
 	}
 
-	read := readPrompt("base", job, sub, "literature-review", nil, nil, standing)
+	read := readPrompt("base", job, sub, "literature-review", nil, nil, standing, nil)
 	if !strings.Contains(read, "anti-terror laws") {
 		t.Fatalf("the read prompt omitted the standing question:\n%s", read)
 	}
 
-	first := shortlistPrompt("base", job, sub, "literature-review", nil, "q", nil, "")
+	first := shortlistPrompt("base", job, sub, "literature-review", nil, "q", nil, "", false)
 	if strings.Contains(first, "continues a finished report") {
 		t.Fatalf("a first question's prompt claimed to continue a report:\n%s", first)
 	}

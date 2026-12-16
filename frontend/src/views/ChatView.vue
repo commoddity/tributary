@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   ArchiveIcon,
@@ -55,7 +55,8 @@ import TranscriptEdges from '@/components/TranscriptEdges.vue'
 import ResearchPlanCard from '@/components/ResearchPlanCard.vue'
 import ResearchReportMessage from '@/components/ResearchReportMessage.vue'
 import ResearchStatus from '@/components/ResearchStatus.vue'
-import { newsModeOf, type NewsMode } from '@/lib/scope-summary'
+import { mergeRevisions } from '@/lib/report-view'
+import { newsModeOf, scopeSummary, type NewsMode } from '@/lib/scope-summary'
 import { useConversation } from '@/composables/useConversation'
 import { usePanelLayout, type PanelSide } from '@/composables/usePanelLayout'
 import { useSourcePane } from '@/composables/useSourcePane'
@@ -89,8 +90,11 @@ import {
   type ResearchPlan,
   type SourceOption,
   type SourcePage,
+  type SuggestionPools,
 } from '@/lib/research'
 import { downloadExport, exportURL, type ExportKind } from '@/lib/export'
+import { dayOf, rangeProblem } from '@/lib/date-range'
+import { periodFor, spanOf } from '@/lib/period-years'
 import { sourceHref } from '@/lib/reader-url'
 
 const route = useRoute()
@@ -183,7 +187,7 @@ const scopeSourceResults = ref<SourceOption[]>([])
 const scopeSourceTotal = ref(0)
 const scopeSourceMatched = ref(0)
 const scopeSourceSearching = ref(false)
-const suggestions = ref<string[]>([])
+const suggestions = ref<SuggestionPools>({})
 
 const startReady = ref(false)
 
@@ -233,6 +237,41 @@ function onTranscriptEdge(edge: { atTop: boolean; atBottom: boolean }) {
   transcriptAtTop.value = edge.atTop
   transcriptAtBottom.value = edge.atBottom
 }
+
+/** transcriptRef drives the scroll to a turn's first line. */
+const transcriptRef = ref<InstanceType<typeof TranscriptEdges> | null>(null)
+
+/** newestTurnHead is the first message the newest turn puts in the scroller: its question,
+ * or the answer under a question promoted to the header. -1 when the turn has nothing
+ * there yet. */
+const newestTurnHead = computed(() => {
+  for (let i = messages.value.length - 1; i >= 0; i--) {
+    const message = messages.value[i]
+    if (!message || message.role !== 'user') continue
+    return i === pinnedQuestionIndex.value ? i + 1 : i
+  }
+  return -1
+})
+
+/** turnSignature changes when a turn starts or lands, never while it streams. Progress
+ * narration is skipped: it is appended on every poll, and revealing on each one would pull
+ * a reader out of the report they are reading. */
+const turnSignature = computed(() => {
+  const head = newestTurnHead.value
+  for (let i = messages.value.length - 1; i >= 0; i--) {
+    const message = messages.value[i]
+    if (!message || message.kind === 'research_progress') continue
+    return `${head}:${message.id ?? ''}:${message.kind ?? ''}`
+  }
+  return `${head}:`
+})
+
+/** A turn's first line becomes the top of the transcript, so a plan or a report opens at
+ * its beginning rather than at whatever happens to be the newest line. */
+watch(turnSignature, () => {
+  if (messages.value.length === 0) return
+  void nextTick(() => transcriptRef.value?.revealTurn())
+})
 
 /** isActivePlan reports whether a plan turn is the one the dock is editing. */
 function isActivePlan(payload: ResearchTurnPayload): boolean {
@@ -307,6 +346,83 @@ async function loadCorpusCounts() {
 
 async function loadSuggestions() {
   suggestions.value = await listSuggestions()
+}
+
+/** methodBlurbs is each method's own sentence, so the examples' subheader states what the
+ * server's method document says rather than a copy the client would have to keep in step. */
+const methodBlurbs = computed<Record<string, string>>(() => {
+  const out: Record<string, string> = {}
+  for (const method of researchMethods.value) {
+    const sentence = (method.description ?? '').trim() || (method.when_to_use ?? '').trim()
+    if (sentence !== '') out[method.name] = sentence
+  }
+  return out
+})
+
+/** stagedPulse marks the Start button as the next step after an example was chosen. */
+const stagedPulse = ref(false)
+
+/** methodOffersWorks is whether a method's setup draws a works control at all. */
+function methodOffersWorks(name: string): boolean {
+  return (researchMethods.value.find((item) => item.name === name)?.works_mode ?? '') !== ''
+}
+
+/** methodNeedsRange is whether a method declares a stated range, which is the one case a
+ * period can travel with the question. */
+function methodNeedsRange(name: string): boolean {
+  return researchMethods.value.find((item) => item.name === name)?.needs_range === true
+}
+
+/** stageExample fills the question box from a chosen example instead of asking it: the
+ * method and its works come along, and Start stays the reader's to press. A segment on its
+ * own changes nothing, because no question is chosen yet. */
+function stageExample(question: string, method: string, works: string[] = []) {
+  const text = question.trim()
+  if (text === '') return
+  if (method !== '') {
+    scopeMethod.value = method
+    if (methodOffersWorks(method)) {
+      scopeWorks.value = [...works]
+    } else {
+      scopeWorks.value = []
+      scopeFocusOnly.value = false
+    }
+    adoptStatedPeriod(method, text)
+  }
+  restoreComposer(text)
+  stagedPulse.value = true
+}
+
+/** adoptStatedPeriod turns a timeline question's period into the picker's bounds, so the
+ * control cannot say All time while the question names one. Every other method clears it,
+ * since a bound its control cannot show travels unseen. */
+function adoptStatedPeriod(method: string, text: string) {
+  if (!methodNeedsRange(method)) {
+    resetPeriod()
+    return
+  }
+  const span = spanOf(text)
+  if (span === null) {
+    resetPeriod()
+    return
+  }
+  const bounds = periodFor(span)
+  scopeAllTime.value = false
+  scopeFrom.value = bounds.after
+  scopeTo.value = bounds.before
+}
+
+/** resetPeriod puts the period back to the only thing a method without a date control can
+ * mean: every year the library holds. */
+function resetPeriod() {
+  scopeAllTime.value = true
+  scopeFrom.value = ''
+  scopeTo.value = ''
+}
+
+/** clearStaged ends the pulse, which is stale the moment the reader acts on it. */
+function clearStaged() {
+  stagedPulse.value = false
 }
 
 function openSource(citation: CitationPayload) {
@@ -831,9 +947,38 @@ const openJobState = computed(() => {
   return ''
 })
 
+/** firstTurnRequirement is the sentence that holds the first question, or empty when it can
+ * run. The method's own requirement is the source: the client keeps no rule of its own. */
+const firstTurnRequirement = computed(() => {
+  if (messages.value.length > 0) return ''
+  const method = researchMethods.value.find((item) => item.name === scopeMethod.value)
+  if (!method) return ''
+  if (method.works_mode === 'filter' && scopeWorks.value.length < 2) {
+    return method.requirement ?? 'This method needs at least two works.'
+  }
+  if (method.needs_range === true && !scopeAllTime.value) {
+    const problem = rangeProblem(dayOf(scopeFrom.value), dayOf(scopeTo.value))
+    if (problem !== '') return problem
+  }
+  return ''
+})
+
+/** startScopeLine names what the first question will read, beside the button that asks it.
+ * The same function the setup strip uses, so the two cannot describe different choices. */
+const startScopeLine = computed(() =>
+  scopeSummary({
+    selectedKinds: scopeKindsOn.value,
+    offerableKinds: scopeKinds.value.map((item) => item.kind),
+    newsMode: scopeNewsMode.value,
+    works: scopeWorks.value,
+    focusOnly: scopeFocusOnly.value,
+    from: dayOf(scopeFrom.value),
+    to: dayOf(scopeTo.value),
+  }),
+)
+
 const composerHint = computed(() => {
-  switch (openJobState.value) {
-    case 'planning':
+  switch (openJobState.value) {    case 'planning':
       return 'Drafting a plan for your question…'
     case 'harvesting':
     case 'writing':
@@ -850,6 +995,9 @@ const composerHint = computed(() => {
   }
   if (hasStoppedPlan.value) {
     return 'Ask the question again to start a fresh research plan.'
+  }
+  if (firstTurnRequirement.value !== '') {
+    return firstTurnRequirement.value
   }
   return 'What would you like to know?'
 })
@@ -1000,6 +1148,36 @@ function planKnown(jobId: string): string {
   return jobFacts.value[jobId]?.state ?? ''
 }
 
+/** revisionsFor folds a job's own progress turns into the block its report card
+ * draws; ungrouped they land below the prose they explain, because the report row
+ * keeps its earlier created_at. */
+function revisionsFor(jobId: string | undefined) {
+  if (!jobId) return null
+  const payloads = messages.value
+    .filter((message) => message.kind === 'research_progress' && message.payload?.job_id === jobId)
+    .map((message) => message.payload!)
+  const merged = mergeRevisions(payloads)
+  return merged.rounds > 0 ? merged : null
+}
+
+/** hasReport says whether a job wrote a report turn, which is what makes its
+ * rounds belong in that card rather than in a paragraph of their own. */
+function hasReport(jobId: string | undefined): boolean {
+  if (!jobId) return false
+  return messages.value.some(
+    (message) => message.kind === 'research_report' && message.payload?.job_id === jobId,
+  )
+}
+
+/** jobRunning says whether the job is still working, the one state where its
+ * revision history stays open. */
+function jobRunning(jobId: string | undefined): boolean {
+  if (!jobId) return false
+  const state = planKnown(jobId)
+  if (state === '') return false
+  return state !== 'done' && state !== 'failed' && state !== 'cancelled'
+}
+
 async function settlePlans() {
   for (let i = messages.value.length - 1; i >= 0; i--) {
     const message = messages.value[i]
@@ -1060,6 +1238,14 @@ const showResearchStatus = computed(() => {
   return researchState.value !== 'done'
 })
 
+/** stepNarration is what the job is doing now: the search it ran, the passages it found or
+ * is reading. It goes in the composer's footer, whose row already exists, so the detail
+ * costs no height and cannot shift the transcript. */
+const stepNarration = computed(() => {
+  if (researchStatus.value !== '' || !runningResearchState(openJobState.value)) return ''
+  return researchCurrent.value.trim()
+})
+
 /**
  * hideScopeStrip is true while a turn is running: the setup belongs to a question
  * that has not been asked yet, and the status line is the only band worth reading.
@@ -1080,6 +1266,11 @@ const dockContext = computed<'none' | 'setup' | 'plan' | 'continue'>(() => {
 
 watch(hideScopeStrip, (hidden) => {
   if (hidden) dockOpen.value = false
+})
+
+// The setup strip is one of the two actions the tip names, so opening it has been acted on.
+watch(dockOpen, (open) => {
+  if (open) clearStaged()
 })
 
 /** researchFollowAbort stops the SSE reader when the reader cancels a running job. */
@@ -1437,6 +1628,7 @@ const composerLocked = computed(() => {
 })
 
 function onSubmit(payload: { text: string }) {
+  clearStaged()
   if (streaming.value) {
     requestStop()
     return
@@ -1447,6 +1639,14 @@ function onSubmit(payload: { text: string }) {
     showToast({
       message: 'Choose a second work to compare, or clear the picker, before starting a turn.',
     })
+    return
+  }
+  // The setup's method can require an input the reader has not given yet. Refusing here
+  // shows the method's own sentence in the composer, where it was chosen, rather than as a
+  // toast after a request the server would reject.
+  if (latestReportJobId.value === '' && firstTurnRequirement.value !== '') {
+    dockOpen.value = true
+    showToast({ message: firstTurnRequirement.value })
     return
   }
   const report = latestReportJobId.value
@@ -1694,7 +1894,7 @@ function answerError(message: string): string {
           :initial="messages.length !== 0"
           resize="instant"
         >
-          <TranscriptEdges @edge="onTranscriptEdge" />
+          <TranscriptEdges ref="transcriptRef" @edge="onTranscriptEdge" />
           <!-- The empty state is outside ConversationContent's reading measure: its three
                bubbles span 150% of that width (max-w-6xl is 72rem against the transcript's
                48rem), so they need their own wider container rather than max-w-3xl.
@@ -1703,8 +1903,16 @@ function answerError(message: string): string {
                the fallback pair and fill in afterwards, which grew the example row from
                80px to 103px on a wide window and to 218px on a narrow one, moving the
                composer and everything below it while the reader watched. -->
-          <div v-if="messages.length === 0 && startReady" class="mx-auto w-full max-w-6xl px-4 py-10">
-            <NewResearchSession :suggestions="suggestions" :counts="corpusCounts" @ask="askResearch">
+          <div
+            v-if="messages.length === 0 && startReady"
+            class="mx-auto flex min-h-full w-full max-w-6xl items-center justify-center px-4 py-5"
+          >
+            <NewResearchSession
+              :pools="suggestions"
+              :counts="corpusCounts"
+              :blurbs="methodBlurbs"
+              @stage="stageExample"
+            >
               <template #prompt>
                 <!-- The pre-question setup is the composer's own header band: the method
                      and what it may read are decisions made before typing, and the
@@ -1726,6 +1934,7 @@ function answerError(message: string): string {
                   :source-searching="scopeSourceSearching"
                   :source-total="scopeSourceTotal"
                   :source-matched="scopeSourceMatched"
+                  :line-in-footer="true"
                   @save="saveScope"
                   @search-sources="searchScopeSources"
                 />
@@ -1738,6 +1947,7 @@ function answerError(message: string): string {
                   group-class="rounded-t-none border-t-0"
                   :draft="composerDraft"
                   @submit="onSubmit"
+                  @keydown="clearStaged"
                 >
                   <PromptInputTextarea
                     :disabled="composerLocked"
@@ -1751,6 +1961,28 @@ function answerError(message: string): string {
                        field with a floating button on it. The field's own bottom padding
                        is dropped so the stripe reaches the rounded corners. -->
                   <PromptInputFooter class="bg-muted border-border relative justify-end border-t px-3 py-2">
+                    <!-- The choices the question will carry, where the action that uses them
+                         is: the setup strip above names the method, and its panel holds the
+                         rest. One sentence from the same function the strip uses, so the
+                         two cannot describe different choices. -->
+                    <p
+                      v-if="startScopeLine !== '' && !dockOpen"
+                      class="text-muted-foreground mr-auto min-w-0 truncate text-xs"
+                      data-testid="start-scope-line"
+                    >
+                      {{ startScopeLine }}
+                    </p>
+                    <!-- The method's own requirement, where the reader is about to press the
+                         button it would refuse: the server's sentence, not a rule of the
+                         client's own. -->
+                    <p
+                      v-if="firstTurnRequirement !== ''"
+                      class="text-destructive mr-auto self-center text-xs"
+                      role="status"
+                      data-testid="start-requirement"
+                    >
+                      {{ firstTurnRequirement }}
+                    </p>
                     <!-- The grip sits in the field's bottom-right corner, flush with the
                          border: it is about resizing the field, so it belongs to that area
                          rather than to the action row. `bottom-full` pins the button's
@@ -1760,15 +1992,22 @@ function answerError(message: string): string {
                     <span class="absolute bottom-full -right-2 -mb-[5px]">
                       <ComposerGrip v-model:height="startPromptHeight" />
                     </span>
-                    <button
-                      type="submit"
-                      class="bg-start text-start-foreground hover:bg-start/90 disabled:opacity-50 inline-flex items-center gap-2 rounded-md px-5 py-1.5 text-sm"
-                      :disabled="composerLocked"
-                      data-testid="start-research"
-                    >
-                      Start research
-                      <CornerDownLeftIcon aria-hidden="true" class="size-4 shrink-0" />
-                    </button>
+                    <!-- A plain wrapper rather than a tooltip: the pulse is the whole
+                         prompt to act, and a tip that opened by itself covered the button
+                         it was pointing at. -->
+                    <span class="inline-flex" data-testid="start-research-trigger">
+                      <button
+                        type="submit"
+                        class="bg-start text-start-foreground hover:bg-start/90 disabled:opacity-50 inline-flex items-center gap-2 rounded-md px-5 py-1.5 text-sm"
+                        :class="stagedPulse ? 'start-pulse' : ''"
+                        :disabled="composerLocked"
+                        data-testid="start-research"
+                        @keydown.esc="clearStaged"
+                      >
+                        Start research
+                        <CornerDownLeftIcon aria-hidden="true" class="size-4 shrink-0" />
+                      </button>
+                    </span>
                   </PromptInputFooter>
                 </PromptInput>
               </template>
@@ -1781,6 +2020,7 @@ function answerError(message: string): string {
               <Message
                 v-if="index !== pinnedQuestionIndex"
                 :from="message.role"
+                :data-turn-head="index === newestTurnHead ? 'true' : undefined"
               >
                 <div v-if="message.role === 'user'" class="flex flex-col items-end gap-1">
                   <MessageContent>{{ message.content }}</MessageContent>
@@ -1808,16 +2048,24 @@ function answerError(message: string): string {
                     :payload="message.payload"
                     :citations="message.citations"
                     :content="message.content"
+                    :revisions="revisionsFor(message.payload.job_id)"
+                    :revision-open="jobRunning(message.payload.job_id)"
                     @open="openSource"
                     @copy="copyAnswer(message.content, message.citations)"
                     @export="(kind) => runExport(message.payload!, kind)"
                   />
                   <!-- A progress line is what the job said while it worked: the review
-                       found more to read, or it rewrote the report. It was written to the
-                       thread and never rendered, so a review round looked like the same
-                       research turn running twice with no explanation. -->
+                       found more to read, or it rewrote the report. A turn that opened a
+                       revision round is drawn inside the report's own block, above the
+                       prose it explains; a failure has no report to belong to and stays
+                       here, because it is the terminal line a job wrote. -->
                   <p
-                    v-else-if="message.kind === 'research_progress'"
+                    v-else-if="
+                      message.kind === 'research_progress' &&
+                      (message.payload?.failed ||
+                        !hasReport(message.payload?.job_id) ||
+                        !revisionsFor(message.payload?.job_id))
+                    "
                     class="border-border text-muted-foreground border-l-2 pl-3 text-sm"
                     :class="message.payload?.failed ? 'text-destructive border-destructive/50' : ''"
                     :data-testid="message.payload?.failed ? 'research-progress-failed' : 'research-progress'"
@@ -1981,6 +2229,18 @@ function answerError(message: string): string {
             <!-- justify-between until there is an action row to sit opposite the button; with
                  one child it would leave the submit at the composer's left edge. -->
             <PromptInputFooter :class="['relative', latestReportJobId === '' ? 'justify-end' : '']">
+              <!-- What the job is doing right now, in the row the footer already reserves:
+                   the search it ran, the passages it found, the ones it is reading. This is
+                   detail the page never showed before, and it belongs beside the Stop it
+                   explains — no extra height, and the transcript above cannot move. -->
+              <p
+                v-if="stepNarration !== ''"
+                class="text-muted-foreground mr-auto min-w-0 truncate text-xs"
+                :title="stepNarration"
+                data-testid="composer-step-narration"
+              >
+                {{ stepNarration }}
+              </p>
               <!-- The grip sits in the field's bottom-right corner, the same place it holds
                    on the start screen: `bottom-full` pins its lower edge to this row's top,
                    which is the field's bottom border. -->
@@ -2083,10 +2343,11 @@ function answerError(message: string): string {
               <PromptInputSubmit
                 :status="streaming || clarifying ? 'streaming' : 'ready'"
                 :label="submitLabel"
+                :pin-label="!submitting"
                 size="sm"
                 :class="[
                   submitTone,
-                  'disabled:opacity-50 inline-flex h-7 w-[12.5rem] shrink-0 items-center justify-center gap-2 rounded-full pl-5 pr-4 text-sm',
+                  'disabled:opacity-50 inline-flex h-7 shrink-0 items-center justify-center gap-2 rounded-full pl-5 pr-4 text-sm',
                 ]"
               /></PromptInputFooter>
           </PromptInput>

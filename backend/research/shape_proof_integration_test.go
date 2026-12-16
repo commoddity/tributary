@@ -263,21 +263,38 @@ func methodLabelFor(method string) string {
 func assertShape(t *testing.T, method string, rep report.Report) {
 	t.Helper()
 	ids := make([]string, 0, len(rep.Sections))
+	kinds := make([]string, 0, len(rep.Sections))
 	for _, section := range rep.Sections {
 		ids = append(ids, section.ID)
+		kinds = append(kinds, section.Kind)
 	}
 	switch method {
 	case "compare-sources":
 		if len(ids) != 2 || ids[0] != "Coastal Trade and Uneven Growth" || ids[1] != "Collected Essays on Development" {
 			t.Fatalf("a comparison is not per work: %+v", ids)
 		}
+		assertKinds(t, kinds, sectionKindWork)
 	case "build-a-timeline":
 		if len(ids) != 2 || ids[0] != "before the port" || ids[1] != "after the port" {
 			t.Fatalf("a timeline is not in the plan's period order: %+v", ids)
 		}
+		assertKinds(t, kinds, sectionKindPeriod)
 	default:
 		if len(ids) == 0 || !strings.HasPrefix(ids[0], "q") {
 			t.Fatalf("a survey is not per sub-question: %+v", ids)
+		}
+		assertKinds(t, kinds, sectionKindSubQuestion)
+	}
+}
+
+func assertKinds(t *testing.T, kinds []string, want string) {
+	t.Helper()
+	if len(kinds) == 0 {
+		t.Fatal("the report has no sections to carry a kind")
+	}
+	for i, kind := range kinds {
+		if kind != want {
+			t.Fatalf("section %d carries kind %q, want %q: a view groups on it", i, kind, want)
 		}
 	}
 }

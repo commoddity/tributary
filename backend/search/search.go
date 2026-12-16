@@ -30,6 +30,12 @@ type Retriever interface {
 	ListFacets(ctx context.Context) (Facets, error)
 }
 
+// WorkSource is the catalogue a comparison may name its works from. Separate from Retriever
+// because only the example prompts need it, and a fake that answers searches need not.
+type WorkSource interface {
+	Works(ctx context.Context, max int) ([]Work, error)
+}
+
 // SearchResponse is one diversified result list.
 type SearchResponse struct {
 	Hits     []Hit
@@ -83,6 +89,7 @@ type searchStore interface {
 type suggestionFacets interface {
 	FacetAuthors(ctx context.Context) ([]store.AuthorFacet, error)
 	FacetFoundational(ctx context.Context) ([]store.FoundationalFacet, error)
+	FacetWorks(ctx context.Context, max int) ([]store.WorkFacet, error)
 }
 
 type queryEmbedder interface {

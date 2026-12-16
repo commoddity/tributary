@@ -84,10 +84,14 @@ const props = withDefaults(defineProps<{
   threadScope?: ThreadScope
   /** busy disables every control while a job runs. */
   busy?: boolean
+  /** lineInFooter says the owner renders the summary beside the action instead, so this
+   * panel does not draw it under the title as well. */
+  lineInFooter?: boolean
 }>(), {
   mode: 'staging',
   open: false,
   busy: false,
+  lineInFooter: false,
   sourceResults: () => [],
   sourceSearching: false,
   sourceTotal: 0,
@@ -105,6 +109,9 @@ const emit = defineEmits<{
   (e: 'save', value: StagedScope): void
   (e: 'update:method', name: string): void
   (e: 'blocked', reason: string): void
+  /** line is the collapsed sentence, so an owner that shows it beside the action reads
+   * the same string rather than recomputing it and drifting. */
+  (e: 'line', value: string): void
   /** searchSources carries the kinds the dialog's filter holds, so the server can
    * confine the search rather than the client discarding hits after the fact, and the
    * page the reader asked for. */
@@ -115,6 +122,9 @@ const emit = defineEmits<{
  * composer beside it. Both are needed: the view must know, and the panel must open
  * when mounted on its own. */
 const expanded = ref(props.open)
+
+/** PANEL_HEIGHT is the tallest of the three methods' controls plus the header. */
+const PANEL_HEIGHT = 608
 
 const HELP =
   'These decisions are made before the question is sent and stay with it: the method ' +
@@ -141,7 +151,12 @@ function setOpen(value: boolean) {
 /** offerable is what the library actually holds, minus the catch-all kind. */
 const offerable = computed(() => props.kinds.filter((k) => k.kind !== 'other' && k.count > 0))
 
-const chosen = computed(() => props.methods.find((m) => m.name === props.method))
+/** methodName is the method the panel is showing: the draft while staging, the job's in a thread. */
+const staging = computed(() => props.mode === 'staging')
+
+const methodName = computed(() => (staging.value ? draftMethod.value : props.method))
+
+const chosen = computed(() => props.methods.find((m) => m.name === methodName.value))
 
 /** worksMode decides the wording of the works control and whether it is required. */
 const worksMode = computed(() => chosen.value?.works_mode ?? '')
@@ -150,7 +165,20 @@ const worksMode = computed(() => chosen.value?.works_mode ?? '')
  * deserve and a survey's optional extras do not. */
 const worksFirst = computed(() => worksMode.value === 'filter')
 
-const staging = computed(() => props.mode === 'staging')
+/** primaryIsWorks and primaryIsRange name which control the method's question turns on,
+ * so the panel can put it directly under the method as an accent card. */
+const primaryIsWorks = computed(() => worksMode.value !== '' && worksFirst.value)
+const primaryIsRange = computed(() => needsRange.value && !primaryIsWorks.value)
+
+/** requiredCaption is the sentence the server declares for this method, or empty. */
+const requiredCaption = computed(() => (staging.value ? (chosen.value?.requirement ?? '') : ''))
+
+/** requiredUnmet is whether the accent card's input is what blocks Save right now. */
+const requiredUnmet = computed(() => {
+  if (primaryIsWorks.value && staging.value) return needsTwoWorks.value
+  if (primaryIsRange.value && staging.value) return rangeBlocked.value !== ''
+  return false
+})
 
 const draftMethod = ref(props.method)
 const draftKinds = ref<string[]>([...props.selectedKinds])
@@ -444,6 +472,8 @@ function chooseMethod(name: string) {
     :line="line"
     :busy="busy"
     :help="HELP"
+    :external-line="lineInFooter"
+    :fixed-height="PANEL_HEIGHT"
     @update:open="setOpen"
     @close="requestClose"
   >
@@ -453,7 +483,10 @@ function chooseMethod(name: string) {
       <MethodBadge :name="shownMethod" testid="scope-panel-method-label" />
     </template>
 
-    <div class="flex flex-col gap-4 p-4">
+    <!-- Grown to the panel's own height with the action row at the foot: the panel is one
+         size for every method, so a short method would otherwise leave the Save row
+         floating in the middle of empty space. -->
+    <div class="flex flex-1 flex-col gap-4 p-4">
       <!-- A thread may change the method and nothing else: the kind, news and
            date decisions are the ceiling its job was created with, and the
            harvest has already been reading inside it. -->
@@ -464,21 +497,84 @@ function chooseMethod(name: string) {
         @update:model-value="chooseMethod"
       />
 
-      <!-- A comparison's works are the question, so they sit directly under the
-           method that asks for them; a survey's extra sources are a footnote and
-           come last. One component, placed twice, because the two are the same
-           control and must not drift apart. -->
-      <ScopeWorksControl
-        v-if="worksMode !== '' && worksFirst"
-        :mode="worksMode"
-        :works="shownWorks"
-        :staging="staging"
-        :focus-only="draftFocusOnly"
-        :busy="busy"
-        @update:works="draftWorks = $event"
-        @update:focus-only="draftFocusOnly = $event"
-        @choose="worksOpen = true"
-      />
+      <!-- The date control belongs only to a method that declares a stated range. It
+           stays visible in a thread, disabled, because a period is part of the job's
+           ceiling rather than something a later turn may widen. -->
+      <div
+        v-if="primaryIsRange"
+        class="border-border bg-muted/40 flex flex-col gap-2 rounded-lg border border-l-2 border-l-foreground/60 p-3"
+        :class="requiredUnmet ? 'border-l-destructive' : ''"
+        data-testid="scope-required"
+      >
+        <p v-if="requiredCaption !== ''" class="text-muted-foreground text-xs italic" data-testid="scope-required-caption">
+          {{ requiredCaption }}
+        </p>
+        <div class="flex flex-col gap-1.5" data-testid="scope-range">
+          <div class="flex items-center gap-2">
+            <Switch
+              id="scope-all-time"
+              :model-value="shownAllTime"
+              :disabled="busy || !staging"
+              data-testid="scope-all-time"
+              @update:model-value="draftAllTime = $event === true"
+            />
+            <label for="scope-all-time" class="text-xs font-medium" data-testid="scope-all-time-label">
+              All time
+            </label>
+          </div>
+          <p class="text-muted-foreground text-xs" data-testid="scope-range-hint">
+            <template v-if="shownAllTime">
+              Every year the library holds is searched, and the plan names the periods it
+              finds rather than the ones you asked for.
+            </template>
+            <template v-else>
+              Only works published inside the period are searched, so the plan's periods
+              come from the years you name.
+            </template>
+          </p>
+          <div v-if="!shownAllTime" class="flex flex-wrap items-end gap-2">
+            <DateFieldButton
+              label="From"
+              testid="scope-range-from"
+              :value="staging ? draftFrom : dayOf(props.publishedAfter)"
+              :disabled="busy || !staging"
+              @update:value="draftFrom = $event"
+            />
+            <DateFieldButton
+              label="To"
+              testid="scope-range-to"
+              :value="staging ? draftTo : dayOf(props.publishedBefore)"
+              :disabled="busy || !staging"
+              @update:value="draftTo = $event"
+            />
+          </div>
+        </div>
+      </div>
+
+      <!-- The method's own required input sits directly under the method, as an accent card:
+           a comparison's works are the question, and a timeline's period is what orders it.
+           A survey's extra sources are a footnote and stay last. One component, placed
+           twice, because the two are the same control and must not drift apart. -->
+      <div
+        v-if="primaryIsWorks"
+        class="border-border bg-muted/40 flex flex-col gap-2 rounded-lg border border-l-2 border-l-foreground/60 p-3"
+        :class="requiredUnmet ? 'border-l-destructive' : ''"
+        data-testid="scope-required"
+      >
+        <p v-if="requiredCaption !== ''" class="text-muted-foreground text-xs italic" data-testid="scope-required-caption">
+          {{ requiredCaption }}
+        </p>
+        <ScopeWorksControl
+          :mode="worksMode"
+          :works="shownWorks"
+          :staging="staging"
+          :focus-only="draftFocusOnly"
+          :busy="busy"
+          @update:works="draftWorks = $event"
+          @update:focus-only="draftFocusOnly = $event"
+          @choose="worksOpen = true"
+        />
+      </div>
 
       <div class="flex flex-col gap-1.5" data-testid="scope-kinds">
         <span class="text-xs font-medium">Media Types</span>
@@ -549,50 +645,6 @@ function chooseMethod(name: string) {
         </p>
       </div>
 
-      <!-- The date control belongs only to a method that declares a stated range. It
-           stays visible in a thread, disabled, because a period is part of the job's
-           ceiling rather than something a later turn may widen. -->
-      <div v-if="needsRange" class="flex flex-col gap-1.5" data-testid="scope-range">
-        <div class="flex items-center gap-2">
-          <Switch
-            id="scope-all-time"
-            :model-value="shownAllTime"
-            :disabled="busy || !staging"
-            data-testid="scope-all-time"
-            @update:model-value="draftAllTime = $event === true"
-          />
-          <label for="scope-all-time" class="text-xs font-medium" data-testid="scope-all-time-label">
-            All time
-          </label>
-        </div>
-        <p class="text-muted-foreground text-xs" data-testid="scope-range-hint">
-          <template v-if="shownAllTime">
-            Every year the library holds is searched, and the plan names the periods it
-            finds rather than the ones you asked for.
-          </template>
-          <template v-else>
-            Only works published inside the period are searched, so the plan's periods
-            come from the years you name.
-          </template>
-        </p>
-        <div v-if="!shownAllTime" class="flex flex-wrap items-end gap-2">
-          <DateFieldButton
-            label="From"
-            testid="scope-range-from"
-            :value="staging ? draftFrom : dayOf(props.publishedAfter)"
-            :disabled="busy || !staging"
-            @update:value="draftFrom = $event"
-          />
-          <DateFieldButton
-            label="To"
-            testid="scope-range-to"
-            :value="staging ? draftTo : dayOf(props.publishedBefore)"
-            :disabled="busy || !staging"
-            @update:value="draftTo = $event"
-          />
-        </div>
-      </div>
-
       <ScopeWorksControl
         v-if="worksMode !== '' && !worksFirst"
         :mode="worksMode"
@@ -609,7 +661,14 @@ function chooseMethod(name: string) {
         {{ blocked }}
       </p>
 
-      <div v-if="staging" class="border-border flex items-center justify-end gap-2 border-t pt-3">
+      <!-- Pushed to the foot of the panel: the panel's height is the same for every
+           method, and a short method leaves the space between the controls and this row
+           rather than under it. Sticky, so on a window too short for the longest method
+           the action stays reachable while the controls scroll, as the header does. -->
+      <div
+        v-if="staging"
+        class="border-border bg-popover sticky bottom-0 mt-auto flex items-center justify-end gap-2 border-t pt-3"
+      >
         <span v-if="dropWarning !== ''" class="text-amber-700 dark:text-amber-300 mr-auto text-xs" data-testid="scope-drop-warning">
           {{ dropWarning }}
         </span>

@@ -59,7 +59,7 @@ One JSON document, with the run in the order it happened:
 
 | Field | Contents |
 | --- | --- |
-| `meta` | the binary version stamped at build time (`dev` when nothing stamped it), the generation time, the conversation, and the knobs that shaped the run: job budget, lease, harvest window, tool calls, rerank, temperature, method names. |
+| `meta` | the binary version stamped at build time (`dev` when nothing stamped it), the generation time, the conversation, and the knobs that shaped the run: job budget, lease, harvest window, tool calls, rerank, temperature, method names, and the `chat` object a clarification answers under — `context_budget_tokens`, `min_passages`, and `search_keep`, which is the `search.keep` setting the clarify engine borrows. |
 | `conversation` | every turn with its kind, payload, model, provider, prompt version, token counts and citation count. |
 | `jobs[]` | each research job in the thread, oldest first, with `follow_up_of` so the chain is visible. |
 | `jobs[].plan` | the accepted plan. |
@@ -80,11 +80,12 @@ A trace row is one of:
 | `harvesting` | `query` | the query, its limit and the document ids it was confined to. A second row, when the reader selected works, names those `extra_document_ids`, how many passages they returned, and shows them. |
 | `harvesting` | `candidates` | the exact window the model was shown: chunk id, document, title, section, score and passage. |
 | `harvesting` | `shortlist` | the stage-one prompt, the raw answer, and the chunks chosen. |
-| `harvesting` | `read` | the stage-two prompt, the raw answer, and whether it parsed. |
+| `harvesting` | `read` | the stage-two prompt, the raw answer, and whether it parsed. Its `chosen[]` entries carry `chunk_id` and `chunks`: the prompt labels every constituent of a hit that covers several adjacent chunks, and `chunks` lists them, so a quote can be traced to the one that actually holds it. |
 | `writing` | `write` | the writer prompt and the raw draft. |
 | `reviewing` | `review` | the reviewer prompt and its answer. |
 | `reviewing` | `review_verdict` | the gaps and unsupported claims the review found, and the round it was asked in. `gaps` are what another search could find; `draft_notes` are the findings a rewrite must fix instead, so a round that searched for a drafting fault is visible as `gaps` that should have been notes. |
 | `reviewing` | `review_skipped` | why the review could not be read. The report still ships; the state alone cannot tell a skipped review from a clean one, so this row can. |
+| `clarify` | `clarify` | a follow-up answered from this job's report: the question, the prompt version that answered it, `report_cited` (how many passages the report cited) and `report_supplied` (how many of those reached the answer), plus `supplied`, `omitted`, `candidates`, the tokens spent against the budget, the search keep, and the chunk ids that were supplied. A bundle without this row cannot tell a follow-up that read four passages from one that read fifty-seven. The row is written under the report's job, so a clarification appears in `jobs[].trace[]` and not in the conversation's own fields. |
 
 Trace ids are the order of arrival across the whole job, not per sub-question.
 A harvest runs several sub-questions concurrently, so the ids show which

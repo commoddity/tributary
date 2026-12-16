@@ -231,6 +231,9 @@ erDiagram
         int id PK
         string question
         string created_at
+        string method
+        string works
+        string claim
     }
     research_trace {
         int id PK

@@ -296,8 +296,10 @@ type reportPayload struct {
 }
 
 type reportSectionPayload struct {
-	Title  string               `json:"title"`
-	Blocks []reportBlockPayload `json:"blocks"`
+	Title    string               `json:"title"`
+	Identity string               `json:"identity,omitempty"`
+	Kind     string               `json:"identity_kind,omitempty"`
+	Blocks   []reportBlockPayload `json:"blocks"`
 }
 
 type reportBlockPayload struct {
@@ -346,7 +348,7 @@ func (s *Service) reportTurn(ctx context.Context, job store.ResearchJob, rep rep
 		}
 	}
 	for _, section := range rep.Sections {
-		entry := reportSectionPayload{Title: section.Title}
+		entry := reportSectionPayload{Title: section.Title, Identity: section.ID, Kind: section.Kind}
 		for _, block := range section.Blocks {
 			entry.Blocks = append(entry.Blocks, reportBlockPayload{Text: block.Text, Footnotes: block.Footnotes})
 		}
@@ -443,7 +445,9 @@ func shiftReportFootnotes(payload reportPayload, offset int) reportPayload {
 		for _, block := range section.Blocks {
 			blocks = append(blocks, shiftBlock(block))
 		}
-		out.Sections = append(out.Sections, reportSectionPayload{Title: section.Title, Blocks: blocks})
+		out.Sections = append(out.Sections, reportSectionPayload{
+			Title: section.Title, Identity: section.Identity, Kind: section.Kind, Blocks: blocks,
+		})
 	}
 	for _, block := range payload.Synthesis {
 		out.Synthesis = append(out.Synthesis, shiftBlock(block))
@@ -519,12 +523,18 @@ func (s *Service) NoteProgress(ctx context.Context, job store.ResearchJob, line 
 	s.progressTurn(ctx, job, line)
 }
 
-// progressTurn writes the line and swallows a write failure.
+// progressPayload is what a progress turn carries besides its sentence. A report card
+// groups the turns its own job wrote, so each one names the round it opened and the items
+// it found: the sentence truncates them, and a card that lists them needs every item.
 type progressPayload struct {
 	JobID string `json:"job_id"`
 	// Failed marks the line that records a job giving up. It is the only terminal
 	// progress line: done is implied by the report turn that follows it.
-	Failed bool `json:"failed,omitempty"`
+	Failed      bool     `json:"failed,omitempty"`
+	Rounds      int      `json:"rounds,omitempty"`
+	Gaps        []string `json:"gaps,omitempty"`
+	Unsupported []string `json:"unsupported,omitempty"`
+	Unresolved  []string `json:"unresolved,omitempty"`
 }
 
 func (s *Service) progressTurn(ctx context.Context, job store.ResearchJob, line string) {
@@ -552,7 +562,9 @@ func (s *Service) noteUnresolved(ctx context.Context, job store.ResearchJob, gap
 	_, _ = s.Conversations.AppendResearchTurn(ctx, store.ResearchTurn{
 		ConversationID: conv, Kind: store.MessageKindResearchProgress,
 		Content: UnresolvedSentence(gaps),
-		Payload: progressPayload{JobID: job.ID.String()},
+		Payload: progressPayload{
+			JobID: job.ID.String(), Rounds: job.ReviewRounds + 1, Unresolved: gaps,
+		},
 	})
 }
 
@@ -567,7 +579,7 @@ func (s *Service) noteReviewLoop(ctx context.Context, job store.ResearchJob, gap
 	_, _ = s.Conversations.AppendResearchTurn(ctx, store.ResearchTurn{
 		ConversationID: conv, Kind: store.MessageKindResearchProgress,
 		Content: ReviewLoopSentence(gaps),
-		Payload: progressPayload{JobID: job.ID.String()},
+		Payload: progressPayload{JobID: job.ID.String(), Rounds: job.ReviewRounds + 1, Gaps: gaps},
 	})
 }
 
@@ -582,7 +594,9 @@ func (s *Service) noteRewrite(ctx context.Context, job store.ResearchJob, notes 
 	_, _ = s.Conversations.AppendResearchTurn(ctx, store.ResearchTurn{
 		ConversationID: conv, Kind: store.MessageKindResearchProgress,
 		Content: RewriteSentence(notes),
-		Payload: progressPayload{JobID: job.ID.String()},
+		Payload: progressPayload{
+			JobID: job.ID.String(), Rounds: job.ReviewRounds + 1, Unsupported: notes,
+		},
 	})
 }
 

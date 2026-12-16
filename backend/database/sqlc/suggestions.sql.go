@@ -7,6 +7,8 @@ package db
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const corpusFingerprint = `-- name: CorpusFingerprint :one
@@ -27,43 +29,99 @@ func (q *Queries) CorpusFingerprint(ctx context.Context) (string, error) {
 
 const deleteResearchSuggestions = `-- name: DeleteResearchSuggestions :exec
 DELETE FROM research_suggestions
+WHERE fingerprint = $1 AND method = $2
+`
+
+type DeleteResearchSuggestionsParams struct {
+	Fingerprint string
+	Method      string
+}
+
+// One method's pool, so the refresher can fill a missing method without dropping the others.
+func (q *Queries) DeleteResearchSuggestions(ctx context.Context, arg DeleteResearchSuggestionsParams) error {
+	_, err := q.db.Exec(ctx, deleteResearchSuggestions, arg.Fingerprint, arg.Method)
+	return err
+}
+
+const deleteStaleResearchSuggestions = `-- name: DeleteStaleResearchSuggestions :exec
+DELETE FROM research_suggestions
 WHERE fingerprint <> $1
 `
 
-func (q *Queries) DeleteResearchSuggestions(ctx context.Context, fingerprint string) error {
-	_, err := q.db.Exec(ctx, deleteResearchSuggestions, fingerprint)
+func (q *Queries) DeleteStaleResearchSuggestions(ctx context.Context, fingerprint string) error {
+	_, err := q.db.Exec(ctx, deleteStaleResearchSuggestions, fingerprint)
 	return err
 }
 
 const insertResearchSuggestion = `-- name: InsertResearchSuggestion :exec
-INSERT INTO research_suggestions (question, fingerprint)
-VALUES ($1, $2)
+INSERT INTO research_suggestions (question, claim, fingerprint, method, works)
+VALUES ($1, $2, $3, $4, $5::text[])
 `
 
 type InsertResearchSuggestionParams struct {
 	Question    string
+	Claim       pgtype.Text
 	Fingerprint string
+	Method      string
+	Works       []string
 }
 
 func (q *Queries) InsertResearchSuggestion(ctx context.Context, arg InsertResearchSuggestionParams) error {
-	_, err := q.db.Exec(ctx, insertResearchSuggestion, arg.Question, arg.Fingerprint)
+	_, err := q.db.Exec(ctx, insertResearchSuggestion,
+		arg.Question,
+		arg.Claim,
+		arg.Fingerprint,
+		arg.Method,
+		arg.Works,
+	)
 	return err
 }
 
 const listResearchSuggestions = `-- name: ListResearchSuggestions :many
-SELECT id, question
-FROM research_suggestions
-WHERE fingerprint = $1
-ORDER BY id
+SELECT rs.id,
+       rs.method,
+       rs.question,
+       COALESCE(rs.claim, '')::text AS claim,
+       COALESCE(
+         json_agg(json_build_object(
+           'title', w.title,
+           'authors', COALESCE(d.authors, '{}'::text[]),
+           'year', COALESCE(date_part('year', d.published_at)::int, 0),
+           'kind', COALESCE(d.kind, '')
+         ) ORDER BY w.ord) FILTER (WHERE w.title IS NOT NULL),
+         '[]'
+       )::text AS works
+FROM research_suggestions rs
+LEFT JOIN LATERAL unnest(rs.works) WITH ORDINALITY AS w(title, ord) ON true
+LEFT JOIN LATERAL (
+  SELECT d.authors, d.kind, d.published_at
+  FROM documents d
+  WHERE d.title = w.title
+  ORDER BY d.id
+  LIMIT 1
+) d ON true
+WHERE rs.fingerprint = $1
+GROUP BY rs.id, rs.method, rs.question, rs.claim
+ORDER BY rs.method, rs.id
 `
 
 type ListResearchSuggestionsRow struct {
 	ID       int64
+	Method   string
 	Question string
+	Claim    string
+	Works    string
 }
 
-// The whole pool for one corpus state, in question order so a reader who reloads twice
-// sees the same list rather than a reshuffled one.
+// Every pool for one corpus state, in question order so a reader who reloads twice sees the
+// same lists rather than reshuffled ones.
+//
+// A comparison's works are joined back to the catalogue here rather than stored with the
+// suggestion: the author, year and kind are document facts that an edit in place would
+// otherwise leave stale on the example. The join takes one document per title, because two
+// works can share a title and a duplicated row would print the same work twice on the card.
+// `COALESCE` keeps a survey's or timeline's empty works as `[]` rather than NULL, which json
+// unmarshalling would refuse.
 func (q *Queries) ListResearchSuggestions(ctx context.Context, fingerprint string) ([]ListResearchSuggestionsRow, error) {
 	rows, err := q.db.Query(ctx, listResearchSuggestions, fingerprint)
 	if err != nil {
@@ -73,7 +131,13 @@ func (q *Queries) ListResearchSuggestions(ctx context.Context, fingerprint strin
 	var items []ListResearchSuggestionsRow
 	for rows.Next() {
 		var i ListResearchSuggestionsRow
-		if err := rows.Scan(&i.ID, &i.Question); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Method,
+			&i.Question,
+			&i.Claim,
+			&i.Works,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

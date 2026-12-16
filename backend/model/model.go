@@ -38,6 +38,7 @@ type GenerateRequest struct {
 	// ReasoningEffort asks for more or less deliberation before the answer.
 	ReasoningEffort ReasoningEffort
 	AllowShort      bool
+	NoThinking      bool
 }
 
 // ReasoningEffort is how hard a model is asked to think before answering.

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { describe, expect, it, vi } from 'vitest'
 
 import ResearchReportMessage from './ResearchReportMessage.vue'
 
@@ -39,6 +39,17 @@ const citations = [
 
 function mountReport(props: Record<string, unknown>) {
   return mount(ResearchReportMessage, { props: props as never })
+}
+
+/** mountSettled waits for the markdown renderer, which parses on a promise, so a
+ * test can read the prose it draws rather than an empty container. */
+async function mountSettled(props: Record<string, unknown>, expectText: string) {
+  const wrapper = mountReport(props)
+  await flushPromises()
+  await vi.waitFor(() => {
+    expect(wrapper.text()).toContain(expectText)
+  })
+  return wrapper
 }
 
 describe('ResearchReportMessage', () => {
@@ -118,10 +129,213 @@ describe('ResearchReportMessage', () => {
     expect(wrapper.find('[data-testid="research-report-revision"]').exists()).toBe(false)
   })
 
+  const revisions = {
+    rounds: 2,
+    unresolved: ['a gap about the second chapter', 'one claim unsupported'],
+  }
+
+  it('draws a report\'s revision rounds as one block above its prose', async () => {
+    const wrapper = await mountSettled(
+      { payload, citations, content: 'The term narrowed [1].', revisions },
+      'The term narrowed',
+    )
+    const block = wrapper.get('[data-testid="research-report-revisions"]')
+    expect(block.text()).toContain('2 rounds')
+    expect(block.text()).toContain('2 open')
+    const blockEl = block.element
+    const prose = wrapper.get('[data-testid="works-read"]').element
+    expect(
+      blockEl.compareDocumentPosition(prose) & Node.DOCUMENT_POSITION_FOLLOWING,
+      'the history sits above the prose it explains, which is the whole point of grouping it',
+    ).toBeTruthy()
+  })
+
+  it('keeps the block shut once the job is done', async () => {
+    const wrapper = await mountSettled(
+      { payload, citations, content: 'The term narrowed [1].', revisions },
+      'The term narrowed',
+    )
+    expect(wrapper.find('[data-testid="research-report-revision-item"]').exists()).toBe(false)
+  })
+
+  it('leaves it open while the job is still working', async () => {
+    const wrapper = await mountSettled(
+      { payload, citations, content: 'The term narrowed [1].', revisions, revisionOpen: true },
+      'The term narrowed',
+    )
+    const block = wrapper.get('[data-testid="research-report-revisions"]')
+    expect(block.attributes('data-state')).toBe('open')
+  })
+
+  it('lists each unresolved item the job left open', async () => {
+    const wrapper = await mountSettled(
+      { payload, citations, content: 'The term narrowed [1].', revisions, revisionOpen: true },
+      'The term narrowed',
+    )
+    const rows = wrapper.findAll('[data-testid="research-report-revision-item"]')
+    expect(rows.map((row) => row.text())).toEqual([
+      'a gap about the second chapter',
+      'one claim unsupported',
+    ])
+  })
+
+  it('toggles the revision block on click, from shut to open and back', async () => {
+    const wrapper = await mountSettled(
+      { payload, citations, content: 'The term narrowed [1].', revisions },
+      'The term narrowed',
+    )
+    const trigger = wrapper.get('[data-testid="research-report-revisions-trigger"]')
+    expect(wrapper.get('[data-testid="research-report-revisions"]').attributes('data-state')).toBe(
+      'closed',
+    )
+    await trigger.trigger('click')
+    expect(wrapper.get('[data-testid="research-report-revisions"]').attributes('data-state')).toBe(
+      'open',
+    )
+    await trigger.trigger('click')
+    expect(wrapper.get('[data-testid="research-report-revisions"]').attributes('data-state')).toBe(
+      'closed',
+    )
+  })
+
+  it('draws no revision block when the job wrote no round', () => {
+    const wrapper = mountReport({ payload, citations, content: 'x [1].' })
+    expect(wrapper.find('[data-testid="research-report-revisions"]').exists()).toBe(false)
+  })
+
   it('heads a compiled report as one', () => {
     const wrapper = mountReport({ payload: { ...payload, compiled: true }, citations, content: 'x [1].' })
     const heading = wrapper.text()
     expect(heading).toContain('Compiled report')
     expect(heading).not.toContain('Research result')
+  })
+
+  it('draws a comparison\'s section once, in its column, and never also in the body copy', async () => {
+    const wrapper = await mountSettled(
+      {
+        payload: {
+          job_id: 'job-1',
+          method: 'compare-sources',
+          summary: 'It narrowed.',
+          sections: [
+            {
+              identity: 'River Notes',
+              identity_kind: 'work',
+              title: 'Its position',
+              blocks: [{ text: 'It rose [1].', footnotes: [1] }],
+            },
+          ],
+          contradictions: [],
+        },
+        citations,
+        content: 'It narrowed.\n\n## Its position\n\nIt rose [1].',
+      },
+      'It rose',
+    )
+    expect(wrapper.find('[data-testid="comparison-view"]').exists()).toBe(true)
+    expect(wrapper.findAll('[data-testid="comparison-column"]')).toHaveLength(1)
+    expect(wrapper.text().match(/It rose/g) ?? []).toHaveLength(1)
+  })
+
+  it('keeps a survey as prose even when its sections carry work identities', async () => {
+    const wrapper = await mountSettled(
+      {
+        payload: {
+          ...payload,
+          method: 'literature-review',
+          sections: [
+            {
+              identity: 'River Notes',
+              identity_kind: 'work',
+              title: 'Its position',
+              blocks: [{ text: 'It rose [1].', footnotes: [1] }],
+            },
+          ],
+        },
+        citations,
+        content: 'The term narrowed [1].',
+      },
+      'The term narrowed',
+    )
+    expect(wrapper.find('[data-testid="comparison-view"]').exists()).toBe(false)
+  })
+
+  it('draws a timeline as an axis and no comparison columns', async () => {
+    const wrapper = await mountSettled(
+      {
+        payload: {
+          job_id: 'job-1',
+          method: 'build-a-timeline',
+          sections: [
+            {
+              identity: 'after independence',
+              identity_kind: 'period',
+              title: 'What changed',
+              blocks: [{ text: 'It turned [1].', footnotes: [1] }],
+            },
+          ],
+          contradictions: [],
+        },
+        citations,
+        content: 'It turned [1].',
+      },
+      'It turned',
+    )
+    expect(wrapper.find('[data-testid="timeline-view"]').exists()).toBe(true)
+    expect(wrapper.findAll('[data-testid="timeline-period"]')).toHaveLength(1)
+    expect(wrapper.find('[data-testid="comparison-view"]').exists()).toBe(false)
+    expect(wrapper.text().match(/It turned/g) ?? []).toHaveLength(1)
+  })
+
+  it('draws no axis for a comparison or a survey', async () => {
+    const comparison = await mountSettled(
+      {
+        payload: { ...payload, method: 'compare-sources', sections: [] },
+        citations,
+        content: 'It narrowed.',
+      },
+      'Compared side by side',
+    )
+    expect(comparison.find('[data-testid="timeline-view"]').exists()).toBe(false)
+
+    const survey = await mountSettled(
+      { payload: { ...payload, method: 'literature-review' }, citations, content: 'The term narrowed [1].' },
+      'The term narrowed',
+    )
+    expect(survey.find('[data-testid="timeline-view"]').exists()).toBe(false)
+  })
+
+  it('keeps the copy action on a comparison whose prose is only its sections', async () => {
+    const wrapper = await mountSettled(
+      {
+        payload: {
+          job_id: 'job-1',
+          method: 'compare-sources',
+          sections: [
+            {
+              identity: 'River Notes',
+              identity_kind: 'work',
+              title: 'Its position',
+              blocks: [{ text: 'It rose [1].', footnotes: [1] }],
+            },
+          ],
+          contradictions: [],
+        },
+        citations,
+        content: 'It rose [1].',
+      },
+      'It rose',
+    )
+    expect(wrapper.find('[aria-label="Copy answer"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="works-read"]').exists()).toBe(true)
+  })
+
+  it('keeps a comparison\'s disagreements in its columns rather than in a second list', () => {
+    const wrapper = mountReport({
+      payload: { ...payload, method: 'compare-sources', sections: [] },
+      citations,
+      content: 'x [1].',
+    })
+    expect(wrapper.find('[data-testid="research-report-contradictions"]').exists()).toBe(false)
   })
 })

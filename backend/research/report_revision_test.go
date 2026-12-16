@@ -155,6 +155,40 @@ func TestAGapIDNeverReachesTheReader(t *testing.T) {
 	}
 }
 
+func TestProgressPayloadCarriesTheRound(t *testing.T) {
+	gaps := []string{"one gap", "another gap", "a third", "a fourth", "a fifth", "a sixth", "a seventh"}
+	writer := &fakeTurns{conv: uuid.New(), attached: true}
+	svc := &Service{Conversations: writer}
+	job := store.ResearchJob{ID: uuid.New(), ReviewRounds: 2}
+	svc.noteReviewLoop(context.Background(), job, gaps)
+
+	if len(writer.turns) != 1 {
+		t.Fatalf("turns = %d, want one progress line", len(writer.turns))
+	}
+	got, ok := writer.turns[0].Payload.(progressPayload)
+	if !ok {
+		t.Fatalf("payload = %T, want a progress payload", writer.turns[0].Payload)
+	}
+	if got.Rounds != 3 {
+		t.Fatalf("rounds = %d, want the round this note opens (the job has used 2)", got.Rounds)
+	}
+	if len(got.Gaps) != len(gaps) {
+		t.Fatalf("gaps = %d, want all %d the visible sentence truncates", len(got.Gaps), len(gaps))
+	}
+
+	svc.noteUnresolved(context.Background(), job, gaps)
+	got, ok = writer.turns[1].Payload.(progressPayload)
+	if !ok {
+		t.Fatalf("payload = %T, want a progress payload", writer.turns[1].Payload)
+	}
+	if len(got.Unresolved) != len(gaps) {
+		t.Fatalf("unresolved = %d, want %d: a card that lists them needs every item", len(got.Unresolved), len(gaps))
+	}
+	if got.Rounds != 3 {
+		t.Fatalf("rounds = %d, want the same round", got.Rounds)
+	}
+}
+
 func TestTheReviewLoopSaysWhatItIsDoing(t *testing.T) {
 	writer := &fakeTurns{conv: uuid.New(), attached: true}
 	svc := &Service{Conversations: writer}

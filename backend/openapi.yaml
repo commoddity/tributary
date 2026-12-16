@@ -134,12 +134,49 @@ components:
           description: The page size the server used, so the client need not assume it.
     ResearchSuggestions:
       type: object
-      required: [questions]
+      required: [pools]
       properties:
-        questions:
+        pools:
+          type: object
+          description: |
+            One pool per method, keyed by the method's slug. A method with no pool is
+            absent rather than empty: the empty state draws its control from which keys
+            are present, and a method that is still being written has none.
+          additionalProperties:
+            type: array
+            items: {$ref: "#/components/schemas/ResearchSuggestion"}
+    ResearchSuggestion:
+      type: object
+      required: [question]
+      properties:
+        question: {type: string}
+        claim:
+          type: string
+          description: |
+            The shared subject a comparison's two works both address, in plain declarative
+            form, naming neither. Present only for a comparison, and stored so a later
+            reader can check that the question really belongs to its pair.
+        works:
           type: array
-          description: Always present. An empty array means the pool is not written yet, not that the request failed.
+          description: |
+            The two works a comparison pairs, with the credits the card captions them by,
+            so the click can prefill the picker and the example can say what is being
+            compared without those titles sitting inside the question. Absent for a survey
+            or a timeline, which pair none.
+          items: {$ref: '#/components/schemas/ResearchSuggestionWork'}
+    ResearchSuggestionWork:
+      type: object
+      required: [title]
+      properties:
+        title: {type: string}
+        authors:
+          type: array
           items: {type: string}
+          description: |
+            Who wrote it, as the catalogue spells it. Empty when the corpus records no
+            author, in which case the card shows no credit for this work.
+        year: {type: integer}
+        kind: {type: string}
     ResearchReport:
       type: object
       required: [summary, sections, sources]
@@ -153,6 +190,13 @@ components:
             properties:
               id: {type: string}
               title: {type: string}
+              identity:
+                type: string
+                description: The work or period this section speaks for, or the sub-question id. Absent on a stored turn written before it was sent.
+              identity_kind:
+                type: string
+                enum: [work, period, sub_question]
+                description: Which field `identity` was read from, so a client groups sections without parsing a heading.
               blocks:
                 type: array
                 items:
@@ -1341,13 +1385,15 @@ paths:
     get:
       summary: Example questions the empty state offers on a new chat.
       description: |
-        Reads a stored pool and picks a few at random, so two readers opening a
-        new chat see different ways in. Generation happens in the background
-        against the corpus, never on this request: an empty list is a success and
-        means the pool is not written yet, not that the request failed.
+        Reads the pools stored for the corpus as it is now, one per method, whole.
+        The client draws three from a pool and keeps them for the session, so
+        switching between methods and back shows the same three. Generation happens
+        in the background against the corpus, never on this request: an absent
+        method is a success and means its pool is not written yet, not that the
+        request failed.
       responses:
         "200":
-          description: Questions to show, possibly none.
+          description: One pool per method, possibly empty.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ResearchSuggestions"}

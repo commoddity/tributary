@@ -62,6 +62,13 @@ async function openPanel(wrapper: ReturnType<typeof mountPanel>) {
   await flushPromises()
 }
 
+/** chooseMethod picks a method from the segmented control the panel shows in place of a
+ * dropdown. */
+async function chooseMethod(method: string) {
+  ;(body(`method-choice-${method}`) as HTMLElement).click()
+  await flushPromises()
+}
+
 describe('ResearchScopePanel', () => {
   it('starts collapsed and names itself without covering the page', () => {
     const wrapper = mountPanel()
@@ -293,10 +300,7 @@ describe('ResearchScopePanel', () => {
     expect(wrapper.get('[data-testid="scope-panel-method-label"]').text()).toBe('Literature Review')
 
     await openPanel(wrapper)
-    const picker = document.querySelector('#method-picker-select') as HTMLSelectElement
-    picker.value = 'compare-sources'
-    picker.dispatchEvent(new Event('change'))
-    await flushPromises()
+    await chooseMethod('compare-sources')
     await wrapper.get('[data-testid="scope-panel-toggle"]').trigger('click')
     await flushPromises()
 
@@ -404,6 +408,40 @@ describe('ResearchScopePanel', () => {
     await openPanel(survey)
     expect(order()).toEqual(['method-picker', 'scope-kinds', 'scope-works'])
     survey.unmount()
+  })
+
+  it('follows the method being chosen, not the one last saved', async () => {
+    const order = () => Array.from((body('scope-panel-float') as HTMLElement).querySelectorAll('[data-testid="method-picker"], [data-testid="scope-works"], [data-testid="scope-kinds"], [data-testid="scope-range"]'))
+      .map((el) => el.getAttribute('data-testid'))
+
+    const wrapper = mountPanel({ method: 'literature-review' })
+    await openPanel(wrapper)
+    expect(order()).toEqual(['method-picker', 'scope-kinds', 'scope-works'])
+
+    await chooseMethod('compare-sources')
+    expect(order()).toEqual(['method-picker', 'scope-works', 'scope-kinds'])
+    wrapper.unmount()
+  })
+
+  it('puts a timeline period directly under the method', async () => {
+    const order = () => Array.from((body('scope-panel-float') as HTMLElement).querySelectorAll('[data-testid="method-picker"], [data-testid="scope-range"], [data-testid="scope-kinds"]'))
+      .map((el) => el.getAttribute('data-testid'))
+
+    const wrapper = mountPanel({ method: 'build-a-timeline' })
+    await openPanel(wrapper)
+    expect(order()).toEqual(['method-picker', 'scope-range', 'scope-kinds'])
+    wrapper.unmount()
+  })
+
+  it('marks the method requirement on its required input, and edges it while unmet', async () => {
+    const wrapper = mountPanel({ method: 'compare-sources' })
+    await openPanel(wrapper)
+    const card = body('scope-required')!
+    expect(card).not.toBeNull()
+    expect(card.className).toContain('bg-muted')
+    expect(card.querySelector('[data-testid="scope-required-caption"]')?.textContent).toContain('At least 2 works')
+    expect(card.className).toContain('border-l-destructive')
+    wrapper.unmount()
   })
 
   it('offers a way to add a work, so a comparison can be satisfied', async () => {
@@ -624,13 +662,40 @@ describe('ResearchScopePanel', () => {
     wrapper.unmount()
   })
 
-  it('opens a little wider than the strip it hangs from', async () => {
-    const stripRect = new DOMRect(200, 600, 720, 40)
+  it('centres itself in the space below the header, not on the strip it hangs from', async () => {
+    const stripRect = new DOMRect(200, 700, 720, 40)
     const stub = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(stripRect)
     const wrapper = mountPanel()
     await openPanel(wrapper)
     const float = body('scope-panel-float') as HTMLElement
-    expect(parseFloat(float.style.width)).toBeCloseTo(720 * 1.15, 0)
+
+    const width = parseFloat(float.style.width)
+    expect(width).toBeCloseTo(720 * 1.15, 0)
+    expect(parseFloat(float.style.left)).toBeCloseTo((window.innerWidth - width) / 2, 0)
+    const height = parseFloat(float.style.height)
+    expect(
+      parseFloat(float.style.top),
+      'this DOM has no app header, so the panel centres on the whole window',
+    ).toBeCloseTo((window.innerHeight - height) / 2, 0)
+    stub.mockRestore()
+    wrapper.unmount()
+  })
+
+  it('holds one height whichever method is chosen', async () => {
+    const stub = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(200, 600, 720, 40))
+    const heights = () => (body('scope-panel-float') as HTMLElement).style.height
+
+    const wrapper = mountPanel({ method: 'literature-review' })
+    await openPanel(wrapper)
+    const survey = heights()
+    expect(survey).not.toBe('')
+
+    for (const method of ['compare-sources', 'build-a-timeline']) {
+      await wrapper.setProps({ method })
+      await flushPromises()
+      expect(heights(), `${method} must not resize the panel`).toBe(survey)
+    }
     stub.mockRestore()
     wrapper.unmount()
   })

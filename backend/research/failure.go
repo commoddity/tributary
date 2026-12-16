@@ -44,10 +44,35 @@ func RewriteSentence(notes []string) string {
 	)
 }
 
+func methodShapeSentence(method string) string {
+	switch shapeFor(method).sectionKey {
+	case sectionKindWork:
+		return "No comparison was written: the report did not give each work its own section, so it came back as a survey instead. Running it again writes the same shape, so the way forward is a question or works the evidence can compare."
+	case sectionKindPeriod:
+		return "No timeline was written: the report's sections did not match the periods the plan set. Running it again writes the same shape; changing the periods in the plan is the way forward."
+	default:
+		return "The report came back in a shape this method does not use, so it was not stored. Running it again writes the same shape."
+	}
+}
+
+func compareUncoveredTail(reason string) string {
+	const marker = "Other works in your library that cover this topic include:"
+	if idx := strings.Index(reason, marker); idx >= 0 {
+		tail := strings.TrimSpace(reason[idx+len(marker):])
+		tail = strings.TrimSpace(strings.TrimSuffix(tail, "."))
+		if tail != "" {
+			return "Other works in your library that cover this topic include: " + tail + ". Choosing one of them is the way forward."
+		}
+	}
+	return "Choosing works that do address the question, or letting the search also use the corpus, is the way forward."
+}
+
 // FailureSentence turns an engine error into a sentence a reader can act on.
 func FailureSentence(method, reason string) string {
 	lower := strings.ToLower(reason)
 	switch {
+	case strings.Contains(lower, "compare_work_uncovered"):
+		return "No comparison was written because one of the works you named has no passages that address this question. " + compareUncoveredTail(reason)
 	case strings.Contains(lower, "no report object"),
 		strings.Contains(lower, "report json"),
 		strings.Contains(lower, "unexpected end of json"):
@@ -56,6 +81,9 @@ func FailureSentence(method, reason string) string {
 		strings.Contains(lower, "returned no text"),
 		strings.Contains(lower, "context deadline exceeded"):
 		return "The model stopped responding before it finished. This is usually temporary; trying again is the next step."
+	case strings.Contains(lower, "do not follow the method"),
+		strings.Contains(lower, "report_shape"):
+		return methodShapeSentence(method)
 	case strings.Contains(lower, "no evidence"),
 		strings.Contains(lower, "no_evidence"):
 		return "The research found nothing it could cite, so there was no report to write. Widening the question, or adding a source, is the way forward."
@@ -81,6 +109,8 @@ func FailureSentence(method, reason string) string {
 func FailureCode(reason string) string {
 	lower := strings.ToLower(reason)
 	switch {
+	case strings.Contains(lower, "compare_work_uncovered"):
+		return "compare_work_uncovered"
 	case strings.Contains(lower, "no report object"),
 		strings.Contains(lower, "report json"),
 		strings.Contains(lower, "unexpected end of json"):
@@ -89,6 +119,9 @@ func FailureCode(reason string) string {
 		strings.Contains(lower, "returned no text"),
 		strings.Contains(lower, "context deadline exceeded"):
 		return "model_unavailable"
+	case strings.Contains(lower, "do not follow the method"),
+		strings.Contains(lower, "report_shape"):
+		return "report_shape"
 	case strings.Contains(lower, "no evidence"), strings.Contains(lower, "no_evidence"):
 		return "no_evidence"
 	case strings.Contains(lower, reasonFocusWorksUnavailable):

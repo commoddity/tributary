@@ -6,7 +6,7 @@ description: >-
   Writes planning/intents/Fnn.md and stops. Runs before /setup-tasks.
   Does not write plans, tasks, or code.
 disable-model-invocation: true
-allowed-tools: Bash, Read, Grep, Glob, Edit, Write, WebFetch, WebSearch, Task
+allowed-tools: Bash, Read, Grep, Glob, Edit, Write, WebFetch, WebSearch, Task, AskQuestion
 ---
 
 # /grill-me — Idea → explicit shared understanding
@@ -15,6 +15,12 @@ You grill the human about an idea, feature, or decision **before** any planning
 skill runs. The output is a **confirmed intent file** at
 `planning/intents/Fnn.md`. Every decision is made or deliberately deferred.
 Nothing is silently assumed.
+
+## The one hard rule
+
+**Every round goes through the `AskQuestion` tool. No exceptions.** That is the popup dialog, not prose. A round written only as text is not a round: it is an unasked question, and it does not count as done. This holds even when the questions look open-ended, even when there is a single question, and even when you already gave a recommendation in the message — the dialog is the record and the answer you read back.
+
+If you catch yourself writing a round and not calling the tool in the same turn, stop and call it before sending.
 
 **You do not write phase stubs, execution plans, or code.** You interview until
 the frontier is empty, restate, and wait for an explicit yes. Then you write
@@ -61,6 +67,14 @@ number each question and give a recommended answer. Then wait.
 
 ➡️ <your recommended answer>
 ```
+
+**Every round is an `AskQuestion` call**, one call per round, always — a round
+asked only as prose is not asked. Mirror the numbered questions into the tool:
+one entry per question, the recommended answer as the **first option** labelled
+`(Recommended)`, every other real choice its own option, and
+`allow_multiple: true` where the answer is a set. Two options is the floor; the
+user always has `Other` for free text, so no question is closed by its options.
+Keep the prose round too, because it carries the reasoning the form cannot.
 
 Each round reshapes the tree. Recompute the frontier. A question that depends
 on another question still open in this round belongs to a later round.
@@ -180,6 +194,7 @@ path of the intent file and that `/setup-tasks Fnn` consumes it (then
 ## Red flags
 
 - Recording a ➡️ recommendation the human never answered
+- A round written as prose without an `AskQuestion` call in the same turn
 - Three rounds with confidence unchanged and no reframing
 - A summary missing Out of scope or Slice shape
 - Writing `planning/intents/Fnn.md` before yes
@@ -197,6 +212,7 @@ path of the intent file and that `/setup-tasks Fnn` consumes it (then
 - [ ] Hypothesis and confidence were stated before the first question
 - [ ] Confidence below 70% named what was missing
 - [ ] Frontier questions were batched; silence was asked again
+- [ ] Every round was an `AskQuestion` call, with the recommendation as the first option
 - [ ] Facts were looked up; convention-talk was probed
 - [ ] Summary included outcome, user, why now, success, constraint, out of scope, quality bar, and slice shape
 - [ ] The human answered with an explicit yes

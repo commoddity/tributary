@@ -51,6 +51,18 @@ type FacetFoundational struct {
 	Year    int
 }
 
+// Work is one item of the catalogue a comparison may name its two works from.
+type Work struct {
+	ID       int64
+	Title    string
+	Authors  []string
+	Topics   []string
+	Sections []string
+	Year     int
+	Kind     string
+	Summary  string
+}
+
 // Facets is the corpus breakdown. Slices are empty, never nil.
 type Facets struct {
 	Topics       []FacetTopic
@@ -121,4 +133,28 @@ func (s *Service) ListFacets(ctx context.Context) (Facets, error) {
 		Authors: outAuthors, Foundational: outFoundational,
 		Counts: FacetCounts{Documents: n},
 	}, nil
+}
+
+// Works returns the catalogue a comparison may name its two works from.
+//
+// Not part of Facets: it is a hundred-odd titles with their summaries, and only the
+// suggestion prompts need them, while /v1/facets answers every new chat's first paint.
+func (s *Service) Works(ctx context.Context, max int) ([]Work, error) {
+	extra, ok := s.store.(suggestionFacets)
+	if !ok {
+		return nil, nil
+	}
+	rows, err := extra.FacetWorks(ctx, max)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Work, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, Work{
+			ID: row.ID, Title: row.Title, Authors: row.Authors,
+			Topics: row.Topics, Sections: row.Sections,
+			Year: row.Year, Kind: row.Kind, Summary: row.Summary,
+		})
+	}
+	return out, nil
 }

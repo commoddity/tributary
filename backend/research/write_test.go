@@ -65,6 +65,60 @@ func TestAssembleDropsUncitedClaimsAndUnpairedContradictions(t *testing.T) {
 	}
 }
 
+func TestDuplicatePassagesShareOneFootnoteAndSameWorkContradictionsDropped(t *testing.T) {
+	rows := []store.EvidenceRow{
+		{ChunkID: 21, DocumentID: 5, Title: "A Work", Authors: []string{"A. Author"}, Quote: "The same sentence."},
+		{ChunkID: 22, DocumentID: 6, Title: "A Work", Authors: []string{"A. Author"}, Quote: "The same sentence."},
+		{ChunkID: 23, DocumentID: 7, Title: "Other Work", Authors: []string{"B. Author"}, Quote: "A different sentence."},
+		{ChunkID: 24, DocumentID: 5, Title: "A Work", Authors: []string{"A. Author"}, Quote: "Another passage from the same work."},
+	}
+	sources := sourcesOf(rows)
+	draft := writeDraft{Summary: "It narrowed [21][22]."}
+	draft.Sections = append(draft.Sections, draftSection{
+		SubQuestionID: "q1", Title: "Argument",
+		Paragraphs: []string{"A claim citing the republished passage [22]."},
+	})
+	mk := func(a, b string, ea, eb []int64) struct {
+		ClaimA    string  `json:"claim_a"`
+		EvidenceA []int64 `json:"evidence_a"`
+		ClaimB    string  `json:"claim_b"`
+		EvidenceB []int64 `json:"evidence_b"`
+		Note      string  `json:"note"`
+	} {
+		return struct {
+			ClaimA    string  `json:"claim_a"`
+			EvidenceA []int64 `json:"evidence_a"`
+			ClaimB    string  `json:"claim_b"`
+			EvidenceB []int64 `json:"evidence_b"`
+			Note      string  `json:"note"`
+		}{ClaimA: a, EvidenceA: ea, ClaimB: b, EvidenceB: eb}
+	}
+	draft.Contradictions = append(draft.Contradictions,
+		mk("One reading.", "The other reading.", []int64{21}, []int64{22}),
+		mk("One reading.", "The other reading.", []int64{21}, []int64{24}),
+		mk("One reading.", "The other reading.", []int64{21}, []int64{23}),
+	)
+	rep, err := assemble(store.ResearchJob{Question: "q"}, samplePlan(), draft, sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Sources) != 2 {
+		t.Fatalf("sources = %d, want 2 (the republished passage shares one number and the dropped contradiction's passages are never numbered): %+v", len(rep.Sources), rep.Sources)
+	}
+	if rep.Summary != "It narrowed [1]." {
+		t.Fatalf("summary = %q, want the duplicate markers collapsed to one number", rep.Summary)
+	}
+	if rep.Sections[0].Blocks[0].Text != "A claim citing the republished passage [1]." {
+		t.Fatalf("block = %q", rep.Sections[0].Blocks[0].Text)
+	}
+	if len(rep.Contradictions) != 1 {
+		t.Fatalf("contradictions = %+v, want only the one between different works", rep.Contradictions)
+	}
+	if rep.Contradictions[0].EvidenceA != 1 || rep.Contradictions[0].EvidenceB != 2 {
+		t.Fatalf("contradiction refs = %+v", rep.Contradictions[0])
+	}
+}
+
 func TestNumberingFollowsTheReaderNotTheEvidenceTable(t *testing.T) {
 	rows := []store.EvidenceRow{
 		{ChunkID: 400, Title: "Front matter"},

@@ -16,6 +16,10 @@ import (
 const (
 	KindQuick    = "quick"
 	KindResearch = "research"
+	// KindUtility is work no reader asked for: the example pools a corpus change
+	// regenerates. It is metered against the cap and never against a daily count,
+	// because it belongs to no subject.
+	KindUtility = "utility"
 )
 
 // Settings are the instance-wide defaults a limiter falls back to.

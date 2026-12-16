@@ -10,6 +10,7 @@ set -eu
 
 FEATURE='^F[0-9][0-9][0-9]* T[0-9][0-9][0-9]* S[1-9][0-9]* [A-Z][^.!?]*\.$'
 OUTSIDE='^(debug|cleanup): [A-Z][^.!?]*\.$'
+MERGE='^Merge (branch|pull request) .+$'
 
 usage() {
 	echo "usage: lint-commit-subject.sh <message-file> | --subject \"...\" | --selftest" >&2
@@ -33,6 +34,7 @@ refuse() {
 accepted() {
 	printf '%s' "$1" | grep -Eq "$FEATURE" && return 0
 	printf '%s' "$1" | grep -Eq "$OUTSIDE" && return 0
+	printf '%s' "$1" | grep -Eq "$MERGE" && return 0
 	return 1
 }
 
@@ -84,7 +86,9 @@ selftest() {
 	for subject in \
 		"F01 T05 S1 Add the document contract types." \
 		"debug: Give the planner its parent report." \
-		"cleanup: Sweep the comments from the scripts."
+		"cleanup: Sweep the comments from the scripts." \
+		"Merge branch 'main' of github.com:commoddity/tributary into T95-two-views-proof" \
+		"Merge pull request #45 from commoddity/T95-two-views-proof"
 	do
 		if ! accepted "$subject"; then
 			echo "lint-commit-subject: refused a valid subject: $subject" >&2

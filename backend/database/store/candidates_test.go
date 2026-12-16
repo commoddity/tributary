@@ -30,8 +30,8 @@ func TestProseFilterExcludesApparatusAndStubs(t *testing.T) {
 	if !strings.Contains(statement, "section_path[array_length(section_path, 1)]") {
 		t.Fatalf("the prose filter does not look at the section leaf:\n%s", statement)
 	}
-	if !strings.Contains(statement, "~ '^section [0-9]+$'") {
-		t.Fatalf("the prose filter does not exclude unread placeholder headings:\n%s", statement)
+	if strings.Contains(statement, "~ '^section [0-9]+$'") {
+		t.Fatalf("the prose filter must keep a bare Section N path, which page-per-file books carry in every section:\n%s", statement)
 	}
 	if !strings.Contains(statement, "length(text) >= $") {
 		t.Fatalf("the prose filter does not exclude label-sized chunks:\n%s", statement)

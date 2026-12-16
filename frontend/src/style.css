@@ -152,6 +152,17 @@ body {
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+  /* One hue per method, so the badge reads as that method wherever it appears. No red or
+     green: those are the Stop and Start actions. Cyan at 205, never green beside Start. */
+  --method-survey: oklch(0.95 0.035 75);
+  --method-survey-border: oklch(0.82 0.09 75);
+  --method-survey-text: oklch(0.42 0.09 62);
+  --method-compare: oklch(0.94 0.03 275);
+  --method-compare-border: oklch(0.8 0.08 275);
+  --method-compare-text: oklch(0.4 0.12 275);
+  --method-timeline: oklch(0.94 0.03 205);
+  --method-timeline-border: oklch(0.8 0.08 205);
+  --method-timeline-text: oklch(0.38 0.09 210);
 }
 
 /* Dark tokens, applied by a class: public/theme.js sets `.dark` before first paint. */
@@ -191,6 +202,17 @@ body {
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+  /* Darker surfaces with a lighter text, so the same three identities survive the theme
+     rather than turning into three pale rectangles. */
+  --method-survey: oklch(0.28 0.045 75);
+  --method-survey-border: oklch(0.42 0.07 75);
+  --method-survey-text: oklch(0.87 0.07 82);
+  --method-compare: oklch(0.27 0.05 275);
+  --method-compare-border: oklch(0.4 0.08 275);
+  --method-compare-text: oklch(0.85 0.07 275);
+  --method-timeline: oklch(0.27 0.04 205);
+  --method-timeline-border: oklch(0.4 0.07 205);
+  --method-timeline-text: oklch(0.85 0.07 205);
 }
 
 @layer base {
@@ -209,6 +231,13 @@ body {
   [role='tab'],
   [role='tab'] * {
     font-family: var(--font-sans) !important;
+  }
+
+  /* A heading that happens to be clickable is a heading, not an action: the example panel's
+     header opt-in by attribute so the rule above still keeps the display face off Stop. */
+  [data-display-face],
+  [data-display-face] * {
+    font-family: var(--font-display) !important;
   }
 
   body {
@@ -313,9 +342,49 @@ body {
   animation: action-select-pop 180ms ease-out;
 }
 
+/* The prompt box clips its own overflow and leaves the button 9px of room below, so the
+   glow is a 2px ring plus a halo reaching 8px: it reads as the button lighting up rather
+   than as a border drawn inside it. */
+@keyframes start-pulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 0 color-mix(in oklch, var(--start) 65%, transparent),
+      0 0 0 0 color-mix(in oklch, var(--start) 0%, transparent);
+    filter: brightness(1);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2px color-mix(in oklch, var(--start) 75%, transparent),
+      0 0 6px 2px color-mix(in oklch, var(--start) 50%, transparent);
+    filter: brightness(1.12);
+  }
+}
+
+.start-pulse {
+  animation: start-pulse 1.4s ease-in-out infinite;
+}
+
+/* A method switch swaps the blurb and the bubbles, and the key on each makes Vue remount
+   them so this replays. Fade only: a rise into place read as a pop, and the reader is
+   changing a selection, not receiving something new. */
+@keyframes example-swap {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.example-swap {
+  animation: example-swap 220ms ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .action-label-fade,
-  .action-select-pop {
+  .action-select-pop,
+  .start-pulse,
+  .example-swap {
     animation: none;
   }
 }

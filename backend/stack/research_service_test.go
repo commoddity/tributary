@@ -57,6 +57,12 @@ func TestNewResearchService_capturesATraceOnlyWhenTheFlagIsOn(t *testing.T) {
 			if !tt.debug && svc.Trace != nil {
 				t.Fatal("the flag is off and a trace sink is installed, so every run pays for it")
 			}
+			if tt.debug && svc.Clarifier.Trace == nil {
+				t.Fatal("a clarification records nothing, so a bundle cannot say what a follow-up read")
+			}
+			if !tt.debug && svc.Clarifier.Trace != nil {
+				t.Fatal("a clarification records with the flag off, so a follow-up pays for a trace nobody reads")
+			}
 		})
 	}
 }

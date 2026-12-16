@@ -92,7 +92,13 @@ export type ResearchTurnPayload = {
   method?: string;
   version?: string;
   state?: string;
-  sections?: { title: string; blocks: { text: string; footnotes: number[] }[] }[];
+  sections?: {
+    title: string;
+    /** The work or period this section speaks for, when the server sent one. */
+    identity?: string;
+    identity_kind?: 'work' | 'period' | 'sub_question';
+    blocks: { text: string; footnotes: number[] }[];
+  }[];
   synthesis?: { text: string; footnotes: number[] }[];
   contradictions?: {
     claim_a: string;
@@ -119,6 +125,14 @@ export type ResearchTurnPayload = {
   /** Which write produced this report. Above one, the turn replaced an earlier revision. */
   revision?: number;
   focus_works?: string[];
+  /** The revision round a progress turn opened. Zero on a turn that is not one. */
+  rounds?: number;
+  /** The gaps a review round found, as that round reported them. */
+  gaps?: string[];
+  /** The claims a review round found unsupported. */
+  unsupported?: string[];
+  /** The items the report finished with still open, which its card lists. */
+  unresolved?: string[];
 };
 
 export type ConversationDetail = {

@@ -402,6 +402,123 @@ func TestReportContentLeavesTheContinuationToTheCard(t *testing.T) {
 	}
 }
 
+func TestASectionKnowsWhatItStandsFor(t *testing.T) {
+	cases := []struct {
+		name     string
+		section  draftSection
+		identity string
+		kind     string
+	}{
+		{
+			name:     "a declared work",
+			section:  draftSection{Work: "A Study of Uneven Growth", SubQuestionID: "q1"},
+			identity: "A Study of Uneven Growth",
+			kind:     sectionKindWork,
+		},
+		{
+			name:     "a declared period",
+			section:  draftSection{Period: "after independence", SubQuestionID: "q2"},
+			identity: "after independence",
+			kind:     sectionKindPeriod,
+		},
+		{
+			name:     "a plain survey section",
+			section:  draftSection{SubQuestionID: "q3"},
+			identity: "q3",
+			kind:     sectionKindSubQuestion,
+		},
+		{
+			name:     "a section that declares nothing",
+			section:  draftSection{},
+			identity: "",
+			kind:     sectionKindSubQuestion,
+		},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := sectionIdentity(tt.section); got != tt.identity {
+				t.Fatalf("identity = %q, want %q", got, tt.identity)
+			}
+			if got := sectionKind(tt.section); got != tt.kind {
+				t.Fatalf("kind = %q, want %q", got, tt.kind)
+			}
+		})
+	}
+}
+
+func TestTheSectionPayloadKeepsItsIdentity(t *testing.T) {
+	payload := reportPayload{
+		Method: methodCompareSources,
+		Sections: []reportSectionPayload{
+			{Identity: "A Study of Uneven Growth", Kind: sectionKindWork, Title: "What it argues"},
+			{Identity: "after independence", Kind: sectionKindPeriod, Title: "What changed"},
+			{Identity: "q1", Kind: sectionKindSubQuestion, Title: "The survey line"},
+		},
+	}
+	shifted := shiftReportFootnotes(payload, 5)
+	for i, section := range shifted.Sections {
+		if section.Identity != payload.Sections[i].Identity {
+			t.Fatalf("section %d lost its identity: %q", i, section.Identity)
+		}
+		if section.Kind != payload.Sections[i].Kind {
+			t.Fatalf("section %d lost its kind: %q", i, section.Kind)
+		}
+	}
+	if shifted.Method != methodCompareSources {
+		t.Fatalf("the payload lost its method: %q", shifted.Method)
+	}
+}
+
+func TestTheReportTurnNamesWhatEachSectionIs(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		section  report.Section
+		identity string
+		kind     string
+	}{
+		{
+			name:     "a comparison's work",
+			section:  report.Section{ID: "A Study of Uneven Growth", Kind: sectionKindWork, Title: "Its position"},
+			identity: "A Study of Uneven Growth",
+			kind:     sectionKindWork,
+		},
+		{
+			name:     "a timeline's period",
+			section:  report.Section{ID: "after independence", Kind: sectionKindPeriod, Title: "What changed"},
+			identity: "after independence",
+			kind:     sectionKindPeriod,
+		},
+		{
+			name:     "a survey's sub-question",
+			section:  report.Section{ID: "q1", Kind: sectionKindSubQuestion, Title: "The first use"},
+			identity: "q1",
+			kind:     sectionKindSubQuestion,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			writer := &fakeTurns{conv: uuid.New(), attached: true}
+			svc := &Service{Conversations: writer}
+			rep := report.Report{Summary: "It narrowed.", Sections: []report.Section{tt.section}}
+			if err := svc.reportTurn(context.Background(), store.ResearchJob{ID: uuid.New()}, rep); err != nil {
+				t.Fatal(err)
+			}
+			if len(writer.turns) != 1 {
+				t.Fatalf("turns = %d, want 1", len(writer.turns))
+			}
+			payload := writer.turns[0].Payload.(reportPayload)
+			if len(payload.Sections) != 1 {
+				t.Fatalf("payload sections = %d", len(payload.Sections))
+			}
+			if got := payload.Sections[0].Identity; got != tt.identity {
+				t.Fatalf("identity = %q, want %q: a view cannot group a section without it", got, tt.identity)
+			}
+			if got := payload.Sections[0].Kind; got != tt.kind {
+				t.Fatalf("kind = %q, want %q: a view cannot tell what a section is without it", got, tt.kind)
+			}
+		})
+	}
+}
+
 func TestReportCitationCarriesTheDocumentID(t *testing.T) {
 	writer := &fakeTurns{conv: uuid.New(), attached: true}
 	svc := &Service{Conversations: writer}

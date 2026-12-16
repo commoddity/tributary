@@ -8,13 +8,17 @@ import (
 	"github.com/firebase/genkit/go/ai"
 	"github.com/firebase/genkit/go/genkit"
 	"github.com/firebase/genkit/go/plugins/compat_oai"
+	"github.com/firebase/genkit/go/plugins/compat_oai/deepseek"
 	"github.com/openai/openai-go/option"
 )
 
+const deepseekProvider = "deepseek"
+
 // GenkitBackend calls one OpenAI-compatible endpoint through Genkit.
 type GenkitBackend struct {
-	g        *genkit.Genkit
-	provider string
+	g               *genkit.Genkit
+	provider        string
+	camelCaseConfig bool
 }
 
 // NewGenkitBackend wires compat_oai against baseURL.
@@ -27,6 +31,40 @@ func NewGenkitBackend(ctx context.Context, provider, baseURL, apiKey string) *Ge
 	}
 	g := genkit.Init(ctx, genkit.WithPlugins(plugin))
 	return &GenkitBackend{g: g, provider: provider}
+}
+
+// NewDeepSeekBackend wires Genkit's DeepSeek plugin, the only one whose config carries the
+// thinking switch. baseURL and apiKey ride in Opts, which the plugin applies after its own
+// defaults, so a proxy endpoint needs no code change.
+func NewDeepSeekBackend(ctx context.Context, baseURL, apiKey string) *GenkitBackend {
+	opts := []option.RequestOption{option.WithAPIKey(apiKey), option.WithMaxRetries(0)}
+	if baseURL != "" {
+		opts = append(opts, option.WithBaseURL(baseURL))
+	}
+	plugin := &deepseek.DeepSeek{APIKey: apiKey, Opts: opts}
+	g := genkit.Init(ctx, genkit.WithPlugins(plugin))
+	return &GenkitBackend{g: g, provider: deepseekProvider, camelCaseConfig: true}
+}
+
+func deepseekConfig(req GenerateRequest) *deepseek.ChatConfig {
+	config := &deepseek.ChatConfig{}
+	if req.MaxTokens > 0 {
+		config.MaxOutputTokens = req.MaxTokens
+	}
+	if req.Temperature != nil {
+		config.Temperature = req.Temperature
+	}
+	if req.ReasoningEffort != "" {
+		config.ReasoningEffort = deepseek.ReasoningEffort(req.ReasoningEffort)
+	}
+	if req.NoThinking {
+		config.Thinking = &deepseek.ThinkingConfig{Type: deepseek.ThinkingTypeDisabled}
+	}
+	if config.MaxOutputTokens == 0 && config.Temperature == nil &&
+		config.ReasoningEffort == "" && config.Thinking == nil {
+		return nil
+	}
+	return config
 }
 
 // Generate calls the configured model id under this provider prefix.
@@ -61,12 +99,21 @@ func (b *GenkitBackend) opts(modelID string, req GenerateRequest) []ai.GenerateO
 		ai.WithModelName(b.provider + "/" + modelID),
 		ai.WithMessages(toAIMessages(req.Messages)...),
 	}
+	if b.camelCaseConfig {
+		if config := deepseekConfig(req); config != nil {
+			opts = append(opts, ai.WithConfig(config))
+		}
+		return opts
+	}
 	config := map[string]any{}
 	if req.MaxTokens > 0 {
 		config["max_tokens"] = req.MaxTokens
 	}
 	if req.ReasoningEffort != "" {
 		config["reasoning_effort"] = string(req.ReasoningEffort)
+	}
+	if req.Temperature != nil {
+		config["temperature"] = *req.Temperature
 	}
 	if len(config) > 0 {
 		opts = append(opts, ai.WithConfig(config))

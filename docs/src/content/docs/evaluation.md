@@ -87,6 +87,8 @@ A set inside `backend/evals/sample/` is the public set and may write anywhere yo
 
 Each question costs two model calls: one answer, one judgement. The cap is checked **before each question**, not only at the start, so a run cannot overshoot by a whole question. Questions skipped at the cap are named in the report rather than silently omitted, because a partial run must not be read as a complete one.
 
+**A research-arm question is not two calls, and its cost in the report is a bound rather than a bill.** One `research` question is a whole job — planning, harvesting, writing and reviewing, each of which may call a model several times — so its real cost is bounded by `research.job_budget_usd` rather than estimated per call. Two defects make the reported figure an over-estimate, both recorded in `planning/FUTURE.md` (F08 → *An eval report's cost is a bound, not a bill*): every call is priced at the peak sheet even when it ran in an off-peak window, and the arm adds each question's whole job budget as a stand-in because its research chain is built without a usage recorder. Measured on 2026-12-15, a day of runs reported about $5.14 against a provider bill of $2.72. Read `cost_usd` as an upper bound, and read the dimensions and rates as unaffected by it.
+
 The command needs a database, an embedding provider and a chat provider. It runs the same search pipeline as `tributary serve`, constructed by the same code, so a run cannot measure a system nobody runs.
 
 ## The question set

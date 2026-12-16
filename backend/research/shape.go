@@ -6,11 +6,11 @@ import (
 	"strings"
 )
 
-func checkShape(plan Plan, draft writeDraft) error {
-	switch plan.Method {
-	case methodCompareSources:
-		return checkPerWork(plan, draft)
-	case "build-a-timeline":
+func checkShape(plan Plan, draft writeDraft, unread map[string]bool) error {
+	switch shapeFor(plan.Method).sectionKey {
+	case sectionKindWork:
+		return checkPerWork(plan, draft, unread)
+	case sectionKindPeriod:
 		return checkPeriods(plan, draft)
 	default:
 		return nil
@@ -27,7 +27,7 @@ func compareWorks(plan Plan) []string {
 	return out
 }
 
-func checkPerWork(plan Plan, draft writeDraft) error {
+func checkPerWork(plan Plan, draft writeDraft, unread map[string]bool) error {
 	required := compareWorks(plan)
 	if len(required) < 2 {
 		return nil
@@ -40,9 +40,11 @@ func checkPerWork(plan Plan, draft writeDraft) error {
 	}
 	missing := make([]string, 0, len(required))
 	for _, work := range required {
-		if !declared[strings.ToLower(work)] {
-			missing = append(missing, work)
+		key := strings.ToLower(work)
+		if declared[key] || unread[key] {
+			continue
 		}
+		missing = append(missing, work)
 	}
 	if len(missing) == 0 {
 		return nil
@@ -101,10 +103,10 @@ func checkPeriods(plan Plan, draft writeDraft) error {
 func orderSections(plan Plan, draft writeDraft) writeDraft {
 	out := draft
 	out.Sections = slices.Clone(draft.Sections)
-	switch plan.Method {
-	case methodCompareSources:
+	switch shapeFor(plan.Method).sectionKey {
+	case sectionKindWork:
 		out.Sections = sortByWork(plan, out.Sections)
-	case "build-a-timeline":
+	case sectionKindPeriod:
 		out.Sections = sortByPeriod(plan, out.Sections)
 	default:
 		out.Sections = sortBySubQuestion(plan, out.Sections)

@@ -3,6 +3,11 @@ package store
 import (
 	"context"
 	"fmt"
+	"hash/fnv"
+	"math"
+	"slices"
+	"strconv"
+	"strings"
 
 	db "github.com/commoddity/tributary/backend/database/sqlc"
 )
@@ -42,6 +47,18 @@ type FoundationalFacet struct {
 	Title   string
 	Authors []string
 	Year    int
+}
+
+// WorkFacet is one work a comparison may name, of any kind rather than books alone.
+type WorkFacet struct {
+	ID       int64
+	Title    string
+	Authors  []string
+	Topics   []string
+	Summary  string
+	Sections []string
+	Year     int
+	Kind     string
 }
 
 // CountDocuments returns the number of stored documents.
@@ -138,4 +155,217 @@ func (s *Store) FacetFoundational(ctx context.Context) ([]FoundationalFacet, err
 		out[i] = FoundationalFacet{Title: row.Title, Authors: row.Authors, Year: int(row.Year)}
 	}
 	return out, nil
+}
+
+// FacetWorks returns up to max works, sampled evenly across every kind the corpus holds.
+//
+// Evenly across kinds, not proportionally: books are three per cent of this library, so a
+// proportional sample picks none of them, and a book beside a book is the comparison a
+// reader understands fastest. A flat alphabetical head is worse still — 87 titles begin
+// with "A ", so the first hundred and twenty were that letter's articles.
+func (s *Store) FacetWorks(ctx context.Context, max int) ([]WorkFacet, error) {
+	rows, err := db.New(s.pool).FacetWorkCatalogue(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("store: facet work catalogue: %w", err)
+	}
+	all := make([]WorkFacet, len(rows))
+	for i, row := range rows {
+		all[i] = WorkFacet{
+			ID: row.ID, Title: row.Title, Authors: row.Authors,
+			Topics: splitList(row.Topics, ","), Summary: row.Summary,
+			Sections: splitList(row.Sections, "|"),
+			Year:     int(row.Year), Kind: row.Kind,
+		}
+	}
+	return sampleAcrossKinds(all, max), nil
+}
+
+func splitList(raw, sep string) []string {
+	parts := strings.Split(raw, sep)
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if trimmed := strings.TrimSpace(part); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
+}
+
+func sampleAcrossKinds(all []WorkFacet, max int) []WorkFacet {
+	if max <= 0 || len(all) == 0 {
+		return nil
+	}
+	byKind := make(map[string][]WorkFacet, 4)
+	kinds := make([]string, 0, 4)
+	for _, work := range all {
+		if _, seen := byKind[work.Kind]; !seen {
+			kinds = append(kinds, work.Kind)
+		}
+		byKind[work.Kind] = append(byKind[work.Kind], work)
+	}
+	slices.Sort(kinds)
+	share := max / len(kinds)
+	if share < 1 {
+		share = 1
+	}
+	out := make([]WorkFacet, 0, max)
+	for _, kind := range kinds {
+		works := byKind[kind]
+		if len(works) <= share {
+			out = append(out, works...)
+			continue
+		}
+		out = append(out, sampleKind(works, share)...)
+	}
+	out = fillFromAll(out, all, max)
+	if len(out) > max {
+		out = out[:max]
+	}
+	slices.SortFunc(out, func(a, b WorkFacet) int {
+		if c := strings.Compare(a.Title, b.Title); c != 0 {
+			return c
+		}
+		return int(a.ID - b.ID)
+	})
+	return out
+}
+
+func sampleKind(works []WorkFacet, share int) []WorkFacet {
+	if share <= 0 || len(works) == 0 {
+		return nil
+	}
+	if share >= len(works) {
+		return slices.Clone(works)
+	}
+	freq := make(map[string]int, 16)
+	for _, work := range works {
+		for _, topic := range work.Topics {
+			freq[topic]++
+		}
+	}
+	if len(freq) == 0 {
+		return spreadEvenly(works, share)
+	}
+	buckets := make(map[string][]WorkFacet, len(freq))
+	for _, work := range works {
+		primary := ""
+		if len(work.Topics) > 0 {
+			primary = work.Topics[0]
+			for _, topic := range work.Topics[1:] {
+				if freq[topic] < freq[primary] || (freq[topic] == freq[primary] && topic < primary) {
+					primary = topic
+				}
+			}
+		}
+		buckets[primary] = append(buckets[primary], work)
+	}
+	for key := range buckets {
+		bucket := buckets[key]
+		slices.SortFunc(bucket, func(a, b WorkFacet) int {
+			return strings.Compare(spreadKey(a), spreadKey(b))
+		})
+	}
+	keys := make([]string, 0, len(buckets))
+	for key := range buckets {
+		keys = append(keys, key)
+	}
+	slices.SortFunc(keys, func(a, b string) int {
+		if fa, fb := len(buckets[a]), len(buckets[b]); fa != fb {
+			return fa - fb
+		}
+		return strings.Compare(a, b)
+	})
+	alloc := allocateSlots(buckets, keys, share)
+	picked := make([]WorkFacet, 0, share)
+	for _, key := range keys {
+		bucket := buckets[key]
+		n := alloc[key]
+		if n <= 0 || len(bucket) == 0 {
+			continue
+		}
+		picked = append(picked, spreadEvenly(bucket, n)...)
+	}
+	if len(picked) < share {
+		picked = fillFromAll(picked, works, share)
+	}
+	if len(picked) > share {
+		picked = picked[:share]
+	}
+	return picked
+}
+
+func allocateSlots(buckets map[string][]WorkFacet, keys []string, total int) map[string]int {
+	alloc := make(map[string]int, len(keys))
+	if len(keys) == 0 || total <= 0 {
+		return alloc
+	}
+	slots := total
+	if slots > len(keys) {
+		for _, key := range keys {
+			alloc[key] = 1
+			slots--
+		}
+	}
+	for slots > 0 {
+		best := ""
+		bestWeight := -1.0
+		for _, key := range keys {
+			if alloc[key] >= len(buckets[key]) {
+				continue
+			}
+			weight := math.Sqrt(float64(len(buckets[key]))) / float64(alloc[key]+1)
+			if weight > bestWeight {
+				best, bestWeight = key, weight
+			}
+		}
+		if best == "" {
+			break
+		}
+		alloc[best]++
+		slots--
+	}
+	return alloc
+}
+
+func spreadEvenly(works []WorkFacet, n int) []WorkFacet {
+	if n <= 0 || len(works) == 0 {
+		return nil
+	}
+	if n >= len(works) {
+		return slices.Clone(works)
+	}
+	out := make([]WorkFacet, 0, n)
+	for i := 0; i < n; i++ {
+		out = append(out, works[i*len(works)/n])
+	}
+	return out
+}
+
+func spreadKey(work WorkFacet) string {
+	sum := fnv.New64a()
+	_, _ = sum.Write([]byte(work.Title))
+	_, _ = sum.Write([]byte{0})
+	_, _ = sum.Write([]byte(strconv.FormatInt(work.ID, 10)))
+	return strconv.FormatUint(sum.Sum64(), 16)
+}
+
+func fillFromAll(chosen, all []WorkFacet, max int) []WorkFacet {
+	if len(chosen) >= max {
+		return chosen
+	}
+	taken := make(map[string]bool, len(chosen))
+	for _, work := range chosen {
+		taken[work.Kind+"\x00"+work.Title] = true
+	}
+	for _, work := range all {
+		if len(chosen) >= max {
+			break
+		}
+		key := work.Kind + "\x00" + work.Title
+		if !taken[key] {
+			taken[key] = true
+			chosen = append(chosen, work)
+		}
+	}
+	return chosen
 }

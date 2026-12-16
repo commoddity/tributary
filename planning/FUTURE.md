@@ -486,17 +486,24 @@ what produced the failure that started this: a question about the book's recepti
   refused when it would exceed the cap, and that two concurrent requests cannot both pass on a cap
   that admits one.
 
-### Timeline tool and timeline views
+### Timeline tool
 
-- **What:** A tool and views that place events on a timeline.
-- **Why:** v1 can ask for a timeline in prose through a method document. A dedicated view is extra.
+- **What:** A tool that places individual events, not periods, on a timeline.
+- **Why:** A `build-a-timeline` report now draws its plan's periods as a vertical spine, each
+  stating the date range its own cited evidence carries. What remains unbuilt is a tool that
+  extracts discrete dated events and places them at their own points, which needs a date per
+  event rather than a range per period.
 - **Depends on:** Research harvest and the report UI.
-- **How to start:** Add a view over dated evidence the report already cites.
+- **How to start:** Read the period spine in `frontend/src/components/TimelineView.vue` and
+  `rangeOver` in `frontend/src/lib/report-view.ts`. An event needs its own date extracted at
+  harvest time; nothing in the report payload carries one today.
 
 ### Cross-tradition comparison as a built-in feature
 
 - **What:** Comparison across traditions as a product feature.
-- **Why:** v1 ships neutral method documents, including a compare-sources example.
+- **Why:** v1 ships neutral method documents, including a compare-sources example, and the web
+  app now draws that method's works as side-by-side columns. Promoting a comparison *across
+  traditions* to a built-in feature is a further step.
 - **Depends on:** Method documents.
 - **How to start:** Add or revise a method document. Promote it to a built-in feature only if the public eval set requires it.
 
@@ -508,6 +515,16 @@ what produced the failure that started this: a question about the book's recepti
 - **How to start:** Reuse an export the owner can already download. Sharing needs an access decision.
 
 ## F08 — Evaluation
+
+### An eval report's cost is a bound, not a bill
+
+- **What:** Make a judged run report what it spent. Two defects, both measured on 2026-12-15 against a real account.
+- **Why:** A run's `cost_usd` is what an operator reads, and it was wrong in two independent ways at once:
+  1. **Every call is priced at the peak sheet.** `evals.Cost` and `Runner.cost` call `Usage.WithCost`, whose zero timestamp `model/price.go` documents as deliberately taking the peak rate "so a cap cannot under-report". On a provider with an `off_peak` row — this one's is exactly half — a run outside the peak windows is reported at double. Both of the day's clarify arms were, which is why their reported $2.45 was billed as $1.23.
+  2. **The research arm's cost is mostly a placeholder.** `evalResearchBaseline` adds `9 × research.job_budget_usd` for nine questions, because it builds the chain with `model.NewChainFromConfig(…, nil)` — a nil usage recorder, so the jobs' own model calls are never measured. A run reporting $2.6901 had $2.25 of budget padding in it: $0.4401 of clarify and judge tokens, about $0.22 real at the off-peak sheet.
+- **Measured:** the day's bill was **$2.72**. Subtracting the two measured parts — $1.2269 (two clarify arms) and $0.2200 (a research arm's clarify and judge tokens) — leaves **at most $1.2730** for the 12 research jobs' own model calls, about $0.11 a job. "At most" because the bill covers the operator's whole day: the residual is what remains after everything measurable was removed, not a reading of the jobs' spend.
+- **Depends on:** Nothing. It is arithmetic in `backend/evals/` and `backend/cli/eval.go`.
+- **How to start:** Give the eval's research chain a real recorder so `research_jobs.spend_usd` is populated, then sum it instead of adding the budget. Price with `WithCostAt` at the call's own time, and keep the peak sheet only for the cap estimate, where over-reporting is the safe direction. A test that runs one priced call in a windowed config and asserts the report equals the token arithmetic at the off-peak rate would have caught the first defect; one asserting the reported total is not a multiple of the job budget would have caught the second.
 
 ### Scheduled regression runs
 

@@ -28,6 +28,7 @@ type OAIServer struct {
 	mu     sync.Mutex
 	script []OAIReply
 	srv    *httptest.Server
+	bodies []string
 }
 
 // NewOAIServer returns a server that advances through replies.
@@ -40,6 +41,13 @@ func NewOAIServer(script []OAIReply) *OAIServer {
 func (s *OAIServer) Close() { s.srv.Close() }
 
 func (s *OAIServer) URL() string { return s.srv.URL }
+
+// Bodies returns every request body the server has received.
+func (s *OAIServer) Bodies() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.bodies...)
+}
 
 func (s *OAIServer) next() OAIReply {
 	s.mu.Lock()
@@ -59,6 +67,9 @@ func (s *OAIServer) handle(w http.ResponseWriter, r *http.Request) {
 	}
 	body, _ := io.ReadAll(r.Body)
 	r.Body = io.NopCloser(bytes.NewReader(body))
+	s.mu.Lock()
+	s.bodies = append(s.bodies, string(body))
+	s.mu.Unlock()
 	stream := strings.Contains(r.Header.Get("Accept"), "text/event-stream") ||
 		streamBody(body)
 	rep := s.next()

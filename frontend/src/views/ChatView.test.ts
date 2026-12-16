@@ -90,21 +90,43 @@ describe('ChatView', () => {
     vi.unstubAllGlobals()
   })
 
-  it('sends a suggestion and lists conversations', async () => {
+  it('stages a chosen example without asking it, then sends it on Start', async () => {
     stubStorage()
     const bodies: unknown[] = []
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      if (String(url).startsWith('/v1/runtime')) {
+      const target = String(url)
+      if (target.startsWith('/v1/runtime')) {
         return runtimeResponse()
       }
-      if (String(url) === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+      if (target.startsWith('/v1/research/suggestions')) {
+        return new Response(JSON.stringify({
+          pools: {
+            'literature-review': [{ question: 'What subjects are in the corpus?' }],
+            'compare-sources': [{ question: 'Which account leaves out the years?', works: [{ title: 'A Work', authors: ['A Author'], year: 1900, kind: 'book' }, { title: 'B Work', authors: ['B Author'], year: 1901, kind: 'book' }] }],
+          },
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.startsWith('/v1/research/methods')) {
+        return new Response(JSON.stringify({
+          methods: [
+            { name: 'literature-review', description: 'Survey the range of positions.', works_mode: 'add' },
+            {
+              name: 'compare-sources',
+              description: 'Set sources beside each other.',
+              works_mode: 'filter',
+              requirement: 'Compare sources needs at least two works to compare.',
+            },
+          ],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
         bodies.push(JSON.parse(String(init?.body)))
         return new Response(JSON.stringify({
           id: 'job-1', question: 'What subjects are in the corpus?', state: 'planning',
           method: 'literature-review', conversation_id: 'c1', plan: {},
         }), { status: 201, headers: { 'Content-Type': 'application/json' } })
       }
-      if (String(url).includes('/v1/research/job-1/events')) {
+      if (target.includes('/v1/research/job-1/events')) {
         return sse([])
       }
       return listResponse()
@@ -112,11 +134,30 @@ describe('ChatView', () => {
     const wrapper = await mountChat()
     expect(wrapper.text()).toContain('New chat')
     expect(wrapper.text()).toContain('Start a new research session')
-    const suggestion = wrapper.findAll('button').find((b) => b.text() === 'What subjects are in the corpus?')
-    expect(suggestion).toBeTruthy()
-    await suggestion?.trigger('click')
+
+    const badge = () => wrapper.get('[data-testid="scope-panel-method-label"]').text()
+    expect(badge()).toBe('Literature Review')
+
+    await wrapper.get('[data-testid="example-method-compare-sources"]').trigger('click')
     await flushPromises()
-    expect(bodies[0]).toMatchObject({ question: 'What subjects are in the corpus?' })
+    expect(badge(), 'choosing a segment alone must not set the setup\'s method').toBe('Literature Review')
+
+    const suggestion = wrapper.findAll('[data-testid="suggestion-bubble"]')
+      .find((b) => b.find('span').text() === 'Which account leaves out the years?')
+    expect(suggestion).toBeTruthy()
+    await suggestion!.trigger('click')
+    await flushPromises()
+    expect(badge(), 'choosing a question sets the method it was written for').toBe('Compare Sources')
+    expect(bodies, 'a staged example must not reach the server').toHaveLength(0)
+    expect((wrapper.get('textarea[name="message"]').element as HTMLTextAreaElement).value)
+      .toBe('Which account leaves out the years?')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="start-research"]').classes()).toContain('start-pulse')
+    expect(document.body.querySelector('[data-testid="staged-tip"]')).toBeNull()
+
+    await wrapper.get('[data-testid="start-research"]').trigger('click')
+    await flushPromises()
+    expect(bodies[0]).toMatchObject({ question: 'Which account leaves out the years?', method: 'compare-sources' })
     wrapper.unmount()
   })
 
@@ -168,7 +209,7 @@ describe('ChatView', () => {
     await flushPromises()
 
     expect(wrapper.find('[data-testid="scope-banner"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="scope-panel-summary"]').text()).toContain('Articles only')
+    expect(wrapper.get('[data-testid="start-scope-line"]').text()).toContain('Articles only')
     expect(wrapper.get('[data-testid="new-research-session"] textarea').attributes('disabled')).toBeUndefined()
 
     await wrapper.get('[data-testid="new-research-session"] textarea').setValue('q')
@@ -229,7 +270,7 @@ describe('ChatView', () => {
     ;(document.querySelector('[data-testid="scope-save"]') as HTMLElement).click()
     await flushPromises()
 
-    expect(wrapper.get('[data-testid="scope-panel-summary"]').text()).toContain('1 work')
+    expect(wrapper.get('[data-testid="start-scope-line"]').text()).toContain('1 work')
 
     await wrapper.get('[data-testid="new-research-session"] textarea').setValue('q')
     await wrapper.get('form').trigger('submit')
@@ -295,7 +336,7 @@ describe('ChatView', () => {
     ;(document.querySelector('[data-testid="scope-save"]') as HTMLElement).click()
     await flushPromises()
 
-    expect(wrapper.get('[data-testid="scope-panel-summary"]').text()).toContain('1 work only')
+    expect(wrapper.get('[data-testid="start-scope-line"]').text()).toContain('1 work only')
 
     await wrapper.get('[data-testid="new-research-session"] textarea').setValue('q')
     await wrapper.get('form').trigger('submit')
@@ -344,7 +385,7 @@ describe('ChatView', () => {
     const wrapper = await mountChat()
     await wrapper.get('[data-testid="scope-panel-toggle"]').trigger('click')
     await flushPromises()
-    await wrapper.get('[data-testid="method-picker"] select').setValue('compare-sources')
+    ;(document.querySelector('[data-testid="method-choice-compare-sources"]') as HTMLElement).click()
     await flushPromises()
     ;(document.querySelector('[data-testid="scope-choose-works"]') as HTMLElement).click()
     await flushPromises()
@@ -380,6 +421,249 @@ describe('ChatView', () => {
     wrapper.unmount()
   })
 
+  it('refuses a comparison with fewer than two works at the composer, and says why there', async () => {
+    stubStorage()
+    const bodies: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const target = String(url)
+      if (target.startsWith('/v1/runtime')) return runtimeResponse()
+      if (target.startsWith('/v1/facets')) return facetsResponse()
+      if (target.startsWith('/v1/research/methods')) {
+        return new Response(JSON.stringify({
+          methods: [
+            {
+              name: 'compare-sources',
+              description: 'Set sources beside each other.',
+              works_mode: 'filter',
+              requirement: 'Compare sources needs at least two works to compare.',
+            },
+          ],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+        bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
+        return new Response(JSON.stringify({
+          id: 'job-1', question: 'q', state: 'planning', method: 'compare-sources',
+          conversation_id: 'c1', plan: {},
+        }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.includes('/v1/research/job-1/events')) return sse([])
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+
+    const textarea = wrapper.get('[data-testid="new-research-session"] textarea')
+    expect(wrapper.get('[data-testid="start-requirement"]').text()).toContain('at least two works')
+
+    await textarea.setValue('q')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(bodies, 'the question must not reach the server without its works').toHaveLength(0)
+    wrapper.unmount()
+  })
+
+  it('adopts the period a timeline example states in its own words', async () => {
+    stubStorage()
+    const bodies: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const target = String(url)
+      if (target.startsWith('/v1/runtime')) return runtimeResponse()
+      if (target.startsWith('/v1/facets')) return facetsResponse()
+      if (target.startsWith('/v1/research/suggestions')) {
+        return new Response(JSON.stringify({
+          pools: {
+            'build-a-timeline': [
+              { question: 'How did Cuba\'s foreign policy in Africa change between 1960 and 1991, and what ended that engagement?' },
+            ],
+          },
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.startsWith('/v1/research/methods')) {
+        return new Response(JSON.stringify({
+          methods: [{ name: 'build-a-timeline', description: 'Order by period.', needs_range: true }],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+        bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
+        return new Response(JSON.stringify({
+          id: 'job-1', question: 'q', state: 'planning', method: 'build-a-timeline',
+          conversation_id: 'c1', plan: {},
+        }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.includes('/v1/research/job-1/events')) return sse([])
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+
+    await wrapper.get('[data-testid="example-method-build-a-timeline"]').trigger('click')
+    await flushPromises()
+    await wrapper.findAll('[data-testid="suggestion-bubble"]')[0]!.trigger('click')
+    await flushPromises()
+
+    await wrapper.get('[data-testid="start-research"]').trigger('click')
+    await flushPromises()
+    const after = new Date(String(bodies[0]!.published_after))
+    const before = new Date(String(bodies[0]!.published_before))
+    expect(after.getFullYear(), 'the period began where the question said').toBe(1960)
+    expect(before.getFullYear()).toBe(1991)
+    expect(bodies[0]!.range_stated).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('adopts a period a timeline example leaves open at one end', async () => {
+    const cases = [
+      { question: 'How has the movement\'s strategy shifted since 1989?', from: 1989, to: new Date().getFullYear() },
+      { question: 'How did the practice change up to 1979?', from: 1700, to: 1979 },
+    ]
+    for (const tt of cases) {
+      stubStorage()
+      const bodies: Record<string, unknown>[] = []
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target.startsWith('/v1/facets')) return facetsResponse()
+        if (target.startsWith('/v1/research/suggestions')) {
+          return new Response(JSON.stringify({
+            pools: { 'build-a-timeline': [{ question: tt.question }] },
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.startsWith('/v1/research/methods')) {
+          return new Response(JSON.stringify({
+            methods: [{ name: 'build-a-timeline', description: 'Order by period.', needs_range: true }],
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+          bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
+          return new Response(JSON.stringify({
+            id: 'job-1', question: 'q', state: 'planning', method: 'build-a-timeline',
+            conversation_id: 'c1', plan: {},
+          }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/research/job-1/events')) return sse([])
+        return listResponse()
+      }))
+      const wrapper = await mountChat()
+      await wrapper.get('[data-testid="example-method-build-a-timeline"]').trigger('click')
+      await flushPromises()
+      await wrapper.findAll('[data-testid="suggestion-bubble"]')[0]!.trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="start-research"]').trigger('click')
+      await flushPromises()
+      expect(new Date(String(bodies[0]!.published_after)).getFullYear(), tt.question).toBe(tt.from)
+      expect(new Date(String(bodies[0]!.published_before)).getFullYear(), tt.question).toBe(tt.to)
+      wrapper.unmount()
+    }
+  })
+
+  it('drops a comparison\'s works when a timeline example is chosen after it', async () => {
+    stubStorage()
+    const bodies: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const target = String(url)
+      if (target.startsWith('/v1/runtime')) return runtimeResponse()
+      if (target.startsWith('/v1/facets')) return facetsResponse()
+      if (target.startsWith('/v1/research/suggestions')) {
+        return new Response(JSON.stringify({
+          pools: {
+            'compare-sources': [{ question: 'Which account leaves out the years?', works: [{ title: 'A Work', authors: ['A Author'], year: 1900, kind: 'book' }, { title: 'B Work', authors: ['B Author'], year: 1901, kind: 'book' }] }],
+            'build-a-timeline': [{ question: 'How did the idea change between 1912 and 1921?', works: [{ title: 'A Work', authors: ['A Author'], year: 1900, kind: 'book' }, { title: 'B Work', authors: ['B Author'], year: 1901, kind: 'book' }] }],
+          },
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.startsWith('/v1/research/methods')) {
+        return new Response(JSON.stringify({
+          methods: [
+            { name: 'compare-sources', description: 'Set sources beside each other.', works_mode: 'filter' },
+            { name: 'build-a-timeline', description: 'Order by period.', needs_range: true },
+          ],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+        bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
+        return new Response(JSON.stringify({
+          id: 'job-1', question: 'q', state: 'planning', method: 'build-a-timeline',
+          conversation_id: 'c1', plan: {},
+        }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.includes('/v1/research/job-1/events')) return sse([])
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+
+    await wrapper.get('[data-testid="example-method-compare-sources"]').trigger('click')
+    await flushPromises()
+    await wrapper.findAll('[data-testid="suggestion-bubble"]')[0]!.trigger('click')
+    await flushPromises()
+
+    await wrapper.get('[data-testid="example-method-build-a-timeline"]').trigger('click')
+    await flushPromises()
+    await wrapper.findAll('[data-testid="suggestion-bubble"]')[0]!.trigger('click')
+    await flushPromises()
+
+    await wrapper.get('[data-testid="start-research"]').trigger('click')
+    await flushPromises()
+    expect(bodies[0]!.method).toBe('build-a-timeline')
+    expect(bodies[0]!.focus_works, 'a timeline must not inherit a comparison\'s works').toBeUndefined()
+    expect(bodies[0]!.focus_only).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('drops a timeline\'s period when a comparison example is chosen after it', async () => {
+    stubStorage()
+    const bodies: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const target = String(url)
+      if (target.startsWith('/v1/runtime')) return runtimeResponse()
+      if (target.startsWith('/v1/facets')) return facetsResponse()
+      if (target.startsWith('/v1/research/suggestions')) {
+        return new Response(JSON.stringify({
+          pools: {
+            'compare-sources': [{ question: 'Which account leaves out the years?', works: [{ title: 'A Work', authors: ['A Author'], year: 1900, kind: 'book' }, { title: 'B Work', authors: ['B Author'], year: 1901, kind: 'book' }] }],
+            'build-a-timeline': [{ question: 'How did the idea change between 1912 and 1921?' }],
+          },
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.startsWith('/v1/research/methods')) {
+        return new Response(JSON.stringify({
+          methods: [
+            { name: 'compare-sources', description: 'Set sources beside each other.', works_mode: 'filter' },
+            { name: 'build-a-timeline', description: 'Order by period.', needs_range: true },
+          ],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+        bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
+        return new Response(JSON.stringify({
+          id: 'job-1', question: 'q', state: 'planning', method: 'compare-sources',
+          conversation_id: 'c1', plan: {},
+        }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.includes('/v1/research/job-1/events')) return sse([])
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    const summary = () => wrapper.get('[data-testid="start-scope-line"]').text()
+
+    await wrapper.get('[data-testid="example-method-build-a-timeline"]').trigger('click')
+    await flushPromises()
+    await wrapper.findAll('[data-testid="suggestion-bubble"]')[0]!.trigger('click')
+    await flushPromises()
+    expect(summary()).toContain('1912–1921')
+
+    await wrapper.get('[data-testid="example-method-compare-sources"]').trigger('click')
+    await flushPromises()
+    await wrapper.findAll('[data-testid="suggestion-bubble"]')[0]!.trigger('click')
+    await flushPromises()
+    expect(summary(), 'a comparison has no date control, so a stale period is invisible').not.toContain('1912')
+
+    await wrapper.get('[data-testid="start-research"]').trigger('click')
+    await flushPromises()
+    expect(bodies[0]!.method).toBe('compare-sources')
+    expect(bodies[0]!.published_after, 'the period a timeline example adopted must not survive').toBeFalsy()
+    expect(bodies[0]!.published_before).toBeFalsy()
+    wrapper.unmount()
+  })
+
   it('offers a right-aligned Start research button with the enter mark', async () => {
     stubStorage()
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
@@ -397,7 +681,7 @@ describe('ChatView', () => {
     expect(start.classes()).toContain('bg-start')
     expect(start.classes()).not.toContain('font-display')
     expect(start.find('svg').exists()).toBe(true)
-    const stripe = start.element.parentElement!
+    const stripe = start.element.parentElement!.parentElement!
     expect(stripe.className).toContain('justify-end')
     expect(stripe.className).toContain('border-t')
     expect(stripe.className).toContain('bg-muted')
@@ -482,6 +766,42 @@ describe('ChatView', () => {
     const hide = wrapper.get('[aria-label="Show conversations"]')
     await hide.trigger('click')
     expect(wrapper.find('aside[aria-label="Conversations"]').exists()).toBe(true)
+
+    wrapper.unmount()
+  })
+
+  it('writes the conversations panel state to storage as it changes', async () => {
+    stubStorage()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (String(url).startsWith('/v1/runtime')) return runtimeResponse()
+      if (String(url).startsWith('/v1/facets')) return facetsResponse()
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+
+    await wrapper.get('[aria-label="Hide conversations"]').trigger('click')
+    await flushPromises()
+    expect(localStorage.getItem('tributary.panel.left_collapsed')).toBe('true')
+
+    await wrapper.get('[aria-label="Show conversations"]').trigger('click')
+    await flushPromises()
+    expect(localStorage.getItem('tributary.panel.left_collapsed')).toBe('false')
+
+    wrapper.unmount()
+  })
+
+  it('opens with the conversations panel as the last visit left it', async () => {
+    stubStorage()
+    localStorage.setItem('tributary.panel.left_collapsed', 'true')
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (String(url).startsWith('/v1/runtime')) return runtimeResponse()
+      if (String(url).startsWith('/v1/facets')) return facetsResponse()
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+
+    expect(wrapper.find('aside[aria-label="Conversations"]').exists()).toBe(false)
+    expect(wrapper.get('[aria-label="Show conversations"]').attributes('aria-expanded')).toBe('false')
 
     wrapper.unmount()
   })
@@ -725,8 +1045,72 @@ describe('ChatView', () => {
       await vi.waitFor(() => {
         expect(wrapper.get('[data-testid="research-status"]').text()).toContain('Reading the corpus')
       })
+      const submit = wrapper.get('[data-testid="composer-dock"] button[type="submit"]')
+      expect(submit.attributes('aria-label')).toBe('Stop')
+      expect(
+        submit.get('span').classes(),
+        'Stop never changes during a run, so it is as wide as its words',
+      ).not.toContain('w-[4.75rem]')
       expect(wrapper.find('[data-testid="research-plan-modify-toggle"]').exists()).toBe(false)
       expect(wrapper.find('[data-testid="scope-panel-toggle"]').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    it('shows the step it is on in the composer row, which the page already reserves', async () => {
+      stubStorage()
+      let narrate: (() => void) | undefined
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target.startsWith('/v1/facets')) return facetsResponse()
+        if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'harvesting',
+            method: 'literature-review', conversation_id: 'c1', plan: {},
+          }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/research/job-1/events')) {
+          const stream = new ReadableStream({
+            start(controller) {
+              narrate = () => controller.enqueue(new TextEncoder().encode(
+                'event: progress\ndata: {"phase":"searching","text":"Searching for “land tenure 1867”"}\n\n',
+              ))
+            },
+          })
+          return new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+        }
+        if (target === '/v1/research/job-1') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'harvesting',
+            method: 'literature-review', conversation_id: 'c1', plan: {},
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/conversations/c1')) return researchThread(planPayload)
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      const area = wrapper.get('[data-testid="new-research-session"] textarea')
+      await area.setValue(planPayload.question)
+      await wrapper.get('form').trigger('submit')
+      await vi.waitFor(() => {
+        expect(narrate, 'the follow stream must be open before it can narrate').toBeTypeOf('function')
+      })
+
+      narrate!()
+      await vi.waitFor(() => {
+        expect(wrapper.get('[data-testid="composer-step-narration"]').text())
+          .toContain('Searching for')
+      })
+      const narration = wrapper.get('[data-testid="composer-step-narration"]')
+      expect(
+        wrapper.get('[data-testid="composer-dock"]').element.contains(narration.element),
+        'the step detail sits in the composer, in a row the footer already had',
+      ).toBe(true)
+      expect(
+        narration.attributes('title'),
+        'the whole sentence is in the title, so the row stays one line',
+      ).toBe('Searching for “land tenure 1867”')
       wrapper.unmount()
     })
 
@@ -1209,7 +1593,7 @@ describe('ChatView', () => {
       wrapper.unmount()
     })
 
-    it('renders the line a review round wrote, so a rewrite has a stated reason', async () => {
+    it('carries a review round into the report card, not into a paragraph below it', async () => {
       stubStorage()
       vi.stubGlobal('fetch', vi.fn(async (url: string) => {
         const target = String(url)
@@ -1225,13 +1609,19 @@ describe('ChatView', () => {
               {
                 id: 'm1', role: 'assistant', kind: 'research_progress',
                 content: 'The draft is written, and its own review found 9 points it would search again for.',
-                payload: { job_id: 'job-1' },
+                payload: { job_id: 'job-1', rounds: 2, gaps: ['gap one', 'gap two', 'gap three'] },
                 created_at: '2026-01-01T00:00:01Z',
+              },
+              {
+                id: 'm1b', role: 'assistant', kind: 'research_progress',
+                content: 'Two points remain open.',
+                payload: { job_id: 'job-1', rounds: 2, unresolved: ['gap one', 'a claim unsupported'] },
+                created_at: '2026-01-01T00:00:02Z',
               },
               {
                 id: 'm2', role: 'assistant', content: 'It narrowed [1].', kind: 'research_report',
                 payload: { job_id: 'job-1', question: 'q', exports: {}, revision: 2 },
-                created_at: '2026-01-01T00:00:02Z',
+                created_at: '2026-01-01T00:00:03Z',
               },
             ],
           }), { status: 200, headers: { 'Content-Type': 'application/json' } })
@@ -1244,9 +1634,89 @@ describe('ChatView', () => {
       await vi.waitFor(() => {
         expect(wrapper.find('[data-testid="research-report"]').exists()).toBe(true)
       })
-      const line = wrapper.get('[data-testid="research-progress"]')
-      expect(line.text()).toContain('its own review found 9 points')
+      const block = wrapper.get('[data-testid="research-report-revisions"]')
+      expect(block.text()).toContain('2 rounds')
+      expect(wrapper.find('[data-testid="research-progress"]').exists()).toBe(false)
       expect(wrapper.get('[data-testid="research-report-revision"]').text()).toContain('Version 2')
+      wrapper.unmount()
+    })
+
+    it('keeps a round\'s line when the job never wrote a report', async () => {
+      stubStorage()
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target.startsWith('/v1/facets')) return facetsResponse()
+        if (target.includes('/v1/conversations/c1')) {
+          return new Response(JSON.stringify({
+            id: 'c1',
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-02T00:00:00Z',
+            messages: [
+              { id: 'm0', role: 'user', content: 'q', created_at: '2026-01-01T00:00:00Z' },
+              {
+                id: 'm1', role: 'assistant', kind: 'research_progress',
+                content: 'The draft is written, and its own review found 4 points it would search again for.',
+                payload: { job_id: 'job-1', rounds: 1, gaps: ['one gap'] },
+                created_at: '2026-01-01T00:00:01Z',
+              },
+            ],
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-progress"]').exists()).toBe(true)
+      })
+      expect(wrapper.get('[data-testid="research-progress"]').text()).toContain('4 points')
+      wrapper.unmount()
+    })
+
+    it('keeps a failed job\'s line outside the report card', async () => {
+      stubStorage()
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target.startsWith('/v1/facets')) return facetsResponse()
+        if (target.includes('/v1/conversations/c1')) {
+          return new Response(JSON.stringify({
+            id: 'c1',
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-02T00:00:00Z',
+            messages: [
+              { id: 'm0', role: 'user', content: 'q', created_at: '2026-01-01T00:00:00Z' },
+              {
+                id: 'm1', role: 'assistant', kind: 'research_progress',
+                content: 'The draft is written, and its own review found 4 points it would search again for.',
+                payload: { job_id: 'job-1', rounds: 1, gaps: ['one gap'] },
+                created_at: '2026-01-01T00:00:01Z',
+              },
+              {
+                id: 'm2', role: 'assistant', content: 'It narrowed [1].', kind: 'research_report',
+                payload: { job_id: 'job-1', question: 'q', exports: {} },
+                created_at: '2026-01-01T00:00:02Z',
+              },
+              {
+                id: 'm3', role: 'assistant', kind: 'research_progress',
+                content: 'This job stopped before it wrote a report.',
+                payload: { job_id: 'job-2', failed: true },
+                created_at: '2026-01-01T00:00:03Z',
+              },
+            ],
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-report-revisions"]').exists()).toBe(true)
+      })
+      expect(wrapper.get('[data-testid="research-progress-failed"]').text()).toContain('stopped before')
       wrapper.unmount()
     })
 
@@ -1572,6 +2042,21 @@ describe('ChatView', () => {
       wrapper.unmount()
     })
 
+    it('lets the submit button be as wide as its words except where the label changes', async () => {
+      const wrapper = await mountReportThread(async () => listResponse())
+      const submit = wrapper.get('[data-testid="composer-dock"] button[type="submit"]')
+      expect(
+        submit.classes().join(' '),
+        'the button is its content plus padding, not a fixed container',
+      ).not.toContain('w-[12.5rem]')
+      const label = submit.get('span')
+      expect(
+        label.classes(),
+        'the armed action keeps a pinned slot, so the icon does not slide as the word changes',
+      ).toContain('w-[4.75rem]')
+      wrapper.unmount()
+    })
+
     it('marks a continued report and says what it continues', async () => {
       const wrapper = await mountReportThread(async () => listResponse(), {
         continues: 'This report continues an earlier one on: Where does the mechanism sit?',
@@ -1817,6 +2302,28 @@ describe('ChatView', () => {
       await toggle.trigger('click')
       await flushPromises()
       expect(toggle.attributes('aria-checked')).toBe('true')
+      wrapper.unmount()
+    })
+
+    it('marks the newest turn\'s first message, so the transcript can open at its start', async () => {
+      const wrapper = await mountReportThread(async () => listResponse(), {}, 2)
+
+      const heads = wrapper.findAll('[data-turn-head]')
+      expect(heads, 'one head: the newest turn, not every turn').toHaveLength(1)
+      expect(
+        heads[0]!.text(),
+        'the first question is drawn above the scroller, so the newest turn is the second',
+      ).toContain('question 2')
+      expect(wrapper.get('[data-testid="research-question"]').text()).toContain('question 1')
+      wrapper.unmount()
+    })
+
+    it('marks the answer under the pinned question when a thread holds only one turn', async () => {
+      const wrapper = await mountReportThread(async () => listResponse())
+
+      const heads = wrapper.findAll('[data-turn-head]')
+      expect(heads).toHaveLength(1)
+      expect(heads[0]!.element.contains(wrapper.get('[data-testid="research-report"]').element)).toBe(true)
       wrapper.unmount()
     })
 

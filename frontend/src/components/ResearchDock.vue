@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { SlidersHorizontalIcon, XIcon } from '@lucide/vue'
 
 import InfoTip from '@/components/InfoTip.vue'
@@ -30,6 +30,12 @@ const props = withDefaults(defineProps<{
   /** raised lifts the band above the blur, for a context whose submit lives in the band
    * rather than in the panel. A band under the blur cannot be clicked at all. */
   raised?: boolean
+  /** externalLine says the owner renders the summary itself from the emitted line, so
+   * this component does not draw it twice. */
+  externalLine?: boolean
+  /** fixedHeight pins the panel to one height rather than sizing it to its content, so
+   * switching method cannot move a control under the reader's cursor. */
+  fixedHeight?: number
 }>(), {
   line: '',
   open: false,
@@ -38,6 +44,8 @@ const props = withDefaults(defineProps<{
   keepMounted: false,
   attached: true,
   raised: false,
+  externalLine: false,
+  fixedHeight: 0,
 })
 
 const emit = defineEmits<{
@@ -91,7 +99,13 @@ defineExpose({ open: openPanel, close: () => setOpen(false) })
    scroll container clips its overflow, so a panel placed above the strip inside
    one is cut off at the top. */
 const anchorRef = ref<HTMLElement | null>(null)
-const anchorRect = ref<{ left: number; width: number; fromBottom: number; above: number } | null>(null)
+const anchorRect = ref<{
+  left: number
+  width: number
+  fromBottom: number
+  above: number
+  available: number
+} | null>(null)
 
 /** minPanelHeight is the floor a short viewport leaves the panel: below it the header
  * would scroll out of reach and the panel would be a line of text. */
@@ -103,11 +117,16 @@ function measureAnchor() {
   const el = anchorRef.value
   if (!el) return
   const rect = el.getBoundingClientRect()
+  const chrome = chromeBottom()
   anchorRect.value = {
     left: rect.left,
     width: rect.width,
     fromBottom: window.innerHeight - rect.top + 6,
-    above: Math.max(minPanelHeight, rect.top - chromeBottom() - headerGap),
+    above: Math.max(minPanelHeight, rect.top - chrome - headerGap),
+    // The window's own room, not the room above the strip: measured from the strip
+    // alone, a fixed-height panel opened near the foot of a short window scrolled its
+    // own content instead of using the space above the header.
+    available: Math.max(minPanelHeight, window.innerHeight - chrome - headerGap * 2),
   }
 }
 
@@ -152,31 +171,37 @@ watch(
   { immediate: true },
 )
 
+// `immediate` runs during setup, when the strip is not in the tree yet and there is
+// nothing to measure. A dock mounted already open would then never be placed at all.
+onMounted(() => {
+  if (expanded.value) measureAnchor()
+})
+
 onBeforeUnmount(stopMeasuring)
 
-/** panelStyle pins the floating body above the strip, clear of the page beneath. The
- * body is a little wider than the strip and centred on it, so the header it hangs
- * from still reads as its anchor; the viewport clamps keep it on screen. */
+/** panelStyle pins the floating body. A fixed height is centred below the header, not
+ * hung off the strip: the strip moves with the page, so the panel would too. */
 const panelStyle = computed(() => {
   const rect = anchorRect.value
   if (!rect) return { display: 'none' }
   const width = Math.min(rect.width * 1.15, window.innerWidth - 24)
-  const centred = rect.left + rect.width / 2 - width / 2
-  const left = Math.max(12, Math.min(centred, window.innerWidth - width - 12))
-  return {
-    left: `${left}px`,
-    width: `${width}px`,
-    bottom: `${rect.fromBottom}px`,
+  if (props.fixedHeight <= 0) {
+    const centred = rect.left + rect.width / 2 - width / 2
+    const left = Math.max(12, Math.min(centred, window.innerWidth - width - 12))
+    return { left: `${left}px`, width: `${width}px`, bottom: `${rect.fromBottom}px` }
   }
+  const height = Math.min(props.fixedHeight, rect.available)
+  const left = Math.max(12, (window.innerWidth - width) / 2)
+  const room = window.innerHeight - chromeBottom()
+  const top = chromeBottom() + Math.max(headerGap, (room - height) / 2)
+  return { left: `${left}px`, width: `${width}px`, top: `${top}px`, height: `${height}px` }
 })
 
-/** panelMaxHeight is the room between the header and the strip. The body scrolls
- * inside it, so a long panel is bounded rather than tall enough to leave the screen
- * at both ends at once. */
+/** panelMaxHeight bounds a panel taller than the window; a pinned one already is. */
 const panelMaxHeight = computed(() => {
   const rect = anchorRect.value
   if (!rect) return '70vh'
-  return `${rect.above}px`
+  return props.fixedHeight > 0 ? `${Math.min(props.fixedHeight, rect.available)}px` : `${rect.above}px`
 })
 </script>
 
@@ -199,8 +224,11 @@ const panelMaxHeight = computed(() => {
          so their own clicks never toggle the panel. -->
     <div
       ref="anchorRef"
-      class="border-border bg-muted/60 hover:bg-muted relative flex flex-col gap-1 border px-3 py-2 transition-colors"
-      :class="[attached ? 'rounded-t-lg border-b' : 'rounded-lg', busy ? 'opacity-50' : '', raised && expanded ? 'z-40' : '']"
+      class="relative flex transition-colors"
+      :class="['border-border bg-muted/60 hover:bg-muted flex flex-col gap-1 border px-3 py-2 transition-colors',
+               attached ? 'rounded-t-lg border-b' : 'rounded-lg',
+               raised && expanded ? 'z-40' : '',
+               busy ? 'opacity-50' : '']"
       :data-testid="`${testid}-strip`"
     >
       <button
@@ -241,11 +269,11 @@ const panelMaxHeight = computed(() => {
           </InfoTip>
         </span>
       </div>
-      <!-- A line of its own, so the summary reads whole instead of competing
-           with the controls beside it for the row's width. -->
+      <!-- When the view shows the summary beside the action instead, it renders this
+           same string from the emitted value, so the sentence has one source. -->
       <span
-        v-if="line !== ''"
-        class="text-muted-foreground pointer-events-none text-xs leading-snug"
+        v-if="line !== '' && !externalLine"
+        class="text-muted-foreground pointer-events-none block text-xs leading-snug"
         :data-testid="`${testid}-summary`"
       >
         {{ line }}
@@ -263,14 +291,15 @@ const panelMaxHeight = computed(() => {
       :style="panelStyle"
       :data-testid="`${testid}-float`"
     >
-      <!-- Content-sized up to the measured ceiling, never past it: the box grows
-           upward from the strip, so an unbounded one spent its first screen on empty
-           background with the controls at the top, off the page. -->
+      <!-- Fills the height it was given when the owner pinned one, so the box is the
+           same size whichever method is chosen; a content-sized panel keeps hugging what
+           it holds. -->
       <div
         class="border-border bg-popover text-popover-foreground flex flex-col overflow-hidden rounded-lg border shadow-2xl"
+        :class="fixedHeight > 0 ? 'h-full' : ''"
         :style="{ maxHeight: panelMaxHeight }"
       >
-        <div :id="`${testid}-body`" class="min-h-0 flex-1 overflow-y-auto">
+        <div :id="`${testid}-body`" class="flex min-h-0 flex-1 flex-col overflow-y-auto">
           <!-- Sticky, so the way out is on screen however far the body is
                scrolled: the panel can be taller than the window. -->
           <div class="border-border bg-popover sticky top-0 z-10 flex items-center justify-between gap-2 border-b px-4 py-2">
@@ -294,7 +323,12 @@ const panelMaxHeight = computed(() => {
               <XIcon aria-hidden="true" class="size-4" />
             </button>
           </div>
-          <slot />
+          <!-- Stretched so an owner with a pinned height can put its action row at the
+               foot of the panel: a fixed box whose content only fills the top leaves an
+               empty band under the controls the reader is looking for. -->
+          <div class="flex flex-1 flex-col">
+            <slot />
+          </div>
         </div>
       </div>
     </div>

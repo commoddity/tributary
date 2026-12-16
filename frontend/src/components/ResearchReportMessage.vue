@@ -1,18 +1,30 @@
 <script setup lang="ts">
-import { computed, provide } from 'vue'
+import { computed, provide, ref, watch } from 'vue'
+import { ChevronDownIcon } from '@lucide/vue'
 
 import CitedAnswer from '@/components/CitedAnswer.vue'
 import CitationMark from '@/components/CitationMark.vue'
+import ComparisonView from '@/components/ComparisonView.vue'
 import SectionHeading from '@/components/SectionHeading.vue'
+import TimelineView from '@/components/TimelineView.vue'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import type { CitationPayload, ResearchTurnPayload } from '@/lib/api'
 import { citationContextKey, citeHref, type CitationContext } from '@/lib/citation-context'
+import { proseWithoutSections, reportView, type Revisions } from '@/lib/report-view'
 
-const props = defineProps<{
-  payload: ResearchTurnPayload
-  citations: CitationPayload[]
-  /** Markdown prose with [n] markers, already rendered as the turn content. */
-  content: string
-}>()
+const props = withDefaults(
+  defineProps<{
+    payload: ResearchTurnPayload
+    citations: CitationPayload[]
+    /** Markdown prose with [n] markers, already rendered as the turn content. */
+    content: string
+    /** revisions groups the job's own progress turns. Absent for a job that wrote none. */
+    revisions?: Revisions | null
+    /** revisionOpen keeps the history unfolded, which a running job wants. */
+    revisionOpen?: boolean
+  }>(),
+  { revisions: null, revisionOpen: false },
+)
 
 const emit = defineEmits<{
   open: [citation: CitationPayload]
@@ -49,6 +61,33 @@ const revisedNote = computed(() => {
   if (revision <= 1) return ''
   return `Version ${revision} of this report. Its own review found more to read after each pass, so the report was rewritten; this is the final version.`
 })
+
+/** view is the shape the method asked for. A survey keeps the prose it has always had. */
+const view = computed(() => reportView(props.payload))
+
+const prose = computed(() => proseWithoutSections(props.payload))
+
+/** revisionHead is the block's one-line summary: how many rounds, how many still open. */
+const revisionHead = computed(() => {
+  const revisions = props.revisions
+  if (!revisions || revisions.rounds <= 0) return ''
+  const rounds = revisions.rounds === 1 ? '1 round' : `${revisions.rounds} rounds`
+  if (revisions.unresolved.length === 0) return `${rounds} · nothing left open`
+  return `${rounds} · ${revisions.unresolved.length} open`
+})
+
+const unresolvedItems = computed(() => props.revisions?.unresolved ?? [])
+
+/** revisionShown owns the disclosure's state: a one-way :open prop made the
+ * trigger inert, emitting update:open without changing it. Starts from the
+ * prop, following it when a running job starts or stops. */
+const revisionShown = ref(props.revisionOpen)
+watch(
+  () => props.revisionOpen,
+  (open) => {
+    revisionShown.value = open
+  },
+)
 </script>
 
 <template>
@@ -90,6 +129,45 @@ const revisedNote = computed(() => {
       </span>
     </p>
 
+    <!-- A report's history follows the report, not the clock. The row keeps its
+         earlier created_at, so revision lines written after it render below the
+         prose they explain; grouping them above is what fixes an order no
+         timestamp can. Open while the job is still working, because a reader
+         watching it revise wants to see the rounds. -->
+      <Collapsible
+      v-if="revisionHead !== ''"
+      v-model:open="revisionShown"
+      data-testid="research-report-revisions"
+      class="border-border bg-muted/40 rounded-md border px-3 py-2"
+    >
+      <CollapsibleTrigger
+        class="group focus-visible:ring-ring/50 flex w-full items-start gap-2 text-left focus-visible:ring-2 focus-visible:outline-none"
+        data-testid="research-report-revisions-trigger"
+      >
+        <ChevronDownIcon
+          aria-hidden="true"
+          class="text-muted-foreground mt-0.5 size-4 shrink-0 transition-transform duration-200 group-data-[state=open]:rotate-180 motion-reduce:transition-none"
+        />
+        <span class="min-w-0 flex-1 text-sm">
+          How this report was revised
+          <span class="text-muted-foreground">· {{ revisionHead }}</span>
+        </span>
+      </CollapsibleTrigger>
+      <CollapsibleContent
+        class="data-[state=open]:animate-collapsible-down data-[state=closed]:animate-collapsible-up overflow-hidden motion-reduce:animate-none"
+      >
+        <ul class="text-muted-foreground mt-2 list-disc pl-5 text-sm">
+          <li
+            v-for="item in unresolvedItems"
+            :key="item"
+            data-testid="research-report-revision-item"
+          >
+            {{ item }}
+          </li>
+        </ul>
+      </CollapsibleContent>
+    </Collapsible>
+
     <!-- The report itself needs a heading of its own: the cited-works block sits
          directly above the prose, so without one the first thing under the plan
          card looks like a source list rather than the start of an answer. -->
@@ -103,15 +181,40 @@ const revisedNote = computed(() => {
     />
 
     <CitedAnswer
-      v-if="content"
+      v-if="view === 'prose' && content"
       :content="content"
       :citations="citations"
       @open="(citation: CitationPayload) => emit('open', citation)"
       @copy="emit('copy')"
     />
 
+    <!-- A shaped view draws the sections itself, so only the words outside them
+         come through here: the summary and the synthesis. CitedAnswer is kept even
+         when those are empty, because the copy action and the cited-works list live
+         in it and its copy emits the whole report, not just this prose. -->
+    <template v-else-if="view !== 'prose'">
+      <CitedAnswer
+        :content="prose"
+        :citations="citations"
+        @open="(citation: CitationPayload) => emit('open', citation)"
+        @copy="emit('copy')"
+      />
+      <ComparisonView
+        v-if="view === 'comparison'"
+        :payload="payload"
+        :citations="citations"
+        @open="(citation: CitationPayload) => emit('open', citation)"
+      />
+      <TimelineView
+        v-else-if="view === 'timeline'"
+        :payload="payload"
+        :citations="citations"
+        @open="(citation: CitationPayload) => emit('open', citation)"
+      />
+    </template>
+
     <SectionHeading
-      v-if="contradictions.length > 0"
+      v-if="contradictions.length > 0 && view !== 'comparison'"
       title="Where the sources disagree"
       note="Left open on purpose: the passages conflict and neither settles the other."
     >

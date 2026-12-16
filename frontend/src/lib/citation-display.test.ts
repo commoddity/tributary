@@ -6,6 +6,7 @@ import {
   citationChipLabel,
   citationDetails,
   citationReference,
+  citedWorks,
   formatAuthors,
   formatDate,
   isFileLink,
@@ -179,6 +180,15 @@ describe('worksRead', () => {
       'Marx, Capital - Volume III',
       'Ford, Encountering Education · article',
     ])
+  })
+
+  it('groups a republished work ingested under two document ids', () => {
+    const citations = [
+      { n: 2, quote: 'q', document_id: 985, title: 'European Russophobia', authors: ['Jeffrey D. Sachs'], kind: 'article' },
+      { n: 6, quote: 'q', document_id: 1366, title: 'European Russophobia', authors: ['Jeffrey D. Sachs'], kind: 'article' },
+    ]
+    expect(worksRead(citations)).toEqual(['Sachs, European Russophobia · article'])
+    expect(citedWorks(citations)).toHaveLength(1)
   })
 })
 

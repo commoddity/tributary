@@ -27,6 +27,10 @@ type titleResolver interface {
 	ResolveDocumentTitles(ctx context.Context, titles []string) (map[string]store.DocumentTitle, error)
 }
 
+type reviewVersionRecorder interface {
+	SetReportReviewVersion(ctx context.Context, jobID uuid.UUID, revision int, version string) error
+}
+
 // expectedSources previews the works a plan will draw on. A confined plan searches
 // only its named works, so the preview is confined too: listing the rest of the corpus
 // beside a card that promises "only these" is the contradiction readers reported.
@@ -63,12 +67,20 @@ func (s *Service) expectedSources(ctx context.Context, plan Plan, scope *SubQues
 		return nil
 	}
 	seen := make(map[int64]bool, len(resp.Hits))
+	seenWork := make(map[string]bool, len(resp.Hits))
 	out := make([]planWork, 0, previewCandidates)
 	for _, hit := range resp.Hits {
 		if hit.DocumentID == 0 || seen[hit.DocumentID] {
 			continue
 		}
 		seen[hit.DocumentID] = true
+		key := workDedupeKey(hit.Title, hit.Authors)
+		if key != "" && seenWork[key] {
+			continue
+		}
+		if key != "" {
+			seenWork[key] = true
+		}
 		work := planWork{Title: hit.Title, InCorpus: true}
 		if len(hit.Authors) > 0 {
 			work.Author = strings.Join(hit.Authors, ", ")
@@ -79,6 +91,18 @@ func (s *Service) expectedSources(ctx context.Context, plan Plan, scope *SubQues
 		out = append(out, work)
 	}
 	return out
+}
+
+func workDedupeKey(title string, authors []string) string {
+	t := strings.Join(strings.Fields(strings.ToLower(title)), " ")
+	if t == "" {
+		return ""
+	}
+	names := make([]string, 0, len(authors))
+	for _, a := range authors {
+		names = append(names, strings.Join(strings.Fields(strings.ToLower(a)), " "))
+	}
+	return t + "\x00" + strings.Join(names, ",")
 }
 
 // maxPreviewTerms bounds how many of a plan's ideas go into the preview query.
@@ -642,6 +666,9 @@ func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepRes
 	deps.Unanswered = s.unansweredNames(job.ID, plan)
 	deps.DraftNotes = s.nextDraftNotes
 	s.nextDraftNotes = nil
+	if resolver, ok := s.Harvest.Store.(titleResolver); ok {
+		deps.Scope = s.resolveScope(ctx, resolver, plan)
+	}
 	deps.Continues = s.continuationOf(ctx, job)
 	deps.Model = s.Trace.traced(ctx, s.Log, job.ID, TraceEvent{Stage: string(Writing), Kind: "write"}, deps.Model)
 	rep, err := Write(ctx, job, plan, job.ReviewRounds+1, deps)
@@ -762,6 +789,11 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 		}
 	}
 	reviewVersion, _ := s.Writer.Loader.Version(reviewPromptFile)
+	if recorder, ok := s.Writer.Store.(reviewVersionRecorder); ok && reviewVersion != "" {
+		if err := recorder.SetReportReviewVersion(ctx, job.ID, job.ReviewRounds+1, reviewVersion); err != nil && s.Log != nil {
+			s.Log.Warn("research_review", "outcome", "failed", "operation", "record_version", "job_id", job.ID.String(), "error", err.Error())
+		}
+	}
 	payload := map[string]any{
 		"unsupported": draft.Unsupported, "gaps": draft.Gaps,
 		"draft_notes": draftNotes, "rounds": job.ReviewRounds, "prompt_version": reviewVersion,
@@ -808,6 +840,90 @@ const reasonReviewRewrite = "review_rewrite"
 // reasonReviewGapsUnresolved marks a report that finished with a gap the review would have harvested again.
 const reasonReviewGapsUnresolved = "review_gaps_unresolved"
 
+// comparePairUncovered checks each work a confined comparison names before the harvest
+// spends its budget. A work with no passage for the question cannot be compared, so the
+// job fails early and names corpus works that do cover the subject.
+func (s *Service) comparePairUncovered(ctx context.Context, job store.ResearchJob, plan Plan, scope *SubQuestionScope) string {
+	if scope == nil || len(scope.DocumentIDs) == 0 || !shapeFor(plan.Method).everyWorkRead {
+		return ""
+	}
+	if s.Harvest.Retriever == nil {
+		return ""
+	}
+	const reasonCompareWorkUncovered = "compare_work_uncovered"
+
+	for i, id := range scope.DocumentIDs {
+		name := scopeTitleAt(scope, i, id)
+		resp, err := s.Harvest.Retriever.Search(ctx, search.SearchRequest{
+			Query:       job.Question,
+			DocumentIDs: []int64{id},
+			Limit:       1,
+			SkipRerank:  true,
+			ProseOnly:   true,
+		})
+		if err != nil {
+			continue
+		}
+		if len(resp.Hits) > 0 {
+			continue
+		}
+		alternatives := s.alternativeWorks(ctx, job.Question, s.Harvest)
+		return fmt.Sprintf("%s: %s has no evidence for this question%s",
+			reasonCompareWorkUncovered, name, alternatives)
+	}
+	return ""
+}
+
+func scopeTitleAt(scope *SubQuestionScope, i int, id int64) string {
+	if scope != nil && i < len(scope.Titles) && strings.TrimSpace(scope.Titles[i]) != "" {
+		return scope.Titles[i]
+	}
+	return fmt.Sprintf("work %d", id)
+}
+
+func (s *Service) alternativeWorks(ctx context.Context, question string, deps HarvestDeps) string {
+	if searcher, ok := s.Harvest.Store.(sourceSearcher); ok {
+		found, err := searcher.SearchDocuments(ctx, store.SourceQuery{
+			Text: question, Page: 1, PerPage: 3,
+		})
+		if err == nil && len(found.Works) > 0 {
+			titles := make([]string, 0, len(found.Works))
+			for _, work := range found.Works {
+				if strings.TrimSpace(work.Title) != "" {
+					titles = append(titles, work.Title)
+				}
+			}
+			if len(titles) > 0 {
+				return ". Other works in your library that cover this topic include: " + strings.Join(titles, ", ")
+			}
+		}
+	}
+	if deps.Retriever != nil {
+		resp, err := deps.Retriever.Search(ctx, search.SearchRequest{
+			Query: question, Limit: 20, SkipRerank: true, ProseOnly: true,
+		})
+		if err == nil {
+			seen := map[string]bool{}
+			titles := make([]string, 0, 3)
+			for _, hit := range resp.Hits {
+				title := strings.TrimSpace(hit.Title)
+				if title == "" || seen[strings.ToLower(title)] {
+					continue
+				}
+				seen[strings.ToLower(title)] = true
+				titles = append(titles, title)
+				if len(titles) == 3 {
+					break
+				}
+			}
+			if len(titles) > 0 {
+				return ". Other works in your library that cover this topic include: " + strings.Join(titles, ", ")
+			}
+		}
+	}
+	return ""
+}
+
 // harvestStep runs the plan's sub-questions and moves the job to writing with
 // the evidence it kept. A harvest that kept nothing fails the job with a
 // reason rather than writing from an empty evidence set.
@@ -846,6 +962,9 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 	}
 	if plan.FocusOnly && deps.Scope == nil {
 		return StepResult{Next: Failed, Reason: reasonFocusWorksUnavailable}, nil
+	}
+	if reason := s.comparePairUncovered(ctx, job, plan, deps.Scope); reason != "" {
+		return StepResult{Next: Failed, Reason: reason}, nil
 	}
 	deps.ExtraWorks = s.extraWorks(ctx, plan)
 	if parent := s.parentReport(ctx, job); parent != nil {
@@ -1375,9 +1494,6 @@ func (s *Service) own(ctx context.Context, owner string, id uuid.UUID) error {
 	return err
 }
 
-// ownJob is own, returning the job so a caller that needs its fields does not fetch
-// it twice. A second Get would also re-check ownership, which reads as diligence but
-// is really two places that could disagree.
 func (s *Service) ownJob(ctx context.Context, owner string, id uuid.UUID) (store.ResearchJob, error) {
 	job, err := s.Engine.Backend.Get(ctx, id)
 	if errors.Is(err, store.ErrResearchJobNotFound) {

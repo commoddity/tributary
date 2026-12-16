@@ -49,6 +49,7 @@ type CorpusClarifier struct {
 	Store   ClarifyStore
 	Engine  *clarify.Engine
 	Prompts prompts.Loader
+	Trace   TraceFunc
 }
 
 // Clarify answers a follow-up from the report this service's job wrote.
@@ -83,10 +84,22 @@ func (c CorpusClarifier) Clarify(ctx context.Context, owner string, id uuid.UUID
 		return err
 	}
 	start, _ := c.Store.HighestCitationNumber(ctx, conv)
-	passages, err := clarify.Gather(ctx, c.Engine.Retriever, question, rep.Sources, documents, c.Engine.Keep, c.Engine.Budget, c.Engine.Log)
+	passages, err := c.Engine.Gather(ctx, question, rep.Sources, documents)
 	if err != nil {
 		return err
 	}
+	promptVer, _ := c.Prompts.Version("clarify_answer.prompt")
+	c.Trace.record(ctx, c.Engine.Log, id, TraceEvent{
+		Stage: "clarify", Kind: "clarify",
+		Payload: clarifyRecord{
+			Question: question, ReportCited: passages.Selection.ReportCited,
+			ReportSupplied: passages.Selection.ReportSupplied,
+			Supplied:       passages.Selection.Supplied, Omitted: passages.Selection.Omitted,
+			Candidates: passages.Selection.Candidates, UsedTokens: passages.Selection.UsedTokens,
+			BudgetTokens: passages.Selection.BudgetTokens, Keep: c.Engine.Keep,
+			PromptVersion: promptVer, SuppliedChunkIDs: suppliedChunks(passages.Passages),
+		},
+	})
 	if err := sink(clarify.Event{
 		Type:           clarify.EventMeta,
 		ConversationID: conv.String(), MessageID: turn.AssistantMessageID.String(),
@@ -96,8 +109,8 @@ func (c CorpusClarifier) Clarify(ctx context.Context, owner string, id uuid.UUID
 
 	var content strings.Builder
 	var cites []store.StoredCitation
-	promptVer, _ := c.Prompts.Version("clarify_answer.prompt")
 	save := store.AssistantSave{MessageID: turn.AssistantMessageID, PromptVersion: promptVer}
+	note := reducedSetNote(passages.Selection)
 	forward := func(ev clarify.Event) error {
 		switch ev.Type {
 		case clarify.EventToken:
@@ -110,12 +123,18 @@ func (c CorpusClarifier) Clarify(ctx context.Context, owner string, id uuid.UUID
 				SourceURL: ev.SourceURL, Authors: ev.Authors, SourceLink: ev.SourceLink,
 			})
 		case clarify.EventDone:
+			if note != "" {
+				content.WriteString("\n\n" + note)
+				if err := sink(clarify.Event{Type: clarify.EventToken, Text: "\n\n" + note}); err != nil {
+					return err
+				}
+			}
 			save.DoneReceived = true
 			save.Model, save.Provider, save.Usage = ev.Model, ev.Provider, ev.Usage
 		}
 		return sink(ev)
 	}
-	runErr := c.Engine.AnswerFrom(ctx, question, passages.Passages, start, forward)
+	runErr := c.Engine.AnswerFrom(ctx, question, passages, start, forward)
 	save.Content = content.String()
 	save.Citations = cites
 	_ = c.Store.SaveAssistantMessage(context.WithoutCancel(ctx), save)

@@ -14,12 +14,38 @@ import (
 )
 
 type Context struct {
-	Passages []Passage
-	Warnings []string
+	Passages  []Passage
+	Warnings  []string
+	Selection Selection
 }
 
+// Selection is how much of a clarification's candidate set reached the answer.
+// ReportCited and ReportSupplied are the numbers a sentence about the report needs;
+// Supplied and Candidates also count the search hits over the cited works.
+type Selection struct {
+	Scope          Scope
+	ReportCited    int
+	ReportSupplied int
+	Supplied       int
+	Omitted        int
+	Candidates     int
+	UsedTokens     int
+	BudgetTokens   int
+}
+
+// Scope is where a clarification's passages came from.
+type Scope string
+
+const (
+	// ScopeReport is a follow-up answered from a finished report's own evidence.
+	ScopeReport Scope = "report"
+	// ScopeCorpus is an answer from a search of the whole corpus.
+	ScopeCorpus Scope = "corpus"
+)
+
 // InitialRetrieve searches the question, expands, and assembles passages.
-func InitialRetrieve(ctx context.Context, r search.Retriever, question string, filters search.SearchRequest, keep int, budget reading.Budget, log *slog.Logger) ([]Passage, error) {
+func InitialRetrieve(ctx context.Context, r search.Retriever, question string, filters search.SearchRequest, keep int, budget reading.Budget, log *slog.Logger) (Context, error) {
+	var out Context
 	var order []search.Hit
 	if q := strings.TrimSpace(question); q != "" {
 		req := filters
@@ -29,9 +55,10 @@ func InitialRetrieve(ctx context.Context, r search.Retriever, question string, f
 		}
 		resp, err := r.Search(ctx, req)
 		if err != nil {
-			return nil, err
+			return out, err
 		}
 		order = resp.Hits
+		out.Warnings = append(out.Warnings, resp.Warnings...)
 	}
 	best := map[int64]search.Hit{}
 	for _, h := range order {
@@ -56,13 +83,21 @@ func InitialRetrieve(ctx context.Context, r search.Retriever, question string, f
 	if keep > 0 && len(unique) > keep {
 		unique = unique[:keep]
 	}
-	return AssembleBudgeted(ctx, r, unique, budget, log), nil
+	cands := make([]candidate, 0, len(unique))
+	for _, hit := range unique {
+		cands = append(cands, candidate{Hit: hit})
+	}
+	out.Passages, out.Selection = assembleBudgeted(ctx, r, cands, budget, log)
+	out.Selection.Scope = ScopeCorpus
+	return out, nil
 }
 
-// Gather builds the reading set for one clarification.
-func Gather(ctx context.Context, r search.Retriever, question string, cited []report.Source, documents []int64, keep int, budget reading.Budget, log *slog.Logger) (Context, error) {
+// Gather builds the reading set for one clarification. A cited chunk is supplied as
+// its own body, because expanding its parent section spends the whole budget on a few
+// passages; a search over the cited works fills what the budget leaves.
+func (e *Engine) Gather(ctx context.Context, question string, cited []report.Source, documents []int64) (Context, error) {
 	var out Context
-	if r == nil {
+	if e.Retriever == nil {
 		return out, fmt.Errorf("clarify: retriever not configured")
 	}
 	if len(documents) == 0 {
@@ -71,29 +106,78 @@ func Gather(ctx context.Context, r search.Retriever, question string, cited []re
 	var hits []search.Hit
 	if q := strings.TrimSpace(question); q != "" {
 		req := search.SearchRequest{
-			Query: q, Limit: keep, ProseOnly: true, DocumentIDs: documents,
+			Query: q, Limit: e.Keep, ProseOnly: true, DocumentIDs: documents,
 			MaxPerDocument: search.MaxPerDocumentUnlimited,
 		}
-		resp, err := r.Search(ctx, req)
+		resp, err := e.Retriever.Search(ctx, req)
 		if err != nil {
 			return out, err
 		}
 		hits = resp.Hits
 		out.Warnings = append(out.Warnings, resp.Warnings...)
 	}
-	order := make([]search.Hit, 0, len(cited)+len(hits))
-	for _, src := range cited {
+	texts := e.chunkTexts(ctx, cited)
+	ranked := rankCited(question, cited, texts)
+	order := make([]candidate, 0, len(cited)+len(hits))
+	for _, src := range ranked {
 		if src.ChunkID == 0 {
 			continue
 		}
-		order = append(order, hitOf(src))
+		order = append(order, candidate{Hit: hitOf(src), Body: texts[src.ChunkID]})
 	}
-	order = append(order, hits...)
-	out.Passages = AssembleBudgeted(ctx, r, order, budget, log)
+	for _, hit := range hits {
+		order = append(order, candidate{Hit: hit})
+	}
+	out.Passages, out.Selection = assembleBudgeted(ctx, e.Retriever, order, e.Budget, e.Log)
+	out.Selection.Scope = ScopeReport
+	out.Selection.ReportCited = len(cited)
+	out.Selection.ReportSupplied = citedSupplied(cited, out.Passages)
 	return out, nil
 }
 
-// hitOf turns a report source into the hit shape assembly reads provenance from.
+func citedSupplied(cited []report.Source, passages []Passage) int {
+	ids := make(map[int64]struct{}, len(cited))
+	for _, src := range cited {
+		if src.ChunkID != 0 {
+			ids[src.ChunkID] = struct{}{}
+		}
+	}
+	n := 0
+	for _, p := range passages {
+		if _, ok := ids[p.Unit.ChunkID]; ok {
+			n++
+		}
+	}
+	return n
+}
+
+func (e *Engine) chunkTexts(ctx context.Context, cited []report.Source) map[int64]string {
+	if e.ChunkTexts == nil {
+		return nil
+	}
+	ids := make([]int64, 0, len(cited))
+	for _, src := range cited {
+		if src.ChunkID != 0 {
+			ids = append(ids, src.ChunkID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	texts, err := e.ChunkTexts(ctx, ids)
+	if err != nil {
+		e.Log.Warn("clarify_chunk_texts", slog.String("outcome", "failed"), slog.String("error", err.Error()))
+		return nil
+	}
+	return texts
+}
+
+type candidate struct {
+	Hit search.Hit
+	// Body is the cited chunk's own text, empty for a hit that must be expanded.
+	Body string
+}
+
 func hitOf(src report.Source) search.Hit {
 	h := search.Hit{
 		ChunkIDs: []int64{src.ChunkID}, DocumentID: src.DocumentID, Title: src.Title,
@@ -106,13 +190,14 @@ func hitOf(src report.Source) search.Hit {
 	return h
 }
 
-func AssembleBudgeted(ctx context.Context, r search.Retriever, order []search.Hit, budget reading.Budget, log *slog.Logger) []Passage {
+func assembleBudgeted(ctx context.Context, r search.Retriever, order []candidate, budget reading.Budget, log *slog.Logger) ([]Passage, Selection) {
 	var used reading.Used
 	used.Budget = budget
 	seenSection := make(map[string]struct{}, len(order))
 	seenChunk := make(map[int64]struct{}, len(order))
 	expanded := make([]ExpandedHit, 0, len(order))
-	for _, hit := range order {
+	for _, cand := range order {
+		hit := cand.Hit
 		id := primaryChunk(hit)
 		if id == 0 {
 			continue
@@ -121,10 +206,21 @@ func AssembleBudgeted(ctx context.Context, r search.Retriever, order []search.Hi
 			continue
 		}
 		seenChunk[id] = struct{}{}
+		if cand.Body != "" {
+			tokens, err := reading.CountTokens(cand.Body)
+			if err != nil {
+				continue
+			}
+			if !used.Take(tokens) {
+				continue
+			}
+			expanded = append(expanded, ExpandedHit{Hit: hit, Unit: unitOf(hit, id, cand.Body, false)})
+			continue
+		}
 		if budget.Tokens <= 0 {
 			u, err := r.Expand(ctx, id)
 			if err != nil {
-				return nil
+				return nil, Selection{}
 			}
 			expanded = append(expanded, ExpandedHit{Hit: hit, Unit: u})
 			continue
@@ -159,6 +255,10 @@ func AssembleBudgeted(ctx context.Context, r search.Retriever, order []search.Hi
 		}
 		expanded = append(expanded, ExpandedHit{Hit: hit, Unit: u})
 	}
+	sel := Selection{
+		Supplied: used.Count, Omitted: used.Omitted(), Candidates: len(order),
+		UsedTokens: used.Tokens, BudgetTokens: budget.Tokens,
+	}
 	if log != nil {
 		log.Info("context_budget",
 			slog.Int("budget_tokens", budget.Tokens),
@@ -167,7 +267,15 @@ func AssembleBudgeted(ctx context.Context, r search.Retriever, order []search.Hi
 			slog.Int("omitted", used.Omitted()),
 			slog.Int("candidates", len(order)))
 	}
-	return Assemble(expanded)
+	return Assemble(expanded), sel
+}
+
+func unitOf(hit search.Hit, chunkID int64, text string, truncated bool) reading.Unit {
+	return reading.Unit{
+		ChunkID: chunkID, Kind: hit.Kind, Title: hit.Title, Text: text,
+		Locator: hit.Locator, DeepLink: hit.DeepLink, SourceLink: hit.SourceLink,
+		Truncated: truncated,
+	}
 }
 
 func sectionKey(u reading.Unit) (string, bool) {

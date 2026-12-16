@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/reading"
@@ -253,7 +254,7 @@ func TestShortlistPromptStaysWithinItsBudget(t *testing.T) {
 		})
 	}
 	sub := SubQuestion{ID: "q1", Text: "What does it argue?", Rationale: "Because."}
-	prompt := shortlistPrompt("base prompt", store.ResearchJob{Question: "q"}, sub, "literature-review", nil, "a query", hits, "")
+	prompt := shortlistPrompt("base prompt", store.ResearchJob{Question: "q"}, sub, "literature-review", nil, "a query", hits, "", false)
 
 	if len(prompt) > shortlistBudget+shortlistClip+4000 {
 		t.Fatalf("shortlist prompt is %d characters, budget is %d", len(prompt), shortlistBudget)
@@ -330,6 +331,27 @@ func TestThePreviewSearchesThePlanAndListsDistinctWorks(t *testing.T) {
 	}
 	if len(retriever.lastScope) != 0 {
 		t.Fatalf("an unconfined preview was filtered to %v", retriever.lastScope)
+	}
+}
+
+func TestThePreviewListsARepublishedWorkOnce(t *testing.T) {
+	recent := time.Date(2026, 2, 12, 0, 0, 0, 0, time.UTC)
+	earlier := time.Date(2025, 12, 22, 0, 0, 0, 0, time.UTC)
+	retriever := &capturingRetriever{hits: []search.Hit{
+		{DocumentID: 985, Title: "European Russophobia", Authors: []string{"Jeffrey D. Sachs"}, PublishedAt: recent},
+		{DocumentID: 1366, Title: "European  Russophobia", Authors: []string{"Jeffrey D. Sachs"}, PublishedAt: earlier},
+		{DocumentID: 2017, Title: "The War in Ukraine", Authors: []string{"Thomas I Palley"}},
+	}}
+	svc := &Service{Harvest: HarvestDeps{Retriever: retriever}}
+	plan := Plan{Concepts: []Concept{{ID: "c1", Term: "NATO expansion", Kind: "concept"}}}
+
+	got := svc.expectedSources(context.Background(), plan, nil)
+
+	if len(got) != 2 {
+		t.Fatalf("listed %d works, want 2 (one entry for the republished work): %+v", len(got), got)
+	}
+	if got[0].Title != "European Russophobia" || got[0].Year != 2026 {
+		t.Fatalf("first work = %+v, want the first copy kept with its year", got[0])
 	}
 }
 

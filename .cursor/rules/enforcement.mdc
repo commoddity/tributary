@@ -28,6 +28,17 @@ needs no prose, and a bullet that only restates its check is deleted.
 | No corpus vocabulary in code or fixtures | `make fixture-terms` |
 | Every face the first screen draws is preloaded | `frontend/src/fonts.test.ts` |
 | The critical CSS copy matches the token | `frontend/src/style.test.ts` |
+| A catalogue sample spans every kind and the whole alphabet | `TestSampleAcrossKindsReachesEveryKind`, `TestSampleAcrossKindsSpreadsThroughTheAlphabet` |
+| A comparison's question names no work, and is not clamped | `TestGenerateSuggestionsDropsAComparisonWhoseQuestionNamesAWork`, `TestMentionsAWorkMatchesAWriterAsAWholeWord`, `TestGenerateSuggestionsDropsAQuestionThatWouldBeClamped` |
+| A pair that repeats an author or a title word is refused | `TestPairRejectionNamesWhyTwoWorksMustNotBeCompared`, `TestPairRejectionAcceptsAGenuineDisagreement` |
+| A generation call that answers nothing is retried with room | `TestGenerateSuggestionsRetriesACallThatAnsweredNothing` |
+| A clarify prompt states the selection it was given, and a reduced answer stores a line saying so | `TestClarifyPromptStatesTheSelection`, `TestClarifyPromptStatesAFullSelection`, `TestClarifyPromptNamesTheSearchScopeForACorpusAnswer`, `TestReducedAnswerEndsWithALimitLine` |
+| A quote is stored against the chunk that holds it, and one in none is dropped | `TestAJoinedHitStoresTheChunkThatHoldsTheQuote`, `TestAQuoteInNoConstituentIsDropped`, `TestTheReadPromptLabelsEveryConstituentChunk` |
+| The reviewer reads the evidence, and its budget covers the prompt it reads | `TestReviewIsGivenTheEvidenceNotTheMarkdown`, `TestReviewPromptName`, `TestReviewBudgetScalesWithItsPrompt`, `TestReviewBudgetCoversThePromptItReads` |
+| A closed panel narrows to the prompt column, animates, keeps one stripe, and is remembered | `NewResearchSession.test.ts` (`narrows the closed panel`, `closes the body by animating its height`, `holds every rule to the prompt box's measure`, `remembers a panel that was put away`, `leaves equal space above and below the examples`) |
+| The running status holds one line a row and no reserved space | `status-band.spec.ts` (`the block holds no reserved empty space`, `the status block keeps its height when the named question changes`), `ResearchStatus.test.ts` |
+| DeepSeek's thinking switch reaches the wire, and sampling reaches both plugins | `TestDeepSeekBackendDisablesThinkingWhenAsked`, `TestDeepSeekBackendLeavesThinkingAloneByDefault`, `TestTemperatureReachesTheProvider` |
+| An unset `implementation` reaches the provider's own plugin | `TestConfigLeavesTheImplementationToTheProviderDeclaration` |
 | A live-stack e2e spec is behind `TRIBUTARY_E2E_LIVE` | `scripts/lint-e2e-live.py` |
 | `playwright install --with-deps` follows `apt-get update` | `make test-e2e` |
 | A typecheck names its project | `make web-typecheck` |

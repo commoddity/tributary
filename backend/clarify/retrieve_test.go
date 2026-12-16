@@ -2,9 +2,11 @@ package clarify
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/commoddity/tributary/backend/reading"
+	"github.com/commoddity/tributary/backend/report"
 	"github.com/commoddity/tributary/backend/search"
 )
 
@@ -20,8 +22,8 @@ func TestInitialRetrieve_merge(t *testing.T) {
 		return reading.Unit{Text: "body"}, nil
 	}}
 	got, err := InitialRetrieve(context.Background(), fake, "question", search.SearchRequest{}, 2, reading.Budget{}, nil)
-	if err != nil || len(got) != 1 {
-		t.Fatalf("len=%d err=%v", len(got), err)
+	if err != nil || len(got.Passages) != 1 {
+		t.Fatalf("len=%d err=%v", len(got.Passages), err)
 	}
 	if calls != 1 {
 		t.Fatalf("searches = %d, want one", calls)
@@ -85,16 +87,16 @@ func TestInitialRetrieve_budget(t *testing.T) {
 			if err != nil {
 				t.Fatalf("InitialRetrieve: %v", err)
 			}
-			if len(got) != tt.wantPassages {
-				t.Fatalf("passages = %d, want %d", len(got), tt.wantPassages)
+			if len(got.Passages) != tt.wantPassages {
+				t.Fatalf("passages = %d, want %d", len(got.Passages), tt.wantPassages)
 			}
 			for i, want := range tt.wantTexts {
-				if got[i].Text != want {
-					t.Fatalf("passage %d = %q, want %q", i, got[i].Text, want)
+				if got.Passages[i].Text != want {
+					t.Fatalf("passage %d = %q, want %q", i, got.Passages[i].Text, want)
 				}
 			}
 			clipped := map[string]bool{}
-			for _, p := range got {
+			for _, p := range got.Passages {
 				if p.Truncated {
 					clipped[p.Text] = true
 				}
@@ -133,11 +135,45 @@ func TestInitialRetrieve_dedupesSection(t *testing.T) {
 	if err != nil {
 		t.Fatalf("InitialRetrieve: %v", err)
 	}
-	if len(got) != 2 {
-		t.Fatalf("passages = %d, want 2 (one per section)", len(got))
+	if len(got.Passages) != 2 {
+		t.Fatalf("passages = %d, want 2 (one per section)", len(got.Passages))
 	}
-	if got[0].Text != "body of First" || got[1].Text != "body of Second" {
-		t.Fatalf("passages = %q, %q", got[0].Text, got[1].Text)
+	if got.Passages[0].Text != "body of First" || got.Passages[1].Text != "body of Second" {
+		t.Fatalf("passages = %q, %q", got.Passages[0].Text, got.Passages[1].Text)
+	}
+}
+
+func TestClarifyWithoutChunkTextsCollapsesToAFewPassages(t *testing.T) {
+	const citedCount = 48
+	sources := make([]report.Source, 0, citedCount)
+	for i := int64(1); i <= citedCount; i++ {
+		sources = append(sources, report.Source{ChunkID: i, DocumentID: 7, Title: "A Work"})
+	}
+	huge := bodyOfWords(200_000)
+	window := bodyOfWords(4_000)
+	fake := &search.FakeRetriever{
+		SearchFn: func(context.Context, search.SearchRequest) (search.SearchResponse, error) {
+			return search.SearchResponse{Hits: []search.Hit{}}, nil
+		},
+		ExpandWholeFn: func(_ context.Context, id int64) (reading.Unit, int, error) {
+			return reading.Unit{ChunkID: id, Text: huge}, 200_000, nil
+		},
+		ExpandFn: func(_ context.Context, id int64) (reading.Unit, error) {
+			return reading.Unit{ChunkID: id, Text: window, Truncated: true}, nil
+		},
+	}
+	eng := NewEngine(fake, nil, nil, 12)
+	eng.Budget = reading.Budget{Tokens: 16_000, MinPassages: 3}
+
+	got, err := eng.Gather(t.Context(), "what does the chapter argue", sources, []int64{7})
+	if err != nil {
+		t.Fatalf("Gather: %v", err)
+	}
+	if len(got.Passages) > 4 {
+		t.Fatalf("passages = %d, want the four a whole-section expansion can afford", len(got.Passages))
+	}
+	if got.Selection.Omitted == 0 {
+		t.Fatalf("selection = %+v, want the omitted count the old behaviour hid", got.Selection)
 	}
 }
 
@@ -151,4 +187,61 @@ func itoa(n int64) string {
 		n /= 10
 	}
 	return string(b)
+}
+
+func bodyOfWords(n int) string {
+	const filler = "alpha bravo charlie delta echo foxtrot "
+	var b strings.Builder
+	for b.Len() < n*6 {
+		b.WriteString(filler)
+	}
+	return b.String()
+}
+
+func TestClarifySuppliesCitedChunksWithinBudget(t *testing.T) {
+	const citedCount = 48
+	texts := make(map[int64]string, citedCount)
+	sources := make([]report.Source, 0, citedCount)
+	for i := int64(1); i <= citedCount; i++ {
+		texts[i] = bodyOfWords(200)
+		sources = append(sources, report.Source{
+			ChunkID: i, DocumentID: 7, Title: "A Work",
+			Locator: reading.Locator{DocumentID: 7, SectionPath: []string{"One Enormous Chapter"}},
+		})
+	}
+	huge := bodyOfWords(200_000)
+	window := bodyOfWords(4_000)
+	fake := &search.FakeRetriever{
+		SearchFn: func(context.Context, search.SearchRequest) (search.SearchResponse, error) {
+			return search.SearchResponse{Hits: []search.Hit{}}, nil
+		},
+		ExpandWholeFn: func(_ context.Context, id int64) (reading.Unit, int, error) {
+			return reading.Unit{ChunkID: id, Text: huge}, 200_000, nil
+		},
+		ExpandFn: func(_ context.Context, id int64) (reading.Unit, error) {
+			return reading.Unit{ChunkID: id, Text: window, Truncated: true}, nil
+		},
+	}
+	eng := NewEngine(fake, nil, nil, 12)
+	eng.Budget = reading.Budget{Tokens: 16_000, MinPassages: 3}
+	eng.ChunkTexts = func(context.Context, []int64) (map[int64]string, error) {
+		return texts, nil
+	}
+
+	got, err := eng.Gather(t.Context(), "what does the chapter argue", sources, []int64{7})
+	if err != nil {
+		t.Fatalf("Gather: %v", err)
+	}
+	if len(got.Passages) != citedCount {
+		t.Fatalf("passages = %d of %d cited, want all of them", len(got.Passages), citedCount)
+	}
+	if got.Selection.Supplied != citedCount || got.Selection.Omitted != 0 {
+		t.Fatalf("selection = %+v, want %d supplied and none omitted", got.Selection, citedCount)
+	}
+	for _, p := range got.Passages {
+		if want := texts[p.Unit.ChunkID]; p.Text != want {
+			t.Fatalf("chunk %d supplied %d characters, want its own %d-character body",
+				p.Unit.ChunkID, len(p.Text), len(want))
+		}
+	}
 }

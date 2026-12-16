@@ -68,7 +68,7 @@ case "${mode}" in
     ;;
 esac
 
-hits=0
+scoped=()
 while IFS= read -r path; do
   [[ -z "${path}" ]] && continue
   matched=0
@@ -80,10 +80,20 @@ while IFS= read -r path; do
     fi
   done
   [[ "${matched}" -eq 0 ]] && continue
-  if git -C "${root}" grep -I -i -n -F -f "${terms}" -- "${path}" 2>/dev/null; then
-    hits=1
-  fi
+  scoped+=("${path}")
 done <<<"${files}"
+
+hits=0
+if ((${#scoped[@]})); then
+  status=0
+  git --no-pager -C "${root}" grep -I -i -n -F -f "${terms}" -- "${scoped[@]}" || status=$?
+  if [[ "${status}" -eq 0 ]]; then
+    hits=1
+  elif [[ "${status}" -gt 1 ]]; then
+    echo "fixture-term scan: search failed (git grep exit ${status})" >&2
+    exit "${status}"
+  fi
+fi
 
 if [[ "${hits}" -ne 0 ]]; then
   echo "fixture-term scan: FAILED — these words describe one ingested corpus. Use neutral fixtures."

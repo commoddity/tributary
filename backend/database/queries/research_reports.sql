@@ -32,3 +32,8 @@ FROM research_reports
 WHERE job_id = $1
 ORDER BY jsonb_array_length(sources) DESC, revision DESC
 LIMIT 1;
+
+-- name: SetResearchReportReviewVersion :exec
+UPDATE research_reports
+SET prompt_review = sqlc.arg(prompt_review)
+WHERE job_id = sqlc.arg(job_id) AND revision = sqlc.arg(revision);

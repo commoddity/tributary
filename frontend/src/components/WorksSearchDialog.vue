@@ -276,7 +276,7 @@ function close() {
         </ul>
       </div>
 
-      <div class="min-h-0 flex-1 overflow-y-auto px-5 pb-2">
+      <div class="min-h-0 flex-1 overflow-y-auto px-5 pb-2" :aria-busy="searching === true">
         <p
           v-if="staleKinds"
           class="text-muted-foreground border-border mb-2 border-b pb-2 text-xs italic"
@@ -288,7 +288,16 @@ function close() {
         <p v-if="noneHeld" class="text-muted-foreground py-6 text-center text-sm" data-testid="works-dialog-no-kinds">
           Turn on a media type above to search.
         </p>
-        <p v-else-if="searching" class="text-muted-foreground py-6 text-center text-sm">Searching…</p>
+        <!-- A search with nothing yet on screen says it is searching; a page change keeps
+             the page already shown, dimmed. Replacing it with a one-line sentence shrank
+             the dialog to a third of its height and back on every page click. -->
+        <p
+          v-else-if="searching && selectable.length === 0"
+          class="text-muted-foreground py-6 text-center text-sm"
+          data-testid="works-dialog-searching"
+        >
+          Searching…
+        </p>
         <p
           v-else-if="searched === ''"
           class="text-muted-foreground py-6 text-center text-sm"
@@ -310,7 +319,12 @@ function close() {
         >
           Every work matching “{{ searched }}” is already chosen.
         </p>
-        <ul v-else class="flex flex-col gap-0.5" data-testid="works-dialog-results">
+        <ul
+          v-else
+          class="flex flex-col gap-0.5 transition-opacity duration-150 motion-reduce:transition-none"
+          :class="searching ? 'opacity-50' : 'opacity-100'"
+          data-testid="works-dialog-results"
+        >
           <li v-for="option in selectable" :key="option.id">
             <button
               type="button"

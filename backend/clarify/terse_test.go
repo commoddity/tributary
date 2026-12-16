@@ -27,7 +27,7 @@ func TestATerseAnswerIsNotTreatedAsABrokenProvider(t *testing.T) {
 		}
 
 		err := engine.AnswerFrom(context.Background(), "Which countries?",
-			[]Passage{{Number: 1, Text: "Britain used terror laws against journalists."}}, 0,
+			Context{Passages: []Passage{{Number: 1, Text: "Britain used terror laws against journalists."}}, Selection: Selection{Supplied: 1, Candidates: 1}}, 0,
 			func(Event) error { return nil })
 		if err != nil {
 			t.Fatalf("%q: a terse answer was refused: %v", text, err)

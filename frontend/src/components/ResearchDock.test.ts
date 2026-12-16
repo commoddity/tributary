@@ -101,6 +101,26 @@ describe('ResearchDock', () => {
     wrapper.unmount()
   })
 
+  it('centres a fixed-height panel in the space below the header', async () => {
+    const wrapper = mountDock({ open: true, fixedHeight: 500 })
+    await flushPromises()
+    const style = wrapper.get('[data-testid="dock-float"]').attributes('style') ?? ''
+    expect(style, 'a pinned panel is placed from the top, not hung off the strip').toContain('top:')
+    expect(style).toContain('height:')
+    expect(style).not.toContain('bottom:')
+    expect(wrapper.get('[data-testid="dock-float"]').text()).toContain('the body')
+    wrapper.unmount()
+  })
+
+  it('still hangs a content-sized panel off the strip', async () => {
+    const wrapper = mountDock({ open: true })
+    await flushPromises()
+    const style = wrapper.get('[data-testid="dock-float"]').attributes('style') ?? ''
+    expect(style).toContain('bottom:')
+    expect(style).not.toContain('height:')
+    wrapper.unmount()
+  })
+
   it('leaves its body unmounted while closed unless asked to keep it', () => {
     const wrapper = mountDock()
     expect(wrapper.find('[data-testid="body-content"]').exists()).toBe(false)

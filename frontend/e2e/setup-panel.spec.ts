@@ -1,8 +1,5 @@
-import { expect, test, type Page, type Route } from '@playwright/test'
+import { expect, test, type Page, type Locator, type Route } from '@playwright/test'
 
-/**
- * The setup panel floats over the page, so opening it must not move the composer.
- */
 function json(body: unknown) {
   return {
     status: 200,
@@ -55,7 +52,11 @@ async function fulfill(route: Route) {
       }))
       return
     case '/v1/research/suggestions':
-      await route.fulfill(json({ questions: ['What is in this library?', 'Where is a place named?'] }))
+      await route.fulfill(json({
+        pools: {
+          'literature-review': [{ question: 'What is in this library?' }, { question: 'Where is a place named?' }],
+        },
+      }))
       return
     case '/v1/conversations':
       await route.fulfill(json({ conversations: [] }))
@@ -78,7 +79,20 @@ async function openPanel(page: Page) {
 
 test.use({ baseURL: 'http://127.0.0.1:4173', viewport: { width: 1280, height: 900 } })
 
-test('opening the setup panel moves nothing behind it', async ({ page }) => {
+/** documentBox reports a box in the scroller's coordinates, so a control scrolled into view by
+ * the click that opens the overlay does not read as movement. */
+async function documentBox(page: Page, locator: Locator): Promise<{ y: number; height: number }> {
+  const scrollTop = await page.evaluate(() => {
+    const n = Array.from(document.querySelectorAll('*')).find(
+      (el) => el.scrollHeight > el.clientHeight + 4 && (el as HTMLElement).clientHeight > 100,
+    ) as HTMLElement | undefined
+    return n ? n.scrollTop : 0
+  })
+  const box = await locator.boundingBox()
+  return { y: (box?.y ?? 0) + scrollTop, height: box?.height ?? 0 }
+}
+
+test('opening the setup panel moves nothing behind it, and centres itself below the header', async ({ page }) => {
   await page.route('**/v1/**', fulfill)
   await page.goto('/')
   await signIn(page)
@@ -87,30 +101,33 @@ test('opening the setup panel moves nothing behind it', async ({ page }) => {
   const strip = page.getByTestId('scope-panel-strip')
   await expect(strip).toBeVisible()
 
-  const before = await composer.boundingBox()
-  const stripBefore = await strip.boundingBox()
-  expect(before, 'the composer has no box to compare').not.toBeNull()
+  const before = await documentBox(page, composer)
+  const stripBefore = await documentBox(page, strip)
 
   await page.getByTestId('scope-panel-toggle').click()
   await expect(page.getByTestId('scope-panel-float')).toBeVisible()
 
-  const after = await composer.boundingBox()
-  const stripAfter = await strip.boundingBox()
-  expect(after?.y).toBeCloseTo(before!.y, 0)
-  expect(after?.height).toBeCloseTo(before!.height, 0)
-  expect(stripAfter?.y).toBeCloseTo(stripBefore!.y, 0)
+  const after = await documentBox(page, composer)
+  const stripAfter = await documentBox(page, strip)
+  expect(after.y).toBeCloseTo(before.y, 0)
+  expect(after.height).toBeCloseTo(before.height, 0)
+  expect(stripAfter.y).toBeCloseTo(stripBefore.y, 0)
 
   await expect.poll(async () => {
     const panel = await page.getByTestId('scope-panel-float').boundingBox()
-    return panel === null ? Number.POSITIVE_INFINITY : panel.y + panel.height
-  }).toBeLessThanOrEqual(stripBefore!.y + 1)
+    const header = await page.getByTestId('app-header').boundingBox()
+    if (panel === null || header === null) return Number.POSITIVE_INFINITY
+    const above = panel.y - (header.y + header.height)
+    const below = 900 - (panel.y + panel.height)
+    return Math.abs(above - below)
+  }, { message: 'the panel must leave equal space above and below' }).toBeLessThanOrEqual(2)
 })
 
 test('a timeline asks for its period, and All time is the default', async ({ page }) => {
   await openPanel(page)
 
   await expect(page.getByTestId('scope-range')).toHaveCount(0)
-  await page.locator('#method-picker-select').selectOption('build-a-timeline')
+  await page.getByTestId('method-choice-build-a-timeline').click()
   await expect(page.getByTestId('scope-range')).toBeVisible()
   await expect(page.getByTestId('scope-all-time')).toHaveAttribute('data-state', 'checked')
   await expect(page.getByTestId('scope-range-from')).toHaveCount(0)

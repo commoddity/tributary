@@ -2,24 +2,19 @@ package research
 
 import (
 	"context"
-	"math/rand/v2"
+
+	"github.com/commoddity/tributary/backend/database/store"
 )
 
 // Suggester answers what one new chat should show.
+//
+// It reads and never generates: a first paint must not wait for a model.
 type Suggester struct {
 	Store SuggestionStore
-	// Rng is the random source, so a test can be deterministic. Nil uses the global one.
-	Rng *rand.Rand
-	// Pick is how many to show. Zero uses SuggestionPick.
-	Pick int
 }
 
-// Suggestions returns the questions to show on a new chat.
-func (s *Suggester) Suggestions(ctx context.Context) ([]string, error) {
-	n := s.Pick
-	if n <= 0 {
-		n = SuggestionPick
-	}
+// Suggestions returns every method's pool for the corpus as it is now.
+func (s *Suggester) Suggestions(ctx context.Context) (map[string][]store.Suggestion, error) {
 	if s.Store == nil {
 		return nil, nil
 	}
@@ -27,9 +22,5 @@ func (s *Suggester) Suggestions(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	pool, err := s.Store.Suggestions(ctx, fingerprint)
-	if err != nil {
-		return nil, err
-	}
-	return PickSuggestions(pool, n, s.Rng), nil
+	return s.Store.Suggestions(ctx, fingerprint)
 }

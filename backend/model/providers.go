@@ -10,6 +10,10 @@ const (
 	// WireGenkit is an OpenAI-compatible endpoint served through Genkit. Most
 	// commercial providers expose this, so it is the common default.
 	WireGenkit Wire = "genkit"
+	// WireDeepSeek is Genkit's dedicated DeepSeek plugin. It exists because that one
+	// provider accepts a thinking switch the generic plugin's config schema refuses,
+	// and it names its config fields in camelCase rather than snake_case.
+	WireDeepSeek Wire = "deepseek"
 	// WireRaw is the hand-written HTTP client, used when a provider's wire shape is
 	// close enough to OpenAI's that the adapter adds nothing.
 	WireRaw Wire = "raw"
@@ -28,7 +32,7 @@ type Provider struct {
 
 // providers is every provider family the binary knows how to reach.
 var providers = []Provider{
-	{Kind: "deepseek", Wire: WireGenkit, BaseURL: "https://api.deepseek.com"},
+	{Kind: "deepseek", Wire: WireDeepSeek, BaseURL: "https://api.deepseek.com"},
 	{Kind: "kimi", Wire: WireGenkit, BaseURL: "https://api.moonshot.cn"},
 	{Kind: "zai", Wire: WireGenkit, BaseURL: "https://api.z.ai"},
 	{Kind: "openai_compatible", Wire: WireGenkit},

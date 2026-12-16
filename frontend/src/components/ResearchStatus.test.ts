@@ -86,12 +86,14 @@ describe('ResearchStatus', () => {
     expect(shown).not.toContain('Searching for')
   })
 
-  it('reserves two lines for the detail so a longer question shifts nothing', () => {
-    const wrapper = mount(ResearchStatus, { props: { state: 'reviewing' } })
-    const box = wrapper.get('[data-testid="research-status-current-box"]')
-    expect(box.classes()).toContain('min-h-[2.5rem]')
+  it('holds the detail to one clamped line, with the whole question in its title', () => {
+    const question = 'What does the record show about party congresses and purges as instruments of internal discipline?'
+    const wrapper = mount(ResearchStatus, {
+      props: { state: 'harvesting', finished: 1, total: 4, current: question },
+    })
     const line = wrapper.get('[data-testid="research-status-current"]')
-    expect(line.classes()).toContain('line-clamp-2')
+    expect(line.classes()).toContain('line-clamp-1')
+    expect(line.attributes('title')).toBe(question)
   })
 
   it('left-aligns the detail with the bar rather than indenting it', () => {
@@ -123,13 +125,14 @@ describe('ResearchStatus', () => {
     expect(wrapper.text()).not.toContain('then reading the corpus')
   })
 
-  it('reserves each row its own height and anchors the block to its bottom', () => {
+  it('holds every row to one line, so the block cannot change height', () => {
     const wrapper = mount(ResearchStatus, { props: { state: 'planning' } })
     const root = wrapper.get('[data-testid="research-status"]')
     expect(root.classes()).toContain('justify-end')
-    expect(wrapper.get('[data-testid="research-status"] p').classes()).toContain('min-h-[2.5rem]')
-    const box = wrapper.get('[data-testid="research-status-current-box"]')
-    expect(box.classes()).toContain('min-h-[2.5rem]')
+    expect(wrapper.get('[data-testid="research-status"] p').classes()).not.toContain('min-h-[2.5rem]')
+    const label = wrapper.find('[data-testid="research-status"] p .line-clamp-1')
+    expect(label.exists()).toBe(true)
+    expect(wrapper.get('[data-testid="research-status-current-box"]').classes()).not.toContain('min-h-[2.5rem]')
   })
 
   it('holds the same rows with and without a current question, so nothing shifts', () => {
@@ -139,10 +142,8 @@ describe('ResearchStatus', () => {
     const withoutQuestion = mount(ResearchStatus, { props: { state: 'harvesting', finished: 1, total: 4 } })
     expect(withoutQuestion.find('[data-testid="research-status-current"]').exists()).toBe(false)
     for (const wrapper of [withQuestion, withoutQuestion]) {
-      expect(wrapper.get('[data-testid="research-status"] p').classes()).toContain('min-h-[2.5rem]')
-      expect(wrapper.get('[data-testid="research-status-current-box"]').classes()).toContain(
-        'min-h-[2.5rem]',
-      )
+      expect(wrapper.get('[data-testid="research-status"] p').classes()).not.toContain('min-h-[2.5rem]')
+      expect(wrapper.get('[data-testid="research-status-current-box"]').classes()).not.toContain('min-h-[2.5rem]')
     }
   })
 

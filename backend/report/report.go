@@ -64,6 +64,7 @@ type Block struct {
 type Section struct {
 	ID      string
 	Title   string
+	Kind    string
 	Blocks  []Block
 	Partial bool
 }
@@ -201,8 +202,43 @@ func (r Report) ScopeLine() string {
 		b.WriteString("; ")
 		b.WriteString(strings.Join(rests, "; "))
 	}
+	if clause := r.scopeWeightClause(); clause != "" {
+		b.WriteString("; ")
+		b.WriteString(clause)
+	}
 	b.WriteString(".")
 	return b.String()
+}
+
+// skewFactor is how many times heavier one side must be before the report says so: ten is an order of magnitude.
+const skewFactor = 10
+
+func (r Report) scopeWeightClause() string {
+	if r.Scope == nil || r.Scope.Method != "compare-sources" || len(r.Scope.Works) < 2 {
+		return ""
+	}
+	counts := make(map[string]int, len(r.Scope.Works))
+	for _, section := range r.Sections {
+		if section.Kind != "work" {
+			continue
+		}
+		for _, block := range section.Blocks {
+			counts[section.ID] += len(block.Footnotes)
+		}
+	}
+	lightest, heaviest := "", 0
+	for work, n := range counts {
+		if lightest == "" || n < counts[lightest] {
+			lightest = work
+		}
+		if n > heaviest {
+			heaviest = n
+		}
+	}
+	if lightest == "" || counts[lightest] == 0 || heaviest < skewFactor*counts[lightest] {
+		return ""
+	}
+	return "one side rests on a short piece beside a full-length one, so the lighter column carries less of that work"
 }
 
 func joinAnd(items []string) string {

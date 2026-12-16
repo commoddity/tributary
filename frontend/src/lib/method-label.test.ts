@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
 
-import { METHOD_ORDER, methodLabel, orderMethods } from './method-label'
+import { METHOD_HUES, METHOD_ORDER, methodLabel, methodTint, orderMethods } from './method-label'
 
 describe('methodLabel', () => {
   it('turns a slug into a phrase', () => {
@@ -55,5 +55,29 @@ describe('orderMethods', () => {
     const methods = [{ name: 'build-a-timeline' }, { name: 'literature-review' }]
     orderMethods(methods)
     expect(methods[0]?.name).toBe('build-a-timeline')
+  })
+})
+
+describe('METHOD_HUES', () => {
+  it('gives each shipped method its own hue', () => {
+    expect(METHOD_HUES['literature-review']).toBe('survey')
+    expect(METHOD_HUES['compare-sources']).toBe('compare')
+    expect(METHOD_HUES['build-a-timeline']).toBe('timeline')
+    expect(new Set(Object.values(METHOD_HUES)).size).toBe(3)
+  })
+})
+
+describe('methodTint', () => {
+  it('fills a known method in its own hue, text and border', () => {
+    expect(methodTint('compare-sources')).toEqual({
+      background: 'var(--method-compare)',
+      'border-color': 'var(--method-compare-border)',
+      color: 'var(--method-compare-text)',
+    })
+  })
+
+  it('invents no fourth hue for a method it does not know', () => {
+    expect(methodTint('systematic-review')).toBeUndefined()
+    expect(methodTint('')).toBeUndefined()
   })
 })

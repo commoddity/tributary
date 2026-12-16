@@ -310,3 +310,46 @@ func TestTurnOfKeepsTheNumbersTheThreadPrinted(t *testing.T) {
 		t.Fatalf("document_id = %d; a citation without it cannot open the reader", got.Sources[0].DocumentID)
 	}
 }
+
+func TestACompiledTurnKeepsEachSectionIdentity(t *testing.T) {
+	conv := uuid.New()
+	job := store.ResearchJob{ID: uuid.New(), Owner: "owner", Question: "q", State: "done"}
+	payload := reportPayload{
+		JobID: uuid.New().String(), Summary: "It narrowed.",
+		Sections: []reportSectionPayload{
+			{Identity: "after independence", Kind: "period", Title: "What changed"},
+			{Identity: "q1", Kind: "sub_question", Title: "The first use"},
+		},
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := &threadStore{
+		conv: conv, owner: "owner",
+		messages: []store.ConversationMessage{
+			userTurn("q"),
+			{ID: uuid.New(), Role: "assistant", Kind: store.MessageKindResearchReport, Content: "x", Payload: raw},
+		},
+	}
+	svc := svcWithThread(t, st, job)
+	if err := svc.CompileIntoThread(context.Background(), "owner", job.ID); err != nil {
+		t.Fatal(err)
+	}
+	compiled := payloadOf(t, st.turns[0])
+	byIdentity := make(map[string]reportSectionPayload, len(compiled.Sections))
+	for _, section := range compiled.Sections {
+		if section.Identity != "" {
+			byIdentity[section.Identity] = section
+		}
+	}
+	if got := byIdentity["after independence"]; got.Kind != "period" {
+		t.Fatalf("the compiled turn lost the period: %+v", got)
+	}
+	if got := byIdentity["q1"]; got.Kind != "sub_question" {
+		t.Fatalf("the compiled turn lost the sub-question: %+v", got)
+	}
+	if len(byIdentity) != 2 {
+		t.Fatalf("identity sections = %d: a summary section speaks for no work and carries none", len(byIdentity))
+	}
+}

@@ -31,6 +31,7 @@ const (
 	// Spelled here rather than imported because the planner already hard-codes the
 	// default method name in the same package.
 	methodCompareSources = "compare-sources"
+
 	// maxGlossRunes bounds the diagram node text. Six words at roughly six
 	// characters each is what fits two lines of a 152px box; the field is one
 	// phrase, not a second definition.
@@ -60,9 +61,9 @@ type SubQuestion struct {
 	Rationale   string   `json:"rationale,omitempty"`
 	PinnedWorks []string `json:"pinned_works,omitempty"`
 	PinnedIDs   []int64  `json:"-"`
-	// Scope is the work this sub-question is confined to, filled in at harvest
+	// ScopeTitles is the works this sub-question is confined to, filled in at harvest
 	// time from the plan's concepts. It is not part of the stored plan: it is	// derived when the job runs, so it never drifts from the corpus.
-	Scope string `json:"-"`
+	ScopeTitles []string `json:"-"`
 }
 
 // UnmarshalJSON accepts `question`, `search_queries` and `why` as well as the

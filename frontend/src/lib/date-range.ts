@@ -4,6 +4,16 @@ import { CalendarDate } from '@internationalized/date'
 export type Day = CalendarDate
 
 /**
+ * firstYear is as far back as a period may reach. The library's own holdings begin in the
+ * nineteenth century, and a reader dating a period should not have to page to them.
+ */
+export const firstYear = 1700
+
+/** lastYear is the far end of the picker: next year, so a work announced but not published
+ * yet still has a field that reaches it. */
+export const lastYear = new Date().getFullYear() + 1
+
+/**
  * rangeBounds turns the picked days into the create's timestamps: the lower starts
  * its day, the upper ends its, so 23:00 on the last day is still inside the period.
  */
