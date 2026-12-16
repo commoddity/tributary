@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/base64"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -12,6 +13,14 @@ import (
 	"github.com/commoddity/tributary/backend/policy"
 	"github.com/commoddity/tributary/backend/rerank"
 )
+
+func testEncryptionKey() string {
+	raw := make([]byte, 32)
+	for i := range raw {
+		raw[i] = byte(i + 11)
+	}
+	return base64.StdEncoding.EncodeToString(raw)
+}
 
 func TestLoad(t *testing.T) {
 	defaults := Config{
@@ -467,8 +476,8 @@ func TestLoad(t *testing.T) {
 		{name: "auth secret in yaml", yaml: "auth:\n  dev_token: canary-yaml-secret\n", errHas: []string{"secret key", "auth"}, errNot: "canary-yaml-secret"},
 		{
 			name:    "key encryption secret from env",
-			environ: []string{"TRIBUTARY_KEYS__ENCRYPTION_KEY=quJDYW5hcnlLZXlFbmNyeXB0aW9uU2VjcmV0MzJiYXRlcw=="},
-			want:    with(func(c *Config) { c.KeysEncryptionKey = "quJDYW5hcnlLZXlFbmNyeXB0aW9uU2VjcmV0MzJiYXRlcw==" }),
+			environ: []string{"TRIBUTARY_KEYS__ENCRYPTION_KEY=" + testEncryptionKey()},
+			want:    with(func(c *Config) { c.KeysEncryptionKey = testEncryptionKey() }),
 		},
 		{name: "keys yaml key refused", yaml: "keys:\n  encryption_key: canary-keys-secret\n", errHas: []string{"unknown key", "keys"}, errNot: "canary-keys-secret"},
 		{name: "keys non-secret env refused", environ: []string{"TRIBUTARY_KEYS__PLAIN=canary-plain"}, errHas: []string{"TRIBUTARY_KEYS__PLAIN is not a secret"}, errNot: "canary-plain"},
