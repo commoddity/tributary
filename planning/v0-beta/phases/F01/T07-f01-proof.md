@@ -27,10 +27,10 @@ admin-only onboarding, the ticket handoff, and the limits UI.
 
 ## Requirements
 
-- [ ] Manual walkthrough on the local stack: admin invite → ticket URL → invitee sets
+- [x] Manual walkthrough on the local stack: admin invite → ticket URL → invitee sets
       password and signs in → admin sets the user's DeepSeek key → a metered call uses
       that key; spend is recorded against the subject.
-- [ ] A user with no key is refused with a clear message; an invited user's role and
+- [x] A user with no key is refused with a clear message; an invited user's role and
       limits behave as configured in the admin screen.
 - [ ] Sign-in rate-limit and password-policy settings are reviewed and cheap config
       hardening applied (any auth-setting change pauses for explicit human yes).
@@ -50,7 +50,9 @@ admin-only onboarding, the ticket handoff, and the limits UI.
 | S | Subject | SHA |
 | - | ------- | --- |
 | S1 | V0B F01 T07 S1 Record the F01 proof plan. | `f09b31d` |
-| S2 | V0B F01 T07 S2 Add role and limit controls to the admin view. | — |
+| S2 | V0B F01 T07 S2 Add role and limit controls to the admin view. | `fe61096` |
+| S3 | V0B F01 T07 S3 Fix the role replacement and keyless research refusal. | `d2fafc6` |
+| S4 | V0B F01 T07 S4 Record the local auth walkthrough. | — |
 
 ## Execution plan (filled by /task-1-plan)
 
@@ -146,3 +148,31 @@ Goal: prove F01 end to end on the real local ZeroAuthy stack without calling a p
   explicit human yes before any auth-config edit.
 - Do not record real API keys, ticket URLs with live secrets, or session tokens in the
   walkthrough record.
+
+### Local stack walkthrough (S4, 2026-12-16)
+
+Run against the real local stack (ZeroAuthy on `https://localhost:8443`, API on
+`:8080`, ParadeDB on `:5432`) with the API container rebuilt from `d2fafc6` and
+`00028_user_provider_keys.sql` applied. No paid API called; all ticket URLs, tokens,
+and keys below are placeholders.
+
+| Step | Action | Observable result |
+| ---- | ------ | ----------------- |
+| Signup guard | `GET /api/v2/connections` (management token, redacted) | `Username-Password-Authentication` reports `disable_signup: true` and `brute_force_protection: true` |
+| Signup guard | `POST /dbconnections/signup` for a new email | `400 {"error":"invalid_signup","error_description":"sign-up is disabled for this connection"}` |
+| Admin invite | `POST /v1/admin/users` `{"email":"walk-…@example.test","role":"reader"}` with admin user token | `201` with `id: auth0|…` and `ticket: https://localhost:8443/…` (redacted); `GET /v1/admin/users` lists the user as `reader`, `daily_quick_limit: 20`, `limit_is_override: false`, `key: null`, `spend_usd: 0` |
+| Ticket handoff | `GET` ticket URL (with `za_reset` cookie jar) | `200` password form at `/u/reset-password` with hidden `ticket` + `csrf` fields |
+| Password set | `POST /u/reset-password` with new password | `200` page title `Password changed · Tributary (local)` |
+| Invitee sign-in | password grant on `tributary-local-user` | `200`; access token for `reader` carries `permissions: ["chat:use"]` only |
+| Role gate | `POST /v1/research` as `reader` | `403 {"error":"forbidden","message":"token lacks the required permission"}` |
+| Role change | `PUT /v1/admin/users/{id}/roles` `{"role":"researcher"}` | `204`; ZeroAuthy `GET /api/v2/users/{id}/roles` returns only `["researcher"]` (old role removed); new token carries `chat:use` + `research:run` |
+| Limits override | `PUT /v1/admin/users/{id}/limits` `{"daily_quick":7,"daily_research":2}` | `204`; admin row shows `daily_quick_limit: 7`, `limit_is_override: true` |
+| No key refusal | `POST /v1/research` as keyless `researcher` | `400 {"error":"key_missing","message":"add a DeepSeek API key in the admin panel before starting research"}`; created job is cancelled and its reservation released |
+| Key set | `PUT /v1/admin/users/{id}/key` with synthetic `sk-test-…` key | `200 {"provider":"deepseek","label":"walkthrough key","last4":"0001"}`; admin list shows metadata only (no raw key; raw key absent from API logs); malformed key returns `400 invalid_key` |
+| Metered call | API pointed at a local fake DeepSeek endpoint; keyed `researcher` creates research | `200` plan created; fake received 1 `chat/completions` call with the user's stored key (suffix `0004`), not the instance env key; `GET /v1/admin/spend` records non-zero `spend_usd` against that subject (`outstanding_usd: 0`) |
+
+Gaps found and fixed while walking the path:
+- `Management.SetRoles` deleted the new roles instead of the user's existing memberships, so a role change appended rather than replaced; now reads current roles and removes them before assigning the target role (`backend/identity/management.go`, test in `management_test.go`).
+- A keyless research start wrapped `ErrSubjectKeyMissing` with `%v` into `422 plan_invalid` and retried the planner, leaving a planning job behind; now the planner does not retry a missing key, `Service.start` cancels the job and returns the sentinel, and the route answers `400 key_missing` (`backend/research/planner.go`, `service.go`, tests in `planner_test.go`/`service_test.go`).
+- The running local API container predated T02–T06 and lacked `TRIBUTARY_KEYS__ENCRYPTION_KEY`; rebuilt with a local gitignored `.env.local` secret and applied migration 00028.
+- Throwaway walkthrough users (`walk-*`, `meter*`) remain in the auth server's in-memory store; `make auth-down` / next auth start resets them.
