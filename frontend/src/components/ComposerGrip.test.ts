@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import ComposerGrip from './ComposerGrip.vue'
 
 function mountGrip(height = 109) {
-  return mount(ComposerGrip, { props: { height } })
+  return mount(ComposerGrip, { props: { height }, attachTo: document.body })
 }
 
 describe('ComposerGrip', () => {
