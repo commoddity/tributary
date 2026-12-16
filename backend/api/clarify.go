@@ -50,6 +50,9 @@ type ClarifyRunner interface {
 	// that is not the caller's reports research.ErrNotFound, which the handler turns
 	// into 404 rather than clarifying someone else's report.
 	Get(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
+	// AssemblePrompt reports the byte size of the prompt a clarification would send,
+	// assembling the report's passages without writing anything.
+	AssemblePrompt(ctx context.Context, owner string, id uuid.UUID, question string) (int, error)
 	Clarify(ctx context.Context, owner string, id uuid.UUID, question string, sink func(clarify.Event) error) error
 }
 
@@ -137,7 +140,17 @@ func (h *clarifyHandler) postClarify(w http.ResponseWriter, r *http.Request) {
 		h.reject(w, "clarify", http.StatusInternalServerError, "internal", "internal error")
 		return
 	}
-	handle, reserved := h.reserveUsage(w, r, id.Subject, question)
+	promptBytes := len(question)
+	assembled, aerr := h.deps.Runner.AssemblePrompt(r.Context(), id.Subject, jobID, question)
+	switch {
+	case aerr == nil:
+		promptBytes = assembled
+	case errors.Is(aerr, store.ErrReportNotFound):
+	default:
+		h.reject(w, "clarify", http.StatusInternalServerError, "internal", "internal error")
+		return
+	}
+	handle, reserved := h.reserveUsage(w, r, id.Subject, promptBytes)
 	if !reserved {
 		return
 	}
@@ -266,12 +279,12 @@ func (h *clarifyHandler) emitClarifyEvent(sw *sseWriter, ev clarify.Event) error
 
 // reserveUsage checks the limits before any stream bytes are written. It writes
 // the refusal and returns false when the request must stop.
-func (h *clarifyHandler) reserveUsage(w http.ResponseWriter, r *http.Request, subject, question string) (UsageHandle, bool) {
+func (h *clarifyHandler) reserveUsage(w http.ResponseWriter, r *http.Request, subject string, promptBytes int) (UsageHandle, bool) {
 	if h.deps.Limiter == nil {
 		return nil, true
 	}
 	handle, err := h.deps.Limiter.Reserve(r.Context(), usage.ReserveInput{
-		Subject: subject, Kind: usage.KindQuick, RequestID: uuid.New(), PromptBytes: len(question),
+		Subject: subject, Kind: usage.KindQuick, RequestID: uuid.New(), PromptBytes: promptBytes,
 	})
 	if err == nil {
 		return handle, true

@@ -194,7 +194,7 @@ Validation errors never echo the configured value. An invalid issuer reports `co
 
 ## Usage and limits
 
-Every answered question is metered. Before the model call, Tributary reserves a cost estimate against the subject's daily count and the instance's month-to-date spend; afterwards it records one row per model call with the actual tokens and cost.
+Every answered question is metered. Before the model call, Tributary reserves a cost estimate against the subject's daily count and the instance's month-to-date spend; afterwards it records one row per model call with the actual tokens and cost. The estimate is sized from the assembled prompt for a clarification (the report's gathered passages plus the question), and from the request messages for the suggestion pool, not from the raw question text.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
