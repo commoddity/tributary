@@ -19,12 +19,12 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 
 | Feature | Name | Slice shape | Confirmed intent | Tasks |
 | ------- | ---- | ----------- | ---------------- | ----- |
-| F01 | Auth: users created by an admin | vertical user paths (admin invites → invitee signs in) | [`v0-beta/intents/F01.md`](../intents/F01.md) (Proposed) | none yet |
-| F02 | Home-server corpus database and local Compose stack | vertical user paths (home DB → tunnel → local Compose stack → full corpus ingest → proof) | [`v0-beta/intents/F02.md`](../intents/F02.md) (Proposed) | none yet |
-| F03 | Docs site | horizontal layers (three audience tracks → learnings curation → F15 diagrams folded in → proof) | [`v0-beta/intents/F03.md`](../intents/F03.md) (Proposed) | moved stubs awaiting numbering |
-| F04 | North Star research quality | vertical user paths (run methods → review report → approve finding → fix with test) | [`v0-beta/intents/F04.md`](../intents/F04.md) (Proposed) | none yet |
-| F05 | Peer-grade research quality | vertical user paths (peer asks → report runs → peer grades → agreement published) | [`v0-beta/intents/F05.md`](../intents/F05.md) (Proposed) | moved stubs awaiting numbering |
-| F06 | Public VPS deployment | horizontal layers (public TLS host → persistent sessions → scheduled import → proof on the VPS deployment) | [`v0-beta/intents/F06.md`](../intents/F06.md) (Proposed) | none yet |
+| F01 | Auth: users created by an admin | vertical user paths (admin invites → invitee signs in; admin sets per-user key → metered call) | [`v0-beta/intents/F01.md`](../intents/F01.md) (Confirmed) | none yet |
+| F02 | Home-server corpus database and local Compose stack | vertical user paths (home Compose up → real corpus ingest → query/research/clarify proof) | [`v0-beta/intents/F02.md`](../intents/F02.md) (Confirmed) | none yet |
+| F03 | Docs site | horizontal layers (track structure → diagrams/F15 → learnings curation → additions and runbooks → proof) | [`v0-beta/intents/F03.md`](../intents/F03.md) (Confirmed) | moved stubs awaiting numbering |
+| F04 | North Star research quality | vertical user paths (run methods → review report → approve finding → fix with test) | [`v0-beta/intents/F04.md`](../intents/F04.md) (Confirmed) | none yet |
+| F05 | Peer-grade research quality | vertical user paths (peer asks → report runs → peer grades → agreement published) | [`v0-beta/intents/F05.md`](../intents/F05.md) (Confirmed) | moved stubs awaiting numbering |
+| F06 | Public VPS deployment | horizontal layers (public TLS host → persistent sessions → reverse tunnel → image publishing → home ingest and backup/verify → proof on the VPS) | [`v0-beta/intents/F06.md`](../intents/F06.md) (Confirmed) | none yet |
 
 ## Tasks
 
@@ -43,4 +43,4 @@ No task rows yet. The moved stubs below await stage numbering; `/setup-tasks` ap
 4. `/task-2-execute Tnn` commits local subjects `V0B Fnn Tnn S1`, `S2`, … on that branch. No push.
 5. `/task-3-complete Tnn` → lint and tests green, close-out commit, manual test; pushes only the feature proof branch (manual) or leaves push to `/build-entire-feature` in autonomous mode. `/build-entire-feature Fnn` opens a pull request into `main` when the feature is done. The next feature starts only after that pull request is merged.
 
-Confirmed intents: `planning/v0-beta/intents/F01.md` … `F06.md` (all Proposed until grilled).
+Confirmed intents: `planning/v0-beta/intents/F01.md` … `F06.md` (all Confirmed 2026-12-16).
