@@ -1,6 +1,6 @@
 # T104 — A book's contents are visible
 
-**Status**: Pending
+**Status**: Closed
 **Feature**: F13
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T76
@@ -28,14 +28,15 @@ One flat joined string is not a contents list: `CitationPopover`'s and the reade
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-16 | created | — | Pending | Written from the F13 intent's T104 slice | |
+| 2026-12-16 | closed | Pending | Closed | Implemented titles-only query, document route sections, split path rendering and collapsible contents list; verify passed | |
 
 ## Requirements
 
-- [ ] A titles-only query returns a document's section ordinals, paths and titles.
-- [ ] `GET /v1/documents/{id}` carries `sections` with titles and no section text.
-- [ ] `backend/openapi.yaml` matches the route payload.
-- [ ] A nested path renders as a part and a chapter, not one flattened string.
-- [ ] `ReaderPanel.vue` has a collapsible contents list that jumps to a section.
+- [x] A titles-only query returns a document's section ordinals, paths and titles.
+- [x] `GET /v1/documents/{id}` carries `sections` with titles and no section text.
+- [x] `backend/openapi.yaml` matches the route payload.
+- [x] A nested path renders as a part and a chapter, not one flattened string.
+- [x] `ReaderPanel.vue` has a collapsible contents list that jumps to a section.
 
 ## Tests to add
 
