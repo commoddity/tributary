@@ -108,6 +108,7 @@ tenants:
       - name: Username-Password-Authentication
         # Every client that signs a person in needs the connection enabled.
         enabled_clients: [tributary-web, tributary-local-user]
+        disable_signup: true
 
     roles:
       - name: reader
