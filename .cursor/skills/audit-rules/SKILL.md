@@ -63,8 +63,9 @@ Extract from every skill: frontmatter, path refs, tool allowances.
   refuses it, `JUDGE` when it is a judgment no command can settle, and `DEAD`
   when it is neither. A `DEAD` line is `GAP`: delete it or write the check. Do
   not delete it here.
-- **Feature ids:** an `Fnn` in rules for a feature whose INDEX rows are all ✅
-  (other than commit-syntax examples) is `STALE` — the close-out sweep missed it.
+- **Feature ids:** an `Fnn` in rules for a feature whose rows in the active stage's
+  `planning/<stage>/phases/INDEX.md` are all ✅ (other than commit-syntax examples)
+  is `STALE` — the close-out sweep missed it.
 - Moment spokes `debug.mdc`, `review.mdc`, and `decisions.mdc` exist, have
   `alwaysApply: false` and no `globs`. Absence is `BROKEN`. A dated journal
   entry in `decisions.mdc` (`### YYYY-MM-DD`) is `GAP`. That file is a
@@ -77,7 +78,7 @@ Extract from every skill: frontmatter, path refs, tool allowances.
   **Rules hygiene** and the skills list. Missing → `MISSING`. The rule-growth
   procedure lives in `/dialectic-of-cognition`; the ponytail size rule in
   `/task-2-execute`.
-- **Stage layout:** `planning/ACTIVE` exists with one stage name; `planning/<stage>/intents/`, `planning/<stage>/phases/INDEX.md`, `planning/<stage>/learnings/` exist. Completed stages stay under `planning/completed/`. A stale `planning/intents/` or `planning/phases/` path in rules or skills is `STALE`.
+- **Stage layout:** `planning/ACTIVE` exists with one stage name; `planning/<stage>/intents/`, `planning/<stage>/phases/INDEX.md`, `planning/<stage>/learnings/`, and `planning/README.md` exist; `planning/checklists/` and `planning/spoke-seeds/` stay at the planning root. Completed stages stay frozen under `planning/completed/` and are never edited. A stale `planning/intents/`, `planning/phases/`, or `planning/learnings/` path in rules or skills is `STALE`. A task stub under `planning/<stage>/phases/Fnn/` without a `Tnn-` prefix, or an `awaiting stage numbering` placeholder left in a stub or INDEX, after `/setup-tasks` has numbered that feature is `STALE`. A stage-local `Fnn`/`Tnn` duplicated across stages is expected; a reference to a `planning/completed/mvp` id as if it were current is `STALE`.
 - **Commit subjects:** execute and complete forbid `git add -A` and never use it as a step. Mentioning the phrase in a “do not” list is expected. Execute commits locally and does not push. Complete pushes only the feature proof branch (manual) or skips push in autonomous mode. Both contain the machine check `^(V0B|V1) F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`.
 - **Intent:** `planning/<stage>/intents/` exists. A missing `Fnn.md` before `/grill-me`
   is `PENDING_SCAFFOLD`. Grill’s skill requires an explicit yes before writing
@@ -133,6 +134,7 @@ End with counts summary.
 | “A skill without a pressure section is fine if the procedure is clear.” | The four anatomy headings are the check. Flag `MISSING`. |
 | “The customized skill has no disposition marker, I’ll paste the stock skill over it.” | Flag `GAP`. Humans merge. The audit does not overwrite. |
 | “The docs are close enough.” | A page that states a fact the code no longer has is `STALE`. Do not rewrite it. |
+| “The skill still says `planning/intents/`; it will probably work.” | The stage layout moved under `planning/<stage>/`. Flag the stale path `STALE`. |
 
 ## Red flags
 
@@ -153,4 +155,5 @@ End with counts summary.
 - [ ] No file was modified
 - [ ] Counts summary is present
 - [ ] Docs, README, and `planning/FUTURE.md` were compared with the code they name, and stale statements are `STALE`
+- [ ] Stage layout was checked: `planning/ACTIVE`, stage trees, frozen archive, `planning/README.md`, and no stale top-level planning paths or unnumbered stubs
 

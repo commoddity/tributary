@@ -2,8 +2,8 @@
 name: task-3-complete
 description: >
   Close out one phase task: lint and tests must pass (fix them first), apply
-  the definition of done, dialectic, mark INDEX ✅, commit a clear V0B Fnn Tnn Sn
-  subject, and push when this is the feature proof task. Manual only —
+  the definition of done, dialectic, mark INDEX ✅, commit a clear stage-prefixed
+  V0B/V1 Fnn Tnn Sn subject, and push when this is the feature proof task. Manual only —
   /task-3-complete TXX.
 disable-model-invocation: true
 allowed-tools: Bash, Read, Grep, Glob, Edit, Write, Task
@@ -86,7 +86,7 @@ Resolve `<stage>` from `planning/ACTIVE` (currently `v0-beta`); all planning pat
 
 ## Branch naming
 
-Branch = the staged branch stem: `v0b-F01-T01-scaffold-config-slog` (or `v1-F01-T01-scaffold-config-slog` in v1).
+Branch = the staged branch stem: `<branch-token>-Fnn-Tnn-<slug>` (for example `v0b-F01-T01-admin-invite-flow`; `v1-F01-T01-evidence-provenance` in v1).
 
 Do not use `task-TXX` or a `planning/<stage>/phases/` prefix. Do not omit the stage prefix. Do not create the next
 task's branch; `/task-1-plan` opens it off this one.
@@ -97,9 +97,10 @@ If you are not on the current staged branch stem, check it out before committing
 
 ### 1. Preconditions
 
+- Task file is `planning/<stage>/phases/Fnn/Tnn-<slug>.md` with stage-local `**Feature**: Fnn`
 - Acceptance criteria passed, or the task is already complete
 - Blocked or failed: stop
-- Read the feature intent and the task **Commits** table
+- Read the feature intent (`planning/<stage>/intents/Fnn.md`) and the task **Commits** table (if present; add it before the close-out commit when the task has no slice table yet)
 
 ### 2. Lint and tests
 
@@ -185,8 +186,9 @@ feature (`Fnn`) is still open. Otherwise write **Feature sweep: not last task**.
    Do not add a feature-status table. The Turboplan note and its link stay.
    Add a user-facing line to Getting started only when this feature made a
    new command work.
-4. Leave commit-syntax examples (`F01 T05 S1 …`) and skills' procedure text
-   alone. Never delete `planning/<stage>/intents/Fnn.md`; it is history.
+4. Leave commit-syntax examples (`V0B F01 T05 S1 …`, and legacy MVP
+   `F01 T05 S1 …`) and skills' procedure text alone. Never delete
+   `planning/<stage>/intents/Fnn.md`; it is history.
 5. Re-run the rules grep. Only exempt hits may remain. List them in the output.
 6. The edited rules and README are close-out paths for step 8.
 
@@ -213,19 +215,24 @@ stop and return to `/task-2-execute`. Do not mix that diff into the close-out
 commit.
 
 Next `S` id = one greater than the highest `S` for this feature and task in
-the Commits table and in `git log --format=%s`.
+the Commits table and in `git log --format=%s`. Subjects use the resolved
+commit stage token (`V0B` for `v0-beta`, `V1` for `v1`).
 
 ### 7. Mark complete
 
-1. Task file Status → `Done`. Fill **Learnings**.
-2. INDEX Status → **`✅`**
-3. Status History on both
-4. Fill **Manual test** (see step 9) before the close-out commit so the
-   section is in the commit
+1. Task file Status → `Done`. Add and fill **Learnings** (create the section if
+   the stub has none; a routine close-out may say `Nothing to capture — session
+   was routine.`).
+2. INDEX (`planning/<stage>/phases/INDEX.md`) row Status → **`✅`**
+3. Append Status History rows on the task file (`YYYY-MM-DD | completed |
+   InProgress | Done | … | <user>`). The INDEX status column is the table cell.
+4. Add and fill **Manual test** (see step 10) before the close-out commit so the
+   section is in the commit.
 
 ### 8. Close-out commit
 
-1. Fill SHA cells for every existing **Commits** row by matching the subject
+1. Add the `## Commits` table (`| S | Subject | SHA |`) if the task has none.
+   Fill SHA cells for every existing **Commits** row by matching the subject
    to `git log --format=%h %s`. Leave a cell as `—` only when git has no
    matching subject.
 2. Choose the close-out subject. Append that row with SHA `—`. This row stays
@@ -300,7 +307,7 @@ this one. Do not implement the next task.
 TXX → ✅
 ### Git
 - Branch: <branch-stem>
-- Commits: V0B Fnn Tnn S1 … through V0B Fnn Tnn Sn …
+- Commits: <COMMIT-STAGE> Fnn Tnn S1 … through <COMMIT-STAGE> Fnn Tnn Sn …
 - Push: pushed <branch> to origin | local only (<branch-stem>)
 - Still on: <branch-stem>
 ### Manual test
@@ -363,4 +370,4 @@ TXX → ✅
 - [ ] Every new subject matches the machine check
 - [ ] Push succeeded when required (manual proof task), or was correctly skipped
 - [ ] Manual test section present
-- [ ] Worktree is still on this task's branch and the next task was not implemented
+- [ ] Worktree is still on this task's staged branch (`<branch-token>-Fnn-Tnn-<slug>`) and the next task was not implemented

@@ -82,7 +82,8 @@ irreversible step on your own. A plan too vague to follow returns `REPLAN`.
    If any are missing: Status `Blocked`. Add the missing piece before any product commit: a root `Makefile` `verify` target that runs lint and test (and build when the Makefile wires build), a `lefthook.yml` pre-commit entry that runs `make verify`, or `.golangci.yml` when the hub names that file. Package tests alone are not the gate.
 6. Never vendor forbidden reference trees.
 7. **Commit each green slice locally. Do not push.** Subjects follow **Commit
-   messages** in the hub. Example: `V0B F01 T01 S1 Add the tunnel URL parser.`
+   messages** in the hub. Use the resolved commit stage token (`V0B` for `v0-beta`,
+   `V1` for `v1`). Example: `V0B F01 T01 S1 Add the tunnel URL parser.`
    Machine check:
 
    ```
@@ -102,19 +103,22 @@ irreversible step on your own. A plan too vague to follow returns `REPLAN`.
 
 ### 0. Preconditions
 
-- Read the task, its feature intent `planning/<stage>/intents/Fnn.md`, and INDEX
+- Read the task stub (`planning/<stage>/phases/Fnn/Tnn-<slug>.md`), its feature intent
+  `planning/<stage>/intents/Fnn.md` (stage-local id), and `planning/<stage>/phases/INDEX.md`
 - Depends-on is `✅` or `—`
 - An execution plan exists. If it does not, run `/task-1-plan` first
 - Branch is the staged branch stem `/task-1-plan` opened:
-  `<stage>-Fnn-Tnn-<slug>` (for example `v0b-F01-T04-tunnel-supervisor` or
-  `v1-F01-T01-evidence-provenance`; `<stage>` is `v0b` for `v0-beta`, `v1` for
-  `v1`). If you are on `main` or `master`, stop and send the task back to
+  `<branch-token>-Fnn-Tnn-<slug>` (for example `v0b-F01-T01-admin-invite-flow` or
+  `v1-F01-T01-evidence-provenance`; `<branch-token>` is `v0b` for `v0-beta`,
+  `v1` for `v1`). If you are on `main` or `master`, stop and send the task back to
   `/task-1-plan`. If that branch exists and you are not on it, check it out. Do
   not create a branch here. Do not commit on `main` or `master`.
 
 ### 1. Status → `InProgress`
 
-Update the task file and INDEX. Log Status History.
+Update the task file (**Status**: `InProgress`) and the INDEX row (`InProgress`).
+Append a Status History row to the task file (`YYYY-MM-DD | started | Pending |
+InProgress | … | <user>`).
 
 ### 2. Operating-file residue, if the worktree is dirty
 
@@ -124,7 +128,7 @@ If operating files (`.cursor/`, `planning/`, `Makefile`, `lefthook.yml`,
 files** first, with the next free `S` id:
 
 ```
-V0B Fnn Tnn S1 Record the operating files and phase stubs.
+<COMMIT-STAGE> Fnn Tnn S1 Record the operating files and phase stubs.
 ```
 
 Then start product slices at the following id. Do not fold planning files into
@@ -193,8 +197,10 @@ neighboring files.
 ### 6. Commit the slice
 
 Next sub-task id = one greater than the highest `S` for this feature and task
-in the task **Commits** table and in `git log --format=%s`. The first commit
-of the task is `S1` when neither source has an id.
+in the task **Commits** table (add a `## Commits` table with header
+`| S | Subject | SHA |` on the first commit if the stub has none) and in
+`git log --format=%s`. The first commit of the task is `S1` when neither
+source has an id.
 
 Append the **Commits** row first: the exact subject, SHA `—`. Include the
 task file in this commit. Do not make a second commit only to store the SHA.
@@ -220,7 +226,8 @@ for new behavior and a green `make verify`.
 
 ### 8. Record and hand off
 
-Fill **Verification** and **Files Modified**. Leave INDEX as `InProgress`.
+Fill **Verification** (add a `## Files Modified` section listing the paths changed
+if the stub has none) and status history. Leave INDEX as `InProgress`.
 
 Tell the user:
 
@@ -289,7 +296,7 @@ Acceptance passed / Blocked
 
 ## Verification
 
-- [ ] Stub branch, not `main` or `master`
+- [ ] Staged task branch (`<branch-token>-Fnn-Tnn-<slug>`), not `main` or `master`
 - [ ] Presence check passed and `make verify` is green for every commit
 - [ ] Behavior changes showed a failing test before the fix
 - [ ] Every subject matches the machine check and is one sentence

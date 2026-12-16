@@ -30,8 +30,8 @@ Resolve `<stage>` from `planning/ACTIVE` (currently `v0-beta`); all planning pat
 ## Arguments
 
 - Task id: `T01` … `Tnn` (or a path like `planning/<stage>/phases/Fnn/T03-….md`)
-- If omitted: read `planning/<stage>/phases/INDEX.md` and pick the first `Pending` or
-  `Planned` task whose Depends-on is `✅` or `—`
+- If omitted: read `planning/<stage>/phases/INDEX.md` and pick the first `Pending` task
+  whose Depends-on is `✅` or `—` (or a `Planned` task with no open execution plan)
 
 ## Hard constraints
 
@@ -102,7 +102,8 @@ Later tasks of the same feature branch off the task branch you are already on.
 - Read the feature’s `planning/<stage>/intents/Fnn.md` (the Feature field on the task
   and the INDEX row). If that file is missing, stop and tell the human to run
   `/grill-me`.
-- Read depends-on **Learnings** and **Verification** when that task is `✅`
+- When the Depends-on task is `✅`, read its **Learnings** and **Verification** sections
+  and its committed code before writing the plan
 - Read the hub, the domain spokes for this task, and the file-craft spokes
   whose globs match the paths you will edit. Leave `debug.mdc` and `review.mdc`
   closed.
@@ -116,11 +117,13 @@ Later tasks of the same feature branch off the task branch you are already on.
 ### 2. Reality check
 
 List what exists against what the task assumes. Update notes when the codebase
-diverged. Record **Reality notes** left by an upstream close-out.
+diverged. Record **Reality notes** left by an upstream close-out. Honour the
+`**Origin**` line on moved stubs (old feature/task ids are historical, not
+current stage ids).
 
 ### 3. Size check
 
-Stop and ask the human to split the task (via `/setup-tasks`) when any of
+Stop and ask the human to split the task (via `/setup-tasks` for the active stage) when any of
 these are true:
 
 - The title joins two capabilities with “and”
@@ -139,7 +142,9 @@ Write for a junior executor. No implied context.
 
 **Date:** YYYY-MM-DD
 **Codebase snapshot:** …
-**Feature:** Fnn
+**Stage:** <stage> (`planning/ACTIVE`)
+**Feature:** Fnn (stage-local id)
+**Task:** Tnn
 **Behavior change:** yes | no
 **Irreversible:** yes | no
 
@@ -161,8 +166,8 @@ pass condition. Otherwise do not add a measurement step.
 - …
 
 ### Commit subjects
-1. `V0B Fnn Tnn S1 One imperative sentence.`
-2. `V0B Fnn Tnn S2 One imperative sentence.`
+1. `<COMMIT-STAGE> Fnn Tnn S1 One imperative sentence.`
+2. `<COMMIT-STAGE> Fnn Tnn S2 One imperative sentence.`
 
 ### Verify commands
 - `make verify`
@@ -225,9 +230,9 @@ next: `/task-2-execute TXX`
 
 ## Verification
 
-- [ ] Stub branch exists and was opened off the current branch
+- [ ] Staged task branch (`<branch-token>-Fnn-Tnn-<slug>`) exists and was opened off the current branch
 - [ ] The previous feature's pull request was merged before this feature's first branch
-- [ ] Intent file, INDEX, task, hub, and spokes were read
+- [ ] Intent file (`planning/<stage>/intents/Fnn.md`), INDEX, task (with any `Origin`), hub, and spokes were read
 - [ ] Reality check recorded
 - [ ] Size check passed, or a split was requested
 - [ ] Every step has `→ verify:`

@@ -36,13 +36,15 @@ Before the first question:
 
 - Read `.cursor/rules/general.mdc` (hub) and the file spokes whose globs match
   the idea. Leave `debug.mdc`, `review.mdc`, and `decisions.mdc` closed.
-- Read `planning/<stage>/phases/INDEX.md` when it exists; feature ids are stage-local
+- Read `planning/ACTIVE` for `<stage>` and `planning/<stage>/phases/INDEX.md` when it exists; feature ids and task ids are stage-local
 - List `planning/<stage>/intents/F*.md` so the next feature id is one greater than the
-  highest existing id in this stage (`F01` when none exist)
+  highest existing id in this stage (`F01` when none exist). Never reuse an id from
+  `planning/completed/`; completed stages are frozen.
+- Read `planning/README.md` for the stage map and whether the stage is active.
 - Read any spec the human attached
 - Grep the codebase for the surfaces the idea touches
 
-A stage may start with Proposed intent drafts written by hand or a planning rework (today `planning/v0-beta/intents/F01.md` … `F06.md`). Grilling one of those updates the existing file to `Status: Confirmed` and fills its Open questions; it does not allocate a new feature id.
+A stage may start with Proposed intent drafts written by hand, or by a planning rework; read `planning/<stage>/intents/F*.md` to find them. Grilling one of those updates the existing file to `Status: Confirmed`, records the answers in its `## Decisions`, and replaces its open-questions area with `## Open` containing `none`; it does not allocate a new feature id.
 
 ### 2. Open with a hypothesis
 
@@ -139,8 +141,10 @@ stop and say what foundational piece is still missing.
 
 ### 7. Write the intent file, then stop
 
-Only after an explicit yes, write `planning/<stage>/intents/Fnn.md` with the sections below (the existing intents show
-the level of detail). Create `planning/<stage>/intents/` if needed.
+Only after an explicit yes, write `planning/<stage>/intents/Fnn.md` for the stage named in
+`planning/ACTIVE` (or update an existing Proposed `planning/<stage>/intents/Fnn.md`
+in place), with the sections below (the existing intents show the level of detail).
+Create `planning/<stage>/intents/` if needed. Never write into `planning/completed/`.
 
 ```markdown
 # Fnn — <short name>
@@ -148,6 +152,7 @@ the level of detail). Create `planning/<stage>/intents/` if needed.
 **Status**: Confirmed
 **Confirmed**: YYYY-MM-DD
 **Feature**: Fnn
+**Provenance** (only when moved/absorbed): ...
 
 ## Outcome
 ## User
@@ -220,5 +225,5 @@ path of the intent file and that `/setup-tasks Fnn` consumes it (then
 - [ ] Facts were looked up; convention-talk was probed
 - [ ] Summary included outcome, user, why now, success, constraint, out of scope, quality bar, and slice shape
 - [ ] The human answered with an explicit yes
-- [ ] `planning/<stage>/intents/Fnn.md` exists and its status is Confirmed
+- [ ] `planning/<stage>/intents/Fnn.md` exists (stage from `planning/ACTIVE`), its status is Confirmed, and no file under `planning/completed/` was changed
 - [ ] The turn stopped without starting the next skill

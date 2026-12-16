@@ -40,7 +40,7 @@ is simple (search a directory, fetch a doc). Never pass a `model` argument.
 Never request Opus or any other large premium model. A phase of this skill
 is not one of those lookups.
 
-Resolve `<stage>` from `planning/ACTIVE` (currently `v0-beta`); all planning paths below are relative to `planning/<stage>/`. The commit stage token is `V0B` for `v0-beta` and `V1` for `v1`; the branch token is `v0b` or `v1`. PR titles and branch names carry the stage token so stage-local feature ids cannot collide.
+Resolve `<stage>` from `planning/ACTIVE` (currently `v0-beta`); all planning paths below are relative to `planning/<stage>/`. The commit stage token (`<COMMIT-STAGE>`, also used in PR titles) is `V0B` for `v0-beta` and `V1` for `v1`; the branch token is `v0b` or `v1`. Feature and task ids are stage-local; PR titles and branch names carry the stage token so they cannot collide across stages. Never write into `planning/completed/`.
 
 ## Arguments
 
@@ -111,8 +111,9 @@ An unparseable ending counts as `BLOCKED`. Tell the user the status in one line.
 
 Fail fast. Do not plan, branch, or execute until every item below passes.
 
-- `planning/<stage>/intents/Fnn.md` exists; else stop: run `/grill-me`.
-- INDEX has rows for `Fnn`; else stop: run `/setup-tasks Fnn`.
+- `planning/<stage>/intents/Fnn.md` exists and is `Status: Confirmed`; else stop: run `/grill-me`.
+- INDEX (`planning/<stage>/phases/INDEX.md`) has rows for `Fnn`; else stop: run `/setup-tasks Fnn`.
+- Every stub of `Fnn` is `planning/<stage>/phases/Fnn/Tnn-<slug>.md` with stage-local `**Feature**: Fnn` and no `awaiting stage numbering` placeholder; else stop: run `/setup-tasks Fnn`.
 - `git status`: dirty product files from an earlier run → ask the human.
 - **Previous feature is merged into `main`.** If a lower feature id exists:
   1. Every INDEX row of that feature is `✅`. If not, stop and say to finish it with `/build-entire-feature` for that id.
@@ -156,7 +157,7 @@ an audit fix is its own commit. The first `git push` for this feature is step 8,
 1. `git status --porcelain` is empty. If it is not, read and follow `/task-3-complete` (`.cursor/skills/task-3-complete/SKILL.md`) for the last task again and stop this step until that returns `COMPLETED`.
 2. The feature sweep left only exempt `Fnn` hits: `rg -n '\bFnn\b' .cursor/rules/`.
 3. `docs/`, `README.md`, and `planning/FUTURE.md` state the code this feature shipped. The README describes that code. It does not name a feature id, a task, or a file under `planning/`. The Turboplan note and the repository tree after License are the exceptions. Keep README terse per `docs.mdc`: quick start + links, not dependency tables. A page that still states an old command, flag, config key, route, status, exit code, or default means read and follow `/task-3-complete` (`.cursor/skills/task-3-complete/SKILL.md`) again. If the feature changed HTTP routes, `backend/openapi.yaml` must still match `server.Mount` (see `api.OpenAPIExcludedRoutes` and `TestRoutesMatchSpec`).
-4. Write `planning/<stage>/learnings/Fnn.md` from the current `HEAD`. Do not read `.private/` to write it. If an older copy exists at `.private/learnings/Fnn.md`, delete that copy after the tracked file is written. Do not copy any other file out of `.private/`. The note is how a reader studies this feature: industry names for the RAG concepts this feature's code actually applies, why the code does it that way, and the file and line numbers to read. Cite lines at that SHA. Start the file with the feature id, the feature name, and the SHA. Include a mermaid diagram for each flow this feature built. Skip a concept the code does not implement. Include a **Glossary** section near the top, immediately after the opening summary paragraph and before the first deep technical section. Format it as a markdown table with columns `Term`, `Definition`, and `Learn more`. One row per RAG or retrieval term the feature uses. Definitions are one short sentence tied to what this repo’s code does. **Learn more** is a single intro-level link (official docs, specification, or a stable overview article). No paywalled links. End the file with a **Manual testing** section: numbered steps a human can run on this project's local stack (Compose, migrate, dev token, sample corpus where relevant). Each step is a copy-paste shell command or a short sequence (`curl`, `go -C backend run ./cmd/tributary serve`, MCP initialize, and so on). After each step, say what success looks like (HTTP status, JSON field, log line, visible UI). No paid API keys unless the step is explicitly optional and labeled optional. Do not reference feature or task ids in the commands. A later feature writes its own file and does not rewrite this one. Commit only that file. Subject: the next `V0B Fnn Tnn Sn` sentence, where `Tnn` is this feature's last task.
+4. Write `planning/<stage>/learnings/Fnn.md` (create `planning/<stage>/learnings/` if absent) from the current `HEAD`. Do not read `.private/` to write it. If an older copy exists at `.private/learnings/Fnn.md`, delete that copy after the tracked file is written. Do not copy any other file out of `.private/`. The note is how a reader studies this feature: industry names for the RAG concepts this feature's code actually applies, why the code does it that way, and the file and line numbers to read. Cite lines at that SHA. Start the file with the feature id, the feature name, and the SHA. Include a mermaid diagram for each flow this feature built. Skip a concept the code does not implement. Include a **Glossary** section near the top, immediately after the opening summary paragraph and before the first deep technical section. Format it as a markdown table with columns `Term`, `Definition`, and `Learn more`. One row per RAG or retrieval term the feature uses. Definitions are one short sentence tied to what this repo’s code does. **Learn more** is a single intro-level link (official docs, specification, or a stable overview article). No paywalled links. End the file with a **Manual testing** section: numbered steps a human can run on this project's local stack (Compose, migrate, dev token, sample corpus where relevant). Each step is a copy-paste shell command or a short sequence (`curl`, `go -C backend run ./cmd/tributary serve`, MCP initialize, and so on). After each step, say what success looks like (HTTP status, JSON field, log line, visible UI). No paid API keys unless the step is explicitly optional and labeled optional. Do not reference feature or task ids in the commands. A later feature writes its own file and does not rewrite this one. Commit only that file. Subject: the next `V0B Fnn Tnn Sn` sentence, where `Tnn` is this feature's last task.
 5. Run the claim check in this chat. Follow the claim-check prompt below, with the ids filled in. Do not spawn a subagent for it. Write a missing test before changing product code, and change product code only when a test fails because the code does not do what the note says. Commit each test slice. If the result is `BLOCKED`, stop and give the user the reason. Do not start the audit with a dirty tree.
 6. Run `/audit-rules` (`.cursor/skills/audit-rules/SKILL.md`) in this chat. It does not edit files. `PENDING_SCAFFOLD` is expected and stays. Any `BROKEN`, `STALE`, `MISSING`, `CONTRADICTION`, or `GAP` is fixed in a follow-up commit on this branch, then the audit is run again until only `PENDING_SCAFFOLD` remains.
 7. Run `make verify-all` in this chat and see it green. It is `verify` plus `test-integration` plus `test-e2e`, which is the database and browser work CI runs and `make verify` does not. Do not push and do not open the pull request while it is red. Fix the failure and run it again. When Docker is not running, stop with `NEEDS_HUMAN: integration/e2e not run` rather than opening the pull request.
@@ -177,8 +178,9 @@ EOF
 )"
 ```
 
-The title starts with `<PR-STAGE> <feature id> ` (`V0B` for v0-beta, `V1` for v1)
-and the feature name from INDEX, and it is one sentence. `--base` is `main`. Give the user the pull request URL.
+The title starts with `<PR-STAGE> <feature id> ` (`<PR-STAGE>` is the resolved commit
+stage token: `V0B` for v0-beta, `V1` for v1), the stage-local feature id, and
+the feature name from `planning/<stage>/phases/INDEX.md`; it is one sentence. `--base` is `main`. Give the user the pull request URL.
 Do not merge it. The next feature does not start until the user merges this
 pull request.
 
@@ -196,8 +198,8 @@ Where a claim has no test, write the test first, using hardcoded or mock data
 for a unit test and the real sample files for an integration test. Run it.
 Change product code only if the test fails because the code is wrong, not
 because the test guessed wrong. Do not edit the learnings file. Do not commit
-secrets or .private/. Commit each green slice with the next V0B Fnn Tnn Sn
-subject. Stage named paths only. Your last lines are: CLAIMS OK, or BLOCKED
+secrets or .private/. Commit each green slice with the next <COMMIT-STAGE> Fnn Tnn Sn
+subject (the token for the active stage). Stage named paths only. Your last lines are: CLAIMS OK, or BLOCKED
 and the claim that has no test.
 ```
 
@@ -208,7 +210,7 @@ and the claim that has no test.
 | Task | Result | Commits | Human decision |
 | ---- | ------ | ------- | -------------- |
 ### Verify
-- make verify green on <branch> at <sha>
+- make verify green on <branch> (`<branch-token>-Fnn-Tnn-<slug>`) at <sha>
 ### Feature sweep
 - rules/README cleaned; exempt hits: …
 ### Pull request
@@ -266,7 +268,8 @@ and the claim that has no test.
 - [ ] Every pause was a critical decision, asked via `AskQuestion`
 - [ ] All `Fnn` rows are `✅`, `make verify` is green, and `make verify-all` was green immediately before the push and the pull request
 - [ ] Feature sweep left only exempt `Fnn` hits in rules
-- [ ] Previous feature's pull request was merged before this feature started
+- [ ] Previous feature's pull request was merged before this feature started (titles matched `<PR-STAGE> <feature id> ` in this stage)
+- [ ] No file under `planning/completed/` was modified
 - [ ] The working tree was clean, the branch was pushed, and a pull request into `main` was opened
 - [ ] Docs, README, and `planning/FUTURE.md` match the code this feature shipped
 - [ ] `planning/<stage>/learnings/Fnn.md` is committed, cites this feature's code by file and line, includes a diagram for each flow the feature built, a **Glossary** with learn-more links near the top, and ends with copy-paste **Manual testing** steps

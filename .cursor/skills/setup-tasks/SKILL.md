@@ -81,7 +81,7 @@ out of feature order.
 5. Number moved slug-only stubs in the same pass. For each `planning/<stage>/phases/Fnn/<slug>.md`
    with no `Tnn` prefix, in dependency order:
    - `git mv` it to `Tnn-<slug>.md`; drop an old feature prefix in a proof slug (for
-     example `f15-proof.md` becomes `T04-f03-proof.md`, `f17-proof.md` becomes
+     example `f15-proof.md` becomes `Tnn-f03-proof.md`, `f17-proof.md` becomes
      `Tnn-f05-proof.md`).
    - Change the heading to `# Tnn — <Title>`.
    - Replace every `awaiting stage numbering` placeholder in **Depends-on** and **Next**
