@@ -1351,7 +1351,7 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/ResearchJob"}
         "400":
-          description: The question or method is invalid.
+          description: The question or method is invalid, or the caller has no stored DeepSeek key (key_missing).
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
@@ -2085,7 +2085,8 @@ paths:
         "200":
           description: >-
             Server-sent events for meta, status, token, citation, warning, error and
-            done. The answer is stored as a chat turn with its citations.
+            done. The answer is stored as a chat turn with its citations. An error
+            event's code may be key_missing when the caller has no stored DeepSeek key.
           content:
             text/event-stream:
               schema: {type: string}

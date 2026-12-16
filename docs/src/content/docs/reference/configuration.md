@@ -167,7 +167,7 @@ These values are environment variables. Putting the `db` or `auth` namespace in 
 | `TRIBUTARY_EMBED__LOCAL_API_KEY` | Key for the local side of `tributary-cli embed check` only. |
 | `TRIBUTARY_EMBED__BULK_API_KEY` | Key for the bulk side of `tributary-cli embed check` only. |
 | `TRIBUTARY_RERANK__API_KEY` | Voyage rerank key. Empty is valid only for `rerank.provider: none`. `voyage` with an empty key fails startup with `config: missing rerank.api_key`. |
-| `TRIBUTARY_MODELS__<PROVIDER>_API_KEY` | API key for the named model provider row (provider key uppercased). Empty skips registering that plugin when keys are required. |
+| `TRIBUTARY_MODELS__<PROVIDER>_API_KEY` | API key for the named model provider row (provider key uppercased). Empty skips registering that plugin when keys are required, except `deepseek` rows, which stay registered for per-subject keys. |
 | `TRIBUTARY_KEYS__ENCRYPTION_KEY` | Standard base64 of 32 random bytes that seals per-user provider keys at rest. Required when `TRIBUTARY_DB__URL` is set; `serve` refuses to start with a missing or malformed key. There is no `keys` YAML section. |
 
 Putting `embed.api_key` in the YAML file fails startup with `config: secret key "embed.api_key" is not allowed in YAML`. The process embedding key is environment-only, like the database URL. Putting `rerank.api_key` in the YAML file fails startup with `config: secret key "rerank.api_key" is not allowed in YAML`.
@@ -263,6 +263,8 @@ Provider `kind` is one of `deepseek`, `kimi`, `zai`, `openai_compatible`, `anthr
 Empty chains let the server start headless; chat and utility handlers return `not_configured` when no hop has a key or `fake` kind. YAML `api_key` fields under `models.providers` are rejected.
 
 Model API keys use `TRIBUTARY_MODELS__<PROVIDER>_API_KEY` where `<PROVIDER>` is the YAML provider key uppercased, for example `TRIBUTARY_MODELS__DEEPSEEK_API_KEY` for a `deepseek` row.
+
+Signed-in generation (chat, clarify, research) on a `deepseek` hop uses the signed-in user's stored DeepSeek key, never the instance key. A subject with no stored key gets a `key_missing` refusal (`add a DeepSeek API key in the admin panel`). The instance `TRIBUTARY_MODELS__DEEPSEEK_API_KEY` remains for subjectless utility work, such as the suggestion pool, and for evaluations.
 
 ### A fallback for a refused answer
 
