@@ -16,7 +16,7 @@ skill runs. The output is a **confirmed intent file** at
 `planning/<stage>/intents/Fnn.md`. Every decision is made or deliberately deferred.
 Nothing is silently assumed.
 
-Resolve `<stage>` from `planning/ACTIVE` (currently `v0-beta`); all planning paths below are relative to `planning/<stage>/`.
+Resolve `<stage>` from `planning/ACTIVE` (currently `v0-beta`); all planning paths below are relative to `planning/<stage>/`. The commit stage token is `V0B` for `v0-beta` and `V1` for `v1`; the branch token is `v0b` or `v1`. Feature ids are stage-local.
 
 ## The one hard rule
 
@@ -41,6 +41,8 @@ Before the first question:
   highest existing id in this stage (`F01` when none exist)
 - Read any spec the human attached
 - Grep the codebase for the surfaces the idea touches
+
+A stage may start with Proposed intent drafts written by hand or a planning rework (today `planning/v0-beta/intents/F01.md` … `F06.md`). Grilling one of those updates the existing file to `Status: Confirmed` and fills its Open questions; it does not allocate a new feature id.
 
 ### 2. Open with a hypothesis
 
