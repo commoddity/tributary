@@ -21,6 +21,9 @@ func NewChainFromConfig(ctx context.Context, cfg config.ModelsConfig, keys map[s
 	return &Chain{Chat: chat, Utility: util, Refusal: refusal, Recorder: rec}, nil
 }
 
+// UseResolver attaches the resolver that reads signed-in subjects' keys.
+func (c *Chain) UseResolver(r ProviderKeyResolver) { c.resolver = r }
+
 func buildHops(ctx context.Context, cfg config.ModelsConfig, keys map[string]string, chain []config.ChainEntry) ([]Hop, error) {
 	var out []Hop
 	for _, entry := range chain {
@@ -36,6 +39,25 @@ func buildHops(ctx context.Context, cfg config.ModelsConfig, keys map[string]str
 			})
 			continue
 		}
+		var lim *ProviderLimiter
+		if lc, ok := cfg.Limits[entry.Provider]; ok && lc.Concurrency > 0 {
+			lim = NewProviderLimiter(lc.Concurrency, lc.RequestsPerMinute)
+		}
+		if pc.Kind == "deepseek" {
+			hop := Hop{
+				Provider: entry.Provider, Model: entry.Model, Limit: lim,
+				ProviderKind: pc.Kind, ProviderConfig: pc, SubjectKey: true,
+			}
+			if key := strings.TrimSpace(keys[entry.Provider]); key != "" {
+				caller, err := newCaller(ctx, entry.Provider, pc, key)
+				if err != nil {
+					return nil, err
+				}
+				hop.envCaller = caller
+			}
+			out = append(out, hop)
+			continue
+		}
 		key := strings.TrimSpace(keys[entry.Provider])
 		if key == "" {
 			continue
@@ -43,10 +65,6 @@ func buildHops(ctx context.Context, cfg config.ModelsConfig, keys map[string]str
 		caller, err := newCaller(ctx, entry.Provider, pc, key)
 		if err != nil {
 			return nil, err
-		}
-		var lim *ProviderLimiter
-		if lc, ok := cfg.Limits[entry.Provider]; ok && lc.Concurrency > 0 {
-			lim = NewProviderLimiter(lc.Concurrency, lc.RequestsPerMinute)
 		}
 		out = append(out, Hop{Provider: entry.Provider, Model: entry.Model, Caller: caller, Limit: lim})
 	}

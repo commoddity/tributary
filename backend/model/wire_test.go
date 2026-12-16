@@ -8,7 +8,7 @@ import (
 	"github.com/commoddity/tributary/backend/config"
 )
 
-func TestNewChainFromConfig_skipsMissingKey(t *testing.T) {
+func TestNewChainFromConfig_keepsDeepSeekForSubjectKeys(t *testing.T) {
 	cfg := config.ModelsConfig{
 		ChatChain: []config.ChainEntry{{Provider: "deepseek", Model: "m"}},
 		Providers: map[string]config.ProviderConfig{"deepseek": {Kind: "deepseek", Implementation: "genkit"}},
@@ -17,8 +17,8 @@ func TestNewChainFromConfig_skipsMissingKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(chain.Chat) != 0 {
-		t.Fatalf("hops=%d", len(chain.Chat))
+	if len(chain.Chat) != 1 || !chain.Chat[0].SubjectKey {
+		t.Fatalf("hops=%+v, want one subject-key DeepSeek hop", chain.Chat)
 	}
 }
 
