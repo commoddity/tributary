@@ -509,6 +509,19 @@ func TestSplitArticle(t *testing.T) {
 	}
 }
 
+func TestSplitKeepsArticleWhoseTitleEndsInNotes(t *testing.T) {
+	doc := fixture(t, "article.json")
+	doc.Sections = []contract.Section{{
+		Path:  []string{"A Long Investigation Into Municipal Water Contracts, And Other Notes"},
+		Title: "A Long Investigation Into Municipal Water Contracts, And Other Notes",
+		Text:  strings.Repeat("A full paragraph of the article's prose that must survive splitting. ", 5),
+	}}
+	chunks := split(t, contract.Normalize(doc), defaultConfig)
+	if len(chunks) == 0 {
+		t.Fatal("an article whose title ends in Notes was dropped by the apparatus filter")
+	}
+}
+
 func TestSplitBook(t *testing.T) {
 	doc := fixture(t, "book.json")
 	chunks := split(t, doc, defaultConfig)

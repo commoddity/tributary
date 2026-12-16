@@ -464,3 +464,81 @@ func TestExtractEPUB_dropsLeadingTitleAndRightsStubs(t *testing.T) {
 		t.Fatalf("first section title = %q, want The Orchard", body.Sections[0].Title)
 	}
 }
+
+func TestDropLeadingTitleStubs_keepsSubstantiveAndUnrelatedSections(t *testing.T) {
+	longText := strings.Repeat("A real opening chapter of substantial length. ", 25)
+	cases := []struct {
+		name    string
+		book    string
+		in      []Section
+		wantCut int
+	}{
+		{
+			name: "long leading section sharing the title stays",
+			book: "Harbor Notes",
+			in: []Section{
+				{Path: []string{"Harbor Notes"}, Title: "Harbor Notes", Text: longText},
+				{Path: []string{"Late"}, Title: "Late", Text: "short"},
+			},
+			wantCut: 0,
+		},
+		{
+			name: "short unrelated leading section stays",
+			book: "Harbor Notes",
+			in: []Section{
+				{Path: []string{"Preface"}, Title: "Preface", Text: "A short preface with its own prose."},
+				{Path: []string{"Late"}, Title: "Late", Text: "short"},
+			},
+			wantCut: 0,
+		},
+		{
+			name: "title and rights stubs drop to the first real section",
+			book: "Harbor Notes",
+			in: []Section{
+				{Path: []string{"Harbor Notes"}, Title: "Harbor Notes", Text: "Harbor Notes by A Writer"},
+				{Path: []string{"Copyright"}, Title: "Copyright", Text: "All rights reserved worldwide."},
+				{Path: []string{"Chapter One"}, Title: "Chapter One", Text: "Opening prose."},
+			},
+			wantCut: 2,
+		},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			got := dropLeadingTitleStubs(tt.in, tt.book)
+			want := tt.in[tt.wantCut:]
+			if len(got) != len(want) {
+				t.Fatalf("sections = %d, want %d", len(got), len(want))
+			}
+			for i := range want {
+				if got[i].Title != want[i].Title || got[i].Text != want[i].Text {
+					t.Fatalf("section %d = %q %q, want %q %q", i, got[i].Title, got[i].Text, want[i].Title, want[i].Text)
+				}
+			}
+		})
+	}
+}
+
+func TestDropLeadingTitleStubs_keepsABookTitledLaterSection(t *testing.T) {
+	in := []Section{
+		{Path: []string{"Preface"}, Title: "Preface", Text: "A short preface."},
+		{Path: []string{"Harbor Notes"}, Title: "Harbor Notes", Text: "Harbor Notes"},
+	}
+	got := dropLeadingTitleStubs(in, "Harbor Notes")
+	if len(got) != 2 {
+		t.Fatalf("sections = %d, want 2 (nothing drops once a real section starts)", len(got))
+	}
+}
+
+func TestBookTitleFromOPF_stripsAuthorSuffixOnly(t *testing.T) {
+	cases := map[string]string{
+		"Harbor Notes by A Writer":  "Harbor Notes",
+		"Harbor Notes":              "Harbor Notes",
+		"Notes by and about Rivers": "Notes",
+		"":                          "",
+	}
+	for in, want := range cases {
+		if got := bookTitleFromOPF(in); got != want {
+			t.Errorf("bookTitleFromOPF(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
