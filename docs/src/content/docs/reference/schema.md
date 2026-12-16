@@ -124,6 +124,7 @@ erDiagram
         string source_link
         string reproduced_work
         string reproduced_authors
+        string claim
     }
     messages {
         string id PK

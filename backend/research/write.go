@@ -591,6 +591,7 @@ func sourcesOf(rows []store.EvidenceRow) map[int64]report.Source {
 			SourceLink: row.SourceLink, Quote: row.Quote, Truncated: row.Truncated,
 			Locator: row.Locator, ReproducedWork: row.ReproducedWork,
 			ReproducedAuthors: append([]string(nil), row.ReproducedAuthors...),
+			Claim:             row.Note,
 		}
 	}
 	return out

@@ -149,6 +149,7 @@ type MessageCitation struct {
 	SourceLink        string
 	ReproducedWork    string
 	ReproducedAuthors []string
+	Claim             string
 }
 
 type Provider struct {

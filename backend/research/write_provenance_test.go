@@ -104,3 +104,10 @@ func TestWrite_marksAPassageClippedByTheWriter(t *testing.T) {
 			m.req.Messages[0].Content)
 	}
 }
+
+func TestSourcesOf_buildsClaimFromEvidenceNote(t *testing.T) {
+	got := sourcesOf([]store.EvidenceRow{{ChunkID: 4, DocumentID: 2, Title: "Work", Quote: "q", Note: "The claim it supports"}})
+	if got[4].Claim != "The claim it supports" {
+		t.Fatalf("claim %q", got[4].Claim)
+	}
+}

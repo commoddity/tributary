@@ -43,6 +43,7 @@ type StoredCitation struct {
 	SourceLink        string
 	ReproducedWork    string
 	ReproducedAuthors []string
+	Claim             string
 }
 
 // AssistantSave finishes one assistant message after streaming.
@@ -268,7 +269,7 @@ func (s *Store) SaveAssistantMessage(ctx context.Context, in AssistantSave) erro
 				PublishedAt: pub, Quote: c.Quote, Locator: loc, DeepLink: c.DeepLink,
 				SourceName: c.SourceName, SourceUrl: c.SourceURL, Authors: nonNilStrings(c.Authors),
 				SourceLink: c.SourceLink, ReproducedWork: c.ReproducedWork,
-				ReproducedAuthors: nonNilStrings(c.ReproducedAuthors),
+				ReproducedAuthors: nonNilStrings(c.ReproducedAuthors), Claim: c.Claim,
 			}); err != nil {
 				return fmt.Errorf("store: insert citation: %w", err)
 			}
@@ -408,7 +409,7 @@ func citationFromRow(c db.MessageCitation) StoredCitation {
 		Kind: c.Kind, Source: c.Source, Quote: c.Quote, DeepLink: c.DeepLink,
 		SourceName: c.SourceName, SourceURL: c.SourceUrl, Authors: copyStrings(c.Authors),
 		SourceLink: c.SourceLink, ReproducedWork: c.ReproducedWork,
-		ReproducedAuthors: copyStrings(c.ReproducedAuthors),
+		ReproducedAuthors: copyStrings(c.ReproducedAuthors), Claim: c.Claim,
 	}
 	if c.PublishedAt.Valid {
 		t := c.PublishedAt.Time.UTC()

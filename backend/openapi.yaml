@@ -250,6 +250,11 @@ components:
               deep_link: {type: string}
               source_link: {type: string}
               quote: {type: string}
+              claim: {type: string, description: The claim the passage was quoted for, built on the server.}
+              reproduced_work: {type: string, description: The work a compilation section reproduces.}
+              reproduced_authors:
+                type: array
+                items: {type: string}
               truncated: {type: boolean}
     AdminUser:
       type: object

@@ -218,6 +218,9 @@ func presentCitations(pol policy.Settings, cites []store.StoredCitation) []map[s
 		if len(c.ReproducedAuthors) > 0 {
 			row["reproduced_authors"] = c.ReproducedAuthors
 		}
+		if c.Claim != "" {
+			row["claim"] = c.Claim
+		}
 		out[i] = row
 	}
 	return out

@@ -52,6 +52,7 @@ type Event struct {
 	SourceLink        string          `json:"source_link,omitempty"`
 	ReproducedWork    string          `json:"reproduced_work,omitempty"`
 	ReproducedAuthors []string        `json:"reproduced_authors,omitempty"`
+	Claim             string          `json:"claim,omitempty"`
 	Message           string          `json:"message,omitempty"`
 	Usage             model.Usage     `json:"usage,omitempty"`
 	Model             string          `json:"model,omitempty"`

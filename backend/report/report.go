@@ -36,6 +36,7 @@ type Source struct {
 	Locator           reading.Locator
 	ReproducedWork    string
 	ReproducedAuthors []string
+	Claim             string
 	N                 int
 }
 

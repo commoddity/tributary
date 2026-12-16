@@ -130,6 +130,7 @@ func (e *Engine) AnswerFrom(ctx context.Context, question string, in Context, st
 	for _, p := range passages {
 		byN[p.Number] = p
 	}
+	claimText := verified
 	seen := map[int]bool{}
 	for _, v := range ok {
 		n := dense[v.PassageN]
@@ -148,6 +149,7 @@ func (e *Engine) AnswerFrom(ctx context.Context, question string, in Context, st
 			PublishedAt: p.PublishedAt, DatePrecision: string(p.DatePrecision),
 			Quote: v.Ref.Quote, Locator: p.Locator, DeepLink: p.DeepLink, SourceLink: p.SourceLink,
 			ReproducedWork: p.ReproducedWork, ReproducedAuthors: append([]string(nil), p.ReproducedAuthors...),
+			Claim: ClaimFor(claimText, n),
 		})
 	}
 	return emit(Event{Type: EventDone, Model: resp.Model, Provider: resp.Provider, Usage: resp.Usage})

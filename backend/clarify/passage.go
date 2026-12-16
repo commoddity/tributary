@@ -31,6 +31,7 @@ type Passage struct {
 	Locator           reading.Locator
 	ReproducedWork    string
 	ReproducedAuthors []string
+	Claim             string
 	// Truncated reports that Text is a window inside the section named by
 	// Locator, not the whole of it.
 	Truncated bool

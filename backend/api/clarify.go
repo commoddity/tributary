@@ -236,6 +236,9 @@ func (h *clarifyHandler) emitClarifyEvent(sw *sseWriter, ev clarify.Event) error
 		if len(ev.ReproducedAuthors) > 0 {
 			payload["reproduced_authors"] = ev.ReproducedAuthors
 		}
+		if ev.Claim != "" {
+			payload["claim"] = ev.Claim
+		}
 		return sw.WriteEvent("citation", payload)
 	case clarify.EventWarning:
 		return sw.WriteEvent("warning", map[string]string{"message": ev.Message})
