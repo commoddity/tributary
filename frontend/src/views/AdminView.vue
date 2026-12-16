@@ -188,6 +188,7 @@ onMounted(load)
               <th class="py-1">Email</th>
               <th>Role</th>
               <th>Today</th>
+              <th>Month spend</th>
               <th>Daily limit</th>
               <th>Key</th>
               <th>Replace key</th>
@@ -198,6 +199,7 @@ onMounted(load)
               <td class="py-1">{{ u.email }}</td>
               <td>{{ u.role || '—' }}</td>
               <td>{{ u.daily_quick_used }}</td>
+              <td>${{ u.spend_usd.toFixed(2) }}</td>
               <td>
                 {{ u.daily_quick_limit }}
                 <span v-if="u.limit_is_override" class="text-muted-foreground">(custom)</span>

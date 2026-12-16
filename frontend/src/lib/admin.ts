@@ -18,6 +18,7 @@ export type AdminUser = {
   daily_quick_used: number
   daily_quick_limit: number
   limit_is_override: boolean
+  spend_usd: number
   key: ProviderKeyMeta | null
 }
 
@@ -25,6 +26,7 @@ export type AdminSpend = {
   spend_usd: number
   outstanding_usd: number
   cap_usd: number
+  subjects?: Record<string, { spend_usd: number; outstanding_usd: number }>
 }
 
 export type AdminSettings = {

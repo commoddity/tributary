@@ -14,6 +14,7 @@ const users: AdminUser[] = [
     daily_quick_used: 2,
     daily_quick_limit: 20,
     limit_is_override: false,
+    spend_usd: 1.5,
     blocked: false,
     email_verified: true,
     key: { provider: 'deepseek', label: 'primary', last4: 'abcd' },
@@ -25,13 +26,19 @@ const users: AdminUser[] = [
     daily_quick_used: 0,
     daily_quick_limit: 5,
     limit_is_override: true,
+    spend_usd: 0,
     blocked: false,
     email_verified: false,
     key: null,
   },
 ]
 
-const spend: AdminSpend = { spend_usd: 3.25, outstanding_usd: 0.5, cap_usd: 20 }
+const spend: AdminSpend = {
+  spend_usd: 3.25,
+  outstanding_usd: 0.5,
+  cap_usd: 20,
+  subjects: { 'auth0|a': { spend_usd: 1.5, outstanding_usd: 0.5 } },
+}
 const settings: AdminSettings = { daily_quick: 20, daily_research: 1, monthly_cap_usd: 20 }
 
 function mountAdmin(overrides: Record<string, unknown> = {}) {
@@ -71,6 +78,13 @@ describe('AdminView', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('3.25')
     expect(wrapper.text()).toContain('20')
+  })
+
+  it("shows each user's month-to-date spend in the users table", async () => {
+    const wrapper = mountAdmin()
+    await flushPromises()
+    expect(wrapper.text()).toContain('$1.50')
+    expect(wrapper.text()).toContain('$0.00')
   })
 
   it('invites a user and shows the one-time ticket link', async () => {
