@@ -85,6 +85,22 @@ func (s *Store) ReadProviderKeyMeta(ctx context.Context, subject, provider strin
 	return ProviderKeyMeta{Provider: row.Provider, Label: row.Label, Last4: row.Last4}, nil
 }
 
+// ListProviderKeyMeta returns metadata for each subject that has a stored key.
+func (s *Store) ListProviderKeyMeta(ctx context.Context, subjects []string) (map[string]ProviderKeyMeta, error) {
+	out := map[string]ProviderKeyMeta{}
+	if len(subjects) == 0 {
+		return out, nil
+	}
+	rows, err := db.New(s.pool).ListProviderKeyMetas(ctx, subjects)
+	if err != nil {
+		return nil, fmt.Errorf("store: list provider key meta: %w", err)
+	}
+	for _, row := range rows {
+		out[row.Subject] = ProviderKeyMeta{Provider: row.Provider, Label: row.Label, Last4: row.Last4}
+	}
+	return out, nil
+}
+
 // DeleteProviderKey removes the subject's key for provider.
 func (s *Store) DeleteProviderKey(ctx context.Context, subject, provider string) error {
 	if err := db.New(s.pool).DeleteProviderKey(ctx, db.DeleteProviderKeyParams{

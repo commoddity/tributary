@@ -26,6 +26,11 @@ FROM user_provider_keys
 WHERE subject = sqlc.arg(subject)
   AND provider = sqlc.arg(provider);
 
+-- name: ListProviderKeyMetas :many
+SELECT subject, provider, label, last4
+FROM user_provider_keys
+WHERE subject = ANY(sqlc.arg(subjects)::text[]);
+
 -- name: DeleteProviderKey :exec
 DELETE FROM user_provider_keys
 WHERE subject = sqlc.arg(subject)

@@ -55,6 +55,13 @@ updated.
 - Keep the interface minimal: no key listing, no reveal, no per-provider key management
   beyond DeepSeek in v0-beta.
 
+## Commits
+
+| S | Subject | SHA |
+| --- | --- | --- |
+| S1 | `V0B F01 T03 S1 Record the admin key capture plan.` | `89de2f0` |
+| S2 | `V0B F01 T03 S2 Add the provider key metadata list query.` | — |
+
 ## Execution plan (filled by /task-1-plan)
 
 **Date:** 2026-12-16

@@ -79,6 +79,44 @@ func (q *Queries) GetProviderKeyMeta(ctx context.Context, arg GetProviderKeyMeta
 	return i, err
 }
 
+const listProviderKeyMetas = `-- name: ListProviderKeyMetas :many
+SELECT subject, provider, label, last4
+FROM user_provider_keys
+WHERE subject = ANY($1::text[])
+`
+
+type ListProviderKeyMetasRow struct {
+	Subject  string
+	Provider string
+	Label    string
+	Last4    string
+}
+
+func (q *Queries) ListProviderKeyMetas(ctx context.Context, subjects []string) ([]ListProviderKeyMetasRow, error) {
+	rows, err := q.db.Query(ctx, listProviderKeyMetas, subjects)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListProviderKeyMetasRow
+	for rows.Next() {
+		var i ListProviderKeyMetasRow
+		if err := rows.Scan(
+			&i.Subject,
+			&i.Provider,
+			&i.Label,
+			&i.Last4,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const upsertProviderKey = `-- name: UpsertProviderKey :exec
 INSERT INTO user_provider_keys (
   subject, provider, label, last4, key_hash, nonce, ciphertext

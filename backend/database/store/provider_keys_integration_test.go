@@ -97,6 +97,48 @@ func TestProviderKeys(t *testing.T) {
 	}
 }
 
+func TestProviderKeyListMetadata(t *testing.T) {
+	st := testStore
+	ctx := context.Background()
+	st.UseKeyring(testStoreKeyring(t))
+	const plantedA = "sk-test-planted-provider-key-0007"
+	const plantedB = "sk-test-planted-provider-key-0008"
+	subjectA := "provider-key-a-" + uuid.NewString()
+	subjectB := "provider-key-b-" + uuid.NewString()
+	missing := "provider-key-missing-" + uuid.NewString()
+	t.Cleanup(func() {
+		for _, s := range []string{subjectA, subjectB} {
+			if err := st.DeleteProviderKey(context.Background(), s, "deepseek"); err != nil {
+				t.Errorf("cleanup provider key: %v", err)
+			}
+		}
+	})
+	if _, err := st.SetProviderKey(ctx, subjectA, "deepseek", "alpha", plantedA); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SetProviderKey(ctx, subjectB, "deepseek", "beta", plantedB); err != nil {
+		t.Fatal(err)
+	}
+
+	metas, err := st.ListProviderKeyMeta(ctx, []string{subjectA, subjectB, missing})
+	if err != nil {
+		t.Fatalf("ListProviderKeyMeta: %v", err)
+	}
+	if got := metas[subjectA]; got.Provider != "deepseek" || got.Label != "alpha" || got.Last4 != plantedA[len(plantedA)-4:] {
+		t.Fatalf("meta A = %+v", got)
+	}
+	if got := metas[subjectB]; got.Provider != "deepseek" || got.Label != "beta" || got.Last4 != plantedB[len(plantedB)-4:] {
+		t.Fatalf("meta B = %+v", got)
+	}
+	if _, ok := metas[missing]; ok {
+		t.Fatal("missing subject returned metadata")
+	}
+	empty, err := st.ListProviderKeyMeta(ctx, nil)
+	if err != nil || len(empty) != 0 {
+		t.Fatalf("empty list = %v, %v", empty, err)
+	}
+}
+
 func TestProviderKeyRejectsMalformed(t *testing.T) {
 	st := testStore
 	ctx := context.Background()
