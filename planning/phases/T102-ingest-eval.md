@@ -1,6 +1,6 @@
 # T102 — The ingest eval, its survey mode, and its fixtures
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F13
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T74
@@ -40,12 +40,12 @@ Fixtures live in `backend/corpus/testdata/` with neutral, invented titles so
 
 ## Requirements
 
-- [ ] `backend/evals/ingest.go` provides a pure scorer over an extracted `corpus.Body`.
-- [ ] The scorer is table-testable with no model, database or network.
-- [ ] `eval ingest --manifest PATH` in `backend/cli/cmd_eval.go` renders the scorecard and
+- [x] `backend/evals/ingest.go` provides a pure scorer over an extracted `corpus.Body`.
+- [x] The scorer is table-testable with no model, database or network.
+- [x] `eval ingest --manifest PATH` in `backend/cli/cmd_eval.go` renders the scorecard and
       diffs it against the previous run at `backend/evals/out/ingest/scorecard.json`.
-- [ ] `make eval-ingest` wires the target.
-- [ ] Committed fixtures reproduce each defect shape with invented titles.
+- [x] `make eval-ingest` wires the target.
+- [x] Committed fixtures reproduce each defect shape with invented titles.
 
 ## Tests to add
 
@@ -179,3 +179,30 @@ Invariants:
 
 - Stored re-import proof (`T103`).
 - Extractor behavior changes (`T75`).
+
+## Verification
+
+- `go -C backend test ./evals/ -run 'TestIngest|TestSurvey' -v` — PASS (8 tests).
+- `go -C backend test ./cli/ -run TestEvalIngest -v` — PASS (2 tests).
+- `make fixture-terms` — clean.
+- `make verify` — green (golangci-lint, tests, web lint/build, go build, fixture-term scan).
+
+## Files Modified
+
+- `backend/evals/ingest.go`, `backend/evals/ingest_test.go`
+- `backend/cli/eval_ingest.go`, `backend/cli/eval_ingest_test.go`, `backend/cli/cmd_eval.go`
+- `backend/corpus/testdata/epubs/{nav-titles,ncx-titles,single-document,toc-range,endnotes-tail}.epub`
+- `Makefile`, `docs/src/content/docs/evaluation.md`
+- `planning/phases/T102-ingest-eval.md`, `planning/phases/INDEX.md`
+
+## Learnings
+
+The scorer has to be tolerant of the pre-T75 shape: the nav-titles fixture still extracts with bare `Section N` paths today, so the CLI survey test asserts exit 1 (the gate working) rather than exit 0. The gate intentionally allows a single-section book to pass while a multi-section book with bare paths fails.
+
+## Manual test
+
+1. Create a temp manifest directory with a fixture EPUB:
+   `mkdir -p /tmp/ingest-survey && cp backend/corpus/testdata/epubs/nav-titles.epub /tmp/ingest-survey/ && printf '%s\n' '{"file":"nav-titles.epub","kind":"book","title":"Orchard Book","external_id":"fx-1","canonical_url":"https://example.invalid/orchard.epub","source":{"name":"Neutral Press"}}' > /tmp/ingest-survey/manifest.jsonl`
+2. Run the survey:
+   `go -C backend run ./cmd/tributary-cli eval ingest --manifest /tmp/ingest-survey/manifest.jsonl --out /tmp/ingest-survey/out`
+   Success: a per-work scorecard line appears, `scorecard.json` is written, and the exit code is 1 because the extracted shape currently has bare `Section N` paths (the failing state T75 fixes).
