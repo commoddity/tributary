@@ -1,6 +1,6 @@
 # T03 — Admin endpoints and view for user provider keys
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F01
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T02
@@ -25,26 +25,70 @@ updated.
 | 2026-12-16 | created | — | Pending | stub from the confirmed F01 intent | |
 | 2026-12-16 | planned | Pending | Planned | execution plan filled | |
 | 2026-12-16 | started | Planned | InProgress | execution started | |
+| 2026-12-16 | executed | InProgress | InProgress | all slices committed, verify green | |
+| 2026-12-16 | completed | InProgress | Done | verify green, definition of done applied | |
+
+## Learnings
+
+Nothing to capture — session was routine.
+
+## Manual test
+
+1. Start the local stack with `TRIBUTARY_KEYS__ENCRYPTION_KEY` set (`openssl rand -base64 32`).
+2. As an admin, invite a user with `key` and `label`: the response returns `ticket` and
+   never the key; `GET /v1/admin/users` shows `key: {provider, label, last4}`.
+3. `PUT /v1/admin/users/{id}/key` with a new `sk-...` key returns metadata only; an invalid
+   key returns 400 `invalid_key` with no key in the body or logs.
+4. Open `/admin` as admin: invite form shows key/label inputs, the users table shows the
+   key column, and the per-user replace-key form clears after saving.
+
+## Files Modified
+
+- `backend/database/queries/provider_keys.sql`
+- `backend/database/sqlc/provider_keys.sql.go` (regenerated)
+- `backend/database/store/provider_keys.go`
+- `backend/database/store/provider_keys_integration_test.go`
+- `backend/admin/provider_keys.go` (new)
+- `backend/admin/writes.go`, `backend/admin/writes_test.go`
+- `backend/admin/admin.go`, `backend/admin/admin_test.go`
+- `backend/server/routes.go`
+- `backend/openapi.yaml`
+- `backend/cmd/tributary/main.go`
+- `frontend/src/lib/admin.ts`
+- `frontend/src/views/AdminView.vue`, `frontend/src/views/AdminView.test.ts`
+- `frontend/src/views/AdminPage.vue`
+- `docs/src/content/docs/reference/configuration.md`
+- `docs/src/content/docs/self-hosting/auth.md`
 
 ## Requirements
 
-- [ ] `POST /v1/admin/users` accepts an optional DeepSeek key in the invite body, stores
+- [x] `POST /v1/admin/users` accepts an optional DeepSeek key in the invite body, stores
       it through the T02 store against the new user's id, and still returns the ticket
       URL; an invalid key rejects the invite with the validation error.
-- [ ] `PUT /v1/admin/users/{id}/key` sets or replaces a user's key and returns metadata
+- [x] `PUT /v1/admin/users/{id}/key` sets or replaces a user's key and returns metadata
       only; the route is admin-gated like the other `/v1/admin/*` routes.
-- [ ] User list/read responses include key metadata (last4, label) and never the key,
+- [x] User list/read responses include key metadata (last4, label) and never the key,
       hash, or ciphertext; no handler logs the submitted key.
-- [ ] `AdminView.vue` gains an optional key field on the invite form, a replace-key
+- [x] `AdminView.vue` gains an optional key field on the invite form, a replace-key
       action, and a key-metadata column; `backend/openapi.yaml` documents both payloads
       and the new route.
-- [ ] Tests: handler tests for invite-with-key, replace-key, invalid-key rejection,
+- [x] Tests: handler tests for invite-with-key, replace-key, invalid-key rejection,
       and that responses/logs never contain the key; `make verify` green.
 
 ## Verification
 
 - `make verify` green; the admin screen builds and its tests pass.
+- `make test-integration`: store provider-key list test passes against Compose DB.
+- `yarn --cwd frontend vitest run src/views/AdminView.test.ts`: 11 passed.
+- Key-leak tests plant `sk-test-planted-*` strings and assert neither response bodies nor
+  captured JSON logs contain them.
 - Definition of done: `planning/checklists/definition-of-done.md`.
+- Security checklist: secrets stay out of logs/responses (planted-key tests); input
+  validated via `keys.ValidateDeepSeekKey` before use; admin routes gated by `auth.AdminManage`;
+  bound sqlc parameters; no new deps; no destructive changes; revertable.
+- Observability: set_key logs success and failure with operation and error class, no keys.
+- Dialectic: nothing to capture — session was routine (comment-policy and typecheck
+  failures were caught by existing checks).
 
 ## Notes
 
@@ -63,7 +107,8 @@ updated.
 | S2 | `V0B F01 T03 S2 Add the provider key metadata list query.` | `3a1a83c` |
 | S3 | `V0B F01 T03 S3 Accept provider keys in the admin write handlers.` | `b8497f3` |
 | S4 | `V0B F01 T03 S4 Document the admin provider key payloads and route.` | `de899bc` |
-| S5 | `V0B F01 T03 S5 Add provider key fields and actions to the admin view.` | — |
+| S5 | `V0B F01 T03 S5 Add provider key fields and actions to the admin view.` | `bd21282` |
+| S6 | `V0B F01 T03 S6 Record close-out for the admin key capture.` | — |
 
 ## Execution plan (filled by /task-1-plan)
 
