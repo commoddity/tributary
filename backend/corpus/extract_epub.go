@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"sort"
 	"strings"
 
 	"golang.org/x/net/html"
@@ -106,28 +107,24 @@ func extractEPUB(ctx context.Context, item Item, ref string, opts Options) (Body
 
 	var sections []Section
 	var warnings []string
-	direct := map[string]bool{}
-	seenTarget := map[string]bool{}
-	dupeTarget := false
 	spineFiles := map[string]bool{}
 	totalChars := 0
 	for _, d := range docs {
 		spineFiles[d.entry] = true
 		totalChars += len([]rune(d.text))
 	}
-	for _, e := range toc.entries {
-		if e.entry == "" || !spineFiles[e.entry] {
-			continue
-		}
-		if seenTarget[e.entry] {
-			dupeTarget = true
-		}
-		seenTarget[e.entry] = true
-		if e.frag == "" {
-			direct[e.entry] = true
+	targetOrder, targetIndex := uniqueTOCSpineTargets(toc, spineFiles)
+	lastTargetIdx := -1
+	for i, d := range docs {
+		if idx, ok := targetIndex[d.entry]; ok && idx > lastTargetIdx {
+			lastTargetIdx = i
 		}
 	}
-	rangeMerge := len(seenTarget) >= 2 && !dupeTarget
+	docs = filterLeadingApparatus(docs, toc, spineFiles, targetIndex, lastTargetIdx)
+	docs = filterSingleDocTitleStub(docs)
+	if len(docs) == 0 {
+		return Body{}, fmt.Errorf("extract epub: no readable sections in %s", display(ref))
+	}
 	singleDoc := len(docs) == 1
 	for _, d := range docs {
 		if singleDoc {
@@ -137,14 +134,21 @@ func extractEPUB(ctx context.Context, item Item, ref string, opts Options) (Body
 			singleDoc = true
 		}
 	}
-	for _, d := range docs {
-		entries := byDoc[d.entry]
-		if isFrontMatterTitle(d.heading) {
+	notesMode := false
+	notesCount := 0
+	for i, d := range docs {
+		if isApparatusDoc(d) {
 			continue
 		}
+		entries := byDoc[d.entry]
 		title := d.heading
 		if title == "" {
 			if name, ok := toc.nameFor(d.entry); ok {
+				title = name
+			}
+		}
+		if title == "" {
+			if name, ok := toc.entriesFirstTitle(d.entry); ok {
 				title = name
 			}
 		}
@@ -154,14 +158,22 @@ func extractEPUB(ctx context.Context, item Item, ref string, opts Options) (Body
 		if len(entries) == 0 && singleDoc {
 			entries = toc.entriesFor(d.entry)
 		}
-		secs, misses := sectionsForDocWarn(d, entries, toc, singleDoc)
+		if isTrailingNotesCandidate(singleDoc, targetOrder, entries, targetIndex, d.entry, i, lastTargetIdx) {
+			notesMode = true
+		}
+		if notesMode && len(entries) == 0 {
+			notesCount++
+			sections = append(sections, trailingNoteSection(d, notesCount))
+			continue
+		}
+		secs, misses := sectionsForDocWarn(d, entries, toc, singleDoc, i+1)
 		if misses > 0 {
 			warnings = append(warnings, fmt.Sprintf("unresolved toc fragment in %s", path.Base(d.entry)))
 		}
 		if len(secs) == 0 {
 			continue
 		}
-		if rangeMerge && len(entries) == 0 && len(secs) == 1 && !direct[d.entry] && len(sections) > 0 {
+		if len(entries) == 0 && len(secs) == 1 && len(targetOrder) > 0 && i < lastTargetIdx && !hasTOCEntry(targetIndex, d.entry) && len(sections) > 0 {
 			prev := &sections[len(sections)-1]
 			prev.Text = strings.TrimSpace(prev.Text + " " + secs[0].Text)
 			continue
@@ -177,6 +189,9 @@ func extractEPUB(ctx context.Context, item Item, ref string, opts Options) (Body
 		return Body{}, fmt.Errorf("extract epub: no readable sections in %s", display(ref))
 	}
 	body.Sections = sections
+	if pagePerFile(docs) {
+		body.Meta.Shape = ShapePagePerFile
+	}
 	body.Warnings = warnings
 	return body, nil
 }
@@ -188,7 +203,7 @@ type spineDoc struct {
 	heading string
 }
 
-func sectionsForDocWarn(d spineDoc, entries []tocEntry, t toc, singleDoc bool) ([]Section, int) {
+func sectionsForDocWarn(d spineDoc, entries []tocEntry, t toc, singleDoc bool, docIndex int) ([]Section, int) {
 	var fragEntries []tocEntry
 	for _, e := range entries {
 		if e.frag != "" {
@@ -227,7 +242,7 @@ func sectionsForDocWarn(d spineDoc, entries []tocEntry, t toc, singleDoc bool) (
 		}
 	}
 	if title == "" {
-		title = fmt.Sprintf("Section %d", 1)
+		title = fmt.Sprintf("Section %d", docIndex)
 	}
 	return []Section{{Path: []string{title}, Title: title, Text: d.text}}, anchorMisses
 }
@@ -259,18 +274,22 @@ func splitByAnchorsWarn(d spineDoc, entries []tocEntry) ([]Section, int) {
 		return nil, len(entries)
 	}
 	text, bounds := anchoredText(doc)
-	var out []Section
-	misses := 0
-	for i, e := range entries {
-		pos, ok := bounds[e.frag]
-		if !ok {
-			misses++
-			continue
+	ordered := make([]tocEntry, 0, len(entries))
+	for _, e := range entries {
+		if _, ok := bounds[e.frag]; ok {
+			ordered = append(ordered, e)
 		}
-		start := pos
+	}
+	sort.SliceStable(ordered, func(i, j int) bool {
+		return bounds[ordered[i].frag] < bounds[ordered[j].frag]
+	})
+	var out []Section
+	misses := len(entries) - len(ordered)
+	for i, e := range ordered {
+		start := bounds[e.frag]
 		end := len(text)
-		if i+1 < len(entries) {
-			if next, ok := bounds[entries[i+1].frag]; ok && next > start {
+		if i+1 < len(ordered) {
+			if next := bounds[ordered[i+1].frag]; next > start {
 				end = next
 			}
 		}
@@ -472,6 +491,7 @@ func splitByParagraphs(paras []string, title string) ([]Section, bool) {
 			}
 			chPath = append(chPath, part)
 		case "roman":
+			chPath = nil
 			if chapter != "" {
 				chPath = []string{chapter}
 			}
@@ -786,13 +806,205 @@ func cleanEPUBPath(p string) string {
 	return strings.TrimPrefix(p, "/")
 }
 
-func isFrontMatterTitle(title string) bool {
-	switch strings.ToLower(strings.TrimSpace(title)) {
-	case "table of contents", "contents", "copyright", "title page",
-		"cover", "colophon", "acknowledgements", "acknowledgments":
+func hasTOCEntry(targetIndex map[string]int, entry string) bool {
+	_, ok := targetIndex[entry]
+	return ok
+}
+
+func uniqueTOCSpineTargets(toc toc, spineFiles map[string]bool) ([]string, map[string]int) {
+	targetOrder := []string{}
+	targetIndex := map[string]int{}
+	for _, e := range toc.entries {
+		if e.entry == "" || !spineFiles[e.entry] {
+			continue
+		}
+		if _, ok := targetIndex[e.entry]; !ok {
+			targetIndex[e.entry] = len(targetOrder)
+			targetOrder = append(targetOrder, e.entry)
+		}
+	}
+	return targetOrder, targetIndex
+}
+
+func isTrailingNotesCandidate(singleDoc bool, targetOrder []string, entries []tocEntry, targetIndex map[string]int, entry string, i, lastTargetIdx int) bool {
+	return !singleDoc && len(targetOrder) >= 2 && len(entries) == 0 && !hasTOCEntry(targetIndex, entry) && i > lastTargetIdx
+}
+
+func isApparatusDoc(d spineDoc) bool {
+	low := strings.ToLower(strings.TrimSpace(d.text))
+	base := strings.ToLower(path.Base(d.entry))
+	if base == "notice.html" || base == "notice.xhtml" || base == "nav.xhtml" {
+		return true
+	}
+	if strings.HasPrefix(low, "notice this book was produced in epub format by the internet archive") {
+		return true
+	}
+	if isContentsPage(low) || isTitlePage(low) {
+		return true
+	}
+	if strings.HasPrefix(low, "cover design:") || strings.HasPrefix(low, "copyright ©") {
+		return true
+	}
+	if strings.Contains(low, "all rights reserved") && len([]rune(low)) < 900 {
+		return true
+	}
+	if strings.HasPrefix(low, "a bestselling classic") {
 		return true
 	}
 	return false
+}
+
+func isContentsPage(low string) bool {
+	if len([]rune(low)) > 2500 {
+		return false
+	}
+	if strings.Contains(low, "table of contents") {
+		return true
+	}
+	runes := []rune(low)
+	head := low
+	if len(runes) > 160 {
+		head = string(runes[:160])
+	}
+	if strings.Contains(head, "contents") {
+		return true
+	}
+	if len(runes) < 900 && (strings.HasPrefix(low, "chapter ") || strings.HasPrefix(low, "part ")) {
+		digits := 0
+		for _, r := range low {
+			if r >= '0' && r <= '9' {
+				digits++
+			}
+		}
+		if digits >= 6 && !strings.Contains(low, ".") {
+			return true
+		}
+	}
+	return false
+}
+
+func isTitlePage(low string) bool {
+	if len([]rune(low)) > 220 {
+		return false
+	}
+	compact := spacedLetters(low)
+	if !strings.Contains(low, "copyright") && !strings.Contains(compact, "authorized") && !strings.Contains(low, "edition") && !strings.Contains(low, "foreword by") {
+		return false
+	}
+	return true
+}
+
+func spacedLetters(s string) string {
+	var b strings.Builder
+	lastSpace := false
+	for _, r := range s {
+		if r == ' ' || r == '\t' || r == '\n' {
+			if !lastSpace {
+				b.WriteRune(' ')
+			}
+			lastSpace = true
+			continue
+		}
+		lastSpace = false
+		b.WriteRune(r)
+	}
+	return strings.Join(strings.Fields(strings.ToLower(b.String())), "")
+}
+
+func filterSingleDocTitleStub(docs []spineDoc) []spineDoc {
+	if len(docs) != 2 {
+		return docs
+	}
+	first := len([]rune(strings.TrimSpace(docs[0].text)))
+	second := len([]rune(strings.TrimSpace(docs[1].text)))
+	if first > 0 && first < 250 && second > 0 && second*10 >= (first+second)*8 {
+		return docs[1:]
+	}
+	return docs
+}
+
+func filterLeadingApparatus(docs []spineDoc, _ toc, _ map[string]bool, targetIndex map[string]int, lastTargetIdx int) []spineDoc {
+	if lastTargetIdx < 0 || len(targetIndex) == 0 {
+		return docs
+	}
+	firstTarget := -1
+	for i, d := range docs {
+		if _, ok := targetIndex[d.entry]; ok {
+			firstTarget = i
+			break
+		}
+	}
+	if firstTarget <= 0 {
+		return docs
+	}
+	out := make([]spineDoc, 0, len(docs))
+	for _, d := range docs[:firstTarget] {
+		if d.heading != "" && !isFrontMatterTitle(d.heading) {
+			out = append(out, d)
+		}
+	}
+	for _, d := range docs[firstTarget:] {
+		if _, ok := targetIndex[d.entry]; !ok && d.heading != "" {
+			if isFrontMatterTitle(d.heading) {
+				continue
+			}
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
+func pagePerFile(docs []spineDoc) bool {
+	if len(docs) == 0 {
+		return false
+	}
+	total, pageHeaded := 0, 0
+	for _, d := range docs {
+		if isApparatusDoc(d) {
+			continue
+		}
+		total++
+		if hasPageHead(d.text) {
+			pageHeaded++
+		}
+	}
+	return total > 0 && pageHeaded*10 >= total*9
+}
+
+func hasPageHead(text string) bool {
+	trimmed := strings.TrimSpace(text)
+	if len(trimmed) < 5 || !strings.EqualFold(trimmed[:4], "page") {
+		return false
+	}
+	i := 4
+	for i < len(trimmed) && (trimmed[i] == ' ' || trimmed[i] == '	') {
+		i++
+	}
+	start := i
+	for i < len(trimmed) && trimmed[i] >= '0' && trimmed[i] <= '9' {
+		i++
+	}
+	return i > start
+}
+
+func trailingNoteSection(d spineDoc, n int) Section {
+	label := fmt.Sprintf("Notes %d", n)
+	return Section{
+		Path:  []string{"Notes", label},
+		Title: label,
+		Text:  d.text,
+	}
+}
+
+func isFrontMatterTitle(title string) bool {
+	low := strings.ToLower(strings.TrimSpace(title))
+	switch low {
+	case "table of contents", "contents", "copyright", "title page",
+		"cover", "colophon", "acknowledgements", "acknowledgments",
+		"abbreviations", "list of abbreviations", "editorial note":
+		return true
+	}
+	return strings.Contains(low, " - ") && strings.Contains(low, "notice")
 }
 
 func openEPUB(ctx context.Context, item Item, ref string, opts Options) (*zip.Reader, func(), error) {

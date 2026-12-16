@@ -33,7 +33,17 @@ type Body struct {
 // precision survives.
 type ArtifactMeta struct {
 	PublishedAt string
+	Shape       Shape
 }
+
+// Shape names a book's extraction shape when the spine declares no chapters.
+type Shape string
+
+// Extraction shapes.
+const (
+	ShapeChapters    Shape = "chapters"
+	ShapePagePerFile Shape = "page-per-file"
+)
 
 // itemMediaIsBookFile reports whether a book item's locator names an EPUB or
 // PDF, which is what makes the redirect-following download safe to use.
