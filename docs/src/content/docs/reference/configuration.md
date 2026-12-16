@@ -215,9 +215,9 @@ The admin routes exist only when `identity.management_client_id` and
 
 | Route | Behaviour |
 | --- | --- |
-| `GET /v1/admin/users` | Every user with their role, today's answered questions, and their effective daily limit. `limit_is_override` is true when the limit came from `app_metadata.tributary` rather than the instance default. Each user also carries `key` metadata (`provider`, `label`, `last4`) or `null`; the raw key, hash and ciphertext are never returned. |
+| `GET /v1/admin/users` | Every user with their role, today's answered questions, their effective daily limit, and `spend_usd` (their month-to-date settled spend). `limit_is_override` is true when the limit came from `app_metadata.tributary` rather than the instance default. Each user also carries `key` metadata (`provider`, `label`, `last4`) or `null`; the raw key, hash and ciphertext are never returned. |
 | `GET /v1/admin/settings` | The instance defaults: `daily_quick`, `daily_research`, `monthly_cap_usd`. |
-| `GET /v1/admin/spend` | `spend_usd`, `outstanding_usd`, `cap_usd` for the current UTC month. |
+| `GET /v1/admin/spend` | `spend_usd` and `outstanding_usd` (instance totals), `cap_usd`, and `subjects` (per-subject `{spend_usd, outstanding_usd}`) for the current UTC month. |
 | `POST /v1/admin/users` | Invite: `{email, role, key?, label?}`. An optional DeepSeek API key (`sk-...`) is validated and stored encrypted for the new user; an invalid key returns 400 `invalid_key` before the user is created. Returns `{id, ticket}`; the ticket is a one-time password-change link. A duplicate email is 409 `user_exists`. |
 | `PUT /v1/admin/users/{id}/key` | `{key, label?}`. Sets or replaces that user's DeepSeek API key and returns metadata only (`provider`, `label`, `last4`). An invalid key returns 400 `invalid_key`; the key is never echoed in errors or logs. |
 | `PUT /v1/admin/users/{id}/roles` | `{role}`, one of `reader`, `researcher`, `admin`. Refuses to change the caller's own role: 403 `cannot_change_own_role`. |
