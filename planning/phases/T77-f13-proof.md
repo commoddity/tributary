@@ -269,7 +269,8 @@ extractor reads `dc:date` without replacing the manifest date silently.
   respectively, with nested paths for 21357 and 21335 (e.g. `1. The Scope of Orientalism > I.
   Knowing the Oriental`, `CHAPTER ONE > 1. A series of embarrassing questions`).
 - Page-per-file shape: `body.Meta.Shape == ShapePagePerFile` and the import logs the
-  `book is page-per-file` warning for both page-per-file books.
+  `book is page-per-file` warning for both page-per-file books (live import log,
+  `external_id` 20459 and 20426, 2026-12-16).
 - Front matter: no stored chunk in any of the seven works matches a contents page,
   copyright page, publisher blurb or Internet Archive notice.
 - Existing integration proofs: `TestReimport_rewritesAffectedRows`, `TestStoredProof_catchesNoOpBump`, and `TestProof_*` cover the fixture-level assertions without naming a real work.
@@ -283,6 +284,8 @@ extractor reads `dc:date` without replacing the manifest date silently.
 | F13 T77 S1 Add the proof assertions over the extraction depths. | e257a54 |
 | F13 T77 S2 Resolve the EPUB extraction depths and mark page-per-file books. | 55df01e |
 | F13 T77 S3 Record the page-per-file shape in the import warning. | 0963d57 |
+| F13 T77 S4 Record the F13 proof figures and close the task. | aae162b |
+| F13 T77 S5 Read the page running head from the document title. | 4cf0ed8 |
 
 ## Learnings
 
