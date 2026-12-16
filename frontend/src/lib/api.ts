@@ -34,6 +34,8 @@ export type CitationPayload = {
   /** The work a compilation section reproduces, separate from its container. */
   reproduced_work?: string;
   reproduced_authors?: string[];
+  /** The claim the passage was quoted for, built from server facts. */
+  claim?: string;
 };
 
 export type ConversationSummary = {

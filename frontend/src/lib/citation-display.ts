@@ -40,6 +40,8 @@ export type CitationDetails = {
   /** For a compilation, the work the passage reproduces and its authors. */
   reproducedWork: string
   reproducedAuthors: string
+  /** Server-built claim the passage was quoted for. */
+  claim: string
 }
 
 export function citationChipLabel(citation: CitationPayload): string {
@@ -202,6 +204,7 @@ export function citationDetails(citation: CitationPayload): CitationDetails {
     quote: (citation.quote ?? '').trim(),
     reproducedWork: (citation.reproduced_work ?? '').trim(),
     reproducedAuthors: formatAuthors(citation.reproduced_authors),
+    claim: (citation.claim ?? '').trim(),
   }
 }
 

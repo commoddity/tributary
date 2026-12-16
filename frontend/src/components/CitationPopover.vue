@@ -136,13 +136,13 @@ const open = ref(false)
         <!-- Metadata stays fixed at the top; only the source list scrolls, so the
              title and actions can never be scrolled out of reach. -->
         <div class="flex shrink-0 flex-col gap-2 pr-5">
-          <!-- Publication only: repeating the title here made a book's card show
-               the same words twice. -->
-          <p
-            v-if="details.source"
-            class="text-muted-foreground text-xs tracking-wide uppercase"
-          >
-            {{ details.source }}
+          <!-- Chapter first: where the passage sits is what a reader checks
+               before who published the container. -->
+          <p v-if="details.sectionPath.length > 0" class="text-xs font-medium">
+            <template v-for="(part, index) in details.sectionPath" :key="index">
+              <span v-if="index > 0" class="text-muted-foreground" aria-hidden="true"> › </span>
+              <span>{{ part }}</span>
+            </template>
           </p>
 
           <h3 v-if="details.title" class="text-sm leading-snug font-semibold">
@@ -155,16 +155,14 @@ const open = ref(false)
             <span v-if="details.date">{{ details.date }}</span>
           </p>
 
-          <p v-if="details.kind || details.section" class="text-muted-foreground text-xs">
-            <span v-if="details.kind">{{ details.kind }}</span>
-            <span v-if="details.kind && details.section"> · </span>
-            <span v-if="details.section">{{ details.section }}</span>
-          </p>
-
           <p v-if="details.reproducedWork" class="text-xs text-muted-foreground">
             Reproducing <span class="font-medium">{{ details.reproducedWork }}</span><span
               v-if="details.reproducedAuthors"
             >, {{ details.reproducedAuthors }}</span>
+          </p>
+
+          <p v-if="details.claim" class="text-xs text-muted-foreground" data-testid="citation-claim">
+            Cited for: {{ details.claim }}
           </p>
 
           <p v-if="details.summary" class="text-sm leading-relaxed">
@@ -198,6 +196,12 @@ const open = ref(false)
             {{ details.quote }}
           </blockquote>
         </div>
+
+        <p v-if="details.source || details.kind" class="shrink-0 text-xs text-muted-foreground">
+          <span v-if="details.source">{{ details.source }}</span>
+          <span v-if="details.source && details.kind"> · </span>
+          <span v-if="details.kind">{{ details.kind }}</span>
+        </p>
 
         <a
           v-if="details.externalUrl"
