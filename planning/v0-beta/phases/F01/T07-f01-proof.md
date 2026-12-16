@@ -62,7 +62,9 @@ Run on the local stack without paid APIs. Walkthrough table is in Notes. Results
 | S4 | V0B F01 T07 S4 Record the local auth walkthrough. | `f83d9f4` |
 | S5 | V0B F01 T07 S5 Document the auth hardening review. | `5da3847` |
 | S6 | V0B F01 T07 S6 Record close-out for the F01 proof. | `29fc988` |
-| S7 | V0B F01 T07 S7 Write the F01 study note. | — |
+| S7 | V0B F01 T07 S7 Write the F01 study note. | `1f82904` |
+| S8 | V0B F01 T07 S8 Cover the remaining auth and key claims with tests. | `0c94c45` |
+| S9 | V0B F01 T07 S9 Correct the auth policy claim in the docs. | — |
 
 ## Execution plan (filled by /task-1-plan)
 
@@ -168,7 +170,7 @@ and keys below are placeholders.
 
 | Step | Action | Observable result |
 | ---- | ------ | ----------------- |
-| Signup guard | `GET /api/v2/connections` (management token, redacted) | `Username-Password-Authentication` reports `disable_signup: true` and `brute_force_protection: true` |
+| Signup guard | `GET /api/v2/connections` (management token, redacted) | `Username-Password-Authentication` reports `disable_signup: true` and `options.brute_force_protection: true` (server default) |
 | Signup guard | `POST /dbconnections/signup` for a new email | `400 {"error":"invalid_signup","error_description":"sign-up is disabled for this connection"}` |
 | Admin invite | `POST /v1/admin/users` `{"email":"walk-…@example.test","role":"reader"}` with admin user token | `201` with `id: auth0|…` and `ticket: https://localhost:8443/…` (redacted); `GET /v1/admin/users` lists the user as `reader`, `daily_quick_limit: 20`, `limit_is_override: false`, `key: null`, `spend_usd: 0` |
 | Ticket handoff | `GET` ticket URL (with `za_reset` cookie jar) | `200` password form at `/u/reset-password` with hidden `ticket` + `csrf` fields |
@@ -179,7 +181,7 @@ and keys below are placeholders.
 | Limits override | `PUT /v1/admin/users/{id}/limits` `{"daily_quick":7,"daily_research":2}` | `204`; admin row shows `daily_quick_limit: 7`, `limit_is_override: true` |
 | No key refusal | `POST /v1/research` as keyless `researcher` | `400 {"error":"key_missing","message":"add a DeepSeek API key in the admin panel before starting research"}`; created job is cancelled and its reservation released |
 | Key set | `PUT /v1/admin/users/{id}/key` with synthetic `sk-test-…` key | `200 {"provider":"deepseek","label":"walkthrough key","last4":"0001"}`; admin list shows metadata only (no raw key; raw key absent from API logs); malformed key returns `400 invalid_key` |
-| Sign-in limits / password policy review | `GET /api/v2/connections` after `make auth-down && make auth-up` with approved seed | `disable_signup: true`, `brute_force_protection: true`, `password_options.complexity.min_length: 12` |
+| Sign-in limits / password policy review | `GET /api/v2/connections` after `make auth-down && make auth-up` with approved seed | `disable_signup: true`, `options.brute_force_protection: true` (server default), `password_options.complexity.min_length: 12` |
 | Metered call | API pointed at a local fake DeepSeek endpoint; keyed `researcher` creates research | `200` plan created; fake received 1 `chat/completions` call with the user's stored key (suffix `0004`), not the instance env key; `GET /v1/admin/spend` records non-zero `spend_usd` against that subject (`outstanding_usd: 0`) |
 
 Gaps found and fixed while walking the path:

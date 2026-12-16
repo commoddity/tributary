@@ -289,10 +289,12 @@ the admin screen; the per-subject cap is shown next to spend on the same screen.
 
 ## Sign-in limits and password policy
 
-**Sign-in brute-force protection.** The local seed keeps `brute_force_protection: true` on
-`Username-Password-Authentication`, so the auth server throttles repeated failed sign-ins
-itself. Tributary adds no separate sign-in rate limiter; on a real tenant leave brute-force
-protection on for the database connection.
+**Sign-in brute-force protection.** The local zeroauthy connection defaults
+`options.brute_force_protection: true` on `Username-Password-Authentication`, so the auth
+server throttles repeated failed sign-ins itself (zeroauthy also defaults
+`security.login_max_attempts` / `login_lockout_seconds` and an Authentication API token
+bucket). Tributary adds no separate sign-in rate limiter; on a real tenant leave
+brute-force protection on for the database connection.
 
 **Password policy.** The local seed hardens the connection's password options to
 `password_options.complexity.min_length: 12` (Auth0 defaults to 8, with
