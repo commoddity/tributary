@@ -25,12 +25,14 @@ import (
 	"github.com/commoddity/tributary/backend/contract"
 	"github.com/commoddity/tributary/backend/database/migrations"
 	db "github.com/commoddity/tributary/backend/database/sqlc"
+	keyspkg "github.com/commoddity/tributary/backend/keys"
 )
 
 // Store is a connection pool plus the queries built on it.
 type Store struct {
-	pool *pgxpool.Pool
-	url  string
+	pool    *pgxpool.Pool
+	url     string
+	keyring *keyspkg.Keyring
 }
 
 // Open parses databaseURL and returns a lazily connecting pool with the

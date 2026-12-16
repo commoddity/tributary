@@ -1,10 +1,11 @@
-# Publish the runtime architecture diagram
+# T13 — Publish the runtime architecture diagram
 
 **Status**: Pending
 **Feature**: F03
+**Origin**: moved from the MVP tree (old F15 T82) on 2026-12-16
 **Parent INDEX**: [INDEX.md](../INDEX.md)
-**Depends-on**: awaiting stage numbering
-**Next**: awaiting stage numbering
+**Depends-on**: T12
+**Next**: T14
 **Layer**: L7
 **Behavior change**: yes
 **Irreversible**: no
@@ -19,6 +20,7 @@ directory tree already on that page stays. The README sketch stays.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-12 | created | — | Pending | Runtime architecture on the Architecture page | |
+| 2026-12-16 | numbered | Pending | Pending | assigned T13 | |
 
 ## Requirements
 

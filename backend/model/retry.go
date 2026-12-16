@@ -52,10 +52,10 @@ func rateLimitDelay(attempt int) time.Duration {
 	return d
 }
 
-func (c *Chain) callGenerate(ctx context.Context, hop Hop, req GenerateRequest) (GenerateResponse, error) {
+func (c *Chain) callGenerate(ctx context.Context, hop Hop, caller Caller, req GenerateRequest) (GenerateResponse, error) {
 	var last error
 	for attempt := 0; attempt < maxRateLimitAttempts; attempt++ {
-		resp, err := hop.Caller.Generate(ctx, hop.Model, req)
+		resp, err := caller.Generate(ctx, hop.Model, req)
 		if err == nil || !rateLimited(err) {
 			return resp, err
 		}
@@ -70,10 +70,10 @@ func (c *Chain) callGenerate(ctx context.Context, hop Hop, req GenerateRequest) 
 	return GenerateResponse{}, last
 }
 
-func (c *Chain) callStream(ctx context.Context, hop Hop, req GenerateRequest) (Stream, error) {
+func (c *Chain) callStream(ctx context.Context, hop Hop, caller Caller, req GenerateRequest) (Stream, error) {
 	var last error
 	for attempt := 0; attempt < maxRateLimitAttempts; attempt++ {
-		stream, err := hop.Caller.Stream(ctx, hop.Model, req)
+		stream, err := caller.Stream(ctx, hop.Model, req)
 		if err == nil || !rateLimited(err) {
 			return stream, err
 		}

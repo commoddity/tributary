@@ -8,7 +8,7 @@ import (
 	"github.com/commoddity/tributary/backend/config"
 )
 
-func TestNewChainFromConfig_skipsMissingKey(t *testing.T) {
+func TestNewChainFromConfig_keepsDeepSeekForSubjectKeys(t *testing.T) {
 	cfg := config.ModelsConfig{
 		ChatChain: []config.ChainEntry{{Provider: "deepseek", Model: "m"}},
 		Providers: map[string]config.ProviderConfig{"deepseek": {Kind: "deepseek", Implementation: "genkit"}},
@@ -17,8 +17,8 @@ func TestNewChainFromConfig_skipsMissingKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(chain.Chat) != 0 {
-		t.Fatalf("hops=%d", len(chain.Chat))
+	if len(chain.Chat) != 1 || !chain.Chat[0].SubjectKey {
+		t.Fatalf("hops=%+v, want one subject-key DeepSeek hop", chain.Chat)
 	}
 }
 
@@ -94,4 +94,30 @@ func containsAny(s string, subs []string) bool {
 		}
 	}
 	return false
+}
+
+func TestNewChainFromConfigOnlyDeepSeekHopsUseSubjectKeys(t *testing.T) {
+	cfg := config.ModelsConfig{
+		ChatChain: []config.ChainEntry{
+			{Provider: "deepseek", Model: "ds"},
+			{Provider: "kimi", Model: "k"},
+		},
+		Providers: map[string]config.ProviderConfig{
+			"deepseek": {Kind: "deepseek", Implementation: "genkit"},
+			"kimi":     {Kind: "kimi", Implementation: "genkit"},
+		},
+	}
+	chain, err := NewChainFromConfig(context.Background(), cfg, map[string]string{"deepseek": "sk-instance", "kimi": "env-kimi"}, nil, &MemRecorder{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(chain.Chat) != 2 {
+		t.Fatalf("hops = %+v, want deepseek + kimi", chain.Chat)
+	}
+	if !chain.Chat[0].SubjectKey {
+		t.Fatal("deepseek hop should use subject keys")
+	}
+	if chain.Chat[1].SubjectKey {
+		t.Fatal("non-deepseek hop must keep the instance key")
+	}
 }

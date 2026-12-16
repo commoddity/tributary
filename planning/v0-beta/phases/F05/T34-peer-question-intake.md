@@ -1,10 +1,11 @@
-# Peer question intake
+# T34 — Peer question intake
 
 **Status**: Pending
 **Feature**: F05
+**Origin**: moved from the MVP tree (old F17 T90) on 2026-12-16
 **Parent INDEX**: [INDEX.md](../INDEX.md)
-**Depends-on**: awaiting stage numbering
-**Next**: awaiting stage numbering
+**Depends-on**: T33
+**Next**: T35
 **Layer**: L4
 **Behavior change**: yes
 **Irreversible**: no
@@ -28,6 +29,7 @@ operator did not write.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-12 | created | — | Pending | First F05 task; written when the renumber revealed the file never existed | |
+| 2026-12-16 | numbered | Pending | Pending | assigned T34 | |
 
 ## Requirements
 

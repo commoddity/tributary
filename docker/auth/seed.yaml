@@ -108,6 +108,12 @@ tenants:
       - name: Username-Password-Authentication
         # Every client that signs a person in needs the connection enabled.
         enabled_clients: [tributary-web, tributary-local-user]
+        disable_signup: true
+        # Local/invited users set passwords through the ticket flow; keep the
+        # minimum above Auth0's 8-character default.
+        password_options:
+          complexity:
+            min_length: 12
 
     roles:
       - name: reader

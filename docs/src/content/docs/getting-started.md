@@ -23,7 +23,7 @@ Authentication is part of that command, not a variant of it: the API refuses to 
 
 Compose runs the database, the API on `127.0.0.1:8080`, and the Vite app. Uses `tributary.local.yaml` when present, else tracked `tributary.example.yaml` (DeepInfra `Qwen/Qwen3-Embedding-8B`, DeepSeek chat). Override with `TRIBUTARY_CONFIG`.
 
-**Live chat in dev** (DeepSeek, real RAG answers with citations): the web app shows an amber banner while chat is in offline demo mode. Copy `tributary.example.yaml` to `tributary.local.yaml`, copy `.env.local.example` to `.env.local`, set `TRIBUTARY_MODELS__DEEPSEEK_API_KEY` and `TRIBUTARY_EMBED__API_KEY` in `.env.local` (keys are never stored in YAML), run `make dev-down` and `make dev-up` again. When chat is live, the banner disappears.
+**Live chat in dev** (DeepSeek, real RAG answers with citations): the web app shows an amber banner while chat is in offline demo mode. Copy `tributary.example.yaml` to `tributary.local.yaml`, copy `.env.local.example` to `.env.local`, set `TRIBUTARY_EMBED__API_KEY` in `.env.local` and add each user's DeepSeek key in the admin panel (keys are never stored in YAML), run `make dev-down` and `make dev-up` again. When chat is live, the banner disappears.
 
 Manual steps:
 

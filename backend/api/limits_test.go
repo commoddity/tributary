@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -27,9 +28,11 @@ type fakeLimiter struct {
 	settles    int
 	releases   int
 	records    int
+	lastPrompt int
 }
 
-func (f *fakeLimiter) Reserve(context.Context, usage.ReserveInput) (api.UsageHandle, error) {
+func (f *fakeLimiter) Reserve(_ context.Context, in usage.ReserveInput) (api.UsageHandle, error) {
+	f.lastPrompt = in.PromptBytes
 	if f.reserveErr != nil {
 		return nil, f.reserveErr
 	}
@@ -143,6 +146,47 @@ func TestPostClarify_releasesOnAnswerFailure(t *testing.T) {
 	}
 }
 
+// TestPostClarify_reservesAssembledPromptSize proves the estimate is sized from
+// the assembled prompt, not the raw question, and a refusal is JSON before the stream.
+func TestPostClarify_reservesAssembledPromptSize(t *testing.T) {
+	tests := []struct {
+		name       string
+		reserveErr error
+		wantCode   int
+		wantStream bool
+	}{
+		{name: "assembled size reserves", wantCode: http.StatusOK, wantStream: true},
+		{name: "cap refusal before stream", reserveErr: &usage.LimitReachedError{Limit: usage.LimitCap, ResetAt: time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)}, wantCode: http.StatusTooManyRequests},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			limiter := &fakeLimiter{reserveErr: tt.reserveErr}
+			st := newClarifyStore()
+			runner := largePromptRunner{bytes: 48_000}
+			srv := serveClarify(t, clarifyDeps{runner: runner, store: st, limiter: limiter})
+			rec := postClarify(t, srv, uuid.New().String(), `{"question":"q"}`, true)
+			if rec.Code != tt.wantCode {
+				t.Fatalf("code = %d, want %d; body %s", rec.Code, tt.wantCode, rec.Body.String())
+			}
+			if limiter.lastPrompt != 48_000 {
+				t.Fatalf("reserved PromptBytes = %d, want the assembled 48000, not len(question)", limiter.lastPrompt)
+			}
+			if tt.wantStream {
+				if !strings.Contains(rec.Body.String(), "event: ") {
+					t.Fatalf("expected an SSE stream, got %q", rec.Body.String())
+				}
+				return
+			}
+			if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
+				t.Fatalf("Content-Type = %q, want JSON, not a stream", ct)
+			}
+			if strings.Contains(rec.Body.String(), "event: ") {
+				t.Fatalf("a refusal opened an SSE stream: %s", rec.Body.String())
+			}
+		})
+	}
+}
+
 func TestPostClarify_searchUnaffectedByLimit(t *testing.T) {
 	limiter := &fakeLimiter{reserveErr: &usage.LimitReachedError{Limit: usage.LimitCap, ResetAt: time.Now()}}
 	st := newClarifyStore()
@@ -162,7 +206,6 @@ func TestPostClarify_searchUnaffectedByLimit(t *testing.T) {
 	}
 }
 
-// failingRunner fails after admission, which is what a retrieval outage looks like.
 type failingRunner struct{}
 
 func (failingRunner) Get(context.Context, string, uuid.UUID) (research.View, error) {
@@ -171,4 +214,24 @@ func (failingRunner) Get(context.Context, string, uuid.UUID) (research.View, err
 
 func (failingRunner) Clarify(context.Context, string, uuid.UUID, string, func(clarify.Event) error) error {
 	return errors.New("retrieval down")
+}
+
+func (failingRunner) AssemblePrompt(context.Context, string, uuid.UUID, string) (int, error) {
+	return 16, nil
+}
+
+type largePromptRunner struct {
+	bytes int
+}
+
+func (l largePromptRunner) Get(_ context.Context, _ string, id uuid.UUID) (research.View, error) {
+	return research.View{ID: id, State: "done"}, nil
+}
+
+func (l largePromptRunner) AssemblePrompt(context.Context, string, uuid.UUID, string) (int, error) {
+	return l.bytes, nil
+}
+
+func (l largePromptRunner) Clarify(_ context.Context, _ string, _ uuid.UUID, _ string, sink func(clarify.Event) error) error {
+	return sink(clarify.Event{Type: clarify.EventDone})
 }

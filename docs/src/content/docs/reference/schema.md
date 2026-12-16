@@ -317,6 +317,17 @@ erDiagram
         float monthly_cap_usd
         string updated_at
     }
+    user_provider_keys {
+        string subject PK
+        string provider
+        string label
+        string last4
+        string key_hash
+        string nonce
+        string ciphertext
+        string created_at
+        string updated_at
+    }
     chunk_embeddings }o--|| chunks : ""
     chunk_embeddings }o--|| documents : ""
     chunk_embeddings }o--|| embedding_sets : ""

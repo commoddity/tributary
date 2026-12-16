@@ -155,7 +155,7 @@ go in the task plan, not into that file. A new spoke is added here in the same e
 | `backend/model/**`, `backend/prompts/**` | `genkit.mdc`, `harness.mdc` |
 | `backend/clarify/**`, `backend/research/**`, `backend/skills/**` | `harness.mdc` |
 | `backend/report/**` | `harness.mdc`, `epub.mdc` |
-| `backend/auth/**`, `backend/identity/**`, `backend/usage/**`, `backend/admin/**` | `accounts.mdc`, `zeroauthy.mdc`, `jwt.mdc`, `security.mdc` |
+| `backend/auth/**`, `backend/identity/**`, `backend/usage/**`, `backend/admin/**`, `backend/keys/**` | `accounts.mdc`, `zeroauthy.mdc`, `jwt.mdc`, `security.mdc` |
 | `docker/auth/**` | `zeroauthy.mdc`, `local-stack.mdc` |
 | `backend/server/**`, `frontend/src/**` | `security.mdc` |
 | `backend/websession/**`, `backend/auth/**`, `frontend/src/lib/session.ts`, `frontend/src/App.vue`, `docker/auth/**`, `docker/compose/compose.auth.yaml` | `pkce.mdc`, `security.mdc` |

@@ -10,6 +10,7 @@ import {
   loadSpend,
   loadUsers,
   saveSettings,
+  setUserKey,
   setUserLimits,
   setUserRole,
 } from '@/lib/admin'
@@ -44,6 +45,7 @@ function done() {
     :invite="inviteUser"
     :set-role="setUserRole"
     :set-limits="setUserLimits"
+    :set-key="setUserKey"
     :save-settings="saveSettings"
   />
   <button type="button" class="text-muted-foreground mx-auto block px-4 pb-8 text-xs underline" @click="done">

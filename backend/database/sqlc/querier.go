@@ -62,6 +62,7 @@ type Querier interface {
 	DeleteDocumentsByProvider(ctx context.Context, slug string) error
 	DeleteMessageCitations(ctx context.Context, messageID pgtype.UUID) error
 	DeleteProviderBySlug(ctx context.Context, slug string) error
+	DeleteProviderKey(ctx context.Context, arg DeleteProviderKeyParams) error
 	DeleteResearchReservation(ctx context.Context, requestID pgtype.UUID) error
 	// One method's pool, so the refresher can fill a missing method without dropping the others.
 	DeleteResearchSuggestions(ctx context.Context, arg DeleteResearchSuggestionsParams) error
@@ -97,6 +98,8 @@ type Querier interface {
 	GetEmbeddingState(ctx context.Context, id int64) (string, error)
 	GetIngestItemDocumentID(ctx context.Context, id int64) (pgtype.Int8, error)
 	GetIngestRun(ctx context.Context, id int64) (GetIngestRunRow, error)
+	GetProviderKey(ctx context.Context, arg GetProviderKeyParams) (UserProviderKey, error)
+	GetProviderKeyMeta(ctx context.Context, arg GetProviderKeyMetaParams) (GetProviderKeyMetaRow, error)
 	GetReadingChunk(ctx context.Context, id int64) (GetReadingChunkRow, error)
 	GetResearchJob(ctx context.Context, id pgtype.UUID) (GetResearchJobRow, error)
 	GetUsageSettings(ctx context.Context) (UsageSetting, error)
@@ -149,6 +152,7 @@ type Querier interface {
 	ListFinishedHarvests(ctx context.Context, jobID pgtype.UUID) ([]string, error)
 	ListIngestRunItems(ctx context.Context, ingestRunID int64) ([]ListIngestRunItemsRow, error)
 	ListMessagesByConversation(ctx context.Context, conversationID pgtype.UUID) ([]Message, error)
+	ListProviderKeyMetas(ctx context.Context, subjects []string) ([]ListProviderKeyMetasRow, error)
 	ListReadingSectionTitles(ctx context.Context, documentID int64) ([]ListReadingSectionTitlesRow, error)
 	ListReadingSections(ctx context.Context, documentID int64) ([]ListReadingSectionsRow, error)
 	ListReadingSegments(ctx context.Context, documentID int64) ([]ListReadingSegmentsRow, error)
@@ -248,7 +252,7 @@ type Querier interface {
 	// reader can change it and start again. Only a runnable job can be stopped, because
 	// awaiting_review is already stopped and a finished job has nothing to release.
 	StopResearchJob(ctx context.Context, id pgtype.UUID) (int64, error)
-	SumMonthlySpend(ctx context.Context, since pgtype.Timestamptz) (pgtype.Numeric, error)
+	SumMonthlySpend(ctx context.Context, arg SumMonthlySpendParams) (pgtype.Numeric, error)
 	// Reservations that may still belong to a request in flight.
 	//
 	// A reservation is created before a request runs and deleted when it settles or
@@ -304,6 +308,7 @@ type Querier interface {
 	UpdateResearchReportTurn(ctx context.Context, arg UpdateResearchReportTurnParams) (pgtype.UUID, error)
 	UpdateUsageSettings(ctx context.Context, arg UpdateUsageSettingsParams) error
 	UpsertProvider(ctx context.Context, slug string) (int64, error)
+	UpsertProviderKey(ctx context.Context, arg UpsertProviderKeyParams) error
 	UpsertResearchEvidence(ctx context.Context, arg UpsertResearchEvidenceParams) error
 	UpsertSource(ctx context.Context, arg UpsertSourceParams) (int64, error)
 	UpsertTopic(ctx context.Context, arg UpsertTopicParams) (int64, error)

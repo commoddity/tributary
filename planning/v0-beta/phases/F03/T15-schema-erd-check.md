@@ -1,10 +1,11 @@
-# Check the schema diagram against the migrations
+# T15 — Check the schema diagram against the migrations
 
 **Status**: Pending
 **Feature**: F03
+**Origin**: moved from the MVP tree (old F15 T84) on 2026-12-16
 **Parent INDEX**: [INDEX.md](../INDEX.md)
-**Depends-on**: awaiting stage numbering
-**Next**: awaiting stage numbering
+**Depends-on**: T14
+**Next**: T16
 **Layer**: L3
 **Behavior change**: yes
 **Irreversible**: no
@@ -21,6 +22,7 @@ not the other two diagrams.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-12 | created | — | Pending | Structural check replaces the Mermaid generator | |
+| 2026-12-16 | numbered | Pending | Pending | assigned T15 | |
 
 ## Requirements
 

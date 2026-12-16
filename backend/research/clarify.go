@@ -9,6 +9,7 @@ import (
 
 	"github.com/commoddity/tributary/backend/clarify"
 	"github.com/commoddity/tributary/backend/database/store"
+	"github.com/commoddity/tributary/backend/model"
 	"github.com/commoddity/tributary/backend/prompts"
 	"github.com/commoddity/tributary/backend/report"
 )
@@ -60,9 +61,50 @@ func (s *Service) Clarify(ctx context.Context, owner string, id uuid.UUID, quest
 	return s.Clarifier.Clarify(ctx, owner, id, question, sink)
 }
 
+// AssemblePrompt reports the byte size of the prompt a clarification would send,
+// so the route can reserve against the assembled prompt before it opens a stream.
+// It gathers the report's passages and writes nothing.
+func (s *Service) AssemblePrompt(ctx context.Context, owner string, id uuid.UUID, question string) (int, error) {
+	if s.Clarifier.Store == nil {
+		return 0, store.ErrReportNotFound
+	}
+	return s.Clarifier.AssemblePrompt(ctx, owner, id, question)
+}
+
+// AssemblePrompt reports the byte size of the prompt a clarification would send
+// for the report's gathered passages, without starting a chat turn or saving.
+func (c CorpusClarifier) AssemblePrompt(ctx context.Context, owner string, id uuid.UUID, question string) (int, error) {
+	ctx = model.WithSubject(ctx, owner)
+	rep, err := c.Store.LatestReport(ctx, id)
+	if err != nil {
+		return 0, err
+	}
+	if _, ok := c.Store.ResearchJobConversation(ctx, id); !ok {
+		return 0, store.ErrReportNotFound
+	}
+	var documents []int64
+	seen := map[int64]bool{}
+	for _, src := range rep.Sources {
+		if src.DocumentID != 0 && !seen[src.DocumentID] {
+			seen[src.DocumentID] = true
+			documents = append(documents, src.DocumentID)
+		}
+	}
+	passages, err := c.Engine.Gather(ctx, question, rep.Sources, documents)
+	if err != nil {
+		return 0, err
+	}
+	tmpl, err := c.Prompts.Text(clarify.PromptFile)
+	if err != nil {
+		return 0, err
+	}
+	return clarify.PromptBytes(tmpl, question, passages), nil
+}
+
 // Clarify reads the report, gathers its cited works, streams the answer, and stores it
 // as a chat turn with its citations.
 func (c CorpusClarifier) Clarify(ctx context.Context, owner string, id uuid.UUID, question string, sink func(clarify.Event) error) error {
+	ctx = model.WithSubject(ctx, owner)
 	rep, err := c.Store.LatestReport(ctx, id)
 	if err != nil {
 		return err

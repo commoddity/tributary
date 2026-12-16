@@ -125,6 +125,7 @@ func Mount(srv *Server, d Deps) {
 			srv.Handle("POST /v1/admin/users", auth.AdminManage, write.Invite)
 			srv.Handle("PUT /v1/admin/users/{id}/roles", auth.AdminManage, write.SetRoles)
 			srv.Handle("PUT /v1/admin/users/{id}/limits", auth.AdminManage, write.SetLimits)
+			srv.Handle("PUT /v1/admin/users/{id}/key", auth.AdminManage, write.SetKey)
 			srv.Handle("PUT /v1/admin/settings", auth.AdminManage, write.Save)
 		}
 	}

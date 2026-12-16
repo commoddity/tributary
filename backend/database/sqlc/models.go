@@ -348,3 +348,15 @@ type UsageSetting struct {
 	MonthlyCapUsd pgtype.Numeric
 	UpdatedAt     pgtype.Timestamptz
 }
+
+type UserProviderKey struct {
+	Subject    string
+	Provider   string
+	Label      string
+	Last4      string
+	KeyHash    []byte
+	Nonce      []byte
+	Ciphertext []byte
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+}

@@ -16,6 +16,7 @@ import (
 
 	"github.com/commoddity/tributary/backend/auth"
 	"github.com/commoddity/tributary/backend/database/store"
+	"github.com/commoddity/tributary/backend/model"
 	"github.com/commoddity/tributary/backend/report"
 	"github.com/commoddity/tributary/backend/research"
 	"github.com/commoddity/tributary/backend/server"
@@ -606,5 +607,23 @@ func TestAStoppedJobGivesTheReaderASentenceAndTheOperatorRedactedDetail(t *testi
 	}
 	if !strings.Contains(body.Error, "unexpected end of JSON") {
 		t.Fatalf("the detail lost the cause: %q", body.Error)
+	}
+}
+
+func TestPostResearch_missingKeyRefused(t *testing.T) {
+	fake := &researchFake{err: model.ErrSubjectKeyMissing}
+	srv := researchServer(fake)
+	req := httptest.NewRequest(http.MethodPost, "/v1/research", strings.NewReader(`{"question":"why?"}`))
+	req.Header.Set("Authorization", "Bearer research")
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var out map[string]string
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	if out["error"] != "key_missing" {
+		t.Fatalf("error = %v", out)
 	}
 }

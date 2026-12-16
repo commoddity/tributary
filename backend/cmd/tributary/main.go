@@ -70,6 +70,18 @@ func main() {
 	}
 	_ = authn.Refresh(ctx)
 
+	if err := checkStartupSignUp(ctx, cfg, handler); err != nil {
+		fmt.Fprintf(os.Stderr, "tributary: %v\n", err)
+		os.Exit(1)
+	}
+	keyring, err := checkStartupKeys(cfg)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "tributary: %v\n", err)
+		os.Exit(1)
+	}
+	if st != nil && keyring != nil {
+		st.UseKeyring(keyring)
+	}
 	srv, err := buildServer(cfg, handler, st, checks, authn)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "tributary: embed: invalid configuration")
@@ -304,6 +316,9 @@ func buildServer(
 		if err != nil {
 			return nil, err
 		}
+		if st != nil {
+			chain.UseResolver(stack.ProviderKeyResolver{Store: st})
+		}
 	}
 	routes.WebAuth = &cfg.WebAuth
 	if webSession != nil {
@@ -374,11 +389,13 @@ func buildServer(
 				read := admin.Deps{
 					Directory: mgmt,
 					Usage:     admin.SettingsAdapter{Store: st},
+					Keys:      admin.ProviderKeyAdapter{Store: st},
 					Log:       slog.New(handler),
 				}
 				write := admin.WriteDeps{
 					Writer: mgmt, Overrides: invalidator,
 					Settings:   admin.SettingsAdapter{Store: st},
+					Keys:       admin.ProviderKeyAdapter{Store: st},
 					Roles:      adminRoles(mgmt),
 					Connection: cfg.IdentityConnection,
 					ResultURL:  cfg.WebAuth.LogoutRedirectURI,

@@ -12,6 +12,7 @@ import (
 	"github.com/commoddity/tributary/backend/admin"
 	"github.com/commoddity/tributary/backend/auth"
 	"github.com/commoddity/tributary/backend/auth/authtest"
+	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/identity"
 	"github.com/commoddity/tributary/backend/server"
 )
@@ -84,6 +85,41 @@ func (f *fakeSettings) SaveSettings(_ context.Context, s admin.UsageSettings) er
 	f.saved = s
 	f.calls++
 	return nil
+}
+
+type fakeKeys struct {
+	setSubject  string
+	setProvider string
+	setLabel    string
+	setRaw      string
+	calls       int
+	err         error
+}
+
+func (f *fakeKeys) SetProviderKey(_ context.Context, subject, provider, label, rawKey string) (store.ProviderKeyMeta, error) {
+	f.calls++
+	f.setSubject = subject
+	f.setProvider = provider
+	f.setLabel = label
+	f.setRaw = rawKey
+	if f.err != nil {
+		return store.ProviderKeyMeta{}, f.err
+	}
+	return store.ProviderKeyMeta{Provider: provider, Label: label, Last4: rawKey[len(rawKey)-4:]}, nil
+}
+
+func writeServerWithKeys(t *testing.T, w admin.UserWriter, keys admin.ProviderKeyStore, log *slog.Logger) *server.Server {
+	t.Helper()
+	srv := server.New(server.Options{
+		Handler: slog.DiscardHandler, Auth: authtest.Token("admin-token", auth.AdminManage),
+	})
+	write := admin.WriteDeps{
+		Writer: w, Overrides: &fakeOverrides{}, Settings: &fakeSettings{}, Keys: keys,
+		Roles: []identity.Role{{ID: "rol_read", Name: "reader"}, {ID: "rol_admin", Name: "admin"}},
+		Log:   log,
+	}
+	server.Mount(srv, server.Deps{Admin: &server.AdminDeps{Write: &write}})
+	return srv
 }
 
 func writeServer(t *testing.T, w admin.UserWriter, ov *fakeOverrides, st admin.SettingsWriter) *server.Server {
@@ -285,5 +321,107 @@ func TestWriteRequiresAdmin(t *testing.T) {
 	srv.Handler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403", rec.Code)
+	}
+}
+
+func TestInviteWithKeyStoresKey(t *testing.T) {
+	const planted = "sk-test-planted-invite-key-0001"
+	var logBuf strings.Builder
+	log := slog.New(slog.NewJSONHandler(&logBuf, nil))
+	w := &fakeWriter{ticket: "https://auth.test/ticket/1"}
+	keys := &fakeKeys{}
+	srv := writeServerWithKeys(t, w, keys, log)
+
+	rec := do(t, srv, http.MethodPost, "/v1/admin/users",
+		`{"email":"new@example.test","role":"reader","key":"`+planted+`","label":"primary"}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, body %s", rec.Code, rec.Body.String())
+	}
+	if keys.calls != 1 || keys.setSubject != "auth0|new" || keys.setProvider != "deepseek" ||
+		keys.setLabel != "primary" || keys.setRaw != planted {
+		t.Fatalf("store call = %+v", keys)
+	}
+	if strings.Contains(rec.Body.String(), planted) || strings.Contains(logBuf.String(), planted) {
+		t.Fatal("the raw key appeared in the response or log")
+	}
+}
+
+func TestInviteRejectsInvalidKeyBeforeCreatingUser(t *testing.T) {
+	const bad = "not-a-deepseek-key-canary"
+	var logBuf strings.Builder
+	log := slog.New(slog.NewJSONHandler(&logBuf, nil))
+	w := &fakeWriter{ticket: "t"}
+	keys := &fakeKeys{}
+	srv := writeServerWithKeys(t, w, keys, log)
+
+	rec := do(t, srv, http.MethodPost, "/v1/admin/users",
+		`{"email":"new@example.test","role":"reader","key":"`+bad+`"}`)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, body %s", rec.Code, rec.Body.String())
+	}
+	if w.createdEmail != "" || keys.calls != 0 {
+		t.Fatal("a provider or the key store was called for an invalid key")
+	}
+	if strings.Contains(rec.Body.String(), bad) || strings.Contains(logBuf.String(), bad) {
+		t.Fatal("the rejected key appeared in the response or log")
+	}
+}
+
+func TestSetKeyReturnsMetadataOnly(t *testing.T) {
+	const planted = "sk-test-planted-replace-key-0002"
+	var logBuf strings.Builder
+	log := slog.New(slog.NewJSONHandler(&logBuf, nil))
+	keys := &fakeKeys{}
+	srv := writeServerWithKeys(t, &fakeWriter{}, keys, log)
+
+	rec := do(t, srv, http.MethodPut, "/v1/admin/users/auth0|other/key",
+		`{"key":"`+planted+`","label":"rotated"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body %s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		Provider string `json:"provider"`
+		Label    string `json:"label"`
+		Last4    string `json:"last4"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("body: %v %s", err, rec.Body.String())
+	}
+	if body.Provider != "deepseek" || body.Label != "rotated" || body.Last4 != planted[len(planted)-4:] {
+		t.Fatalf("body = %+v", body)
+	}
+	if keys.setSubject != "auth0|other" || keys.setRaw != planted {
+		t.Fatalf("store call = %+v", keys)
+	}
+	if strings.Contains(rec.Body.String(), planted) || strings.Contains(logBuf.String(), planted) {
+		t.Fatal("the raw key appeared in the response or log")
+	}
+}
+
+func TestSetKeyRejectsInvalidKeyAndRequiresAdmin(t *testing.T) {
+	const bad = "pk-canary-not-a-key"
+	keys := &fakeKeys{}
+	srv := writeServerWithKeys(t, &fakeWriter{}, keys, slog.New(slog.DiscardHandler))
+
+	rec := do(t, srv, http.MethodPut, "/v1/admin/users/auth0|other/key", `{"key":"`+bad+`"}`)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid key status = %d, want 400", rec.Code)
+	}
+	if keys.calls != 0 {
+		t.Fatal("the store was called for an invalid key")
+	}
+
+	chatSrv := server.New(server.Options{
+		Handler: slog.DiscardHandler, Auth: authtest.Token("chat", auth.ChatUse),
+	})
+	write := admin.WriteDeps{Writer: &fakeWriter{}, Keys: keys, Log: slog.New(slog.DiscardHandler)}
+	server.Mount(chatSrv, server.Deps{Admin: &server.AdminDeps{Write: &write}})
+	req := httptest.NewRequest(http.MethodPut, "/v1/admin/users/auth0|other/key",
+		strings.NewReader(`{"key":"sk-test-planted-requires-admin-0003"}`))
+	req.Header.Set("Authorization", "Bearer chat")
+	rec2 := httptest.NewRecorder()
+	chatSrv.Handler().ServeHTTP(rec2, req)
+	if rec2.Code != http.StatusForbidden {
+		t.Fatalf("non-admin status = %d, want 403", rec2.Code)
 	}
 }

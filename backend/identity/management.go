@@ -224,12 +224,25 @@ func generatedPassword() (string, error) {
 	return base64.RawURLEncoding.EncodeToString(buf), nil
 }
 
-// SetRoles replaces a user's roles with roleIDs.
+// SetRoles replaces a user's roles with roleIDs. The Management API's DELETE
+// removes only the roles it names, so read the current memberships first.
 func (m *Management) SetRoles(ctx context.Context, userID string, roleIDs []string) error {
 	path := "/api/v2/users/" + url.PathEscape(userID) + "/roles"
-	if err := m.do(ctx, http.MethodDelete, path, map[string]any{"roles": roleIDs}, nil); err != nil &&
-		!errors.Is(err, errNotFound) {
+	var current []struct {
+		ID string `json:"id"`
+	}
+	if err := m.do(ctx, http.MethodGet, path, nil, &current); err != nil {
 		return err
+	}
+	if len(current) > 0 {
+		existing := make([]string, 0, len(current))
+		for _, r := range current {
+			existing = append(existing, r.ID)
+		}
+		if err := m.do(ctx, http.MethodDelete, path, map[string]any{"roles": existing}, nil); err != nil &&
+			!errors.Is(err, errNotFound) {
+			return err
+		}
 	}
 	return m.do(ctx, http.MethodPost, path, map[string]any{"roles": roleIDs}, nil)
 }
@@ -260,6 +273,48 @@ func (m *Management) PasswordChangeTicket(ctx context.Context, userID, resultURL
 		return "", errors.New("identity: management ticket returned no url")
 	}
 	return out.Ticket, nil
+}
+
+// Connection is one auth-server connection as the sign-up guard needs it.
+type Connection struct {
+	Name          string
+	DisableSignUp bool
+}
+
+// ListConnections returns the tenant's connections. zeroauthy implements the list
+// endpoint and answers 400 for a single connection fetched by name, so the guard
+// reads the list and matches by name.
+func (m *Management) ListConnections(ctx context.Context) ([]Connection, error) {
+	var raw []struct {
+		Name    string `json:"name"`
+		Options struct {
+			DisableSignUp *bool `json:"disable_signup"`
+		} `json:"options"`
+	}
+	if err := m.do(ctx, http.MethodGet, "/api/v2/connections?per_page=100", nil, &raw); err != nil {
+		return nil, err
+	}
+	out := make([]Connection, 0, len(raw))
+	for _, c := range raw {
+		disabled := c.Options.DisableSignUp != nil && *c.Options.DisableSignUp
+		out = append(out, Connection{Name: c.Name, DisableSignUp: disabled})
+	}
+	return out, nil
+}
+
+// Connection returns one connection by name. A name that is not in the tenant's
+// list is errNotFound, which callers treat as unreadable.
+func (m *Management) Connection(ctx context.Context, name string) (Connection, error) {
+	conns, err := m.ListConnections(ctx)
+	if err != nil {
+		return Connection{}, err
+	}
+	for _, c := range conns {
+		if c.Name == name {
+			return c, nil
+		}
+	}
+	return Connection{}, errNotFound
 }
 
 // errNotFound lets SetRoles treat a missing membership as already cleared.

@@ -196,14 +196,63 @@ the API stay same-origin and the session cookie is first-party. The auth server 
 live anywhere: every call it makes with the API is server-to-server.
 
 Enable an email-link connection and a passkey connection, and leave public sign-up
-disabled: an admin invites people. `http://127.0.0.1` and `http://localhost` count as
+disabled: an admin invites people. Only invited accounts exist; there is no open
+registration endpoint a visitor can use. `http://127.0.0.1` and `http://localhost` count as
 secure contexts, so PKCE works there; a LAN address does not.
+
+## Public sign-up guard
+
+Every v0-beta user is created by an admin. At startup the API reads the configured
+auth connection (`identity.connection`, default `Username-Password-Authentication`)
+through the Management API and **refuses to start** when that connection allows
+public sign-up. The error names the connection. A missing connection, an unreadable
+one, or a missing Management API client also refuses to start (fails closed) rather
+than starting with sign-up possibly open.
+
+The local seed (`docker/auth/seed.yaml`) sets `disable_signup: true` on
+`Username-Password-Authentication`, matching the policy. On a real tenant, leave
+sign-up disabled on the connection. When a later stage deliberately turns public
+sign-up on, it changes this guard and the tenant setting together; a v0-beta
+instance is not meant to accept sign-ups.
+
+The guard needs `read:connections` on the Management API client, already on the local
+`tributary-admin` client. Without `identity.management_client_id` and
+`TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_SECRET` the API will not start.
+
+
+## Onboarding policy and ticket handoff
+
+v0-beta is **admin-only onboarding**: there is no self-service sign-up. A person gets
+in because an operator with `admin:manage` invites them at `/admin` (or through
+`POST /v1/admin/users`), then the invitee activates the account from the one-time
+ticket link.
+
+1. **Invite.** Enter the invitee's email and choose a role (`reader`, `researcher` or
+   `admin`), optionally setting a per-user daily limit. The API creates the user in the
+   auth server, assigns the role, and returns a one-time password-change ticket URL.
+   The generated placeholder password is never shown, logged or stored.
+2. **Hand off the ticket.** The operator copies the ticket URL from the invite result
+   and sends it to the invitee out of band. Treat the URL as a secret: it is a one-time
+   credential that lets the holder set the account password.
+3. **Invitee sets password and signs in.** Opening the URL in the browser shows the auth
+   server's reset form. After the invitee saves a password meeting the connection's
+   password policy, they sign in through the web app ("Sign in"); the browser receives
+   only the `HttpOnly` session cookie.
+
+The operator may also attach the invitee's DeepSeek API key in the same admin flow
+(optional on invite, replaceable later from the user row). A signed-in user with no
+stored key is refused with `400 key_missing` on metered operations (clarify sends an SSE
+`key_missing` error event) rather than falling back to an instance key.
 
 ## The admin screen
 
-An operator holding `admin:manage` gets a screen at `/admin`: users with their role and
-today's usage, an invite form, a role select, per-user daily limits, month-to-date spend and
-the instance cap.
+An operator holding `admin:manage` gets a screen at `/admin`: users with their role,
+today's usage and month-to-date spend, an invite form with an optional DeepSeek API key
+and label, a key column showing metadata (`label` and `last4`), a replace-key action per
+user, a role select, per-user daily limits, and the per-subject monthly cap. Changing a
+role replaces the user's existing role assignment; changing a limit stores a per-user
+override that applies to quick chat questions and research runs. The raw key is never
+shown again, logged, or returned by any read route.
 
 The backend calls the auth server's Management API, so it needs a machine-to-machine client
 with these scopes on the Management API (`https://<issuer-host>/api/v2/`):
@@ -211,6 +260,7 @@ with these scopes on the Management API (`https://<issuer-host>/api/v2/`):
 | Scope | Used for |
 | --- | --- |
 | `read:users`, `read:roles` | listing users and roles |
+| `read:connections` | reading the configured connection's sign-up setting at startup |
 | `create:users`, `update:users` | inviting a user |
 | `update:users_app_metadata`, `read:users_app_metadata` | per-user limits |
 | `create:user_tickets` | the invite's password-change link |
@@ -232,6 +282,26 @@ a user with no password (`400 invalid_body: Missing required property: password`
 invite creates the user with a random high-entropy password, assigns the role, and returns a
 password-change ticket URL. The generated password is never shown, logged or stored — share
 the ticket link and the invitee sets their own.
+
+Default per-user limits seed from the instance defaults (`usage.daily_quick: 20`,
+`usage.daily_research: 1`, `usage.monthly_cap_usd: 20`) and can be overridden per user from
+the admin screen; the per-subject cap is shown next to spend on the same screen.
+
+## Sign-in limits and password policy
+
+**Sign-in brute-force protection.** The local zeroauthy connection defaults
+`options.brute_force_protection: true` on `Username-Password-Authentication`, so the auth
+server throttles repeated failed sign-ins itself (zeroauthy also defaults
+`security.login_max_attempts` / `login_lockout_seconds` and an Authentication API token
+bucket). Tributary adds no separate sign-in rate limiter; on a real tenant leave
+brute-force protection on for the database connection.
+
+**Password policy.** The local seed hardens the connection's password options to
+`password_options.complexity.min_length: 12` (Auth0 defaults to 8, with
+`character_type_rule: all`; dictionary and history checks remain off locally). The
+seed's local users already use 20+ character passwords. Changing this policy is an
+auth-server config edit: update `docker/auth/seed.yaml` and restart the auth stack
+(`make auth-down && make auth-up`), which also resets the in-memory `memory://` store.
 
 ## Requiring two-factor authentication
 

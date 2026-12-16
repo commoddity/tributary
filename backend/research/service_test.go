@@ -6,6 +6,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/commoddity/tributary/backend/model"
 	"github.com/commoddity/tributary/backend/prompts"
 	"github.com/commoddity/tributary/backend/search"
 )
@@ -57,5 +58,36 @@ func TestStartKeepsAnInvalidPlanInPlanning(t *testing.T) {
 	}
 	if view.State != string(Planning) {
 		t.Fatalf("state %s", view.State)
+	}
+}
+
+func TestStartRefusesWhenTheSubjectHasNoKey(t *testing.T) {
+	mem := newMem()
+	mdl := &scriptModel{err: model.ErrSubjectKeyMissing}
+	svc := &Service{
+		Engine:      engine(mem, nil),
+		Model:       mdl,
+		Loader:      prompts.Loader{},
+		MethodNames: []string{"literature-review"},
+	}
+	view, err := svc.Start(context.Background(), "owner", nil, false, "How did the term change?", "literature-review")
+	if !errors.Is(err, model.ErrSubjectKeyMissing) {
+		t.Fatalf("err = %v, want ErrSubjectKeyMissing", err)
+	}
+	if view.State != "" {
+		t.Fatalf("view %+v, want no view", view)
+	}
+	if mdl.calls != 1 {
+		t.Fatalf("planner called %d times, want 1 (no retry on a missing key)", mdl.calls)
+	}
+	mem.mu.Lock()
+	defer mem.mu.Unlock()
+	if len(mem.jobs) == 0 {
+		t.Fatal("expected the job row to exist for the cancel check")
+	}
+	for id, job := range mem.jobs {
+		if job.State != string(Cancelled) {
+			t.Fatalf("job %s state = %q, want cancelled after a keyless start", id, job.State)
+		}
 	}
 }

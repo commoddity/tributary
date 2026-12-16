@@ -7,16 +7,22 @@ import (
 	"io"
 	"strings"
 	"time"
+
+	"github.com/commoddity/tributary/backend/config"
 )
 
 const minAnswerRunes = 16
 
 // Hop is one chain entry.
 type Hop struct {
-	Provider string
-	Model    string
-	Caller   Caller
-	Limit    *ProviderLimiter
+	Provider       string
+	Model          string
+	Caller         Caller
+	Limit          *ProviderLimiter
+	ProviderKind   string
+	ProviderConfig config.ProviderConfig
+	SubjectKey     bool
+	envCaller      Caller
 }
 
 // Chain tries ordered hops per role.
@@ -25,7 +31,32 @@ type Chain struct {
 	Utility        []Hop
 	Recorder       UsageRecorder
 	Refusal        *RefusalDetector
+	resolver       ProviderKeyResolver
 	minAnswerRunes int
+}
+
+func (c *Chain) hopCaller(ctx context.Context, hop Hop) (Caller, error) {
+	if !hop.SubjectKey {
+		return hop.Caller, nil
+	}
+	subject := SubjectFromContext(ctx)
+	if subject == "" {
+		if hop.envCaller != nil {
+			return hop.envCaller, nil
+		}
+		return nil, ErrNotConfigured
+	}
+	if c.resolver == nil {
+		return nil, ErrSubjectKeyMissing
+	}
+	key, err := c.resolver.ResolveProviderKey(ctx, hop.Provider)
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(key) == "" {
+		return nil, ErrSubjectKeyMissing
+	}
+	return newCaller(ctx, hop.Provider, hop.ProviderConfig, key)
 }
 
 // Generate walks the chain for req.Role.
@@ -37,13 +68,21 @@ func (c *Chain) Generate(ctx context.Context, req GenerateRequest) (GenerateResp
 	started := time.Now().UTC()
 	var lastErr error
 	for i, hop := range hops {
+		caller, cerr := c.hopCaller(ctx, hop)
+		if cerr != nil {
+			if errors.Is(cerr, ErrSubjectKeyMissing) {
+				return GenerateResponse{}, cerr
+			}
+			lastErr = cerr
+			continue
+		}
 		if hop.Limit != nil {
 			if err := hop.Limit.Acquire(ctx); err != nil {
 				lastErr = err
 				continue
 			}
 		}
-		resp, err := c.callGenerate(ctx, hop, req)
+		resp, err := c.callGenerate(ctx, hop, caller, req)
 		if hop.Limit != nil {
 			hop.Limit.Release()
 		}
@@ -75,13 +114,21 @@ func (c *Chain) Stream(ctx context.Context, req GenerateRequest) (Stream, error)
 	started := time.Now().UTC()
 	var lastErr error
 	for i, hop := range hops {
+		caller, cerr := c.hopCaller(ctx, hop)
+		if cerr != nil {
+			if errors.Is(cerr, ErrSubjectKeyMissing) {
+				return nil, cerr
+			}
+			lastErr = cerr
+			continue
+		}
 		if hop.Limit != nil {
 			if err := hop.Limit.Acquire(ctx); err != nil {
 				lastErr = err
 				continue
 			}
 		}
-		stream, err := c.callStream(ctx, hop, req)
+		stream, err := c.callStream(ctx, hop, caller, req)
 		if err != nil {
 			if hop.Limit != nil {
 				hop.Limit.Release()

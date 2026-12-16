@@ -3,6 +3,12 @@
 
 import { APIError, authHeaders } from './api'
 
+export type ProviderKeyMeta = {
+  provider: string
+  label: string
+  last4: string
+}
+
 export type AdminUser = {
   id: string
   email: string
@@ -12,12 +18,15 @@ export type AdminUser = {
   daily_quick_used: number
   daily_quick_limit: number
   limit_is_override: boolean
+  spend_usd: number
+  key: ProviderKeyMeta | null
 }
 
 export type AdminSpend = {
   spend_usd: number
   outstanding_usd: number
   cap_usd: number
+  subjects?: Record<string, { spend_usd: number; outstanding_usd: number }>
 }
 
 export type AdminSettings = {
@@ -55,13 +64,35 @@ export async function loadSettings(): Promise<AdminSettings> {
 }
 
 /** inviteUser creates the user and returns a one-time ticket URL. */
-export async function inviteUser(email: string, role: string): Promise<InviteResult> {
+export async function inviteUser(
+  email: string,
+  role: string,
+  key?: string,
+  label?: string,
+): Promise<InviteResult> {
+  const payload: Record<string, string> = { email, role }
+  if (key) {
+    payload.key = key
+  }
+  if (label) {
+    payload.label = label
+  }
   const res = await fetch('/v1/admin/users', {
     method: 'POST',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ email, role }),
+    body: JSON.stringify(payload),
   })
   return readJSON<InviteResult>(res)
+}
+
+/** setUserKey sets or replaces one user's DeepSeek API key and returns metadata only. */
+export async function setUserKey(id: string, key: string, label: string): Promise<ProviderKeyMeta> {
+  const res = await fetch(`/v1/admin/users/${encodeURIComponent(id)}/key`, {
+    method: 'PUT',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ key, label }),
+  })
+  return readJSON<ProviderKeyMeta>(res)
 }
 
 /** setUserRole replaces one user's role. */

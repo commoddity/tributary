@@ -29,6 +29,7 @@ type OAIServer struct {
 	script []OAIReply
 	srv    *httptest.Server
 	bodies []string
+	auths  []string
 }
 
 // NewOAIServer returns a server that advances through replies.
@@ -47,6 +48,13 @@ func (s *OAIServer) Bodies() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]string(nil), s.bodies...)
+}
+
+// Auth returns every Authorization header the server has received.
+func (s *OAIServer) Auth() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.auths...)
 }
 
 func (s *OAIServer) next() OAIReply {
@@ -69,6 +77,7 @@ func (s *OAIServer) handle(w http.ResponseWriter, r *http.Request) {
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	s.mu.Lock()
 	s.bodies = append(s.bodies, string(body))
+	s.auths = append(s.auths, r.Header.Get("Authorization"))
 	s.mu.Unlock()
 	stream := strings.Contains(r.Header.Get("Accept"), "text/event-stream") ||
 		streamBody(body)

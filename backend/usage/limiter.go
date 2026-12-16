@@ -43,7 +43,7 @@ type Store interface {
 	Settings(ctx context.Context) (store.UsageSettings, error)
 	DailyQuickRequests(ctx context.Context, subject string, dayStart time.Time) (int, error)
 	MonthlySpend(ctx context.Context, monthStart time.Time, subject string) (float64, error)
-	OutstandingReservations(ctx context.Context, monthStart time.Time) (float64, error)
+	OutstandingReservations(ctx context.Context, monthStart time.Time, subject string) (float64, error)
 	Reserve(ctx context.Context, req store.ReserveRequest) (store.Reservation, error)
 	Settle(ctx context.Context, req store.SettleRequest) error
 	Release(ctx context.Context, requestID uuid.UUID) error
@@ -143,12 +143,12 @@ func (l *Limiter) Reserve(ctx context.Context, in ReserveInput) (*Handle, error)
 		l.logger().ErrorContext(ctx, "usage", "outcome", "error", "operation", "daily_count", "error_class", "store")
 		return nil, ErrUnavailable
 	}
-	spend, err := l.Store.MonthlySpend(ctx, monthStart, "")
+	spend, err := l.Store.MonthlySpend(ctx, monthStart, in.Subject)
 	if err != nil {
 		l.logger().ErrorContext(ctx, "usage", "outcome", "error", "operation", "monthly_spend", "error_class", "store")
 		return nil, ErrUnavailable
 	}
-	outstanding, err := l.Store.OutstandingReservations(ctx, monthStart)
+	outstanding, err := l.Store.OutstandingReservations(ctx, monthStart, in.Subject)
 	if err != nil {
 		l.logger().ErrorContext(ctx, "usage", "outcome", "error", "operation", "outstanding", "error_class", "store")
 		return nil, ErrUnavailable

@@ -1,10 +1,11 @@
-# Pin the Archify renderer
+# T12 — Pin the Archify renderer
 
 **Status**: Pending
 **Feature**: F03
+**Origin**: moved from the MVP tree (old F15 T81) on 2026-12-16
 **Parent INDEX**: [INDEX.md](../INDEX.md)
-**Depends-on**: —
-**Next**: awaiting stage numbering
+**Depends-on**: T11
+**Next**: T13
 **Layer**: L6
 **Behavior change**: yes
 **Irreversible**: no
@@ -23,6 +24,7 @@ system that is built when the later tasks run.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-12 | created | — | Pending | Pinned renderer, skill, and spoke | |
+| 2026-12-16 | numbered | Pending | Pending | assigned T12 | |
 
 ## Requirements
 

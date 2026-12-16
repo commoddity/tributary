@@ -1,10 +1,11 @@
-# Publish the research lifecycle diagram
+# T14 — Publish the research lifecycle diagram
 
 **Status**: Pending
 **Feature**: F03
+**Origin**: moved from the MVP tree (old F15 T83) on 2026-12-16
 **Parent INDEX**: [INDEX.md](../INDEX.md)
-**Depends-on**: awaiting stage numbering
-**Next**: awaiting stage numbering
+**Depends-on**: T13
+**Next**: T15
 **Layer**: L7
 **Behavior change**: yes
 **Irreversible**: no
@@ -23,6 +24,7 @@ diagram. It needs the pin from the pin.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-12 | created | — | Pending | Research job machine on the research page | |
+| 2026-12-16 | numbered | Pending | Pending | assigned T14 | |
 
 ## Requirements
 

@@ -14,8 +14,10 @@ const users: AdminUser[] = [
     daily_quick_used: 2,
     daily_quick_limit: 20,
     limit_is_override: false,
+    spend_usd: 1.5,
     blocked: false,
     email_verified: true,
+    key: { provider: 'deepseek', label: 'primary', last4: 'abcd' },
   },
   {
     id: 'auth0|b',
@@ -24,12 +26,19 @@ const users: AdminUser[] = [
     daily_quick_used: 0,
     daily_quick_limit: 5,
     limit_is_override: true,
+    spend_usd: 0,
     blocked: false,
     email_verified: false,
+    key: null,
   },
 ]
 
-const spend: AdminSpend = { spend_usd: 3.25, outstanding_usd: 0.5, cap_usd: 20 }
+const spend: AdminSpend = {
+  spend_usd: 3.25,
+  outstanding_usd: 0.5,
+  cap_usd: 20,
+  subjects: { 'auth0|a': { spend_usd: 1.5, outstanding_usd: 0.5 } },
+}
 const settings: AdminSettings = { daily_quick: 20, daily_research: 1, monthly_cap_usd: 20 }
 
 function mountAdmin(overrides: Record<string, unknown> = {}) {
@@ -69,6 +78,13 @@ describe('AdminView', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('3.25')
     expect(wrapper.text()).toContain('20')
+  })
+
+  it("shows each user's month-to-date spend in the users table", async () => {
+    const wrapper = mountAdmin()
+    await flushPromises()
+    expect(wrapper.text()).toContain('$1.50')
+    expect(wrapper.text()).toContain('$0.00')
   })
 
   it('invites a user and shows the one-time ticket link', async () => {
@@ -116,5 +132,74 @@ describe('AdminView', () => {
     await wrapper.find('[data-testid="cap-submit"]').trigger('submit')
     await flushPromises()
     expect(saveSettings).toHaveBeenCalledWith({ daily_quick: 20, daily_research: 1, monthly_cap_usd: 25 })
+  })
+})
+
+describe('AdminView provider keys', () => {
+  it('shows key metadata in the users table', async () => {
+    const wrapper = mountAdmin()
+    await flushPromises()
+    const text = wrapper.text()
+    expect(text).toContain('primary')
+    expect(text).toContain('abcd')
+  })
+
+  it('passes an optional key on invite and clears it after success', async () => {
+    const invite = vi.fn(async () => ({ id: 'auth0|new', ticket: 'https://auth.test/ticket/1' }))
+    const wrapper = mountAdmin({ invite })
+    await flushPromises()
+    await wrapper.find('[data-testid="invite-email"]').setValue('new@example.test')
+    await wrapper.find('[data-testid="invite-key"]').setValue('sk-test-planted-invite-key-0009')
+    await wrapper.find('[data-testid="invite-label"]').setValue('primary')
+    await wrapper.find('[data-testid="invite-submit"]').trigger('submit')
+    await flushPromises()
+    expect(invite).toHaveBeenCalledWith('new@example.test', 'reader', 'sk-test-planted-invite-key-0009', 'primary')
+    expect((wrapper.find('[data-testid="invite-key"]').element as HTMLInputElement).value).toBe('')
+  })
+
+  it('replaces a user key and clears the input', async () => {
+    const setKey = vi.fn(async () => {})
+    const wrapper = mountAdmin({ setKey })
+    await flushPromises()
+    await wrapper.find('[data-testid="user-key-input-auth0|a"]').setValue('sk-test-planted-replace-key-0010')
+    await wrapper.find('[data-testid="user-key-label-auth0|a"]').setValue('rotated')
+    await wrapper.find('[data-testid="user-key-submit-auth0|a"]').trigger('submit')
+    await flushPromises()
+    expect(setKey).toHaveBeenCalledWith('auth0|a', 'sk-test-planted-replace-key-0010', 'rotated')
+    expect((wrapper.find('[data-testid="user-key-input-auth0|a"]').element as HTMLInputElement).value).toBe('')
+  })
+})
+
+describe('AdminView role and limit controls', () => {
+  it('renders a role select and saves a changed role', async () => {
+    const setRole = vi.fn(async () => {})
+    const wrapper = mountAdmin({ setRole })
+    await flushPromises()
+    const select = wrapper.find('[data-testid="user-role-auth0|a"]')
+    expect(select.exists()).toBe(true)
+    expect((select.element as HTMLSelectElement).value).toBe('reader')
+    await select.setValue('researcher')
+    await flushPromises()
+    expect(setRole).toHaveBeenCalledWith('auth0|a', 'researcher')
+  })
+
+  it('renders a daily limit input and saves a changed limit', async () => {
+    const setLimits = vi.fn(async () => {})
+    const wrapper = mountAdmin({ setLimits })
+    await flushPromises()
+    const input = wrapper.find('[data-testid="user-limit-auth0|a"]')
+    expect(input.exists()).toBe(true)
+    expect((input.element as HTMLInputElement).value).toBe('20')
+    await input.setValue('7')
+    await wrapper.find('[data-testid="user-limit-submit-auth0|a"]').trigger('submit')
+    await flushPromises()
+    expect(setLimits).toHaveBeenCalledWith('auth0|a', { daily_quick: 7 })
+  })
+
+  it('hides role and limit controls when the callbacks are absent', async () => {
+    const wrapper = mountAdmin({ setRole: undefined, setLimits: undefined })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="user-role-auth0|a"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="user-limit-auth0|a"]').exists()).toBe(false)
   })
 })

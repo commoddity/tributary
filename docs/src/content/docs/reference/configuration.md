@@ -167,7 +167,8 @@ These values are environment variables. Putting the `db` or `auth` namespace in 
 | `TRIBUTARY_EMBED__LOCAL_API_KEY` | Key for the local side of `tributary-cli embed check` only. |
 | `TRIBUTARY_EMBED__BULK_API_KEY` | Key for the bulk side of `tributary-cli embed check` only. |
 | `TRIBUTARY_RERANK__API_KEY` | Voyage rerank key. Empty is valid only for `rerank.provider: none`. `voyage` with an empty key fails startup with `config: missing rerank.api_key`. |
-| `TRIBUTARY_MODELS__<PROVIDER>_API_KEY` | API key for the named model provider row (provider key uppercased). Empty skips registering that plugin when keys are required. |
+| `TRIBUTARY_MODELS__<PROVIDER>_API_KEY` | API key for the named model provider row (provider key uppercased). Empty skips registering that plugin when keys are required, except `deepseek` rows, which stay registered for per-subject keys. |
+| `TRIBUTARY_KEYS__ENCRYPTION_KEY` | Standard base64 of 32 random bytes that seals per-user provider keys at rest. Required when `TRIBUTARY_DB__URL` is set; `serve` refuses to start with a missing or malformed key. There is no `keys` YAML section. |
 
 Putting `embed.api_key` in the YAML file fails startup with `config: secret key "embed.api_key" is not allowed in YAML`. The process embedding key is environment-only, like the database URL. Putting `rerank.api_key` in the YAML file fails startup with `config: secret key "rerank.api_key" is not allowed in YAML`.
 
@@ -193,18 +194,18 @@ Validation errors never echo the configured value. An invalid issuer reports `co
 
 ## Usage and limits
 
-Every answered question is metered. Before the model call, Tributary reserves a cost estimate against the subject's daily count and the instance's month-to-date spend; afterwards it records one row per model call with the actual tokens and cost.
+Every answered question is metered. Before the model call, Tributary reserves a cost estimate against the subject's daily count and the subject's month-to-date spend; afterwards it records one row per model call with the actual tokens and cost. The estimate is sized from the assembled prompt for a clarification (the report's gathered passages plus the question), and from the request messages for the suggestion pool, not from the raw question text.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `daily_quick` | `20` | Answers per subject per UTC day. `0` refuses every answer. |
 | `daily_research` | `1` | Research jobs per subject per UTC day. A job counts when it is created. |
-| `monthly_cap_usd` | `20` | Instance spending cap per UTC month. `0` refuses every model call. |
+| `monthly_cap_usd` | `20` | Spending cap per subject per UTC month. `0` refuses every model call. |
 | `estimate_output_tokens` | `800` | Output-token budget reserved before a call, between 1 and 8192. |
 
 These values seed the database on first migration; the admin API changes them at runtime without a restart. A negative value fails startup with `config: invalid usage.<key>`.
 
-A refusal is HTTP 429 `{"code":"limit_reached","message":"…","resets_at":"<RFC3339>"}` before the stream opens. `resets_at` is the next UTC midnight for the daily limit and 00:00 UTC on the first of next month for the cap. If the cap is reached, model calls pause for everyone, but search, document fetch, expand, facets and MCP keep working.
+A refusal is HTTP 429 `{"code":"limit_reached","message":"…","resets_at":"<RFC3339>"}` before the stream opens. `resets_at` is the next UTC midnight for the daily limit and 00:00 UTC on the first of next month for the cap. Each subject has its own cap; one subject reaching it does not pause another. Utility work such as the suggestion pool is its own `system:suggestions` subject with the same cap. When a subject's cap is reached, its model calls pause, but search, document fetch, expand, facets and MCP keep working. `GET /v1/admin/spend` returns the instance totals plus a `subjects` map of per-subject spend and outstanding reservations.
 
 ## Admin
 
@@ -214,10 +215,11 @@ The admin routes exist only when `identity.management_client_id` and
 
 | Route | Behaviour |
 | --- | --- |
-| `GET /v1/admin/users` | Every user with their role, today's answered questions, and their effective daily limit. `limit_is_override` is true when the limit came from `app_metadata.tributary` rather than the instance default. |
+| `GET /v1/admin/users` | Every user with their role, today's answered questions, their effective daily limit, and `spend_usd` (their month-to-date settled spend). `limit_is_override` is true when the limit came from `app_metadata.tributary` rather than the instance default. Each user also carries `key` metadata (`provider`, `label`, `last4`) or `null`; the raw key, hash and ciphertext are never returned. |
 | `GET /v1/admin/settings` | The instance defaults: `daily_quick`, `daily_research`, `monthly_cap_usd`. |
-| `GET /v1/admin/spend` | `spend_usd`, `outstanding_usd`, `cap_usd` for the current UTC month. |
-| `POST /v1/admin/users` | Invite: `{email, role}`. Returns `{id, ticket}`; the ticket is a one-time password-change link. A duplicate email is 409 `user_exists`. |
+| `GET /v1/admin/spend` | `spend_usd` and `outstanding_usd` (instance totals), `cap_usd`, and `subjects` (per-subject `{spend_usd, outstanding_usd}`) for the current UTC month. |
+| `POST /v1/admin/users` | Invite: `{email, role, key?, label?}`. An optional DeepSeek API key (`sk-...`) is validated and stored encrypted for the new user; an invalid key returns 400 `invalid_key` before the user is created. Returns `{id, ticket}`; the ticket is a one-time password-change link. A duplicate email is 409 `user_exists`. |
+| `PUT /v1/admin/users/{id}/key` | `{key, label?}`. Sets or replaces that user's DeepSeek API key and returns metadata only (`provider`, `label`, `last4`). An invalid key returns 400 `invalid_key`; the key is never echoed in errors or logs. |
 | `PUT /v1/admin/users/{id}/roles` | `{role}`, one of `reader`, `researcher`, `admin`. Refuses to change the caller's own role: 403 `cannot_change_own_role`. |
 | `PUT /v1/admin/users/{id}/limits` | `{daily_quick, daily_research}`. Absent or zero means the instance default. Invalidates that user's cached limits, so the next request uses the new value. |
 | `PUT /v1/admin/settings` | `{daily_quick, daily_research, monthly_cap_usd}`. The limiter picks the change up without a restart. |
@@ -261,6 +263,8 @@ Provider `kind` is one of `deepseek`, `kimi`, `zai`, `openai_compatible`, `anthr
 Empty chains let the server start headless; chat and utility handlers return `not_configured` when no hop has a key or `fake` kind. YAML `api_key` fields under `models.providers` are rejected.
 
 Model API keys use `TRIBUTARY_MODELS__<PROVIDER>_API_KEY` where `<PROVIDER>` is the YAML provider key uppercased, for example `TRIBUTARY_MODELS__DEEPSEEK_API_KEY` for a `deepseek` row.
+
+Signed-in generation (chat, clarify, research) on a `deepseek` hop uses the signed-in user's stored DeepSeek key, never the instance key. A subject with no stored key gets a `key_missing` refusal (`add a DeepSeek API key in the admin panel`). The instance `TRIBUTARY_MODELS__DEEPSEEK_API_KEY` remains for subjectless utility work, such as the suggestion pool, and for evaluations.
 
 ### A fallback for a refused answer
 

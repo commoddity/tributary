@@ -226,28 +226,21 @@ func (s *Store) DailyCountsBySubject(ctx context.Context, dayStart time.Time) (m
 	return out, rows.Err()
 }
 
-// MonthlySpend sums settled spend since monthStart. An empty subject sums the
-// whole instance.
+// MonthlySpend sums one subject's settled spend since monthStart.
 func (s *Store) MonthlySpend(ctx context.Context, monthStart time.Time, subject string) (float64, error) {
-	if subject == "" {
-		v, err := db.New(s.pool).SumMonthlySpend(ctx, timestamptz(monthStart))
-		if err != nil {
-			return 0, err
-		}
-		return numericFloat(v)
-	}
-	var total pgtype.Numeric
-	err := s.pool.QueryRow(ctx,
-		`SELECT COALESCE(sum(cost_usd), 0)::numeric FROM usage_events WHERE subject = $1 AND created_at >= $2`,
-		subject, timestamptz(monthStart)).Scan(&total)
+	v, err := db.New(s.pool).SumMonthlySpend(ctx, db.SumMonthlySpendParams{
+		Subject: subject, Since: timestamptz(monthStart),
+	})
 	if err != nil {
 		return 0, err
 	}
-	return numericFloat(total)
+	return numericFloat(v)
 }
 
-func (s *Store) OutstandingReservations(ctx context.Context, monthStart time.Time) (float64, error) {
+// OutstandingReservations sums one subject's live reservations since monthStart.
+func (s *Store) OutstandingReservations(ctx context.Context, monthStart time.Time, subject string) (float64, error) {
 	v, err := db.New(s.pool).SumOutstandingReservations(ctx, db.SumOutstandingReservationsParams{
+		Subject:       subject,
 		Since:         timestamptz(monthStart),
 		MaxAgeSeconds: reservationMaxAgeSeconds,
 	})
@@ -255,6 +248,49 @@ func (s *Store) OutstandingReservations(ctx context.Context, monthStart time.Tim
 		return 0, err
 	}
 	return numericFloat(v)
+}
+
+// MonthlySpendBySubject sums each subject's settled spend since monthStart in one
+// query so the admin user list never becomes N+1.
+func (s *Store) MonthlySpendBySubject(ctx context.Context, monthStart time.Time) (map[string]float64, error) {
+	return s.groupedFloat(ctx, "monthly spend by subject",
+		`SELECT subject, COALESCE(sum(cost_usd), 0)::numeric
+		   FROM usage_events
+		  WHERE created_at >= $1
+		  GROUP BY subject`, timestamptz(monthStart))
+}
+
+// OutstandingReservationsBySubject sums each subject's live reservations since
+// monthStart in one query.
+func (s *Store) OutstandingReservationsBySubject(ctx context.Context, monthStart time.Time) (map[string]float64, error) {
+	return s.groupedFloat(ctx, "outstanding by subject",
+		`SELECT subject, COALESCE(sum(estimate_usd), 0)::numeric
+		   FROM usage_reservations
+		  WHERE created_at >= $1
+		    AND created_at >= now() - make_interval(secs => $2)
+		  GROUP BY subject`, timestamptz(monthStart), reservationMaxAgeSeconds)
+}
+
+func (s *Store) groupedFloat(ctx context.Context, op, sql string, args ...any) (map[string]float64, error) {
+	rows, err := s.pool.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, fmt.Errorf("store: %s: %w", op, err)
+	}
+	defer rows.Close()
+	out := map[string]float64{}
+	for rows.Next() {
+		var subject string
+		var total pgtype.Numeric
+		if err := rows.Scan(&subject, &total); err != nil {
+			return nil, fmt.Errorf("store: %s: %w", op, err)
+		}
+		f, err := numericFloat(total)
+		if err != nil {
+			return nil, fmt.Errorf("store: %s: %w", op, err)
+		}
+		out[subject] = f
+	}
+	return out, rows.Err()
 }
 
 // numericFromFloat converts USD to the 6-decimal numeric the ledger stores.

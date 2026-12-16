@@ -24,6 +24,9 @@ type fakeStore struct {
 	outstanding    float64
 	outstandingErr error
 
+	spendSubjects       []string
+	outstandingSubjects []string
+
 	reserveErr error
 	reserved   []store.ReserveRequest
 	released   []uuid.UUID
@@ -38,11 +41,13 @@ func (f *fakeStore) DailyQuickRequests(context.Context, string, time.Time) (int,
 	return f.dailyCount, f.dailyErr
 }
 
-func (f *fakeStore) MonthlySpend(context.Context, time.Time, string) (float64, error) {
+func (f *fakeStore) MonthlySpend(_ context.Context, _ time.Time, subject string) (float64, error) {
+	f.spendSubjects = append(f.spendSubjects, subject)
 	return f.spend, f.spendErr
 }
 
-func (f *fakeStore) OutstandingReservations(context.Context, time.Time) (float64, error) {
+func (f *fakeStore) OutstandingReservations(_ context.Context, _ time.Time, subject string) (float64, error) {
+	f.outstandingSubjects = append(f.outstandingSubjects, subject)
 	return f.outstanding, f.outstandingErr
 }
 
@@ -101,6 +106,24 @@ func TestLimiterReserveAllowed(t *testing.T) {
 	}
 	if fs.reserved[0].EstimateUSD <= 0 {
 		t.Fatalf("estimate = %v, want a positive reservation", fs.reserved[0].EstimateUSD)
+	}
+}
+
+func TestLimiterReserveFiltersBySubject(t *testing.T) {
+	fs := &fakeStore{
+		settings: store.UsageSettings{DailyQuick: 20, DailyResearch: 1, MonthlyCapUSD: 20},
+	}
+	lim := newLimiter(t, fs)
+	if _, err := lim.Reserve(t.Context(), usage.ReserveInput{
+		Subject: "user-a", Kind: usage.KindQuick, RequestID: uuid.New(), PromptBytes: 400,
+	}); err != nil {
+		t.Fatalf("Reserve: %v", err)
+	}
+	if len(fs.spendSubjects) != 1 || fs.spendSubjects[0] != "user-a" {
+		t.Fatalf("spend lookup subjects = %v, want [user-a]", fs.spendSubjects)
+	}
+	if len(fs.outstandingSubjects) != 1 || fs.outstandingSubjects[0] != "user-a" {
+		t.Fatalf("outstanding lookup subjects = %v, want [user-a]", fs.outstandingSubjects)
 	}
 }
 

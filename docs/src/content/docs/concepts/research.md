@@ -46,7 +46,7 @@ Two workers cannot commit the same step. The finish update matches the state and
 
 ## Budget
 
-Creating a job reserves `research.job_budget_usd` (default 0.25) against the instance monthly cap and counts as one research request for that person today. The daily count is not returned if the job is cancelled. The reservation is.
+Creating a job reserves `research.job_budget_usd` (default 0.25) against the owner's monthly cap and counts as one research request for that person today. The daily count is not returned if the job is cancelled. The reservation is.
 
 Spend is recorded on the job and as a usage event tagged with the job id. It is what the step's model calls cost at the configured price sheets, not a figure a step reports about itself: every call a step makes is priced when the step commits, so a model the price table does not list spends nothing and a job can only be stopped by its budget for models that are priced. When spend passes the job budget, the job goes to `writing` if it already has evidence, and to `failed` if it does not. The transition records `budget_exhausted`. A step that fails commits no spend; its retry is charged to the attempt that succeeds.
 
