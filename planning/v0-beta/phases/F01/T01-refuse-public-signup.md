@@ -50,7 +50,8 @@ auth docs explain the guard and how v1 will deliberately flip sign-up on.
 | - | ------- | --- |
 | S1 | `V0B F01 T01 S1 Record the operating files and phase stubs.` | `2fff734` |
 | S2 | `V0B F01 T01 S2 Read and guard the auth connection sign-up state.` | `d68dab5` |
-| S3 | `V0B F01 T01 S3 Disable public sign-up in the local auth seed.` | — |
+| S3 | `V0B F01 T01 S3 Disable public sign-up in the local auth seed.` | `c64a65e` |
+| S4 | `V0B F01 T01 S4 Document the startup sign-up guard in the auth guide.` | — |
 
 ## Verification
 

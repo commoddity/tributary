@@ -199,6 +199,26 @@ Enable an email-link connection and a passkey connection, and leave public sign-
 disabled: an admin invites people. `http://127.0.0.1` and `http://localhost` count as
 secure contexts, so PKCE works there; a LAN address does not.
 
+## Public sign-up guard
+
+Every v0-beta user is created by an admin. At startup the API reads the configured
+auth connection (`identity.connection`, default `Username-Password-Authentication`)
+through the Management API and **refuses to start** when that connection allows
+public sign-up. The error names the connection. A missing connection, an unreadable
+one, or a missing Management API client also refuses to start (fails closed) rather
+than starting with sign-up possibly open.
+
+The local seed (`docker/auth/seed.yaml`) sets `disable_signup: true` on
+`Username-Password-Authentication`, matching the policy. On a real tenant, leave
+sign-up disabled on the connection. When a later stage deliberately turns public
+sign-up on, it changes this guard and the tenant setting together; a v0-beta
+instance is not meant to accept sign-ups.
+
+The guard needs `read:connections` on the Management API client, already on the local
+`tributary-admin` client. Without `identity.management_client_id` and
+`TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_SECRET` the API will not start.
+
+
 ## The admin screen
 
 An operator holding `admin:manage` gets a screen at `/admin`: users with their role and
@@ -211,6 +231,7 @@ with these scopes on the Management API (`https://<issuer-host>/api/v2/`):
 | Scope | Used for |
 | --- | --- |
 | `read:users`, `read:roles` | listing users and roles |
+| `read:connections` | reading the configured connection's sign-up setting at startup |
 | `create:users`, `update:users` | inviting a user |
 | `update:users_app_metadata`, `read:users_app_metadata` | per-user limits |
 | `create:user_tickets` | the invite's password-change link |
