@@ -7,7 +7,7 @@
 # document rather than create a second one.
 # "source" names who published it — the site or institute for an article, the
 # press for a book, the show for a podcast episode, the channel for a video.
-# The field table is in planning/phases/T39-corpus-manifest.md.
+# The field table is in planning/completed/mvp/phases/T39-corpus-manifest.md.
 
 {"url":"https://example.org/articles/river-systems","kind":"article","title":"River Systems","external_id":"river-systems","authors":["A. Example"],"source":{"id":"example-gazette","name":"Example Gazette","url":"https://example.org"},"topics":[{"slug":"hydrology","name":"Hydrology","category":"science"}]}
 {"url":"https://example.org/articles/wetlands","kind":"article","title":"Wetlands","external_id":"wetlands","source":{"name":"Example Gazette"},"language":"en","summary":"A short operator-written abstract."}
