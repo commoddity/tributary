@@ -294,3 +294,46 @@ func TestManagementNewValidates(t *testing.T) {
 }
 
 func isErr(err, want error) bool { return errors.Is(err, want) }
+
+func TestSetRolesRemovesExistingRolesBeforeAssigning(t *testing.T) {
+	m := newMgmtServer(t)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/oauth/token", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "mgt-token", "expires_in": 3600})
+	})
+	var calls []string
+	mux.HandleFunc("/api/v2/users/", func(w http.ResponseWriter, r *http.Request) {
+		m.mu.Lock()
+		body := ""
+		if r.Body != nil {
+			buf := make([]byte, 512)
+			n, _ := r.Body.Read(buf)
+			body = string(buf[:n])
+		}
+		calls = append(calls, r.Method+" "+body)
+		m.mu.Unlock()
+		switch {
+		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/roles"):
+			_ = json.NewEncoder(w).Encode([]map[string]any{{"id": "rol_old", "name": "reader"}})
+		case r.Method == http.MethodDelete || r.Method == http.MethodPost:
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			w.WriteHeader(http.StatusOK)
+		}
+	})
+	m.ts = httptest.NewTLSServer(mux)
+	t.Cleanup(m.ts.Close)
+	mg := newMgmt(t, m)
+	if err := mg.SetRoles(t.Context(), "auth0|other", []string{"rol_new"}); err != nil {
+		t.Fatalf("SetRoles: %v", err)
+	}
+	if len(calls) != 3 {
+		t.Fatalf("calls = %v, want GET roles, DELETE current, POST new", calls)
+	}
+	if !strings.HasPrefix(calls[1], "DELETE") || !strings.Contains(calls[1], "rol_old") || strings.Contains(calls[1], "rol_new") {
+		t.Fatalf("delete call = %q, want the user's existing roles only", calls[1])
+	}
+	if !strings.HasPrefix(calls[2], "POST") || !strings.Contains(calls[2], "rol_new") {
+		t.Fatalf("post call = %q, want the new role", calls[2])
+	}
+}

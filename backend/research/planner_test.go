@@ -148,6 +148,7 @@ func TestDraftPlanHasNoContinuationBlockForAFirstQuestion(t *testing.T) {
 type scriptModel struct {
 	texts    []string
 	repeat   string
+	err      error
 	calls    int
 	sawTopic bool
 	last     string
@@ -163,6 +164,9 @@ type scriptModel struct {
 
 func (s *scriptModel) Generate(_ context.Context, req model.GenerateRequest) (model.GenerateResponse, error) {
 	s.calls++
+	if s.err != nil {
+		return model.GenerateResponse{}, s.err
+	}
 	s.lastReasoning = req.ReasoningEffort
 	s.lastAllowShort = req.AllowShort
 	if len(req.Messages) > 0 {

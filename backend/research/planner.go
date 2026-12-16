@@ -2,6 +2,7 @@ package research
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -94,6 +95,9 @@ func DraftPlanScoped(ctx context.Context, m model.Model, loader prompts.Loader, 
 	if err == nil {
 		plan.Version = version
 		return plan, nil
+	}
+	if errors.Is(err, model.ErrSubjectKeyMissing) {
+		return Plan{}, err
 	}
 	retry := prompt + "\n\nThe previous draft was rejected: " + err.Error() + "\nReturn a corrected JSON object."
 	plan, err = completePlan(ctx, m, retry, methods)

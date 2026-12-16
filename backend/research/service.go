@@ -521,7 +521,11 @@ func (s *Service) start(ctx context.Context, owner string, conversationID *uuid.
 		}
 		view := viewOf(got)
 		view.ConversationID = conv
-		return view, fmt.Errorf("%w: %v", ErrPlanInvalid, err)
+		if errors.Is(err, model.ErrSubjectKeyMissing) {
+			_ = s.Engine.Cancel(context.WithoutCancel(ctx), job.ID, "start")
+			return View{}, err
+		}
+		return view, fmt.Errorf("%w: %w", ErrPlanInvalid, err)
 	}
 	got, err := s.Engine.Backend.Get(ctx, job.ID)
 	if err != nil {
@@ -1191,7 +1195,7 @@ func (s *Service) settleArrows(ctx context.Context, job store.ResearchJob, store
 	}
 	plan, err = Normalize(plan, s.MethodNames)
 	if err != nil {
-		return Plan{}, fmt.Errorf("%w: %v", ErrPlanInvalid, err)
+		return Plan{}, fmt.Errorf("%w: %w", ErrPlanInvalid, err)
 	}
 	return plan, nil
 }
@@ -1231,12 +1235,12 @@ func (s *Service) UpdatePlan(ctx context.Context, owner string, id uuid.UUID, re
 	}
 	plan, err = applyEdits(ctx, s.Model, s.Loader, stored, plan)
 	if err != nil {
-		return View{}, fmt.Errorf("%w: %v", ErrPlanInvalid, err)
+		return View{}, fmt.Errorf("%w: %w", ErrPlanInvalid, err)
 	}
 	plan = markReaderAdditionsFromStored(stored, plan)
 	plan, err = Normalize(plan, s.MethodNames)
 	if err != nil {
-		return View{}, fmt.Errorf("%w: %v", ErrPlanInvalid, err)
+		return View{}, fmt.Errorf("%w: %w", ErrPlanInvalid, err)
 	}
 	plan, err = s.settleArrows(ctx, job, stored, plan)
 	if err != nil {

@@ -224,12 +224,25 @@ func generatedPassword() (string, error) {
 	return base64.RawURLEncoding.EncodeToString(buf), nil
 }
 
-// SetRoles replaces a user's roles with roleIDs.
+// SetRoles replaces a user's roles with roleIDs. The Management API's DELETE
+// removes only the roles it names, so read the current memberships first.
 func (m *Management) SetRoles(ctx context.Context, userID string, roleIDs []string) error {
 	path := "/api/v2/users/" + url.PathEscape(userID) + "/roles"
-	if err := m.do(ctx, http.MethodDelete, path, map[string]any{"roles": roleIDs}, nil); err != nil &&
-		!errors.Is(err, errNotFound) {
+	var current []struct {
+		ID string `json:"id"`
+	}
+	if err := m.do(ctx, http.MethodGet, path, nil, &current); err != nil {
 		return err
+	}
+	if len(current) > 0 {
+		existing := make([]string, 0, len(current))
+		for _, r := range current {
+			existing = append(existing, r.ID)
+		}
+		if err := m.do(ctx, http.MethodDelete, path, map[string]any{"roles": existing}, nil); err != nil &&
+			!errors.Is(err, errNotFound) {
+			return err
+		}
 	}
 	return m.do(ctx, http.MethodPost, path, map[string]any{"roles": roleIDs}, nil)
 }
