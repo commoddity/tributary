@@ -246,29 +246,47 @@ func (q *Queries) FacetTopics(ctx context.Context) ([]FacetTopicsRow, error) {
 }
 
 const facetWorkCatalogue = `-- name: FacetWorkCatalogue :many
-SELECT title,
-       authors,
-       left(coalesce(summary, ''), 120)::text AS summary,
-       date_part('year', published_at)::int AS year,
-       kind
-FROM documents
-WHERE title <> '' AND published_at IS NOT NULL
-ORDER BY kind, title, id
+SELECT d.id,
+       d.title,
+       d.authors,
+       COALESCE(string_agg(DISTINCT t.slug, ',' ORDER BY t.slug), '')::text AS topics,
+       left(coalesce(d.summary, ''), 120)::text AS summary,
+       date_part('year', d.published_at)::int AS year,
+       d.kind,
+       COALESCE((
+           SELECT string_agg(DISTINCT sp, '|')
+           FROM (
+               SELECT array_to_string(c.section_path, ' › ') AS sp
+               FROM chunks c
+               WHERE c.document_id = d.id
+                 AND coalesce(array_length(c.section_path, 1), 0) > 0
+               ORDER BY c.ordinal
+               LIMIT 8
+           ) sections
+       ), '')::text AS sections
+FROM documents d
+LEFT JOIN document_topics dt ON dt.document_id = d.id
+LEFT JOIN topics t ON t.id = dt.topic_id
+WHERE d.title <> '' AND d.published_at IS NOT NULL
+GROUP BY d.id, d.title, d.authors, d.summary, d.published_at, d.kind
+ORDER BY d.kind, d.title, d.id
 `
 
 type FacetWorkCatalogueRow struct {
-	Title   string
-	Authors []string
-	Summary string
-	Year    int32
-	Kind    string
+	ID       int64
+	Title    string
+	Authors  []string
+	Topics   string
+	Summary  string
+	Year     int32
+	Kind     string
+	Sections string
 }
 
-// Every work a comparison could name, with its one-line summary where the corpus records
-// one. The whole catalogue rather than a capped page: the caller samples across kinds, and a
-// SQL LIMIT ordered by title is what silently made this the 'A' section of the shelf, where
-// 87 titles begin with "A ". A work with no summary stays nameable; the writer simply has
-// less to judge it by.
+// Every work a comparison could name, with its topics, summary and the section
+// headings it is actually organised around. The whole catalogue rather than a capped
+// page: the caller samples across kinds, and a SQL LIMIT ordered by title is what
+// silently made this the 'A' section of the shelf, where 87 titles begin with "A ".
 func (q *Queries) FacetWorkCatalogue(ctx context.Context) ([]FacetWorkCatalogueRow, error) {
 	rows, err := q.db.Query(ctx, facetWorkCatalogue)
 	if err != nil {
@@ -279,11 +297,14 @@ func (q *Queries) FacetWorkCatalogue(ctx context.Context) ([]FacetWorkCatalogueR
 	for rows.Next() {
 		var i FacetWorkCatalogueRow
 		if err := rows.Scan(
+			&i.ID,
 			&i.Title,
 			&i.Authors,
+			&i.Topics,
 			&i.Summary,
 			&i.Year,
 			&i.Kind,
+			&i.Sections,
 		); err != nil {
 			return nil, err
 		}

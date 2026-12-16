@@ -55,10 +55,24 @@ func methodShapeSentence(method string) string {
 	}
 }
 
+func compareUncoveredTail(reason string) string {
+	const marker = "Other works in your library that cover this topic include:"
+	if idx := strings.Index(reason, marker); idx >= 0 {
+		tail := strings.TrimSpace(reason[idx+len(marker):])
+		tail = strings.TrimSpace(strings.TrimSuffix(tail, "."))
+		if tail != "" {
+			return "Other works in your library that cover this topic include: " + tail + ". Choosing one of them is the way forward."
+		}
+	}
+	return "Choosing works that do address the question, or letting the search also use the corpus, is the way forward."
+}
+
 // FailureSentence turns an engine error into a sentence a reader can act on.
 func FailureSentence(method, reason string) string {
 	lower := strings.ToLower(reason)
 	switch {
+	case strings.Contains(lower, "compare_work_uncovered"):
+		return "No comparison was written because one of the works you named has no passages that address this question. " + compareUncoveredTail(reason)
 	case strings.Contains(lower, "no report object"),
 		strings.Contains(lower, "report json"),
 		strings.Contains(lower, "unexpected end of json"):
@@ -95,6 +109,8 @@ func FailureSentence(method, reason string) string {
 func FailureCode(reason string) string {
 	lower := strings.ToLower(reason)
 	switch {
+	case strings.Contains(lower, "compare_work_uncovered"):
+		return "compare_work_uncovered"
 	case strings.Contains(lower, "no report object"),
 		strings.Contains(lower, "report json"),
 		strings.Contains(lower, "unexpected end of json"):

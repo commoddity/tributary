@@ -53,11 +53,14 @@ type FacetFoundational struct {
 
 // Work is one item of the catalogue a comparison may name its two works from.
 type Work struct {
-	Title   string
-	Authors []string
-	Year    int
-	Kind    string
-	Summary string
+	ID       int64
+	Title    string
+	Authors  []string
+	Topics   []string
+	Sections []string
+	Year     int
+	Kind     string
+	Summary  string
 }
 
 // Facets is the corpus breakdown. Slices are empty, never nil.
@@ -148,8 +151,9 @@ func (s *Service) Works(ctx context.Context, max int) ([]Work, error) {
 	out := make([]Work, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, Work{
-			Title: row.Title, Authors: row.Authors, Year: row.Year,
-			Kind: row.Kind, Summary: row.Summary,
+			ID: row.ID, Title: row.Title, Authors: row.Authors,
+			Topics: row.Topics, Sections: row.Sections,
+			Year: row.Year, Kind: row.Kind, Summary: row.Summary,
 		})
 	}
 	return out, nil

@@ -52,6 +52,9 @@ func NewSuggestionPool(st *store.Store, retriever search.Retriever, chain *model
 			}
 			return source.Works(ctx, suggestionWorksLimit)
 		},
+		Search: func(ctx context.Context, req search.SearchRequest) (search.SearchResponse, error) {
+			return retriever.Search(ctx, req)
+		},
 		Log: log,
 	}
 }

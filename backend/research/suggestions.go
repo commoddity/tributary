@@ -51,6 +51,10 @@ type SuggestionsDeps struct {
 	// generation is skipped rather than asking for questions about an unknown library.
 	Facets func(ctx context.Context) (search.Facets, error)
 	Works  func(ctx context.Context) ([]search.Work, error)
+	// Search verifies a comparison's candidate pair against what the corpus actually
+	// ranks for the question. Nil falls back to topic and title overlap, so a test or
+	// an unwired environment still generates a pool.
+	Search func(ctx context.Context, req search.SearchRequest) (search.SearchResponse, error)
 	Log    func(msg string, args ...any)
 }
 
@@ -124,6 +128,13 @@ func compareSuggestions(ctx context.Context, d SuggestionsDeps, prompt string, w
 		if mentionsAWork(question, named) || !fitsBubble(question) {
 			continue
 		}
+		if !pairCoversQuestion(ctx, d, question, named) {
+			if d.Log != nil {
+				d.Log("suggestion_pair_refused", "reason", "question does not cover both works",
+					"first", named[0].Title, "second", named[1].Title)
+			}
+			continue
+		}
 		out = append(out, store.Suggestion{
 			Question: question,
 			Claim:    strings.TrimSpace(item.Claim),
@@ -131,6 +142,100 @@ func compareSuggestions(ctx context.Context, d SuggestionsDeps, prompt string, w
 		})
 	}
 	return cleanSuggestionDupes(out, SuggestionPoolSize), nil
+}
+
+// pairCoversQuestion refuses a pair that the corpus itself does not connect to the
+// question. With a search wired it runs the question once per named work, confined to
+// that work, and requires a passage inside the work to contain a distinctive question
+// term; without one it falls back to topic, section and title overlap, so a pair whose
+// evidence never meets the question does not reach the card.
+func pairCoversQuestion(ctx context.Context, d SuggestionsDeps, question string, works []search.Work) bool {
+	if len(works) < 2 {
+		return false
+	}
+	terms := questionTerms(question)
+	if d.Search != nil {
+		if len(terms) == 0 {
+			return false
+		}
+		for _, work := range works {
+			resp, err := d.Search(ctx, search.SearchRequest{
+				Query: question, DocumentIDs: []int64{work.ID}, Limit: pairVerifyLimit,
+				ProseOnly: true, SkipRerank: true, MaxPerDocument: search.MaxPerDocumentUnlimited,
+			})
+			if err != nil || len(resp.Hits) == 0 {
+				return false
+			}
+			passage := strings.ToLower(resp.Hits[0].Passage)
+			if !containsAnyPhrase(passage, terms) {
+				return false
+			}
+		}
+		return true
+	}
+	return worksShareQuestionTerms(question, works[0]) && worksShareQuestionTerms(question, works[1])
+}
+
+func containsAnyPhrase(text string, terms []string) bool {
+	for _, term := range terms {
+		if containsPhrase(text, term) {
+			return true
+		}
+	}
+	return false
+}
+
+// worksShareQuestionTerms reports whether a work's topics, sections or title share a
+// distinctive term with the question. A catalogue row the enrichment did not reach has
+// no topics or sections and no evidence either way, so it is not refused by a guess.
+func worksShareQuestionTerms(question string, work search.Work) bool {
+	if len(work.Topics) == 0 && len(work.Sections) == 0 {
+		return true
+	}
+	terms := questionTerms(question)
+	if len(terms) == 0 {
+		return false
+	}
+	haystack := workSeedText(work)
+	if haystack == "" {
+		return false
+	}
+	for _, term := range terms {
+		if containsPhrase(haystack, term) {
+			return true
+		}
+	}
+	return false
+}
+
+func workSeedText(work search.Work) string {
+	var b strings.Builder
+	b.WriteString(work.Title)
+	for _, topic := range work.Topics {
+		b.WriteByte(' ')
+		b.WriteString(topic)
+	}
+	for _, section := range work.Sections {
+		b.WriteByte(' ')
+		b.WriteString(section)
+	}
+	return strings.ToLower(b.String())
+}
+
+func questionTerms(question string) []string {
+	words := strings.FieldsFunc(strings.ToLower(question), func(r rune) bool {
+		return !isWordRune(r)
+	})
+	out := make([]string, 0, len(words))
+	seen := make(map[string]bool, len(words))
+	for _, word := range words {
+		if len(word) < 4 || queryStop[word] || seen[word] {
+			continue
+		}
+		seen[word] = true
+		out = append(out, word)
+	}
+	return out
 }
 
 func suggestionWorks(works []search.Work) []store.SuggestionWork {
@@ -245,6 +350,10 @@ func GenerateSuggestions(ctx context.Context, d SuggestionsDeps, method string, 
 // minComparisonWorks is the method's own requirement.
 const minComparisonWorks = 2
 
+// pairVerifyLimit is the per-work search window used to confirm that a work a candidate
+// comparison names is relevant to the question.
+const pairVerifyLimit = 1
+
 // maxBubbleRunes is the four-line bubble's measured capacity, a looser backstop than the 120 the prompt asks for.
 const maxBubbleRunes = 180
 
@@ -317,6 +426,12 @@ func workCatalogueLines(works []search.Work) string {
 			fmt.Fprintf(&b, " (%d, %s)", work.Year, work.Kind)
 		} else {
 			fmt.Fprintf(&b, " (%s)", work.Kind)
+		}
+		if len(work.Topics) > 0 {
+			fmt.Fprintf(&b, " [topics: %s]", strings.Join(work.Topics, ", "))
+		}
+		if len(work.Sections) > 0 {
+			fmt.Fprintf(&b, " | sections: %s", strings.Join(work.Sections, "; "))
 		}
 		if summary := strings.TrimSpace(work.Summary); summary != "" {
 			fmt.Fprintf(&b, ": %s", summary)
@@ -401,9 +516,6 @@ func limitNaming(questions []string, facets search.Facets) []string {
 	return out
 }
 
-// isCommonWord reports whether a word is ordinary English rather than a surname.
-//
-// A false negative here only means the limiter under-counts, which is the safe direction.
 func isCommonWord(word string) bool {
 	switch strings.ToLower(word) {
 	case "movement", "movements", "revolution", "revolutions", "review", "report",
@@ -416,7 +528,6 @@ func isCommonWord(word string) bool {
 	return false
 }
 
-// namesAny reports whether text contains one of the names.
 func namesAny(text string, names []string) bool {
 	for _, name := range names {
 		if strings.Contains(text, name) {
@@ -426,7 +537,6 @@ func namesAny(text string, names []string) bool {
 	return false
 }
 
-// cleanQuestions trims, drops blanks, deduplicates and caps an answer.
 func cleanQuestions(in []string, max int) []string {
 	seen := make(map[string]bool, len(in))
 	out := make([]string, 0, min(len(in), max))
@@ -448,9 +558,6 @@ func cleanQuestions(in []string, max int) []string {
 	return out
 }
 
-// suggestionFacetLines describes the corpus for the suggestion prompt.
-//
-// Not the planner's shape: that one needs what it may cite, this what the library is about.
 func suggestionFacetLines(facets search.Facets) string {
 	const maxAuthors = 12
 	const maxFoundational = 15
