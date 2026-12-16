@@ -286,6 +286,18 @@ extractor reads `dc:date` without replacing the manifest date silently.
 | F13 T77 S3 Record the page-per-file shape in the import warning. | 0963d57 |
 | F13 T77 S4 Record the F13 proof figures and close the task. | aae162b |
 | F13 T77 S5 Read the page running head from the document title. | 4cf0ed8 |
+| F13 T77 S6 Record the page-per-file warning in the proof figures. | c942a99 |
+| F13 T77 S7 Carry the citation attribution fields through research turns. | 5340b70 |
+| F13 T77 S8 Drop leading title and rights stubs before real chapters. | 8fc821c |
+| F13 T77 S9 Resolve article fragments from canonical URL and bound apparatus titles. | 39eb19c |
+| F13 T77 S10 Lock ingest extraction fixes with five regression tests. | d642f59 |
+| F13 T77 S11 Test that stored citations carry their claim and attribution. | 3405620 |
+| F13 T77 S12 Finish the F13 close-out sweep and study note. | — |
+
+## Manual test
+
+Nothing to test — the proof re-import and research walk were run live on 2026-12-16 and the
+close-out only adds the study note, a documentation sentence and one unit test.
 
 ## Learnings
 
