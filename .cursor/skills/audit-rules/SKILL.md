@@ -16,13 +16,15 @@ switch models.
 **Principles**: `.cursor/rules/general.mdc`  
 **Store**: `.cursor/rules/*.mdc` only  
 
+Resolve `<stage>` from `planning/ACTIVE` (currently `v0-beta`); all planning paths below are relative to `planning/<stage>/`.
+
 ## CRITICAL CONSTRAINTS
 
 1. NEVER auto-remove entries — flag for humans.  
 2. NEVER judge whether a latent bug “still applies.”  
 3. ONLY flag mechanical staleness, contradictions, gaps, frontmatter issues.  
 4. Scaffolding awareness: missing paths expected until phase tasks land →
-   `PENDING_SCAFFOLD`, not `BROKEN`. Sequence of record: `planning/phases/INDEX.md`.
+   `PENDING_SCAFFOLD`, not `BROKEN`. Sequence of record: `planning/<stage>/phases/INDEX.md`.
 
 ## Phase 1 — Inventory
 
@@ -75,8 +77,8 @@ Extract from every skill: frontmatter, path refs, tool allowances.
   **Rules hygiene** and the skills list. Missing → `MISSING`. The rule-growth
   procedure lives in `/dialectic-of-cognition`; the ponytail size rule in
   `/task-2-execute`.
-- **Commit subjects:** execute and complete forbid `git add -A` and never use it as a step. Mentioning the phrase in a “do not” list is expected. Execute commits locally and does not push. Complete pushes only the feature proof branch (manual) or skips push in autonomous mode. Both contain the machine check `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`.
-- **Intent:** `planning/intents/` exists. A missing `Fnn.md` before `/grill-me`
+- **Commit subjects:** execute and complete forbid `git add -A` and never use it as a step. Mentioning the phrase in a “do not” list is expected. Execute commits locally and does not push. Complete pushes only the feature proof branch (manual) or skips push in autonomous mode. Both contain the machine check `^(V0B|V1) F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`.
+- **Intent:** `planning/<stage>/intents/` exists. A missing `Fnn.md` before `/grill-me`
   is `PENDING_SCAFFOLD`. Grill’s skill requires an explicit yes before writing
   one
 - **Checklists:** `planning/checklists/definition-of-done.md`,
@@ -92,9 +94,9 @@ Extract from every skill: frontmatter, path refs, tool allowances.
   not open the next branch. It documents the definition of done and a mandatory
   Manual test / Nothing to test.
 - **Execute skill:** `/task-2-execute` documents the verify presence abort,
-  red-then-green for behavior changes, local `Fnn Tnn Sn` commits, and the
+  red-then-green for behavior changes, local `V0B Fnn Tnn Sn` commits, and the
   irreversible pause
-- **Orchestrator:** `/build-entire-feature` reads `.cursor/skills/task-1-plan/SKILL.md`, then `task-2-execute/SKILL.md`, then `task-3-complete/SKILL.md` and follows each in the same chat. A missing path is `GAP`. It does not hand a phase, a review, or the claim check to a subagent, and it does not set a subagent model. It asks the human only through `AskQuestion`, refuses to start when the previous feature's pull request is not merged, and opens a pull request into `main` when the feature is done, only after `make verify-all` is green in that chat. A finish sequence that pushes or opens the pull request without that command is `GAP`. After the last task it writes `planning/learnings/Fnn.md`, runs the claim check in that chat, then runs this audit. A finish sequence that still writes `.private/learnings/` is `GAP`. A skill that tells the agent to run on a large model, or to pass a model into a subagent, is `GAP`.
+- **Orchestrator:** `/build-entire-feature` reads `.cursor/skills/task-1-plan/SKILL.md`, then `task-2-execute/SKILL.md`, then `task-3-complete/SKILL.md` and follows each in the same chat. A missing path is `GAP`. It does not hand a phase, a review, or the claim check to a subagent, and it does not set a subagent model. It asks the human only through `AskQuestion`, refuses to start when the previous feature's pull request is not merged, and opens a pull request into `main` when the feature is done, only after `make verify-all` is green in that chat. A finish sequence that pushes or opens the pull request without that command is `GAP`. After the last task it writes `planning/<stage>/learnings/Fnn.md`, runs the claim check in that chat, then runs this audit. A finish sequence that still writes `.private/learnings/` is `GAP`. A skill that tells the agent to run on a large model, or to pass a model into a subagent, is `GAP`.
 - **Audience split:** named deps live in `.cursor/rules/*.mdc` spokes; README
   links to spokes/docs, not a full dep table (flag spokes missing for a new lib as `GAP`)
 - **Docs sync:** `docs.mdc` says a page that states a command, flag, config key, route, status, exit code, or default changes in the same change that makes the statement false. `/task-3-complete`, `/dialectic-of-cognition`, and `/build-entire-feature` each run that check. A missing check is `GAP`. When this audit runs, compare `docs/`, `README.md`, and `planning/FUTURE.md` with the code they name and flag a stale statement as `STALE`. Do not rewrite the page.
@@ -135,7 +137,7 @@ End with counts summary.
 
 - Auto-editing a rule during this audit
 - Calling a latent bug “still open” or “fixed”
-- Treating an empty `planning/intents/` before grill as `BROKEN`
+- Treating an empty `planning/<stage>/intents/` before grill as `BROKEN`
 - Ignoring an execute or complete skill that tells the agent to run `git add -A`
 
 ## Under pressure

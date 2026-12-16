@@ -17,4 +17,4 @@ A query with fewer than three letters or digits uses BM25 only. Otherwise BM25 a
 
 Task T12 fills the [retrieval](/tributary/concepts/retrieval/) page and the search configuration section. Limits are configuration, not constants buried in callers.
 
-Intent: [F02](https://github.com/commoddity/tributary/blob/main/planning/intents/F02.md) decisions 1, 2, 3, and 4.
+Intent: [F02](https://github.com/commoddity/tributary/blob/main/planning/completed/mvp/intents/F02.md) decisions 1, 2, 3, and 4.

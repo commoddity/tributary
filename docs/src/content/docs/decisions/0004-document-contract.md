@@ -17,4 +17,4 @@ A document has provider, external id, kind, title, authors, source, publication 
 
 Task T05 fills the [document contract](/tributary/reference/document-contract/) page and the schema. Providers convert HTML, EPUB, and PDF to text before the push. Search case-folding belongs to the BM25 tokenizer.
 
-Intent: [F01](https://github.com/commoddity/tributary/blob/main/planning/intents/F01.md) decisions 6 and 10.
+Intent: [F01](https://github.com/commoddity/tributary/blob/main/planning/completed/mvp/intents/F01.md) decisions 6 and 10.

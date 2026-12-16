@@ -17,4 +17,4 @@ The authenticated ingest API accepts a batch upsert, a batch delete by provider 
 
 The [ingest API](/tributary/reference/ingest-api/) and [`tributary push`](/tributary/reference/cli/#push) document the routes and CLI. Rejected documents are reported per item and are not half-written.
 
-Intent: [F01](https://github.com/commoddity/tributary/blob/main/planning/intents/F01.md) decisions 7 and 8.
+Intent: [F01](https://github.com/commoddity/tributary/blob/main/planning/completed/mvp/intents/F01.md) decisions 7 and 8.

@@ -17,4 +17,4 @@ A chunk is a good find and a poor thing to read. Callers also differ in how much
 
 Tasks T13, T14, and T15 fill the retrieval page, the [display policy](/tributary/concepts/display-policy/) page, and the rerank configuration section. The vendor is chosen in the reranking task from current docs and pricing.
 
-Intent: [F02](https://github.com/commoddity/tributary/blob/main/planning/intents/F02.md) decisions 5, 6, 7, and 8.
+Intent: [F02](https://github.com/commoddity/tributary/blob/main/planning/completed/mvp/intents/F02.md) decisions 5, 6, 7, and 8.

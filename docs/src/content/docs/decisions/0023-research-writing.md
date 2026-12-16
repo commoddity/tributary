@@ -17,4 +17,4 @@ The planner produces 3–7 sub-questions, a concept skeleton grounded in corpus 
 
 The [research page](/tributary/concepts/research/) describes harvest, limits and resume behaviour. The concept skeleton is per job. It is not a curated graph.
 
-Intent: [F07](https://github.com/commoddity/tributary/blob/main/planning/intents/F07.md) decisions 4, 5, 6, 7, and 8.
+Intent: [F07](https://github.com/commoddity/tributary/blob/main/planning/completed/mvp/intents/F07.md) decisions 4, 5, 6, 7, and 8.

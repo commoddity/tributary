@@ -168,7 +168,7 @@ accept that the target is tracked and the floor waits.
 
 ### 9. Commit
 
-Subject: `Fnn Tnn Sn Tighten analytic depth to catch a stripped causal chain.`
+Subject: `V0B Fnn Tnn Sn Tighten analytic depth to catch a stripped causal chain.`
 One sentence naming what the diff does, not the number.
 
 ## Cost and time, measured

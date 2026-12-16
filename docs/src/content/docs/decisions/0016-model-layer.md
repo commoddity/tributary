@@ -17,4 +17,4 @@ The model layer uses Firebase Genkit for Go, stable APIs only: init, generate, s
 
 Task T19 fills the models section of the configuration page. Tests use fakes. Paid provider calls stay out of CI.
 
-Intent: [F03](https://github.com/commoddity/tributary/blob/main/planning/intents/F03.md) decisions 1, 2, 3, and 4.
+Intent: [F03](https://github.com/commoddity/tributary/blob/main/planning/completed/mvp/intents/F03.md) decisions 1, 2, 3, and 4.

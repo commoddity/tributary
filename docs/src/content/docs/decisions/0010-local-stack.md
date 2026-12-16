@@ -17,4 +17,4 @@ The service needs a local Postgres with the search extensions, and agents need a
 
 The [local stack](/tributary/self-hosting/) page documents the Compose project and its files. Agents do not operate a deployed instance or another project's containers.
 
-Intent: [F01](https://github.com/commoddity/tributary/blob/main/planning/intents/F01.md) decision 16.
+Intent: [F01](https://github.com/commoddity/tributary/blob/main/planning/completed/mvp/intents/F01.md) decision 16.

@@ -17,4 +17,4 @@ Later tasks need a place to document behaviour as they build it, and public exam
 
 Pages whose behaviour is not built yet stay marked planned. Examples in this site use the sample corpus in general terms and do not name a private source. A term-list hit is fixed by rewording.
 
-Intent: [F01](https://github.com/commoddity/tributary/blob/main/planning/intents/F01.md) decisions 18, 19, and 21.
+Intent: [F01](https://github.com/commoddity/tributary/blob/main/planning/completed/mvp/intents/F01.md) decisions 18, 19, and 21.

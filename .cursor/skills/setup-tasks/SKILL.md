@@ -2,7 +2,7 @@
 name: setup-tasks
 description: >
   Pre-planning step for a new feature on an existing project. Reads the
-  confirmed planning/intents/Fnn.md and appends phase stubs for that feature
+  confirmed planning/<stage>/intents/Fnn.md and appends phase stubs for that feature
   id. Does not rewrite existing infrastructure. Manual only — /setup-tasks.
 disable-model-invocation: true
 allowed-tools: Bash, Read, Grep, Glob, Edit, Write, WebFetch, WebSearch, Task
@@ -12,8 +12,10 @@ allowed-tools: Bash, Read, Grep, Glob, Edit, Write, WebFetch, WebSearch, Task
 
 You add tasks for a new feature, subsystem, or capability expansion in an
 existing project. You do **not** rewrite rules,
-skills, or the hub. You only produce new `planning/phases/TXX-….md` stubs
+skills, or the hub. You only produce new `planning/<stage>/phases/Fnn/TXX-….md` stubs
 appended to INDEX.
+
+Resolve `<stage>` from `planning/ACTIVE` (currently `v0-beta`); all planning paths below are relative to `planning/<stage>/`.
 
 ## Arguments (user provides in the invocation)
 
@@ -27,7 +29,7 @@ appended to INDEX.
 **Context comes from the intent file.** A vague one-liner is not ready. Stop
 and tell the human to run `/grill-me`.
 
-**Preferred input:** a confirmed `/grill-me` file at `planning/intents/Fnn.md`.
+**Preferred input:** a confirmed `/grill-me` file at `planning/<stage>/intents/Fnn.md`.
 When that file exists, its decisions answer the context questions. Do not
 re-ask them. Grill only what the file left open. The feature id is the id in
 that filename. Do not allocate a second id.
@@ -40,8 +42,8 @@ to run `/grill-me` first. A vague one-liner is not a feature yet.
 ### 1. Read current state
 
 - Read `.cursor/rules/general.mdc` — architecture, safety rails, commit format, slice shape
-- Read `planning/intents/Fnn.md` for this feature
-- Read `planning/phases/INDEX.md` — what exists, what is done, the next task id, the highest feature id
+- Read `planning/<stage>/intents/Fnn.md` for this feature
+- Read `planning/<stage>/phases/INDEX.md` — what exists, what is done, the next task id, the highest feature id
 - Read the spokes for the feature area
 - Search the repo in this chat. Spawn a subagent only when several independent areas can be searched at once, and each search is simple. Never pass a `model` argument. Never request Opus or any other large premium model. Small greps stay inline.
 
@@ -57,11 +59,13 @@ the intent file. Ask the human only about gaps the file marks Open or Deferred.
 2. Split before writing when the title joins two capabilities with “and”,
    behavior acceptance criteria need more than five bullets, or the work
    touches two independent subsystems.
-3. Create stubs in the shape of an existing stub (e.g. `T05-document-contract.md`):
-   same headings, **Feature: Fnn**, acceptance criteria, a definition-of-done
+3. Create stubs in the shape of an existing stub (e.g. `T05-document-contract.md`) under `planning/<stage>/phases/Fnn/Tnn-slug.md`:
+   same headings, **Feature: Fnn** (stage-local id), acceptance criteria, a definition-of-done
    pointer, an empty execution plan, and an empty Commits table.
-4. Append INDEX rows. Set the previous tail’s **Next** when it was `—`.
-   Do not renumber existing rows or change their feature ids.
+4. Assign `Tnn` in stage-global feature order: the first task of `F01` is `T01`; each later
+   feature starts at the previous feature's final `Tnn` + 1. Moved slug-only stubs in a feature
+   folder are numbered here in the same pass. Append INDEX rows. Set the previous tail’s **Next**
+   when it was `—`. Do not renumber existing rows or change their feature ids.
 5. New dependency: ask before creating a spoke. If yes, open the official
    docs, write a lean spoke (globs, `Docs:` line, pin, gotchas; ≤ ~40 lines,
    no problem classes); link it from README only if humans need the name in the quick start.
@@ -77,7 +81,7 @@ the intent file. Ask the human only about gaps the file marks Open or Deferred.
 ## /setup-tasks complete — Fnn {{FEATURE}}
 
 ### Intent
-- planning/intents/Fnn.md
+- planning/<stage>/intents/Fnn.md
 
 ### Context gathered
 - Goal: …
@@ -131,7 +135,8 @@ the intent file. Ask the human only about gaps the file marks Open or Deferred.
 
 ## Verification
 
-- [ ] `planning/intents/Fnn.md` was read and is Confirmed
+- [ ] `planning/<stage>/intents/Fnn.md` was read and is Confirmed
+- [ ] Stubs live in `planning/<stage>/phases/Fnn/` with stage-global, feature-ordered `Tnn` ids
 - [ ] New stubs and INDEX rows use that feature id
 - [ ] Slice shape of the INDEX was followed
 - [ ] Existing rows were not reordered or renumbered

@@ -1,8 +1,8 @@
 ---
 name: task-2-execute
 description: >
-  Execute one Planned phase task from planning/phases/. Behavior changes start
-  from a failing test. Commit each slice locally as Fnn Tnn Sn with one
+  Execute one Planned phase task from planning/<stage>/phases/. Behavior changes start
+  from a failing test. Commit each slice locally as V0B Fnn Tnn Sn with one
   sentence. Do not push. Manual only — /task-2-execute TXX.
 disable-model-invocation: true
 allowed-tools: Bash, Read, Grep, Glob, Edit, Write, Task
@@ -10,7 +10,7 @@ allowed-tools: Bash, Read, Grep, Glob, Edit, Write, Task
 
 # /task-2-execute — Execute one atomic phase task
 
-You implement **exactly one** task from `planning/phases/`. Stop when the
+You implement **exactly one** task from `planning/<stage>/phases/`. Stop when the
 acceptance criteria pass, or the task is blocked. Closing the task is
 `/task-3-complete`.
 
@@ -24,6 +24,8 @@ a reviewer, a test-runner, an implementer, or a refactorer. Spawn a subagent
 only when several independent lookups can run at once and each one is simple.
 Never pass a `model` argument. Never request Opus or any other large premium
 model.
+
+Resolve `<stage>` from `planning/ACTIVE` (currently `v0-beta`); all planning paths below are relative to `planning/<stage>/`.
 
 ## Arguments
 
@@ -80,11 +82,11 @@ irreversible step on your own. A plan too vague to follow returns `REPLAN`.
    If any are missing: Status `Blocked`. Add the missing piece before any product commit: a root `Makefile` `verify` target that runs lint and test (and build when the Makefile wires build), a `lefthook.yml` pre-commit entry that runs `make verify`, or `.golangci.yml` when the hub names that file. Package tests alone are not the gate.
 6. Never vendor forbidden reference trees.
 7. **Commit each green slice locally. Do not push.** Subjects follow **Commit
-   messages** in the hub. Example: `F01 T04 S1 Add the tunnel URL parser.`
+   messages** in the hub. Example: `V0B F01 T01 S1 Add the tunnel URL parser.`
    Machine check:
 
    ```
-   ^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$
+   ^(V0B|V1) F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$
    ```
 
    Stage only the files that sentence describes. `git add -A` is forbidden.
@@ -100,7 +102,7 @@ irreversible step on your own. A plan too vague to follow returns `REPLAN`.
 
 ### 0. Preconditions
 
-- Read the task, its feature intent `planning/intents/Fnn.md`, and INDEX
+- Read the task, its feature intent `planning/<stage>/intents/Fnn.md`, and INDEX
 - Depends-on is `✅` or `—`
 - An execution plan exists. If it does not, run `/task-1-plan` first
 - Branch is the stub stem `/task-1-plan` opened (filename without `.md`, for
@@ -121,7 +123,7 @@ If operating files (`.cursor/`, `planning/`, `Makefile`, `lefthook.yml`,
 files** first, with the next free `S` id:
 
 ```
-Fnn Tnn S1 Record the operating files and phase stubs.
+V0B Fnn Tnn S1 Record the operating files and phase stubs.
 ```
 
 Then start product slices at the following id. Do not fold planning files into
@@ -198,10 +200,10 @@ task file in this commit. Do not make a second commit only to store the SHA.
 `/task-3-complete` fills known SHAs from `git log`.
 
 ```bash
-git add -- path/one path/two planning/phases/<this-task>.md
-# subject must match ^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$
+git add -- path/one path/two planning/<stage>/phases/Fnn/<this-task>.md
+# subject must match ^(V0B|V1) F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$
 git commit -m "$(cat <<'EOF'
-F01 T04 S1 Add the tunnel URL parser.
+V0B F01 T01 S1 Add the tunnel URL parser.
 EOF
 )"
 ```
@@ -235,7 +237,7 @@ Acceptance passed / Blocked
 ### Verification
 - lint / test / build: …
 ### Commits
-- Fnn Tnn S1 … (sha) local, not pushed
+- V0B Fnn Tnn S1 … (sha) local, not pushed
 ### Files touched
 - …
 ### Next
