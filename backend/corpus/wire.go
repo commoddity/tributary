@@ -43,9 +43,15 @@ type wireTopic struct {
 }
 
 type wireSection struct {
-	Path  []string `json:"path"`
-	Title string   `json:"title"`
-	Text  string   `json:"text"`
+	Path        []string         `json:"path"`
+	Title       string           `json:"title"`
+	Text        string           `json:"text"`
+	Attribution *wireAttribution `json:"attribution,omitempty"`
+}
+
+type wireAttribution struct {
+	Work    string   `json:"work"`
+	Authors []string `json:"authors,omitempty"`
 }
 
 type wireSegment struct {
@@ -89,7 +95,11 @@ func EncodeDocument(doc contract.Document) (json.RawMessage, error) {
 		w.DatePrecision = string(doc.DatePrecision)
 	}
 	for _, s := range doc.Sections {
-		w.Sections = append(w.Sections, wireSection{Path: s.Path, Title: s.Title, Text: s.Text})
+		ws := wireSection{Path: s.Path, Title: s.Title, Text: s.Text}
+		if s.Attribution != nil {
+			ws.Attribution = &wireAttribution{Work: s.Attribution.Work, Authors: s.Attribution.Authors}
+		}
+		w.Sections = append(w.Sections, ws)
 	}
 	for _, s := range doc.Segments {
 		w.Segments = append(w.Segments, wireSegment{StartMs: s.StartMs, EndMs: s.EndMs, Text: s.Text})

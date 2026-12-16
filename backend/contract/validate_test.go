@@ -163,6 +163,8 @@ func TestValidateRejectFixtures(t *testing.T) {
 		{file: "nested-unknown.json", code: contract.CodeUnknownField, path: "/source/extra"},
 		{file: "missing-canonical-url.json", code: contract.CodeRequired, path: "/canonical_url"},
 		{file: "provenance-on-article.json", code: contract.CodeInvalidValue, path: "/translator"},
+		{file: "missing-attribution-work.json", code: contract.CodeRequired, path: "/sections/0/attribution/work"},
+		{file: "attribution-unknown-field.json", code: contract.CodeUnknownField, path: "/sections/0/attribution/extra"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.file, func(t *testing.T) {
@@ -467,5 +469,24 @@ func TestValidateJournalismMark(t *testing.T) {
 	}
 	if doc.IsJournalism {
 		t.Fatal("null decoded as set")
+	}
+}
+
+func TestValidateAcceptsSectionAttribution(t *testing.T) {
+	doc, err := contract.Validate(readFixture(t, "accept/book-attribution.json"), maxBytes)
+	if err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+	if len(doc.Sections) != 2 || doc.Sections[0].Attribution == nil {
+		t.Fatalf("sections = %+v", doc.Sections)
+	}
+	if doc.Sections[0].Attribution.Work != "Harbor Notes" {
+		t.Fatalf("work = %q", doc.Sections[0].Attribution.Work)
+	}
+	if len(doc.Sections[0].Attribution.Authors) != 1 || doc.Sections[0].Attribution.Authors[0] != "A. Writer" {
+		t.Fatalf("authors = %v", doc.Sections[0].Attribution.Authors)
+	}
+	if doc.Sections[1].Attribution != nil {
+		t.Fatalf("second section attribution = %+v, want nil", doc.Sections[1].Attribution)
 	}
 }

@@ -85,6 +85,13 @@ type Section struct {
 	Path               []string
 	Title, Text        string
 	StartChar, EndChar int
+	Attribution        *Attribution
+}
+
+// Attribution names the work a section reproduces and its authors.
+type Attribution struct {
+	Work    string
+	Authors []string
 }
 
 // Word is one timed word inside a segment.

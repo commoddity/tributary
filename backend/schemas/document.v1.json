@@ -74,7 +74,16 @@
         "properties": {
           "path": {"type": "array", "maxItems": 16, "items": {"type": "string", "minLength": 1, "maxLength": 256}},
           "title": {"type": "string", "minLength": 1, "maxLength": 256},
-          "text": {"type": "string", "minLength": 1}
+          "text": {"type": "string", "minLength": 1},
+          "attribution": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["work"],
+            "properties": {
+              "work": {"type": "string", "minLength": 1, "maxLength": 256},
+              "authors": {"type": "array", "maxItems": 64, "items": {"type": "string", "minLength": 1, "maxLength": 256}}
+            }
+          }
         }
       }
     },

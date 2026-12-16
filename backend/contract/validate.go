@@ -305,7 +305,7 @@ func (v *validator) section(path string, raw json.RawMessage) (Section, bool) {
 	if !ok {
 		return Section{}, false
 	}
-	v.unknown(path, obj, "path", "title", "text")
+	v.unknown(path, obj, "path", "title", "text", "attribution")
 	var s Section
 	if items, ok := v.requiredArray(obj, path, "path"); ok {
 		if len(items) > 16 {
@@ -327,7 +327,46 @@ func (v *validator) section(path string, raw json.RawMessage) (Section, bool) {
 	if t, ok := v.requiredString(obj, path, "text"); ok {
 		s.Text = t
 	}
+	if raw, ok := obj["attribution"]; ok && !isNull(raw) {
+		s.Attribution = v.attribution(path+"/attribution", raw)
+	}
 	return s, true
+}
+
+func (v *validator) attribution(path string, raw json.RawMessage) *Attribution {
+	obj, ok := v.object(path, raw)
+	if !ok {
+		return nil
+	}
+	v.unknown(path, obj, "work", "authors")
+	attr := &Attribution{}
+	if work, ok := v.requiredString(obj, path, "work"); ok {
+		if v.text(path+"/work", work, 1, 256, true) {
+			attr.Work = work
+		}
+	}
+	rawAuthors, ok := obj["authors"]
+	if !ok || isNull(rawAuthors) {
+		return attr
+	}
+	items, ok := v.array(path+"/authors", rawAuthors)
+	if !ok {
+		return attr
+	}
+	if len(items) > 64 {
+		v.invalid(path + "/authors")
+		return attr
+	}
+	attr.Authors = make([]string, 0, len(items))
+	for i, item := range items {
+		p := fmt.Sprintf("%s/authors/%d", path, i)
+		if a, ok := v.str(p, item); ok {
+			if v.text(p, a, 1, 256, true) {
+				attr.Authors = append(attr.Authors, a)
+			}
+		}
+	}
+	return attr
 }
 
 // segment checks one segment. prevEnd is the end of the last segment whose
