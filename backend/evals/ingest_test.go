@@ -128,8 +128,8 @@ func TestSurveyReportsPagePerFile(t *testing.T) {
 	if score.PagePerFileShare < 0.99 {
 		t.Fatalf("page per file share = %.2f, want 1", score.PagePerFileShare)
 	}
-	if !SurveyGateFails(score) {
-		t.Fatal("multi-section bare paths should fail the gate")
+	if SurveyGateFails(score) {
+		t.Fatal("a labelled page-per-file book must pass the gate")
 	}
 }
 
@@ -144,5 +144,23 @@ func TestSurveyReportsBareLabels(t *testing.T) {
 	score := ScoreIngest(bodyWith("Chapter", "Part", "Section 4"))
 	if score.BareLabels != 3 {
 		t.Fatalf("bare labels = %d, want 3", score.BareLabels)
+	}
+}
+
+func TestSurveyReportsPagePerFileFromShape(t *testing.T) {
+	b := corpus.Body{Meta: corpus.ArtifactMeta{Shape: corpus.ShapePagePerFile}}
+	for i := 0; i < 5; i++ {
+		title := "Section " + string(rune('1'+i))
+		b.Sections = append(b.Sections, corpus.Section{
+			Path: []string{title}, Title: title,
+			Text: "Page body text without a running head.",
+		})
+	}
+	score := ScoreIngest(b)
+	if score.PagePerFileShare < 0.99 {
+		t.Fatalf("page per file share = %.2f, want 1 from the declared shape", score.PagePerFileShare)
+	}
+	if SurveyGateFails(score) {
+		t.Fatal("a page-per-file book is labelled as that shape and must pass the gate")
 	}
 }

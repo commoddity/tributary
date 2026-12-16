@@ -185,6 +185,23 @@ func TestDeferrableFragmentUsesThemeAction(t *testing.T) {
 	}
 }
 
+func TestDeferrableFragmentUsesCanonicalURLForFileItem(t *testing.T) {
+	raw := []byte(`<!doctype html><html><body>
+<article data-post-id="202787" class="js-article-content"><div class="upt-loader"></div></article>
+<script>var s = {"wordpressAjaxUrl":"https://monthlyreview.org/wp-admin/admin-ajax.php"};</script>
+</body></html>`)
+	page := analyseHTML(Item{Locator: LocatorFile, Canonical: "https://monthlyreview.org/articles/x/"}, raw, nil)
+	target, ok := deferrableFragment(page)
+	if !ok {
+		t.Fatal("want a fragment target from the canonical URL")
+	}
+	for _, want := range []string{"action=monthly_ajax_article_content", "postId=202787"} {
+		if !strings.Contains(target, want) {
+			t.Fatalf("target %q missing %q", target, want)
+		}
+	}
+}
+
 // A page with furniture paragraphs still qualifies: the container looking
 // populated is exactly what a skeleton does.
 func TestDeferrablePageIgnoresParagraphCount(t *testing.T) {

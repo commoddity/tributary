@@ -79,6 +79,9 @@ func ScoreIngest(body corpus.Body) IngestScore {
 		return s
 	}
 	s.PagePerFileShare /= float64(s.Sections)
+	if body.Meta.Shape == corpus.ShapePagePerFile {
+		s.PagePerFileShare = 1
+	}
 	if s.Chars > 0 {
 		s.OneDocShare = float64(longest) / float64(s.Chars)
 	}
@@ -157,10 +160,11 @@ func ShapeFlags(score IngestScore) []string {
 }
 
 // SurveyGateFails reports whether the survey should exit non-zero for a work.
-// A legitimately one-section book does not fail on its placeholder path; a
-// multi-section book with bare Section N paths does.
+// A legitimately one-section book does not fail on its placeholder path, and a
+// page-per-file book is labelled as that shape rather than expected to name
+// chapters; a multi-section named book with bare Section N paths does.
 func SurveyGateFails(score IngestScore) bool {
-	if score.Sections <= 1 {
+	if score.Sections <= 1 || score.PagePerFileShare >= 0.9 {
 		return false
 	}
 	return score.BarePaths > 0

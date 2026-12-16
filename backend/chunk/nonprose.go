@@ -29,6 +29,11 @@ var nonProseTitles = map[string]bool{
 	"colophon":                 true,
 }
 
+// maxApparatusPrefixRunes bounds the prefix before an apparatus word: a short
+// heading may end in one ("5 Index", "APPENDIX — NOTES") while a full article
+// title that happens to end in "Notes" is prose.
+const maxApparatusPrefixRunes = 12
+
 // NonProseTitles is the apparatus list in the form a query needs.
 func NonProseTitles() []string {
 	out := make([]string, 0, len(nonProseTitles))
@@ -53,10 +58,13 @@ func IsNonProse(path []string) bool {
 	if nonProseTitles[last] {
 		return true
 	}
-	if i := strings.LastIndexAny(last, "—-: "); i >= 0 && i+1 < len(last) {
+	if i := strings.LastIndexAny(last, "—-: "); i > 0 && i+1 < len(last) {
 		tail := strings.TrimSpace(last[i+1:])
 		if !strings.Contains(tail, " ") && nonProseTitles[tail] {
-			return true
+			prefix := strings.TrimSpace(last[:i])
+			if len([]rune(prefix)) <= maxApparatusPrefixRunes {
+				return true
+			}
 		}
 	}
 	return false

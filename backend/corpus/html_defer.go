@@ -58,6 +58,13 @@ func postIDParam(action string) string {
 }
 
 func deferrableFragment(page *HTMLPage) (target string, ok bool) {
+	pageURL := page.Item.URL
+	if pageURL == "" {
+		pageURL = page.Item.Canonical
+	}
+	if pageURL == "" {
+		return "", false
+	}
 	raw := string(page.Raw)
 	var postID string
 	for _, re := range deferredPostIDPatterns {
@@ -84,13 +91,13 @@ func deferrableFragment(page *HTMLPage) (target string, ok bool) {
 		}
 	}
 	if action == "" {
-		action = themeFragmentAction(strings.ToLower(page.Item.URL))
+		action = themeFragmentAction(strings.ToLower(pageURL))
 	}
 	if action == "" {
 		return "", false
 	}
 
-	base, err := url.Parse(page.Item.URL)
+	base, err := url.Parse(pageURL)
 	if err != nil {
 		return "", false
 	}

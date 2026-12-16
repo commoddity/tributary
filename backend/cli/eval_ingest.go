@@ -29,7 +29,8 @@ network.
   --stored          prove stored rows are rewritten against a throwaway database
 
 Exit status is 1 when any multi-section work carries a bare Section N path or
-cannot be extracted. A genuinely one-section book passes.
+cannot be extracted. A genuinely one-section book and a page-per-file book both
+pass; the page-per-file shape is recorded rather than called a chapter failure.
 `
 
 func evalIngest(args []string, stdout, stderr io.Writer) int {

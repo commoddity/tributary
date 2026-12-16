@@ -71,7 +71,7 @@ func TestProof_everyNamedWorkMeetsItsDepths(t *testing.T) {
 				{Path: []string{"Section 1"}, Title: "Section 1", Text: "Page 1\n" + longBody("page one")},
 				{Path: []string{"Section 2"}, Title: "Section 2", Text: "Page 2\n" + longBody("page two")},
 			}},
-			wantBarePaths: 2, wantNestedPaths: 0, wantContents: true, wantGateFails: true,
+			wantBarePaths: 2, wantNestedPaths: 0, wantContents: true, wantGateFails: false,
 		},
 		{
 			name: "legitimately one section",
