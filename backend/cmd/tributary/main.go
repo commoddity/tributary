@@ -74,6 +74,14 @@ func main() {
 		fmt.Fprintf(os.Stderr, "tributary: %v\n", err)
 		os.Exit(1)
 	}
+	keyring, err := checkStartupKeys(cfg)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "tributary: %v\n", err)
+		os.Exit(1)
+	}
+	if st != nil && keyring != nil {
+		st.UseKeyring(keyring)
+	}
 	srv, err := buildServer(cfg, handler, st, checks, authn)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "tributary: embed: invalid configuration")
