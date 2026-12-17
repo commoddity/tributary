@@ -1,6 +1,6 @@
 # T09 — Multi-arch images, binaries, and release digests
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F02
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T08
@@ -28,6 +28,7 @@ release body. Dependabot adds `docker` updates for `/docker/compose` and
 | 2026-12-16 | created | — | Pending | stub from the confirmed F02 intent | |
 | 2026-12-17 | planned | Pending | Planned | execution plan filled on v0b-F02-T09-images-binaries-digests | |
 | 2026-12-17 | started | Planned | InProgress | execution began on the task branch | |
+| 2026-12-17 | completed | InProgress | Done | make verify green; release linter extended; CLI image build verified | |
 
 ## Requirements
 
@@ -216,5 +217,50 @@ Invariants:
 | - | ------- | --- |
 | S1 | V0B F02 T09 S1 Record the T09 release artifacts plan. | `e180894` |
 | S2 | V0B F02 T09 S2 Add the CLI image and GoReleaser config. | `8cefd32` |
-| S3 | V0B F02 T09 S3 Extend the release workflow with binaries, images, and digests. | — |
-| S4 | V0B F02 T09 S4 Extend the release checks, Dependabot, and docs. | — |
+| S3 | V0B F02 T09 S3 Extend the release workflow with binaries, images, and digests. | `0e42752` |
+| S4 | V0B F02 T09 S4 Extend the release checks, Dependabot, and docs. | `f54e752` |
+| S5 | V0B F02 T09 S5 Record close-out for release artifacts. | — |
+
+## Verification
+
+- `make verify`: green (lint, comment/boundary/numeral/subject/guard/channel/e2e/release
+  checks, sqlc, tests, web lint/typecheck/test/build, Go build, fixture terms).
+- `python3 scripts/lint-release-config.py --selftest`: 17 cases clean.
+- `python3 scripts/lint-release-config.py`: clean.
+- `docker build -f docker/cli.Dockerfile --build-arg VERSION=v0.1.0 -t tributary-cli:test .`: exit 0.
+- `go -C backend build ./cmd/tributary` and `./cmd/tributary-cli`: pass.
+- Workflows parse as valid YAML; `.github/workflows/release.yml` jobs: `version`,
+  `binaries`, `images`, `digests`.
+- Definition of done: security checklist not applicable (no untrusted input, auth or
+  secret beyond `GITHUB_TOKEN`); observability: Nothing to observe — the workflow
+  emits job summaries and GitHub Release notes, not a runtime path.
+
+## Learnings
+
+- GoReleaser's `formats: [binary]` copies binaries under the archive `name_template`;
+  two binaries sharing one archive entry collide, so use one archive entry per
+  binary with distinct `ids` and templates.
+- `docker/metadata-action` only emits `type=semver` tags when the ref is a tag;
+  check out the released tag (or use `context: git`) so semver tags resolve.
+
+## Manual test
+
+1. Push a conventional-commits PR and squash merge to `main`.
+2. In the release run, watch `version` create the tag and Release, `binaries` upload
+   `tributary_*`, `tributary-cli_*` and `checksums.txt`, and `images` push the three
+   GHCR images for `linux/amd64` and `linux/arm64`.
+3. Check the Release body for the digest table and `docker manifest inspect
+   ghcr.io/commoddity/tributary:v0.1.0` for both architectures.
+4. Verify an attestation: `gh attestation verify
+   "oci://ghcr.io/commoddity/tributary@sha256:<digest>" --repo commoddity/tributary`.
+
+## Files Modified
+
+- `.goreleaser.yaml`
+- `docker/cli.Dockerfile`
+- `.github/workflows/release.yml`
+- `.github/dependabot.yml`
+- `scripts/lint-release-config.py`
+- `docs/src/content/docs/self-hosting/releases.md`
+- `.cursor/rules/ci.mdc`
+- `planning/v0-beta/phases/F02/T09-images-binaries-digests.md`, `planning/v0-beta/phases/INDEX.md`
