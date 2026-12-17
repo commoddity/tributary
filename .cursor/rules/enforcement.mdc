@@ -44,6 +44,7 @@ needs no prose, and a bullet that only restates its check is deleted.
 | DeepSeek's thinking switch reaches the wire, and sampling reaches both plugins | `TestDeepSeekBackendDisablesThinkingWhenAsked`, `TestDeepSeekBackendLeavesThinkingAloneByDefault`, `TestTemperatureReachesTheProvider` |
 | An unset `implementation` reaches the provider's own plugin | `TestConfigLeavesTheImplementationToTheProviderDeclaration` |
 | A live-stack e2e spec is behind `TRIBUTARY_E2E_LIVE` | `scripts/lint-e2e-live.py` |
+| Workflow SHA pinning, read-only permissions, `GITHUB_TOKEN` only, PR-title job, release setup shape | `scripts/lint-release-config.py` (`make lint-release`) |
 | `playwright install --with-deps` follows `apt-get update` | `make test-e2e` |
 | A typecheck names its project | `make web-typecheck` |
 | Large numerics carry `_` separators | golangci `mnd` |
