@@ -50,24 +50,12 @@ jobs:
           else
             range="$base..$head"
           fi
-          go=false
-          web=false
-          shared=false
-          while IFS= read -r file; do
-            case "$file" in
-              backend/*|go.work*|docker/Dockerfile|docker/compose/*|docker/auth/*)
-                go=true ;;
-              frontend/*|e2e/*|docker/frontend.Dockerfile)
-                web=true ;;
-              .github/*|.cursor/*|scripts/*|lefthook.yml|.golangci.yml|docs/*|README.md)
-                shared=true ;;
-              Makefile)
-                go=true; web=true; shared=true ;;
-            esac
-          done < <(git diff --name-only "$range" 2>/dev/null || true)
-          echo "go=$go" >> "$GITHUB_OUTPUT"
-          echo "web=$web" >> "$GITHUB_OUTPUT"
-          echo "shared=$shared" >> "$GITHUB_OUTPUT"
+          git diff --name-only "$range" 2>/dev/null | scripts/changed-areas.sh > "$RUNNER_TEMP/areas.env" || true
+          # shellcheck disable=SC1091
+          . "$RUNNER_TEMP/areas.env"
+          echo "go=${AREA_GO:-false}" >> "$GITHUB_OUTPUT"
+          echo "web=${AREA_WEB:-false}" >> "$GITHUB_OUTPUT"
+          echo "shared=${AREA_SHARED:-false}" >> "$GITHUB_OUTPUT"
 
   pr-title:
     if: github.event_name == 'pull_request'
