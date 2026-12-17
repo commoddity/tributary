@@ -22,7 +22,7 @@ export default defineConfig({
         { label: 'Architecture', slug: 'architecture' },
         {
           label: 'Self-hosting',
-          items: ['self-hosting', 'self-hosting/auth', 'self-hosting/releases'],
+          items: ['self-hosting', 'self-hosting/auth', 'self-hosting/releases', 'self-hosting/home-stack'],
         },
         {
           label: 'Concepts',

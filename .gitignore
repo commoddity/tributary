@@ -77,6 +77,12 @@ __pycache__/
 # --- evaluation outputs (private sets write here) ---
 backend/evals/out/
 docker/auth/certs/
+docker/home/certs/
+docker/home/.env
+docker/home/tributary.yaml
+docker/home/seed.yaml
+docker/home/base.yaml
+docker/home/base.env
 
 # --- scratch debugging harnesses ---
 # A throwaway page that mounts one component to measure it in a browser (label

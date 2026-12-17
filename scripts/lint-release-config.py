@@ -284,9 +284,9 @@ def check_release_assets(files: dict[str, str]) -> list[str]:
         r"package-ecosystem:\s*\"?docker\"?[\s\S]{0,200}?directory:\s*\"?([^\s\"]+)",
         dependabot,
     )
-    if sorted(docker_dirs) != ["/docker/auth", "/docker/compose"]:
+    if sorted(docker_dirs) != ["/docker/auth", "/docker/compose", "/docker/home"]:
         findings.append(
-            ".github/dependabot.yml: watch docker images in /docker/compose and /docker/auth only"
+            ".github/dependabot.yml: watch docker images in /docker/compose, /docker/auth and /docker/home only"
         )
     return findings
 
@@ -522,7 +522,7 @@ jobs:
     cases.append(("reject an incompatible release setup", check_release_setup(bad_hub), 1))
     cases.append(("accept GoReleaser and CLI assets", check_release_assets({
         ".goreleaser.yaml": "version: 2\nrelease:\n  disable: true\nbuilds:\n  - binary: tributary\n    main: ./cmd/tributary\n    goos: [linux, darwin]\n    goarch: [amd64, arm64]\n  - binary: tributary-cli\n    main: ./cmd/tributary-cli\n    goos: [linux, darwin]\n    goarch: [amd64, arm64]\n    ldflags: [-X github.com/commoddity/tributary/backend/buildinfo.version={{.Version}}]\nchecksum:\n  name_template: checksums.txt\n",
-        ".github/dependabot.yml": "- package-ecosystem: \"docker\"\n  directory: \"/docker/compose\"\n- package-ecosystem: \"docker\"\n  directory: \"/docker/auth\"\n",
+        ".github/dependabot.yml": "- package-ecosystem: \"docker\"\n  directory: \"/docker/compose\"\n- package-ecosystem: \"docker\"\n  directory: \"/docker/auth\"\n- package-ecosystem: \"docker\"\n  directory: \"/docker/home\"\n",
     }), 0))
     cases.append(("reject Dependabot watching another compose dir", check_release_assets({
         ".goreleaser.yaml": "version: 2\nrelease:\n  disable: true\ntributary-cli\ncmd/tributary-cli\nlinux\ndarwin\namd64\narm64\nchecksum\nbuildinfo.version\n",
