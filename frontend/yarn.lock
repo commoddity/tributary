@@ -4498,9 +4498,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"motion-v@npm:2.14.0":
-  version: 2.14.0
-  resolution: "motion-v@npm:2.14.0"
+"motion-v@npm:2.14.1":
+  version: 2.14.1
+  resolution: "motion-v@npm:2.14.1"
   dependencies:
     framer-motion: "npm:~15.0.2"
     hey-listen: "npm:^1.0.8"
@@ -4509,7 +4509,7 @@ __metadata:
   peerDependencies:
     "@vueuse/core": ">=10.0.0"
     vue: ">=3.0.0"
-  checksum: 10c0/9399cb5bdfb0cc50a5449466986f65247157645fb34e38961deda1cdd88b2e6d58c4e1c03f4140ffddab778801ceff5645eb997f8411edecc3410308d0168654
+  checksum: 10c0/ed93e9b3e660ed723c3b05884174cfe642aaab0a57f143f32d9f984440b0eabbec589a14b3ead255dfa52de46394915cca4cce1472101a345872e2185e801154
   languageName: node
   linkType: hard
 
@@ -5892,7 +5892,7 @@ __metadata:
     eslint-plugin-vue: "npm:^10.13.0"
     globals: "npm:^17.15.0"
     jsdom: "npm:31.2.0"
-    motion-v: "npm:2.14.0"
+    motion-v: "npm:2.14.1"
     nanoid: "npm:6.0.2"
     reka-ui: "npm:^2.12.0"
     shadcn-vue: "npm:^2.9.0"
