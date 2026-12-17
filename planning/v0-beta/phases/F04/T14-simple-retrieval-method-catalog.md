@@ -140,3 +140,4 @@ Invariants:
 | --- | --- | --- |
 | 1 | `V0B F04 T14 S1 Record the F03 close-out and the Simple Retrieval plan.` | 1f62c499 |
 | 2 | `V0B F04 T14 S2 Add the simple-retrieval method document to the catalog.` | — |
+| 3 | `V0B F04 T14 S3 Recognise simple-retrieval in the method shape and suggestion plumbing.` | — |

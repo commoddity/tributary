@@ -25,7 +25,7 @@ import (
 // to the three built-in names, so an operator's typo fails in every binary that
 // can run research, not only in `serve`.
 func NewResearchService(cfg config.Config, st *store.Store, retriever search.Retriever, chain *model.Chain, handler slog.Handler) (*research.Service, error) {
-	methods := []string{"build-a-timeline", "compare-sources", "literature-review"}
+	methods := []string{"build-a-timeline", "compare-sources", "literature-review", "simple-retrieval"}
 	catalog, err := skills.Load(cfg.ResearchMethodDirs)
 	if err != nil {
 		return nil, fmt.Errorf("stack: research methods: %w", err)

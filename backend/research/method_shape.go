@@ -10,12 +10,17 @@ type methodShape struct {
 	everyWorkRead bool
 }
 
+// simpleRetrievalMethod is the direct-answer method: no plan card or review loop.
+const simpleRetrievalMethod = "simple-retrieval"
+
 func shapeFor(method string) methodShape {
 	switch strings.ToLower(strings.TrimSpace(method)) {
 	case methodCompareSources:
 		return methodShape{sectionKey: sectionKindWork, everyWorkRead: true}
 	case methodTimeline:
 		return methodShape{sectionKey: sectionKindPeriod}
+	case simpleRetrievalMethod:
+		return methodShape{sectionKey: sectionKindSubQuestion}
 	default:
 		return methodShape{sectionKey: sectionKindSubQuestion}
 	}

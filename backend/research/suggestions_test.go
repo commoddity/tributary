@@ -307,6 +307,19 @@ func TestGenerateSuggestionsDialsReasoningDown(t *testing.T) {
 
 var _ model.Model = (*scriptModel)(nil)
 
+func TestSuggestionPromptFileNamesTheSimpleRetrievalWriter(t *testing.T) {
+	file, err := suggestionPromptFile(simpleRetrievalMethod)
+	if err != nil {
+		t.Fatalf("suggestionPromptFile: %v", err)
+	}
+	if file != simpleSuggestionsPrompt {
+		t.Fatalf("file = %q, want %q", file, simpleSuggestionsPrompt)
+	}
+	if _, err := suggestionPromptFile("unknown-method"); err == nil {
+		t.Fatal("an unknown method got a suggestion prompt")
+	}
+}
+
 func TestGenerateSuggestionsTopsUpWithoutRephrasings(t *testing.T) {
 	first := `{"questions":["How did enclosure change land tenure?"]}`
 	second := `{"questions":["How did enclosure change land tenure rights?","What did the poor law do?"]}`
