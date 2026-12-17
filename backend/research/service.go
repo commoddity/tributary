@@ -1023,6 +1023,9 @@ func (s *Service) unansweredNames(jobID uuid.UUID, plan Plan) []string {
 }
 
 func (s *Service) planStep(ctx context.Context, job store.ResearchJob) (StepResult, error) {
+	if job.Method == simpleRetrievalMethod {
+		return s.simpleRetrievalStep(ctx, job)
+	}
 	if s.Model == nil {
 		return StepResult{}, fmt.Errorf("research: model not configured")
 	}

@@ -3,6 +3,7 @@ package research
 
 import (
 	"fmt"
+	"strings"
 )
 
 // State is one place a research job can be.
@@ -70,7 +71,7 @@ func AllowedFor(method string, from, to State, reviewRounds int, followUp bool) 
 		if t.From != from || t.To != to {
 			continue
 		}
-		if t.DirectOnly && method != simpleRetrievalMethod {
+		if t.DirectOnly && !strings.EqualFold(strings.TrimSpace(method), simpleRetrievalMethod) {
 			continue
 		}
 		if t.FollowUpOnly && !followUp {

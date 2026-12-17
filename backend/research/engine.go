@@ -239,8 +239,11 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 	next := result.Next
 	reason := result.Reason
 	if spend > job.BudgetUSD {
-		next = BudgetRoute(evidence)
-		reason = "budget_exhausted"
+		directDone := next == Done && job.Method == simpleRetrievalMethod
+		if !directDone {
+			next = BudgetRoute(evidence)
+			reason = "budget_exhausted"
+		}
 	}
 	rounds := job.ReviewRounds
 	if State(job.State) == Reviewing && (next == Harvesting || next == Writing) {
