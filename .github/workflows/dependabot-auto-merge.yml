@@ -1,7 +1,7 @@
 name: dependabot-auto-merge
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
@@ -13,9 +13,7 @@ concurrency:
 
 jobs:
   dependabot:
-    if: >-
-      github.event.pull_request.user.login == 'dependabot[bot]' &&
-      github.repository == 'commoddity/tributary'
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == 'commoddity/tributary'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -30,7 +28,7 @@ jobs:
           (steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
            steps.metadata.outputs.update-type == 'version-update:semver-minor') &&
           steps.metadata.outputs.dependency-type != 'indirect' &&
-          !contains(steps.metadata.outputs.dependency-names, 'paradedb')
+          contains(steps.metadata.outputs.dependency-names, 'paradedb') == false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_URL: ${{ github.event.pull_request.html_url }}
