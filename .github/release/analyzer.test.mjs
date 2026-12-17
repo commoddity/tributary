@@ -48,3 +48,24 @@ test('merge and non-conventional commits release nothing', async () => {
 test('unknown type releases nothing', async () => {
   assert.equal(await analyzeCommits({}, commits('wip: Try something')), undefined);
 });
+
+test('dependabot bumps and dependency chores release nothing', async () => {
+  assert.equal(
+    await analyzeCommits(
+      {},
+      commits(
+        'Bump actions/download-artifact from 5.0.0 to 8.0.2',
+        'build(deps): bump actions/upload-artifact from 6.0.0 to 7.0.0',
+        'chore(deps): bump github.com/example/pkg from 1.0.0 to 1.0.1',
+      ),
+    ),
+    undefined,
+  );
+});
+
+test('explicit skip release token releases nothing', async () => {
+  assert.equal(
+    await analyzeCommits({}, commits('fix: Adjust the footer\n\n[skip release]')),
+    undefined,
+  );
+});

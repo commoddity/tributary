@@ -16,6 +16,8 @@ pre-commit:
       run: python3 scripts/lint-comments.py --staged
     verify-fast:
       run: make verify-fast
+      skip:
+        - run: "git diff --cached --name-only | scripts/changed-areas.sh --skip-when-irrelevant"
 
 commit-msg:
   commands:
@@ -31,6 +33,8 @@ pre-push:
       use_stdin: true
     verify:
       run: make verify
+      skip:
+        - run: "printf '%s\n' {push_files} | scripts/changed-areas.sh --skip-when-irrelevant"
 
 post-commit:
   commands:

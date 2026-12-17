@@ -163,6 +163,10 @@ def check_pr_title(ci_text: str) -> list[str]:
         findings.append(
             "ci.yml: pr-title subjectPattern must refuse uppercase start and a trailing period"
         )
+    if "ignoreLabels:" not in body or "dependencies" not in body:
+        findings.append(
+            "ci.yml: pr-title must ignore the dependencies label so Dependabot titles pass"
+        )
     return findings
 
 
@@ -215,6 +219,15 @@ def check_release_artifacts(text: str, rel_jobs: dict[str, list[str]]) -> list[s
             findings.append("release.yml: the binaries job must run only when a version was released")
         if "gh release upload" not in body:
             findings.append("release.yml: the binaries job must upload assets to the GitHub Release")
+        if "dist/tributary_*" in body or "dist/tributary-cli_*" in body:
+            findings.append(
+                "release.yml: do not glob dist/tributary_* (it matches build directories); "
+                "upload flat copies mapped from dist/artifacts.json"
+            )
+        if "dist/artifacts.json" not in body:
+            findings.append(
+                "release.yml: the binaries job must map uploadable binaries by name from dist/artifacts.json"
+            )
         if "contents: write" not in body:
             findings.append("release.yml: the binaries job needs contents: write")
     images = rel_jobs.get("images")
@@ -288,6 +301,25 @@ def check_release_assets(files: dict[str, str]) -> list[str]:
         findings.append(
             ".github/dependabot.yml: watch docker images in /docker/compose and /docker/auth only"
         )
+    if dependabot.count("dependencies") < len(re.findall(r"package-ecosystem:", dependabot)):
+        findings.append(
+            ".github/dependabot.yml: label every ecosystem dependencies so pr-title ignores its PRs"
+        )
+    auto_merge = files.get(".github/workflows/dependabot-auto-merge.yml", "")
+    if not auto_merge:
+        findings.append(
+            ".github/workflows/dependabot-auto-merge.yml: missing; auto-merge safe Dependabot PRs"
+        )
+    else:
+        for needle, message in [
+            ("pull_request_target", "must trigger on pull_request_target"),
+            ("dependabot/fetch-metadata", "must use dependabot/fetch-metadata"),
+            ("gh pr merge --auto", "must enable auto-merge with gh pr merge --auto"),
+            ("version-update:semver-patch", "must auto-merge semver-patch updates"),
+            ("version-update:semver-minor", "must auto-merge semver-minor updates"),
+        ]:
+            if needle not in auto_merge:
+                findings.append(f".github/workflows/dependabot-auto-merge.yml: {message}")
     return findings
 
 
@@ -355,6 +387,12 @@ def check_release_setup(files: dict[str, str]) -> list[str]:
             findings.append(f"{analyzer_path}: must map feat to minor and breaking to major")
         if "patch" not in analyzer:
             findings.append(f"{analyzer_path}: must map other conventional types to patch")
+        if "skip release" not in analyzer:
+            findings.append(f"{analyzer_path}: must honour the [skip release] token")
+        if "Bump" not in analyzer:
+            findings.append(f"{analyzer_path}: must ignore Dependabot Bump commits")
+        if "deps" not in analyzer:
+            findings.append(f"{analyzer_path}: must ignore chore(deps) and build(deps) commits")
     return findings
 
 
@@ -389,6 +427,7 @@ def scan() -> list[str]:
         ".goreleaser.yaml",
         "docker/cli.Dockerfile",
         ".github/dependabot.yml",
+        ".github/workflows/dependabot-auto-merge.yml",
     ):
         path = pathlib.Path(extra)
         if path.is_file():
@@ -428,6 +467,8 @@ jobs:
             build
             revert
           subjectPattern: '{SUBJECT_PATTERN}'
+          ignoreLabels: |
+            dependencies
 """
     cases.append(("accept a valid ci workflow", check_pr_title(accept_ci) + check_permissions(accept_ci, "ci.yml"), 0))
     cases.append(("reject a missing pr-title job", check_pr_title("jobs:\n  lint:\n"), 1))
@@ -464,7 +505,8 @@ jobs:
       contents: write
     steps:
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
-      - run: gh release upload "$TAG" dist/*
+      - run: jq -r '.[] | select(.type == "Binary" and .extra.Format == "binary") | [.path, .name] | @tsv' dist/artifacts.json
+      - run: gh release upload "$TAG" upload/*
   images:
     needs: version
     permissions:
@@ -514,7 +556,7 @@ jobs:
         ".github/release/yarn.lock": "# yarn lockfile\n",
         ".github/release/.yarnrc.yml": "nodeLinker: node-modules\n",
         ".github/release/release.config.mjs": "export default {branches: ['main'], tagFormat: 'v${version}', plugins: ['./analyzer.mjs', '@semantic-release/release-notes-generator', '@semantic-release/github']};",
-        ".github/release/analyzer.mjs": "export async function analyzeCommits(pluginConfig, context) { /* feat minor BREAKING CHANGE major patch */ }",
+        ".github/release/analyzer.mjs": "export async function analyzeCommits(pluginConfig, context) { /* feat minor BREAKING CHANGE major patch [skip release] Bump (deps) */ }",
     }
     cases.append(("accept a valid release setup", check_release_setup(case_files), 0))
     bad_hub = dict(case_files)
@@ -522,11 +564,13 @@ jobs:
     cases.append(("reject an incompatible release setup", check_release_setup(bad_hub), 1))
     cases.append(("accept GoReleaser and CLI assets", check_release_assets({
         ".goreleaser.yaml": "version: 2\nrelease:\n  disable: true\nbuilds:\n  - binary: tributary\n    main: ./cmd/tributary\n    goos: [linux, darwin]\n    goarch: [amd64, arm64]\n  - binary: tributary-cli\n    main: ./cmd/tributary-cli\n    goos: [linux, darwin]\n    goarch: [amd64, arm64]\n    ldflags: [-X github.com/commoddity/tributary/backend/buildinfo.version={{.Version}}]\nchecksum:\n  name_template: checksums.txt\n",
-        ".github/dependabot.yml": "- package-ecosystem: \"docker\"\n  directory: \"/docker/compose\"\n- package-ecosystem: \"docker\"\n  directory: \"/docker/auth\"\n",
+        ".github/dependabot.yml": "- package-ecosystem: \"docker\"\n  directory: \"/docker/compose\"\n  labels:\n    - dependencies\n- package-ecosystem: \"docker\"\n  directory: \"/docker/auth\"\n  labels:\n    - dependencies\n",
+        ".github/workflows/dependabot-auto-merge.yml": "on: pull_request_target\nuses: dependabot/fetch-metadata@sha # v3.1.0\ngh pr merge --auto --squash\nversion-update:semver-patch\nversion-update:semver-minor\n",
     }), 0))
     cases.append(("reject Dependabot watching another compose dir", check_release_assets({
         ".goreleaser.yaml": "version: 2\nrelease:\n  disable: true\ntributary-cli\ncmd/tributary-cli\nlinux\ndarwin\namd64\narm64\nchecksum\nbuildinfo.version\n",
-        ".github/dependabot.yml": "- package-ecosystem: \"docker\"\n  directory: \"/docker/compose\"\n- package-ecosystem: \"docker\"\n  directory: \"/docker/extra\"\n",
+        ".github/dependabot.yml": "- package-ecosystem: \"docker\"\n  directory: \"/docker/compose\"\n  labels:\n    - dependencies\n- package-ecosystem: \"docker\"\n  directory: \"/docker/extra\"\n  labels:\n    - dependencies\n",
+        ".github/workflows/dependabot-auto-merge.yml": "on: pull_request_target\nuses: dependabot/fetch-metadata@sha # v3.1.0\ngh pr merge --auto --squash\nversion-update:semver-patch\nversion-update:semver-minor\n",
     }), 1))
     failed = 0
     for name, findings, want_clean in cases:
