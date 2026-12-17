@@ -42,7 +42,7 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | T09 | F02 | [Multi-arch images, binaries, and release digests](./F02/T09-images-binaries-digests.md) | ✅ | T08 | T10 | L6 | CLI Dockerfile, GoReleaser binaries, GHCR tags/attestations, digest block, Dependabot docker dirs |
 | T10 | F02 | [F02 proof and self-hosting release guide](./F02/T10-f02-proof.md) | ✅ | T09 | T11 | L8 | Real release proof; sanitized self-hosting release guide; first-run migrate docs |
 | T11 | F03 | [Home-server Compose project and stack config](./F03/T11-home-compose-stack.md) | ✅ | T07 | T12 | L4 | Namespaced `tributary-*` stack, `tributary-prod-db`, proxy network, digests |
-| T12 | F03 | [Ingest the real corpus into the home database](./F03/T12-real-corpus-ingest.md) | Planned | T11 | T13 | L5 | `tributary-cli` ingest, DeepInfra Qwen3-8B, confirmed cost cap |
+| T12 | F03 | [Ingest the real corpus into the home database](./F03/T12-real-corpus-ingest.md) | InProgress | T11 | T13 | L5 | `tributary-cli` ingest, DeepInfra Qwen3-8B, confirmed cost cap |
 | T13 | F03 | [F03 proof](./F03/T13-f03-proof.md) | Pending | T12 | T14 | L8 | Query, research report, clarification on the real corpus |
 | T14 | F04 | [Reorganize the docs site into three audience tracks](./F04/T14-docs-audience-tracks.md) | Pending | T13 | T15 | L6 | Three tracks; Reference and Decisions under Technical |
 | T15 | F04 | [Pin the Archify renderer](./F04/T15-pin-archify.md) | Pending | T14 | T16 | L6 | Moved from old F15 T81; Archify v3.3.5 in a gitignored cache |

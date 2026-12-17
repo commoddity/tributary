@@ -1,6 +1,6 @@
 # T12 — Ingest the real corpus into the home database
 
-**Status**: Planned
+**Status**: InProgress
 **Feature**: F03
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T11
@@ -23,6 +23,7 @@ the home stack are part of this path.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-16 | created | — | Pending | stub from the confirmed F03 intent | |
 | 2026-12-17 | planned | Pending | Planned | execution plan filled on v0b-F03-T12-real-corpus-ingest | |
+| 2026-12-17 | started | Planned | InProgress | execution began on the task branch | |
 
 ## Requirements
 

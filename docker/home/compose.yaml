@@ -45,6 +45,7 @@ services:
       ZEROAUTHY_EMAIL__DRIVER: log
       ZEROAUTHY_EMAIL__LOG_LINKS: "true"
       ZEROAUTHY_LOG__FORMAT: json
+      ZEROAUTHY_INGEST_SECRET: ${TRIBUTARY_INGEST_CLIENT_SECRET:-replace-with-ingest-client-secret}
     volumes:
       - ./seed.yaml:/seed/seed.yaml:ro
       - ./certs/server-cert.pem:/certs/server-cert.pem:ro
@@ -123,13 +124,17 @@ services:
     image: ${TRIBUTARY_CLI_IMAGE:?pin the released CLI image by digest in docker/home/.env}
     profiles: ["tools"]
     entrypoint: ["/tributary-cli"]
+    user: "${TRIBUTARY_HOME_UID:-1000}:${TRIBUTARY_HOME_GID:-1000}"
     depends_on:
       tributary-db:
+        condition: service_healthy
+      tributary-backend:
         condition: service_healthy
     volumes:
       - ./tributary.container.yaml:/config/tributary.container.yaml:ro
       - ./tributary.yaml:/config/tributary.yaml:ro
       - ./certs/ca.pem:/certs/tributary-ca.pem:ro
+      - ${HOME_IMPORT_ROOT:-.private/home-import}:/import
     environment:
       TRIBUTARY_CONFIG: /config/tributary.yaml,/config/tributary.container.yaml
       TRIBUTARY_DB__URL: postgres://${TRIBUTARY_DB_USER:-tributary}:${TRIBUTARY_DB_PASSWORD:?set TRIBUTARY_DB_PASSWORD in docker/home/.env}@tributary-db:5432/${TRIBUTARY_DB_NAME:-tributary}?sslmode=disable
@@ -138,6 +143,7 @@ services:
       TRIBUTARY_KEYS__ENCRYPTION_KEY: ${TRIBUTARY_KEYS__ENCRYPTION_KEY:?set TRIBUTARY_KEYS__ENCRYPTION_KEY in docker/home/.env}
       TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_SECRET: ${TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_SECRET:?set TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_SECRET in docker/home/.env}
       TRIBUTARY_WEB_AUTH__CLIENT_SECRET: ${TRIBUTARY_WEB_AUTH__CLIENT_SECRET:?set TRIBUTARY_WEB_AUTH__CLIENT_SECRET in docker/home/.env}
+      TRIBUTARY_AUTH__PUSH_TOKEN: ${TRIBUTARY_AUTH__PUSH_TOKEN:?set TRIBUTARY_AUTH__PUSH_TOKEN in docker/home/.env}
     networks:
       default: {}
 

@@ -70,11 +70,39 @@ keeps the data in `tributary-prod-db`.
 
 Production embeddings use the configured DeepInfra endpoint. The optional
 `optional` profile (ollama) is for local checks only and must never be used for
-the real corpus. Ingest runs from the stack through `tributary-cli`:
+the real corpus. Put the manifest and any extracted files under the gitignored
+`.private/home-import/` directory, mint an `ingest:write` token, and run the
+import through the `tools` profile:
 
 ```bash
-docker compose -f docker/home/compose.yaml --env-file docker/home/.env \
-  run --rm tributary-cli import sync <source-url>
+make home-migrate
+make home-token                    # copy the printed token into TRIBUTARY_AUTH__PUSH_TOKEN in docker/home/.env
+make home-import HOME_COST_CAP_USD=5.00 \
+  HOME_IMPORT_ARGS="import manifest /import/manifest.jsonl --kind article --max-items 5 \
+    --url http://tributary-backend:8080 --state /import/state.json --cache /import/cache"
 ```
 
-The real ingest is an explicit operator command with a confirmed cost cap.
+The real ingest is an explicit operator command with a confirmed cost cap: the
+`home-import` target refuses to run without `HOME_COST_CAP_USD`, prints the cap,
+and mounts `.private/home-import` read-write at `/import`. Start with a very
+small `--max-items` batch, check the counts, and continue in small batches; the
+state file resumes where the last batch stopped. Counts and any result details
+stay out of tracked files.
+
+## Backup and restore
+
+Back up `tributary-prod-db` to a gitignored local directory and restore into a
+fresh volume:
+
+```bash
+make home-backup                                   # writes .private/home-backups/*.dump
+make home-down
+docker volume create tributary-prod-db-restore     # fresh volume name in a test compose project
+# restore into the fresh volume with the compose file pointing at it, or:
+make home-restore HOME_BACKUP=.private/home-backups/<file>.dump
+```
+
+`home-backup` runs `pg_dump -Fc` inside `tributary-db` and never uploads or
+pushes anything. Restoring into a fresh volume proves a backup is usable before
+it is needed. Data persists across `make home-down && make home-up` because it
+lives in the named volume `tributary-prod-db`.
