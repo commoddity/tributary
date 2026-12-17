@@ -125,3 +125,4 @@ Invariants:
 ## Execution log
 
 - 2026-12-17: Wrote `backend/prompts/research_suggestions_simple.prompt` (v1), added `simpleRetrievalMethod` to `suggestionMethods`, and wired it through the existing `plainSuggestions` pipeline. Added `backend/research/simple_suggestions_test.go` covering prompt dispatch, top-up with rephrasing refusal, the `SuggestionPoolSize` cap, and `EnsurePool` filling the simple pool. Updated `EnsurePool` write-count expectations for the fourth method. `make verify` green.
+- 2026-12-17: Added `00029_suggestions_simple_retrieval.sql` extending the `research_suggestions_method` CHECK to allow `simple-retrieval`, with a Down that removes simple-retrieval rows before restoring the three-method constraint. Extended `TestSuggestionMethodRejectsAMethodTheCheckDoesNotName` to accept all four shipped methods; passed on an ephemeral ParadeDB container at `127.0.0.1:55432` (torn down after).
