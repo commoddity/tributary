@@ -52,7 +52,7 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | T16 | F04 | [Run a follow-up round in the same session](./F04/T16-simple-retrieval-followup.md) | ✅ | T15 | T17 | L4 | Prior query and kept works as context |
 | T17 | F04 | [Generate the simple-retrieval example question pool](./F04/T17-simple-retrieval-examples.md) | Done ✅ | T16 | T18 | L6 | New suggestion prompt, 100 top-up, dedupe, CHECK allows the method |
 | T18 | F04 | [Add the Simple Retrieval UI, colour and setup panel](./F04/T18-simple-retrieval-ui.md) | Done ✅ | T17 | T19 | L7 | Fourth method right of Timeline; own hue; setup panel excludes specific sources |
-| T19 | F04 | [F04 proof](./F04/T19-f04-proof.md) | Pending | T18 | T20 | L8 | Lists, citations, links and follow-up on the real corpus; verify-all green |
+| T19 | F04 | [F04 proof](./F04/T19-f04-proof.md) | Planned | T18 | T20 | L8 | Lists, citations, links and follow-up on the real corpus; verify-all green |
 | T20 | F05 | [Stop the write-review rewrite loop](./F05/T20-stop-rewrite-loop.md) | Pending | T19 | T21 | L4 | Top-priority runtime fix |
 | T21 | F05 | [Reject a news-only scope when the corpus has no journalism documents](./F05/T21-stop-empty-news-scope.md) | Pending | T20 | T22 | L4 | Top-priority empty-scope fix |
 | T22 | F05 | [Measure eval cost as a bill](./F05/T22-eval-cost-bill.md) | Pending | T21 | T23 | L3 | Real spend, not a bound |
