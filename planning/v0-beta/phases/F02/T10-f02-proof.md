@@ -1,4 +1,4 @@
-# T10 — F02 proof
+# T10 — F02 proof and self-hosting release guide
 
 **Status**: Pending
 **Feature**: F02
@@ -11,9 +11,14 @@
 
 ## Description
 
-Path: home stack up → query, research report and clarification against the real corpus
-→ persistence, ingest re-run and backup/restore checked. This proves F02 end to end and
-confirms the scratch dev path is unchanged.
+Path: the release feature is proven on a real merge and documented for an operator.
+Add a sanitized self-hosting release guide under `docs/` covering the automatic
+release, image tags and digests, how to find the digests in the release body,
+first-run `tributary-cli migrate` (a safe, idempotent one-shot step) and upgrade
+sequence, and how a private deployment consumes released images without tracked
+personal details. Merge the feature PR with a `feat:` title and observe the real
+release end to end; verify the three GHCR images, digests, attestations, binaries,
+and a private deployment pinned to the `vX.Y.Z` tags (sign-in and reported version).
 
 ## Status History
 
@@ -23,23 +28,26 @@ confirms the scratch dev path is unchanged.
 
 ## Requirements
 
-- [ ] A query, a research report and a clarification work against the real corpus on
-      the home stack, with sign-in working for an admin-created user.
-- [ ] Persistence across container restart is verified; a documented backup and restore
-      into a fresh volume yields a working instance.
-- [ ] A corpus ingest re-run via `tributary-cli` reports unchanged.
-- [ ] `make dev-up`, `make verify` and integration tests remain unchanged on the scratch
-      DB; privacy scan is clean (no corpus specifics in tracked files).
+- [ ] The self-hosting release guide describes the release process, tag/digest
+      discovery, migration sequence, and a neutral deployment sketch without
+      operator hostnames, paths or domains.
+- [ ] A real `feat:` merge creates the expected `v0.x.0` tag and GitHub Release with
+      binaries, checksums, and the appended digest table.
+- [ ] GHCR shows `tributary`, `tributary-web`, and `tributary-cli` with `vX.Y.Z`,
+      `vX.Y`, `latest`, and `sha-<short>` tags and matching digests; attestations
+      verify; the images report the release version.
+- [ ] A private deployment using the released `vX.Y.Z` images starts, signs in, and
+      reports the released version; first-run migration is documented as one-shot
+      and idempotent.
 - [ ] `make verify-all` green.
-- [ ] Gaps found while walking the path are fixed here rather than deferred.
 
 ## Verification
 
-- `make verify-all` green.
-- Manual proof on the home stack recorded in completion notes (no corpus specifics).
+- `make verify-all` green; release artifacts and deployment proof recorded in Notes.
 - Definition of done: `planning/checklists/definition-of-done.md`.
 
 ## Notes
 
-- Never run integration tests against `tributary-prod-db` unless explicitly configured;
-  the local Compose DB remains the test target.
+- This proof task is the feature's push branch; no personal deployment details in
+  tracked files.
+- Do not record secrets, tokens, or private hostnames in Notes.
