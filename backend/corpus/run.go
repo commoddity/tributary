@@ -20,12 +20,20 @@ import (
 // without a build tag, and so the real pipeline is what `make verify` exercises.
 type ExtractFunc func(ctx context.Context, item Item, opts Options) (Body, error)
 
+// TokenSource returns a fresh bearer token for the ingest API. It lets a
+// long-running import refresh an expiring client-credentials token per batch.
+type TokenSource interface {
+	Token(ctx context.Context) (string, error)
+}
+
 // RunOptions is one import run.
 type RunOptions struct {
 	ManifestPath string
 	ExportURL    string
 	ServerURL    string
 	Token        string
+	TokenSource  TokenSource
+	ExportToken  string
 	StatePath    string
 	CacheDir     string
 	Extract      ExtractFunc
@@ -438,8 +446,26 @@ type batchCounts struct {
 	AcceptedAt []bool
 }
 
+func pushToken(ctx context.Context, opts RunOptions) (string, error) {
+	if opts.Token != "" {
+		return opts.Token, nil
+	}
+	if opts.TokenSource == nil {
+		return "", errors.New("no push token configured")
+	}
+	token, err := opts.TokenSource.Token(ctx)
+	if err != nil {
+		return "", fmt.Errorf("push token: %w", err)
+	}
+	return token, nil
+}
+
 func sendBatch(ctx context.Context, opts RunOptions, batch []json.RawMessage) (batchCounts, error) {
 	var counts batchCounts
+	token, err := pushToken(ctx, opts)
+	if err != nil {
+		return counts, err
+	}
 	payload, err := json.Marshal(struct {
 		Documents []json.RawMessage `json:"documents"`
 	}{batch})
@@ -452,7 +478,7 @@ func sendBatch(ctx context.Context, opts RunOptions, batch []json.RawMessage) (b
 		if err != nil {
 			return nil, err
 		}
-		req.Header.Set("Authorization", "Bearer "+opts.Token)
+		req.Header.Set("Authorization", "Bearer "+token)
 		req.Header.Set("Content-Type", "application/json")
 		return req, nil
 	}
@@ -506,6 +532,10 @@ func sendBatch(ctx context.Context, opts RunOptions, batch []json.RawMessage) (b
 }
 
 func deleteDocument(ctx context.Context, opts RunOptions, item Item) error {
+	token, err := pushToken(ctx, opts)
+	if err != nil {
+		return err
+	}
 	payload, err := json.Marshal(struct {
 		Documents []struct {
 			Provider   string `json:"provider"`
@@ -524,7 +554,7 @@ func deleteDocument(ctx context.Context, opts RunOptions, item Item) error {
 		if err != nil {
 			return nil, err
 		}
-		req.Header.Set("Authorization", "Bearer "+opts.Token)
+		req.Header.Set("Authorization", "Bearer "+token)
 		req.Header.Set("Content-Type", "application/json")
 		return req, nil
 	}

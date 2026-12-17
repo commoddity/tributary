@@ -31,6 +31,7 @@ func writeConfig(t *testing.T) string {
 func setToken(t *testing.T) {
 	t.Helper()
 	t.Setenv("TRIBUTARY_AUTH__PUSH_TOKEN", "test-token")
+	t.Setenv("TRIBUTARY_AUTH__EXPORT_TOKEN", "test-export-token")
 }
 
 func TestImportFlags(t *testing.T) {
@@ -45,6 +46,7 @@ func TestImportFlags(t *testing.T) {
 		{"both sources", []string{"--manifest", "m.jsonl", "--export", "https://example.org/x"}, true, 2, "mutually exclusive"},
 		{"positional argument", []string{"--manifest", "m.jsonl", "extra"}, true, 2, "no positional"},
 		{"missing token", []string{"--manifest", "m.jsonl", "--kind", "article"}, false, 2, "push token is not configured"},
+		{"missing export token", []string{"--export", "https://example.org/export/items", "--kind", "article"}, true, 2, "export token is not configured"},
 		{"manifest ok", []string{"--manifest", "m.jsonl", "--kind", "article"}, true, 0, ""},
 		{"export ok", []string{"--export", "https://example.org/export/items", "--kind", "article"}, true, 0, ""},
 		{"cron without export", []string{"--manifest", "m.jsonl", "--cron", "0 3 * * *"}, true, 2, "--export"},
@@ -73,6 +75,10 @@ func TestImportFlags(t *testing.T) {
 				setToken(t)
 			} else {
 				t.Setenv("TRIBUTARY_AUTH__PUSH_TOKEN", "")
+			}
+			if tt.wantIn == "export token is not configured" {
+				t.Setenv("TRIBUTARY_AUTH__PUSH_TOKEN", "test-token")
+				t.Setenv("TRIBUTARY_AUTH__EXPORT_TOKEN", "")
 			}
 			args := append([]string{"--config", writeConfig(t)}, tt.args...)
 			var out, errb bytes.Buffer

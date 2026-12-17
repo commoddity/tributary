@@ -24,6 +24,8 @@ SECRET = {
     "TRIBUTARY_DB__URL": "a connection URL with a password",
     "TRIBUTARY_AUTH__DEV_TOKEN": "a token",
     "TRIBUTARY_AUTH__PUSH_TOKEN": "a token",
+    "TRIBUTARY_AUTH__EXPORT_TOKEN": "a token",
+    "TRIBUTARY_AUTH__CLIENT_SECRET": "a client secret",
     "TRIBUTARY_EMBED__API_KEY": "an API key",
     "TRIBUTARY_EMBED__LOCAL_API_KEY": "an API key",
     "TRIBUTARY_EMBED__BULK_API_KEY": "an API key",

@@ -162,7 +162,9 @@ These values are environment variables. Putting the `db` or `auth` namespace in 
 | Variable | Meaning |
 | --- | --- |
 | `TRIBUTARY_DB__URL` | Database URL. Empty means the database is not configured. |
-| `TRIBUTARY_AUTH__PUSH_TOKEN` | Bearer token `tributary-cli push` sends. Mint one with `ingest:write`. |
+| `TRIBUTARY_AUTH__PUSH_TOKEN` | Optional static bearer token `tributary-cli push`/`import` sends. When unset, the CLI mints `ingest:write` tokens from `identity.ingest_client_id` + `TRIBUTARY_AUTH__CLIENT_SECRET`. |
+| `TRIBUTARY_AUTH__CLIENT_SECRET` | Client secret paired with `identity.ingest_client_id` for client-credentials token minting. |
+| `TRIBUTARY_AUTH__EXPORT_TOKEN` | Bearer token `tributary-cli import export`/`sync` sends to the export feed. |
 | `TRIBUTARY_EMBED__API_KEY` | Embedding endpoint key for ingest. An empty value sends no `Authorization` header on embedding requests. |
 | `TRIBUTARY_EMBED__LOCAL_API_KEY` | Key for the local side of `tributary-cli embed check` only. |
 | `TRIBUTARY_EMBED__BULK_API_KEY` | Key for the bulk side of `tributary-cli embed check` only. |
@@ -189,6 +191,7 @@ The `identity` section is non-secret. `issuer` and `audience` are set together o
 | `ca_file` | empty | Extra PEM certificate for the issuer's TLS. Empty trusts the system pool. |
 | `management_client_id` | empty | The Management API client that mounts the admin routes. Non-secret. Empty leaves the admin screen off. Its secret is env-only: `TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_SECRET`. |
 | `connection` | `Username-Password-Authentication` | The auth-server connection a new invited user is created on. |
+| `ingest_client_id` | empty | Non-secret client id `tributary-cli` uses to mint `ingest:write` tokens via client credentials. Its secret is env-only: `TRIBUTARY_AUTH__CLIENT_SECRET`. |
 
 Validation errors never echo the configured value. An invalid issuer reports `config: invalid identity.issuer`; a good issuer with no audience reports `config: invalid identity.audience`; a cache TTL or leeway outside its range reports `config: invalid identity.jwks_cache_ttl` or `config: invalid identity.leeway`.
 

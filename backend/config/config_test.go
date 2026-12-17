@@ -336,6 +336,24 @@ func TestLoad(t *testing.T) {
 			want:    with(func(c *Config) { c.PushToken = "canary-push" }),
 		},
 		{
+			name:    "export token from env",
+			environ: []string{"TRIBUTARY_AUTH__EXPORT_TOKEN=canary-export"},
+			want:    with(func(c *Config) { c.ExportToken = "canary-export" }),
+		},
+		{
+			name:    "client secret from env",
+			environ: []string{"TRIBUTARY_AUTH__CLIENT_SECRET=canary-client"},
+			want:    with(func(c *Config) { c.AuthClientSecret = "canary-client" }),
+		},
+		{
+			name: "ingest client id from file",
+			yaml: "identity:\n  issuer: https://auth.example.test/\n  audience: https://api.example.test\n  ingest_client_id: tributary-ingest\n",
+			want: with(func(c *Config) {
+				c.IdentityIssuer, c.IdentityAudience = "https://auth.example.test/", "https://api.example.test"
+				c.IngestClientID = "tributary-ingest"
+			}),
+		},
+		{
 			name:    "dev token is refused",
 			environ: []string{"TRIBUTARY_AUTH__DEV_TOKEN=x"},
 			errHas:  []string{"config: TRIBUTARY_AUTH__DEV_TOKEN is not supported; configure identity.issuer and identity.audience"},

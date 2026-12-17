@@ -15,23 +15,25 @@ import (
 
 // ImportOptions is the resolved import command line.
 type ImportOptions struct {
-	ConfigPath string
-	ServerURL  string
-	Manifest   string
-	Export     string
-	CacheDir   string
-	StatePath  string
-	Token      string
-	Schedule   corpus.Schedule
-	Location   *time.Location
-	RunFirst   bool
-	Sync       bool
-	Full       bool
-	FullEvery  time.Duration
-	Since      time.Time
-	Until      time.Time
-	ExternalID string
-	Kind       contract.Kind
+	ConfigPath  string
+	ServerURL   string
+	Manifest    string
+	Export      string
+	CacheDir    string
+	StatePath   string
+	Token       string
+	TokenSource corpus.TokenSource
+	ExportToken string
+	Schedule    corpus.Schedule
+	Location    *time.Location
+	RunFirst    bool
+	Sync        bool
+	Full        bool
+	FullEvery   time.Duration
+	Since       time.Time
+	Until       time.Time
+	ExternalID  string
+	Kind        contract.Kind
 	// MaxItems bounds a run to the first N items. A walk stops at N and the
 	// next run resumes from the recorded cursor, so a corpus can be imported in
 	// reviewable batches instead of one long pass.
@@ -166,30 +168,41 @@ func parseFlags(args []string, stdout, stderr io.Writer) (ImportOptions, int, bo
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return ImportOptions{}, 1, false
 	}
-	if cfg.PushToken == "" {
+	source, srcErr := pushTokenSource(cfg)
+	if srcErr != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", srcErr)
+		return ImportOptions{}, 1, false
+	}
+	if cfg.PushToken == "" && source == nil {
 		_, _ = fmt.Fprintln(stderr, "tributary: push token is not configured (TRIBUTARY_AUTH__PUSH_TOKEN)")
+		return ImportOptions{}, 2, false
+	}
+	if *exportFlag != "" && cfg.ExportToken == "" {
+		_, _ = fmt.Fprintln(stderr, "tributary: export token is not configured (TRIBUTARY_AUTH__EXPORT_TOKEN)")
 		return ImportOptions{}, 2, false
 	}
 
 	return ImportOptions{
-		ConfigPath: config.PathFromFlag(*configFlag),
-		ServerURL:  *urlFlag,
-		Manifest:   *manifestFlag,
-		Export:     *exportFlag,
-		CacheDir:   *cacheFlag,
-		StatePath:  *stateFlag,
-		Token:      cfg.PushToken,
-		Schedule:   schedule,
-		Location:   location,
-		RunFirst:   *onceFlag,
-		Sync:       sync,
-		Full:       *fullFlag,
-		FullEvery:  *fullEveryFlag,
-		Since:      since,
-		Until:      until,
-		ExternalID: *externalIDFlag,
-		Kind:       kind,
-		MaxItems:   *maxItemsFlag,
+		ConfigPath:  config.PathFromFlag(*configFlag),
+		ServerURL:   *urlFlag,
+		Manifest:    *manifestFlag,
+		Export:      *exportFlag,
+		CacheDir:    *cacheFlag,
+		StatePath:   *stateFlag,
+		Token:       cfg.PushToken,
+		TokenSource: source,
+		ExportToken: cfg.ExportToken,
+		Schedule:    schedule,
+		Location:    location,
+		RunFirst:    *onceFlag,
+		Sync:        sync,
+		Full:        *fullFlag,
+		FullEvery:   *fullEveryFlag,
+		Since:       since,
+		Until:       until,
+		ExternalID:  *externalIDFlag,
+		Kind:        kind,
+		MaxItems:    *maxItemsFlag,
 	}, 0, true
 }
 
@@ -235,6 +248,9 @@ Export filters:
   --external-id ID  import exactly one item and stop
   --max-items N   import at most N items, then stop; the next run resumes
 
-The token is TRIBUTARY_AUTH__PUSH_TOKEN and must carry the ingest:write
-permission. Exit 0 clean, 1 a failed item, 2 usage or configuration.
+The ingest token is TRIBUTARY_AUTH__PUSH_TOKEN, or minted and refreshed from
+identity.ingest_client_id plus TRIBUTARY_AUTH__CLIENT_SECRET when that variable
+is unset. It must carry ingest:write. Export walks also send
+TRIBUTARY_AUTH__EXPORT_TOKEN to the export feed. Exit 0 clean, 1 a failed item,
+2 usage or configuration.
 `

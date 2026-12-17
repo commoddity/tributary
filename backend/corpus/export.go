@@ -43,7 +43,7 @@ func walkExport(ctx context.Context, opts RunOptions) (walkExportResult, error) 
 	if opts.ExportURL == "" {
 		return out, fmt.Errorf("export: no url given")
 	}
-	if opts.Token == "" {
+	if opts.ExportToken == "" {
 		return out, fmt.Errorf("export: no token configured")
 	}
 
@@ -141,7 +141,7 @@ func fetchExportPage(ctx context.Context, opts RunOptions, cursor string, limit 
 		if err != nil {
 			return nil, fmt.Errorf("export: build request: %w", err)
 		}
-		req.Header.Set("Authorization", "Bearer "+opts.Token)
+		req.Header.Set("Authorization", "Bearer "+opts.ExportToken)
 		req.Header.Set("Accept", "application/json")
 		return req, nil
 	}
