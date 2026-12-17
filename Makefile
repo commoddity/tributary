@@ -22,7 +22,7 @@ COMPOSE ?= docker compose -f docker/compose/compose.yaml
 GOOS_LIST ?= linux darwin
 GOARCH_LIST ?= amd64 arm64
 
-.PHONY: help lint lint-comments lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live lint-release lint-home home-up home-down home-logs home-migrate home-import home-token home-backup home-restore vet fmt test test-integration test-e2e web-test web-lint web-typecheck build build-binary build-all web-build verify verify-fast verify-all clean \
+.PHONY: help lint lint-comments lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live lint-release vet fmt test test-integration test-e2e web-test web-lint web-typecheck build build-binary build-all web-build verify verify-fast verify-all clean \
 	install-hooks docs samples-push check-private-terms stack-up stack-down dev-up dev-down sqlc sqlc-generate sqlc-check erd erd-check \
 	auth-up auth-down auth-status auth-certs auth-trust-system quickstart \
 	db-create db-use db-list db-which db-count eval-retrieval eval-run eval-floor
@@ -100,11 +100,6 @@ lint-e2e-live:
 lint-release:
 	@python3 scripts/lint-release-config.py --selftest
 	@python3 scripts/lint-release-config.py
-
-lint-home:
-	@python3 scripts/lint-home-compose.py --selftest
-	@python3 scripts/lint-home-compose.py
-	@sh scripts/test-home-guard.sh
 
 vet:
 	$(GO) vet $(GO_PKGS)
@@ -261,7 +256,7 @@ build-all:
 	  done; \
 	done
 
-verify: lint lint-comments lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live lint-release lint-home sqlc-check test web-lint web-typecheck web-test web-build build fixture-terms
+verify: lint lint-comments lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live lint-release sqlc-check test web-lint web-typecheck web-test web-build build fixture-terms
 
 # What the pre-commit hook runs. It keeps the checks that catch the mistakes that
 # actually happen — the comment policy, import boundaries, generated-code drift, a
@@ -269,7 +264,7 @@ verify: lint lint-comments lint-boundaries lint-numerals lint-subject lint-guard
 # test, yarn build), which is 38s of the 55s. The full `verify` runs on push.
 # The comment and fixture-term scans are absent here because the hook runs their
 # --staged forms itself; running them --all again is the same work twice.
-verify-fast: lint lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live lint-release lint-home sqlc-check build web-typecheck
+verify-fast: lint lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live lint-release sqlc-check build web-typecheck
 
 docs:
 	@if [ -f "$(DOCS_DIR)/package.json" ]; then \
@@ -288,58 +283,6 @@ stack-db:
 
 stack-down:
 	$(COMPOSE) down
-
-HOME_COMPOSE ?= docker compose -f docker/home/compose.yaml --env-file docker/home/.env
-home-up:
-	@[ -f docker/home/.env ] || { echo "home-up: missing docker/home/.env; copy docker/home/.env.example and fill it" >&2; exit 1; }
-	$(HOME_COMPOSE) up -d
-home-down:
-	$(HOME_COMPOSE) down
-home-logs:
-	$(HOME_COMPOSE) logs -f
-
-# Apply the embedded schema migrations to the home database.
-home-migrate:
-	$(HOME_COMPOSE) run --rm tributary-cli migrate
-
-# A corpus import into tributary-prod-db is paid (DeepInfra embeddings) and must
-# state a confirmed cap. HOME_IMPORT_ARGS carries the import subcommand and
-# flags, for example: HOME_IMPORT_ARGS="import manifest /import/manifest.jsonl --kind article".
-HOME_IMPORT_ARGS ?=
-HOME_IMPORT_ROOT ?= .private/home-import
-home-import:
-	@if [ -z '$(HOME_COST_CAP_USD)' ]; then \
-	  echo "home-import: state the confirmed cap, e.g. make home-import HOME_COST_CAP_USD=5.00 HOME_IMPORT_ARGS=..." >&2; exit 1; \
-	fi
-	@if [ -z '$(HOME_IMPORT_ARGS)' ]; then \
-	  echo "home-import: set HOME_IMPORT_ARGS to the import invocation" >&2; exit 1; \
-	fi
-	@mkdir -p '$(HOME_IMPORT_ROOT)'
-	@echo "→ home-import with confirmed cap $(HOME_COST_CAP_USD) USD"
-	HOME_IMPORT_ROOT='$(abspath $(HOME_IMPORT_ROOT))' $(HOME_COMPOSE) run --rm \
-	  tributary-cli $(HOME_IMPORT_ARGS)
-
-# Mint an ingest:write token from the home auth server for the CLI; prints only
-# the token. Export it as TRIBUTARY_AUTH__PUSH_TOKEN in docker/home/.env.
-home-token:
-	@$(HOME_COMPOSE) exec -T tributary-auth node -e \
-	  "fetch('https://localhost:8443/oauth/token',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({grant_type:'client_credentials',client_id:'tributary-ingest',client_secret:process.env.ZEROAUTHY_INGEST_SECRET,audience:'https://api.example.test'})}).then(r=>r.json()).then(j=>{if(!j.access_token){console.error(j);process.exit(1)}console.log(j.access_token)})"
-
-# Back up the home database to a gitignored local directory; never pushed.
-HOME_BACKUP_DIR ?= .private/home-backups
-home-backup:
-	@mkdir -p '$(HOME_BACKUP_DIR)'
-	$(HOME_COMPOSE) exec -T tributary-db \
-	  pg_dump -U $${TRIBUTARY_DB_USER:-tributary} -d $${TRIBUTARY_DB_NAME:-tributary} -Fc \
-	  > '$(HOME_BACKUP_DIR)/tributary-prod-db-$$(date -u +%Y%m%dT%H%M%SZ).dump'
-	@echo "→ backup written under $(HOME_BACKUP_DIR)/ (gitignored)"
-home-restore:
-	@if [ -z '$(HOME_BACKUP)' ]; then \
-	  echo "home-restore: set HOME_BACKUP to a .dump file from home-backup" >&2; exit 1; \
-	fi
-	$(HOME_COMPOSE) exec -T tributary-db \
-	  pg_restore -U $${TRIBUTARY_DB_USER:-tributary} -d $${TRIBUTARY_DB_NAME:-tributary} --clean --if-exists \
-	  < '$(HOME_BACKUP)'
 
 # Database lifecycle. The Postgres files live in the named Docker volume
 # `tributary_tributary-db`, not in a directory in this repository.

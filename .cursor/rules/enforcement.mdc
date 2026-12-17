@@ -45,8 +45,6 @@ needs no prose, and a bullet that only restates its check is deleted.
 | An unset `implementation` reaches the provider's own plugin | `TestConfigLeavesTheImplementationToTheProviderDeclaration` |
 | A live-stack e2e spec is behind `TRIBUTARY_E2E_LIVE` | `scripts/lint-e2e-live.py` |
 | Workflow SHA pinning, read-only permissions, `GITHUB_TOKEN` only, PR-title job, release setup shape | `scripts/lint-release-config.py` (`make lint-release`) |
-| Home stack service names, digest pins, `restart: unless-stopped`, healthchecks, `tributary-prod-db` volume, external `proxy` network, optional-only ollama, no tracked `.env` | `scripts/lint-home-compose.py` (`make lint-home`) |
-| `home-import` refuses without a confirmed cost cap or import args | `scripts/test-home-guard.sh` (`make lint-home`) |
 | `playwright install --with-deps` follows `apt-get update` | `make test-e2e` |
 | A typecheck names its project | `make web-typecheck` |
 | Large numerics carry `_` separators | golangci `mnd` |

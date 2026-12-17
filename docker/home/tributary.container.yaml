@@ -1,6 +1,0 @@
-# Container settings merged over the operator's home config.
-#
-# The operator's docker/home/tributary.yaml is written for a host process, so
-# it binds loopback. Inside the container the API binds all interfaces.
-http:
-  listen: 0.0.0.0:8080

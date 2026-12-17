@@ -29,7 +29,3 @@ updates:
     directory: "/docker/auth"
     schedule:
       interval: "weekly"
-  - package-ecosystem: "docker"
-    directory: "/docker/home"
-    schedule:
-      interval: "weekly"
