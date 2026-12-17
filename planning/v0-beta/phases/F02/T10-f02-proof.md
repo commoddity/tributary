@@ -88,7 +88,8 @@ Key files:
   attestation verification; host binaries and `checksums.txt` assets; first-run
   `tributary-cli migrate` as a one-shot idempotent step before `serve`; upgrade
   sequence (read tag/notes → pull images → migrate → restart → check `/readyz`
-  and `tributary version`); neutral deployment sketch without operator details.
+  and `tributary-cli version` for the stamp, since the server reports its version
+  in the debug bundle); neutral deployment sketch without operator details.
 - `docs/src/content/docs/self-hosting/index.md` — update only if a fact it states
   (image names, local stack vs released images, migrate sequence) is now stale;
   add a one-line pointer to the Releases page.
@@ -142,8 +143,8 @@ Binding choices:
    (`COREPACK_ENABLE_DOWNLOAD_PROMPT=0 yarn --cwd .github/release test`), build all
    three Dockerfiles (`docker build --build-arg VERSION=<vX.Y.Z> -f docker/Dockerfile`,
    `-f docker/frontend.Dockerfile` target `prod`, `-f docker/cli.Dockerfile`) with
-   a placeholder version, and confirm the binaries report `tributary version` with
-   the stamp. If the feature PR has already merged to `main` and `gh` can read the
+   a placeholder version, and confirm `tributary-cli version` prints the stamp.
+   If the feature PR has already merged to `main` and `gh` can read the
    release, run the real-release checks (tag, release assets, digest table,
    attestation verify, GHCR tags via `docker manifest inspect`); otherwise record
    locally verified results and mark the real-release observation `NEEDS_HUMAN` in
@@ -179,7 +180,7 @@ Binding choices:
   operator's private deployment into tracked files.
 - `docker build` of the frontend image needs the `prod` target and a Node/Corepack
   build; allow time or record any environment limitation.
-- `tributary version` on a scratch image must be run via `docker run` with the
+- `tributary-cli version` on a scratch image must be run via `docker run` with the
   binary's version subcommand or local build with the ldflag stamp.
 
 ### Pause points
@@ -199,3 +200,24 @@ Binding choices:
 | - | ------- | --- |
 | S1 | V0B F02 T10 S1 Record the T10 release proof plan. | `42d9955` |
 | S2 | V0B F02 T10 S2 Complete the self-hosting release guide. | — |
+
+## Local verification (S3, 2026-12-17)
+
+- `python3 scripts/lint-release-config.py --selftest`: 17 cases clean.
+- `python3 scripts/lint-release-config.py`: clean.
+- `COREPACK_ENABLE_DOWNLOAD_PROMPT=0 yarn --cwd .github/release test`: 7 analyzer tests pass.
+- `go -C backend build -trimpath -ldflags="-s -w -X github.com/commoddity/tributary/backend/buildinfo.version=v0.1.0"` for `./cmd/tributary-cli`: `tributary-cli version` prints `v0.1.0`.
+- `docker build --build-arg VERSION=v0.1.0 -f docker/cli.Dockerfile -t tributary-cli:proof .`: exit 0; `docker run --rm tributary-cli:proof version` prints `v0.1.0`.
+- `docker build --build-arg VERSION=v0.1.0 -f docker/Dockerfile -t tributary:proof .`: exit 0.
+- `docker build --target prod -f docker/frontend.Dockerfile -t tributary-web:proof .`: exit 0; the release workflow now pins `target: prod` for `tributary-web`.
+- `git ls-remote --tags origin` and `gh release list -R commoddity/tributary` show no tags or
+  releases yet: the feature PR has not merged to `main`, so the real release and private
+  deployment proof is not observed.
+
+## Proof status
+
+- Local artifacts: verified (above).
+- Real `feat:` merge → tag `v0.x.0`, release assets, digest table, GHCR tags, attestation
+  verify, private-deployment sign-in and version: **NEEDS_HUMAN** — requires merging the
+  feature pull request into `main` on GitHub with GHCR/attestation access and running the
+  private deployment; not possible autonomously.
