@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { MenuIcon } from '@lucide/vue'
+import { ref } from 'vue'
+import { BarChart3Icon, MenuIcon } from '@lucide/vue'
 
+import CorpusStatsModal from '@/components/CorpusStatsModal.vue'
 import SessionMenu from '@/components/SessionMenu.vue'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
@@ -15,6 +18,8 @@ const props = defineProps<{
   subject?: string
   onSignOut?: () => void | Promise<void>
 }>()
+
+const statsOpen = ref(false)
 </script>
 
 <template>
@@ -29,6 +34,12 @@ const props = defineProps<{
       <DropdownMenuSeparator />
       <SessionMenu v-if="props.subject" :subject="props.subject" :on-sign-out="props.onSignOut ?? (() => {})" />
       <p v-else class="text-muted-foreground px-1.5 py-1 text-xs">Not signed in.</p>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem data-testid="settings-corpus-stats" @select.prevent="statsOpen = true">
+        <BarChart3Icon aria-hidden="true" />
+        Corpus stats
+      </DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>
+  <CorpusStatsModal :open="statsOpen" @update:open="statsOpen = $event" />
 </template>

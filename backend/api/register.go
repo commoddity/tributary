@@ -39,6 +39,7 @@ type RetrievalHandlers struct {
 	GetDocument http.Handler
 	PostExpand  http.Handler
 	GetFacets   http.Handler
+	GetCorpus   http.Handler
 }
 
 // NewRetrieval builds the retrieval handlers.
@@ -54,5 +55,6 @@ func NewRetrieval(d Deps) RetrievalHandlers {
 		GetDocument: http.HandlerFunc(h.getDocument),
 		PostExpand:  http.HandlerFunc(h.postExpand),
 		GetFacets:   http.HandlerFunc(h.getFacets),
+		GetCorpus:   http.HandlerFunc(h.getCorpusStats),
 	}
 }

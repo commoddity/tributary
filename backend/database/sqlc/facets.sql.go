@@ -9,6 +9,17 @@ import (
 	"context"
 )
 
+const countChunks = `-- name: CountChunks :one
+SELECT count(*)::bigint FROM chunks
+`
+
+func (q *Queries) CountChunks(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countChunks)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countDocuments = `-- name: CountDocuments :one
 SELECT count(*)::bigint FROM documents
 `
@@ -29,6 +40,42 @@ WHERE p.slug = $1
 
 func (q *Queries) CountDocumentsByProvider(ctx context.Context, slug string) (int64, error) {
 	row := q.db.QueryRow(ctx, countDocumentsByProvider, slug)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countEmbeddedChunks = `-- name: CountEmbeddedChunks :one
+SELECT count(*)::bigint
+FROM chunk_embeddings e
+JOIN embedding_sets s ON s.id = e.embedding_set_id
+WHERE s.active
+`
+
+func (q *Queries) CountEmbeddedChunks(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countEmbeddedChunks)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countPendingEmbeddingDocuments = `-- name: CountPendingEmbeddingDocuments :one
+SELECT count(*)::bigint FROM documents WHERE embedding_state = 'pending_embedding'
+`
+
+func (q *Queries) CountPendingEmbeddingDocuments(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countPendingEmbeddingDocuments)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const databaseSizeBytes = `-- name: DatabaseSizeBytes :one
+SELECT pg_database_size(current_database())::bigint
+`
+
+func (q *Queries) DatabaseSizeBytes(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, databaseSizeBytes)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err

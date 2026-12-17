@@ -48,3 +48,7 @@ Body: `{"chunk_id": N}`. Response: `chunk_id`, `title`, `kind`, `text`, `locator
 ## GET /v1/facets
 
 `topics` (`slug`, `name`, `category`, `count`), `sources` (`id`, `name`, `count`) where `id` is the source external id, `kinds` (`kind`, `count`), `dates` (`month`, `count`) with `month` as `YYYY-MM` in UTC, and `counts.documents`. Counts are documents. An empty corpus is empty arrays and `documents: 0`.
+
+## GET /v1/corpus/stats
+
+Storage and embedding health for the corpus verification panel. Returns `documents`, `chunks`, `embedded_chunks` (vectors in the active embedding set), `pending_embedding`, `database_size_bytes`, `kinds` (`kind`, `count`), and `active_embedding` (`model_id`, `dimensions`, `endpoint_label`, or `null`). An empty corpus is zero counts, empty `kinds`, and `active_embedding: null`.

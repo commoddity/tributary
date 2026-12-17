@@ -35,6 +35,24 @@ type FacetCounts struct {
 	Documents int64
 }
 
+// CorpusStats is the corpus verification panel's storage and embedding health.
+type CorpusStats struct {
+	Documents         int64
+	Chunks            int64
+	EmbeddedChunks    int64
+	PendingEmbedding  int64
+	DatabaseSizeBytes int64
+	Kinds             []FacetKind
+	ActiveEmbedding   *EmbeddingSetInfo
+}
+
+// EmbeddingSetInfo describes the active vector model and endpoint.
+type EmbeddingSetInfo struct {
+	ModelID       string
+	Dimensions    int
+	EndpointLabel string
+}
+
 // FacetAuthor is one person behind the corpus and how many works carry their name.
 type FacetAuthor struct {
 	Name  string
@@ -132,6 +150,53 @@ func (s *Service) ListFacets(ctx context.Context) (Facets, error) {
 		Topics: outTopics, Sources: outSources, Kinds: outKinds, Dates: outMonths,
 		Authors: outAuthors, Foundational: outFoundational,
 		Counts: FacetCounts{Documents: n},
+	}, nil
+}
+
+// CorpusStats returns lightweight corpus counts and active embedding metadata.
+func (s *Service) CorpusStats(ctx context.Context) (CorpusStats, error) {
+	extra, ok := s.store.(corpusStatsStore)
+	if !ok {
+		return CorpusStats{}, nil
+	}
+	documents, err := extra.CountDocuments(ctx)
+	if err != nil {
+		return CorpusStats{}, err
+	}
+	chunks, err := extra.CountChunks(ctx)
+	if err != nil {
+		return CorpusStats{}, err
+	}
+	embedded, err := extra.CountEmbeddedChunks(ctx)
+	if err != nil {
+		return CorpusStats{}, err
+	}
+	pending, err := extra.CountPendingEmbeddingDocuments(ctx)
+	if err != nil {
+		return CorpusStats{}, err
+	}
+	size, err := extra.DatabaseSizeBytes(ctx)
+	if err != nil {
+		return CorpusStats{}, err
+	}
+	kinds, err := extra.FacetKinds(ctx)
+	if err != nil {
+		return CorpusStats{}, err
+	}
+	outKinds := make([]FacetKind, 0, len(kinds))
+	for _, row := range kinds {
+		outKinds = append(outKinds, FacetKind{Kind: row.Kind, Count: row.Count})
+	}
+	var active *EmbeddingSetInfo
+	if set, err := s.store.ActiveEmbeddingSet(ctx); err == nil {
+		active = &EmbeddingSetInfo{
+			ModelID: set.ModelID, Dimensions: set.Dimensions, EndpointLabel: set.EndpointLabel,
+		}
+	}
+	return CorpusStats{
+		Documents: documents, Chunks: chunks, EmbeddedChunks: embedded,
+		PendingEmbedding: pending, DatabaseSizeBytes: size, Kinds: outKinds,
+		ActiveEmbedding: active,
 	}, nil
 }
 

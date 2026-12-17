@@ -30,6 +30,11 @@ type Retriever interface {
 	ListFacets(ctx context.Context) (Facets, error)
 }
 
+// CorpusStatsSource answers the corpus verification panel's storage counts.
+type CorpusStatsSource interface {
+	CorpusStats(ctx context.Context) (CorpusStats, error)
+}
+
 // WorkSource is the catalogue a comparison may name its works from. Separate from Retriever
 // because only the example prompts need it, and a fake that answers searches need not.
 type WorkSource interface {
@@ -84,6 +89,15 @@ type searchStore interface {
 	FacetSources(ctx context.Context) ([]store.SourceFacet, error)
 	FacetKinds(ctx context.Context) ([]store.KindFacet, error)
 	FacetMonths(ctx context.Context) ([]store.MonthFacet, error)
+}
+
+type corpusStatsStore interface {
+	CountDocuments(ctx context.Context) (int64, error)
+	CountChunks(ctx context.Context) (int64, error)
+	CountEmbeddedChunks(ctx context.Context) (int64, error)
+	CountPendingEmbeddingDocuments(ctx context.Context) (int64, error)
+	DatabaseSizeBytes(ctx context.Context) (int64, error)
+	FacetKinds(ctx context.Context) ([]store.KindFacet, error)
 }
 
 // suggestionFacets is the optional half of the store that the suggestion writer uses.

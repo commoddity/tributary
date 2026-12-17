@@ -13,6 +13,7 @@ type FakeRetriever struct {
 	ExpandFn      func(context.Context, int64) (reading.Unit, error)
 	ExpandWholeFn func(context.Context, int64) (reading.Unit, int, error)
 	ListFacetsFn  func(context.Context) (Facets, error)
+	CorpusStatsFn func(context.Context) (CorpusStats, error)
 	Called        int
 	MaxQueryBytes int
 }
@@ -72,4 +73,13 @@ func (f *FakeRetriever) ListFacets(ctx context.Context) (Facets, error) {
 	return Facets{Topics: []FacetTopic{}, Sources: []FacetSource{}, Kinds: []FacetKind{}, Dates: []FacetMonth{}}, nil
 }
 
+func (f *FakeRetriever) CorpusStats(ctx context.Context) (CorpusStats, error) {
+	f.Called++
+	if f.CorpusStatsFn != nil {
+		return f.CorpusStatsFn(ctx)
+	}
+	return CorpusStats{Kinds: []FacetKind{}}, nil
+}
+
 var _ Retriever = (*FakeRetriever)(nil)
+var _ CorpusStatsSource = (*FakeRetriever)(nil)

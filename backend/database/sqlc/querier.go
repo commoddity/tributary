@@ -30,14 +30,17 @@ type Querier interface {
 	// without decoding a timestamp.
 	CorpusFingerprint(ctx context.Context) (string, error)
 	CountActiveEmbeddingSets(ctx context.Context) (int64, error)
+	CountChunks(ctx context.Context) (int64, error)
 	CountChunksByDocument(ctx context.Context, documentID int64) (int64, error)
 	// One answered question counts once, however many model calls it made.
 	CountDailyQuickRequests(ctx context.Context, arg CountDailyQuickRequestsParams) (int64, error)
 	CountDocumentTopicsByDocument(ctx context.Context, documentID int64) (int64, error)
 	CountDocuments(ctx context.Context) (int64, error)
 	CountDocumentsByProvider(ctx context.Context, slug string) (int64, error)
+	CountEmbeddedChunks(ctx context.Context) (int64, error)
 	CountEmbeddingsByDocument(ctx context.Context, documentID int64) (int64, error)
 	CountOwnedResearchJobsSince(ctx context.Context, arg CountOwnedResearchJobsSinceParams) (int64, error)
+	CountPendingEmbeddingDocuments(ctx context.Context) (int64, error)
 	CountProvidersBySlug(ctx context.Context, slug string) (int64, error)
 	CountResearchEffects(ctx context.Context, jobID pgtype.UUID) (int64, error)
 	CountResearchEvents(ctx context.Context, jobID pgtype.UUID) (int64, error)
@@ -55,6 +58,7 @@ type Querier interface {
 	// the rows would make the last page wrong, which is worse than not paging at all.
 	CountSourceMatches(ctx context.Context, arg CountSourceMatchesParams) (CountSourceMatchesRow, error)
 	CountTopicsBySlug(ctx context.Context, slug string) (int64, error)
+	DatabaseSizeBytes(ctx context.Context) (int64, error)
 	DeleteChunksByDocument(ctx context.Context, documentID int64) error
 	DeleteConversation(ctx context.Context, arg DeleteConversationParams) (int64, error)
 	DeleteDocument(ctx context.Context, id int64) error

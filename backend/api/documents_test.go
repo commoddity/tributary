@@ -246,6 +246,67 @@ func TestExpand(t *testing.T) {
 	})
 }
 
+func TestCorpusStats(t *testing.T) {
+	token := "dev-token"
+	fake := &search.FakeRetriever{CorpusStatsFn: func(context.Context) (search.CorpusStats, error) {
+		return search.CorpusStats{
+			Documents: 12, Chunks: 48, EmbeddedChunks: 44, PendingEmbedding: 1,
+			DatabaseSizeBytes: 1048576,
+			Kinds:             []search.FacetKind{{Kind: "book", Count: 3}, {Kind: "article", Count: 9}},
+			ActiveEmbedding:   &search.EmbeddingSetInfo{ModelID: "Qwen/Qwen3-Embedding-8B", Dimensions: 1024, EndpointLabel: "deepinfra-qwen3-8b"},
+		}, nil
+	}}
+	w := serveAPI(t, token, fake, policy.Settings{FullText: policy.All, QuoteWords: 60},
+		http.MethodGet, "/v1/corpus/stats", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("code %d %s", w.Code, w.Body.String())
+	}
+	var body struct {
+		Documents         int64 `json:"documents"`
+		Chunks            int64 `json:"chunks"`
+		EmbeddedChunks    int64 `json:"embedded_chunks"`
+		PendingEmbedding  int64 `json:"pending_embedding"`
+		DatabaseSizeBytes int64 `json:"database_size_bytes"`
+		Kinds             []struct {
+			Kind  string `json:"kind"`
+			Count int64  `json:"count"`
+		} `json:"kinds"`
+		ActiveEmbedding *struct {
+			ModelID       string `json:"model_id"`
+			Dimensions    int    `json:"dimensions"`
+			EndpointLabel string `json:"endpoint_label"`
+		} `json:"active_embedding"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Documents != 12 || body.Chunks != 48 || body.EmbeddedChunks != 44 || body.PendingEmbedding != 1 || body.DatabaseSizeBytes != 1048576 {
+		t.Fatalf("stats %+v", body)
+	}
+	if len(body.Kinds) != 2 || body.Kinds[0].Kind != "book" || body.Kinds[0].Count != 3 {
+		t.Fatalf("kinds %+v", body.Kinds)
+	}
+	if body.ActiveEmbedding == nil || body.ActiveEmbedding.ModelID != "Qwen/Qwen3-Embedding-8B" || body.ActiveEmbedding.Dimensions != 1024 {
+		t.Fatalf("embedding %+v", body.ActiveEmbedding)
+	}
+}
+
+func TestCorpusStatsUnconfiguredIsEmpty(t *testing.T) {
+	fake := &search.FakeRetriever{}
+	w := serveAPI(t, "dev-token", fake, policy.Settings{FullText: policy.All, QuoteWords: 60},
+		http.MethodGet, "/v1/corpus/stats", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("code %d %s", w.Code, w.Body.String())
+	}
+	var body map[string]json.RawMessage
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if string(body["kinds"]) != "[]" || string(body["active_embedding"]) != "null" {
+		t.Fatalf("body %s", w.Body.String())
+	}
+}
+
 func TestFacets(t *testing.T) {
 	token := "dev-token"
 	fake := &search.FakeRetriever{ListFacetsFn: func(context.Context) (search.Facets, error) {

@@ -535,6 +535,30 @@ components:
           required: [documents]
           properties:
             documents: {type: integer}
+    CorpusStats:
+      type: object
+      required: [documents, chunks, embedded_chunks, pending_embedding, database_size_bytes, kinds]
+      properties:
+        documents: {type: integer}
+        chunks: {type: integer}
+        embedded_chunks: {type: integer}
+        pending_embedding: {type: integer}
+        database_size_bytes: {type: integer}
+        kinds:
+          type: array
+          items:
+            type: object
+            required: [kind, count]
+            properties:
+              kind: {type: string}
+              count: {type: integer}
+        active_embedding:
+          type: [object, "null"]
+          required: [model_id, dimensions, endpoint_label]
+          properties:
+            model_id: {type: string}
+            dimensions: {type: integer}
+            endpoint_label: {type: string}
 security:
   - bearerAuth: []
 paths:
@@ -2060,6 +2084,30 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Facets"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "503":
+          description: Search is not configured.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/corpus/stats:
+    get:
+      summary: Return corpus storage and embedding health counts.
+      responses:
+        "200":
+          description: Documents, chunks, embedded chunks, pending documents, database bytes, kinds, and the active embedding set.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CorpusStats"}
         "401":
           description: Missing or invalid token.
           content:

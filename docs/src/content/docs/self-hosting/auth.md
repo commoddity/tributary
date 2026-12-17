@@ -352,6 +352,20 @@ identity:
 included. Set both `issuer` and `audience` or neither; `serve` refuses to start
 otherwise. These keys are file-only, like every other non-secret setting.
 
+**zeroauthy hosts with a port in the issuer.** zeroauthy matches the request
+`Host` header *including the port* exactly against the tenant's `domains` list,
+and the Management API audience (`identity.management_client_id` token) is derived
+from the tenant's first listed domain. When `issuer` is `https://auth.example.test:8443/`,
+list that port-qualified host **first** in the seed's `domains` (for example
+`["auth.example.test:8443", "auth.example.test"]`) and set the
+`tributary-admin` grant audience to `https://auth.example.test:8443/api/v2/`,
+matching what the API requests. A domain listed without the port does not match
+the port-qualified `Host`, and the client-credentials exchange answers
+`401 client authentication failed` / `unknown client`, which surfaces as
+`identity: management token: status 401`. Keep `ZEROAUTHY_SERVER__SYSTEM_HOST`
+on a separate name (such as `system.localhost:8443`); that exact host is reserved
+for zeroauthy's own tenant and shadows any tenant that claims it.
+
 The browser needs the client id and the callback URLs. They are served publicly at
 `GET /v1/auth/config`, so they live in the non-secret `web_auth` section:
 

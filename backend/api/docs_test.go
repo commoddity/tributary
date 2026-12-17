@@ -17,6 +17,7 @@ func TestSearchPageNamesRoutes(t *testing.T) {
 		"/v1/documents/{id}/content",
 		"/v1/expand",
 		"/v1/facets",
+		"/v1/corpus/stats",
 		"quotes_only",
 		"/tributary/reference/configuration/",
 	} {

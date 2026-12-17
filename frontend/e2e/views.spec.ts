@@ -166,6 +166,23 @@ async function fulfill(route: Route) {
         }),
       )
       return
+    case '/v1/corpus/stats':
+      await route.fulfill(
+        json({
+          documents: 12,
+          chunks: 48,
+          embedded_chunks: 48,
+          pending_embedding: 0,
+          database_size_bytes: 2097152,
+          kinds: [{ kind: 'book', count: 12 }],
+          active_embedding: {
+            model_id: 'Qwen/Qwen3-Embedding-8B',
+            dimensions: 1024,
+            endpoint_label: 'deepinfra-qwen3-8b',
+          },
+        }),
+      )
+      return
     case '/v1/research/methods':
       await route.fulfill(
         json({

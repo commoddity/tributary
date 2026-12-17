@@ -69,6 +69,7 @@ func Mount(srv *Server, d Deps) {
 		srv.Handle("GET /v1/documents/{id}", auth.ChatUse, h.GetDocument)
 		srv.Handle("POST /v1/expand", auth.ChatUse, h.PostExpand)
 		srv.Handle("GET /v1/facets", auth.ChatUse, h.GetFacets)
+		srv.Handle("GET /v1/corpus/stats", auth.ChatUse, h.GetCorpus)
 	}
 	if d.Chat != nil {
 		h := api.NewClarify(*d.Chat)
