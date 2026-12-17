@@ -312,7 +312,7 @@ def check_release_assets(files: dict[str, str]) -> list[str]:
         )
     else:
         for needle, message in [
-            ("pull_request_target", "must trigger on pull_request_target"),
+            ("pull_request", "must trigger on pull_request"),
             ("dependabot/fetch-metadata", "must use dependabot/fetch-metadata"),
             ("gh pr merge --auto", "must enable auto-merge with gh pr merge --auto"),
             ("version-update:semver-patch", "must auto-merge semver-patch updates"),
@@ -565,12 +565,12 @@ jobs:
     cases.append(("accept GoReleaser and CLI assets", check_release_assets({
         ".goreleaser.yaml": "version: 2\nrelease:\n  disable: true\nbuilds:\n  - binary: tributary\n    main: ./cmd/tributary\n    goos: [linux, darwin]\n    goarch: [amd64, arm64]\n  - binary: tributary-cli\n    main: ./cmd/tributary-cli\n    goos: [linux, darwin]\n    goarch: [amd64, arm64]\n    ldflags: [-X github.com/commoddity/tributary/backend/buildinfo.version={{.Version}}]\nchecksum:\n  name_template: checksums.txt\n",
         ".github/dependabot.yml": "- package-ecosystem: \"docker\"\n  directory: \"/docker/compose\"\n  labels:\n    - dependencies\n- package-ecosystem: \"docker\"\n  directory: \"/docker/auth\"\n  labels:\n    - dependencies\n",
-        ".github/workflows/dependabot-auto-merge.yml": "on: pull_request_target\nuses: dependabot/fetch-metadata@sha # v3.1.0\ngh pr merge --auto --squash\nversion-update:semver-patch\nversion-update:semver-minor\n",
+        ".github/workflows/dependabot-auto-merge.yml": "on: pull_request\nuses: dependabot/fetch-metadata@sha # v3.1.0\ngh pr merge --auto --squash\nversion-update:semver-patch\nversion-update:semver-minor\n",
     }), 0))
     cases.append(("reject Dependabot watching another compose dir", check_release_assets({
         ".goreleaser.yaml": "version: 2\nrelease:\n  disable: true\ntributary-cli\ncmd/tributary-cli\nlinux\ndarwin\namd64\narm64\nchecksum\nbuildinfo.version\n",
         ".github/dependabot.yml": "- package-ecosystem: \"docker\"\n  directory: \"/docker/compose\"\n  labels:\n    - dependencies\n- package-ecosystem: \"docker\"\n  directory: \"/docker/extra\"\n  labels:\n    - dependencies\n",
-        ".github/workflows/dependabot-auto-merge.yml": "on: pull_request_target\nuses: dependabot/fetch-metadata@sha # v3.1.0\ngh pr merge --auto --squash\nversion-update:semver-patch\nversion-update:semver-minor\n",
+        ".github/workflows/dependabot-auto-merge.yml": "on: pull_request\nuses: dependabot/fetch-metadata@sha # v3.1.0\ngh pr merge --auto --squash\nversion-update:semver-patch\nversion-update:semver-minor\n",
     }), 1))
     failed = 0
     for name, findings, want_clean in cases:
