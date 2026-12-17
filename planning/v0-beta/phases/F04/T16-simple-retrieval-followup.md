@@ -130,4 +130,5 @@ Invariants:
 | S | Subject | SHA |
 | --- | --- | --- |
 | 1 | `V0B F04 T16 S1 Record the follow-up plan and start the task.` | 28b822ef |
-| 2 | `V0B F04 T16 S2 Carry the prior simple-retrieval question and works into follow-ups.` | — |
+| 2 | `V0B F04 T16 S2 Carry the prior simple-retrieval question and works into follow-ups.` | ec88d911 |
+| 3 | `V0B F04 T16 S3 Prove a simple-retrieval follow-up on an isolated corpus.` | — |

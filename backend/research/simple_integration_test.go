@@ -217,4 +217,67 @@ func TestSimpleRetrievalPath(t *testing.T) {
 	if job.SpendUSD != 0 {
 		t.Fatalf("spend = %v, want zero for the fake model", job.SpendUSD)
 	}
+
+	firstRecords := 0
+	for _, message := range detail.Messages {
+		if message.Kind == store.MessageKindResearchReport {
+			firstRecords = len(message.Citations)
+			if firstRecords == 0 {
+				t.Fatal("parent report turn has no citations")
+			}
+		}
+	}
+
+	follow, err := svc.StartFollowUp(ctx, owner, FollowUp{
+		Parent:   view.ID,
+		Question: "What else does the sample text say about its subject?",
+	})
+	if err != nil {
+		t.Fatalf("follow up: %v", err)
+	}
+	if follow.State != string(Done) {
+		got, _ := st.GetResearchJob(ctx, follow.ID)
+		t.Fatalf("follow-up state %s error %q, want done on the first response", follow.State, got.Error)
+	}
+	child, err := st.GetResearchJob(ctx, follow.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if child.FollowUpOf != view.ID {
+		t.Fatalf("follow_up_of = %s, want %s", child.FollowUpOf, view.ID)
+	}
+	childRep, err := svc.Export(ctx, owner, follow.ID)
+	if err != nil {
+		t.Fatalf("export follow-up: %v", err)
+	}
+	if len(childRep.Sections) == 0 || len(childRep.Sources) == 0 {
+		t.Fatalf("follow-up sections=%d sources=%d, want both present", len(childRep.Sections), len(childRep.Sources))
+	}
+	childDetail, err := st.GetConversation(ctx, owner, conv.ConversationID)
+	if err != nil {
+		t.Fatalf("conversation after follow-up: %v", err)
+	}
+	var childReports int
+	var parentCitations int
+	for _, message := range childDetail.Messages {
+		if message.Kind != store.MessageKindResearchReport {
+			continue
+		}
+		childReports++
+		var payload struct {
+			JobID string `json:"job_id"`
+		}
+		if json.Unmarshal(message.Payload, &payload) == nil && payload.JobID == view.ID.String() {
+			parentCitations = len(message.Citations)
+		}
+	}
+	if childReports != 2 {
+		t.Fatalf("report turns = %d, want 2 (parent and follow-up)", childReports)
+	}
+	if parentCitations != firstRecords {
+		t.Fatalf("parent turn citations = %d, want %d untouched", parentCitations, firstRecords)
+	}
+	if mdl.judgeCalls != 2 || mdl.writeCalls != 2 {
+		t.Fatalf("judge=%d write=%d, want 2 each after follow-up", mdl.judgeCalls, mdl.writeCalls)
+	}
 }
