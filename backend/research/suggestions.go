@@ -812,4 +812,4 @@ func EnsurePool(ctx context.Context, d SuggestionsDeps) (generated bool, err err
 	return true, nil
 }
 
-var suggestionMethods = []string{methodLiteratureReview, methodCompareSources, methodTimeline}
+var suggestionMethods = []string{methodLiteratureReview, methodCompareSources, methodTimeline, simpleRetrievalMethod}
