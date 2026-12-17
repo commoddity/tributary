@@ -1,6 +1,6 @@
 ---
 title: Releases
-description: How Tributary versions and releases from squash merges to main.
+description: How Tributary versions, publishes, and upgrades from squash merges to main.
 ---
 
 Every squash merge to `main` is released automatically as a Semantic Version
@@ -44,61 +44,103 @@ Before the first release and for every later one:
    the pull request title and the release analyzer reads the squash commit on
    `main`.
 3. **Required checks.** Protect `main` and require the pull request checks,
-   including `pr-title` and `verify` (or the `verify-all` run the repository
-   uses for its pull request gate). The release workflow only runs after the
-   pull request has merged.
+   including `pr-title` and `verify-all`. The release workflow only runs after
+   the pull request has merged.
 
 The repository starts at baseline tag `v0.0.0`. The version job creates and
 pushes `v0.0.0` on the root commit when no release tag exists yet, so the first
 `feat:` merge releases `v0.1.0`, a first patch-type merge releases `v0.0.1`,
 and later merges bump from the previous tag.
 
+## Published artifacts
+
+Each release publishes:
+
+- **Git tag and GitHub Release**, with generated notes from the squash commit.
+- **Host binaries:** `tributary` and `tributary-cli` for `linux`/`darwin`
+  `amd64`/`arm64`, named `tributary_<version>_<os>_<arch>` and
+  `tributary-cli_<version>_<os>_<arch>`, plus `checksums.txt`.
+- **Container images:**
+  - `ghcr.io/commoddity/tributary` — the API server.
+  - `ghcr.io/commoddity/tributary-web` — the web app.
+  - `ghcr.io/commoddity/tributary-cli` — the operator CLI.
+
+  Each image is built for `linux/amd64` and `linux/arm64` with build provenance
+  and SBOM attestations, and is tagged per release as `:vX.Y.Z`, `:vX.Y`,
+  `:latest`, and `:sha-<short>`.
+- **Digest table:** a final job appends a `Container images` table to the release
+  body with the manifest-list `sha256:` digest of each of the three images, and
+  writes the same digests to the workflow job summary.
+
 ## Finding a release
 
 - **Git tag:** `git fetch --tags`, then `git tag --sort=-v:refname | head -1`.
-- **GitHub Release:** the repository's Releases page, with notes generated from
-  the squash commit and the version tag as the release name.
-- **Release assets:** host binaries for `linux`/`darwin` `amd64`/`arm64`
-  (`tributary` and `tributary-cli`) plus `checksums.txt`.
-- **Container images:** `ghcr.io/commoddity/tributary`,
-  `ghcr.io/commoddity/tributary-web`, and `ghcr.io/commoddity/tributary-cli`,
-  each built for `linux/amd64` and `linux/arm64` with build provenance and SBOM
-  attestations.
-- **Tags per image:** `:vX.Y.Z`, `:vX.Y`, `:latest`, and `:sha-<short>`.
-- **Release body:** the release workflow appends a table of the three
-  manifest-list digests (`sha256:...`) so a deployment can pin exact bytes.
+- **GitHub Release:** the repository's Releases page, with the version tag as the
+  release name and the generated notes as the body.
+- **Digests:** open the Release body and copy the `sha256:` value for the image
+  you deploy, or read them from the workflow run's job summary.
+- **Binaries:** download the release assets for your OS and architecture and
+  verify them with `sha256sum -c checksums.txt`.
 
-## Upgrading a private deployment
-
-A private deployment pins released images by tag (`:vX.Y.Z`) or, for an exact
-rollback anchor, by digest (`@sha256:...`) from the release body rather than
-building from source. After a new release, read the tag and release notes, run
-the one-shot migration against the database, and start the new containers.
-
-```bash
-# servers use released images, not local builds
-docker pull ghcr.io/commoddity/tributary:v0.1.0
-docker pull ghcr.io/commoddity/tributary-web:v0.1.0
-docker pull ghcr.io/commoddity/tributary-cli:v0.1.0
-
-# apply idempotent migrations first; rerunning applies nothing
-docker run --rm --network host -v "$PWD/tributary.yaml:/config/tributary.yaml:ro" \
-  ghcr.io/commoddity/tributary-cli:v0.1.0 migrate --config /config/tributary.yaml
-
-# then update the compose file to the new tag and restart
-docker compose up -d
-```
-
-`tributary-cli migrate` is safe to rerun: it applies each pending migration
-once and exits 0 when none remain. `serve` never changes the schema, so run the
-migration before starting the new server image. Keep released image digests
-with the deployment notes for verification and rollback. Verify an image's
-provenance and SBOM attestation with `gh attestation verify`:
+Verify an image's provenance and SBOM attestation with the GitHub CLI:
 
 ```bash
 gh attestation verify "oci://ghcr.io/commoddity/tributary@sha256:<digest>" \
   --repo commoddity/tributary
 ```
 
-The example digest above is a placeholder; copy the real `sha256:` value from the
-release body.
+Use the real `sha256:` value from the release body in place of `<digest>`; the
+command prints the verified subject and attestations.
+
+## First run and upgrades
+
+The server never changes the schema. Apply migrations with the CLI image as a
+one-shot step before starting a new server image. `tributary-cli migrate` is
+safe to rerun: it applies each pending migration once and exits `0` when none
+remain.
+
+```bash
+docker pull ghcr.io/commoddity/tributary:v0.1.0
+docker pull ghcr.io/commoddity/tributary-web:v0.1.0
+docker pull ghcr.io/commoddity/tributary-cli:v0.1.0
+
+# one-shot: apply pending migrations before starting the new server
+docker run --rm --network host \
+  -v "$PWD/tributary.yaml:/config/tributary.yaml:ro" \
+  ghcr.io/commoddity/tributary-cli:v0.1.0 migrate --config /config/tributary.yaml
+```
+
+An upgrade sequence from `vA.B.C` to `vX.Y.Z`:
+
+1. Read the new tag and release notes, and copy the digest table for rollback.
+2. Pull the three `:vX.Y.Z` images.
+3. Run the one-shot `tributary-cli migrate` against the database.
+4. Update the deployment's image tags to `:vX.Y.Z` and restart the services.
+5. Check `GET /readyz` returns 200 (the migration is applied) and sign in through
+   the web app; confirm the reported version matches the release.
+
+## Deployment sketch
+
+A private deployment runs the released images rather than building from source.
+Keep its Compose file, config, corpus and secrets outside this repository; the
+sketch below uses placeholders only.
+
+```yaml
+services:
+  tributary:
+    image: ghcr.io/commoddity/tributary:vX.Y.Z
+    environment:
+      TRIBUTARY_DB__URL: postgres://tributary:<password>@<db-host>:5432/<db>?sslmode=disable
+      TRIBUTARY_CONFIG: /config/tributary.yaml
+    volumes:
+      - ./tributary.yaml:/config/tributary.yaml:ro
+  web:
+    image: ghcr.io/commoddity/tributary-web:vX.Y.Z
+    environment:
+      TRIBUTARY_API_ORIGIN: http://tributary:8080
+```
+
+To pin exact bytes instead of a readable tag, replace `:vX.Y.Z` with
+`@sha256:<digest>` from the release body; keep both values in the deployment
+notes for verification and rollback. The database, auth server, TLS endpoints
+and backups belong to the operator and are provisioned separately.

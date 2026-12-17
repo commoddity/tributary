@@ -172,6 +172,7 @@ docker/
   compose/
   auth/
   Dockerfile
+  cli.Dockerfile
   frontend.Dockerfile
 docs/                    this documentation site
 samples/

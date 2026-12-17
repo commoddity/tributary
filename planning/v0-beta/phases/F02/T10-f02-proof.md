@@ -1,6 +1,6 @@
 # T10 — F02 proof and self-hosting release guide
 
-**Status**: Planned
+**Status**: InProgress
 **Feature**: F02
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T09
@@ -26,6 +26,7 @@ and a private deployment pinned to the `vX.Y.Z` tags (sign-in and reported versi
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-16 | created | — | Pending | stub from the confirmed F02 intent | |
 | 2026-12-17 | planned | Pending | Planned | execution plan filled on v0b-F02-T10-f02-proof | |
+| 2026-12-17 | started | Planned | InProgress | execution began on the task branch | |
 
 ## Requirements
 
@@ -191,3 +192,10 @@ Binding choices:
 
 - Home-server corpus stack (F03), docs reorganization (F04), VPS deployment (F07),
   cosign signing beyond GitHub attestations, automated private-deployment updates.
+
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S1 | V0B F02 T10 S1 Record the T10 release proof plan. | `42d9955` |
+| S2 | V0B F02 T10 S2 Complete the self-hosting release guide. | — |
