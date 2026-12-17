@@ -1,6 +1,6 @@
 # T11 — Home-server Compose project and stack config
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F03
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T07
@@ -25,6 +25,7 @@ untouched.
 | 2026-12-16 | created | — | Pending | stub from the confirmed F03 intent | |
 | 2026-12-17 | planned | Pending | Planned | execution plan filled on v0b-F03-T11-home-compose-stack | |
 | 2026-12-17 | started | Planned | InProgress | execution began on the task branch | |
+| 2026-12-17 | completed | InProgress | Done | home compose stack, home check and operator targets landed; `make verify` green | |
 
 ## Requirements
 
@@ -244,4 +245,53 @@ Reality notes:
 
 | S | Subject | SHA |
 | - | ------- | --- |
-| S1 | V0B F03 T11 S1 Record the home compose stack plan. | — |
+| S1 | V0B F03 T11 S1 Record the home compose stack plan. | 8555a12 |
+| S2 | V0B F03 T11 S2 Add the home compose stack and config examples. | 85ef489 |
+| S3 | V0B F03 T11 S3 Add the home stack check and operator targets. | 7713b79 |
+| S4 | V0B F03 T11 S4 Name the production database volume explicitly. | 28fcf71 |
+| S5 | V0B F03 T11 S5 Record close-out for the home stack. | — |
+
+## Verification
+
+- `make verify`: green (golangci-lint, comment/boundary/numeral/subject/guard/channel/e2e/release/home checks, sqlc-check, unit tests, web lint/typecheck/test/build, go build, fixture terms).
+- `make lint-home`: selftest clean (4 cases) and clean.
+- `docker compose -f docker/home/compose.yaml --env-file docker/home/.env.example config -q`: exit 0.
+- `go -C backend test ./cmd/tributary -run Health -v`: `TestHealthProbe` and `TestRunHealthProbe` pass.
+- Runtime note: the live home server bring-up and restart persistence check are operator-run on the home server; local verification covers compose config, the contract check, and the health probe tests.
+
+## Learnings
+
+- The API image is `FROM scratch` with no shell or probe binary, so its Compose healthcheck calls the `tributary health` subcommand (which probes `/readyz` and exits non-zero otherwise). The web and auth images carry Node, so their healthchecks use `node -e "fetch(...)"`.
+- zeroauthy does not expand environment variables in its seed YAML. The tracked `seed.example.yaml` holds neutral placeholders and the operator copies it to gitignored `docker/home/seed.yaml`; no secrets are tracked.
+- Compose names a volume `<project>_<volume>` unless it sets `name:`; the home DB volume sets `name: tributary-prod-db` explicitly so the intent's volume name holds.
+- `scripts/lint-release-config.py` pins the Dependabot docker directories; adding `/docker/home` requires updating that check and its selftest fixture together.
+
+## Manual test
+
+Local (no home server required):
+
+```bash
+docker compose -f docker/home/compose.yaml --env-file docker/home/.env.example config -q && echo compose-ok
+make lint-home
+go -C backend test ./cmd/tributary -run Health
+```
+
+Success: `compose-ok`, `lint-home-compose: clean`, and both health probe tests pass.
+
+On the home server:
+
+```bash
+cp docker/home/.env.example docker/home/.env
+cp docker/home/tributary.yaml.example docker/home/tributary.yaml
+cp docker/home/seed.example.yaml docker/home/seed.yaml
+mkdir -p docker/home/certs   # place CA/server certs there
+docker network create proxy  # once, if absent
+make home-up
+docker compose -f docker/home/compose.yaml --env-file docker/home/.env ps
+```
+
+Success: all four long-running services are `Up (healthy)` with `restart: unless-stopped`, the DB mounts `tributary-prod-db` (no scratch `tributary-db`), `ollama` is not started without `--profile optional`, and after `make home-down && make home-up` the database still holds its data.
+
+## Nothing to observe
+
+Compose config and a healthcheck subcommand only; no new server or daemon. The home stack's container logs are its observation surface.
