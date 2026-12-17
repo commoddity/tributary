@@ -194,10 +194,114 @@ def check_release_workflow(text: str) -> list[str]:
             findings.append(
                 "release.yml: the version job must create the v0.0.0 baseline when no tag exists"
             )
+    findings.extend(check_release_artifacts(text, rel_jobs))
     findings.extend(check_permissions(text, "release.yml"))
     findings.extend(check_secrets(text, "release.yml"))
     findings.extend(check_api_keys(text, "release.yml"))
     findings.extend(check_pins(text, "release.yml"))
+    return findings
+
+
+def check_release_artifacts(text: str, rel_jobs: dict[str, list[str]]) -> list[str]:
+    findings: list[str] = []
+    binaries = rel_jobs.get("binaries")
+    if binaries is None:
+        findings.append("release.yml: add the binaries job")
+    else:
+        body = "\n".join(binaries)
+        if "goreleaser-action" not in body:
+            findings.append("release.yml: the binaries job must run GoReleaser")
+        if "needs.version.outputs.released" not in body:
+            findings.append("release.yml: the binaries job must run only when a version was released")
+        if "gh release upload" not in body:
+            findings.append("release.yml: the binaries job must upload assets to the GitHub Release")
+        if "contents: write" not in body:
+            findings.append("release.yml: the binaries job needs contents: write")
+    images = rel_jobs.get("images")
+    if images is None:
+        findings.append("release.yml: add the images job")
+    else:
+        body = "\n".join(images)
+        for image in ("ghcr.io/commoddity/tributary", "tributary-web", "tributary-cli"):
+            if image not in body:
+                findings.append(f"release.yml: the images job must publish {image}")
+        for tag in ("type=semver,pattern={{version}}", "type=semver,pattern={{major}}.{{minor}}",
+                    "type=raw,value=latest", "type=sha,prefix=sha-"):
+            if tag not in body:
+                findings.append(f"release.yml: the images job must configure the tag {tag}")
+        if "linux/amd64,linux/arm64" not in body:
+            findings.append("release.yml: the images job must build linux/amd64 and linux/arm64")
+        if "docker/login-action" not in body:
+            findings.append("release.yml: the images job must log in to ghcr.io")
+        for perm in ("packages: write", "attestations: write", "id-token: write"):
+            if perm not in body:
+                findings.append(f"release.yml: the images job needs {perm}")
+        if "provenance" not in body or "sbom" not in body:
+            findings.append("release.yml: the images job must attest provenance and SBOM")
+        if "VERSION=" not in body:
+            findings.append("release.yml: the images job must pass the VERSION build arg")
+        if "docker/cli.Dockerfile" not in body:
+            findings.append("release.yml: the images job must build docker/cli.Dockerfile")
+    digests = rel_jobs.get("digests")
+    if digests is None:
+        findings.append("release.yml: add the digests job")
+    else:
+        body = "\n".join(digests)
+        if "needs.images" not in body and "images" not in body:
+            findings.append("release.yml: the digests job must depend on the images job")
+        if "$GITHUB_STEP_SUMMARY" not in body:
+            findings.append("release.yml: the digests job must write the job summary")
+        if "release" not in body:
+            findings.append("release.yml: the digests job must append to the release body")
+        if "sha256:" not in body and "digests/" not in body:
+            findings.append("release.yml: the digests job must record sha256 manifest-list digests")
+    return findings
+
+
+def check_release_assets(files: dict[str, str]) -> list[str]:
+    findings: list[str] = []
+    goreleaser = files.get(".goreleaser.yaml", "")
+    if not goreleaser:
+        findings.append(".goreleaser.yaml: missing; publish host binaries and checksums")
+    else:
+        for needle, message in [
+            ("version: 2", "must declare version: 2"),
+            ("release:\n  disable: true", "must disable GoReleaser's GitHub release"),            ("tributary-cli", "must build tributary-cli"),
+            ("cmd/tributary-cli", "must build ./cmd/tributary-cli"),
+            ("linux", "must target linux"),
+            ("darwin", "must target darwin"),
+            ("amd64", "must target amd64"),
+            ("arm64", "must target arm64"),
+            ("checksum", "must emit checksums"),
+            ("buildinfo.version", "must stamp the release version"),
+        ]:
+            if needle not in goreleaser:
+                findings.append(f".goreleaser.yaml: {message}")
+    cli = files.get("docker/cli.Dockerfile", "")
+    if not cli:
+        findings.append("docker/cli.Dockerfile: missing; build the CLI image consistently")
+    else:
+        for needle, message in [
+            ("golang:1.27@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5", "must use the pinned Go base digest"),
+            ("ARG VERSION", "must stamp VERSION"),
+            ("buildinfo.version", "must stamp buildinfo.version"),
+            ("CGO_ENABLED=0", "must build a static binary"),
+            ("FROM scratch", "must use a scratch runtime"),
+            ("USER 65532:65532", "must run as non-root"),
+            ("cmd/tributary-cli", "must build ./cmd/tributary-cli"),
+            ("ENTRYPOINT", "must declare an entrypoint"),
+        ]:
+            if needle not in cli:
+                findings.append(f"docker/cli.Dockerfile: {message}")
+    dependabot = files.get(".github/dependabot.yml", "")
+    docker_dirs = re.findall(
+        r"package-ecosystem:\s*\"?docker\"?[\s\S]{0,200}?directory:\s*\"?([^\s\"]+)",
+        dependabot,
+    )
+    if sorted(docker_dirs) != ["/docker/auth", "/docker/compose"]:
+        findings.append(
+            ".github/dependabot.yml: watch docker images in /docker/compose and /docker/auth only"
+        )
     return findings
 
 
@@ -295,6 +399,15 @@ def scan() -> list[str]:
             if path.is_file():
                 files[str(path)] = path.read_text(encoding="utf-8")
     findings.extend(check_release_setup(files))
+    for extra in (
+        ".goreleaser.yaml",
+        "docker/cli.Dockerfile",
+        ".github/dependabot.yml",
+    ):
+        path = pathlib.Path(extra)
+        if path.is_file():
+            files[extra] = path.read_text(encoding="utf-8")
+    findings.extend(check_release_assets(files))
     return findings
 
 
@@ -358,6 +471,46 @@ jobs:
           fetch-depth: 0
       - run: yarn --cwd .github/release release
       - run: test -n "$(git tag --list 'v0.0.0')"
+  binaries:
+    needs: version
+    if: needs.version.outputs.released == 'true'
+    permissions:
+      contents: write
+    steps:
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+      - run: gh release upload "$TAG" dist/*
+  images:
+    needs: version
+    permissions:
+      contents: read
+      packages: write
+      attestations: write
+      id-token: write
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/commoddity/tributary
+          tags: |
+            type=semver,pattern={{{{version}}}}
+            type=semver,pattern={{{{major}}}}.{{{{minor}}}}
+            type=raw,value=latest
+            type=sha,prefix=sha-
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          platforms: linux/amd64,linux/arm64
+          build-args: VERSION=${{ needs.version.outputs.version }}
+          provenance: true
+          sbom: true
+          file: docker/cli.Dockerfile
+      - run: echo ghcr.io/commoddity/tributary-web ghcr.io/commoddity/tributary-cli
+  digests:
+    needs: [version, images]
+    permissions:
+      contents: write
+    steps:
+      - run: echo "ghcr.io/commoddity/tributary sha256:abc" >> "$GITHUB_STEP_SUMMARY"
+      - run: gh release edit "$TAG" --notes "sha256:abc"
 """
     cases.append(("accept a valid release workflow", check_release_workflow(accept_release), 0))
     cases.append(("reject a missing version job", check_release_workflow("on:\n  push:\n    branches: [main]\npermissions:\n  contents: read\njobs:\n  other:\n"), 1))
@@ -382,6 +535,16 @@ jobs:
     bad_hub = dict(case_files)
     bad_hub[".github/release/package.json"] = json.dumps({"packageManager": "npm@10", "engines": {"node": ">=26"}, "dependencies": {}})
     cases.append(("reject an incompatible release setup", check_release_setup(bad_hub), 1))
+    cases.append(("accept GoReleaser and CLI assets", check_release_assets({
+        ".goreleaser.yaml": "version: 2\nrelease:\n  disable: true\nbuilds:\n  - binary: tributary\n    main: ./cmd/tributary\n    goos: [linux, darwin]\n    goarch: [amd64, arm64]\n  - binary: tributary-cli\n    main: ./cmd/tributary-cli\n    goos: [linux, darwin]\n    goarch: [amd64, arm64]\n    ldflags: [-X github.com/commoddity/tributary/backend/buildinfo.version={{.Version}}]\nchecksum:\n  name_template: checksums.txt\n",
+        "docker/cli.Dockerfile": "FROM golang:1.27@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5\nARG VERSION=dev\nENV CGO_ENABLED=0\nbuildinfo.version\nFROM scratch\nUSER 65532:65532\n./cmd/tributary-cli\nENTRYPOINT [\"/tributary-cli\"]\n",
+        ".github/dependabot.yml": "- package-ecosystem: \"docker\"\n  directory: \"/docker/compose\"\n- package-ecosystem: \"docker\"\n  directory: \"/docker/auth\"\n",
+    }), 0))
+    cases.append(("reject Dependabot watching another compose dir", check_release_assets({
+        ".goreleaser.yaml": "version: 2\nrelease:\n  disable: true\ntributary-cli\ncmd/tributary-cli\nlinux\ndarwin\namd64\narm64\nchecksum\nbuildinfo.version\n",
+        "docker/cli.Dockerfile": "golang:1.27@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5\nARG VERSION\nbuildinfo.version\nCGO_ENABLED=0\nFROM scratch\nUSER 65532:65532\ncmd/tributary-cli\nENTRYPOINT\n",
+        ".github/dependabot.yml": "- package-ecosystem: \"docker\"\n  directory: \"/docker/compose\"\n- package-ecosystem: \"docker\"\n  directory: \"/docker/extra\"\n",
+    }), 1))
     failed = 0
     for name, findings, want_clean in cases:
         ok = (len(findings) == 0) == (want_clean == 0)

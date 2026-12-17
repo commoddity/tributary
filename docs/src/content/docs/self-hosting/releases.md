@@ -58,18 +58,32 @@ and later merges bump from the previous tag.
 - **Git tag:** `git fetch --tags`, then `git tag --sort=-v:refname | head -1`.
 - **GitHub Release:** the repository's Releases page, with notes generated from
   the squash commit and the version tag as the release name.
-- **Release body:** contains the generated notes. Image and binary artifacts
-  are added by the release workflow as they are published.
+- **Release assets:** host binaries for `linux`/`darwin` `amd64`/`arm64`
+  (`tributary` and `tributary-cli`) plus `checksums.txt`.
+- **Container images:** `ghcr.io/commoddity/tributary`,
+  `ghcr.io/commoddity/tributary-web`, and `ghcr.io/commoddity/tributary-cli`,
+  each built for `linux/amd64` and `linux/arm64` with build provenance and SBOM
+  attestations.
+- **Tags per image:** `:vX.Y.Z`, `:vX.Y`, `:latest`, and `:sha-<short>`.
+- **Release body:** the release workflow appends a table of the three
+  manifest-list digests (`sha256:...`) so a deployment can pin exact bytes.
 
 ## Upgrading a private deployment
 
-A private deployment pins released images by tag (`:vX.Y.Z`) rather than
+A private deployment pins released images by tag (`:vX.Y.Z`) or, for an exact
+rollback anchor, by digest (`@sha256:...`) from the release body rather than
 building from source. After a new release, read the tag and release notes, run
 the one-shot migration against the database, and start the new containers.
 
 ```bash
+# servers use released images, not local builds
+docker pull ghcr.io/commoddity/tributary:v0.1.0
+docker pull ghcr.io/commoddity/tributary-web:v0.1.0
+docker pull ghcr.io/commoddity/tributary-cli:v0.1.0
+
 # apply idempotent migrations first; rerunning applies nothing
-tributary-cli migrate --config tributary.yaml
+docker run --rm --network host -v "$PWD/tributary.yaml:/config/tributary.yaml:ro" \
+  ghcr.io/commoddity/tributary-cli:v0.1.0 migrate --config /config/tributary.yaml
 
 # then update the compose file to the new tag and restart
 docker compose up -d
@@ -78,4 +92,13 @@ docker compose up -d
 `tributary-cli migrate` is safe to rerun: it applies each pending migration
 once and exits 0 when none remain. `serve` never changes the schema, so run the
 migration before starting the new server image. Keep released image digests
-with the deployment notes for verification and rollback.
+with the deployment notes for verification and rollback. Verify an image's
+provenance and SBOM attestation with `gh attestation verify`:
+
+```bash
+gh attestation verify "oci://ghcr.io/commoddity/tributary@sha256:<digest>" \
+  --repo commoddity/tributary
+```
+
+The example digest above is a placeholder; copy the real `sha256:` value from the
+release body.
