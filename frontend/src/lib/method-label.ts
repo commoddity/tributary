@@ -36,7 +36,7 @@ export function methodTint(name: string): Record<string, string> | undefined {
 }
 
 /**
- * METHOD_ORDER is the sequence the three shipped methods are offered in. The
+ * METHOD_ORDER is the sequence the four shipped methods are offered in. The
  * server lists them alphabetically, which puts the default last.
  */
 export const METHOD_ORDER = ['literature-review', 'compare-sources', 'build-a-timeline']

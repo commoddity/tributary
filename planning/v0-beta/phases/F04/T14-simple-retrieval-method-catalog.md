@@ -39,6 +39,18 @@ plan or review step to its flow.
 - `make verify` green.
 - Definition of done: `planning/checklists/definition-of-done.md`.
 
+## Files Modified
+
+- `backend/skills/examples/simple-retrieval.md`
+- `backend/skills/load_test.go`, `backend/skills/requirements_test.go`, `backend/skills/sections_test.go`
+- `backend/research/method_shape.go`, `backend/research/method_shape_test.go`
+- `backend/research/suggestions.go`, `backend/research/suggestions_test.go`
+- `backend/research/method_summaries_test.go`
+- `backend/stack/research_service.go`, `backend/stack/research_methods_test.go`
+- `docs/src/content/docs/reference/method-documents.md`, `docs/src/content/docs/reference/configuration.md`
+- `frontend/src/lib/method-label.ts`
+- `planning/v0-beta/phases/INDEX.md`
+
 ## Notes
 
 - Part of the new F04 Simple Retrieval feature; see `planning/v0-beta/intents/F04.md`.
@@ -141,3 +153,4 @@ Invariants:
 | 1 | `V0B F04 T14 S1 Record the F03 close-out and the Simple Retrieval plan.` | 1f62c499 |
 | 2 | `V0B F04 T14 S2 Add the simple-retrieval method document to the catalog.` | — |
 | 3 | `V0B F04 T14 S3 Recognise simple-retrieval in the method shape and suggestion plumbing.` | — |
+| 4 | `V0B F04 T14 S4 Document the four shipped methods.` | — |

@@ -69,11 +69,12 @@ which is what makes the setup draw its All time switch and date fields.
 
 ## Shipped methods
 
-The binary embeds three methods:
+The binary embeds four methods:
 
 - `build-a-timeline` orders each formulation by the period the source gives it, and does not average an early formulation with a later one.
 - `compare-sources` sets two or more sources beside each other and keeps a disagreement open, with a passage for each side.
 - `literature-review` writes the concepts and the relations between them before retrieval. It includes a glossary entry for `source`.
+- `simple-retrieval` finds the books and articles that best answer a question, with a short explanation for each.
 
 An operator file with the same `name` replaces the shipped method. Two operator files with the same `name` fail startup, and the error names both paths.
 
