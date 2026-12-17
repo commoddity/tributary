@@ -306,3 +306,24 @@ func TestGenerateSuggestionsDialsReasoningDown(t *testing.T) {
 }
 
 var _ model.Model = (*scriptModel)(nil)
+
+func TestGenerateSuggestionsTopsUpWithoutRephrasings(t *testing.T) {
+	first := `{"questions":["How did enclosure change land tenure?"]}`
+	second := `{"questions":["How did enclosure change land tenure rights?","What did the poor law do?"]}`
+	fake := &scriptModel{texts: []string{first, second}, keepAllPrompts: true}
+	deps := suggestionDeps(newMemPool("f1"), "")
+	deps.Model = fake
+	got, err := GenerateSuggestions(t.Context(), deps, methodLiteratureReview, search.Facets{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("got %d questions %v, want the original and the one new question", len(got), got)
+	}
+	if got[1].Question != "What did the poor law do?" {
+		t.Fatalf("second question = %q, want the rephrasing refused", got[1].Question)
+	}
+	if len(fake.allPrompts) < 2 || !strings.Contains(fake.allPrompts[1], "How did enclosure change land tenure?") {
+		t.Fatalf("the top-up prompt did not list the existing question:\n%v", fake.allPrompts)
+	}
+}

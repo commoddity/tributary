@@ -24,6 +24,15 @@ const (
 // SuggestionPoolSize is how many questions one generation call asks for.
 const SuggestionPoolSize = 100
 
+// nearDuplicateRatio is the wording overlap above which a question counts as a rephrasing.
+const nearDuplicateRatio = 0.6
+
+// suggestionTopUpRounds bounds how many extra model calls may top up a survey or timeline.
+const suggestionTopUpRounds = 3
+
+// compareTopUpRounds bounds comparison top-ups after pair refusals.
+const compareTopUpRounds = 14
+
 // The pool names are the method slugs the client sends and the CHECK constraint allows.
 const (
 	methodLiteratureReview = "literature-review"
@@ -87,61 +96,111 @@ func suggestionPromptFile(method string) (string, error) {
 }
 
 func compareSuggestions(ctx context.Context, d SuggestionsDeps, prompt string, works []search.Work) ([]store.Suggestion, error) {
-	text, err := d.complete(ctx, prompt+"\n\nWorks this library holds, by title:\n"+workCatalogueLines(works))
-	if err != nil {
-		return nil, err
-	}
-	var pool GeneratedComparison
-	if err := decodeObject(text, &pool); err != nil {
-		return nil, err
-	}
 	held := heldTitles(works)
-	out := make([]store.Suggestion, 0, len(pool.Questions))
-	for _, item := range pool.Questions {
-		question := strings.TrimSpace(item.Question)
-		if question == "" {
-			continue
+	catalogue := "\n\nWorks this library holds, by title:\n" + workCatalogueLines(works)
+	out := make([]store.Suggestion, 0, SuggestionPoolSize)
+	seen := make(map[string]bool)
+	seenPairs := make(map[string]bool)
+	asked := make([]string, 0, SuggestionPoolSize)
+	var triedPairs []string
+	for round := 0; round <= compareTopUpRounds && len(out) < SuggestionPoolSize; round++ {
+		ask := prompt
+		if round > 0 {
+			ask = topUpPrompt(prompt, asked, SuggestionPoolSize-len(out))
+			if len(triedPairs) > 0 {
+				ask += "\n\nPairs already tried and refused (same author, title overlap, or no shared subject). Do not use any of these pairs again:\n"
+				for _, pair := range triedPairs {
+					ask += "- " + pair + "\n"
+				}
+			}
 		}
-		named := make([]search.Work, 0, len(item.Works))
-		seen := make(map[string]bool, len(item.Works))
-		for _, title := range item.Works {
-			work, ok := held[strings.ToLower(strings.TrimSpace(title))]
-			if !ok {
+		text, err := d.complete(ctx, ask+catalogue)
+		if err != nil {
+			if round == 0 || len(out) == 0 {
+				return nil, err
+			}
+			break
+		}
+		var pool GeneratedComparison
+		if err := decodeObject(text, &pool); err != nil {
+			if round == 0 || len(out) == 0 {
+				return nil, err
+			}
+			break
+		}
+		added := 0
+		for _, item := range pool.Questions {
+			question := strings.TrimSpace(item.Question)
+			if question == "" {
 				continue
 			}
-			key := strings.ToLower(strings.TrimSpace(work.Title))
-			if seen[key] {
+			key := strings.ToLower(strings.TrimRight(question, " ?.!"))
+			if seen[key] || (round > 0 && tooSimilarToAny(question, asked)) {
 				continue
 			}
+			named := make([]search.Work, 0, len(item.Works))
+			workSeen := make(map[string]bool, len(item.Works))
+			for _, title := range item.Works {
+				work, ok := held[strings.ToLower(strings.TrimSpace(title))]
+				if !ok {
+					continue
+				}
+				workKey := strings.ToLower(strings.TrimSpace(work.Title))
+				if workSeen[workKey] {
+					continue
+				}
+				workSeen[workKey] = true
+				named = append(named, work)
+			}
+			if len(named) < minComparisonWorks {
+				continue
+			}
+			pairKey := strings.ToLower(named[0].Title) + "\x00" + strings.ToLower(named[1].Title)
+			if reason := pairRejection(named[0], named[1]); reason != "" {
+				if d.Log != nil {
+					d.Log("suggestion_pair_refused", "reason", reason, "first", named[0].Title, "second", named[1].Title)
+				}
+				if !seenPairs[pairKey] {
+					seenPairs[pairKey] = true
+					triedPairs = append(triedPairs, named[0].Title+" + "+named[1].Title)
+				}
+				continue
+			}
+			if mentionsAWork(question, named) || !fitsBubble(question) {
+				continue
+			}
+			if !pairCoversQuestion(ctx, d, question, named) {
+				if d.Log != nil {
+					d.Log("suggestion_pair_refused", "reason", "question does not cover both works",
+						"first", named[0].Title, "second", named[1].Title)
+				}
+				if !seenPairs[pairKey] {
+					seenPairs[pairKey] = true
+					triedPairs = append(triedPairs, named[0].Title+" + "+named[1].Title)
+				}
+				continue
+			}
+			if seenPairs[pairKey] {
+				continue
+			}
+			seenPairs[pairKey] = true
 			seen[key] = true
-			named = append(named, work)
-		}
-		if len(named) < minComparisonWorks {
-			continue
-		}
-		if reason := pairRejection(named[0], named[1]); reason != "" {
-			if d.Log != nil {
-				d.Log("suggestion_pair_refused", "reason", reason, "first", named[0].Title, "second", named[1].Title)
+			out = append(out, store.Suggestion{
+				Question: question,
+				Claim:    strings.TrimSpace(item.Claim),
+				Works:    suggestionWorks(named[:2]),
+			})
+			asked = append(asked, question)
+			added++
+			if len(out) >= SuggestionPoolSize {
+				break
 			}
-			continue
 		}
-		if mentionsAWork(question, named) || !fitsBubble(question) {
-			continue
+		if added == 0 || len(out) >= SuggestionPoolSize {
+			break
 		}
-		if !pairCoversQuestion(ctx, d, question, named) {
-			if d.Log != nil {
-				d.Log("suggestion_pair_refused", "reason", "question does not cover both works",
-					"first", named[0].Title, "second", named[1].Title)
-			}
-			continue
-		}
-		out = append(out, store.Suggestion{
-			Question: question,
-			Claim:    strings.TrimSpace(item.Claim),
-			Works:    suggestionWorks(named[:2]),
-		})
 	}
-	return cleanSuggestionDupes(out, SuggestionPoolSize), nil
+	return out, nil
 }
 
 // pairCoversQuestion refuses a pair that the corpus itself does not connect to the
@@ -249,26 +308,108 @@ func suggestionWorks(works []search.Work) []store.SuggestionWork {
 }
 
 func plainSuggestions(ctx context.Context, d SuggestionsDeps, prompt, facetBlock string, facets search.Facets, capNames bool) ([]store.Suggestion, error) {
-	text, err := d.complete(ctx, prompt+"\n\nWhat the library holds:\n"+facetBlock)
-	if err != nil {
-		return nil, err
+	candidates := make([]string, 0, SuggestionPoolSize)
+	seen := make(map[string]bool)
+	for round := 0; round <= suggestionTopUpRounds; round++ {
+		ask := prompt
+		if round > 0 {
+			ask = topUpPrompt(prompt, candidates, SuggestionPoolSize-len(capturedQuestions(candidates, facets, capNames)))
+		}
+		text, err := d.complete(ctx, ask+"\n\nWhat the library holds:\n"+facetBlock)
+		if err != nil {
+			if round == 0 || len(candidates) == 0 {
+				return nil, err
+			}
+			break
+		}
+		var pool generatedPool
+		if err := decodeObject(text, &pool); err != nil {
+			if round == 0 || len(candidates) == 0 {
+				return nil, err
+			}
+			break
+		}
+		added := 0
+		prior := slices.Clone(candidates)
+		for _, question := range cleanQuestions(pool.Questions, SuggestionPoolSize) {
+			if !fitsBubble(question) {
+				continue
+			}
+			key := strings.ToLower(strings.TrimRight(question, " ?.!"))
+			if seen[key] || (round > 0 && tooSimilarToAny(question, prior)) {
+				continue
+			}
+			seen[key] = true
+			candidates = append(candidates, question)
+			added++
+		}
+		if len(capturedQuestions(candidates, facets, capNames)) >= SuggestionPoolSize || added == 0 {
+			break
+		}
 	}
-	var pool generatedPool
-	if err := decodeObject(text, &pool); err != nil {
-		return nil, err
-	}
-	questions := cleanQuestions(pool.Questions, SuggestionPoolSize)
-	if capNames {
-		questions = limitNaming(questions, facets)
-	}
+	questions := capturedQuestions(candidates, facets, capNames)
 	out := make([]store.Suggestion, 0, len(questions))
 	for _, question := range questions {
-		if !fitsBubble(question) {
-			continue
-		}
 		out = append(out, store.Suggestion{Question: question})
+		if len(out) >= SuggestionPoolSize {
+			break
+		}
 	}
 	return out, nil
+}
+
+func capturedQuestions(candidates []string, facets search.Facets, capNames bool) []string {
+	if !capNames {
+		return candidates
+	}
+	return limitNaming(candidates, facets)
+}
+
+func topUpPrompt(prompt string, asked []string, remaining int) string {
+	if remaining < 0 {
+		remaining = 0
+	}
+	var b strings.Builder
+	b.WriteString(prompt)
+	fmt.Fprintf(&b, "\n\nYou have already written these %d questions. Write %d more drawn from different regions, periods, arguments and pairs of works than every one below. A reworded or rephrased version of an existing question is not a new question; do not repeat a subject because its wording changed. Return the new ones in the same JSON shape:\n", len(asked), remaining)
+	for _, question := range asked {
+		fmt.Fprintf(&b, "- %s\n", question)
+	}
+	return b.String()
+}
+
+func tooSimilarToAny(question string, existing []string) bool {
+	terms := questionTerms(question)
+	if len(terms) == 0 {
+		return len(existing) > 0
+	}
+	for _, prior := range existing {
+		if shareRatio(terms, questionTerms(prior)) >= nearDuplicateRatio {
+			return true
+		}
+	}
+	return false
+}
+
+func shareRatio(a, b []string) float64 {
+	if len(a) == 0 || len(b) == 0 {
+		return 0
+	}
+	set := make(map[string]bool, len(b))
+	for _, term := range b {
+		set[term] = true
+	}
+	shared := 0
+	for _, term := range a {
+		if set[term] {
+			shared++
+		}
+	}
+	union := len(a) + len(b) - shared
+	if union == 0 {
+		return 0
+	}
+	return float64(shared) / float64(union)
 }
 
 func fitsBubble(question string) bool {
@@ -439,23 +580,6 @@ func workCatalogueLines(works []search.Work) string {
 		b.WriteString("\n")
 	}
 	return b.String()
-}
-
-func cleanSuggestionDupes(in []store.Suggestion, max int) []store.Suggestion {
-	seen := make(map[string]bool, len(in))
-	out := make([]store.Suggestion, 0, min(len(in), max))
-	for _, suggestion := range in {
-		key := strings.ToLower(strings.TrimRight(suggestion.Question, " ?.!"))
-		if key == "" || seen[key] {
-			continue
-		}
-		seen[key] = true
-		out = append(out, suggestion)
-		if len(out) == max {
-			break
-		}
-	}
-	return out
 }
 
 // Naming limits. The prompt asks for the same numbers.
