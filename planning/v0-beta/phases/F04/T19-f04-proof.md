@@ -1,6 +1,6 @@
 # T19 — F04 proof
 
-**Status**: Planned
+**Status**: InProgress
 **Feature**: F04
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T18
@@ -21,6 +21,7 @@ example pool, with all checks green.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-17 | created | — | Pending | stub from the confirmed F04 intent | |
 | 2026-12-17 | planned | Pending | Planned | execution plan filled on v0b-F04-T19-f04-proof | |
+| 2026-12-17 | started | Planned | InProgress | execution began on the task branch | |
 
 ## Requirements
 

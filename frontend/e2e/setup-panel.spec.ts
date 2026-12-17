@@ -48,6 +48,7 @@ async function fulfill(route: Route) {
           { name: 'literature-review', description: 'Survey the range of positions.', works_mode: 'add', requirement: '' },
           { name: 'compare-sources', description: 'Set sources beside each other.', works_mode: 'filter', requirement: 'At least 2 works' },
           { name: 'build-a-timeline', description: 'Order by period.', needs_range: true, requirement: 'Build a timeline of events in chronological order with an optional date range.' },
+          { name: 'simple-retrieval', description: 'Find the works that answer the question directly.' },
         ],
       }))
       return
@@ -136,4 +137,17 @@ test('a timeline asks for its period, and All time is the default', async ({ pag
   await expect(page.getByTestId('scope-range-from')).toBeVisible()
   await expect(page.getByTestId('scope-range-to')).toBeVisible()
   await expect(page.getByTestId('scope-panel-blocked')).toContainText('first year')
+})
+
+test('simple-retrieval keeps method, types and news and hides sources and the date range', async ({
+  page,
+}) => {
+  await openPanel(page)
+
+  await page.getByTestId('method-choice-simple-retrieval').click()
+  await expect(page.getByTestId('method-picker')).toBeVisible()
+  await expect(page.getByTestId('scope-kinds')).toBeVisible()
+  await expect(page.getByTestId('scope-news')).toBeVisible()
+  await expect(page.getByTestId('scope-works')).toHaveCount(0)
+  await expect(page.getByTestId('scope-range')).toHaveCount(0)
 })
