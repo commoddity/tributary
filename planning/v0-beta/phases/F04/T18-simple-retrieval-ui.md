@@ -1,6 +1,6 @@
 # T18 — Add the Simple Retrieval UI, colour and setup panel
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F04
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T17
@@ -22,21 +22,22 @@ intro plus Books and/or Articles lists with links and interactive citations.
 | 2026-12-17 | created | — | Pending | stub from the confirmed F04 intent | |
 | 2026-12-17 | planned | Pending | Planned | execution plan filled on v0b-F04-T18-simple-retrieval-ui | |
 | 2026-12-17 | started | Planned | InProgress | execution began on the task branch | |
+| 2026-12-17 | completed | InProgress | Done | UI, hue, setup panel and answer rendering implemented; `make verify` green | |
 
 ## Requirements
 
-- [ ] Simple Retrieval is fourth in `METHOD_ORDER` (right of Build a Timeline) with
+- [x] Simple Retrieval is fourth in `METHOD_ORDER` (right of Build a Timeline) with
       its own hue token in `style.css` and `METHOD_HUES`.
-- [ ] Example-question segments include simple-retrieval; redraw on repeat click
+- [x] Example-question segments include simple-retrieval; redraw on repeat click
       still works.
-- [ ] The simple-retrieval setup panel keeps method, media types and news outlets
+- [x] The simple-retrieval setup panel keeps method, media types and news outlets
       and excludes "Include specific sources" and the timeline date range.
-- [ ] The answer renders an intro plus Books and/or Articles bulleted lists (only a
+- [x] The answer renders an intro plus Books and/or Articles bulleted lists (only a
       present kind is shown), each item with a title link, explanation and citations;
       links open the reader view and canonical URL, citation markers are interactive.
-- [ ] UI tests cover placement, colour, panel controls, example segments and answer
+- [x] UI tests cover placement, colour, panel controls, example segments and answer
       rendering; no paid API call in any test.
-- [ ] `make verify` green.
+- [x] `make verify` green.
 
 ## Verification
 
@@ -128,3 +129,25 @@ Invariants:
 
 ### Out of scope
 - Proof task T19 and any backend payload changes.
+
+
+## Learnings
+
+- `METHOD_ORDER` is declared in `frontend/src/lib/method-label.ts` and drives both the method picker and the example-question segments; adding a method there also requires widening the example control grid from three columns to four.
+- `simple-retrieval` declares no `works_mode` and no `needs_range`, so `ResearchScopePanel` already omits the specific-sources control and the date range without new panel logic; the only change is an explicit test for it.
+- Simple Retrieval sections carry `identity_kind: 'work'`, so the answer view groups each section into Books or Articles by looking up the citation with matching title (falling back to the section's first footnote).
+- The intro is `payload.summary` and is rendered once by the shared `CitedAnswer` block in `ResearchReportMessage`; `SimpleRetrievalView` renders only the kind lists so the intro is never duplicated.
+- Heading text is `Simple Retrieval` via existing `methodLabel` capitalisation.
+
+## Commits
+
+| S | Subject | SHA |
+| --- | --- | --- |
+| 1 | `V0B F04 T18 S1 Record the simple-retrieval UI plan and start the task.` | `2d11cae7` |
+| 2 | `V0B F04 T18 S2 Add the simple-retrieval hue and method ordering.` | `840751d7` |
+| 3 | `V0B F04 T18 S3 Render the simple-retrieval answer lists and setup tests.` | pending |
+
+## Execution log
+
+- 2026-12-17: Added light and dark `--method-retrieval*` tokens in `frontend/src/style.css`, added `simple-retrieval` fourth in `METHOD_ORDER` with `retrieval` hue, and widened the example method control to `grid-cols-4`. Updated `method-label.test.ts`, `MethodBadge.test.ts` and `NewResearchSession.test.ts`, including a repeat-click redraw test for the simple-retrieval segment.
+- 2026-12-17: Added `reportView` `'simple'` branch, `citationForSection` and `simpleRetrievalGroups` in `report-view.ts`, a new `SimpleRetrievalView.vue` rendering Books and/or Articles bulleted lists with reader links, canonical links and interactive citations, wired it into `ResearchReportMessage`, and added tests in `report-view.test.ts`, `SimpleRetrievalView.test.ts`, `ResearchReportMessage.test.ts` and `ResearchScopePanel.test.ts`. Full frontend suite and `make verify` green.

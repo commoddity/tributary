@@ -330,7 +330,35 @@ describe('ResearchReportMessage', () => {
     expect(wrapper.find('[data-testid="works-read"]').exists()).toBe(true)
   })
 
-  it('keeps a comparison\'s disagreements in its columns rather than in a second list', () => {
+  it('draws a simple-retrieval answer with its intro once and its kind lists', async () => {
+    const wrapper = await mountSettled(
+      {
+        payload: {
+          job_id: 'job-1',
+          method: 'simple-retrieval',
+          summary: 'These works answer it [1].',
+          sections: [
+            {
+              identity: 'River Notes',
+              identity_kind: 'work',
+              title: 'River Notes',
+              blocks: [{ text: 'It explains the river [1].', footnotes: [1] }],
+            },
+          ],
+          contradictions: [],
+        },
+        citations: [{ ...citations[0], kind: 'book', document_id: 42 }],
+        content: 'These works answer it [1].',
+      },
+      'It explains the river',
+    )
+    expect(wrapper.find('[data-testid="simple-retrieval-view"]').exists()).toBe(true)
+    expect(wrapper.text().match(/These works answer it/g) ?? []).toHaveLength(1)
+    expect(wrapper.findAll('[data-testid="simple-item"]')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('keeps a comparison\'s disagreements in their columns rather than in a second list', () => {
     const wrapper = mountReport({
       payload: { ...payload, method: 'compare-sources', sections: [] },
       citations,
