@@ -215,4 +215,6 @@ Invariants:
 | S | Subject | SHA |
 | - | ------- | --- |
 | S1 | V0B F02 T09 S1 Record the T09 release artifacts plan. | `e180894` |
-| S2 | V0B F02 T09 S2 Add the CLI image and GoReleaser config. | — |
+| S2 | V0B F02 T09 S2 Add the CLI image and GoReleaser config. | `8cefd32` |
+| S3 | V0B F02 T09 S3 Extend the release workflow with binaries, images, and digests. | — |
+| S4 | V0B F02 T09 S4 Extend the release checks, Dependabot, and docs. | — |

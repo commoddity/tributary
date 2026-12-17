@@ -37,9 +37,14 @@ builds:
       - -s -w -X github.com/commoddity/tributary/backend/buildinfo.version={{.Version}}
 
 archives:
-  - id: binaries
+  - id: tributary
+    ids: [tributary]
     formats: [binary]
-    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    name_template: "tributary_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+  - id: tributary-cli
+    ids: [tributary-cli]
+    formats: [binary]
+    name_template: "tributary-cli_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
 
 checksum:
   name_template: checksums.txt
