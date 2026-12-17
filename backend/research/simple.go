@@ -294,7 +294,8 @@ func (s *Service) retrieveSimpleCandidates(ctx context.Context, job store.Resear
 	}
 	req := search.SearchRequest{
 		Query: job.Question, ProseOnly: true, Limit: simpleCandidateLimit, Kinds: kinds,
-		ExcludeNews: newsExcluded(job.Scope), NewsOnly: newsOnly(job.Scope),
+		MaxPerDocument: search.MaxPerDocumentUnlimited,
+		ExcludeNews:    newsExcluded(job.Scope), NewsOnly: newsOnly(job.Scope),
 		PublishedAfter: job.Scope.PublishedAfter, PublishedBefore: job.Scope.PublishedBefore,
 	}
 	resp, err := s.Harvest.Retriever.Search(ctx, req)
