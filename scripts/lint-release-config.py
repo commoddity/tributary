@@ -215,6 +215,15 @@ def check_release_artifacts(text: str, rel_jobs: dict[str, list[str]]) -> list[s
             findings.append("release.yml: the binaries job must run only when a version was released")
         if "gh release upload" not in body:
             findings.append("release.yml: the binaries job must upload assets to the GitHub Release")
+        if "dist/tributary_*" in body or "dist/tributary-cli_*" in body:
+            findings.append(
+                "release.yml: do not glob dist/tributary_* (it matches build directories); "
+                "upload flat copies mapped from dist/artifacts.json"
+            )
+        if "dist/artifacts.json" not in body:
+            findings.append(
+                "release.yml: the binaries job must map uploadable binaries by name from dist/artifacts.json"
+            )
         if "contents: write" not in body:
             findings.append("release.yml: the binaries job needs contents: write")
     images = rel_jobs.get("images")
@@ -464,7 +473,8 @@ jobs:
       contents: write
     steps:
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
-      - run: gh release upload "$TAG" dist/*
+      - run: jq -r '.[] | select(.type == "Binary" and .extra.Format == "binary") | [.path, .name] | @tsv' dist/artifacts.json
+      - run: gh release upload "$TAG" upload/*
   images:
     needs: version
     permissions:
