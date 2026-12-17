@@ -133,3 +133,10 @@ Invariants:
 ### Out of scope
 
 - Running the method's pipeline (T15), follow-up handling (T16), suggestion prompt/pool and migration (T17), UI order/hue/panel/rendering (T18), proof (T19).
+
+## Commits
+
+| S | Subject | SHA |
+| --- | --- | --- |
+| 1 | `V0B F04 T14 S1 Record the F03 close-out and the Simple Retrieval plan.` | 1f62c499 |
+| 2 | `V0B F04 T14 S2 Add the simple-retrieval method document to the catalog.` | — |
