@@ -21,6 +21,7 @@ export const METHOD_HUES: Record<string, string> = {
   'literature-review': 'survey',
   'compare-sources': 'compare',
   'build-a-timeline': 'timeline',
+  'simple-retrieval': 'retrieval',
 }
 
 /** methodTint is a method's filled colour, or undefined for a method with no hue of its
@@ -39,7 +40,7 @@ export function methodTint(name: string): Record<string, string> | undefined {
  * METHOD_ORDER is the sequence the four shipped methods are offered in. The
  * server lists them alphabetically, which puts the default last.
  */
-export const METHOD_ORDER = ['literature-review', 'compare-sources', 'build-a-timeline']
+export const METHOD_ORDER = ['literature-review', 'compare-sources', 'build-a-timeline', 'simple-retrieval']
 
 /** orderMethods puts the shipped methods in reading order, then any others by name. */
 export function orderMethods<T extends { name: string }>(methods: T[]): T[] {

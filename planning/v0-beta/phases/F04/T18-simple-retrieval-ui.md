@@ -1,6 +1,6 @@
 # T18 — Add the Simple Retrieval UI, colour and setup panel
 
-**Status**: Planned
+**Status**: InProgress
 **Feature**: F04
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T17
@@ -21,6 +21,7 @@ intro plus Books and/or Articles lists with links and interactive citations.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-17 | created | — | Pending | stub from the confirmed F04 intent | |
 | 2026-12-17 | planned | Pending | Planned | execution plan filled on v0b-F04-T18-simple-retrieval-ui | |
+| 2026-12-17 | started | Planned | InProgress | execution began on the task branch | |
 
 ## Requirements
 

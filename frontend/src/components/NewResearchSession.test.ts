@@ -50,9 +50,19 @@ const compare = [
   },
 ]
 
+const retrieval = [
+  'How did the river valley change after the dam?',
+  'What did the new reservoir change for farmers?',
+  'Why did the fish return to the upper reaches?',
+  'Which towns grew fastest along the canal?',
+  'How did the irrigation districts settle their water rights?',
+  'What changed for the fishermen after the sluice was built?',
+]
+
 const pools: SuggestionPools = {
   'literature-review': survey.map((question) => ({ question })),
   'compare-sources': compare,
+  'simple-retrieval': retrieval.map((question) => ({ question })),
 }
 
 function mountSession(overrides: Partial<{
@@ -373,23 +383,40 @@ describe('NewResearchSession', () => {
     wrapper.unmount()
   })
 
-  it('offers the three methods as one control, the first written one selected', () => {
+  it('offers the four methods as one control, the first written one selected', () => {
     const wrapper = mountSession()
     const segments = wrapper.findAll('[data-testid^="example-method-"]')
     expect(segments.map((segment) => segment.text())).toEqual([
       'Literature Review',
       'Compare Sources',
       'Build A Timeline',
+      'Simple Retrieval',
     ])
     expect(wrapper.get('[data-testid="example-method-literature-review"]').attributes('aria-checked')).toBe('true')
     wrapper.unmount()
   })
 
   it('disables the segment of a method whose pool is not written yet', () => {
-    const wrapper = mountSession()
+    const wrapper = mountSession({ pools: { 'literature-review': pools['literature-review']! } })
     const timeline = wrapper.get('[data-testid="example-method-build-a-timeline"]')
     expect(timeline.attributes('disabled')).toBeDefined()
     expect(timeline.attributes('title')).toContain('still being written')
+    wrapper.unmount()
+  })
+
+  it('offers the simple-retrieval segment and redraws it on a repeat click', async () => {
+    const wrapper = mountSession()
+    await wrapper.get('[data-testid="example-method-simple-retrieval"]').trigger('click')
+    const first = bubbleTexts(wrapper)
+    expect(first.length).toBe(3)
+
+    await wrapper.get('[data-testid="example-method-simple-retrieval"]').trigger('click')
+    const second = bubbleTexts(wrapper)
+    expect(second.length).toBe(3)
+    for (const question of second) {
+      expect(first).not.toContain(question)
+      expect(retrieval).toContain(question)
+    }
     wrapper.unmount()
   })
 

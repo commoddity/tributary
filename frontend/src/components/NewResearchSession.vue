@@ -289,7 +289,7 @@ function stage(suggestion: Suggestion) {
           </p>
           <div class="flex flex-wrap items-center justify-center gap-2">
             <div
-              class="divide-border border-border bg-background grid grid-cols-3 divide-x overflow-hidden rounded-full border"
+              class="divide-border border-border bg-background grid grid-cols-4 divide-x overflow-hidden rounded-full border"
               role="radiogroup"
               aria-label="Example method"
               data-testid="example-methods"
