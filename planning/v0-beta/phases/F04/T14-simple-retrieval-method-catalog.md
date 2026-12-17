@@ -1,6 +1,6 @@
 # T14 — Add the simple-retrieval method and its skill document
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F04
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T13
@@ -22,22 +22,27 @@ plan or review step to its flow.
 | 2026-12-17 | created | — | Pending | stub from the confirmed F04 intent | |
 | 2026-12-17 | planned | Pending | Planned | execution plan filled on v0b-F04-T14-simple-retrieval-method-catalog | |
 | 2026-12-17 | started | Planned | InProgress | execution began on the task branch | |
+| 2026-12-17 | completed | InProgress | Done | all acceptance criteria met; verify green | |
 
 ## Requirements
 
-- [ ] `simple-retrieval` is a shipped method in the method catalog and listed in
+- [x] `simple-retrieval` is a shipped method in the method catalog and listed in
       `GET /v1/research/methods` with a description and when-to-use sentence.
-- [ ] Its skill document declares no plan requirement and no works/date controls
+- [x] Its skill document declares no plan requirement and no works/date controls
       (it honors kinds and `news_mode` only).
-- [ ] The method is recognized by the method-shape and suggestion plumbing without
+- [x] The method is recognized by the method-shape and suggestion plumbing without
       changing the existing three methods' behaviour.
-- [ ] Unit tests for catalog loading and method summary; no paid API call in any test.
-- [ ] `make verify` green.
+- [x] Unit tests for catalog loading and method summary; no paid API call in any test.
+- [x] `make verify` green.
 
 ## Verification
 
-- `make verify` green.
+- `make verify` green (twice: before S2, S3 and S4; all green in a clean shell after clearing leaked `TRIBUTARY_*` env vars).
 - Definition of done: `planning/checklists/definition-of-done.md`.
+- security: not applicable (no auth, untrusted input, secrets or irreversible change).
+- observability: Nothing to observe — catalog and mapping change only; no new long-running path or log line.
+- Docs: `docs/src/content/docs/reference/method-documents.md` and `configuration.md` updated from three to four shipped methods.
+- OpenAPI: no HTTP routes changed.
 
 ## Files Modified
 
@@ -50,6 +55,17 @@ plan or review step to its flow.
 - `docs/src/content/docs/reference/method-documents.md`, `docs/src/content/docs/reference/configuration.md`
 - `frontend/src/lib/method-label.ts`
 - `planning/v0-beta/phases/INDEX.md`
+
+## Learnings
+
+- The shipped catalog is embedded (`backend/skills/examples/*.md`); adding a file updates `catalog.List()` and therefore `GET /v1/research/methods` once `NewResearchService` reads the catalog. Tests that pin `EmbeddedCount()` and iterate the shipped names must all be updated together.
+- A method's declaration is entirely front matter: omitting `works` and `requires` gives no works control and no date requirement, which is what Simple Retrieval needs.
+- The suggestion prompt switch accepts `simple-retrieval`, but `suggestionMethods` deliberately stays at three until T17 adds the prompt file and migration.
+- The shell may retain `TRIBUTARY_*` env vars from earlier operator sessions; clear them before running `make verify` or CLI tests can read them and fail.
+
+## Manual test
+
+Nothing to test — this task only changes the method catalog and metadata; the method's catalog entry is visible via `GET /v1/research/methods` once a server is running, but a live invocation needs the pipeline added in the following task.
 
 ## Notes
 
@@ -151,6 +167,7 @@ Invariants:
 | S | Subject | SHA |
 | --- | --- | --- |
 | 1 | `V0B F04 T14 S1 Record the F03 close-out and the Simple Retrieval plan.` | 1f62c499 |
-| 2 | `V0B F04 T14 S2 Add the simple-retrieval method document to the catalog.` | — |
-| 3 | `V0B F04 T14 S3 Recognise simple-retrieval in the method shape and suggestion plumbing.` | — |
-| 4 | `V0B F04 T14 S4 Document the four shipped methods.` | — |
+| 2 | `V0B F04 T14 S2 Add the simple-retrieval method document to the catalog.` | 77eb1ae3 |
+| 3 | `V0B F04 T14 S3 Recognise simple-retrieval in the method shape and suggestion plumbing.` | 1a26c803 |
+| 4 | `V0B F04 T14 S4 Document the four shipped methods.` | 11b7b298 |
+| 5 | `V0B F04 T14 S5 Record close-out for the simple-retrieval catalog entry.` | — |
