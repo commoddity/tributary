@@ -55,6 +55,7 @@ func importRun(ctx context.Context, opts ImportOptions, stdout, stderr io.Writer
 			ExternalID:   opts.ExternalID,
 			Kind:         opts.Kind,
 			MaxItems:     opts.MaxItems,
+			Concurrency:  opts.Concurrency,
 			ResumeCursor: resumeCursor,
 			Log:          log,
 		})

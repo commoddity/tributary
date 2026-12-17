@@ -193,6 +193,7 @@ Persistent flags on `import` (all subcommands):
 | `--cache` | Intermediate cache directory (default: the user cache directory). |
 | `--state` | Resume state file (default: beside the cache). |
 | `--max-items` | Import at most this many items, then stop (0 = no limit). |
+| `--concurrency` | How many extracted batches may be sent to the ingest server at once (default 1, max 8). Results and state stay ordered. |
 
 `import export` and `import sync` accept `--since`, `--until`, `--external-id`, `--full`, and `--full-every` as documented in the mode table. `import sync` also accepts `--cron`, `--every`, `--tz`, and `--once` (default `true`). Window and single-item flags apply only to export walks, not to `import manifest`. `--external-id` cannot be combined with a schedule, a window, `--full`, or `--full-every`.
 

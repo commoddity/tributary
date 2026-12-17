@@ -37,7 +37,8 @@ type ImportOptions struct {
 	// MaxItems bounds a run to the first N items. A walk stops at N and the
 	// next run resumes from the recorded cursor, so a corpus can be imported in
 	// reviewable batches instead of one long pass.
-	MaxItems int
+	MaxItems    int
+	Concurrency int
 }
 
 // parseFlags validates the command line and loads config. It returns ok=false
@@ -62,6 +63,7 @@ func parseFlags(args []string, stdout, stderr io.Writer) (ImportOptions, int, bo
 	externalIDFlag := fs.String("external-id", "", "import exactly one item by external id")
 	kindFlag := fs.String("kind", "", "the one kind this run imports: "+corpus.SupportedKindList())
 	maxItemsFlag := fs.Int("max-items", 0, "import at most this many items, then stop (0 = no limit)")
+	concurrencyFlag := fs.Int("concurrency", 1, "how many batches to send to the ingest server at once")
 
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -151,6 +153,11 @@ func parseFlags(args []string, stdout, stderr io.Writer) (ImportOptions, int, bo
 		}
 	}
 
+	if *concurrencyFlag < 1 || *concurrencyFlag > maxImportConcurrency {
+		_, _ = fmt.Fprintf(stderr, "tributary: --concurrency must be between 1 and %d\n", maxImportConcurrency)
+		return ImportOptions{}, 2, false
+	}
+
 	kind := contract.Kind(strings.TrimSpace(*kindFlag))
 	if kind == "" {
 		_, _ = fmt.Fprintf(stderr,
@@ -203,6 +210,7 @@ func parseFlags(args []string, stdout, stderr io.Writer) (ImportOptions, int, bo
 		ExternalID:  *externalIDFlag,
 		Kind:        kind,
 		MaxItems:    *maxItemsFlag,
+		Concurrency: *concurrencyFlag,
 	}, 0, true
 }
 
@@ -218,6 +226,8 @@ func parseInstant(s string) (time.Time, error) {
 	}
 	return t.UTC(), nil
 }
+
+const maxImportConcurrency = 8
 
 const usage = `Usage: tributary import (manifest PATH | export URL | sync URL) [flags]
 
@@ -247,6 +257,7 @@ Export filters:
   --until TIME    only items changed before TIME (RFC 3339)
   --external-id ID  import exactly one item and stop
   --max-items N   import at most N items, then stop; the next run resumes
+  --concurrency N  send up to N extracted batches at once (default 1; max 8)
 
 The ingest token is TRIBUTARY_AUTH__PUSH_TOKEN, or minted and refreshed from
 identity.ingest_client_id plus TRIBUTARY_AUTH__CLIENT_SECRET when that variable

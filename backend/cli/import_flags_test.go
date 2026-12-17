@@ -68,6 +68,9 @@ func TestImportFlags(t *testing.T) {
 		{"video kind", []string{"--manifest", "m.jsonl", "--kind", "video"}, true, 2, "transcription"},
 		{"unknown kind", []string{"--manifest", "m.jsonl", "--kind", "essay"}, true, 2, "not importable"},
 		{"full every ok", []string{"--export", "https://example.org/export/items", "--kind", "book", "--every", "24h", "--full-every", "168h"}, true, 0, ""},
+		{"concurrency ok", []string{"--export", "https://example.org/export/items", "--kind", "article", "--concurrency", "4"}, true, 0, ""},
+		{"concurrency zero", []string{"--export", "https://example.org/export/items", "--kind", "article", "--concurrency", "0"}, true, 2, "--concurrency must be between 1 and 8"},
+		{"concurrency too high", []string{"--export", "https://example.org/export/items", "--kind", "article", "--concurrency", "9"}, true, 2, "--concurrency must be between 1 and 8"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

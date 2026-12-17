@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/commoddity/tributary/backend/contract"
@@ -39,6 +40,7 @@ type RunOptions struct {
 	Extract      ExtractFunc
 	Fetch        *Fetcher
 	BatchSize    int
+	Concurrency  int
 	HTTPClient   *http.Client
 	Now          func() time.Time
 	// MaxItems bounds a run, for tests and for a cautious first import.
@@ -215,6 +217,143 @@ func checkFutureDate(doc contract.Document, runStart time.Time) error {
 
 const defaultBatchSize = 20
 
+type pendingEntry struct{ key, fp string }
+
+type pendingBatch struct {
+	raws    []json.RawMessage
+	pending []pendingEntry
+	result  chan batchResult
+}
+
+type batchResult struct {
+	counts batchCounts
+	err    error
+}
+
+type batchPipeline struct {
+	ctx     context.Context
+	opts    RunOptions
+	state   map[string]string
+	res     *Result
+	mu      sync.Mutex
+	cur     pendingBatch
+	bodies  []pendingBatch
+	wg      sync.WaitGroup
+	cancel  context.CancelFunc
+	sendCtx context.Context
+}
+
+func newBatchPipeline(ctx context.Context, opts RunOptions, state map[string]string, res *Result) *batchPipeline {
+	b := &batchPipeline{
+		ctx: ctx, opts: opts, state: state, res: res,
+		sendCtx: ctx,
+	}
+	if opts.Concurrency > 1 {
+		b.sendCtx, b.cancel = context.WithCancel(ctx)
+	}
+	return b
+}
+
+func (b *batchPipeline) add(key, fp string, raw json.RawMessage) {
+	b.cur.raws = append(b.cur.raws, raw)
+	b.cur.pending = append(b.cur.pending, pendingEntry{key: key, fp: fp})
+}
+
+func (b *batchPipeline) flushIfFull() error {
+	if len(b.cur.raws) < b.opts.BatchSize {
+		return nil
+	}
+	return b.submit()
+}
+
+func (b *batchPipeline) submit() error {
+	if len(b.cur.raws) == 0 {
+		return nil
+	}
+	if len(b.bodies) >= b.opts.Concurrency {
+		if err := b.waitOne(); err != nil {
+			return err
+		}
+	}
+	pb := b.cur
+	pb.result = make(chan batchResult, 1)
+	b.bodies = append(b.bodies, pb)
+	b.wg.Add(1)
+	go func(pb pendingBatch) {
+		defer b.wg.Done()
+		counts, err := sendBatch(b.sendCtx, b.opts, pb.raws)
+		pb.result <- batchResult{counts: counts, err: err}
+	}(pb)
+	b.cur = pendingBatch{}
+	return nil
+}
+
+func (b *batchPipeline) waitOne() error {
+	if len(b.bodies) == 0 {
+		return nil
+	}
+	pb := b.bodies[0]
+	b.bodies = b.bodies[1:]
+	return b.apply(pb, <-pb.result)
+}
+
+func (b *batchPipeline) apply(pb pendingBatch, r batchResult) error {
+	if r.err != nil {
+		if b.cancel != nil {
+			b.cancel()
+		}
+		return r.err
+	}
+	if b.opts.Log != nil {
+		b.opts.Log.Info("import batch",
+			"component", "corpus-import",
+			"outcome", "acknowledged",
+			"created", r.counts.Created,
+			"updated", r.counts.Updated,
+			"unchanged", r.counts.Unchanged,
+			"rejected", r.counts.Rejected,
+		)
+	}
+	b.mu.Lock()
+	b.res.Created += r.counts.Created
+	b.res.Updated += r.counts.Updated
+	b.res.Unchanged += r.counts.Unchanged
+	b.res.Rejected += r.counts.Rejected
+	for i, p := range pb.pending {
+		if i < len(r.counts.AcceptedAt) && r.counts.AcceptedAt[i] {
+			b.state[p.key] = p.fp
+			continue
+		}
+		delete(b.state, p.key)
+	}
+	err := saveState(b.opts.StatePath, b.state)
+	b.mu.Unlock()
+	return err
+}
+
+func (b *batchPipeline) drain() error {
+	for len(b.bodies) > 0 {
+		if err := b.waitOne(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (b *batchPipeline) finish() error {
+	if err := b.submit(); err != nil {
+		return err
+	}
+	if err := b.drain(); err != nil {
+		return err
+	}
+	b.wg.Wait()
+	if b.cancel != nil {
+		b.cancel()
+	}
+	return nil
+}
+
 // Run executes one import: load, extract, cache, emit, send.
 //
 // A per-item failure never aborts the run; only a transport or auth failure
@@ -225,6 +364,9 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 	}
 	if opts.BatchSize <= 0 {
 		opts.BatchSize = defaultBatchSize
+	}
+	if opts.Concurrency <= 0 {
+		opts.Concurrency = 1
 	}
 	if opts.Now == nil {
 		opts.Now = time.Now
@@ -286,43 +428,7 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 	res.Attempted = len(items)
 	finish := func() { res.Elapsed = opts.Now().Sub(startedAt) }
 
-	var batch []json.RawMessage
-	type pendingEntry struct{ key, fp string }
-	var pending []pendingEntry
-
-	flush := func() error {
-		if len(batch) == 0 {
-			return nil
-		}
-		counts, err := sendBatch(ctx, opts, batch)
-		if err != nil {
-			return err
-		}
-		if opts.Log != nil {
-			opts.Log.Info("import batch",
-				"component", "corpus-import",
-				"outcome", "acknowledged",
-				"created", counts.Created,
-				"updated", counts.Updated,
-				"unchanged", counts.Unchanged,
-				"rejected", counts.Rejected,
-			)
-		}
-		res.Created += counts.Created
-		res.Updated += counts.Updated
-		res.Unchanged += counts.Unchanged
-		res.Rejected += counts.Rejected
-		for i, p := range pending {
-			if i < len(counts.AcceptedAt) && counts.AcceptedAt[i] {
-				state[p.key] = p.fp
-				continue
-			}
-			delete(state, p.key)
-		}
-		batch = batch[:0]
-		pending = pending[:0]
-		return saveState(opts.StatePath, state)
-	}
+	b := newBatchPipeline(ctx, opts, state, &res)
 
 	for i, item := range items {
 		if opts.MaxItems > 0 && i >= opts.MaxItems {
@@ -335,6 +441,10 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 		key := item.Provider + "\x00" + item.ExternalID
 
 		if item.Deleted {
+			if err := b.drain(); err != nil {
+				return res, err
+			}
+			b.wg.Wait()
 			if err := deleteDocument(ctx, opts, item); err != nil {
 				res.noteFailure(opts.Log, item, "delete", err)
 				continue
@@ -403,16 +513,12 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 			res.noteFailure(opts.Log, item, "encode", marshalErr)
 			continue
 		}
-		batch = append(batch, raw)
-		pending = append(pending, pendingEntry{key: key, fp: fp})
-
-		if len(batch) >= opts.BatchSize {
-			if err := flush(); err != nil {
-				return res, err
-			}
+		b.add(key, fp, raw)
+		if err := b.flushIfFull(); err != nil {
+			return res, err
 		}
 	}
-	if err := flush(); err != nil {
+	if err := b.finish(); err != nil {
 		return res, err
 	}
 

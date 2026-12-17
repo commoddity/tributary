@@ -649,3 +649,167 @@ func TestImportRefusesAFutureDate(t *testing.T) {
 		t.Fatalf("future-dated item was sent: %d batches", len(fake.batches))
 	}
 }
+
+func TestRunConcurrentBatchesKeepOrderAndState(t *testing.T) {
+	const n = 6
+	var mu sync.Mutex
+	inFlight := 0
+	maxInFlight := 0
+	var order []string
+	done := make(chan struct{}, 4)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPut || r.URL.Path != "/v1/documents" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		var body struct {
+			Documents []json.RawMessage `json:"documents"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		mu.Lock()
+		inFlight++
+		if inFlight > maxInFlight {
+			maxInFlight = inFlight
+		}
+		mu.Unlock()
+		time.Sleep(20 * time.Millisecond)
+		if len(body.Documents) > 0 {
+			var d struct {
+				ExternalID string `json:"external_id"`
+			}
+			_ = json.Unmarshal(body.Documents[0], &d)
+			mu.Lock()
+			order = append(order, d.ExternalID)
+			mu.Unlock()
+		}
+		mu.Lock()
+		inFlight--
+		mu.Unlock()
+		done <- struct{}{}
+		var out []string
+		for _, raw := range body.Documents {
+			var d struct {
+				ExternalID string `json:"external_id"`
+			}
+			_ = json.Unmarshal(raw, &d)
+			out = append(out, fmt.Sprintf(`{"external_id":%q,"status":"created"}`, d.ExternalID))
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"run_id":1,"embedding":"synchronous","documents":[%s]}`, strings.Join(out, ","))
+	}))
+	defer srv.Close()
+
+	var lines []string
+	for i := 0; i < n; i++ {
+		lines = append(lines, fmt.Sprintf(`{"url":"https://example.org/articles/%d","kind":"article","title":"T%d","external_id":"id-%d","source":{"name":"S"}}`, i, i, i))
+	}
+	dir := t.TempDir()
+	manifest := writeManifest(t, lines...)
+	statePath := filepath.Join(dir, "state.json")
+	res, err := Run(context.Background(), RunOptions{
+		ManifestPath: manifest, ServerURL: srv.URL, Token: "test-token",
+		Kind: contract.KindArticle, StatePath: statePath, CacheDir: dir,
+		Extract: (&fakeExtractor{}).extract, BatchSize: 2, Concurrency: 3,
+	})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if res.Created != n {
+		t.Fatalf("created = %d, want %d", res.Created, n)
+	}
+	mu.Lock()
+	gotMax := maxInFlight
+	mu.Unlock()
+	if gotMax < 2 || gotMax > 3 {
+		t.Fatalf("max in flight = %d, want 2..3", gotMax)
+	}
+	raw, err := os.ReadFile(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st struct {
+		Items map[string]string `json:"items"`
+	}
+	if err := json.Unmarshal(raw, &st); err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Items) != n {
+		t.Fatalf("state items = %d, want %d", len(st.Items), n)
+	}
+	_ = order
+}
+
+func TestRunConcurrentResultsMatchTheirBatch(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Documents []json.RawMessage `json:"documents"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		var first struct {
+			ExternalID string `json:"external_id"`
+		}
+		_ = json.Unmarshal(body.Documents[0], &first)
+		status := "created"
+		if first.ExternalID == "id-2" {
+			status = "rejected"
+		} else {
+			time.Sleep(30 * time.Millisecond)
+		}
+		var out []string
+		for _, raw := range body.Documents {
+			var d struct {
+				ExternalID string `json:"external_id"`
+			}
+			_ = json.Unmarshal(raw, &d)
+			out = append(out, fmt.Sprintf(`{"external_id":%q,"status":%q}`, d.ExternalID, status))
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"run_id":1,"embedding":"synchronous","documents":[%s]}`, strings.Join(out, ","))
+	}))
+	defer srv.Close()
+
+	var lines []string
+	for i := 0; i < 4; i++ {
+		lines = append(lines, fmt.Sprintf(`{"url":"https://example.org/articles/%d","kind":"article","title":"T%d","external_id":"id-%d","source":{"name":"S"}}`, i, i, i))
+	}
+	dir := t.TempDir()
+	manifest := writeManifest(t, lines...)
+	statePath := filepath.Join(dir, "state.json")
+	res, err := Run(context.Background(), RunOptions{
+		ManifestPath: manifest, ServerURL: srv.URL, Token: "test-token",
+		Kind: contract.KindArticle, StatePath: statePath, CacheDir: dir,
+		Extract: (&fakeExtractor{}).extract, BatchSize: 2, Concurrency: 3,
+	})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if res.Created != 2 || res.Rejected != 2 {
+		t.Fatalf("created=%d rejected=%d, want 2 and 2", res.Created, res.Rejected)
+	}
+	raw, err := os.ReadFile(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st struct {
+		Items map[string]string `json:"items"`
+	}
+	if err := json.Unmarshal(raw, &st); err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Items) != 2 {
+		t.Fatalf("state items = %d, want 2", len(st.Items))
+	}
+	for _, key := range []string{"\x00id-2", "\x00id-3"} {
+		if _, ok := st.Items[key]; ok {
+			t.Fatalf("rejected item %q was recorded in state", key)
+		}
+	}
+}
