@@ -246,7 +246,7 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 	if State(job.State) == Reviewing && (next == Harvesting || next == Writing) {
 		rounds = job.ReviewRounds + 1
 	}
-	if err := Allowed(State(job.State), next, job.ReviewRounds, job.FollowUpOf != uuid.Nil); err != nil {
+	if err := AllowedFor(job.Method, State(job.State), next, job.ReviewRounds, job.FollowUpOf != uuid.Nil); err != nil {
 		_ = e.Backend.Release(clean, worker, job.ID)
 		return false, err
 	}

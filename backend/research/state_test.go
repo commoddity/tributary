@@ -31,7 +31,7 @@ func expected(from, to State, followUp bool) bool {
 	}
 	for _, tr := range Transitions {
 		if tr.From == from && tr.To == to {
-			if tr.FollowUpOnly && !followUp {
+			if tr.DirectOnly || (tr.FollowUpOnly && !followUp) {
 				continue
 			}
 			return true
@@ -132,5 +132,17 @@ func TestRunnableExcludesHumanAndTerminal(t *testing.T) {
 		if Runnable(s) {
 			t.Errorf("Runnable(%s) = true; a worker must not claim it", s)
 		}
+	}
+}
+
+func TestAllowedForDirectMethod(t *testing.T) {
+	if err := AllowedFor(simpleRetrievalMethod, Planning, Done, 0, false); err != nil {
+		t.Fatalf("simple-retrieval plan to done: %v", err)
+	}
+	if err := AllowedFor("literature-review", Planning, Done, 0, false); !errors.Is(err, ErrTransition) {
+		t.Fatalf("literature-review plan to done = %v, want ErrTransition", err)
+	}
+	if err := AllowedFor("literature-review", Planning, AwaitingReview, 0, false); err != nil {
+		t.Fatalf("literature-review plan to review: %v", err)
 	}
 }
