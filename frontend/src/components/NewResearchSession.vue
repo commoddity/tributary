@@ -93,10 +93,19 @@ function pairTip(suggestion: Suggestion): string {
   return described.join('\n')
 }
 
-function drawFrom(pool: Suggestion[]): Suggestion[] {  if (pool.length <= SuggestionPick) {
-    return [...pool]
+/** drawFrom picks SuggestionPick distinct questions, excluding any already on screen. */
+function drawFrom(pool: Suggestion[], exclude: Suggestion[]): Suggestion[] {
+  const shownKeys = new Set(exclude.map((suggestion) => suggestion.question))
+  const available = pool.filter((suggestion) => !shownKeys.has(suggestion.question))
+  if (available.length === 0) {
+    const shuffled = [...pool]
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1))
+      ;[shuffled[i], shuffled[j]] = [shuffled[j]!, shuffled[i]!]
+    }
+    return shuffled.slice(0, SuggestionPick)
   }
-  const shuffled = [...pool]
+  const shuffled = [...available]
   for (let i = shuffled.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1))
     ;[shuffled[i], shuffled[j]] = [shuffled[j]!, shuffled[i]!]
@@ -109,12 +118,18 @@ function fill(method: string) {
   if (shown.value[method]?.length) return
   const pool = poolsOf.value[method] ?? []
   if (pool.length === 0) return
-  shown.value = { ...shown.value, [method]: drawFrom(pool) }
+  shown.value = { ...shown.value, [method]: drawFrom(pool, []) }
 }
 
 function choose(method: string) {
-  if ((poolsOf.value[method]?.length ?? 0) === 0) return
+  const pool = poolsOf.value[method] ?? []
+  if (pool.length === 0) return
+  const alreadyActive = active.value === method
   active.value = method
+  if (alreadyActive) {
+    shown.value = { ...shown.value, [method]: drawFrom(pool, shown.value[method] ?? []) }
+    return
+  }
   fill(method)
 }
 

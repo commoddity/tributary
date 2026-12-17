@@ -8,7 +8,7 @@ import (
 
 func writeConfig(t *testing.T) string {
 	t.Helper()
-	b, err := os.ReadFile("../../../tributary.example.yaml")
+	b, err := os.ReadFile("../../../tributary.template.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}

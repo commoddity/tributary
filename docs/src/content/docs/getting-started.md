@@ -12,7 +12,7 @@ make docs     # install docs dependencies and build this site
 
 Start the local database, apply the migrations, and run the HTTP service. The [local stack](/tributary/self-hosting/) page describes the Compose project.
 
-**One command** starts everything: database, migrations, the auth server, the API and the Vite app. Embeddings use DeepInfra — set `TRIBUTARY_EMBED__API_KEY` in `.env.local`:
+**One command** starts everything: database, migrations, the auth server, the API and the Vite app. Embeddings use DeepInfra — set `TRIBUTARY_EMBED__API_KEY` in `.env`:
 
 ```bash
 make dev-up    # open http://127.0.0.1:5173/ and press Sign in
@@ -21,15 +21,15 @@ make dev-down  # stop the API, Vite, and fakeembed; make stack-down stops the da
 
 Authentication is part of that command, not a variant of it: the API refuses to start without an identity issuer, and the local auth server is where it comes from. Sign in as `reader@example.test` / `Local-Reader-Password-1`, or `admin@example.test` / `Local-Admin-Password-1` for research and admin routes.
 
-Compose runs the database, the API on `127.0.0.1:8080`, and the Vite app. Uses `tributary.local.yaml` when present, else tracked `tributary.example.yaml` (DeepInfra `Qwen/Qwen3-Embedding-8B`, DeepSeek chat). Override with `TRIBUTARY_CONFIG`.
+Compose runs the database, the API on `127.0.0.1:8080`, and the Vite app. Uses `tributary.yaml` when present, else tracked `tributary.template.yaml` (DeepInfra `Qwen/Qwen3-Embedding-8B`, DeepSeek chat). Override with `TRIBUTARY_CONFIG`.
 
-**Live chat in dev** (DeepSeek, real RAG answers with citations): the web app shows an amber banner while chat is in offline demo mode. Copy `tributary.example.yaml` to `tributary.local.yaml`, copy `.env.local.example` to `.env.local`, set `TRIBUTARY_EMBED__API_KEY` in `.env.local` and add each user's DeepSeek key in the admin panel (keys are never stored in YAML), run `make dev-down` and `make dev-up` again. When chat is live, the banner disappears.
+**Live chat in dev** (DeepSeek, real RAG answers with citations): the web app shows an amber banner while chat is in offline demo mode. Copy `tributary.template.yaml` to `tributary.yaml`, copy `.env.example` to `.env`, set `TRIBUTARY_EMBED__API_KEY` in `.env` and add each user's DeepSeek key in the admin panel (keys are never stored in YAML), run `make dev-down` and `make dev-up` again. When chat is live, the banner disappears.
 
 Manual steps:
 
 ```bash
 make stack-up   # ParadeDB on 127.0.0.1:5432 and tributary on 127.0.0.1:8080
-cp tributary.example.yaml tributary.yaml
+cp tributary.template.yaml tributary.yaml
 export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/development?sslmode=disable'
 go -C backend run ./cmd/tributary-cli migrate --config tributary.yaml
 ```

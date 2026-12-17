@@ -26,6 +26,7 @@ type wireDocument struct {
 	Summary       *string       `json:"summary,omitempty"`
 	Translator    *string       `json:"translator,omitempty"`
 	Edition       *string       `json:"edition,omitempty"`
+	IsJournalism  bool          `json:"is_journalism"`
 	Sections      []wireSection `json:"sections,omitempty"`
 	Segments      []wireSegment `json:"segments,omitempty"`
 }
@@ -83,6 +84,7 @@ func EncodeDocument(doc contract.Document) (json.RawMessage, error) {
 		Summary:       doc.Summary,
 		Translator:    doc.Translator,
 		Edition:       doc.Edition,
+		IsJournalism:  doc.IsJournalism,
 	}
 	w.Topics = make([]wireTopic, 0, len(doc.Topics))
 	for _, t := range doc.Topics {

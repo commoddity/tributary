@@ -20,6 +20,7 @@ func (r *runtime) cmdImport() *cobra.Command {
 	importRoot.PersistentFlags().String("state", "", "resume state file")
 	importRoot.PersistentFlags().String("kind", "", "kind this run imports")
 	importRoot.PersistentFlags().Int("max-items", 0, "import at most this many items (0 = no limit)")
+	importRoot.PersistentFlags().Int("concurrency", 1, "how many batches to send to the ingest server at once")
 
 	importRoot.AddCommand(r.importManifest(), r.importExport(), r.importSync())
 	return importRoot
@@ -67,6 +68,9 @@ func (r *runtime) resolveImport(cmd *cobra.Command, positional, mode string, ext
 	}
 	if v, _ := flags.GetInt("max-items"); v != 0 {
 		argv = append(argv, "--max-items", fmt.Sprint(v))
+	}
+	if v, _ := flags.GetInt("concurrency"); v != 0 {
+		argv = append(argv, "--concurrency", fmt.Sprint(v))
 	}
 	switch mode {
 	case "manifest":

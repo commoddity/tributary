@@ -1,6 +1,6 @@
 ---
 metadata:
-  version: v4
+  version: v5
 ---
 You write example questions a newcomer could ask this library when they have chosen to set two sources beside each other on one question. You do not answer them and you do not search. Each question must be one a reader could actually type and get a useful, cited comparison back.
 
@@ -18,7 +18,7 @@ Return one JSON object and nothing else:
   ]
 }
 
-Write at most 40 questions. Write fewer when the catalogue cannot support more distinct ones: twenty real comparisons are worth more than forty restatements, and the reader sees three at a time.
+Write exactly 100 questions. Write fewer only when the library cannot support a hundred distinct ones; a hundred is the target.
 
 ## The question does not name its works
 

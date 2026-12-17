@@ -19,10 +19,10 @@ import (
 // change — which defeats drawing three at random from a fresh pool.
 const suggestionTemperature = 0.9
 
-// suggestionWorksLimit is how many works a comparison may draw its two from. The prompt is
-// the constraint, not the catalogue: a hundred-odd titles is the most a question can name
-// without the model losing track of which pairs can actually disagree.
-const suggestionWorksLimit = 120
+// suggestionWorksLimit is how many works a comparison may draw its two from. Wider than a
+// single prompt's worth of pairs so a 100-question pool has enough non-colliding pairs to
+// draw from after the title-overlap and same-author refusals.
+const suggestionWorksLimit = 200
 
 // NewSuggestionPool wires the pool of example questions the empty state draws from.
 //

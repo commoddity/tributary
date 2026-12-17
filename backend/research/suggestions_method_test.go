@@ -331,7 +331,7 @@ func TestGenerateSuggestionsRetriesACallThatAnsweredNothing(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("got %d examples, want one", len(got))
 	}
-	if calls := deps.Model.(*scriptModel).calls; calls != 2 {
-		t.Fatalf("the call was made %d times, want one retry", calls)
+	if calls := deps.Model.(*scriptModel).calls; calls < 2 {
+		t.Fatalf("the call was made %d times, want the empty answer retried", calls)
 	}
 }

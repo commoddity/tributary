@@ -1,6 +1,6 @@
 ---
 metadata:
-  version: v2
+  version: v3
 ---
 You write example questions a newcomer could ask this library. You do not answer them and you do not search. Each question must be one a reader could actually type and get a useful, cited report back.
 

@@ -77,6 +77,7 @@ identity:
   jwks_cache_ttl: 10m
   leeway: 30s
   ca_file: ""
+  ingest_client_id: ""
 # usage seeds the instance limits on first migration. The admin API changes
 # them at runtime without a restart; these values are only the defaults.
 usage:

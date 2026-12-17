@@ -21,6 +21,7 @@ func TestEncodeDocument_attributionRoundTrip(t *testing.T) {
 		CanonicalURL: strPtr("https://example.com/books/sample"),
 		Source:       contract.Source{ID: "example-press", Name: "Example Press", URL: "https://example.com/press"},
 		UpdatedAt:    time.Date(2020, 6, 16, 8, 30, 0, 0, time.UTC),
+		IsJournalism: true,
 		Topics:       []contract.Topic{},
 		Sections: []contract.Section{
 			{
@@ -38,6 +39,9 @@ func TestEncodeDocument_attributionRoundTrip(t *testing.T) {
 	got, verr := contract.Validate(raw, 1_000_000)
 	if verr != nil {
 		t.Fatalf("Validate: %v (raw: %s)", verr, raw)
+	}
+	if !got.IsJournalism {
+		t.Fatalf("is_journalism lost through EncodeDocument: %s", raw)
 	}
 	attr := got.Sections[0].Attribution
 	if attr == nil || attr.Work != "Harbor Notes" || len(attr.Authors) != 1 || attr.Authors[0] != "A. Writer" {

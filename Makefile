@@ -60,7 +60,7 @@ help:
 	@echo "  make auth-trust-system  - trust the CA system-wide (needs sudo; fixes every browser)"
 	@echo "  make auth-up            - start the local auth server (zeroauthy) alone; dev-up does this for you"
 	@echo "  make auth-down          - stop the auth server and discard its data"
-	@echo "  make auth-status        - show the auth server and the values .env.local needs"
+	@echo "  make auth-status        - show the auth server and the values .env needs"
 	@echo "  make sqlc               - regenerate backend/database/sqlc and the schema ERD"
 	@echo "  make erd                - regenerate the Mermaid ERD on the docs schema page"
 	@echo "  make samples-push       - push the public-domain sample corpus to a running server"
@@ -295,7 +295,7 @@ DB_USER ?= tributary
 DB_URL ?= postgres://$(DB_USER):$(DB_USER)@127.0.0.1:5432/$(DB)?sslmode=disable
 # The config migrations read. It must be a file this repository keeps current;
 # an operator's local tributary.yaml may hold keys a newer binary rejects.
-DB_CONFIG ?= tributary.example.yaml
+DB_CONFIG ?= tributary.template.yaml
 
 # The eval targets read EVAL_DB, never DB. Two variables so a command that sets DB
 # for a development task cannot redirect an eval into the development corpus.
@@ -309,10 +309,10 @@ EVAL_OUT ?= $(CURDIR)/backend/evals/out
 EVAL_CONTROLS ?= .private/evals/controls/baseline-set
 FLOOR_FILE ?= backend/evals/floor.yaml
 BASELINES ?= grounded,plain_llm
-# Keys live in the gitignored .env.local, which `go run` does not read on its own.
+# Keys live in the gitignored .env, which `go run` does not read on its own.
 # Without it the embedder has no key and every search fails as `internal`, which
 # looks like a retrieval bug rather than a missing credential.
-ENV_LOCAL ?= .env.local
+ENV_LOCAL ?= .env
 
 # The database that holds the operator's real data. db-reset refuses to drop it
 # without ALLOW_DEV_WIPE=yes, so the sample/eval workflow cannot destroy it by
@@ -557,7 +557,7 @@ auth-status:
 	@echo "  TRIBUTARY_WEB_AUTH__LOGOUT_REDIRECT_URI=http://127.0.0.1:5173/"
 	@echo ""
 	@echo "docker/compose/compose.auth.yaml already sets all of these, so"
-	@echo "'make dev-up' is enough. .env.local is only for overrides."
+	@echo "'make dev-up' is enough. .env is only for overrides."
 	@echo ""
 	@echo "Signed-in users created by the seed (recreated on every auth start):"
 	@echo "  reader@example.test  Local-Reader-Password-1  (chat:use)"

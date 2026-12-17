@@ -11,7 +11,7 @@ Operators need one documented configuration file, and secrets must not land in t
 
 ## Decision
 
-Configuration is `tributary.yaml`, selected with `--config` or `TRIBUTARY_CONFIG`. Environment overrides use the `TRIBUTARY_` prefix and `__` between nesting levels. Secrets, including the database URL and tokens, come from the environment only and are never logged. Unknown keys fail startup. A sample `tributary.example.yaml` is committed. Logs use `log/slog` JSON. Every line has `component`, request logs carry a request id, and the level comes from configuration. Document text, tokens, and keys are not logged.
+Configuration is `tributary.yaml`, selected with `--config` or `TRIBUTARY_CONFIG`. Environment overrides use the `TRIBUTARY_` prefix and `__` between nesting levels. Secrets, including the database URL and tokens, come from the environment only and are never logged. Unknown keys fail startup. A template `tributary.template.yaml` is committed. Logs use `log/slog` JSON. Every line has `component`, request logs carry a request id, and the level comes from configuration. Document text, tokens, and keys are not logged.
 
 ## Consequences
 

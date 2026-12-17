@@ -352,6 +352,37 @@ identity:
 included. Set both `issuer` and `audience` or neither; `serve` refuses to start
 otherwise. These keys are file-only, like every other non-secret setting.
 
+**zeroauthy hosts with a port in the issuer.** zeroauthy matches the request`Host` header *including the port* exactly against the tenant's `domains` list,
+and the Management API audience (`identity.management_client_id` token) is derived
+from the tenant's first listed domain. When `issuer` is `https://auth.example.test:8443/`,
+list that port-qualified host **first** in the seed's `domains` (for example
+`["auth.example.test:8443", "auth.example.test"]`) and set the
+`tributary-admin` grant audience to `https://auth.example.test:8443/api/v2/`,
+matching what the API requests. A domain listed without the port does not match
+the port-qualified `Host`, and the client-credentials exchange answers
+`401 client authentication failed` / `unknown client`, which surfaces as
+`identity: management token: status 401`. Keep `ZEROAUTHY_SERVER__SYSTEM_HOST`
+on a separate name (such as `system.localhost:8443`); that exact host is reserved
+for zeroauthy's own tenant and shadows any tenant that claims it.
+
+**When a reverse proxy fronts the auth server.** If the issuer carries a port
+(`https://auth.example.test:8443/`) the browser is redirected to that port
+directly, so the proxy must publish an HTTPS listener on that port as well as 443
+and forward it to the auth container with the `Host` header preserved. On a
+proxy that shares a Docker network with other Compose stacks, point each upstream
+cluster at the container's unique name, never a bare service alias such as `web`
+that another stack also defines; otherwise DNS returns several addresses and
+roughly half the requests land on an unrelated container and fail with a
+connection error.
+
+**Bootstrapping the first administrator.** In v0-beta there is no self-service
+sign-up, and the admin invite screen needs an existing `admin:manage` user to
+reach. Seed the operator's account under the tenant's `users:` list (the array
+is a tenant sub-field, so indent it under `tenants:`) and then assign the `admin`
+role with a Management API `POST /api/v2/users/{id}/roles` call using a client
+credentials token; the seed creates users but assigns no roles. Persistent auth
+storage keeps the role assignment across restarts.
+
 The browser needs the client id and the callback URLs. They are served publicly at
 `GET /v1/auth/config`, so they live in the non-secret `web_auth` section:
 
@@ -397,8 +428,10 @@ curl -s https://<issuer-host>/oauth/token \
 - **Web app:** press **Sign in**. The browser is redirected to the auth server, which
   returns to `/v1/auth/callback` on the API. The API performs the code exchange and holds the
   tokens; the browser receives one `HttpOnly` session cookie and never a token.
-- **`push`:** export `TRIBUTARY_AUTH__PUSH_TOKEN` with an `ingest:write` token.
-  The CLI sends it as a bearer token and does not run client credentials itself.
+- **`push` and `import`:** either export `TRIBUTARY_AUTH__PUSH_TOKEN` with an
+  `ingest:write` token, or set `identity.ingest_client_id` in `tributary.yaml`
+  and `TRIBUTARY_AUTH__CLIENT_SECRET`; the CLI then mints and refreshes its own
+  token through client credentials, so one command covers a long import.
 - **MCP:** send `Authorization: Bearer <mcp:read token>` to `POST /mcp`.
 
 ## Permission claim rule

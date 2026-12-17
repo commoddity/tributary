@@ -296,6 +296,28 @@ export async function listFacets(): Promise<FacetsResponse> {
   return (await res.json()) as FacetsResponse;
 }
 
+export type CorpusStatsResponse = {
+  documents: number;
+  chunks: number;
+  embedded_chunks: number;
+  pending_embedding: number;
+  database_size_bytes: number;
+  kinds: { kind: string; count: number }[];
+  active_embedding: {
+    model_id: string;
+    dimensions: number;
+    endpoint_label: string;
+  } | null;
+};
+
+export async function getCorpusStats(): Promise<CorpusStatsResponse> {
+  const res = await fetch('/v1/corpus/stats', { headers: authHeaders() });
+  if (!res.ok) {
+    throw await readAPIError(res);
+  }
+  return (await res.json()) as CorpusStatsResponse;
+}
+
 export async function getRuntime(): Promise<RuntimeResponse> {
   const res = await fetch('/v1/runtime', { headers: authHeaders() });
   if (!res.ok) {

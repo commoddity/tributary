@@ -13,19 +13,19 @@ cd "$ROOT"
 STATE_DIR="${TRIBUTARY_DEV_STATE:-$ROOT/.tributary-dev}"
 mkdir -p "$STATE_DIR"
 
-if [[ -f "$ROOT/.env.local" ]]; then
+if [[ -f "$ROOT/.env" ]]; then
 	set -a
 	# shellcheck source=/dev/null
-	source "$ROOT/.env.local"
+	source "$ROOT/.env"
 	set +a
-	echo "→ loaded .env.local"
+	echo "→ loaded .env"
 fi
 
-if [[ -f "$ROOT/tributary.local.yaml" ]]; then
-	export DEV_ACTIVE_CONFIG=tributary.local.yaml
-	echo "→ config tributary.local.yaml (set TRIBUTARY_MODELS__DEEPSEEK_API_KEY in .env.local for live chat)"
+if [[ -f "$ROOT/tributary.yaml" ]]; then
+	export DEV_ACTIVE_CONFIG=tributary.yaml
+	echo "→ config tributary.yaml (set TRIBUTARY_MODELS__DEEPSEEK_API_KEY in .env for live chat)"
 else
-	export DEV_ACTIVE_CONFIG=tributary.example.yaml
+	export DEV_ACTIVE_CONFIG=tributary.template.yaml
 fi
 export TRIBUTARY_CONFIG="${TRIBUTARY_CONFIG:-$ROOT/$DEV_ACTIVE_CONFIG}"
 export TRIBUTARY_DB_NAME="${TRIBUTARY_DB_NAME:-development}"
@@ -57,7 +57,7 @@ if grep -q "kind: fake" "$TRIBUTARY_CONFIG" 2>/dev/null; then
 elif grep -q "chat_chain:" "$TRIBUTARY_CONFIG" 2>/dev/null; then
 	if [[ -t 0 ]] && ! env | grep -q '^TRIBUTARY_MODELS__[A-Z0-9_]*_API_KEY=..*'; then
 		echo "→ model chain: live, but no TRIBUTARY_MODELS__<PROVIDER>_API_KEY is set" >&2
-		echo "  the API will report the missing key; set it in .env.local and re-run" >&2
+		echo "  the API will report the missing key; set it in .env and re-run" >&2
 	fi
 else
 	echo "→ model chain: not configured in $DEV_ACTIVE_CONFIG"
@@ -194,9 +194,9 @@ Tributary dev stack is up.
   Stop:  make dev-down
 
 Chat mode is shown in the UI banner.
-  Live RAG chat: tributary.local.yaml when present, otherwise tributary.example.yaml.
-  Copy the example once if you do not have a local file yet:
-                 cp tributary.example.yaml tributary.local.yaml
-                 cp .env.local.example .env.local
-                 set TRIBUTARY_MODELS__DEEPSEEK_API_KEY in .env.local, then make dev-up again.
+  Live RAG chat: tributary.yaml when present, otherwise tributary.template.yaml.
+  Copy the template once if you do not have a local file yet:
+                 cp tributary.template.yaml tributary.yaml
+                 cp .env.example .env
+                 set TRIBUTARY_MODELS__DEEPSEEK_API_KEY in .env, then make dev-up again.
 EOF

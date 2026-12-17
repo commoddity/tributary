@@ -419,6 +419,22 @@ describe('NewResearchSession', () => {
     wrapper.unmount()
   })
 
+  it('draws three fresh examples when the active method is clicked again', async () => {
+    const wrapper = mountSession()
+    const first = bubbleTexts(wrapper)
+
+    await wrapper.get('[data-testid="example-method-literature-review"]').trigger('click')
+    const second = bubbleTexts(wrapper)
+
+    expect(second.length).toBe(3)
+    for (const question of second) {
+      expect(first).not.toContain(question)
+      expect(survey).toContain(question)
+    }
+    expect(new Set(second).size).toBe(3)
+    wrapper.unmount()
+  })
+
   it('holds the bubbles at a fixed height so a longer question cannot move the composer', () => {
     const wrapper = mountSession()
     const row = wrapper.get('[data-testid="suggestion-bubbles"]')

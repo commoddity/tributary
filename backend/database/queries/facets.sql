@@ -83,3 +83,18 @@ LEFT JOIN topics t ON t.id = dt.topic_id
 WHERE d.title <> '' AND d.published_at IS NOT NULL
 GROUP BY d.id, d.title, d.authors, d.summary, d.published_at, d.kind
 ORDER BY d.kind, d.title, d.id;
+
+-- name: CountChunks :one
+SELECT count(*)::bigint FROM chunks;
+
+-- name: CountEmbeddedChunks :one
+SELECT count(*)::bigint
+FROM chunk_embeddings e
+JOIN embedding_sets s ON s.id = e.embedding_set_id
+WHERE s.active;
+
+-- name: CountPendingEmbeddingDocuments :one
+SELECT count(*)::bigint FROM documents WHERE embedding_state = 'pending_embedding';
+
+-- name: DatabaseSizeBytes :one
+SELECT pg_database_size(current_database())::bigint;

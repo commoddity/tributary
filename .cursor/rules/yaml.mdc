@@ -2,7 +2,7 @@
 description: YAML process configuration
 globs:
   - "backend/config/**"
-  - "tributary.example.yaml"
+  - "tributary.template.yaml"
 alwaysApply: false
 ---
 

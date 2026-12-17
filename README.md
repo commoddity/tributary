@@ -99,7 +99,7 @@ That command runs [scripts/quickstart.sh](scripts/quickstart.sh) from the clone.
 
 ### 🧭 What this quickstart is doing
 
-- Asks for your DeepInfra and DeepSeek keys, then stores them in `.env.local` on this machine.
+- Asks for your DeepInfra and DeepSeek keys, then stores them in `.env` on this machine.
 - Starts a local sign-in server, so the app can let you in.
 - Starts the database and prepares it for the library.
 - Builds Tributary and the web app, then starts both.

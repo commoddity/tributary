@@ -114,14 +114,15 @@ func (d *deleteRecorder) handler(t *testing.T) http.Handler {
 func runExport(t *testing.T, exportURL, serverURL, statePath, cacheDir string, extract ExtractFunc) error {
 	t.Helper()
 	_, err := Run(context.Background(), RunOptions{
-		ExportURL:  exportURL,
-		ServerURL:  serverURL,
-		Token:      "test-token",
-		Kind:       contract.KindArticle,
-		StatePath:  statePath,
-		CacheDir:   cacheDir,
-		Extract:    extract,
-		HTTPClient: http.DefaultClient,
+		ExportURL:   exportURL,
+		ServerURL:   serverURL,
+		Token:       "test-token",
+		ExportToken: "test-token",
+		Kind:        contract.KindArticle,
+		StatePath:   statePath,
+		CacheDir:    cacheDir,
+		Extract:     extract,
+		HTTPClient:  http.DefaultClient,
 	})
 	return err
 }
@@ -181,15 +182,16 @@ func TestExportSyncFromWatermarkTouchesOnlyChanges(t *testing.T) {
 	defer srv.Close()
 
 	if _, err := Run(context.Background(), RunOptions{
-		ExportURL:  export.URL + "/export/items",
-		ServerURL:  srv.URL,
-		Token:      "test-token",
-		Kind:       contract.KindArticle,
-		Since:      time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
-		StatePath:  filepath.Join(dir, "state.json"),
-		CacheDir:   filepath.Join(dir, "cache"),
-		Extract:    extractor.extract,
-		HTTPClient: srv.Client(),
+		ExportURL:   export.URL + "/export/items",
+		ServerURL:   srv.URL,
+		Token:       "test-token",
+		ExportToken: "test-token",
+		Kind:        contract.KindArticle,
+		Since:       time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
+		StatePath:   filepath.Join(dir, "state.json"),
+		CacheDir:    filepath.Join(dir, "cache"),
+		Extract:     extractor.extract,
+		HTTPClient:  srv.Client(),
 	}); err != nil {
 		t.Fatalf("sync run: %v", err)
 	}
@@ -220,14 +222,15 @@ func TestExportTombstoneDeletesWhileFailedFetchDoesNot(t *testing.T) {
 		return Body{}, errors.New("extract failed")
 	}
 	if _, err := Run(context.Background(), RunOptions{
-		ExportURL:  export.URL + "/export/items",
-		ServerURL:  srv.URL,
-		Token:      "test-token",
-		Kind:       contract.KindArticle,
-		StatePath:  filepath.Join(dir, "state.json"),
-		CacheDir:   filepath.Join(dir, "cache"),
-		Extract:    failing,
-		HTTPClient: srv.Client(),
+		ExportURL:   export.URL + "/export/items",
+		ServerURL:   srv.URL,
+		Token:       "test-token",
+		ExportToken: "test-token",
+		Kind:        contract.KindArticle,
+		StatePath:   filepath.Join(dir, "state.json"),
+		CacheDir:    filepath.Join(dir, "cache"),
+		Extract:     failing,
+		HTTPClient:  srv.Client(),
 	}); err != nil {
 		t.Fatalf("run: %v", err)
 	}

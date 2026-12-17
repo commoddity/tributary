@@ -141,7 +141,7 @@ go in the task plan, not into that file. A new spoke is added here in the same e
 | --- | --- |
 | `**/*.go`, `backend/go.mod`, `backend/go.sum`, `.golangci.yml`, `Makefile` | `go.mdc` |
 | Any file a comment or a rule-to-check pairing is changed in | `comments.mdc`, `enforcement.mdc` |
-| `backend/config/**`, `tributary.example.yaml` | `yaml.mdc`, `go.mdc` |
+| `backend/config/**`, `tributary.template.yaml` | `yaml.mdc`, `go.mdc` |
 | `backend/database/migrations/**`, `backend/database/queries/**`, `backend/database/sqlc/sqlc.yaml`, `backend/database/store/**` | `database.mdc`, `paradedb.mdc`, `pgvector-go.mdc` |
 | `backend/contract/**` | `ingest.mdc`, `text.mdc`, `jsonschema.mdc` |
 | `backend/chunk/**` | `ingest.mdc`, `tiktoken.mdc` |

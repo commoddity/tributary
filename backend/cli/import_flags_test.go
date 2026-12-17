@@ -11,11 +11,11 @@ import (
 	"github.com/commoddity/tributary/backend/contract"
 )
 
-// writeConfig copies the example config into a temp file so config.Load has
+// writeConfig copies the tracked template into a temp file so config.Load has
 // something real to read, matching the push command's tests.
 func writeConfig(t *testing.T) string {
 	t.Helper()
-	b, err := os.ReadFile("../../tributary.example.yaml")
+	b, err := os.ReadFile("../../tributary.template.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,6 +31,7 @@ func writeConfig(t *testing.T) string {
 func setToken(t *testing.T) {
 	t.Helper()
 	t.Setenv("TRIBUTARY_AUTH__PUSH_TOKEN", "test-token")
+	t.Setenv("TRIBUTARY_AUTH__EXPORT_TOKEN", "test-export-token")
 }
 
 func TestImportFlags(t *testing.T) {
@@ -45,6 +46,7 @@ func TestImportFlags(t *testing.T) {
 		{"both sources", []string{"--manifest", "m.jsonl", "--export", "https://example.org/x"}, true, 2, "mutually exclusive"},
 		{"positional argument", []string{"--manifest", "m.jsonl", "extra"}, true, 2, "no positional"},
 		{"missing token", []string{"--manifest", "m.jsonl", "--kind", "article"}, false, 2, "push token is not configured"},
+		{"missing export token", []string{"--export", "https://example.org/export/items", "--kind", "article"}, true, 2, "export token is not configured"},
 		{"manifest ok", []string{"--manifest", "m.jsonl", "--kind", "article"}, true, 0, ""},
 		{"export ok", []string{"--export", "https://example.org/export/items", "--kind", "article"}, true, 0, ""},
 		{"cron without export", []string{"--manifest", "m.jsonl", "--cron", "0 3 * * *"}, true, 2, "--export"},
@@ -66,6 +68,9 @@ func TestImportFlags(t *testing.T) {
 		{"video kind", []string{"--manifest", "m.jsonl", "--kind", "video"}, true, 2, "transcription"},
 		{"unknown kind", []string{"--manifest", "m.jsonl", "--kind", "essay"}, true, 2, "not importable"},
 		{"full every ok", []string{"--export", "https://example.org/export/items", "--kind", "book", "--every", "24h", "--full-every", "168h"}, true, 0, ""},
+		{"concurrency ok", []string{"--export", "https://example.org/export/items", "--kind", "article", "--concurrency", "4"}, true, 0, ""},
+		{"concurrency zero", []string{"--export", "https://example.org/export/items", "--kind", "article", "--concurrency", "0"}, true, 2, "--concurrency must be between 1 and 8"},
+		{"concurrency too high", []string{"--export", "https://example.org/export/items", "--kind", "article", "--concurrency", "9"}, true, 2, "--concurrency must be between 1 and 8"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -73,6 +78,10 @@ func TestImportFlags(t *testing.T) {
 				setToken(t)
 			} else {
 				t.Setenv("TRIBUTARY_AUTH__PUSH_TOKEN", "")
+			}
+			if tt.wantIn == "export token is not configured" {
+				t.Setenv("TRIBUTARY_AUTH__PUSH_TOKEN", "test-token")
+				t.Setenv("TRIBUTARY_AUTH__EXPORT_TOKEN", "")
 			}
 			args := append([]string{"--config", writeConfig(t)}, tt.args...)
 			var out, errb bytes.Buffer

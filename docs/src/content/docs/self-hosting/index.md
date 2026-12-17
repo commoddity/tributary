@@ -119,7 +119,7 @@ it or change its permissions.
 
 ```bash
 export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/development?sslmode=disable'
-go -C backend run ./cmd/tributary-cli migrate --config tributary.example.yaml
+go -C backend run ./cmd/tributary-cli migrate --config tributary.template.yaml
 curl -s http://127.0.0.1:8080/readyz
 ```
 

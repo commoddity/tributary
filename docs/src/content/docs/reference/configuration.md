@@ -3,7 +3,7 @@ title: Configuration
 description: The process configuration that exists today, and the sections later tasks will add.
 ---
 
-One YAML file, `tributary.yaml`. The sample file is [`tributary.example.yaml`](https://github.com/commoddity/tributary/blob/main/tributary.example.yaml). `--config` sets the path. When the flag is absent, `TRIBUTARY_CONFIG` is the path, and it may name several files separated by commas: they are merged in order with the later one winning, which is how a container layers an overlay over the operator's file. The default path is `tributary.yaml` in the working directory. A production deployment mounts its own file and points `--config` or `TRIBUTARY_CONFIG` at it. This repository does not ship a production config.
+One YAML file, `tributary.yaml`. The tracked template is [`tributary.template.yaml`](https://github.com/commoddity/tributary/blob/main/tributary.template.yaml); copy it to `tributary.yaml` for local development. `--config` sets the path. When the flag is absent, `TRIBUTARY_CONFIG` is the path, and it may name several files separated by commas: they are merged in order with the later one winning, which is how a container layers an overlay over the operator's file. The default path is `tributary.yaml` in the working directory. A production deployment mounts its own file and points `--config` or `TRIBUTARY_CONFIG` at it. This repository does not ship a production config.
 
 The file is the only channel for a non-secret setting. The environment carries credentials (`TRIBUTARY_DB__URL`, the API keys and client secrets in [Secrets](#secrets)) and the config path, nothing else: a non-secret variable fails startup with `config: TRIBUTARY_<SECTION>__<KEY> is not a secret: set <section>.<key> in the config file`. A compose `${VAR:-default}` cannot shadow a file that says something different, because there is no such variable.
 
@@ -162,7 +162,9 @@ These values are environment variables. Putting the `db` or `auth` namespace in 
 | Variable | Meaning |
 | --- | --- |
 | `TRIBUTARY_DB__URL` | Database URL. Empty means the database is not configured. |
-| `TRIBUTARY_AUTH__PUSH_TOKEN` | Bearer token `tributary-cli push` sends. Mint one with `ingest:write`. |
+| `TRIBUTARY_AUTH__PUSH_TOKEN` | Optional static bearer token `tributary-cli push`/`import` sends. When unset, the CLI mints `ingest:write` tokens from `identity.ingest_client_id` + `TRIBUTARY_AUTH__CLIENT_SECRET`. |
+| `TRIBUTARY_AUTH__CLIENT_SECRET` | Client secret paired with `identity.ingest_client_id` for client-credentials token minting. |
+| `TRIBUTARY_AUTH__EXPORT_TOKEN` | Bearer token `tributary-cli import export`/`sync` sends to the export feed. |
 | `TRIBUTARY_EMBED__API_KEY` | Embedding endpoint key for ingest. An empty value sends no `Authorization` header on embedding requests. |
 | `TRIBUTARY_EMBED__LOCAL_API_KEY` | Key for the local side of `tributary-cli embed check` only. |
 | `TRIBUTARY_EMBED__BULK_API_KEY` | Key for the bulk side of `tributary-cli embed check` only. |
@@ -189,6 +191,7 @@ The `identity` section is non-secret. `issuer` and `audience` are set together o
 | `ca_file` | empty | Extra PEM certificate for the issuer's TLS. Empty trusts the system pool. |
 | `management_client_id` | empty | The Management API client that mounts the admin routes. Non-secret. Empty leaves the admin screen off. Its secret is env-only: `TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_SECRET`. |
 | `connection` | `Username-Password-Authentication` | The auth-server connection a new invited user is created on. |
+| `ingest_client_id` | empty | Non-secret client id `tributary-cli` uses to mint `ingest:write` tokens via client credentials. Its secret is env-only: `TRIBUTARY_AUTH__CLIENT_SECRET`. |
 
 Validation errors never echo the configured value. An invalid issuer reports `config: invalid identity.issuer`; a good issuer with no audience reports `config: invalid identity.audience`; a cache TTL or leeway outside its range reports `config: invalid identity.jwks_cache_ttl` or `config: invalid identity.leeway`.
 

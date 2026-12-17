@@ -75,6 +75,7 @@ func TestWalkExportFollowsCursor(t *testing.T) {
 	walked, err := walkExport(context.Background(), RunOptions{
 		ExportURL:      srv.URL,
 		Token:          "test-token",
+		ExportToken:    "test-token",
 		HTTPClient:     &http.Client{Timeout: 5 * time.Second},
 		ExportPageSize: 2,
 	})
@@ -104,6 +105,7 @@ func TestWalkExportResumesFromCursor(t *testing.T) {
 		walked, err := walkExport(context.Background(), RunOptions{
 			ExportURL:      srv.URL,
 			Token:          "test-token",
+			ExportToken:    "test-token",
 			HTTPClient:     &http.Client{Timeout: 5 * time.Second},
 			ExportPageSize: 2,
 			MaxItems:       3,
@@ -139,6 +141,7 @@ func TestWalkExportUnboundedReadsEverything(t *testing.T) {
 	walked, err := walkExport(context.Background(), RunOptions{
 		ExportURL:      srv.URL,
 		Token:          "test-token",
+		ExportToken:    "test-token",
 		HTTPClient:     &http.Client{Timeout: 5 * time.Second},
 		ExportPageSize: 3,
 	})
@@ -174,9 +177,10 @@ func TestWalkExportAuthFailureIsFatal(t *testing.T) {
 	defer srv.Close()
 
 	_, err := walkExport(context.Background(), RunOptions{
-		ExportURL:  srv.URL,
-		Token:      "wrong-token",
-		HTTPClient: &http.Client{Timeout: 5 * time.Second},
+		ExportURL:   srv.URL,
+		Token:       "wrong-token",
+		ExportToken: "wrong-token",
+		HTTPClient:  &http.Client{Timeout: 5 * time.Second},
 	})
 	if err == nil {
 		t.Fatal("want a fatal error when the export refuses the token")
@@ -191,9 +195,10 @@ func TestWalkExportRejectsMissingKind(t *testing.T) {
 	defer srv.Close()
 
 	walked, err := walkExport(context.Background(), RunOptions{
-		ExportURL:  srv.URL,
-		Token:      "t",
-		HTTPClient: &http.Client{Timeout: 5 * time.Second},
+		ExportURL:   srv.URL,
+		Token:       "t",
+		ExportToken: "t",
+		HTTPClient:  &http.Client{Timeout: 5 * time.Second},
 	})
 	if err != nil {
 		t.Fatalf("walkExport: %v", err)
@@ -266,9 +271,10 @@ func TestWalkExportRetries429(t *testing.T) {
 	defer srv.Close()
 
 	walked, err := walkExport(context.Background(), RunOptions{
-		ExportURL:  srv.URL,
-		Token:      "t",
-		HTTPClient: srv.Client(),
+		ExportURL:   srv.URL,
+		Token:       "t",
+		ExportToken: "t",
+		HTTPClient:  srv.Client(),
 		Retry: RetryPolicy{
 			MaxAttempts: 3,
 			BaseDelay:   time.Millisecond,
@@ -314,15 +320,41 @@ func TestWalkExportStopsAfterOnePageForExternalID(t *testing.T) {
 	defer srv.Close()
 
 	walked, err := walkExport(context.Background(), RunOptions{
-		ExportURL:  srv.URL,
-		Token:      "t",
-		ExternalID: "a",
-		HTTPClient: srv.Client(),
+		ExportURL:   srv.URL,
+		Token:       "t",
+		ExportToken: "t",
+		ExternalID:  "a",
+		HTTPClient:  srv.Client(),
 	})
 	if err != nil {
 		t.Fatalf("walkExport: %v", err)
 	}
 	if len(walked.Items) != 1 || calls != 1 {
 		t.Fatalf("items=%d calls=%d, want 1 and 1", len(walked.Items), calls)
+	}
+}
+
+func TestWalkExportExternalIDIgnoresResumeCursor(t *testing.T) {
+	var gotCursor string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotCursor = r.URL.Query().Get("cursor")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, `{"items":[{"url":"https://example.org/a","kind":"article","title":"A","external_id":"a","source":{"name":"S"}}],"next_cursor":null}`)
+	}))
+	defer srv.Close()
+
+	_, err := walkExport(context.Background(), RunOptions{
+		ExportURL:    srv.URL,
+		Token:        "t",
+		ExportToken:  "t",
+		ExternalID:   "a",
+		ResumeCursor: "some-saved-cursor",
+		HTTPClient:   srv.Client(),
+	})
+	if err != nil {
+		t.Fatalf("walkExport: %v", err)
+	}
+	if gotCursor != "" {
+		t.Fatalf("cursor = %q, want none for an external-id request", gotCursor)
 	}
 }

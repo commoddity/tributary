@@ -63,7 +63,7 @@ func TestLoad(t *testing.T) {
 	}{
 		{name: "empty file", yaml: "", want: defaults},
 		{name: "comments only", yaml: "# nothing here\n# still nothing\n", want: defaults},
-		{name: "example file", path: "../../tributary.example.yaml", want: with(func(c *Config) {
+		{name: "template file", path: "../../tributary.template.yaml", want: with(func(c *Config) {
 			c.EmbedBaseURL = "https://api.deepinfra.com/v1/openai"
 			c.EmbedModel = "Qwen/Qwen3-Embedding-8B"
 			c.EmbedEndpointLabel = "deepinfra-qwen3-8b"
@@ -334,6 +334,24 @@ func TestLoad(t *testing.T) {
 			name:    "push token from env",
 			environ: []string{"TRIBUTARY_AUTH__PUSH_TOKEN=canary-push"},
 			want:    with(func(c *Config) { c.PushToken = "canary-push" }),
+		},
+		{
+			name:    "export token from env",
+			environ: []string{"TRIBUTARY_AUTH__EXPORT_TOKEN=canary-export"},
+			want:    with(func(c *Config) { c.ExportToken = "canary-export" }),
+		},
+		{
+			name:    "client secret from env",
+			environ: []string{"TRIBUTARY_AUTH__CLIENT_SECRET=canary-client"},
+			want:    with(func(c *Config) { c.AuthClientSecret = "canary-client" }),
+		},
+		{
+			name: "ingest client id from file",
+			yaml: "identity:\n  issuer: https://auth.example.test/\n  audience: https://api.example.test\n  ingest_client_id: tributary-ingest\n",
+			want: with(func(c *Config) {
+				c.IdentityIssuer, c.IdentityAudience = "https://auth.example.test/", "https://api.example.test"
+				c.IngestClientID = "tributary-ingest"
+			}),
 		},
 		{
 			name:    "dev token is refused",
@@ -736,7 +754,7 @@ func TestPathFromFlag(t *testing.T) {
 }
 
 func TestExampleYAMLFullText(t *testing.T) {
-	example, err := load(filepath.Join("..", "..", "tributary.example.yaml"), nil)
+	example, err := load(filepath.Join("..", "..", "tributary.template.yaml"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -746,7 +764,7 @@ func TestExampleYAMLFullText(t *testing.T) {
 	if example.DisplayQuoteWords != policy.DefaultQuoteWords {
 		t.Errorf("example DisplayQuoteWords = %d, want %d", example.DisplayQuoteWords, policy.DefaultQuoteWords)
 	}
-	if strings.Contains(string(mustRead(t, filepath.Join("..", "..", "tributary.example.yaml"))), "kind: fake") {
+	if strings.Contains(string(mustRead(t, filepath.Join("..", "..", "tributary.template.yaml"))), "kind: fake") {
 		t.Fatal("example config must not select the scripted model; quickstart refuses that file")
 	}
 }

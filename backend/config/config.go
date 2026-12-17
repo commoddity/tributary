@@ -35,6 +35,8 @@ type Config struct {
 	TranscriptWindow time.Duration
 	DatabaseURL      string
 	PushToken        string
+	ExportToken      string
+	AuthClientSecret string
 
 	EmbedBaseURL        string
 	EmbedModel          string
@@ -92,6 +94,7 @@ type Config struct {
 	ManagementClientID     string
 	IdentityConnection     string
 	ManagementClientSecret string
+	IngestClientID         string
 
 	UsageDailyQuick           int
 	UsageDailyResearch        int
@@ -149,7 +152,7 @@ var allowed = map[string][]string{
 	"display":  {"full_text", "quote_words"},
 	"rerank":   {"provider", "model", "base_url", "timeout", "max_doc_tokens", "max_query_tokens", "instruction"},
 	"mcp":      {"name", "instructions"},
-	"identity": {"issuer", "audience", "jwks_cache_ttl", "leeway", "ca_file", "management_client_id", "connection"},
+	"identity": {"issuer", "audience", "jwks_cache_ttl", "leeway", "ca_file", "management_client_id", "connection", "ingest_client_id"},
 	"usage":    {"daily_quick", "daily_research", "monthly_cap_usd", "estimate_output_tokens"},
 	"web_auth": {"issuer", "client_id", "client_secret", "audience", "redirect_uri", "logout_redirect_uri"},
 	"models":   nil,
@@ -289,7 +292,7 @@ func Load(path string) (Config, error) {
 }
 
 // Open loads the process config. The file is TRIBUTARY_CONFIG when set,
-// otherwise tributary.yaml, otherwise tributary.example.yaml. Environment
+// otherwise tributary.yaml, otherwise tributary.template.yaml. Environment
 // variables override the file.
 func Open() (Config, error) {
 	return Load(PathFromFlag(""))
@@ -312,12 +315,12 @@ func pathFromFlag(flag string, environ []string) string {
 	return resolveDefaultConfigPath()
 }
 
-// resolveDefaultConfigPath picks tributary.yaml when present, else the tracked local-dev example.
+// resolveDefaultConfigPath picks tributary.yaml when present, else the tracked template.
 func resolveDefaultConfigPath() string {
 	if _, err := os.Stat(defaultPath); err == nil {
 		return defaultPath
 	}
-	const devPath = "tributary.example.yaml"
+	const devPath = "tributary.template.yaml"
 	if _, err := os.Stat(devPath); err == nil {
 		return devPath
 	}
@@ -478,6 +481,10 @@ func applyEnvironment(cfg *Config, values map[string]string, environ []string) e
 			return errors.New("config: TRIBUTARY_AUTH__DEV_TOKEN is not supported; configure identity.issuer and identity.audience")
 		case "TRIBUTARY_AUTH__PUSH_TOKEN":
 			cfg.PushToken = value
+		case "TRIBUTARY_AUTH__EXPORT_TOKEN":
+			cfg.ExportToken = value
+		case "TRIBUTARY_AUTH__CLIENT_SECRET":
+			cfg.AuthClientSecret = value
 		case "TRIBUTARY_EMBED__API_KEY":
 			cfg.EmbedAPIKey = value
 		case "TRIBUTARY_EMBED__LOCAL_API_KEY":
@@ -571,6 +578,7 @@ func loadIdentity(cfg *Config, values map[string]string) error {
 	cfg.IdentityCAFile = values["identity.ca_file"]
 	cfg.ManagementClientID = values["identity.management_client_id"]
 	cfg.IdentityConnection = values["identity.connection"]
+	cfg.IngestClientID = values["identity.ingest_client_id"]
 	return nil
 }
 

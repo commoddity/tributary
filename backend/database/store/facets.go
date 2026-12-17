@@ -369,3 +369,39 @@ func fillFromAll(chosen, all []WorkFacet, max int) []WorkFacet {
 	}
 	return chosen
 }
+
+// CountChunks returns every stored chunk.
+func (s *Store) CountChunks(ctx context.Context) (int64, error) {
+	n, err := db.New(s.pool).CountChunks(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("store: count chunks: %w", err)
+	}
+	return n, nil
+}
+
+// CountEmbeddedChunks returns chunks that have a vector in the active embedding set.
+func (s *Store) CountEmbeddedChunks(ctx context.Context) (int64, error) {
+	n, err := db.New(s.pool).CountEmbeddedChunks(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("store: count embedded chunks: %w", err)
+	}
+	return n, nil
+}
+
+// CountPendingEmbeddingDocuments returns documents still marked pending_embedding.
+func (s *Store) CountPendingEmbeddingDocuments(ctx context.Context) (int64, error) {
+	n, err := db.New(s.pool).CountPendingEmbeddingDocuments(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("store: count pending embedding documents: %w", err)
+	}
+	return n, nil
+}
+
+// DatabaseSizeBytes returns the current database's allocated size in bytes.
+func (s *Store) DatabaseSizeBytes(ctx context.Context) (int64, error) {
+	n, err := db.New(s.pool).DatabaseSizeBytes(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("store: database size: %w", err)
+	}
+	return n, nil
+}

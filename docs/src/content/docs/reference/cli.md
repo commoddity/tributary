@@ -74,7 +74,7 @@ Batch size, concurrency, timeouts, retries, max input tokens, and query instruct
 | `--config` | YAML path, same as `serve`. |
 | `--url` | Ingest API base URL (default `http://127.0.0.1:8080`). |
 
-The token is `TRIBUTARY_AUTH__PUSH_TOKEN` from the environment; it must carry `ingest:write`. Stdout is one JSON object per input document, including `provider`, `external_id`, `status`, `counts` (`sections`, `segments`, `chunks`, `embedded`), and `embedding_state` when the server returns them. Exit 0 when every HTTP response is 200 and every status is `created`, `updated`, or `unchanged` with no `embed_failed`. Exit 1 on config, auth, transport, HTTP error, rejection, or embed failure. Exit 2 on usage.
+The ingest token is `TRIBUTARY_AUTH__PUSH_TOKEN` from the environment, or minted with its own refresh cycle from `identity.ingest_client_id` and `TRIBUTARY_AUTH__CLIENT_SECRET` when that variable is unset; it must carry `ingest:write`. Stdout is one JSON object per input document, including `provider`, `external_id`, `status`, `counts` (`sections`, `segments`, `chunks`, `embedded`), and `embedding_state` when the server returns them. Exit 0 when every HTTP response is 200 and every status is `created`, `updated`, or `unchanged` with no `embed_failed`. Exit 1 on config, auth, transport, HTTP error, rejection, or embed failure. Exit 2 on usage.
 
 ## tributary-cli import
 
@@ -193,10 +193,11 @@ Persistent flags on `import` (all subcommands):
 | `--cache` | Intermediate cache directory (default: the user cache directory). |
 | `--state` | Resume state file (default: beside the cache). |
 | `--max-items` | Import at most this many items, then stop (0 = no limit). |
+| `--concurrency` | How many extracted batches may be sent to the ingest server at once (default 1, max 8). Results and state stay ordered. |
 
 `import export` and `import sync` accept `--since`, `--until`, `--external-id`, `--full`, and `--full-every` as documented in the mode table. `import sync` also accepts `--cron`, `--every`, `--tz`, and `--once` (default `true`). Window and single-item flags apply only to export walks, not to `import manifest`. `--external-id` cannot be combined with a schedule, a window, `--full`, or `--full-every`.
 
-The token is `TRIBUTARY_AUTH__PUSH_TOKEN` and must carry `ingest:write`. Exit 0
+The ingest token is `TRIBUTARY_AUTH__PUSH_TOKEN`, or auto-minted from `identity.ingest_client_id` and `TRIBUTARY_AUTH__CLIENT_SECRET`, and must carry `ingest:write`. Export walks also send `TRIBUTARY_AUTH__EXPORT_TOKEN` to the export feed. Exit 0
 when every item landed, 1 when any item failed, 2 on usage or configuration.
 
 ### Stderr during import
