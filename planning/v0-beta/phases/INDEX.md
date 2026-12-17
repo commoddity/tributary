@@ -40,7 +40,7 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | T07 | F01 | [F01 proof](./F01/T07-f01-proof.md) | ✅ | T06 | T08 | L8 | Manual ZeroAuthy walkthrough, auth hardening, docs |
 | T08 | F02 | [Versioned releases and PR title gating](./F02/T08-versioned-releases.md) | ✅ | T07 | T09 | L6 | PR-title job in `ci.yml`; pinned semantic-release config; `release.yml` version job; squash prerequisites |
 | T09 | F02 | [Multi-arch images, binaries, and release digests](./F02/T09-images-binaries-digests.md) | ✅ | T08 | T10 | L6 | CLI Dockerfile, GoReleaser binaries, GHCR tags/attestations, digest block, Dependabot docker dirs |
-| T10 | F02 | [F02 proof and self-hosting release guide](./F02/T10-f02-proof.md) | Pending | T09 | T11 | L8 | Real release proof; sanitized self-hosting release guide; first-run migrate docs |
+| T10 | F02 | [F02 proof and self-hosting release guide](./F02/T10-f02-proof.md) | InProgress | T09 | T11 | L8 | Real release proof; sanitized self-hosting release guide; first-run migrate docs |
 | T11 | F03 | [Home-server Compose project and stack config](./F03/T11-home-compose-stack.md) | Pending | T07 | T12 | L4 | Namespaced `tributary-*` stack, `tributary-prod-db`, proxy network, digests |
 | T12 | F03 | [Ingest the real corpus into the home database](./F03/T12-real-corpus-ingest.md) | Pending | T11 | T13 | L5 | `tributary-cli` ingest, DeepInfra Qwen3-8B, confirmed cost cap |
 | T13 | F03 | [F03 proof](./F03/T13-f03-proof.md) | Pending | T12 | T14 | L8 | Query, research report, clarification on the real corpus |
