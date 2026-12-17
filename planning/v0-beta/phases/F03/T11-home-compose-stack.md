@@ -2,7 +2,7 @@
 
 **Status**: Done
 
-> Superseded: the personal home stack now lives outside this repo in `~/local-docker/tributary`; `docker/home/` and `scripts/lint-home-compose.py` were removed in T12 S2.
+> Superseded: the personal home stack now lives outside this repo in the operator's own directory; `docker/home/` and `scripts/lint-home-compose.py` were removed in T12 S2.
 **Feature**: F03
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T07

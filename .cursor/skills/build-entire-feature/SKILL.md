@@ -87,9 +87,9 @@ slices), stale stub text (fix the stub).
 
 Before a phase, read its skill file. The only legal paths are:
 
-- `/home/pascal/local-code/tributary/.cursor/skills/task-1-plan/SKILL.md`
-- `/home/pascal/local-code/tributary/.cursor/skills/task-2-execute/SKILL.md`
-- `/home/pascal/local-code/tributary/.cursor/skills/task-3-complete/SKILL.md`
+- `.cursor/skills/task-1-plan/SKILL.md`
+- `.cursor/skills/task-2-execute/SKILL.md`
+- `.cursor/skills/task-3-complete/SKILL.md`
 
 A phase that did not start by reading one of those three files is not that
 skill. When the phase ends, record exactly one status, then act on it:
@@ -187,7 +187,7 @@ pull request.
 ### Claim-check prompt
 
 ```text
-Repo: /home/pascal/local-code/tributary
+Repo: current checkout root
 You start blank. Read planning/<stage>/learnings/Fnn.md and no earlier chat.
 For every claim that the code behaves a certain way, find a unit test or an
 integration test that fails if the claim is false. Use judgement: a database,

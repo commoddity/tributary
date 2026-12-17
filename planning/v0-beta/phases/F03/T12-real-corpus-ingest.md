@@ -12,10 +12,10 @@
 ## Description
 
 Path: the real corpus is ingested into `tributary-prod-db` from the personal home
-stack (`~/local-docker/tributary`, outside this repo) via the released `tributary-cli`
+stack (outside this repo) via the released `tributary-cli`
 image or host binary, with production-quality embeddings (DeepInfra Qwen3-8B, keys
 from the gitignored `.env`) and a confirmed cost cap. Personal backup and restore live
-in the operator's own `~/local-docker/tributary/README.md`, not in this repo.
+in the operator's own README, not in this repo.
 
 ## Status History
 
@@ -51,7 +51,7 @@ in the operator's own `~/local-docker/tributary/README.md`, not in this repo.
 ## Execution plan (filled by /task-1-plan)
 
 **Date:** 2026-12-17
-**Codebase snapshot:** T11 closed; the personal home stack now lives outside this repo in `~/local-docker/tributary` (project `tributary-home` with `db` on volume `tributary-prod-db`, `auth`, `api`, `web`). `tributary-cli import` has `manifest`, `export`, `sync` with `--kind`, `--max-items`, `--state`, `--cache`; it talks to the running API's ingest endpoint. No home-stack backup/restore procedure or guarded paid-ingest target exists yet.
+**Codebase snapshot:** T11 closed; the personal home stack now lives outside this repo in the operator's own directory (project `tributary-home` with `db` on volume `tributary-prod-db`, `auth`, `api`, `web`). `tributary-cli import` has `manifest`, `export`, `sync` with `--kind`, `--max-items`, `--state`, `--cache`; it talks to the running API's ingest endpoint. No home-stack backup/restore procedure or guarded paid-ingest target exists yet.
 **Stage:** v0-beta (`planning/ACTIVE`)
 **Feature:** F03
 **Task:** T12
@@ -66,7 +66,7 @@ T12 has a local, reversible part (documented backup/restore and guarded ingest t
 
 1. **S1 — Record the plan.** This section and status.
    → verify: file has `## Execution plan` and `Status: Planned`.
-2. **S2 — Move the personal home stack out of the repo.** Move `docker/home/` to `~/local-docker/tributary/`, slim the compose (no CLI/ollama services, no interpolation — `env_file: .env`), add personal `README.md`, and remove every tracked home reference (Makefile targets, `scripts/lint-home-compose.py`, `scripts/test-home-guard.sh`, `docs/.../home-stack.md`, Dependabot `/docker/home`, `.gitignore` entries, rules rows).
+2. **S2 — Move the personal home stack out of the repo.** Move `docker/home/` to the operator's own stack directory, slim the compose (no CLI/ollama services, no interpolation — `env_file: .env`), add personal `README.md`, and remove every tracked home reference (Makefile targets, `scripts/lint-home-compose.py`, `scripts/test-home-guard.sh`, `docs/.../home-stack.md`, Dependabot `/docker/home`, `.gitignore` entries, rules rows).
    → verify: `make verify` green; no `docker/home` or `home-*` refs remain in tracked files.
 3. **S3 — Pause for the paid ingest (human).** Ask via `AskQuestion` for the confirmed cost cap and confirmation that the operator will run the real ingest on the home server (it cannot run here without the home host/corpus/keys). Do not call DeepInfra or touch the real DB locally.
    → verify: human-confirmed cap recorded in the task file; no paid call made by the agent.
