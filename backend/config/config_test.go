@@ -63,7 +63,7 @@ func TestLoad(t *testing.T) {
 	}{
 		{name: "empty file", yaml: "", want: defaults},
 		{name: "comments only", yaml: "# nothing here\n# still nothing\n", want: defaults},
-		{name: "example file", path: "../../tributary.example.yaml", want: with(func(c *Config) {
+		{name: "template file", path: "../../tributary.template.yaml", want: with(func(c *Config) {
 			c.EmbedBaseURL = "https://api.deepinfra.com/v1/openai"
 			c.EmbedModel = "Qwen/Qwen3-Embedding-8B"
 			c.EmbedEndpointLabel = "deepinfra-qwen3-8b"
@@ -736,7 +736,7 @@ func TestPathFromFlag(t *testing.T) {
 }
 
 func TestExampleYAMLFullText(t *testing.T) {
-	example, err := load(filepath.Join("..", "..", "tributary.example.yaml"), nil)
+	example, err := load(filepath.Join("..", "..", "tributary.template.yaml"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -746,7 +746,7 @@ func TestExampleYAMLFullText(t *testing.T) {
 	if example.DisplayQuoteWords != policy.DefaultQuoteWords {
 		t.Errorf("example DisplayQuoteWords = %d, want %d", example.DisplayQuoteWords, policy.DefaultQuoteWords)
 	}
-	if strings.Contains(string(mustRead(t, filepath.Join("..", "..", "tributary.example.yaml"))), "kind: fake") {
+	if strings.Contains(string(mustRead(t, filepath.Join("..", "..", "tributary.template.yaml"))), "kind: fake") {
 		t.Fatal("example config must not select the scripted model; quickstart refuses that file")
 	}
 }

@@ -5,7 +5,7 @@ WORKDIR /src/backend
 COPY backend/go.mod backend/go.sum ./
 RUN go mod download
 COPY backend/ .
-COPY tributary.example.yaml /src/tributary.example.yaml
+COPY tributary.template.yaml /src/tributary.template.yaml
 ENV CGO_ENABLED=0
 # A debug bundle records this, so a run can be traced to a commit. `.git` is not
 # in the build context, so the caller passes the stamp; unset means "dev".
@@ -17,7 +17,7 @@ RUN go build -trimpath \
 FROM scratch
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /out/tributary /tributary
-COPY --from=build /src/tributary.example.yaml /config/tributary.yaml
+COPY --from=build /src/tributary.template.yaml /config/tributary.yaml
 USER 65532:65532
 ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 ENV TRIBUTARY_CONFIG=/config/tributary.yaml

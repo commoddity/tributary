@@ -289,7 +289,7 @@ func Load(path string) (Config, error) {
 }
 
 // Open loads the process config. The file is TRIBUTARY_CONFIG when set,
-// otherwise tributary.yaml, otherwise tributary.example.yaml. Environment
+// otherwise tributary.yaml, otherwise tributary.template.yaml. Environment
 // variables override the file.
 func Open() (Config, error) {
 	return Load(PathFromFlag(""))
@@ -312,12 +312,12 @@ func pathFromFlag(flag string, environ []string) string {
 	return resolveDefaultConfigPath()
 }
 
-// resolveDefaultConfigPath picks tributary.yaml when present, else the tracked local-dev example.
+// resolveDefaultConfigPath picks tributary.yaml when present, else the tracked template.
 func resolveDefaultConfigPath() string {
 	if _, err := os.Stat(defaultPath); err == nil {
 		return defaultPath
 	}
-	const devPath = "tributary.example.yaml"
+	const devPath = "tributary.template.yaml"
 	if _, err := os.Stat(devPath); err == nil {
 		return devPath
 	}

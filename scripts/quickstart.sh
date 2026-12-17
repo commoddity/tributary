@@ -25,7 +25,7 @@ mkdir -p "$LOG_DIR"
 LOG="$LOG_DIR/quickstart.log"
 : >"$LOG"
 
-ENV_FILE="$ROOT/.env.local"
+ENV_FILE="$ROOT/.env"
 SPIN_PID=""
 STEP=0
 TOTAL=6
@@ -224,14 +224,14 @@ ask_key() {
 }
 
 prepare_config() {
-	if [[ -f tributary.local.yaml ]] && grep -q 'kind: fake' tributary.local.yaml; then
-		die "tributary.local.yaml still uses the demo model. Move that file aside and run this again."
+	if [[ -f tributary.yaml ]] && grep -q 'kind: fake' tributary.yaml; then
+		die "tributary.yaml still uses the demo model. Move that file aside and run this again."
 	fi
-	if [[ ! -f tributary.local.yaml ]]; then
-		cp tributary.example.yaml tributary.local.yaml
+	if [[ ! -f tributary.yaml ]]; then
+		cp tributary.template.yaml tributary.yaml
 	fi
 	if [[ ! -f "$ENV_FILE" ]]; then
-		cp .env.local.example "$ENV_FILE"
+		cp .env.example "$ENV_FILE"
 		chmod 600 "$ENV_FILE"
 	fi
 }
@@ -278,7 +278,7 @@ ask_key TRIBUTARY_EMBED__API_KEY "DeepInfra" "https://deepinfra.com/"
 printf '\n'
 ask_key TRIBUTARY_MODELS__DEEPSEEK_API_KEY "DeepSeek" "https://platform.deepseek.com/"
 printf '\n'
-step_done "🔐" "Keys" "saved on this machine in .env.local"
+step_done "🔐" "Keys" "saved on this machine in .env"
 printf '\n'
 
 run_step "🚀" "App" "database, sign-in server, schema, API and web page" step_up

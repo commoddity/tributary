@@ -23,7 +23,7 @@ A number opens the standard citation popover **over the list**, showing the publ
 
 ## Reader
 
-A book or an article shows the passage. The cited span is a highlighted mark, scrolled into view, when the content response includes that span. A sticky header carries the title, authors, kind, publication and date, plus a **Contents** control listing the document's section titles in order and jumping to a chosen one, and a sticky footer offers the file download or the publisher page. The policy key is `display.full_text`. The shipped default is `quotes_only`. `tributary.example.yaml` sets `display.full_text` to `all`, so the local stack returns the passage. When the policy shortens the text, the pane says **This passage was shortened.** Pasting `/read/{document_id}` opens that reader as a full page. Downloading a book asks first, showing its title, author, format and host.
+A book or an article shows the passage. The cited span is a highlighted mark, scrolled into view, when the content response includes that span. A sticky header carries the title, authors, kind, publication and date, plus a **Contents** control listing the document's section titles in order and jumping to a chosen one, and a sticky footer offers the file download or the publisher page. The policy key is `display.full_text`. The shipped default is `quotes_only`. `tributary.template.yaml` sets `display.full_text` to `all`, so the local stack returns the passage. When the policy shortens the text, the pane says **This passage was shortened.** Pasting `/read/{document_id}` opens that reader as a full page. Downloading a book asks first, showing its title, author, format and host.
 
 ## Playback
 

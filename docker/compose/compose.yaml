@@ -40,7 +40,7 @@ services:
       # host-side `migrate` in scripts/dev-up.sh and this container cannot end up
       # pointing at different databases; both default to `development`.
       TRIBUTARY_DB__URL: postgres://tributary:tributary@db:5432/${TRIBUTARY_DB_NAME:-development}?sslmode=disable
-      # The image ships tributary.example.yaml at /config/tributary.yaml; this
+      # The image ships tributary.template.yaml at /config/tributary.yaml; this
       # overlay binds the container interface and merges over it.
       TRIBUTARY_CONFIG: /config/tributary.yaml,/config/tributary.container.yaml
     ports:

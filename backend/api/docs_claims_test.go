@@ -24,7 +24,7 @@ func TestDocsDescribeTheWebApp(t *testing.T) {
 				"does not serve the UI",
 				"display.full_text",
 				"quotes_only",
-				"tributary.example.yaml",
+				"tributary.template.yaml",
 				"/search",
 				"Play from here",
 				"youtube-nocookie",

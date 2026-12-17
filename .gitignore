@@ -68,7 +68,6 @@ docker/compose/compose.override.yaml
 # can never be committed.
 docker/compose/data/
 /tributary.yaml
-/tributary.local.yaml
 
 # --- Python bytecode ---
 __pycache__/
