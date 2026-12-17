@@ -48,7 +48,7 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | T12 | F03 | [Ingest the real corpus into the home database](./F03/T12-real-corpus-ingest.md) | ✅ | T11 | T13 | L5 | `tributary-cli` ingest, DeepInfra Qwen3-8B, confirmed cost cap |
 | T13 | F03 | [F03 proof](./F03/T13-f03-proof.md) | ✅ | T12 | T14 | L8 | Query, research report, clarification on the real corpus |
 | T14 | F04 | [Add the simple-retrieval method and its skill document](./F04/T14-simple-retrieval-method-catalog.md) | ✅ | T13 | T15 | L3 | New method in catalog; skill doc; no plan/review steps |
-| T15 | F04 | [Run direct retrieval, the light judge and the cited answer](./F04/T15-simple-retrieval-pipeline.md) | Pending | T14 | T16 | L5 | Retrieve → light judge → one structured paragraph call; verified citations |
+| T15 | F04 | [Run direct retrieval, the light judge and the cited answer](./F04/T15-simple-retrieval-pipeline.md) | ✅ | T14 | T16 | L5 | Retrieve → light judge → one structured paragraph call; verified citations |
 | T16 | F04 | [Run a follow-up round in the same session](./F04/T16-simple-retrieval-followup.md) | Pending | T15 | T17 | L4 | Prior query and kept works as context |
 | T17 | F04 | [Generate the simple-retrieval example question pool](./F04/T17-simple-retrieval-examples.md) | Pending | T16 | T18 | L6 | New suggestion prompt, 100 top-up, dedupe, CHECK allows the method |
 | T18 | F04 | [Add the Simple Retrieval UI, colour and setup panel](./F04/T18-simple-retrieval-ui.md) | Pending | T17 | T19 | L7 | Fourth method right of Timeline; own hue; setup panel excludes specific sources |
