@@ -1,6 +1,6 @@
 # T17 — Generate the simple-retrieval example question pool
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F04
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T16
@@ -22,6 +22,7 @@ near-duplicate rules as the other methods.
 | 2026-12-17 | created | — | Pending | stub from the confirmed F04 intent | |
 | 2026-12-17 | planned | Pending | Planned | execution plan filled on v0b-F04-T17-simple-retrieval-examples | |
 | 2026-12-17 | started | Planned | InProgress | execution began on the task branch | |
+| 2026-12-17 | completed | InProgress | Done | `make verify` green; store integration test passed on ephemeral ParadeDB | |
 
 ## Requirements
 
@@ -120,9 +121,20 @@ Invariants:
 
 | S | Subject | SHA |
 | --- | --- | --- |
-| 1 | `V0B F04 T17 S1 Add the simple-retrieval example prompt and pool wiring.` | — |
+| 1 | `V0B F04 T17 S1 Add the simple-retrieval example prompt and pool wiring.` | `e790dbde` |
 
 ## Execution log
 
 - 2026-12-17: Wrote `backend/prompts/research_suggestions_simple.prompt` (v1), added `simpleRetrievalMethod` to `suggestionMethods`, and wired it through the existing `plainSuggestions` pipeline. Added `backend/research/simple_suggestions_test.go` covering prompt dispatch, top-up with rephrasing refusal, the `SuggestionPoolSize` cap, and `EnsurePool` filling the simple pool. Updated `EnsurePool` write-count expectations for the fourth method. `make verify` green.
 - 2026-12-17: Added `00029_suggestions_simple_retrieval.sql` extending the `research_suggestions_method` CHECK to allow `simple-retrieval`, with a Down that removes simple-retrieval rows before restoring the three-method constraint. Extended `TestSuggestionMethodRejectsAMethodTheCheckDoesNotName` to accept all four shipped methods; passed on an ephemeral ParadeDB container at `127.0.0.1:55432` (torn down after).
+
+## Learnings
+
+- `EnsurePoolProposal` writes every fillable method per corpus fingerprint; adding a fourth plain method changes the expected write counts in the existing suggestion tests even though `compare-sources` is still skipped without `Works`.
+- The `research_suggestions_method` CHECK is a named constraint from `00022`, so a later migration can swap it in place without touching `00022`; the Down must delete `simple-retrieval` rows before restoring the narrower constraint.
+- `suggestionPromptFile` in `suggestions.go` already returned `research_suggestions_simple.prompt` from T14; T17 only needed the prompt file, the `suggestionMethods` entry, and the constraint migration.
+
+## Verification
+
+- `make verify`: green.
+- `TEST_DATABASE_URL=postgres://tributary:tributary@127.0.0.1:55432/test_evals?sslmode=disable go -C backend test ./database/store/ -tags integration -run TestSuggestionMethod -v`: passed on an ephemeral ParadeDB container (removed afterwards); the live local stack DB was not used.
