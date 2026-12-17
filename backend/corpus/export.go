@@ -48,6 +48,9 @@ func walkExport(ctx context.Context, opts RunOptions) (walkExportResult, error) 
 	}
 
 	cursor := opts.ResumeCursor
+	if opts.ExternalID != "" {
+		cursor = ""
+	}
 	lineNum := 0
 	for page := 0; page < exportMaxPages; page++ {
 		if err := ctx.Err(); err != nil {

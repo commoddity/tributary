@@ -333,3 +333,28 @@ func TestWalkExportStopsAfterOnePageForExternalID(t *testing.T) {
 		t.Fatalf("items=%d calls=%d, want 1 and 1", len(walked.Items), calls)
 	}
 }
+
+func TestWalkExportExternalIDIgnoresResumeCursor(t *testing.T) {
+	var gotCursor string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotCursor = r.URL.Query().Get("cursor")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, `{"items":[{"url":"https://example.org/a","kind":"article","title":"A","external_id":"a","source":{"name":"S"}}],"next_cursor":null}`)
+	}))
+	defer srv.Close()
+
+	_, err := walkExport(context.Background(), RunOptions{
+		ExportURL:    srv.URL,
+		Token:        "t",
+		ExportToken:  "t",
+		ExternalID:   "a",
+		ResumeCursor: "some-saved-cursor",
+		HTTPClient:   srv.Client(),
+	})
+	if err != nil {
+		t.Fatalf("walkExport: %v", err)
+	}
+	if gotCursor != "" {
+		t.Fatalf("cursor = %q, want none for an external-id request", gotCursor)
+	}
+}

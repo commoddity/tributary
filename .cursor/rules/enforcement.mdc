@@ -35,6 +35,7 @@ needs no prose, and a bullet that only restates its check is deleted.
 | A catalogue sample spans every kind and the whole alphabet | `TestSampleAcrossKindsReachesEveryKind`, `TestSampleAcrossKindsSpreadsThroughTheAlphabet` |
 | A comparison's question names no work, and is not clamped | `TestGenerateSuggestionsDropsAComparisonWhoseQuestionNamesAWork`, `TestMentionsAWorkMatchesAWriterAsAWholeWord`, `TestGenerateSuggestionsDropsAQuestionThatWouldBeClamped` |
 | A pair that repeats an author or a title word is refused | `TestPairRejectionNamesWhyTwoWorksMustNotBeCompared`, `TestPairRejectionAcceptsAGenuineDisagreement` |
+| An external-id export request ignores a saved resume cursor | `TestWalkExportExternalIDIgnoresResumeCursor` (`backend/corpus/export_test.go`) |
 | A generation call that answers nothing is retried with room | `TestGenerateSuggestionsRetriesACallThatAnsweredNothing` |
 | A clarify prompt states the selection it was given, and a reduced answer stores a line saying so | `TestClarifyPromptStatesTheSelection`, `TestClarifyPromptStatesAFullSelection`, `TestClarifyPromptNamesTheSearchScopeForACorpusAnswer`, `TestReducedAnswerEndsWithALimitLine` |
 | A quote is stored against the chunk that holds it, and one in none is dropped | `TestAJoinedHitStoresTheChunkThatHoldsTheQuote`, `TestAQuoteInNoConstituentIsDropped`, `TestTheReadPromptLabelsEveryConstituentChunk` |
