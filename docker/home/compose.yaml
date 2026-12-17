@@ -171,5 +171,7 @@ networks:
 
 volumes:
   tributary-prod-db:
+    name: tributary-prod-db
   tributary-auth-data:
+    name: tributary-auth-data
   ollama-models:
