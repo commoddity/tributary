@@ -1,6 +1,6 @@
 # T09 — Multi-arch images, binaries, and release digests
 
-**Status**: Planned
+**Status**: InProgress
 **Feature**: F02
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T08
@@ -27,6 +27,7 @@ release body. Dependabot adds `docker` updates for `/docker/compose` and
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-16 | created | — | Pending | stub from the confirmed F02 intent | |
 | 2026-12-17 | planned | Pending | Planned | execution plan filled on v0b-F02-T09-images-binaries-digests | |
+| 2026-12-17 | started | Planned | InProgress | execution began on the task branch | |
 
 ## Requirements
 
@@ -208,3 +209,10 @@ Invariants:
 
 - Cosign/keyless signing beyond GitHub artifact attestations, approval
   environments, automated private deployment updates, docs site reorganization.
+
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S1 | V0B F02 T09 S1 Record the T09 release artifacts plan. | `e180894` |
+| S2 | V0B F02 T09 S2 Add the CLI image and GoReleaser config. | — |

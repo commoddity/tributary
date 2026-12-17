@@ -1,0 +1,46 @@
+version: 2
+
+project_name: tributary
+
+release:
+  disable: true
+
+builds:
+  - id: tributary
+    dir: backend
+    main: ./cmd/tributary
+    binary: tributary
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w -X github.com/commoddity/tributary/backend/buildinfo.version={{.Version}}
+
+  - id: tributary-cli
+    dir: backend
+    main: ./cmd/tributary-cli
+    binary: tributary-cli
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w -X github.com/commoddity/tributary/backend/buildinfo.version={{.Version}}
+
+archives:
+  - id: binaries
+    formats: [binary]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
