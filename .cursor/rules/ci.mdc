@@ -23,7 +23,8 @@ Docs: https://docs.github.com/en/actions/reference/workflows-and-actions/workflo
 - Integration: service image `paradedb/paradedb@sha256:<digest from compose.yaml>`, Ubuntu runner, `ports: ["5432:5432"]`, host `localhost`, health options `--health-cmd "pg_isready -U tributary"` with retries (without them tests race the DB). Extensions come from migrations, not a step.
 - Docs deploy on push to `main` + `workflow_dispatch` only; PRs build without deploying. Deploy job declares `environment: github-pages` and uses `actions/deploy-pages`; Pages source must be "GitHub Actions" (operator step).
 - Custom domain with Actions-deployed Pages: set it in repository Settings; GitHub ignores a `CNAME` file. Never use wildcard DNS.
-- Release on `v*` tags only: `docker/login-action` (ghcr.io, `GITHUB_TOKEN`) → `docker/metadata-action` → `docker/build-push-action` → `actions/attest` with the pushed digest; image stays `CGO_ENABLED=0`.
+- PR titles are gated on `pull_request` by the `pr-title` job using `amannn/action-semantic-pull-request` (allowed types `feat`, `fix`, `perf`, `docs`, `ci`, `chore`, `refactor`, `test`, `build`, `revert`; `!` breaking; lowercase imperative subject with no trailing period). The release setup and workflow shape are checked by `scripts/lint-release-config.py` (`make lint-release`).
+- Release on `push` to `main`: the `version` job checks out full history, creates baseline tag `v0.0.0` when no `v*` tag exists, runs the pinned `.github/release/` `semantic-release` setup (custom analyzer: `feat` minor, breaking major, every other conventional type patch) and creates the tag and GitHub Release. T09 adds the binaries, images and digest jobs; release `packages: write` + `attestations: write` + `id-token: write` belong only to the image jobs.
 - Creating the remote, Pages source, custom domain and DNS are human steps.
 
 <!-- last-verified: 2026-12 -->

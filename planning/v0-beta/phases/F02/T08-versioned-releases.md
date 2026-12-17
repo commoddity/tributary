@@ -1,6 +1,6 @@
 # T08 — Versioned releases and PR title gating
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F02
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T07
@@ -25,21 +25,23 @@ title from PR title, required checks). No container images yet.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-16 | created | — | Pending | stub from the confirmed F02 intent | |
 | 2026-12-17 | planned | Pending | Planned | execution plan filled on v0b-F02-T08-versioned-releases | |
+| 2026-12-17 | started | Planned | InProgress | execution began on the task branch | |
+| 2026-12-17 | done | InProgress | Done | make verify green; release config check and analyzer tests pass | |
 
 ## Requirements
 
-- [ ] `ci.yml` gains a `pull_request`-only title job pinned by full SHA that accepts
+- [x] `ci.yml` gains a `pull_request`-only title job pinned by full SHA that accepts
       only the chosen Conventional Commits types and `!` breaking marker; workflow
       permissions stay read-only.
-- [ ] `.github/release/` pins `semantic-release` with Yarn 4/Corepack and a
+- [x] `.github/release/` pins `semantic-release` with Yarn 4/Corepack and a
       `release.config.mjs` whose analyzer bumps patch for every non-feature type,
       minor for `feat`, major for breaking, from baseline `v0.0.0`.
-- [ ] `release.yml` runs on `push` to `main` with a `version` job that computes,
+- [x] `release.yml` runs on `push` to `main` with a `version` job that computes,
       tags, and creates the GitHub Release; workflow-level permissions read-only,
       job-level `contents: write` only where needed.
-- [ ] Squash-merge prerequisites and required checks are documented as operator
+- [x] Squash-merge prerequisites and required checks are documented as operator
       steps; no workflow step calls a paid API or uses repository secrets.
-- [ ] `make verify` checks the workflow pinning, permissions, and release config;
+- [x] `make verify` checks the workflow pinning, permissions, and release config;
       `make verify` green.
 
 ## Verification
@@ -250,3 +252,61 @@ Binding choices:
 - Container image builds/publishing, GoReleaser binaries, digest release-body
   updates, Dependabot docker entries, and the real-release proof (T09/T10).
 - Docs site reorganization (F04).
+
+## Learnings
+
+- `semantic-release` 26.x and its current plugin majors require Node >= 26.13; the
+  Node 24 runner must stay on `semantic-release@25.0.9` with
+  `@semantic-release/github@12.0.11` and
+  `@semantic-release/release-notes-generator@14.1.1`.
+- `semantic-release` assumes `1.0.0` as `FIRST_RELEASE`; a baseline `v0.0.0` tag
+  must exist before the first run so the first `feat:` merge releases `v0.1.0`.
+- A single custom analyzer plugin replaces `@semantic-release/commit-analyzer`
+  and must classify every accepted conventional type (`feat` minor, breaking
+  major, the rest patch) or a docs/chore merge releases nothing.
+
+## Verification (executed)
+
+- `make verify`: green (lint, comment/boundary/numeral/subject/guard/channel/e2e/release
+  checks, sqlc, tests, web lint/typecheck/test/build, Go build, fixture terms).
+- `python3 scripts/lint-release-config.py --selftest`: 15 cases clean.
+- `yarn --cwd .github/release test`: 7 analyzer tests pass.
+- `make lint-release`: clean.
+- Workflows parse as valid YAML; `release.yml` has workflow-level
+  `permissions: contents: read` and job-level `contents: write`.
+- Definition of done: accepted; no new runtime path, no paid API, privacy rules
+  respected (neutral placeholders only).
+
+## Files Modified
+
+- `.github/workflows/ci.yml`
+- `.github/workflows/release.yml`
+- `.github/release/package.json`, `.github/release/yarn.lock`,
+  `.github/release/.yarnrc.yml`, `.github/release/release.config.mjs`,
+  `.github/release/analyzer.mjs`, `.github/release/analyzer.test.mjs`
+- `scripts/lint-release-config.py`
+- `Makefile`
+- `.cursor/rules/enforcement.mdc`, `.cursor/rules/ci.mdc`
+- `docs/src/content/docs/self-hosting/releases.md`, `docs/astro.config.mjs`
+
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S1 | V0B F02 T08 S1 Record the T08 release plan. | `6855021` |
+| S2 | V0B F02 T08 S2 Add the release config check to verify. | `0abf334` |
+| S3 | V0B F02 T08 S3 Gate pull request titles in CI. | `52ecb7b` |
+| S4 | V0B F02 T08 S4 Pin semantic release with the custom analyzer. | `18508bb` |
+| S5 | V0B F02 T08 S5 Add the release version workflow and docs. | `407d393` |
+| S6 | V0B F02 T08 S6 Record close-out for versioned releases. | — |
+
+## Manual test
+
+- `make lint-release` → prints the selftest clean and `lint-release-config: clean`.
+- `COREPACK_ENABLE_DOWNLOAD_PROMPT=0 yarn --cwd .github/release test` → 7 analyzer
+  tests pass.
+- Open a pull request with title `feat: Add the release flow` and see the
+  `pr-title` job pass; change it to `Feat: Add the release flow.` and see it fail.
+- After merge to `main`, the workflow run's `version` job creates `v0.0.0` if no
+  tag exists, tags `v0.1.0`, and opens a GitHub Release (requires repository
+  Actions write permission via `GITHUB_TOKEN`; no extra secret).
