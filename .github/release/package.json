@@ -1,0 +1,18 @@
+{
+  "name": "tributary-release",
+  "private": true,
+  "type": "module",
+  "packageManager": "yarn@4.19.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "release": "semantic-release",
+    "test": "node --test analyzer.test.mjs"
+  },
+  "dependencies": {
+    "@semantic-release/github": "12.0.11",
+    "@semantic-release/release-notes-generator": "14.1.1",
+    "semantic-release": "25.0.9"
+  }
+}

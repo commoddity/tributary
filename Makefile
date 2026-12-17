@@ -22,7 +22,7 @@ COMPOSE ?= docker compose -f docker/compose/compose.yaml
 GOOS_LIST ?= linux darwin
 GOARCH_LIST ?= amd64 arm64
 
-.PHONY: help lint lint-comments lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live vet fmt test test-integration test-e2e web-test web-lint web-typecheck build build-binary build-all web-build verify verify-fast verify-all clean \
+.PHONY: help lint lint-comments lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live lint-release vet fmt test test-integration test-e2e web-test web-lint web-typecheck build build-binary build-all web-build verify verify-fast verify-all clean \
 	install-hooks docs samples-push check-private-terms stack-up stack-down dev-up dev-down sqlc sqlc-generate sqlc-check erd erd-check \
 	auth-up auth-down auth-status auth-certs auth-trust-system quickstart \
 	db-create db-use db-list db-which db-count eval-retrieval eval-run eval-floor
@@ -36,6 +36,7 @@ help:
 	@echo "  make lint-numerals      - bare five-digit literals in Go"
 	@echo "  make lint-subject       - the commit-subject check still accepts and refuses"
 	@echo "  make lint-e2e-live      - live-stack specs listed in playwright.config.ts"
+	@echo "  make lint-release       - workflow pinning, permissions and release config"
 	@echo "  make vet                - go vet ./..."
 	@echo "  make fmt                - go fmt ./... (+ goimports if installed)"
 	@echo "  make test               - unit tests: go test ./..."
@@ -95,6 +96,10 @@ lint-channels:
 
 lint-e2e-live:
 	@python3 scripts/lint-e2e-live.py
+
+lint-release:
+	@python3 scripts/lint-release-config.py --selftest
+	@python3 scripts/lint-release-config.py
 
 vet:
 	$(GO) vet $(GO_PKGS)
@@ -251,7 +256,7 @@ build-all:
 	  done; \
 	done
 
-verify: lint lint-comments lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live sqlc-check test web-lint web-typecheck web-test web-build build fixture-terms
+verify: lint lint-comments lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live lint-release sqlc-check test web-lint web-typecheck web-test web-build build fixture-terms
 
 # What the pre-commit hook runs. It keeps the checks that catch the mistakes that
 # actually happen — the comment policy, import boundaries, generated-code drift, a
@@ -259,7 +264,7 @@ verify: lint lint-comments lint-boundaries lint-numerals lint-subject lint-guard
 # test, yarn build), which is 38s of the 55s. The full `verify` runs on push.
 # The comment and fixture-term scans are absent here because the hook runs their
 # --staged forms itself; running them --all again is the same work twice.
-verify-fast: lint lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live sqlc-check build web-typecheck
+verify-fast: lint lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live lint-release sqlc-check build web-typecheck
 
 docs:
 	@if [ -f "$(DOCS_DIR)/package.json" ]; then \
