@@ -1,6 +1,6 @@
 # T10 — F02 proof and self-hosting release guide
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F02
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T09
@@ -27,6 +27,7 @@ and a private deployment pinned to the `vX.Y.Z` tags (sign-in and reported versi
 | 2026-12-16 | created | — | Pending | stub from the confirmed F02 intent | |
 | 2026-12-17 | planned | Pending | Planned | execution plan filled on v0b-F02-T10-f02-proof | |
 | 2026-12-17 | started | Planned | InProgress | execution began on the task branch | |
+| 2026-12-17 | completed | InProgress | Done | make verify-all green; local release artifacts verified; real release and private deployment await post-merge check | |
 
 ## Requirements
 
@@ -199,7 +200,10 @@ Binding choices:
 | S | Subject | SHA |
 | - | ------- | --- |
 | S1 | V0B F02 T10 S1 Record the T10 release proof plan. | `42d9955` |
-| S2 | V0B F02 T10 S2 Complete the self-hosting release guide. | — |
+| S2 | V0B F02 T10 S2 Complete the self-hosting release guide. | `795a57b` |
+| S3 | V0B F02 T10 S3 Verify the release artifacts and record the proof. | `799bd0b` |
+| S4 | V0B F02 T10 S4 Write the F02 study note. | `fb83605` |
+| S5 | V0B F02 T10 S5 Record close-out for the release proof. | — |
 
 ## Local verification (S3, 2026-12-17)
 
@@ -221,3 +225,30 @@ Binding choices:
   verify, private-deployment sign-in and version: **NEEDS_HUMAN** — requires merging the
   feature pull request into `main` on GitHub with GHCR/attestation access and running the
   private deployment; not possible autonomously.
+
+## Verification
+
+- `make verify-all`: green (verify + integration + 16 e2e tests).
+- Local release checks: `make lint-release` clean; analyzer 7 tests pass; `tributary-cli
+  version` prints `v0.1.0` on the stamped build and in `tributary-cli:proof`; all three
+  Dockerfiles build locally (`docker/Dockerfile`, `docker/frontend.Dockerfile --target
+  prod`, `docker/cli.Dockerfile`).
+- Definition of done: security not applicable (no new untrusted input, auth or secret
+  beyond `GITHUB_TOKEN`); observability: Nothing to observe — workflow summaries and
+  release notes are the outputs; docs updated (`self-hosting/releases.md`,
+  `self-hosting/index.md`, README tree).
+
+## Learnings
+
+Nothing to capture — session was routine.
+
+## Manual test
+
+1. Run `make lint-release` and `yarn --cwd .github/release test` — both green.
+2. Build `docker build --build-arg VERSION=v0.1.0 -f docker/cli.Dockerfile -t tributary-cli:proof .` and run `docker run --rm tributary-cli:proof version` — prints `v0.1.0`.
+3. After merging the feature pull request with its `feat:` title, confirm on GitHub:
+   tag `v0.1.0`; release assets `tributary_*`, `tributary-cli_*`, `checksums.txt`; the
+   appended `Container images` digest table; GHCR tags `v0.1.0`, `v0.1`, `latest`,
+   `sha-<short>` on all three images; `gh attestation verify "oci://ghcr.io/commoddity/tributary@sha256:<digest>" --repo commoddity/tributary`.
+4. Point a private Compose deployment at the `:v0.1.0` images, run the one-shot
+   `tributary-cli migrate`, start the stack, sign in, and confirm the reported version.
