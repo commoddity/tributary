@@ -104,9 +104,10 @@ Invariants:
 - `backend/research/simple_integration_test.go`: follow-up assertions in `TestSimpleRetrievalPath`.
 
 ### Commit subjects
-1. `V0B F04 T16 S1 Carry the prior simple-retrieval question and works into follow-ups.`
-2. `V0B F04 T16 S2 Prove a simple-retrieval follow-up on an isolated corpus.`
-3. `V0B F04 T16 S3 Record close-out for the simple-retrieval follow-up.`
+1. `V0B F04 T16 S1 Record the follow-up plan and start the task.`
+2. `V0B F04 T16 S2 Carry the prior simple-retrieval question and works into follow-ups.`
+3. `V0B F04 T16 S3 Prove a simple-retrieval follow-up on an isolated corpus.`
+4. `V0B F04 T16 S4 Record close-out for the simple-retrieval follow-up.`
 
 ### Verify commands
 - `make verify`
@@ -123,3 +124,10 @@ Invariants:
 
 ### Out of scope
 - Example question pool (T17), UI (T18), proof (T19).
+
+## Commits
+
+| S | Subject | SHA |
+| --- | --- | --- |
+| 1 | `V0B F04 T16 S1 Record the follow-up plan and start the task.` | 28b822ef |
+| 2 | `V0B F04 T16 S2 Carry the prior simple-retrieval question and works into follow-ups.` | — |

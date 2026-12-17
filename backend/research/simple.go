@@ -26,6 +26,26 @@ const (
 
 const simpleNotCovered = "The corpus does not cover this question."
 
+func (s *Service) simpleContinuationBlock(ctx context.Context, job store.ResearchJob) string {
+	parent := s.parentReport(ctx, job)
+	if parent == nil || strings.TrimSpace(parent.Question) == "" {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\n\nThis turn continues a finished simple-retrieval answer on: ")
+	b.WriteString(strings.TrimSpace(parent.Question))
+	if summary := strings.TrimSpace(parent.Summary); summary != "" {
+		b.WriteString("\nThat answer concluded: ")
+		b.WriteString(clip(summary, 1200))
+	}
+	if len(parent.Works) > 0 {
+		b.WriteString("\nIt cited these works: ")
+		b.WriteString(strings.Join(parent.Works, "; "))
+	}
+	b.WriteString("\nA pronoun or a bare noun in the new question refers to that subject, not to the corpus at large.")
+	return b.String()
+}
+
 var simpleOutputKinds = []string{"book", "article"}
 
 type simpleCandidate struct {
@@ -124,6 +144,7 @@ func (s *Service) judgeSimpleCandidates(ctx context.Context, job store.ResearchJ
 	}
 	var b strings.Builder
 	b.WriteString(prompt)
+	b.WriteString(s.simpleContinuationBlock(ctx, job))
 	b.WriteString("\n\nQuestion: ")
 	b.WriteString(job.Question)
 	b.WriteString("\n\nCandidates:\n")
@@ -227,6 +248,7 @@ func (s *Service) writeSimpleAnswer(ctx context.Context, job store.ResearchJob, 
 	sources := sourcesOf(rows)
 	var b strings.Builder
 	b.WriteString(prompt)
+	b.WriteString(s.simpleContinuationBlock(ctx, job))
 	b.WriteString("\n\nQuestion: ")
 	b.WriteString(job.Question)
 	b.WriteString("\n\nEvidence (cite the id):\n")
@@ -247,6 +269,7 @@ func (s *Service) writeSimpleAnswer(ctx context.Context, job store.ResearchJob, 
 	}
 	c := newCiter(sources)
 	rep := report.Report{Question: job.Question, Method: job.Method, GeneratedAt: time.Now().UTC()}
+	rep.Continues = s.continuationOf(ctx, job)
 	rep.Scope = &report.Scope{
 		Method: job.Method, Kinds: job.Scope.Kinds,
 		NewsExcluded: !job.Scope.IncludeJournalism,
@@ -336,7 +359,7 @@ func (s *Service) simpleRetrievalStep(ctx context.Context, job store.ResearchJob
 	if len(rep.Sections) == 0 {
 		rep = report.Report{
 			Question: job.Question, Method: job.Method, Summary: simpleNotCovered,
-			GeneratedAt: time.Now().UTC(),
+			GeneratedAt: time.Now().UTC(), Continues: s.continuationOf(ctx, job),
 		}
 	}
 	writeVersion, _ := s.Loader.Version(simpleWritePromptFile)

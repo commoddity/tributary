@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/commoddity/tributary/backend/model"
 	"github.com/commoddity/tributary/backend/prompts"
 	"github.com/commoddity/tributary/backend/reading"
+	"github.com/commoddity/tributary/backend/report"
 	"github.com/commoddity/tributary/backend/search"
 )
 
@@ -335,5 +337,112 @@ func TestSimpleRetrievalDoesNotRunForOtherMathods(t *testing.T) {
 	}
 	if len(turns.turns) != 1 || turns.turns[0].Kind != store.MessageKindResearchPlan {
 		t.Fatalf("turns = %+v, want a plan turn and no report", turns.turns)
+	}
+}
+
+type keyedReportMem struct {
+	reportMem
+	byJob map[uuid.UUID]report.Report
+}
+
+func (m *keyedReportMem) SaveReport(ctx context.Context, jobID uuid.UUID, revision int, rep report.Report, writeVersion, reviewVersion string) error {
+	if m.byJob == nil {
+		m.byJob = map[uuid.UUID]report.Report{}
+	}
+	m.byJob[jobID] = rep
+	return m.reportMem.SaveReport(ctx, jobID, revision, rep, writeVersion, reviewVersion)
+}
+
+func (m *keyedReportMem) LatestReport(ctx context.Context, jobID uuid.UUID) (report.Report, error) {
+	if rep, ok := m.byJob[jobID]; ok {
+		return rep, nil
+	}
+	return m.reportMem.LatestReport(ctx, jobID)
+}
+
+func TestSimpleRetrievalFollowUpContext(t *testing.T) {
+	mem := newMem()
+	parent, err := mem.Create(context.Background(), "owner", "What does the river book argue?", simpleRetrievalMethod, uuid.Nil, nil, 1,
+		time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent.State = string(Done)
+	mem.jobs[parent.ID] = &parent
+
+	reports := &keyedReportMem{byJob: map[uuid.UUID]report.Report{
+		parent.ID: {
+			Question: parent.Question, Summary: "The river book explains the flood.",
+			Sections: []report.Section{{ID: "River Book", Title: "River Book", Kind: "work"}},
+			Sources:  []report.Source{{ChunkID: 11, DocumentID: 11, Title: "River Book", Kind: "book"}},
+		},
+	}}
+	ret := &simpleRetriever{hits: []search.Hit{simpleHit(11, "book", "River Book")}}
+	mdl := &simpleModel{
+		judge: `{"keep":[{"chunk_id":11,"why":"ok"}]}`,
+		write: `{"intro":"It still explains the river [11].","works":[{"chunk_id":11,"text":"The same book adds detail [11]."}]}`,
+	}
+	turns := &fakeTurns{conv: uuid.New(), attached: true}
+	svc := &Service{
+		Engine:        engine(mem, nil),
+		Model:         mdl,
+		Loader:        prompts.Loader{},
+		MethodNames:   []string{simpleRetrievalMethod},
+		Conversations: turns,
+		Harvest:       HarvestDeps{Retriever: ret, Model: mdl, Store: newEvidenceMem()},
+		Writer:        WriteDeps{Model: mdl, Loader: prompts.Loader{}, Store: reports},
+	}
+	svc.Steps()
+
+	view, err := svc.StartFollowUp(context.Background(), "owner", FollowUp{Parent: parent.ID, Question: "What else does it argue?"})
+	if err != nil {
+		t.Fatalf("follow up: %v", err)
+	}
+	if view.State != string(Done) {
+		t.Fatalf("state = %s, want done", view.State)
+	}
+	if len(mdl.prompts) != 2 {
+		t.Fatalf("model prompts = %d, want judge and writer", len(mdl.prompts))
+	}
+	for i, prompt := range mdl.prompts {
+		if !strings.Contains(prompt, parent.Question) {
+			t.Fatalf("prompt %d omitted the parent question: %q", i, prompt)
+		}
+		if !strings.Contains(prompt, "River Book") {
+			t.Fatalf("prompt %d omitted the kept work: %q", i, prompt)
+		}
+		if !strings.Contains(prompt, "The river book explains the flood.") {
+			t.Fatalf("prompt %d omitted the parent summary: %q", i, prompt)
+		}
+	}
+	if reports.byJob[view.ID].Continues == nil || reports.byJob[view.ID].Continues.Question != parent.Question {
+		t.Fatalf("child report continuation = %+v, want parent question", reports.byJob[view.ID].Continues)
+	}
+	if len(turns.turns) != 1 {
+		t.Fatalf("report turns = %d, want one turn for the follow-up", len(turns.turns))
+	}
+	if !reflect.DeepEqual(reports.byJob[parent.ID].Summary, "The river book explains the flood.") {
+		t.Fatalf("parent summary changed: %q", reports.byJob[parent.ID].Summary)
+	}
+	if turns.turns[0].Citations[0].N != 1 {
+		t.Fatalf("citation number = %d, want 1", turns.turns[0].Citations[0].N)
+	}
+}
+
+func TestSimpleRetrievalFirstRoundHasNoContinuationBlock(t *testing.T) {
+	ret := &simpleRetriever{hits: []search.Hit{simpleHit(11, "book", "River Book")}}
+	mdl := &simpleModel{
+		judge: `{"keep":[{"chunk_id":11,"why":"ok"}]}`,
+		write: `{"intro":"It answers [11].","works":[{"chunk_id":11,"text":"The book answers [11]."}]}`,
+	}
+	reports := &reportMem{}
+	svc, _, _ := simpleService(t, mdl, ret, reports)
+	if _, err := svc.Start(context.Background(), "owner", nil, false, "What explains the river?", simpleRetrievalMethod); err != nil {
+		t.Fatal(err)
+	}
+	for i, prompt := range mdl.prompts {
+		if strings.Contains(prompt, "This turn continues") {
+			t.Fatalf("first-round prompt %d contained a continuation block: %q", i, prompt)
+		}
 	}
 }
