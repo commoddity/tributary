@@ -105,10 +105,6 @@ jobs:
             dockerfile: docker/frontend.Dockerfile
             target: prod
             build_args: ""
-          - name: tributary-cli
-            image: ghcr.io/commoddity/tributary-cli
-            dockerfile: docker/cli.Dockerfile
-            build_args: VERSION=${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -176,7 +172,6 @@ jobs:
           IMAGES: |
             tributary
             tributary-web
-            tributary-cli
         run: |
           table=""
           summary="## Release image digests\n\n"

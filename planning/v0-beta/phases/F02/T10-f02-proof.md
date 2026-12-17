@@ -17,7 +17,7 @@ release, image tags and digests, how to find the digests in the release body,
 first-run `tributary-cli migrate` (a safe, idempotent one-shot step) and upgrade
 sequence, and how a private deployment consumes released images without tracked
 personal details. Merge the feature PR with a `feat:` title and observe the real
-release end to end; verify the three GHCR images, digests, attestations, binaries,
+release end to end; verify the two GHCR images, digests, attestations, binaries,
 and a private deployment pinned to the `vX.Y.Z` tags (sign-in and reported version).
 
 ## Status History
@@ -61,7 +61,7 @@ and a private deployment pinned to the `vX.Y.Z` tags (sign-in and reported versi
 **Codebase snapshot:** T09 closed on `v0b-F02-T09-images-binaries-digests`.
 T08/T09 shipped: PR-title gate, `.github/release/` semantic-release,
 `release.yml` with `version`/`binaries`/`images`/`digests`, `.goreleaser.yaml`,
-`docker/cli.Dockerfile`, Dependabot `docker` entries, extended
+Dependabot `docker` entries, extended
 `scripts/lint-release-config.py`, and `docs/src/content/docs/self-hosting/releases.md`
 with tag/digest/migration details. F01 learnings live at
 `planning/v0-beta/learnings/F01.md`.
@@ -117,15 +117,15 @@ Binding choices:
 - The guide keeps the deploy sketch generic (a `tributary` server service using
   `ghcr.io/commoddity/tributary:vX.Y.Z`, a `web` service using
   `ghcr.io/commoddity/tributary-web:vX.Y.Z`, a separate one-shot migration
-  invocation using `ghcr.io/commoddity/tributary-cli:vX.Y.Z`, and an operator-owned
+  host binary invocation (`tributary-cli migrate` from the release assets), and an operator-owned
   database/service). Use `<vX.Y.Z>`, `<digest>`, `<host>` placeholders.
 - The real release observation records: the created tag; the GitHub Release;
   `gh release view --json assets` showing `tributary_*`, `tributary-cli_*`,
-  `checksums.txt`; the appended digest table for all three images; `gh attestation
+  `checksums.txt`; the appended digest table for both images; `gh attestation
   verify` for one image; a private Compose run pinned to `:vX.Y.Z` starting, signing
   in, and reporting the version. If the feature PR is not yet merged, the task
   records what was verified locally (lint, analyzer tests, `docker build` of the
-  three Dockerfiles, local binary version stamps) and marks the real-release proof
+  two Dockerfiles, local binary version stamps) and marks the real-release proof
   as `NEEDS_HUMAN` per the autonomous rule.
 
 ### Steps
@@ -141,10 +141,10 @@ Binding choices:
    terms/domain leaks is clean; `make verify` green.
 3. **S3 — Verify release artifacts locally and record the proof.**
    Run the local checks: `make lint-release`, analyzer tests
-   (`COREPACK_ENABLE_DOWNLOAD_PROMPT=0 yarn --cwd .github/release test`), build all
-   three Dockerfiles (`docker build --build-arg VERSION=<vX.Y.Z> -f docker/Dockerfile`,
-   `-f docker/frontend.Dockerfile` target `prod`, `-f docker/cli.Dockerfile`) with
-   a placeholder version, and confirm `tributary-cli version` prints the stamp.
+   (`COREPACK_ENABLE_DOWNLOAD_PROMPT=0 yarn --cwd .github/release test`), build both
+   Dockerfiles (`docker build --build-arg VERSION=<vX.Y.Z> -f docker/Dockerfile`,
+   `-f docker/frontend.Dockerfile` target `prod`) with a placeholder version, and
+   confirm the stamped `tributary-cli` host binary prints the version.
    If the feature PR has already merged to `main` and `gh` can read the
    release, run the real-release checks (tag, release assets, digest table,
    attestation verify, GHCR tags via `docker manifest inspect`); otherwise record
@@ -211,7 +211,6 @@ Binding choices:
 - `python3 scripts/lint-release-config.py`: clean.
 - `COREPACK_ENABLE_DOWNLOAD_PROMPT=0 yarn --cwd .github/release test`: 7 analyzer tests pass.
 - `go -C backend build -trimpath -ldflags="-s -w -X github.com/commoddity/tributary/backend/buildinfo.version=v0.1.0"` for `./cmd/tributary-cli`: `tributary-cli version` prints `v0.1.0`.
-- `docker build --build-arg VERSION=v0.1.0 -f docker/cli.Dockerfile -t tributary-cli:proof .`: exit 0; `docker run --rm tributary-cli:proof version` prints `v0.1.0`.
 - `docker build --build-arg VERSION=v0.1.0 -f docker/Dockerfile -t tributary:proof .`: exit 0.
 - `docker build --target prod -f docker/frontend.Dockerfile -t tributary-web:proof .`: exit 0; the release workflow now pins `target: prod` for `tributary-web`.
 - `git ls-remote --tags origin` and `gh release list -R commoddity/tributary` show no tags or
@@ -230,9 +229,8 @@ Binding choices:
 
 - `make verify-all`: green (verify + integration + 16 e2e tests).
 - Local release checks: `make lint-release` clean; analyzer 7 tests pass; `tributary-cli
-  version` prints `v0.1.0` on the stamped build and in `tributary-cli:proof`; all three
-  Dockerfiles build locally (`docker/Dockerfile`, `docker/frontend.Dockerfile --target
-  prod`, `docker/cli.Dockerfile`).
+  version` prints `v0.1.0` on the stamped host binary; both Dockerfiles build locally
+  (`docker/Dockerfile`, `docker/frontend.Dockerfile --target prod`).
 - Definition of done: security not applicable (no new untrusted input, auth or secret
   beyond `GITHUB_TOKEN`); observability: Nothing to observe — workflow summaries and
   release notes are the outputs; docs updated (`self-hosting/releases.md`,
@@ -245,10 +243,10 @@ Nothing to capture — session was routine.
 ## Manual test
 
 1. Run `make lint-release` and `yarn --cwd .github/release test` — both green.
-2. Build `docker build --build-arg VERSION=v0.1.0 -f docker/cli.Dockerfile -t tributary-cli:proof .` and run `docker run --rm tributary-cli:proof version` — prints `v0.1.0`.
+2. Build the stamped `tributary-cli` host binary and run `version` — prints `v0.1.0`.
 3. After merging the feature pull request with its `feat:` title, confirm on GitHub:
    tag `v0.1.0`; release assets `tributary_*`, `tributary-cli_*`, `checksums.txt`; the
    appended `Container images` digest table; GHCR tags `v0.1.0`, `v0.1`, `latest`,
-   `sha-<short>` on all three images; `gh attestation verify "oci://ghcr.io/commoddity/tributary@sha256:<digest>" --repo commoddity/tributary`.
+   `sha-<short>` on both images; `gh attestation verify "oci://ghcr.io/commoddity/tributary@sha256:<digest>" --repo commoddity/tributary`.
 4. Point a private Compose deployment at the `:v0.1.0` images, run the one-shot
-   `tributary-cli migrate`, start the stack, sign in, and confirm the reported version.
+   `tributary-cli migrate` host binary, start the stack, sign in, and confirm the reported version.

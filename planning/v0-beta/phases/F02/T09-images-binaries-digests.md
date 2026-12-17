@@ -11,9 +11,8 @@
 
 ## Description
 
-Path: a release publishes reproducible artifacts. Add `docker/cli.Dockerfile`
-building `tributary-cli` with the same base digest and `VERSION` build arg as
-`docker/Dockerfile`; add `.goreleaser.yaml` for `tributary` and `tributary-cli`
+Path: a release publishes reproducible artifacts. Add `.goreleaser.yaml` for
+`tributary` and `tributary-cli`
 binaries (`linux`/`darwin`, `amd64`/`arm64`) with checksums; extend `release.yml`
 with binaries, images, and digests jobs. Images publish multi-arch to GHCR with
 `vX.Y.Z`, `vX.Y`, `latest`, and `sha-<short>` tags, provenance and SBOM
@@ -32,15 +31,15 @@ release body. Dependabot adds `docker` updates for `/docker/compose` and
 
 ## Requirements
 
-- [ ] `docker/cli.Dockerfile` builds `tributary-cli` consistently with
-      `docker/Dockerfile`; API and CLI images stamp the release version.
+- [ ] `tributary-cli` is published as a host binary only (no container image);
+      the API image stamps the release version.
 - [ ] `.goreleaser.yaml` builds both binaries for the four OS/arch targets with
       checksums; the binaries job runs with `release.disable` and uploads assets to
       the semantic-release GitHub Release.
-- [ ] Images job builds and pushes `tributary`, `tributary-web`, and `tributary-cli`
+- [ ] Images job builds and pushes `tributary` and `tributary-web`
       (`linux/amd64`, `linux/arm64`) to GHCR with the four tags, provenance and SBOM
       attestations, scoped permissions, and no secrets in build inputs.
-- [ ] Digests job appends the three manifest-list digests to the release body and
+- [ ] Digests job appends the two manifest-list digests to the release body and
       writes the job summary.
 - [ ] `dependabot.yml` adds `docker` entries for the two tracked compose directories
       only; `make verify` green; no paid API call.
@@ -78,15 +77,13 @@ services), `docker/auth/compose.yaml` (zeroauthy pinned), `.github/dependabot.ym
 
 Publish reproducible release artifacts from the same `release.yml` run that
 creates the versioned tag: host binaries and checksums as GitHub Release assets,
-three multi-arch GHCR images with provenance and SBOM attestations, and a final
+two multi-arch GHCR images with provenance and SBOM attestations, and a final
 digest table appended to the release body. No workflow calls a paid API and no
 repository secret beyond `GITHUB_TOKEN` is used.
 
 Key files:
-- `docker/cli.Dockerfile` — new, mirrors `docker/Dockerfile`: same Go base digest,
-  `ARG VERSION=dev`, `CGO_ENABLED=0`, `-trimpath`, ldflag stamping
-  `github.com/commoddity/tributary/backend/buildinfo.version`, scratch runtime
-  with CA certs, `USER 65532:65532`, `ENTRYPOINT ["/tributary-cli"]`.
+- No `docker/cli.Dockerfile`: `tributary-cli` is distributed as a GoReleaser host
+  binary, not a container image.
 - `.goreleaser.yaml` — new, `version: 2`; builds `tributary` from
   `./cmd/tributary` and `tributary-cli` from `./cmd/tributary-cli`, `CGO_ENABLED=0`,
   same `-X ...buildinfo.version={{.Version}}`, `goos: [linux, darwin]`,
@@ -101,7 +98,7 @@ Key files:
   `permissions: {contents: write}`, appends to release body and writes
   `$GITHUB_STEP_SUMMARY`.
 - `scripts/lint-release-config.py` — extend checks for the three new jobs,
-  `.goreleaser.yaml`, `docker/cli.Dockerfile`, and Dependabot `docker` entries;
+  `.goreleaser.yaml` and Dependabot `docker` entries;
   extend `--selftest` cases.
 - `.github/dependabot.yml` — add `docker` entries for `/docker/compose` and
   `/docker/auth` only, weekly.
@@ -114,7 +111,7 @@ Invariants:
   `permissions: contents: read`, widen per job only; no secrets beyond
   `GITHUB_TOKEN`; `docker/login-action` uses `username: github.actor` and
   `password: ${{ secrets.GITHUB_TOKEN }}`; no operator config or corpus in image
-  build inputs; `VERSION` build arg on API and CLI images.
+  build inputs; `VERSION` build arg on the API image.
 - `comments.mdc`: one header block per workflow/script; pinned action comments
   allowed.
 - `private-material.mdc`: neutral placeholders only.
@@ -124,16 +121,10 @@ Invariants:
 
 1. **S1 — Record the execution plan.** This plan in the task file; status `Planned`.
    → verify: file contains `## Execution plan` and `Status: Planned`.
-2. **S2 — Add the CLI image and GoReleaser config.** Create `docker/cli.Dockerfile`
-   mirroring `docker/Dockerfile` (same base digest, `ARG VERSION=dev`, ldflag),
-   produce it for `./cmd/tributary-cli`; create `.goreleaser.yaml` with both
-   builds, four targets, checksums, `release.disable: true`. If `goreleaser` is
-   available locally (network install allowed only if already pinned; otherwise
-   verify with `go build` of both commands and config text checks), keep it
-   faithful to v2 schema. → verify: `docker build --build-arg VERSION=v0.1.0 -f
-   docker/cli.Dockerfile .` (if Docker available) or `go -C backend build
-   ./cmd/tributary-cli` passes; `make lint-release` still green or reports only
-   the missing workflow jobs as intended.
+2. **S2 — Add the GoReleaser config.** Create `.goreleaser.yaml` with both
+   builds, four targets, checksums, `release.disable: true`. → verify:
+   `go -C backend build ./cmd/tributary-cli` passes; `make lint-release` still
+   green or reports only the missing workflow jobs as intended.
 3. **S3 — Extend the release workflow with binaries, images, and digests jobs.**
    Pin `actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0`,
    `goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0`
@@ -147,20 +138,20 @@ Invariants:
    `actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2`)
    and SBOM (`sbom-path` with a generated SPDX JSON from `docker buildx`? use
    `docker/build-push-action` `sbom: true` + `provenance: true`, and attest the
-   image digest with `actions/attest@...` pushing SBOM). Build three images with
+   image digest with `actions/attest@...` pushing SBOM). Build two images with
    `docker/metadata-action` tags `type=semver,pattern={{version}}`,
    `type=semver,pattern={{major}}.{{minor}}`, `type=raw,value=latest`,
-   `type=sha,prefix=sha-`, `images: ghcr.io/commoddity/tributary` (and `-web`,
-   `-cli`), `platforms: linux/amd64,linux/arm64`, `build-args: VERSION=${{ needs.version.outputs.version }}`.
+   `type=sha,prefix=sha-`, `images: ghcr.io/commoddity/tributary` (and `-web`),
+   `platforms: linux/amd64,linux/arm64`, `build-args: VERSION=${{ needs.version.outputs.version }}`.
    Capture each image digest (`build-push-action` output `digest`) into job
    outputs or artifacts for the digests job. `digests` job: `gh api` PATCH release
-   body appending a table of `ghcr.io/commoddity/tributary`, `-web`, `-cli` with
+   body appending a table of `ghcr.io/commoddity/tributary`, `-web` with
    `sha256:` digests, and write markdown to `$GITHUB_STEP_SUMMARY`.
    → verify: workflow parses as YAML; `python3 scripts/lint-release-config.py`
    green after S4.
 4. **S4 — Extend the release config check, Dependabot, docs, and rules.**
    Add checks and selftest cases for `binaries`/`images`/`digests` jobs,
-   `.goreleaser.yaml`, `docker/cli.Dockerfile`, Dependabot docker entries; add
+   `.goreleaser.yaml`, Dependabot docker entries; add
    Dependabot `docker` entries; update `releases.md` and `ci.mdc`.
    → verify: `make lint-release` clean with extended selftest; `make verify`
    green.
@@ -170,7 +161,7 @@ Invariants:
 ### Tests to add
 
 - Extended `scripts/lint-release-config.py --selftest` accept/reject cases for the
-  new release jobs, GoReleaser config, CLI Dockerfile, and Dependabot entries.
+  new release jobs, GoReleaser config, and Dependabot entries.
 - Local `go build` check for both binaries and Dockerfile syntax check if Docker
   is available.
 
@@ -227,7 +218,6 @@ Invariants:
   checks, sqlc, tests, web lint/typecheck/test/build, Go build, fixture terms).
 - `python3 scripts/lint-release-config.py --selftest`: 17 cases clean.
 - `python3 scripts/lint-release-config.py`: clean.
-- `docker build -f docker/cli.Dockerfile --build-arg VERSION=v0.1.0 -t tributary-cli:test .`: exit 0.
 - `go -C backend build ./cmd/tributary` and `./cmd/tributary-cli`: pass.
 - Workflows parse as valid YAML; `.github/workflows/release.yml` jobs: `version`,
   `binaries`, `images`, `digests`.
@@ -247,7 +237,7 @@ Invariants:
 
 1. Push a conventional-commits PR and squash merge to `main`.
 2. In the release run, watch `version` create the tag and Release, `binaries` upload
-   `tributary_*`, `tributary-cli_*` and `checksums.txt`, and `images` push the three
+   `tributary_*`, `tributary-cli_*` and `checksums.txt`, and `images` push the two
    GHCR images for `linux/amd64` and `linux/arm64`.
 3. Check the Release body for the digest table and `docker manifest inspect
    ghcr.io/commoddity/tributary:v0.1.0` for both architectures.
@@ -257,7 +247,6 @@ Invariants:
 ## Files Modified
 
 - `.goreleaser.yaml`
-- `docker/cli.Dockerfile`
 - `.github/workflows/release.yml`
 - `.github/dependabot.yml`
 - `scripts/lint-release-config.py`

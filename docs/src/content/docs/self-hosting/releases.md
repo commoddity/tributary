@@ -63,13 +63,12 @@ Each release publishes:
 - **Container images:**
   - `ghcr.io/commoddity/tributary` — the API server.
   - `ghcr.io/commoddity/tributary-web` — the web app.
-  - `ghcr.io/commoddity/tributary-cli` — the operator CLI.
 
   Each image is built for `linux/amd64` and `linux/arm64` with build provenance
   and SBOM attestations, and is tagged per release as `:vX.Y.Z`, `:vX.Y`,
   `:latest`, and `:sha-<short>`.
 - **Digest table:** a final job appends a `Container images` table to the release
-  body with the manifest-list `sha256:` digest of each of the three images, and
+  body with the manifest-list `sha256:` digest of each of the two images, and
   writes the same digests to the workflow job summary.
 
 ## Finding a release
@@ -94,26 +93,23 @@ command prints the verified subject and attestations.
 
 ## First run and upgrades
 
-The server never changes the schema. Apply migrations with the CLI image as a
-one-shot step before starting a new server image. `tributary-cli migrate` is
-safe to rerun: it applies each pending migration once and exits `0` when none
-remain.
+The server never changes the schema. Apply migrations with the released
+`tributary-cli` host binary as a one-shot step before starting a new server
+image. `tributary-cli migrate` is safe to rerun: it applies each pending
+migration once and exits `0` when none remain.
 
 ```bash
 docker pull ghcr.io/commoddity/tributary:v0.1.0
 docker pull ghcr.io/commoddity/tributary-web:v0.1.0
-docker pull ghcr.io/commoddity/tributary-cli:v0.1.0
 
-# one-shot: apply pending migrations before starting the new server
-docker run --rm --network host \
-  -v "$PWD/tributary.yaml:/config/tributary.yaml:ro" \
-  ghcr.io/commoddity/tributary-cli:v0.1.0 migrate --config /config/tributary.yaml
+# Download and verify the host CLI binary for your OS/architecture, then:
+./tributary-cli migrate --config tributary.yaml
 ```
 
 An upgrade sequence from `vA.B.C` to `vX.Y.Z`:
 
 1. Read the new tag and release notes, and copy the digest table for rollback.
-2. Pull the three `:vX.Y.Z` images.
+2. Pull the two `:vX.Y.Z` images.
 3. Run the one-shot `tributary-cli migrate` against the database.
 4. Update the deployment's image tags to `:vX.Y.Z` and restart the services.
 5. Check `GET /readyz` returns 200 (the migration is applied) and sign in through

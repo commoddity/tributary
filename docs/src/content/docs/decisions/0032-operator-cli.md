@@ -22,6 +22,6 @@ This supersedes the binary split in [0031](/tributary/decisions/0031-import-cli/
 
 ## Consequences
 
-Scripts and docs must name `tributary-cli` for migrate, push, eval, embed, erd, and import. `tributary migrate` and `tributary-import` invocations no longer work. The Docker image still builds only `tributary` for the API container; operators run `tributary-cli` from the same image or a local `go run`.
+Scripts and docs must name `tributary-cli` for migrate, push, eval, embed, erd, and import. `tributary migrate` and `tributary-import` invocations no longer work. The API container image builds only `tributary`; `tributary-cli` is published as a host binary (via GoReleaser) and is not shipped as a container image.
 
 Intent: [F09](https://github.com/commoddity/tributary/blob/main/planning/completed/mvp/intents/F09.md).

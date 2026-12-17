@@ -222,7 +222,7 @@ def check_release_artifacts(text: str, rel_jobs: dict[str, list[str]]) -> list[s
         findings.append("release.yml: add the images job")
     else:
         body = "\n".join(images)
-        for image in ("ghcr.io/commoddity/tributary", "tributary-web", "tributary-cli"):
+        for image in ("ghcr.io/commoddity/tributary", "tributary-web"):
             if image not in body:
                 findings.append(f"release.yml: the images job must publish {image}")
         for tag in ("type=semver,pattern={{version}}", "type=semver,pattern={{major}}.{{minor}}",
@@ -240,8 +240,8 @@ def check_release_artifacts(text: str, rel_jobs: dict[str, list[str]]) -> list[s
             findings.append("release.yml: the images job must attest provenance and SBOM")
         if "VERSION=" not in body:
             findings.append("release.yml: the images job must pass the VERSION build arg")
-        if "docker/cli.Dockerfile" not in body:
-            findings.append("release.yml: the images job must build docker/cli.Dockerfile")
+        if "docker/cli.Dockerfile" in body:
+            findings.append("release.yml: the CLI is published as a host binary, not a container image; remove docker/cli.Dockerfile from the images job")
     digests = rel_jobs.get("digests")
     if digests is None:
         findings.append("release.yml: add the digests job")
@@ -277,22 +277,8 @@ def check_release_assets(files: dict[str, str]) -> list[str]:
         ]:
             if needle not in goreleaser:
                 findings.append(f".goreleaser.yaml: {message}")
-    cli = files.get("docker/cli.Dockerfile", "")
-    if not cli:
-        findings.append("docker/cli.Dockerfile: missing; build the CLI image consistently")
-    else:
-        for needle, message in [
-            ("golang:1.27@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5", "must use the pinned Go base digest"),
-            ("ARG VERSION", "must stamp VERSION"),
-            ("buildinfo.version", "must stamp buildinfo.version"),
-            ("CGO_ENABLED=0", "must build a static binary"),
-            ("FROM scratch", "must use a scratch runtime"),
-            ("USER 65532:65532", "must run as non-root"),
-            ("cmd/tributary-cli", "must build ./cmd/tributary-cli"),
-            ("ENTRYPOINT", "must declare an entrypoint"),
-        ]:
-            if needle not in cli:
-                findings.append(f"docker/cli.Dockerfile: {message}")
+    if "docker/cli.Dockerfile" in files:
+        findings.append("docker/cli.Dockerfile: the CLI is published as a host binary, not a container image")
     dependabot = files.get(".github/dependabot.yml", "")
     docker_dirs = re.findall(
         r"package-ecosystem:\s*\"?docker\"?[\s\S]{0,200}?directory:\s*\"?([^\s\"]+)",
@@ -502,8 +488,7 @@ jobs:
           build-args: VERSION=${{ needs.version.outputs.version }}
           provenance: true
           sbom: true
-          file: docker/cli.Dockerfile
-      - run: echo ghcr.io/commoddity/tributary-web ghcr.io/commoddity/tributary-cli
+      - run: echo ghcr.io/commoddity/tributary-web
   digests:
     needs: [version, images]
     permissions:
@@ -537,12 +522,10 @@ jobs:
     cases.append(("reject an incompatible release setup", check_release_setup(bad_hub), 1))
     cases.append(("accept GoReleaser and CLI assets", check_release_assets({
         ".goreleaser.yaml": "version: 2\nrelease:\n  disable: true\nbuilds:\n  - binary: tributary\n    main: ./cmd/tributary\n    goos: [linux, darwin]\n    goarch: [amd64, arm64]\n  - binary: tributary-cli\n    main: ./cmd/tributary-cli\n    goos: [linux, darwin]\n    goarch: [amd64, arm64]\n    ldflags: [-X github.com/commoddity/tributary/backend/buildinfo.version={{.Version}}]\nchecksum:\n  name_template: checksums.txt\n",
-        "docker/cli.Dockerfile": "FROM golang:1.27@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5\nARG VERSION=dev\nENV CGO_ENABLED=0\nbuildinfo.version\nFROM scratch\nUSER 65532:65532\n./cmd/tributary-cli\nENTRYPOINT [\"/tributary-cli\"]\n",
         ".github/dependabot.yml": "- package-ecosystem: \"docker\"\n  directory: \"/docker/compose\"\n- package-ecosystem: \"docker\"\n  directory: \"/docker/auth\"\n",
     }), 0))
     cases.append(("reject Dependabot watching another compose dir", check_release_assets({
         ".goreleaser.yaml": "version: 2\nrelease:\n  disable: true\ntributary-cli\ncmd/tributary-cli\nlinux\ndarwin\namd64\narm64\nchecksum\nbuildinfo.version\n",
-        "docker/cli.Dockerfile": "golang:1.27@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5\nARG VERSION\nbuildinfo.version\nCGO_ENABLED=0\nFROM scratch\nUSER 65532:65532\ncmd/tributary-cli\nENTRYPOINT\n",
         ".github/dependabot.yml": "- package-ecosystem: \"docker\"\n  directory: \"/docker/compose\"\n- package-ecosystem: \"docker\"\n  directory: \"/docker/extra\"\n",
     }), 1))
     failed = 0
