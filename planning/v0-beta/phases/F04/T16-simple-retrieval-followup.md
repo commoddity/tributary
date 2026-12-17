@@ -1,6 +1,6 @@
 # T16 — Run a follow-up round in the same session
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F04
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T15
@@ -22,22 +22,44 @@ context.
 | 2026-12-17 | created | — | Pending | stub from the confirmed F04 intent | |
 | 2026-12-17 | planned | Pending | Planned | execution plan filled on v0b-F04-T16-simple-retrieval-followup | |
 | 2026-12-17 | started | Planned | InProgress | execution began on the task branch | |
+| 2026-12-17 | completed | InProgress | Done | all acceptance criteria met; verify green; isolated ParadeDB follow-up pass | |
 
 ## Requirements
 
-- [ ] A follow-up in the same session re-runs the simple-retrieval flow without a
+- [x] A follow-up in the same session re-runs the simple-retrieval flow without a
       plan card or review loop.
-- [ ] The follow-up round receives the prior query and kept works/citations as
+- [x] The follow-up round receives the prior query and kept works/citations as
       context.
-- [ ] The conversation thread records each answer as its own turn.
-- [ ] Unit/integration tests with fake models cover the follow-up context; no paid
+- [x] The conversation thread records each answer as its own turn.
+- [x] Unit/integration tests with fake models cover the follow-up context; no paid
       API call in any test.
-- [ ] `make verify` green.
+- [x] `make verify` green.
+
+## Learnings
+
+- The simple follow-up runs through the same `Planning` → `Done` step; context belongs in the simple judge and writer prompts, not in the standard planner path.
+- `parentReport` already reads the parent question, summary, and cited titles; reusing it keeps the simple continuation block consistent with standard methods.
+- `SaveReport` does not persist `Report.Continues`; the continuation sentence on conversation turns comes from `continuationOf` in `reportTurn`.
+- The isolated ParadeDB integration test confirms a follow-up appends a second report turn with citation numbering offset by the parent.
 
 ## Verification
 
-- `make verify` green.
+- `make verify` green (lint-comments, golangci-lint, go test ./..., web lint/build, fixture-term and private-term scans).
+- `TEST_DATABASE_URL=postgres://tributary:tributary@127.0.0.1:55432/test_evals?sslmode=disable go -C backend test -tags integration ./research/ -run TestSimpleRetrievalPath -count=1` passed against a fresh ephemeral `paradedb` container (removed after the run).
 - Definition of done: `planning/checklists/definition-of-done.md`.
+- security: not applicable (no new endpoint, auth, or secrets; continuation context is existing owner-scoped research data).
+- observability: reuses the existing engine step trace/usage recorder; no new long-running path.
+
+## Files Modified
+
+- `backend/research/simple.go`
+- `backend/research/simple_test.go`
+- `backend/research/simple_integration_test.go`
+- `planning/v0-beta/phases/INDEX.md`, this task file
+
+## Manual test
+
+Nothing to test — end-to-end UI follow-up arrives in T18; unit and integration tests prove the follow-up context and a second report turn.
 
 ## Notes
 
@@ -131,4 +153,5 @@ Invariants:
 | --- | --- | --- |
 | 1 | `V0B F04 T16 S1 Record the follow-up plan and start the task.` | 28b822ef |
 | 2 | `V0B F04 T16 S2 Carry the prior simple-retrieval question and works into follow-ups.` | ec88d911 |
-| 3 | `V0B F04 T16 S3 Prove a simple-retrieval follow-up on an isolated corpus.` | — |
+| 3 | `V0B F04 T16 S3 Prove a simple-retrieval follow-up on an isolated corpus.` | 19f2073a |
+| 4 | `V0B F04 T16 S4 Record close-out for the simple-retrieval follow-up.` | — |
