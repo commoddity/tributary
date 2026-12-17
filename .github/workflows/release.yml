@@ -80,7 +80,12 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.version.outputs.tag }}
-        run: gh release upload "$TAG" dist/tributary_* dist/tributary-cli_* dist/checksums.txt --clobber
+        run: |
+          mkdir -p upload
+          jq -r '.[] | select(.type == "Binary" and .extra.Format == "binary") | [.path, .name] | @tsv' dist/artifacts.json |
+            while IFS=$'\t' read -r path name; do cp "$path" "upload/$name"; done
+          cp dist/checksums.txt upload/checksums.txt
+          gh release upload "$TAG" upload/* --clobber
 
   images:
     needs: version

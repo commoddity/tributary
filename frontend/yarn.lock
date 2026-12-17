@@ -476,12 +476,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@lucide/vue@npm:^1.90.0":
-  version: 1.90.0
-  resolution: "@lucide/vue@npm:1.90.0"
+"@lucide/vue@npm:^1.91.0":
+  version: 1.91.0
+  resolution: "@lucide/vue@npm:1.91.0"
   peerDependencies:
     vue: ">=3.0.1"
-  checksum: 10c0/7efda7cc2c2c2c08f613ae2469239353c146f5e92c45268ae5fcd257869b72e1614d3e6b94fedf2c30fece6c476021d02f4bec4b0027e9a9e7bbab91afbe89e8
+  checksum: 10c0/dcf77bebafce3f2da16a2eb0585ff5985aa6743fb7db67fba48be88ac1b6b53f06fffd5145838c2dca5e37c9bcd0551086a5ce5b30ee9c2d7d18395e20181f7b
   languageName: node
   linkType: hard
 
@@ -562,14 +562,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@playwright/test@npm:1.65.2":
-  version: 1.65.2
-  resolution: "@playwright/test@npm:1.65.2"
+"@playwright/test@npm:1.66.0":
+  version: 1.66.0
+  resolution: "@playwright/test@npm:1.66.0"
   dependencies:
-    playwright: "npm:1.65.2"
+    playwright: "npm:1.66.0"
   bin:
     playwright: cli.js
-  checksum: 10c0/2f81480327d251b20bc25c5cf2893cc7811f8247fbfde1c72ab5c4ae8ac18a206131c125563ca84dbd6eb363f11ea6cf0e199740d62b776ceee66f2c93c01676
+  checksum: 10c0/506a1a4d4edced164783399aa92238cd71bca78ad8d420f29c2cdb4708ca670709e87f3ba31902fb9fc018060170d3fb0afc3e809531295cbdb92812ad853433
   languageName: node
   linkType: hard
 
@@ -1132,11 +1132,11 @@ __metadata:
   linkType: hard
 
 "@types/node@npm:^26":
-  version: 26.6.11
-  resolution: "@types/node@npm:26.6.11"
+  version: 26.6.12
+  resolution: "@types/node@npm:26.6.12"
   dependencies:
     undici-types: "npm:~8.9.0"
-  checksum: 10c0/9771f1140557ee98f65de05fdc50a4da8d0e602bbbedf206b41f679f95fb52c9a39d854ad813dc3e4f1fb9a4c22f1b4d324607eb299670c515d3ab093701e815
+  checksum: 10c0/b14bf7f9c70115e5fb5d908e59546ec1573a3f04b3df49d49f35e1f439871361e52f585c7e4cb1c4d49e4246aa06f6909bce2570b63803eee13ccfa555786d31
   languageName: node
   linkType: hard
 
@@ -3927,13 +3927,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"jsdom@npm:31.2.0":
-  version: 31.2.0
-  resolution: "jsdom@npm:31.2.0"
+"jsdom@npm:31.3.0":
+  version: 31.3.0
+  resolution: "jsdom@npm:31.3.0"
   dependencies:
     "@exodus/bytes": "npm:^1.16.0"
     bcp-47: "npm:^3.0.1"
     bcp-47-match: "npm:^3.0.0"
+    character-entities: "npm:^2.0.2"
     data-urls: "npm:^8.0.0"
     decimal.js: "npm:^10.6.0"
     html-encoding-sniffer: "npm:^7.0.0"
@@ -3942,19 +3943,19 @@ __metadata:
     parse5: "npm:^8.1.1"
     parse5-parser-stream: "npm:^8.1.1"
     saxes: "npm:^6.0.0"
-    tough-cookie: "npm:^6.1.0"
+    tough-cookie: "npm:^6.1.1"
     undici: "npm:^8.14.1"
     w3c-xmlserializer: "npm:^6.0.0"
     webidl-conversions: "npm:^8.0.1"
     whatwg-mimetype: "npm:^5.0.0"
-    whatwg-url: "npm:^17.3.1"
+    whatwg-url: "npm:^17.3.2"
     xml-name-validator: "npm:^5.0.0"
   peerDependencies:
     "@napi-rs/canvas": ^1.0.13
   peerDependenciesMeta:
     "@napi-rs/canvas":
       optional: true
-  checksum: 10c0/8519d9cff28a24d608702f04e4966e28208f9fa3c32cc79b1357551dbba4d8bb5955b13b7a629cf445e1d77a20d30723a0bfa9c622293ef2c33dc5c220c96d5c
+  checksum: 10c0/c08a6eb0554796cbaadd7a37eeff97d0be6164ed95b3c05f9fa01fb15f015fb41646909f89a5df94e1c6d570e277db3c1137a41cfa9ad6d66bc8c6cd30c48b4a
   languageName: node
   linkType: hard
 
@@ -4498,9 +4499,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"motion-v@npm:2.14.0":
-  version: 2.14.0
-  resolution: "motion-v@npm:2.14.0"
+"motion-v@npm:2.14.1":
+  version: 2.14.1
+  resolution: "motion-v@npm:2.14.1"
   dependencies:
     framer-motion: "npm:~15.0.2"
     hey-listen: "npm:^1.0.8"
@@ -4509,7 +4510,7 @@ __metadata:
   peerDependencies:
     "@vueuse/core": ">=10.0.0"
     vue: ">=3.0.0"
-  checksum: 10c0/9399cb5bdfb0cc50a5449466986f65247157645fb34e38961deda1cdd88b2e6d58c4e1c03f4140ffddab778801ceff5645eb997f8411edecc3410308d0168654
+  checksum: 10c0/ed93e9b3e660ed723c3b05884174cfe642aaab0a57f143f32d9f984440b0eabbec589a14b3ead255dfa52de46394915cca4cce1472101a345872e2185e801154
   languageName: node
   linkType: hard
 
@@ -4955,23 +4956,23 @@ __metadata:
   languageName: node
   linkType: hard
 
-"playwright-core@npm:1.65.2":
-  version: 1.65.2
-  resolution: "playwright-core@npm:1.65.2"
+"playwright-core@npm:1.66.0":
+  version: 1.66.0
+  resolution: "playwright-core@npm:1.66.0"
   bin:
     playwright-core: cli.js
-  checksum: 10c0/046623f10fcc617d85c363e0d5279bac2dba6929fe168c9ef468ca9a19acded9bb9dcb3281750820446ca2c247d89bcb224e2e6fc522187079d177e0ecf94fef
+  checksum: 10c0/10db7b6261ce140aed0be988c7d461e7c07b3d280f3a1c8b2c08c9fc8adb95ac3b4a211c6a43be1b84f2f373c9fff6a7d43c7df90dd08ae60dc2bdef99a1af5d
   languageName: node
   linkType: hard
 
-"playwright@npm:1.65.2":
-  version: 1.65.2
-  resolution: "playwright@npm:1.65.2"
+"playwright@npm:1.66.0":
+  version: 1.66.0
+  resolution: "playwright@npm:1.66.0"
   dependencies:
-    playwright-core: "npm:1.65.2"
+    playwright-core: "npm:1.66.0"
   bin:
     playwright: cli.js
-  checksum: 10c0/ba310775eafdc811a7c9c86c30eb058b3b062d6748618ebcef195d84ceb74dd7e4816f7162b7b61a06467d185f8d3ee144895fc9f28e30104c671d0b996954f4
+  checksum: 10c0/5d1747bb6f1a51cd0b684ee2f9cdd78c4146e166a9e2619066c66b14fbfc76d15faa4bd744c02ca16a3a9d4e4c39c1541e1d6cc84c37116dbaf25d6c68678932
   languageName: node
   linkType: hard
 
@@ -5850,7 +5851,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tough-cookie@npm:^6.1.0":
+"tough-cookie@npm:^6.1.1":
   version: 6.1.1
   resolution: "tough-cookie@npm:6.1.1"
   dependencies:
@@ -5876,8 +5877,8 @@ __metadata:
     "@fontsource-variable/chivo": "npm:^5.3.1"
     "@fontsource/aboreto": "npm:^5.3.1"
     "@internationalized/date": "npm:^3.12.4"
-    "@lucide/vue": "npm:^1.90.0"
-    "@playwright/test": "npm:1.65.2"
+    "@lucide/vue": "npm:^1.91.0"
+    "@playwright/test": "npm:1.66.0"
     "@stream-markdown/code": "npm:2.2.0"
     "@tailwindcss/vite": "npm:4.3.5"
     "@types/node": "npm:^26"
@@ -5891,8 +5892,8 @@ __metadata:
     eslint: "npm:^10.17.0"
     eslint-plugin-vue: "npm:^10.13.0"
     globals: "npm:^17.15.0"
-    jsdom: "npm:31.2.0"
-    motion-v: "npm:2.14.0"
+    jsdom: "npm:31.3.0"
+    motion-v: "npm:2.14.1"
     nanoid: "npm:6.0.2"
     reka-ui: "npm:^2.12.0"
     shadcn-vue: "npm:^2.9.0"
@@ -6641,14 +6642,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"whatwg-url@npm:^17.3.1":
-  version: 17.3.1
-  resolution: "whatwg-url@npm:17.3.1"
+"whatwg-url@npm:^17.3.2":
+  version: 17.3.2
+  resolution: "whatwg-url@npm:17.3.2"
   dependencies:
     "@exodus/bytes": "npm:^1.16.0"
     tr46: "npm:^7.0.0"
     webidl-conversions: "npm:^8.0.1"
-  checksum: 10c0/bcd064aee3c86c8fa6514b57768fac99c916f8b327b18c73645121ab437022061cbf5377d348c20a436db028b33a2e93106a65adbf968a1dded69d1654952788
+  checksum: 10c0/fc449ed5d7dad8986757edfb61a8d24af84bb5fdafbecf9d0013c5d3fdaabad303a9f5c3a3578d001683cdb0b3ad110630927237de01ff830edd5575c246e93c
   languageName: node
   linkType: hard
 
