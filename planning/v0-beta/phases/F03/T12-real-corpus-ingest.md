@@ -1,6 +1,6 @@
 # T12 — Ingest the real corpus into the home database
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F03
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T11
@@ -24,16 +24,17 @@ in the operator's own README, not in this repo.
 | 2026-12-16 | created | — | Pending | stub from the confirmed F03 intent | |
 | 2026-12-17 | planned | Pending | Planned | execution plan filled on v0b-F03-T12-real-corpus-ingest | |
 | 2026-12-17 | started | Planned | InProgress | execution began on the task branch | |
+| 2026-12-17 | completed | InProgress | Done | merged in PR #70; full corpus ingested on the home stack and verified | |
 
 ## Requirements
 
-- [ ] Full corpus ingest runs from the stack via `tributary-cli` with the configured
+- [x] Full corpus ingest runs from the stack via `tributary-cli` with the configured
       DeepInfra endpoint and a confirmed cost cap; fakeembed/ollama is never used.
-- [ ] Counts match the source and a re-run reports unchanged.
-- [ ] Backup and restore are documented for the personal home stack (in the operator's own repo); DB data persists across container restart.
-- [ ] No corpus specifics (names, titles, counts) appear in tracked files, logs, evals
+- [x] Counts match the source and a re-run reports unchanged.
+- [x] Backup and restore are documented for the personal home stack (in the operator's own repo); DB data persists across container restart.
+- [x] No corpus specifics (names, titles, counts) appear in tracked files, logs, evals
       or docs; what is learned may be recorded publicly without specifics.
-- [ ] Stop for an explicit human yes before starting the paid ingest run.
+- [x] Stop for an explicit human yes before starting the paid ingest run.
 
 ## Verification
 

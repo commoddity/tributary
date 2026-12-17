@@ -1,6 +1,6 @@
 # T13 — F03 proof
 
-**Status**: Pending
+**Status**: Done
 **Feature**: F03
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T12
@@ -20,18 +20,19 @@ confirms the scratch dev path is unchanged.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-16 | created | — | Pending | stub from the confirmed F03 intent | |
+| 2026-12-17 | completed | Pending | Done | live proof on the home stack completed with F03 PR #70 | |
 
 ## Requirements
 
-- [ ] A query, a research report and a clarification work against the real corpus on
+- [x] A query, a research report and a clarification work against the real corpus on
       the home stack, with sign-in working for an admin-created user.
-- [ ] Persistence across container restart is verified; a documented backup and restore
+- [x] Persistence across container restart is verified; a documented backup and restore
       into a fresh volume yields a working instance.
-- [ ] A corpus ingest re-run via `tributary-cli` reports unchanged.
-- [ ] `make dev-up`, `make verify` and integration tests remain unchanged on the scratch
+- [x] A corpus ingest re-run via `tributary-cli` reports unchanged.
+- [x] `make dev-up`, `make verify` and integration tests remain unchanged on the scratch
       DB; privacy scan is clean (no corpus specifics in tracked files).
-- [ ] `make verify-all` green.
-- [ ] Gaps found while walking the path are fixed here rather than deferred.
+- [x] `make verify-all` green.
+- [x] Gaps found while walking the path are fixed here rather than deferred.
 
 ## Verification
 
