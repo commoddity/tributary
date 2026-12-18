@@ -14,6 +14,9 @@ type Querier interface {
 	ActivateEmbeddingSet(ctx context.Context, id int64) (int64, error)
 	ApproveResearchJob(ctx context.Context, id pgtype.UUID) (int64, error)
 	CancelResearchJob(ctx context.Context, id pgtype.UUID) (int64, error)
+	ChecksumChunkEmbeddings(ctx context.Context) (string, error)
+	ChecksumChunks(ctx context.Context) (string, error)
+	ChecksumSectionText(ctx context.Context) (string, error)
 	ClaimResearchJob(ctx context.Context, arg ClaimResearchJobParams) (ClaimResearchJobRow, error)
 	ClaimResearchJobByID(ctx context.Context, arg ClaimResearchJobByIDParams) (ClaimResearchJobByIDRow, error)
 	ClearActiveEmbeddingSets(ctx context.Context) error
@@ -151,6 +154,7 @@ type Querier interface {
 	ListCitationsByMessage(ctx context.Context, messageID pgtype.UUID) ([]MessageCitation, error)
 	ListConversationResearchJobs(ctx context.Context, conversationID pgtype.UUID) ([]ListConversationResearchJobsRow, error)
 	ListConversations(ctx context.Context, arg ListConversationsParams) ([]ListConversationsRow, error)
+	ListDocumentSectionsForBackfill(ctx context.Context) ([]ListDocumentSectionsForBackfillRow, error)
 	ListDocumentTopics(ctx context.Context, documentID int64) ([]ListDocumentTopicsRow, error)
 	ListExternalIDsByProvider(ctx context.Context, slug string) ([]ListExternalIDsByProviderRow, error)
 	ListFinishedHarvests(ctx context.Context, jobID pgtype.UUID) ([]string, error)
@@ -312,6 +316,7 @@ type Querier interface {
 	// and the reader could not tell which was the answer or whether the last was
 	// better than the one before it.
 	UpdateResearchReportTurn(ctx context.Context, arg UpdateResearchReportTurnParams) (pgtype.UUID, error)
+	UpdateSectionParagraphStarts(ctx context.Context, arg UpdateSectionParagraphStartsParams) (int64, error)
 	UpdateUsageSettings(ctx context.Context, arg UpdateUsageSettingsParams) error
 	UpsertProvider(ctx context.Context, slug string) (int64, error)
 	UpsertProviderKey(ctx context.Context, arg UpsertProviderKeyParams) error

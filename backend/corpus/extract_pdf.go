@@ -60,12 +60,13 @@ func sectionsFromRichdoc(doc *richdoc.Document) []Section {
 		path    []string
 		title   string
 		body    strings.Builder
+		paras   []string
 		flush   func()
 		hasBody bool
 	)
 
 	flush = func() {
-		text := strings.Join(strings.Fields(body.String()), " ")
+		text := strings.Join(paras, " ")
 		body.Reset()
 		if title == "" && text == "" {
 			return
@@ -79,7 +80,8 @@ func sectionsFromRichdoc(doc *richdoc.Document) []Section {
 		}
 		title = clampTitle(title)
 		path = []string{title}
-		out = append(out, Section{Path: append([]string(nil), path...), Title: title, Text: text})
+		out = append(out, Section{Path: append([]string(nil), path...), Title: title, Text: text, Paragraphs: append([]string(nil), paras...)})
+		paras = nil
 		hasBody = false
 	}
 
@@ -98,6 +100,7 @@ func sectionsFromRichdoc(doc *richdoc.Document) []Section {
 			if text == "" {
 				continue
 			}
+			paras = append(paras, text)
 			if hasBody {
 				body.WriteByte(' ')
 			}

@@ -25,8 +25,15 @@ func (s trafilaturaStrategy) Name() string { return s.name }
 
 // Extract runs the extraction with this configuration.
 func (s trafilaturaStrategy) Extract(ctx context.Context, page *HTMLPage) (string, error) {
+	text, _, err := s.extract(ctx, page)
+	return text, err
+}
+
+// extract returns the text and the block paragraphs Trafilatura's plain text
+// separated with newlines.
+func (s trafilaturaStrategy) extract(ctx context.Context, page *HTMLPage) (string, []string, error) {
 	if err := ctx.Err(); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	opts := trafilatura.Options{
 		EnableFallback:  true,
@@ -45,9 +52,19 @@ func (s trafilaturaStrategy) Extract(ctx context.Context, page *HTMLPage) (strin
 	}
 	res, err := trafilatura.Extract(bytes.NewReader(page.Stripped), opts)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
-	return res.ContentText, nil
+	return res.ContentText, blockParagraphs(res.ContentText), nil
+}
+
+func blockParagraphs(content string) []string {
+	var out []string
+	for _, line := range strings.Split(content, "\n") {
+		if p := strings.Join(strings.Fields(line), " "); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // DefaultHTMLStrategies is the ladder: precise, then recall, then balanced.
@@ -82,8 +99,6 @@ const pruneSelector = "aside, [role='complementary'], " +
 	".jp-relatedposts, .related-articles, .post-navigation, " +
 	".nav-links, .sharedaddy, .wpcnt"
 
-// titleFor picks the section title: the item's own title wins over anything the
-// page guessed, because the manifest is the operator's statement of intent.
 func titleFor(page *HTMLPage, fallback string) string {
 	if t := strings.TrimSpace(page.Item.Title); t != "" {
 		return t

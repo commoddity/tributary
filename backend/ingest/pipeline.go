@@ -219,6 +219,12 @@ func (p *Pipeline) upsertOne(ctx context.Context, setID, runID int64, raw json.R
 		metaMatch := metadataMatches(meta, doc)
 		allEmbedded := len(vectors) == len(stored) && len(stored) > 0
 		if hashesMatch && metaMatch && allEmbedded {
+			if err := p.fillSectionParagraphs(ctx, id, doc); err != nil {
+				return oneResult{doc: DocumentResult{
+					Provider: doc.Provider, ExternalID: doc.ExternalID, Status: "rejected",
+					Reasons: []Reason{{Code: "store_failed", Path: "", Message: "store error"}},
+				}, runError: true}
+			}
 			status = "unchanged"
 			embeddingState = meta.EmbeddingState
 			counts, _ := p.Store.DocumentCounts(ctx, id)
@@ -353,6 +359,18 @@ embedPass:
 	p.logDoc(ctx, res, status, errClass)
 	p.warnBookShape(ctx, doc, chunks)
 	return oneResult{doc: res}
+}
+
+func (p *Pipeline) fillSectionParagraphs(ctx context.Context, id int64, doc contract.Document) error {
+	for i, sec := range doc.Sections {
+		if len(sec.ParagraphStarts) == 0 {
+			continue
+		}
+		if _, err := p.Store.UpdateSectionParagraphStarts(ctx, id, i, sec.ParagraphStarts); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func idsFromRaw(raw json.RawMessage) (string, string) {

@@ -100,7 +100,8 @@ func extractEPUB(ctx context.Context, item Item, ref string, opts Options) (Body
 		if strings.TrimSpace(text) == "" {
 			continue
 		}
-		docs = append(docs, spineDoc{entry: entry, raw: raw, text: text, heading: title, pageHead: xhtmlTitle(raw)})
+		paras := xhtmlBlockParagraphs(raw)
+		docs = append(docs, spineDoc{entry: entry, raw: raw, text: text, heading: title, pageHead: xhtmlTitle(raw), paragraphs: paras})
 	}
 	if len(docs) == 0 {
 		return Body{}, fmt.Errorf("extract epub: no readable sections in %s", display(ref))
@@ -206,11 +207,12 @@ func extractEPUB(ctx context.Context, item Item, ref string, opts Options) (Body
 }
 
 type spineDoc struct {
-	entry    string
-	raw      []byte
-	text     string
-	heading  string
-	pageHead string
+	entry      string
+	raw        []byte
+	text       string
+	heading    string
+	pageHead   string
+	paragraphs []string
 }
 
 func sectionsForDocWarn(d spineDoc, entries []tocEntry, t toc, singleDoc bool, docIndex int) ([]Section, int) {
@@ -232,7 +234,8 @@ func sectionsForDocWarn(d spineDoc, entries []tocEntry, t toc, singleDoc bool, d
 		}
 	}
 	if singleDoc {
-		if secs, ok := splitByHeadings(d.raw); ok {
+		secs, ok := splitByHeadings(d.raw)
+		if ok {
 			return secs, anchorMisses
 		}
 		if len(anchorSecs) > 0 {
@@ -251,10 +254,10 @@ func sectionsForDocWarn(d spineDoc, entries []tocEntry, t toc, singleDoc bool, d
 			title = name
 		}
 	}
-	if title == "" {
+	if strings.TrimSpace(title) == "" {
 		title = fmt.Sprintf("Section %d", docIndex)
 	}
-	return []Section{{Path: []string{title}, Title: title, Text: d.text}}, anchorMisses
+	return []Section{{Path: []string{title}, Title: title, Text: d.text, Paragraphs: d.paragraphs}}, anchorMisses
 }
 
 func (t toc) entriesFor(entry string) []tocEntry {
@@ -283,7 +286,7 @@ func splitByAnchorsWarn(d spineDoc, entries []tocEntry) ([]Section, int) {
 	if err != nil {
 		return nil, len(entries)
 	}
-	text, bounds := anchoredText(doc)
+	text, bounds, blocks := anchoredTextWithBlocks(doc)
 	ordered := make([]tocEntry, 0, len(entries))
 	for _, e := range entries {
 		if _, ok := bounds[e.frag]; ok {
@@ -311,22 +314,55 @@ func splitByAnchorsWarn(d spineDoc, entries []tocEntry) ([]Section, int) {
 		if title == "" {
 			title = d.heading
 		}
-		out = append(out, Section{Path: []string{title}, Title: title, Text: seg})
+		out = append(out, Section{Path: []string{title}, Title: title, Text: seg, Paragraphs: blocksInRange(blocks, start, end)})
 	}
 	return out, misses
 }
 
-// anchoredText walks the parsed document collecting normalized text and the
-// rune offset where each id/name anchor begins.
-func anchoredText(doc *html.Node) (string, map[string]int) {
+type textBlock struct {
+	start, end int
+	text       string
+}
+
+func blocksInRange(blocks []textBlock, start, end int) []string {
+	var out []string
+	for _, b := range blocks {
+		if b.end <= start || b.start >= end {
+			continue
+		}
+		if t := strings.TrimSpace(b.text); t != "" {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// anchoredTextWithBlocks is anchoredText plus block spans in the same byte
+// coordinate space, so a section slice can recover its source paragraphs.
+func anchoredTextWithBlocks(doc *html.Node) (string, map[string]int, []textBlock) {
 	var sb strings.Builder
 	bounds := map[string]int{}
+	var blocks []textBlock
+	type openBlock struct {
+		start int
+		sb    *strings.Builder
+	}
+	var stack []openBlock
 	var walk func(*html.Node)
 	walk = func(n *html.Node) {
 		if n.Type == html.ElementNode {
 			switch n.Data {
 			case "script", "style", "head":
 				return
+			case "p", "li", "blockquote":
+				start := sb.Len()
+				inner := &strings.Builder{}
+				stack = append(stack, openBlock{start: start, sb: inner})
+				defer func() {
+					b := stack[len(stack)-1]
+					stack = stack[:len(stack)-1]
+					blocks = append(blocks, textBlock{start: b.start, end: sb.Len(), text: b.sb.String()})
+				}()
 			}
 			if id := attrValue(n, "id"); id != "" {
 				if _, ok := bounds[id]; !ok {
@@ -348,13 +384,20 @@ func anchoredText(doc *html.Node) (string, map[string]int) {
 				sb.WriteByte(' ')
 			}
 			sb.WriteString(chunk)
+			if len(stack) > 0 {
+				b := &stack[len(stack)-1]
+				if b.sb.Len() > 0 {
+					b.sb.WriteByte(' ')
+				}
+				b.sb.WriteString(chunk)
+			}
 		}
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
 			walk(c)
 		}
 	}
 	walk(doc)
-	return sb.String(), bounds
+	return sb.String(), bounds, blocks
 }
 
 func splitByHeadings(raw []byte) ([]Section, bool) {
@@ -365,6 +408,7 @@ func splitByHeadings(raw []byte) ([]Section, bool) {
 	type piece struct {
 		title string
 		text  strings.Builder
+		paras []string
 	}
 	var pieces []*piece
 	var current *piece
@@ -377,6 +421,17 @@ func splitByHeadings(raw []byte) ([]Section, bool) {
 			case "h1", "h2", "h3":
 				current = &piece{title: strings.Join(strings.Fields(nodeText(n)), " ")}
 				pieces = append(pieces, current)
+				return
+			case "p", "li", "blockquote":
+				if current != nil {
+					if t := strings.Join(strings.Fields(nodeText(n)), " "); t != "" {
+						if len(current.paras) > 0 {
+							current.text.WriteByte(' ')
+						}
+						current.text.WriteString(t)
+						current.paras = append(current.paras, t)
+					}
+				}
 				return
 			}
 		}
@@ -400,7 +455,7 @@ func splitByHeadings(raw []byte) ([]Section, bool) {
 		if p.title == "" || text == "" {
 			continue
 		}
-		out = append(out, Section{Path: []string{p.title}, Title: p.title, Text: text})
+		out = append(out, Section{Path: []string{p.title}, Title: p.title, Text: text, Paragraphs: append([]string(nil), p.paras...)})
 	}
 	if len(out) < 3 {
 		return nil, false
@@ -518,7 +573,7 @@ func splitByParagraphs(paras []string, title string) ([]Section, bool) {
 		if text == "" {
 			continue
 		}
-		out = append(out, Section{Path: path, Title: hText, Text: text})
+		out = append(out, Section{Path: path, Title: hText, Text: text, Paragraphs: append([]string(nil), paras[h.idx+1:end]...)})
 	}
 	if len(out) < 3 {
 		return nil, false
@@ -1146,6 +1201,33 @@ func xhtmlTitle(raw []byte) string {
 	}
 	walk(doc)
 	return strings.TrimSpace(title)
+}
+
+func xhtmlBlockParagraphs(raw []byte) []string {
+	doc, err := html.Parse(bytes.NewReader(raw))
+	if err != nil {
+		return nil
+	}
+	var out []string
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		if n.Type == html.ElementNode {
+			switch n.Data {
+			case "script", "style", "head":
+				return
+			case "p", "li", "blockquote":
+				if t := strings.Join(strings.Fields(nodeText(n)), " "); t != "" {
+					out = append(out, t)
+				}
+				return
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(doc)
+	return out
 }
 
 func xhtmlParagraphs(raw []byte) (paras []string, title string) {

@@ -31,6 +31,10 @@ type fragmentFetcher interface {
 	Get(ctx context.Context, ref string, limit int64) ([]byte, error)
 }
 
+type paragraphExtractor interface {
+	extract(ctx context.Context, page *HTMLPage) (string, []string, error)
+}
+
 // HTMLPage is one fetched page, analysed once so every strategy shares the work
 // and a diagnostic can describe what the page actually looked like.
 type HTMLPage struct {
@@ -270,19 +274,27 @@ type HTMLPipeline struct {
 	Gate       BodyGate
 }
 
-// Run returns the first accepted body, the audit of every attempt, and an error
-// when none was accepted. A non-nil error always carries an ExtractionFailure,
-// so the caller's message explains the page rather than only that it failed.
-func (p HTMLPipeline) Run(ctx context.Context, page *HTMLPage) (string, []Attempt, error) {
+// Parse runs the strategy ladder and returns the accepted text with the
+// paragraphs its accepted strategy found.
+func (p HTMLPipeline) Parse(ctx context.Context, page *HTMLPage) (string, []string, []Attempt, error) {
 	if len(p.Strategies) == 0 {
-		return "", nil, fmt.Errorf("extract html: no strategies configured")
+		return "", nil, nil, fmt.Errorf("extract html: no strategies configured")
 	}
 	attempts := make([]Attempt, 0, len(p.Strategies))
 	for _, s := range p.Strategies {
 		if err := ctx.Err(); err != nil {
-			return "", attempts, err
+			return "", nil, attempts, err
 		}
-		text, err := s.Extract(ctx, page)
+		var (
+			text  string
+			paras []string
+			err   error
+		)
+		if pa, ok := s.(paragraphExtractor); ok {
+			text, paras, err = pa.extract(ctx, page)
+		} else {
+			text, err = s.Extract(ctx, page)
+		}
 		if err != nil {
 			attempts = append(attempts, Attempt{Strategy: s.Name(), Err: err.Error()})
 			continue
@@ -301,12 +313,23 @@ func (p HTMLPipeline) Run(ctx context.Context, page *HTMLPage) (string, []Attemp
 			Verdict:  v.String(),
 		})
 		if v.OK {
-			return text, attempts, nil
+			if len(paras) == 0 {
+				paras = blockParagraphs(text)
+			}
+			return text, paras, attempts, nil
 		}
 	}
-	return "", attempts, &ExtractionFailure{
+	return "", nil, attempts, &ExtractionFailure{
 		Ref:      display(page.Item.File + page.Item.URL),
 		Page:     page,
 		Attempts: attempts,
 	}
+}
+
+// Run returns the first accepted body, the audit of every attempt, and an error
+// when none was accepted. A non-nil error always carries an ExtractionFailure,
+// so the caller's message explains the page rather than only that it failed.
+func (p HTMLPipeline) Run(ctx context.Context, page *HTMLPage) (string, []Attempt, error) {
+	text, _, attempts, err := p.Parse(ctx, page)
+	return text, attempts, err
 }

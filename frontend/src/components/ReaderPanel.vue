@@ -7,7 +7,7 @@ import DownloadDialog from '@/components/DownloadDialog.vue'
 import YouTubePlayer from '@/components/YouTubePlayer.vue'
 import { APIError, getDocument, getDocumentContent, type ContentPage, type DocumentMeta } from '@/lib/api'
 import { citationActions, citationDetails, formatAuthors, formatDate, splitSectionPath } from '@/lib/citation-display'
-import { highlightRange } from '@/lib/highlight'
+import { splitParagraphsWithHighlight, type ParagraphParts } from '@/lib/highlight'
 import { citationPresentation } from '@/lib/links'
 import { startSecondsFromDeepLink, youtubeVideoId } from '@/lib/youtube'
 
@@ -45,12 +45,18 @@ const missingId = computed(() => {
   return id === null || !Number.isFinite(id) || id < 1
 })
 
-const parts = computed(() => {
+const parts = computed<ParagraphParts[] | null>(() => {
   if (!page.value) {
     return null
   }
   const base = page.value.offset
-  return highlightRange(page.value.text, relative(props.charStart, base), relative(props.charEnd, base), page.value.truncated)
+  return splitParagraphsWithHighlight(
+    page.value.text,
+    page.value.paragraph_starts,
+    relative(props.charStart, base),
+    relative(props.charEnd, base),
+    page.value.truncated,
+  )
 })
 
 /** Content offsets are absolute; the fetched page starts at page.offset. */
@@ -383,9 +389,15 @@ watch(
         :href="openVideoHref"
         label="Open video"
       />
-      <p ref="passage" class="text-sm leading-relaxed whitespace-pre-wrap">{{ parts.before }}<mark v-if="parts.mark !== ''" class="rounded bg-yellow-200/70 px-0.5 text-foreground dark:bg-yellow-500/30">{{ parts.mark }}</mark>{{ parts.after }}</p>
-      <p v-if="page.truncated" class="text-muted-foreground text-xs">This passage was shortened.</p>
-      <button v-if="showPlayer" type="button" class="self-start text-sm underline" @click="playFromHere">Play from here</button>
+      <div v-if="parts.length > 1" ref="passage" class="space-y-3">
+        <p
+          v-for="(part, index) in parts"
+          :key="index"
+          class="text-sm leading-relaxed whitespace-pre-wrap"
+        >{{ part.before }}<mark v-if="part.mark !== ''" class="rounded bg-yellow-200/70 px-0.5 text-foreground dark:bg-yellow-500/30">{{ part.mark }}</mark>{{ part.after }}</p>
+      </div>
+      <p v-else ref="passage" class="text-sm leading-relaxed whitespace-pre-wrap">{{ parts[0].before }}<mark v-if="parts[0].mark !== ''" class="rounded bg-yellow-200/70 px-0.5 text-foreground dark:bg-yellow-500/30">{{ parts[0].mark }}</mark>{{ parts[0].after }}</p>
+      <p v-if="page.truncated" class="text-muted-foreground text-xs">This passage was shortened.</p>      <button v-if="showPlayer" type="button" class="self-start text-sm underline" @click="playFromHere">Play from here</button>
     </div>
     <!-- Sticky: the way out of the passage stays reachable however far the
          reader has scrolled. -->

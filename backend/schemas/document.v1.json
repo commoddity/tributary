@@ -75,6 +75,10 @@
           "path": {"type": "array", "maxItems": 16, "items": {"type": "string", "minLength": 1, "maxLength": 256}},
           "title": {"type": "string", "minLength": 1, "maxLength": 256},
           "text": {"type": "string", "minLength": 1},
+          "paragraph_starts": {
+            "type": "array",
+            "items": {"type": "integer", "minimum": 0}
+          },
           "attribution": {
             "type": "object",
             "additionalProperties": false,

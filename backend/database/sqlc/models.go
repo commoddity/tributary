@@ -287,6 +287,7 @@ type Section struct {
 	EndChar           int32
 	ReproducedWork    string
 	ReproducedAuthors []string
+	ParagraphStarts   []byte
 }
 
 type Segment struct {

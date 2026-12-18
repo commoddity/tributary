@@ -86,6 +86,10 @@ type Section struct {
 	Title, Text        string
 	StartChar, EndChar int
 	Attribution        *Attribution
+	// Paragraphs carries source block paragraphs during extraction. It is not
+	// serialized; ParagraphStarts is what persists.
+	Paragraphs      []string
+	ParagraphStarts []int
 }
 
 // Attribution names the work a section reproduces and its authors.
@@ -125,16 +129,15 @@ type Document struct {
 	Kind                        Kind
 	Authors                     []string
 	Source                      Source
-	// PublishedAt is nil when the source stated no date; UpdatedAt is always set.
-	PublishedAt            *time.Time
-	DatePrecision          DatePrecision
-	UpdatedAt              time.Time
-	Language, CanonicalURL *string
-	MediaURL, Summary      *string
-	DurationS              *int
-	Topics                 []Topic
-	Sections               []Section
-	Segments               []Segment
-	Translator, Edition    *string
-	IsJournalism           bool
+	PublishedAt                 *time.Time
+	DatePrecision               DatePrecision
+	UpdatedAt                   time.Time
+	Language, CanonicalURL      *string
+	MediaURL, Summary           *string
+	DurationS                   *int
+	Topics                      []Topic
+	Sections                    []Section
+	Segments                    []Segment
+	Translator, Edition         *string
+	IsJournalism                bool
 }

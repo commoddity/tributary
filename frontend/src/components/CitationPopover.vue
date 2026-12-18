@@ -12,7 +12,8 @@ import {
   citationDetails,
   type CitationAction,
 } from '@/lib/citation-display'
-import { excerptAround } from '@/lib/excerpt'
+import { locate } from '@/lib/excerpt'
+import { splitParagraphsWithHighlight, utf16OffsetToRuneIndex, type ParagraphParts } from '@/lib/highlight'
 
 const props = defineProps<{
   citation: CitationPayload
@@ -26,12 +27,14 @@ const details = computed(() => citationDetails(props.citation))
 const actions = computed(() => citationActions(details.value))
 
 const contextText = ref('')
+const contextParagraphStarts = ref<number[] | undefined>(undefined)
 const contextLoaded = ref(false)
 
 watch(
   () => [props.citation.document_id, props.citation.chunk_id, props.citation.locator] as const,
   () => {
     contextText.value = ''
+    contextParagraphStarts.value = undefined
     contextLoaded.value = false
   },
 )
@@ -49,21 +52,40 @@ async function loadContext() {
       maxChars: 4000,
     })
     contextText.value = page.text.trim()
+    const leading = page.text.slice(0, page.text.length - page.text.trimStart().length)
+    const shiftRunes = Array.from(leading).length
+    contextParagraphStarts.value = page.paragraph_starts
+      ?.map((n) => n - shiftRunes)
+      .filter((n) => n >= 0)
   } catch {
     // Keep the model's quote; the excerpt is a convenience, not the citation.
     contextText.value = ''
+    contextParagraphStarts.value = undefined
   }
 }
 
-/** The paragraph around the cited span, falling back to the quote alone. */
-const excerpt = computed(() => {
+/** Per-paragraph excerpt slices, preserving a highlight across breaks. */
+const excerptParagraphs = computed<ParagraphParts[] | null>(() => {
   if (contextText.value === '') return null
-  const parts = excerptAround(contextText.value, details.value.quote)
-  return parts
+  const text = contextText.value
+  const span = locate(text, details.value.quote)
+  if (span === null) {
+    return splitParagraphsWithHighlight(text, contextParagraphStarts.value, undefined, undefined, true)
+  }
+  const start = Math.max(0, span.start - 420)
+  const end = Math.min(text.length, span.end + 420)
+  const sub = text.slice(start, end)
+  const startRune = utf16OffsetToRuneIndex(text, start)
+  const subRuneLen = utf16OffsetToRuneIndex(text, end) - startRune
+  const shifted = contextParagraphStarts.value
+    ?.map((n) => n - startRune)
+    .filter((n) => n >= 0 && n < subRuneLen)
+  const starts = shifted && shifted.length > 0 && shifted[0] !== 0 ? [0, ...shifted] : shifted
+  return splitParagraphsWithHighlight(sub, starts, span.start - start, span.end - start, false)
 })
 
 /** Whether any passage text is available to show. */
-const hasPassage = computed(() => excerpt.value !== null || details.value.quote !== '')
+const hasPassage = computed(() => excerptParagraphs.value !== null || details.value.quote !== '')
 
 /** A citation with nothing but a number still needs a usable accessible name. */
 const triggerLabel = computed(() => {
@@ -185,13 +207,24 @@ const open = ref(false)
           class="-mx-4 mt-3 min-h-0 shrink overflow-y-auto border-border bg-popover px-4 py-3 max-h-[min(50vh,22rem)]"
           data-testid="citation-passage"
         >
-          <blockquote v-if="excerpt" class="border-l-2 pl-3 text-sm leading-relaxed">
-            <span class="text-muted-foreground">{{ excerpt.before }}</span>
-            <mark
-              v-if="excerpt.mark !== ''"
-              class="bg-yellow-200/60 text-foreground dark:bg-yellow-500/25"
-            >{{ excerpt.mark }}</mark>
-            <span class="text-muted-foreground">{{ excerpt.after }}</span>
+          <blockquote v-if="excerptParagraphs && excerptParagraphs.length > 0" class="border-l-2 pl-3 text-sm leading-relaxed">
+            <div v-if="excerptParagraphs.length > 1" class="space-y-2">
+              <p
+                v-for="(part, index) in excerptParagraphs"
+                :key="index"
+              ><span class="text-muted-foreground">{{ part.before }}</span><mark
+                  v-if="part.mark !== ''"
+                  class="bg-yellow-200/60 text-foreground dark:bg-yellow-500/25"
+                >{{ part.mark }}</mark><span class="text-muted-foreground">{{ part.after }}</span></p>
+            </div>
+            <template v-else>
+              <span class="text-muted-foreground">{{ excerptParagraphs[0]!.before }}</span>
+              <mark
+                v-if="excerptParagraphs[0]!.mark !== ''"
+                class="bg-yellow-200/60 text-foreground dark:bg-yellow-500/25"
+              >{{ excerptParagraphs[0]!.mark }}</mark>
+              <span class="text-muted-foreground">{{ excerptParagraphs[0]!.after }}</span>
+            </template>
           </blockquote>
           <blockquote v-else class="border-l-2 pl-3 text-sm leading-relaxed italic">
             {{ details.quote }}

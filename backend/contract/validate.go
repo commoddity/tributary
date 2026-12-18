@@ -305,7 +305,7 @@ func (v *validator) section(path string, raw json.RawMessage) (Section, bool) {
 	if !ok {
 		return Section{}, false
 	}
-	v.unknown(path, obj, "path", "title", "text", "attribution")
+	v.unknown(path, obj, "path", "title", "text", "attribution", "paragraph_starts")
 	var s Section
 	if items, ok := v.requiredArray(obj, path, "path"); ok {
 		if len(items) > 16 {
@@ -330,7 +330,33 @@ func (v *validator) section(path string, raw json.RawMessage) (Section, bool) {
 	if raw, ok := obj["attribution"]; ok && !isNull(raw) {
 		s.Attribution = v.attribution(path+"/attribution", raw)
 	}
+	if raw, ok := obj["paragraph_starts"]; ok && !isNull(raw) {
+		s.ParagraphStarts = v.paragraphStarts(path+"/paragraph_starts", raw)
+	}
 	return s, true
+}
+
+func (v *validator) paragraphStarts(path string, raw json.RawMessage) []int {
+	items, ok := v.array(path, raw)
+	if !ok {
+		return nil
+	}
+	out := make([]int, 0, len(items))
+	prev := -1
+	for i, item := range items {
+		p := fmt.Sprintf("%s/%d", path, i)
+		n, ok := v.integer(p, item)
+		if !ok {
+			continue
+		}
+		if n < 0 || (i > 0 && int(n) <= prev) {
+			v.invalid(p)
+			continue
+		}
+		prev = int(n)
+		out = append(out, int(n))
+	}
+	return out
 }
 
 func (v *validator) attribution(path string, raw json.RawMessage) *Attribution {

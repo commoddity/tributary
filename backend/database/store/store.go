@@ -222,6 +222,7 @@ func insertSectionsSegments(ctx context.Context, q db.Querier, id int64, d contr
 			DocumentID: id, Ordinal: int32(i), Path: sec.Path, Title: sec.Title, Text: sec.Text,
 			StartChar: int32(sec.StartChar), EndChar: int32(sec.EndChar),
 			ReproducedWork: work, ReproducedAuthors: nonNilStrings(authors),
+			ParagraphStarts: encodeParagraphStarts(sec.ParagraphStarts),
 		}); err != nil {
 			return fmt.Errorf("store: section %d: %w", i, err)
 		}
@@ -296,6 +297,77 @@ func insertChunksWithKeep(ctx context.Context, q db.Querier, documentID, embeddi
 		}
 	}
 	return nil
+}
+
+// UpdateSectionParagraphStarts sets a section's paragraph offsets only when
+// still NULL, returning rows affected. It never touches section text, chunks,
+// or embeddings.
+func (s *Store) UpdateSectionParagraphStarts(ctx context.Context, documentID int64, ordinal int, starts []int) (int64, error) {
+	enc := encodeParagraphStarts(starts)
+	if enc == nil {
+		return 0, nil
+	}
+	n, err := db.New(s.pool).UpdateSectionParagraphStarts(ctx, db.UpdateSectionParagraphStartsParams{
+		DocumentID: documentID, Ordinal: int32(ordinal), Starts: enc,
+	})
+	if err != nil {
+		return 0, fmt.Errorf("store: update section paragraph starts: %w", err)
+	}
+	return n, nil
+}
+
+// BackfillSection is one section row scanned for paragraph backfill.
+type BackfillSection struct {
+	DocumentID      int64
+	Provider        string
+	ExternalID      string
+	Kind            contract.Kind
+	ContentKind     string
+	CanonicalURL    string
+	MediaURL        string
+	Ordinal         int
+	Text            string
+	ParagraphStarts []int
+}
+
+// ListDocumentSectionsForBackfill returns article and book sections with their
+// document locator, in document and ordinal order, including any section still
+// missing paragraph_starts.
+func (s *Store) ListDocumentSectionsForBackfill(ctx context.Context) ([]BackfillSection, error) {
+	rows, err := db.New(s.pool).ListDocumentSectionsForBackfill(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("store: list sections for backfill: %w", err)
+	}
+	out := make([]BackfillSection, len(rows))
+	for i, r := range rows {
+		out[i] = BackfillSection{
+			DocumentID: r.DocumentID, Provider: r.Provider, ExternalID: r.ExternalID,
+			Kind: contract.Kind(r.Kind), ContentKind: r.ContentKind,
+			CanonicalURL: textString(r.CanonicalUrl), MediaURL: textString(r.MediaUrl),
+			Ordinal: int(r.Ordinal), Text: r.Text,
+			ParagraphStarts: decodeParagraphStarts(r.ParagraphStarts),
+		}
+	}
+	return out, nil
+}
+
+// SecurityChecksums returns digest strings for section text, chunks, and chunk
+// embeddings so a backfill run can prove it changed nothing else.
+func (s *Store) SecurityChecksums(ctx context.Context) (sectionText, chunks, embeddings string, err error) {
+	q := db.New(s.pool)
+	sectionText, err = q.ChecksumSectionText(ctx)
+	if err != nil {
+		return "", "", "", fmt.Errorf("store: checksum section text: %w", err)
+	}
+	chunks, err = q.ChecksumChunks(ctx)
+	if err != nil {
+		return "", "", "", fmt.Errorf("store: checksum chunks: %w", err)
+	}
+	embeddings, err = q.ChecksumChunkEmbeddings(ctx)
+	if err != nil {
+		return "", "", "", fmt.Errorf("store: checksum chunk embeddings: %w", err)
+	}
+	return sectionText, chunks, embeddings, nil
 }
 
 // FindDocument returns the id of a provider's document. A missing document

@@ -61,6 +61,26 @@ describe('ReaderPanel', () => {
     vi.restoreAllMocks()
   })
 
+  it('renders one <p> per paragraph when paragraph_starts is present and keeps highlight within each', async () => {
+    const content = {
+      document_id: 42,
+      section: ['Part I', 'Chapter 2'],
+      offset: 0,
+      text: 'alpha beta gamma delta',
+      paragraph_starts: [0, 10],
+      truncated: false,
+    }
+    stubFetch(content)
+    const wrapper = mount(ReaderPanel, { props: { ...spanProps, charStart: 6, charEnd: 16 } })
+    await flushPromises()
+    const paragraphs = wrapper.findAll('p.leading-relaxed')
+    expect(paragraphs).toHaveLength(2)
+    expect(paragraphs[0]!.text()).toBe('alpha beta')
+    expect(paragraphs[0]!.find('mark').text()).toBe('beta')
+    expect(paragraphs[1]!.element.textContent).toBe(' gamma delta')
+    expect(paragraphs[1]!.find('mark').element.textContent).toBe(' gamma')
+  })
+
   it('loads the document and content and marks the cited span', async () => {
     const content = {
       document_id: 42,

@@ -28,14 +28,14 @@ func extractHTML(ctx context.Context, item Item, ref string, opts Options) (Body
 	if len(pipeline.Strategies) == 0 {
 		pipeline.Strategies = DefaultHTMLStrategies
 	}
-	text, attempts, err := pipeline.Run(ctx, page)
+	text, paragraphs, attempts, err := pipeline.Parse(ctx, page)
 	if err != nil {
 		return Body{}, err
 	}
 	_ = attempts
 
 	title := titleFor(page, "")
-	return Body{Sections: []Section{{Path: []string{title}, Title: title, Text: text}}}, nil
+	return Body{Sections: []Section{{Path: []string{title}, Title: title, Text: text, Paragraphs: paragraphs}}}, nil
 }
 
 func removeElements(n *html.Node) {

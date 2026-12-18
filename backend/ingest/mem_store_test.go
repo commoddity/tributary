@@ -310,6 +310,20 @@ func splitKey(k string) (string, string, bool) {
 	return "", "", false
 }
 
+func (m *memStore) UpdateSectionParagraphStarts(_ context.Context, documentID int64, ordinal int, starts []int) (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	d, ok := m.byID[documentID]
+	if !ok || ordinal < 0 || ordinal >= len(d.doc.Sections) {
+		return 0, errors.New("missing")
+	}
+	if d.doc.Sections[ordinal].ParagraphStarts != nil {
+		return 0, nil
+	}
+	d.doc.Sections[ordinal].ParagraphStarts = append([]int(nil), starts...)
+	return 1, nil
+}
+
 func (m *memStore) docCount() int {
 	m.mu.Lock()
 	defer m.mu.Unlock()

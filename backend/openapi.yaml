@@ -402,6 +402,10 @@ components:
         truncated: {type: boolean}
         deep_link: {type: string}
         source_link: {type: string, description: Absolute URL of the full original. Empty when the host is denied.}
+        paragraph_starts:
+          type: array
+          items: {type: integer, minimum: 0}
+          description: Rune offsets relative to text where each paragraph begins; omitted when absent or single-paragraph.
     Expand:
       type: object
       required: [chunk_id, title, kind, text, locator, deep_link, truncated]

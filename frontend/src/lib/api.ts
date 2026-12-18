@@ -353,6 +353,7 @@ export type ContentPage = {
   next_offset?: number;
   truncated: boolean;
   deep_link?: string;
+  paragraph_starts?: number[];
 };
 
 export type ExpandUnit = {

@@ -23,13 +23,14 @@ type FetchRequest struct {
 
 // FetchResult is one untrimmed page. Text is empty when MaxChars is 0.
 type FetchResult struct {
-	Document   DocumentInfo
-	Section    []string
-	Offset     int
-	Text       string
-	NextOffset *int
-	DeepLink   string
-	SourceLink string
+	Document        DocumentInfo
+	Section         []string
+	Offset          int
+	Text            string
+	NextOffset      *int
+	DeepLink        string
+	SourceLink      string
+	ParagraphStarts []int
 }
 
 // DocumentSection is one heading in a document's contents list.
@@ -73,7 +74,7 @@ func (s *Service) Fetch(ctx context.Context, req FetchRequest) (FetchResult, err
 		info.Sections = documentSections(titles)
 		return FetchResult{Document: info, Offset: req.Offset}, nil
 	}
-	body, section, base, err := s.pageSource(ctx, req, meta.ContentKind)
+	body, section, base, secStarts, err := s.pageSource(ctx, req, meta.ContentKind)
 	if err != nil {
 		return FetchResult{}, err
 	}
@@ -82,6 +83,7 @@ func (s *Service) Fetch(ctx context.Context, req FetchRequest) (FetchResult, err
 		offset = 0
 	}
 	text, next := PageText(body, offset, req.MaxChars)
+	pageStarts := pageParagraphStarts(secStarts, offset, len([]rune(text)))
 	links := reading.Link(reading.LinkInput{
 		Kind: info.Kind, Title: info.Title, CanonicalURL: info.CanonicalURL, MediaURL: info.MediaURL,
 		DocumentID: info.ID, SectionPath: section, Passage: text,
@@ -93,42 +95,67 @@ func (s *Service) Fetch(ctx context.Context, req FetchRequest) (FetchResult, err
 	}
 	return FetchResult{
 		Document: info, Section: section, Offset: offset + base, Text: text, NextOffset: next,
-		DeepLink: links.DeepLink, SourceLink: links.SourceLink,
+		DeepLink: links.DeepLink, SourceLink: links.SourceLink, ParagraphStarts: pageStarts,
 	}, nil
 }
 
-func (s *Service) pageSource(ctx context.Context, req FetchRequest, contentKind string) (string, []string, int, error) {
+func (s *Service) pageSource(ctx context.Context, req FetchRequest, contentKind string) (string, []string, int, []int, error) {
 	if contentKind == "segments" {
 		if req.Section != nil {
-			return "", nil, 0, &Error{Code: CodeInvalidSection}
+			return "", nil, 0, nil, &Error{Code: CodeInvalidSection}
 		}
 		segments, err := s.store.ListReadingSegments(ctx, req.DocumentID)
 		if err != nil {
-			return "", nil, 0, err
+			return "", nil, 0, nil, err
 		}
 		parts := make([]string, len(segments))
 		for i, seg := range segments {
 			parts[i] = seg.Text
 		}
-		return strings.Join(parts, "\n\n"), nil, 0, nil
+		return strings.Join(parts, "\n\n"), nil, 0, nil, nil
 	}
 	sections, err := s.store.ListReadingSections(ctx, req.DocumentID)
 	if err != nil {
-		return "", nil, 0, err
+		return "", nil, 0, nil, err
 	}
 	if req.Section == nil {
 		parts := make([]string, len(sections))
+		var starts []int
+		cursor := 0
 		for i, sec := range sections {
 			parts[i] = sec.Text
+			if i > 0 {
+				cursor += 2
+			}
+			for _, start := range sec.ParagraphStarts {
+				starts = append(starts, cursor+start)
+			}
+			cursor += len([]rune(sec.Text))
 		}
-		return strings.Join(parts, "\n\n"), nil, 0, nil
+		return strings.Join(parts, "\n\n"), nil, 0, starts, nil
 	}
 	for _, sec := range sections {
 		if equalPath(sec.Path, req.Section) {
-			return sec.Text, append([]string{}, sec.Path...), sec.StartChar, nil
+			return sec.Text, append([]string{}, sec.Path...), sec.StartChar, append([]int(nil), sec.ParagraphStarts...), nil
 		}
 	}
-	return "", nil, 0, ErrSectionNotFound
+	return "", nil, 0, nil, ErrSectionNotFound
+}
+
+func pageParagraphStarts(starts []int, offset, pageLen int) []int {
+	var out []int
+	for _, start := range starts {
+		if start >= offset && start < offset+pageLen {
+			out = append(out, start-offset)
+		}
+	}
+	if len(out) == 0 || out[0] != 0 {
+		out = append([]int{0}, out...)
+	}
+	if len(out) < 2 {
+		return nil
+	}
+	return out
 }
 
 func documentSections(titles []store.ReadingSectionTitle) []DocumentSection {

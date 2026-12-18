@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/commoddity/tributary/backend/policy"
@@ -111,11 +112,58 @@ func (h *handler) getContent(w http.ResponseWriter, r *http.Request) {
 		copied := append([]string{}, got.Section...)
 		path = &copied
 	}
+	body := shown.Body()
+	starts := clipParagraphStarts(rebaseParagraphStarts(got.Text, body, got.ParagraphStarts), len([]rune(body)))
 	writeJSON(w, http.StatusOK, contentJSON{
-		DocumentID: id, Section: path, Offset: got.Offset, Text: shown.Body(),
+		DocumentID: id, Section: path, Offset: got.Offset, Text: body,
 		NextOffset: got.NextOffset, Truncated: shown.Truncated(), DeepLink: shown.DeepLink(),
-		SourceLink: got.SourceLink,
+		SourceLink: got.SourceLink, ParagraphStarts: starts,
 	})
+}
+
+func rebaseParagraphStarts(pageText, body string, starts []int) []int {
+	if len(starts) == 0 || body == pageText {
+		return starts
+	}
+	if body == "" {
+		return nil
+	}
+	byteIdx := strings.Index(pageText, body)
+	if byteIdx < 0 {
+		return nil
+	}
+	shift := len([]rune(pageText[:byteIdx]))
+	bodyLen := len([]rune(body))
+	out := make([]int, 0, len(starts))
+	for _, n := range starts {
+		if n < shift || n >= shift+bodyLen {
+			continue
+		}
+		out = append(out, n-shift)
+	}
+	if len(out) == 0 || out[0] != 0 {
+		out = append([]int{0}, out...)
+	}
+	return out
+}
+
+func clipParagraphStarts(starts []int, bodyLen int) *[]int {
+	if len(starts) == 0 || bodyLen == 0 {
+		return nil
+	}
+	out := make([]int, 0, len(starts))
+	prev := -1
+	for _, n := range starts {
+		if n < 0 || n >= bodyLen || n <= prev {
+			return nil
+		}
+		prev = n
+		out = append(out, n)
+	}
+	if len(out) < 2 || out[0] != 0 {
+		return nil
+	}
+	return &out
 }
 
 func (h *handler) documentID(w http.ResponseWriter, r *http.Request) (int64, bool) {
@@ -149,14 +197,15 @@ type documentSectionJSON struct {
 }
 
 type contentJSON struct {
-	DocumentID int64     `json:"document_id"`
-	Section    *[]string `json:"section"`
-	Offset     int       `json:"offset"`
-	Text       string    `json:"text"`
-	NextOffset *int      `json:"next_offset,omitempty"`
-	Truncated  bool      `json:"truncated"`
-	DeepLink   string    `json:"deep_link"`
-	SourceLink string    `json:"source_link,omitempty"`
+	DocumentID      int64     `json:"document_id"`
+	Section         *[]string `json:"section"`
+	Offset          int       `json:"offset"`
+	Text            string    `json:"text"`
+	NextOffset      *int      `json:"next_offset,omitempty"`
+	Truncated       bool      `json:"truncated"`
+	DeepLink        string    `json:"deep_link"`
+	SourceLink      string    `json:"source_link,omitempty"`
+	ParagraphStarts *[]int    `json:"paragraph_starts,omitempty"`
 }
 
 type topicJSON struct {
