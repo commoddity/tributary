@@ -3,7 +3,7 @@ import type { CitationPayload, ResearchTurnPayload } from './api'
 export type ReportSection = NonNullable<ResearchTurnPayload['sections']>[number]
 export type ReportContradiction = NonNullable<ResearchTurnPayload['contradictions']>[number]
 
-export type ReportView = 'comparison' | 'timeline' | 'prose'
+export type ReportView = 'comparison' | 'timeline' | 'simple' | 'prose'
 
 export type WorkColumn = {
   /** What the column is headed with: a work, a period, or the section's title. */
@@ -31,6 +31,7 @@ export function reportView(payload: { method?: string; compiled?: boolean }): Re
   if (payload.compiled) return 'prose'
   if (payload.method === 'compare-sources') return 'comparison'
   if (payload.method === 'build-a-timeline') return 'timeline'
+  if (payload.method === 'simple-retrieval') return 'simple'
   return 'prose'
 }
 
@@ -219,4 +220,59 @@ export function mergeRevisions(
     }
   }
   return { rounds, unresolved }
+}
+
+
+/** SimpleRetrievalItem is one work in a Simple Retrieval answer, with the citation
+ * that supplies its title link and the section paragraphs that explain it. */
+export type SimpleRetrievalItem = {
+  title: string
+  citation: CitationPayload | null
+  sections: ReportSection[]
+}
+
+/** SimpleRetrievalGroups is a Simple Retrieval answer's two lists. A list is empty
+ * when no section belongs to that kind, so the view draws only the present ones. */
+export type SimpleRetrievalGroups = {
+  books: SimpleRetrievalItem[]
+  articles: SimpleRetrievalItem[]
+}
+
+/** citationForSection finds the citation whose work a section explains. The section
+ * identity is the work title, and the first footnote is the fallback the server
+ * always sends for a cited section. */
+export function citationForSection(
+  section: ReportSection,
+  citations: CitationPayload[],
+): CitationPayload | null {
+  const title = (section.identity ?? section.title).trim().toLowerCase()
+  if (title !== '') {
+    const match = citations.find((item) => (item.title ?? '').trim().toLowerCase() === title)
+    if (match) return match
+  }
+  const n = section.blocks.flatMap((block) => block.footnotes)[0]
+  if (n === undefined) return null
+  return citations.find((item) => item.n === n) ?? null
+}
+
+/** simpleRetrievalGroups splits an answer into Books and Articles by each work's
+ * citation kind, keeping payload order; a kind outside those two is left out. */
+export function simpleRetrievalGroups(
+  sections: ReportSection[],
+  citations: CitationPayload[],
+): SimpleRetrievalGroups {
+  const books: SimpleRetrievalItem[] = []
+  const articles: SimpleRetrievalItem[] = []
+  for (const section of sections) {
+    const citation = citationForSection(section, citations)
+    const kind = (citation?.kind ?? '').trim().toLowerCase()
+    const item: SimpleRetrievalItem = {
+      title: (section.identity ?? section.title).trim() || section.title,
+      citation,
+      sections: [section],
+    }
+    if (kind === 'book') books.push(item)
+    else if (kind === 'article') articles.push(item)
+  }
+  return { books, articles }
 }

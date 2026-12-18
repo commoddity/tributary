@@ -50,9 +50,19 @@ const compare = [
   },
 ]
 
+const retrieval = [
+  'How did the river valley change after the dam?',
+  'What did the new reservoir change for farmers?',
+  'Why did the fish return to the upper reaches?',
+  'Which towns grew fastest along the canal?',
+  'How did the irrigation districts settle their water rights?',
+  'What changed for the fishermen after the sluice was built?',
+]
+
 const pools: SuggestionPools = {
   'literature-review': survey.map((question) => ({ question })),
   'compare-sources': compare,
+  'simple-retrieval': retrieval.map((question) => ({ question })),
 }
 
 function mountSession(overrides: Partial<{
@@ -236,12 +246,16 @@ describe('NewResearchSession', () => {
   it('states the chosen method\'s own sentence under the control', async () => {
     const wrapper = mountSession({
       blurbs: {
+        'simple-retrieval': 'Answer directly from the corpus.',
         'literature-review': 'Survey the range of positions.',
         'compare-sources': 'Set two or more sources beside each other on one question.',
       },
     })
     const blurb = () => wrapper.get('[data-testid="example-blurb"]').text()
     expect(blurb()).toBe('Survey the range of positions.')
+
+    await wrapper.get('[data-testid="example-method-simple-retrieval"]').trigger('click')
+    expect(blurb()).toBe('Answer directly from the corpus.')
 
     await wrapper.get('[data-testid="example-method-compare-sources"]').trigger('click')
     expect(blurb()).toBe('Set two or more sources beside each other on one question.')
@@ -373,10 +387,11 @@ describe('NewResearchSession', () => {
     wrapper.unmount()
   })
 
-  it('offers the three methods as one control, the first written one selected', () => {
+  it('offers the four methods as one control, with Literature Review selected by default', () => {
     const wrapper = mountSession()
     const segments = wrapper.findAll('[data-testid^="example-method-"]')
     expect(segments.map((segment) => segment.text())).toEqual([
+      'Simple Retrieval',
       'Literature Review',
       'Compare Sources',
       'Build A Timeline',
@@ -386,10 +401,26 @@ describe('NewResearchSession', () => {
   })
 
   it('disables the segment of a method whose pool is not written yet', () => {
-    const wrapper = mountSession()
+    const wrapper = mountSession({ pools: { 'literature-review': pools['literature-review']! } })
     const timeline = wrapper.get('[data-testid="example-method-build-a-timeline"]')
     expect(timeline.attributes('disabled')).toBeDefined()
     expect(timeline.attributes('title')).toContain('still being written')
+    wrapper.unmount()
+  })
+
+  it('offers the simple-retrieval segment and redraws it on a repeat click', async () => {
+    const wrapper = mountSession()
+    await wrapper.get('[data-testid="example-method-simple-retrieval"]').trigger('click')
+    const first = bubbleTexts(wrapper)
+    expect(first.length).toBe(3)
+
+    await wrapper.get('[data-testid="example-method-simple-retrieval"]').trigger('click')
+    const second = bubbleTexts(wrapper)
+    expect(second.length).toBe(3)
+    for (const question of second) {
+      expect(first).not.toContain(question)
+      expect(retrieval).toContain(question)
+    }
     wrapper.unmount()
   })
 
@@ -505,10 +536,10 @@ describe('NewResearchSession', () => {
     wrapper.unmount()
   })
 
-  it('leaves the setup alone until a question is actually chosen', async () => {
+  it('emits the method when a segment is chosen and stages on a question click', async () => {
     const wrapper = mountSession()
     await wrapper.get('[data-testid="example-method-compare-sources"]').trigger('click')
-    expect(wrapper.emitted('method')).toBeUndefined()
+    expect(wrapper.emitted('method')?.[0]?.[0]).toBe('compare-sources')
     expect(wrapper.emitted('stage')).toBeUndefined()
 
     await wrapper.findAll('[data-testid="suggestion-bubble"]')[0]!.trigger('click')

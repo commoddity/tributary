@@ -239,14 +239,17 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 	next := result.Next
 	reason := result.Reason
 	if spend > job.BudgetUSD {
-		next = BudgetRoute(evidence)
-		reason = "budget_exhausted"
+		directDone := next == Done && job.Method == simpleRetrievalMethod
+		if !directDone {
+			next = BudgetRoute(evidence)
+			reason = "budget_exhausted"
+		}
 	}
 	rounds := job.ReviewRounds
 	if State(job.State) == Reviewing && (next == Harvesting || next == Writing) {
 		rounds = job.ReviewRounds + 1
 	}
-	if err := Allowed(State(job.State), next, job.ReviewRounds, job.FollowUpOf != uuid.Nil); err != nil {
+	if err := AllowedFor(job.Method, State(job.State), next, job.ReviewRounds, job.FollowUpOf != uuid.Nil); err != nil {
 		_ = e.Backend.Release(clean, worker, job.ID)
 		return false, err
 	}

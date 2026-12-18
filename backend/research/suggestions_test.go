@@ -182,7 +182,7 @@ func TestEnsurePoolGeneratesOnlyWhenTheCorpusChanged(t *testing.T) {
 	if !generated {
 		t.Fatal("an empty store was not filled")
 	}
-	if p.writes != 2 {
+	if p.writes != 3 {
 		t.Fatalf("writes = %d, want one per method a corpus description can fill", p.writes)
 	}
 
@@ -193,7 +193,7 @@ func TestEnsurePoolGeneratesOnlyWhenTheCorpusChanged(t *testing.T) {
 	if generated {
 		t.Fatal("a pool for this corpus was regenerated")
 	}
-	if p.writes != 2 {
+	if p.writes != 3 {
 		t.Fatalf("writes = %d after a second pass, want no new write", p.writes)
 	}
 
@@ -202,10 +202,10 @@ func TestEnsurePoolGeneratesOnlyWhenTheCorpusChanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !generated || p.writes != 4 {
-		t.Fatalf("generated = %v, writes = %d; want a regeneration of both fillable methods", generated, p.writes)
+	if !generated || p.writes != 6 {
+		t.Fatalf("generated = %v, writes = %d; want a regeneration of every fillable method", generated, p.writes)
 	}
-	if len(p.byFingerprint) != 1 || len(p.byFingerprint["f2"]) != 2 {
+	if len(p.byFingerprint) != 1 || len(p.byFingerprint["f2"]) != 3 {
 		t.Fatalf("the store holds %d pools: %v", len(p.byFingerprint), p.byFingerprint)
 	}
 	if len(p.byFingerprint["f2"][methodLiteratureReview]) != 1 {
@@ -306,6 +306,19 @@ func TestGenerateSuggestionsDialsReasoningDown(t *testing.T) {
 }
 
 var _ model.Model = (*scriptModel)(nil)
+
+func TestSuggestionPromptFileNamesTheSimpleRetrievalWriter(t *testing.T) {
+	file, err := suggestionPromptFile(simpleRetrievalMethod)
+	if err != nil {
+		t.Fatalf("suggestionPromptFile: %v", err)
+	}
+	if file != simpleSuggestionsPrompt {
+		t.Fatalf("file = %q, want %q", file, simpleSuggestionsPrompt)
+	}
+	if _, err := suggestionPromptFile("unknown-method"); err == nil {
+		t.Fatal("an unknown method got a suggestion prompt")
+	}
+}
 
 func TestGenerateSuggestionsTopsUpWithoutRephrasings(t *testing.T) {
 	first := `{"questions":["How did enclosure change land tenure?"]}`

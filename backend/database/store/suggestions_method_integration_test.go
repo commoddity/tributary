@@ -22,7 +22,7 @@ func TestSuggestionMethodRejectsAMethodTheCheckDoesNotName(t *testing.T) {
 		t.Fatal("a method the CHECK does not name was stored")
 	}
 
-	for _, method := range []string{"literature-review", "compare-sources", "build-a-timeline"} {
+	for _, method := range []string{"literature-review", "compare-sources", "build-a-timeline", "simple-retrieval"} {
 		if _, err := testStore.pool.Exec(ctx,
 			"INSERT INTO research_suggestions (question, fingerprint, method) VALUES ($1, $2, $3)",
 			"A shipped method's question?", "fingerprint-check", method); err != nil {

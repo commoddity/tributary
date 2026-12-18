@@ -90,7 +90,7 @@ func TestABodyOnlyShippedMethodStillSplits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"build-a-timeline", "compare-sources", "literature-review"} {
+	for _, name := range []string{"build-a-timeline", "compare-sources", "literature-review", "simple-retrieval"} {
 		m, err := cat.Get(name)
 		if err != nil {
 			t.Fatal(err)

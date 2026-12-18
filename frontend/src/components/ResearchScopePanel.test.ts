@@ -13,6 +13,7 @@ const methods = [
     requirement: 'At least 2 works',
   },
   { name: 'build-a-timeline', description: 'Order by period.', needs_range: true },
+  { name: 'simple-retrieval', description: 'Answer directly from the corpus.' },
 ]
 
 const kinds = [
@@ -375,6 +376,23 @@ describe('ResearchScopePanel', () => {
     const emitted = wrapper.emitted('save') as [[{ newsMode: string; selectedKinds: string[] }]]
     expect(emitted[0][0].selectedKinds).toEqual(['book', 'article'])
     expect(emitted[0][0].newsMode).toBe('all')
+    wrapper.unmount()
+  })
+
+  it('keeps method, types and news for simple-retrieval and hides sources and the date range', async () => {
+    const wrapper = mountPanel({ method: 'simple-retrieval' })
+    await openPanel(wrapper)
+    expect(body('method-picker')).not.toBeNull()
+    expect(body('scope-kinds')).not.toBeNull()
+    expect(body('scope-news')).not.toBeNull()
+    expect(body('scope-works')).toBeNull()
+    expect(body('scope-range')).toBeNull()
+    const order = Array.from(
+      (body('scope-panel-float') as HTMLElement).querySelectorAll(
+        '[data-testid="method-picker"], [data-testid="scope-kinds"], [data-testid="scope-news"], [data-testid="scope-works"], [data-testid="scope-range"]',
+      ),
+    ).map((el) => el.getAttribute('data-testid'))
+    expect(order).toEqual(['method-picker', 'scope-kinds', 'scope-news'])
     wrapper.unmount()
   })
 

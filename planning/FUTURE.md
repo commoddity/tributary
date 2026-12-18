@@ -360,5 +360,5 @@ counted.
 
 - **What:** The three paid live research runs (one per method) and their follow-up questions that T110 asked for, taken after T106–T109 landed.
 - **Why deferred:** F18 T110 was archived complete with the MVP unclosed; its pre-flight commits are in history and the live runs were never run or recorded (`planning/completed/mvp/README.md`).
-- **Depends on:** v0-beta F04's automated research loop, which can exercise the same three methods with the recorded cost caveat.
-- **How to start:** Run one comparison, one timeline and one survey against the real corpus under an explicit cost cap, read each bundle, and record findings as a v0-beta F04 input.
+- **Depends on:** v0-beta F05's automated research loop, which can exercise the same three methods with the recorded cost caveat.
+- **How to start:** Run one comparison, one timeline and one survey against the real corpus under an explicit cost cap, read each bundle, and record findings as a v0-beta F05 input.

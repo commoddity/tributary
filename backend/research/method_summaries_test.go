@@ -13,7 +13,7 @@ func TestMethodSummariesCarryTheDeclaration(t *testing.T) {
 	}
 	svc := &Service{
 		Methods:     &catalog,
-		MethodNames: []string{"compare-sources", "build-a-timeline", "literature-review"},
+		MethodNames: []string{"compare-sources", "build-a-timeline", "literature-review", "simple-retrieval"},
 	}
 	byName := map[string]map[string]any{}
 	for _, entry := range svc.MethodSummaries() {
@@ -35,6 +35,18 @@ func TestMethodSummariesCarryTheDeclaration(t *testing.T) {
 	if byName["literature-review"]["works_mode"] != skills.WorksAdd {
 		t.Fatalf("literature-review works_mode = %v, want add", byName["literature-review"]["works_mode"])
 	}
+	direct := byName["simple-retrieval"]
+	if direct["name"] != "simple-retrieval" {
+		t.Fatalf("simple-retrieval name = %v", direct["name"])
+	}
+	if direct["description"] == "" || direct["when_to_use"] == "" {
+		t.Fatalf("simple-retrieval summary = %v, want description and when_to_use", direct)
+	}
+	for _, key := range []string{"works_mode", "requirement", "needs_range"} {
+		if direct[key] != nil {
+			t.Fatalf("simple-retrieval carries %s = %v, want none", key, direct[key])
+		}
+	}
 }
 
 func TestOnlyTheTimelineAsksForADateControl(t *testing.T) {
@@ -44,7 +56,7 @@ func TestOnlyTheTimelineAsksForADateControl(t *testing.T) {
 	}
 	svc := &Service{
 		Methods:     &catalog,
-		MethodNames: []string{"compare-sources", "build-a-timeline", "literature-review"},
+		MethodNames: []string{"compare-sources", "build-a-timeline", "literature-review", "simple-retrieval"},
 	}
 	byName := map[string]map[string]any{}
 	for _, entry := range svc.MethodSummaries() {

@@ -684,3 +684,24 @@ func TestEngineStepCarriesJobOwnerAsSubject(t *testing.T) {
 	}
 	_ = job
 }
+
+func TestSimpleRetrievalCompletesInOneStep(t *testing.T) {
+	mem := newMem()
+	eng := engine(mem, nil)
+	eng.Steps = map[State]Step{
+		Planning: func(context.Context, store.ResearchJob) (StepResult, error) {
+			return StepResult{Next: Done}, nil
+		},
+	}
+	job, err := eng.Create(context.Background(), "owner", "q", simpleRetrievalMethod, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustRun(t, eng, "w")
+	mustState(t, mem, job.ID, Done)
+	events, _ := mem.Events(context.Background(), job.ID)
+	effects, _ := mem.Effects(context.Background(), job.ID)
+	if events != 1 || effects != 1 {
+		t.Fatalf("events=%d effects=%d, want 1 and 1", events, effects)
+	}
+}

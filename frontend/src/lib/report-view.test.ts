@@ -10,6 +10,7 @@ import {
   proseWithoutSections,
   readDisagreements,
   reportView,
+  simpleRetrievalGroups,
   type ReportSection,
 } from './report-view'
 
@@ -149,6 +150,10 @@ describe('reportView', () => {
     expect(reportView({ method: 'literature-review' })).toBe('prose')
   })
 
+  it('reads simple retrieval off the method', () => {
+    expect(reportView({ method: 'simple-retrieval' })).toBe('simple')
+  })
+
   it('keeps a survey as prose when its sections happen to declare works', () => {
     const payload = { method: 'literature-review', sections: [work('A Study', 'What it argues')] }
     expect(reportView(payload)).toBe('prose')
@@ -280,5 +285,29 @@ describe('placeDisagreements', () => {
     const placed = placeDisagreements(readDisagreements([pair(98, 2)], citations), columns)
     expect([...placed.byWork.keys()]).toEqual(['Another Study'])
     expect(placed.unplaced).toHaveLength(0)
+  })
+})
+
+
+describe('simpleRetrievalGroups', () => {
+  const sections: ReportSection[] = [
+    { identity: 'A Book', identity_kind: 'work', title: 'A Book', blocks: [{ text: 'It explains [1].', footnotes: [1] }] },
+    { identity: 'An Article', identity_kind: 'work', title: 'An Article', blocks: [{ text: 'It argues [2].', footnotes: [2] }] },
+  ]
+  const refs = [
+    { n: 1, quote: 'q', title: 'A Book', kind: 'book' },
+    { n: 2, quote: 'q', title: 'An Article', kind: 'article' },
+  ]
+
+  it('splits books and articles into their own lists', () => {
+    const grouped = simpleRetrievalGroups(sections, refs)
+    expect(grouped.books.map((item) => item.title)).toEqual(['A Book'])
+    expect(grouped.articles.map((item) => item.title)).toEqual(['An Article'])
+  })
+
+  it('leaves a kind with no work empty so the view can omit it', () => {
+    const grouped = simpleRetrievalGroups([sections[1]!], refs)
+    expect(grouped.books).toEqual([])
+    expect(grouped.articles).toHaveLength(1)
   })
 })

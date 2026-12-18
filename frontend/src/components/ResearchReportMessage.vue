@@ -6,6 +6,7 @@ import CitedAnswer from '@/components/CitedAnswer.vue'
 import CitationMark from '@/components/CitationMark.vue'
 import ComparisonView from '@/components/ComparisonView.vue'
 import SectionHeading from '@/components/SectionHeading.vue'
+import SimpleRetrievalView from '@/components/SimpleRetrievalView.vue'
 import TimelineView from '@/components/TimelineView.vue'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import type { CitationPayload, ResearchTurnPayload } from '@/lib/api'
@@ -207,6 +208,12 @@ watch(
       />
       <TimelineView
         v-else-if="view === 'timeline'"
+        :payload="payload"
+        :citations="citations"
+        @open="(citation: CitationPayload) => emit('open', citation)"
+      />
+      <SimpleRetrievalView
+        v-else-if="view === 'simple'"
         :payload="payload"
         :citations="citations"
         @open="(citation: CitationPayload) => emit('open', citation)"

@@ -19,6 +19,7 @@ const (
 	surveySuggestionsPrompt   = "research_suggestions.prompt"
 	compareSuggestionsPrompt  = "research_suggestions_compare.prompt"
 	timelineSuggestionsPrompt = "research_suggestions_timeline.prompt"
+	simpleSuggestionsPrompt   = "research_suggestions_simple.prompt"
 )
 
 // SuggestionPoolSize is how many questions one generation call asks for.
@@ -90,6 +91,8 @@ func suggestionPromptFile(method string) (string, error) {
 		return compareSuggestionsPrompt, nil
 	case methodTimeline:
 		return timelineSuggestionsPrompt, nil
+	case simpleRetrievalMethod:
+		return simpleSuggestionsPrompt, nil
 	default:
 		return "", fmt.Errorf("research: no example prompt for the method %q", method)
 	}
@@ -809,4 +812,4 @@ func EnsurePool(ctx context.Context, d SuggestionsDeps) (generated bool, err err
 	return true, nil
 }
 
-var suggestionMethods = []string{methodLiteratureReview, methodCompareSources, methodTimeline}
+var suggestionMethods = []string{methodLiteratureReview, methodCompareSources, methodTimeline, simpleRetrievalMethod}

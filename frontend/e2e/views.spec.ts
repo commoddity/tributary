@@ -1,8 +1,8 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 
 /**
- * One thread holding all three shapes, so the three views are proved in one sign-in:
- * a comparison's columns, a timeline's axis, and a survey that draws neither.
+ * One thread holding all four shapes, so the four views are proved in one sign-in:
+ * a comparison's columns, a timeline's axis, a survey's prose and simple retrieval's lists.
  */
 const THREAD = '0b6f5f2e-0b3a-4b6b-9d7e-6c1f2a3b4c5d'
 
@@ -19,6 +19,30 @@ const citations = [
   { n: 2, quote: 'It settled.', title: 'A Study', published_at: '1990-05-01T00:00:00Z' },
   { n: 3, quote: 'It fell.', title: 'Another Study', published_at: '2010-01-01T00:00:00Z' },
   { n: 4, quote: 'No date.', title: 'Undated' },
+]
+
+const simpleCitations = [
+  {
+    n: 1,
+    quote: 'A passage from the book.',
+    title: 'A Study',
+    kind: 'book',
+    document_id: 101,
+    deep_link: '/read/101?chunk=11',
+    source_name: 'Study Press',
+    authors: ['A. Writer'],
+    source_link: 'https://example.test/study',
+  },
+  {
+    n: 2,
+    quote: 'A passage from the article.',
+    title: 'Another Study',
+    kind: 'article',
+    document_id: 102,
+    deep_link: '/read/102?chunk=12',
+    source_name: 'Study Gazette',
+    source_link: 'https://example.test/article',
+  },
 ]
 
 const question = {
@@ -97,6 +121,37 @@ const timeline = {
         identity: 'the later period',
         identity_kind: 'period',
         blocks: [{ text: 'It settled [3].', footnotes: [3] }],
+      },
+    ],
+    contradictions: [],
+    open_questions: [],
+  },
+}
+
+const simple = {
+  id: 'turn-r-1',
+  role: 'assistant',
+  kind: 'research_report',
+  content: 'These works answer it [1].\n\nOne explains the river [1].\n\nTwo argues why it matters [2].',
+  created_at: '2026-01-01T00:04:00Z',
+  citations: simpleCitations,
+  payload: {
+    job_id: 'job-r',
+    method: 'simple-retrieval',
+    summary: 'These works answer it [1].',
+    exports: {},
+    sections: [
+      {
+        title: 'A Study',
+        identity: 'A Study',
+        identity_kind: 'work',
+        blocks: [{ text: 'One explains the river [1].', footnotes: [1] }],
+      },
+      {
+        title: 'Another Study',
+        identity: 'Another Study',
+        identity_kind: 'work',
+        blocks: [{ text: 'Two argues why it matters [2].', footnotes: [2] }],
       },
     ],
     contradictions: [],
@@ -203,9 +258,9 @@ async function fulfill(route: Route) {
           conversations: [
             {
               id: THREAD,
-              title: 'Three shapes',
+              title: 'Four shapes',
               created_at: '2026-01-01T00:00:00Z',
-              updated_at: '2026-01-01T00:03:00Z',
+              updated_at: '2026-01-01T00:04:00Z',
             },
           ],
         }),
@@ -217,7 +272,7 @@ async function fulfill(route: Route) {
           id: THREAD,
           created_at: '2026-01-01T00:00:00Z',
           updated_at: '2026-01-01T00:03:00Z',
-          messages: [question, comparison, timeline, survey],
+          messages: [question, comparison, timeline, survey, simple],
         }),
       )
       return
@@ -237,7 +292,7 @@ test('a comparison draws a column per work and no axis', async ({ page }) => {
   await openThread(page)
 
   const reports = page.locator('[data-testid="research-report"]')
-  await expect(reports).toHaveCount(3, { timeout: 30_000 })
+  await expect(reports).toHaveCount(4, { timeout: 30_000 })
   const comparisonReport = reports.nth(0)
   const comparison = comparisonReport.locator('[data-testid="comparison-view"]')
   await expect(comparison).toBeVisible({ timeout: 30_000 })
@@ -255,7 +310,7 @@ test('a timeline draws its periods on an axis, in the plan order, and names the 
   await openThread(page)
 
   const reports = page.locator('[data-testid="research-report"]')
-  await expect(reports).toHaveCount(3, { timeout: 30_000 })
+  await expect(reports).toHaveCount(4, { timeout: 30_000 })
   const timelineReport = reports.nth(1)
   const timeline = timelineReport.locator('[data-testid="timeline-view"]')
   await expect(timeline).toBeVisible({ timeout: 30_000 })
@@ -276,10 +331,42 @@ test('a timeline draws its periods on an axis, in the plan order, and names the 
 test('a survey draws neither view', async ({ page }) => {
   await openThread(page)
 
-  await expect(page.locator('[data-testid="research-report"]')).toHaveCount(3, { timeout: 30_000 })
+  await expect(page.locator('[data-testid="research-report"]')).toHaveCount(4, { timeout: 30_000 })
   const reports = page.locator('[data-testid="research-report"]')
   const survey = reports.nth(2)
   await expect(survey).toContainText('The term narrowed')
   await expect(survey.locator('[data-testid="comparison-view"]')).toHaveCount(0)
   await expect(survey.locator('[data-testid="timeline-view"]')).toHaveCount(0)
+})
+
+test('a simple-retrieval answer draws books and articles lists with links and citations', async ({
+  page,
+}) => {
+  await openThread(page)
+
+  const reports = page.locator('[data-testid="research-report"]')
+  await expect(reports).toHaveCount(4, { timeout: 30_000 })
+  const simpleReport = reports.nth(3)
+  const view = simpleReport.locator('[data-testid="simple-retrieval-view"]')
+  await expect(view).toBeVisible({ timeout: 30_000 })
+  await expect(view.getByTestId('simple-group-books')).toBeVisible()
+  await expect(view.getByTestId('simple-group-articles')).toBeVisible()
+  await expect(view.getByTestId('simple-group-heading')).toHaveText(['Books', 'Articles'])
+  await expect(view.getByTestId('simple-item')).toHaveCount(2)
+
+  const bookTitle = view.getByTestId('simple-group-books').getByTestId('simple-item-title')
+  await expect(bookTitle).toHaveText('A Study')
+  await expect(bookTitle).toHaveAttribute('href', /^\/read\/101/)
+  const canonical = view.getByTestId('simple-group-books').getByTestId('simple-item-canonical')
+  await expect(canonical).toHaveAttribute('href', 'https://example.test/study')
+  await expect(canonical).toHaveAttribute('target', '_blank')
+  await expect(canonical).toHaveText('Open Original')
+  await expect(view.getByTestId('simple-group-books').getByTestId('simple-item-subheader')).toHaveText(
+    'A. Writer · Study Press',
+  )
+  await expect(view.getByTestId('simple-item-explanation').first()).toContainText('One explains the river')
+  const chips = view.locator('button[aria-label^="Citation "]')
+  await expect(chips).toHaveCount(2)
+  await chips.first().click()
+  await expect(page.getByTestId('citation-passage')).toBeVisible()
 })

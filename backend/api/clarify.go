@@ -283,7 +283,11 @@ func (h *clarifyHandler) reserveUsage(w http.ResponseWriter, r *http.Request, su
 	if h.deps.Limiter == nil {
 		return nil, true
 	}
-	handle, err := h.deps.Limiter.Reserve(r.Context(), usage.ReserveInput{
+	ctx := r.Context()
+	if id, ok := auth.IdentityFromContext(ctx); ok && id.Has(auth.AdminManage) {
+		ctx = auth.WithLimitExempt(ctx)
+	}
+	handle, err := h.deps.Limiter.Reserve(ctx, usage.ReserveInput{
 		Subject: subject, Kind: usage.KindQuick, RequestID: uuid.New(), PromptBytes: promptBytes,
 	})
 	if err == nil {

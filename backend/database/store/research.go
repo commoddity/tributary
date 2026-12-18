@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/commoddity/tributary/backend/auth"
 	db "github.com/commoddity/tributary/backend/database/sqlc"
 )
 
@@ -127,43 +128,45 @@ func (s *Store) CreateResearchJob(ctx context.Context, owner, question, method s
 		if err != nil {
 			return err
 		}
-		n, err := q.CountOwnedResearchJobsSince(ctx, db.CountOwnedResearchJobsSinceParams{
-			OwnerSubject: owner, Since: timestamptz(day),
-		})
-		if err != nil {
-			return err
-		}
-		if int(n) >= int(settings.DailyResearch) {
-			return &ErrLimitReached{Limit: "daily", ResetAt: day.Add(24 * time.Hour)}
-		}
-		spend, err := q.SumMonthlySpend(ctx, db.SumMonthlySpendParams{
-			Subject: owner, Since: timestamptz(month),
-		})
-		if err != nil {
-			return err
-		}
-		outstanding, err := q.SumOutstandingReservations(ctx, db.SumOutstandingReservationsParams{
-			Subject:       owner,
-			Since:         timestamptz(month),
-			MaxAgeSeconds: reservationMaxAgeSeconds,
-		})
-		if err != nil {
-			return err
-		}
-		spendF, err := numericFloat(spend)
-		if err != nil {
-			return err
-		}
-		outF, err := numericFloat(outstanding)
-		if err != nil {
-			return err
-		}
-		capUSD, err := numericFloat(settings.MonthlyCapUsd)
-		if err != nil {
-			return err
-		}
-		if capUSD <= 0 || spendF+outF+budget > capUSD {
-			return &ErrLimitReached{Limit: "cap", ResetAt: month.AddDate(0, 1, 0)}
+		if !auth.LimitExempt(ctx) {
+			n, err := q.CountOwnedResearchJobsSince(ctx, db.CountOwnedResearchJobsSinceParams{
+				OwnerSubject: owner, Since: timestamptz(day),
+			})
+			if err != nil {
+				return err
+			}
+			if int(settings.DailyResearch) > 0 && int(n) >= int(settings.DailyResearch) {
+				return &ErrLimitReached{Limit: "daily", ResetAt: day.Add(24 * time.Hour)}
+			}
+			spend, err := q.SumMonthlySpend(ctx, db.SumMonthlySpendParams{
+				Subject: owner, Since: timestamptz(month),
+			})
+			if err != nil {
+				return err
+			}
+			outstanding, err := q.SumOutstandingReservations(ctx, db.SumOutstandingReservationsParams{
+				Subject:       owner,
+				Since:         timestamptz(month),
+				MaxAgeSeconds: reservationMaxAgeSeconds,
+			})
+			if err != nil {
+				return err
+			}
+			spendF, err := numericFloat(spend)
+			if err != nil {
+				return err
+			}
+			outF, err := numericFloat(outstanding)
+			if err != nil {
+				return err
+			}
+			capUSD, err := numericFloat(settings.MonthlyCapUsd)
+			if err != nil {
+				return err
+			}
+			if capUSD > 0 && spendF+outF+budget > capUSD {
+				return &ErrLimitReached{Limit: "cap", ResetAt: month.AddDate(0, 1, 0)}
+			}
 		}
 		id, req := uuid.New(), uuid.New()
 		row, err := q.InsertResearchJob(ctx, db.InsertResearchJobParams{

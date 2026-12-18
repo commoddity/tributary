@@ -152,8 +152,8 @@ body {
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
-  /* One hue per method, so the badge reads as that method wherever it appears. No red or
-     green: those are the Stop and Start actions. Cyan at 205, never green beside Start. */
+  /* One hue per method, so the badge reads as that method wherever it appears. Deep green
+     for Simple Retrieval; the other three keep their survey, compare and timeline hues. */
   --method-survey: oklch(0.95 0.035 75);
   --method-survey-border: oklch(0.82 0.09 75);
   --method-survey-text: oklch(0.42 0.09 62);
@@ -163,6 +163,9 @@ body {
   --method-timeline: oklch(0.94 0.03 205);
   --method-timeline-border: oklch(0.8 0.08 205);
   --method-timeline-text: oklch(0.38 0.09 210);
+  --method-retrieval: oklch(0.87 0.07 155);
+  --method-retrieval-border: oklch(0.65 0.11 155);
+  --method-retrieval-text: oklch(0.3 0.09 155);
 }
 
 /* Dark tokens, applied by a class: public/theme.js sets `.dark` before first paint. */
@@ -213,6 +216,9 @@ body {
   --method-timeline: oklch(0.27 0.04 205);
   --method-timeline-border: oklch(0.4 0.07 205);
   --method-timeline-text: oklch(0.85 0.07 205);
+  --method-retrieval: oklch(0.25 0.055 155);
+  --method-retrieval-border: oklch(0.4 0.08 155);
+  --method-retrieval-text: oklch(0.85 0.08 155);
 }
 
 @layer base {

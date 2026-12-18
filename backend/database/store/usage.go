@@ -139,7 +139,7 @@ func (s *Store) limitRefusal(ctx context.Context, tx pgx.Tx, req ReserveRequest)
 	if err != nil {
 		return err
 	}
-	if int(count) >= req.DailyLimit {
+	if req.DailyLimit > 0 && int(count) >= req.DailyLimit {
 		return &ErrLimitReached{Limit: "daily", ResetAt: nextUTCMidnight(req.DayStart)}
 	}
 	return &ErrLimitReached{Limit: "cap", ResetAt: firstOfNextMonth(req.MonthStart)}

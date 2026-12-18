@@ -6,11 +6,12 @@ import MethodBadge from './MethodBadge.vue'
 
 describe('MethodBadge', () => {
   it('names each shipped method, and draws nothing before one is chosen', () => {
-    const names = ['literature-review', 'compare-sources', 'build-a-timeline']
+    const names = ['literature-review', 'compare-sources', 'build-a-timeline', 'simple-retrieval']
     expect(names.map((name) => mount(MethodBadge, { props: { name, testid: 'chip' } }).text())).toEqual([
       'Literature Review',
       'Compare Sources',
       'Build A Timeline',
+      'Simple Retrieval',
     ])
     const empty = mount(MethodBadge, { props: { name: '', testid: 'chip' } })
     expect(empty.find('[data-testid="chip"]').exists()).toBe(false)
@@ -23,10 +24,12 @@ describe('MethodBadge', () => {
     const survey = hueOf('literature-review')
     const compare = hueOf('compare-sources')
     const timeline = hueOf('build-a-timeline')
-    expect(new Set([survey, compare, timeline]).size).toBe(3)
+    const retrieval = hueOf('simple-retrieval')
+    expect(new Set([survey, compare, timeline, retrieval]).size).toBe(4)
     expect(survey).toBe('survey')
     expect(compare).toBe('compare')
     expect(timeline).toBe('timeline')
+    expect(retrieval).toBe('retrieval')
   })
 
   it('tints the chip from its own method tokens, and no other', () => {

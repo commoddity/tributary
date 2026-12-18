@@ -68,7 +68,7 @@ One JSON document, with the run in the order it happened:
 | `jobs[].events[]` | the state machine's transitions, in sequence order. |
 | `jobs[].trace[]` | the recorded steps, in arrival order. |
 | `jobs[].prompt_versions` | the prompt versions **this job recorded as it ran**, keyed by file name. |
-| `prompts[]` | the prompt files **the running binary carries now**, verbatim, with their versions: the plan, harvest, write, review and revise prompts plus the clarification answer prompt. |
+| `prompts[]` | the prompt files **the running binary carries now**, verbatim, with their versions: the plan, harvest, write, review, simple-retrieval judge and write, and revise prompts plus the clarification answer prompt. |
 
 A trace row is one of:
 

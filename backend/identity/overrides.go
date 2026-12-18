@@ -91,9 +91,8 @@ func (o *Overrides) Invalidate(subject string) {
 	o.mu.Unlock()
 }
 
-// orDefault treats a non-positive override as "not set", because a zero daily
-// limit would refuse every request and is never what an operator means by an
-// absent field.
+// orDefault treats a non-positive override as "not set", because zero on a
+// user override means the instance default, not unlimited.
 func orDefault(v, def int) int {
 	if v > 0 {
 		return v

@@ -12,6 +12,8 @@ const props = defineProps<{
   /** blurbs is each method's own sentence, from the server's method list rather than a copy
    * the client invents, so the subheader cannot drift from what the method documents say. */
   blurbs?: Record<string, string>
+  /** method is the setup's current method; when set the chosen segment follows it. */
+  method?: string
 }>()
 
 const counter = computed(() => {
@@ -33,6 +35,7 @@ const counter = computed(() => {
 
 const emit = defineEmits<{
   (e: 'stage', question: string, method: string, works: string[]): void
+  (e: 'method', method: string): void
 }>()
 
 /** SuggestionPick is how many the empty state shows at once. */
@@ -40,6 +43,9 @@ const SuggestionPick = 3
 
 /** offered are the three the client shows, whether or not each has a pool yet. */
 const offered = METHOD_ORDER
+
+/** defaultMethod is the method the control starts on when its pool has examples. */
+const defaultMethod = 'literature-review'
 
 const poolsOf = computed<SuggestionPools>(() => props.pools ?? {})
 
@@ -125,13 +131,25 @@ function choose(method: string) {
   const pool = poolsOf.value[method] ?? []
   if (pool.length === 0) return
   const alreadyActive = active.value === method
-  active.value = method
+  if (props.method === undefined) active.value = method
   if (alreadyActive) {
     shown.value = { ...shown.value, [method]: drawFrom(pool, shown.value[method] ?? []) }
-    return
+  } else {
+    fill(method)
   }
-  fill(method)
+  emit('method', method)
 }
+
+watch(
+  () => props.method,
+  (method) => {
+    if (!method || method === active.value) return
+    const pool = poolsOf.value[method] ?? []
+    if (pool.length === 0) return
+    active.value = method
+    fill(method)
+  },
+)
 
 const current = computed<Suggestion[]>(() => shown.value[active.value] ?? [])
 
@@ -163,9 +181,13 @@ watch(
   () => props.pools,
   () => {
     shown.value = {}
-    const first = offered.find((method) => (poolsOf.value[method]?.length ?? 0) > 0)
+    const hasPool = (method: string) => (poolsOf.value[method]?.length ?? 0) > 0
+    const first = hasPool(defaultMethod)
+      ? defaultMethod
+      : offered.find((method) => hasPool(method))
     active.value = first ?? ''
-    if (first) fill(first)
+    if (first && props.method && hasPool(props.method)) active.value = props.method
+    if (active.value) fill(active.value)
   },
   { immediate: true, deep: true },
 )
@@ -289,7 +311,7 @@ function stage(suggestion: Suggestion) {
           </p>
           <div class="flex flex-wrap items-center justify-center gap-2">
             <div
-              class="divide-border border-border bg-background grid grid-cols-3 divide-x overflow-hidden rounded-full border"
+              class="divide-border border-border bg-background grid grid-cols-4 divide-x overflow-hidden rounded-full border"
               role="radiogroup"
               aria-label="Example method"
               data-testid="example-methods"

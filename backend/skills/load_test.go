@@ -133,7 +133,7 @@ func TestLoadEmbeddedExamples(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	for _, name := range []string{"build-a-timeline", "compare-sources", "literature-review"} {
+	for _, name := range []string{"build-a-timeline", "compare-sources", "literature-review", "simple-retrieval"} {
 		got, err := cat.Get(name)
 		if err != nil || strings.TrimSpace(got.Body) == "" || got.Description == "" || got.WhenToUse == "" {
 			t.Fatalf("%s = %+v %v", name, got, err)
@@ -153,7 +153,7 @@ func TestLoadEmbeddedExamples(t *testing.T) {
 	if err != nil || len(plain.Glossary) != 0 {
 		t.Fatalf("compare-sources glossary = %v %v", plain.Glossary, err)
 	}
-	if cat.EmbeddedCount() != 3 || cat.OperatorCount() != 0 {
+	if cat.EmbeddedCount() != 4 || cat.OperatorCount() != 0 {
 		t.Fatalf("counts embedded=%d operator=%d", cat.EmbeddedCount(), cat.OperatorCount())
 	}
 }
@@ -167,7 +167,7 @@ func TestLogLoadedCountsSources(t *testing.T) {
 	}
 	LogLoaded(log, cat)
 	text := buf.String()
-	for _, want := range []string{`"msg":"methods_loaded"`, `"outcome":"loaded"`, `"embedded":3`, `"operator":0`} {
+	for _, want := range []string{`"msg":"methods_loaded"`, `"outcome":"loaded"`, `"embedded":4`, `"operator":0`} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("log %s missing %s", text, want)
 		}

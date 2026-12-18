@@ -175,6 +175,7 @@ type BundlePrompt struct {
 var bundlePrompts = []string{
 	planPromptFile, harvestPromptFile, writePromptFile, reviewPromptFile, revisePlanPromptFile,
 	relationsPromptFile,
+	simpleJudgePromptFile, simpleWritePromptFile,
 	clarify.PromptFile,
 }
 
@@ -322,7 +323,11 @@ func bundleJob(ctx context.Context, db DebugStore, job store.ResearchJob) (Bundl
 			if out.PromptVersions == nil {
 				out.PromptVersions = map[string]string{}
 			}
-			out.PromptVersions[writePromptFile] = rev.WriteVersion
+			if job.Method == simpleRetrievalMethod {
+				out.PromptVersions[simpleWritePromptFile] = rev.WriteVersion
+			} else {
+				out.PromptVersions[writePromptFile] = rev.WriteVersion
+			}
 		}
 		if rev.ReviewVersion != "" {
 			if out.PromptVersions == nil {

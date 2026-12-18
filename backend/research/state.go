@@ -3,6 +3,7 @@ package research
 
 import (
 	"fmt"
+	"strings"
 )
 
 // State is one place a research job can be.
@@ -33,6 +34,7 @@ type Transition struct {
 	FollowUpOnly bool
 	// OnReviewCap marks the review edge, which a third round may not take.
 	OnReviewCap bool
+	DirectOnly  bool
 }
 
 // Transitions is every allowed move. Allowed refuses anything absent from it,
@@ -46,11 +48,19 @@ var Transitions = []Transition{
 	{From: Reviewing, To: Done},
 	{From: Reviewing, To: Harvesting, OnReviewCap: true},
 	{From: Reviewing, To: Writing, OnReviewCap: true},
+	{From: Planning, To: Done, DirectOnly: true},
 }
 
 // Allowed reports whether the machine permits from → to. A terminal state has no
-// exit, including to itself.
+// exit, including to itself. It is the method-agnostic check; engine callers use
+// AllowedFor so a direct-only edge stays closed to every other method.
 func Allowed(from, to State, reviewRounds int, followUp bool) error {
+	return AllowedFor("", from, to, reviewRounds, followUp)
+}
+
+// AllowedFor reports whether the method permits from → to. DirectOnly edges are
+// allowed only for simpleRetrievalMethod.
+func AllowedFor(method string, from, to State, reviewRounds int, followUp bool) error {
 	if from == to || Terminal(from) {
 		return fmt.Errorf("%w: %s to %s", ErrTransition, from, to)
 	}
@@ -59,6 +69,9 @@ func Allowed(from, to State, reviewRounds int, followUp bool) error {
 	}
 	for _, t := range Transitions {
 		if t.From != from || t.To != to {
+			continue
+		}
+		if t.DirectOnly && !strings.EqualFold(strings.TrimSpace(method), simpleRetrievalMethod) {
 			continue
 		}
 		if t.FollowUpOnly && !followUp {

@@ -323,6 +323,10 @@ func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, http.StatusBadRequest, "invalid_body", "request body is invalid")
 		return
 	}
+	ctx := r.Context()
+	if id.Has(auth.AdminManage) {
+		ctx = auth.WithLimitExempt(ctx)
+	}
 	if strings.TrimSpace(body.Question) == "" || utf8.RuneCountInString(body.Question) > 4000 {
 		h.fail(w, http.StatusBadRequest, "invalid_question", "question is empty or too long")
 		return
@@ -344,7 +348,7 @@ func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
 			h.fail(w, http.StatusBadRequest, "invalid_follow_up", "follow_up_of is not a UUID")
 			return
 		}
-		view, err = h.runner.StartFollowUp(r.Context(), id.Subject, research.FollowUp{
+		view, err = h.runner.StartFollowUp(ctx, id.Subject, research.FollowUp{
 			Parent: parentID, Question: body.Question, Method: body.Method,
 			FocusWorks: body.FocusWorks, FocusOnly: body.FocusOnly,
 		})
@@ -362,7 +366,7 @@ func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
 			h.writeScopeErr(w, serr)
 			return
 		}
-		view, err = h.runner.StartScoped(r.Context(), id.Subject, convID, attach, body.Question, body.Method, body.FocusWorks, body.FocusOnly, scope)
+		view, err = h.runner.StartScoped(ctx, id.Subject, convID, attach, body.Question, body.Method, body.FocusWorks, body.FocusOnly, scope)
 	}
 	if err != nil {
 		h.writeStartErr(w, err, view)

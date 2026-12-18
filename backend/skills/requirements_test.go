@@ -187,4 +187,17 @@ func TestShippedMethodsDeclareWhatTheyNeed(t *testing.T) {
 	if survey.Requires.MinWorks != 0 || survey.Requires.StatedRange || survey.Requires.MinPeriods != 0 {
 		t.Fatalf("literature-review acquired a requirement: %+v", survey.Requires)
 	}
+	direct, err := cat.Get("simple-retrieval")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !direct.Requires.Empty() {
+		t.Fatalf("simple-retrieval acquired a requirement: %+v", direct.Requires)
+	}
+	if direct.WorksMode != "" {
+		t.Fatalf("simple-retrieval works mode = %q, want no works control", direct.WorksMode)
+	}
+	if direct.Description == "" || direct.WhenToUse == "" {
+		t.Fatalf("simple-retrieval is missing its summary: %+v", direct.Summary)
+	}
 }

@@ -140,7 +140,12 @@ describe('ChatView', () => {
 
     await wrapper.get('[data-testid="example-method-compare-sources"]').trigger('click')
     await flushPromises()
-    expect(badge(), 'choosing a segment alone must not set the setup\'s method').toBe('Literature Review')
+    expect(badge(), 'choosing a segment sets the setup method when no draft exists').toBe('Compare Sources')
+
+    await wrapper.get('[data-testid="example-method-literature-review"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="example-method-compare-sources"]').trigger('click')
+    await flushPromises()
 
     const suggestion = wrapper.findAll('[data-testid="suggestion-bubble"]')
       .find((b) => b.find('span').text() === 'Which account leaves out the years?')
@@ -158,6 +163,97 @@ describe('ChatView', () => {
     await wrapper.get('[data-testid="start-research"]').trigger('click')
     await flushPromises()
     expect(bodies[0]).toMatchObject({ question: 'Which account leaves out the years?', method: 'compare-sources' })
+    wrapper.unmount()
+  })
+
+  it('prompts before switching the method when the draft is dirty', async () => {
+    stubStorage()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const target = String(url)
+      if (target.startsWith('/v1/runtime')) return runtimeResponse()
+      if (target.startsWith('/v1/research/suggestions')) {
+        return new Response(JSON.stringify({
+          pools: {
+            'literature-review': [{ question: 'What subjects are in the corpus?' }],
+            'compare-sources': [{ question: 'Which account leaves out the years?', works: [{ title: 'A Work', authors: ['A Author'], year: 1900, kind: 'book' }, { title: 'B Work', authors: ['B Author'], year: 1901, kind: 'book' }] }],
+          },
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.startsWith('/v1/research/methods')) {
+        return new Response(JSON.stringify({
+          methods: [
+            { name: 'literature-review', description: 'Survey the range of positions.', works_mode: 'add' },
+            { name: 'compare-sources', description: 'Set sources beside each other.', works_mode: 'filter' },
+          ],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    const badge = () => wrapper.get('[data-testid="scope-panel-method-label"]').text()
+
+    const suggestion = wrapper.findAll('[data-testid="suggestion-bubble"]')[0]!
+    await suggestion.trigger('click')
+    await flushPromises()
+    const textarea = wrapper.get('[data-testid="new-research-session"] textarea')
+    await textarea.setValue('What subjects are in the corpus? edited')
+    await flushPromises()
+
+    await wrapper.get('[data-testid="example-method-compare-sources"]').trigger('click')
+    await flushPromises()
+    expect(badge(), 'dirty draft holds the method until confirmed').toBe('Literature Review')
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-testid="switch-method-confirm"]')).not.toBeNull()
+    })
+    ;(document.querySelector('[data-testid="switch-method-cancel"]') as HTMLElement).click()
+    await flushPromises()
+    expect(badge()).toBe('Literature Review')
+    expect((wrapper.get('[data-testid="new-research-session"] textarea').element as HTMLTextAreaElement).value)
+      .toBe('What subjects are in the corpus? edited')
+
+    await wrapper.get('[data-testid="example-method-compare-sources"]').trigger('click')
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-testid="switch-method-confirm"]')).not.toBeNull()
+    })
+    ;(document.querySelector('[data-testid="switch-method-confirm"]') as HTMLElement).click()
+    await flushPromises()
+    expect(badge()).toBe('Compare Sources')
+    expect((wrapper.get('[data-testid="new-research-session"] textarea').element as HTMLTextAreaElement).value)
+      .toBe('')
+    wrapper.unmount()
+  })
+
+  it('switches the method without prompting after an example populates the composer', async () => {
+    stubStorage()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const target = String(url)
+      if (target.startsWith('/v1/runtime')) return runtimeResponse()
+      if (target.startsWith('/v1/research/suggestions')) {
+        return new Response(JSON.stringify({
+          pools: {
+            'literature-review': [{ question: 'What subjects are in the corpus?' }],
+            'compare-sources': [{ question: 'Which account leaves out the years?', works: [{ title: 'A Work', authors: ['A Author'], year: 1900, kind: 'book' }, { title: 'B Work', authors: ['B Author'], year: 1901, kind: 'book' }] }],
+          },
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.startsWith('/v1/research/methods')) {
+        return new Response(JSON.stringify({
+          methods: [
+            { name: 'literature-review', description: 'Survey the range of positions.', works_mode: 'add' },
+            { name: 'compare-sources', description: 'Set sources beside each other.', works_mode: 'filter' },
+          ],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    await wrapper.findAll('[data-testid="suggestion-bubble"]')[0]!.trigger('click')
+    await flushPromises()
+
+    await wrapper.get('[data-testid="example-method-compare-sources"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="scope-panel-method-label"]').text()).toBe('Compare Sources')
+    expect(document.querySelector('[data-testid="switch-method-confirm"]')).toBeNull()
     wrapper.unmount()
   })
 
@@ -197,6 +293,9 @@ describe('ChatView', () => {
     const wrapper = await mountChat()
     expect(wrapper.get('[data-testid="scope-panel-icon"]').exists()).toBe(true)
     expect(wrapper.get('[data-testid="scope-panel-method-label"]').text()).toBe('Literature Review')
+    expect(wrapper.get('[data-testid="new-research-session"] textarea').attributes('placeholder')).toBe(
+      'Describe the research plan you would like to begin: what do you want to learn, research, analyze, retrieve or deconstruct...',
+    )
     await wrapper.get('[data-testid="scope-panel-toggle"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="new-research-session"] textarea').attributes('disabled')).toBeDefined()
@@ -219,6 +318,49 @@ describe('ChatView', () => {
     expect(body).toBeDefined()
     expect(body!.kinds).toEqual(['article'])
     expect(body!.include_journalism).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('changes the empty-state placeholder with the chosen method', async () => {
+    stubStorage()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const target = String(url)
+      if (target.startsWith('/v1/runtime')) return runtimeResponse()
+      if (target.startsWith('/v1/facets')) return facetsResponse()
+      if (target.startsWith('/v1/research/methods')) {
+        return new Response(JSON.stringify({
+          methods: [
+            { name: 'literature-review', description: 'Survey the range of positions.' },
+            { name: 'simple-retrieval', description: 'Answer directly from the corpus.' },
+            { name: 'compare-sources', description: 'Set sources beside each other.' },
+            { name: 'build-a-timeline', description: 'Order by period.', needs_range: true },
+          ],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    const placeholder = () => wrapper.get('[data-testid="new-research-session"] textarea').attributes('placeholder')
+    expect(placeholder()).toContain('Describe the research plan')
+
+    await wrapper.get('[data-testid="scope-panel-toggle"]').trigger('click')
+    await flushPromises()
+    const pick = async (method: string) => {
+      ;(document.querySelector(`[data-testid="method-choice-${method}"]`) as HTMLElement).click()
+      await flushPromises()
+      ;(document.querySelector('[data-testid="scope-save"]') as HTMLElement).click()
+      await flushPromises()
+    }
+    await pick('simple-retrieval')
+    expect(placeholder()).toBe('What question do you want answered from the corpus?')
+    await wrapper.get('[data-testid="scope-panel-toggle"]').trigger('click')
+    await flushPromises()
+    await pick('compare-sources')
+    expect(placeholder()).toBe('What claim or question do you want to compare across sources?')
+    await wrapper.get('[data-testid="scope-panel-toggle"]').trigger('click')
+    await flushPromises()
+    await pick('build-a-timeline')
+    expect(placeholder()).toBe('How did a concept, idea or practice change over time?')
     wrapper.unmount()
   })
 
@@ -1034,7 +1176,7 @@ describe('ChatView', () => {
       expect(wrapper.text()).not.toContain('Searches')
       const question = wrapper.get('[data-testid="research-question"]')
       expect(question.html()).toContain('text-balance')
-      expect(question.text()).toContain('Research question')
+      expect(question.text()).toContain('Literature Review')
       const transcript = wrapper.get('[role="log"]')
       expect(transcript.element.contains(question.element)).toBe(false)
       expect(wrapper.find('[data-testid="research-status"]').exists()).toBe(false)
@@ -1487,6 +1629,70 @@ describe('ChatView', () => {
       })
       expect(clarifyCalls).toBe(0)
       wrapper.unmount()
+    })
+
+    it('hides the clarify and research actions after a simple-retrieval report', async () => {
+      const wrapper = await mountReportThread(async () => listResponse(), { method: 'simple-retrieval' })
+      expect(wrapper.find('[data-testid="follow-up-action-clarify"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="follow-up-action-further"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="follow-up-panel"]').exists()).toBe(false)
+      const submit = wrapper.get('[data-testid="composer-dock"] button[type="submit"]')
+      expect(submit.attributes('aria-label')).toBe('Retrieval')
+      wrapper.unmount()
+    })
+
+    it('does not pre-fill the follow-up composer with the question just asked', async () => {
+      stubStorage()
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: 'What does the corpus say?', state: 'done',
+            method: 'simple-retrieval', conversation_id: 'c1', plan: {},
+          }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/research/job-1/events')) return sse([])
+        if (target.includes('/v1/conversations/c1')) {
+          return new Response(JSON.stringify({
+            id: 'c1', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-02T00:00:00Z',
+            messages: [
+              { id: 'm1', role: 'user', content: 'What does the corpus say?', created_at: '2026-01-01T00:01:00Z' },
+              {
+                id: 'm2', role: 'assistant', content: 'An answer [1].', kind: 'research_report',
+                citations: [{ n: 1, document_id: 42, title: 'A Work', quote: 'q' }],
+                payload: { job_id: 'job-1', exports: {}, method: 'simple-retrieval' },
+                created_at: '2026-01-01T00:02:00Z',
+              },
+            ],
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return listResponse()
+      }))
+      const wrapper = await mountChat()
+      const area = wrapper.get('[data-testid="new-research-session"] textarea')
+      await area.setValue('What does the corpus say?')
+      await wrapper.get('form').trigger('submit')
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-report"]').exists()).toBe(true)
+      })
+      const followUpBox = wrapper.get('[data-testid="composer-dock"] textarea')
+      expect((followUpBox.element as HTMLTextAreaElement).value).toBe('')
+      expect(followUpBox.attributes('placeholder')).toContain('answers directly from the corpus')
+      wrapper.unmount()
+    })
+
+    it('changes the post-report placeholder with the report method', async () => {
+      const wrapper = await mountReportThread(async () => listResponse())
+      const placeholder = () => wrapper.get('textarea[placeholder]').attributes('placeholder')
+      expect(placeholder()).toBe('Ask a follow-up in this thread — it will plan a new research turn.')
+      wrapper.unmount()
+
+      const simple = await mountReportThread(async () => listResponse(), { method: 'simple-retrieval' })
+      expect(simple.get('textarea[placeholder]').attributes('placeholder')).toBe(
+        'Ask a follow-up — it answers directly from the corpus without a plan.',
+      )
+      simple.unmount()
     })
 
     it('rejoins a job that is still running when the thread is reopened', async () => {

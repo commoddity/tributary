@@ -10,6 +10,7 @@ func TestShapeForNamesTheKeyEachMethodTitlesItsSectionsWith(t *testing.T) {
 		methodCompareSources:    {key: sectionKindWork, everyOne: true},
 		methodTimeline:          {key: sectionKindPeriod},
 		methodLiteratureReview:  {key: sectionKindSubQuestion},
+		simpleRetrievalMethod:   {key: sectionKindSubQuestion},
 		"a method nobody added": {key: sectionKindSubQuestion},
 	}
 	for method, want := range cases {
@@ -27,7 +28,7 @@ func TestShapeForIgnoresCaseAndSpaceAroundAMethodName(t *testing.T) {
 }
 
 func TestOnlyAComparisonReadsEveryWork(t *testing.T) {
-	for _, method := range []string{methodTimeline, methodLiteratureReview} {
+	for _, method := range []string{methodTimeline, methodLiteratureReview, simpleRetrievalMethod} {
 		if shapeFor(method).everyWorkRead {
 			t.Fatalf("%s demands every work read, which only a comparison does", method)
 		}

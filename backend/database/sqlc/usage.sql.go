@@ -128,9 +128,10 @@ WITH guard AS (
 INSERT INTO usage_reservations (subject, kind, request_id, estimate_usd)
 SELECT $1, $2, $3, $4::numeric
 FROM guard
-WHERE guard.daily_count < $5::bigint
-  AND guard.spend_usd + guard.outstanding_usd < $6::numeric
-  AND guard.spend_usd + guard.outstanding_usd + $4::numeric <= $6::numeric
+WHERE ($5::bigint <= 0 OR guard.daily_count < $5::bigint)
+  AND ($6::numeric <= 0
+       OR (guard.spend_usd + guard.outstanding_usd < $6::numeric
+           AND guard.spend_usd + guard.outstanding_usd + $4::numeric <= $6::numeric))
 RETURNING id, subject, kind, request_id, estimate_usd, created_at
 `
 
@@ -147,6 +148,8 @@ type ReserveUsageParams struct {
 
 // The guard is evaluated in the same statement as the insert, so a concurrent
 // request cannot slip past a check made a moment earlier.
+// A non-positive limit is unlimited, so an exempt caller can pass zero for
+// either the daily count or the monthly cap.
 func (q *Queries) ReserveUsage(ctx context.Context, arg ReserveUsageParams) (UsageReservation, error) {
 	row := q.db.QueryRow(ctx, reserveUsage,
 		arg.Subject,
