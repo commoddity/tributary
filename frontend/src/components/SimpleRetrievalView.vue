@@ -93,7 +93,7 @@ function proseOf(section: ReportSection): string {
             <span class="flex shrink-0 items-center gap-2">
               <span
                 v-if="itemDate(item)"
-                class="inline-flex items-center rounded-full border border-emerald-300/70 bg-emerald-50 px-2 py-0.5 text-[0.7rem] leading-none font-medium text-emerald-700 tabular-nums dark:border-emerald-400/40 dark:bg-emerald-500/15 dark:text-emerald-300"
+                class="border-border bg-muted text-muted-foreground inline-flex items-center rounded-full border px-2 py-0.5 text-[0.7rem] leading-none font-medium tabular-nums"
                 data-testid="simple-item-date"
               >
                 {{ itemDate(item) }}

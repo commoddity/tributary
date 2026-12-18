@@ -114,7 +114,8 @@ describe('SimpleRetrievalView', () => {
     expect(dates).toHaveLength(1)
     expect(dates[0]!.text()).toContain('1972')
     expect(dates[0]!.classes().join(' ')).toContain('rounded-full')
-    expect(dates[0]!.classes().join(' ')).toContain('border-emerald')
+    expect(dates[0]!.classes().join(' ')).toContain('border-border')
+    expect(dates[0]!.classes().join(' ')).not.toContain('emerald')
     wrapper.unmount()
   })
 
