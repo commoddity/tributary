@@ -58,7 +58,27 @@ func cleanPDFPages(pages []document.Page) *richdoc.Document {
 			prevEndedHyphen = strings.HasSuffix(text, "-")
 		}
 	}
-	return &richdoc.Document{Blocks: blocks}
+	return &richdoc.Document{Blocks: promotePDFChapterHeadings(blocks)}
+}
+
+var pdfChapterHeading = regexp.MustCompile(`(?i)^(chapter|part|book)\s+([0-9]{1,3}|[ivxlcdm]{1,8}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)(?:\s*[:.\-–—]?\s+|$)`)
+
+func promotePDFChapterHeadings(blocks []richdoc.Block) []richdoc.Block {
+	for i, b := range blocks {
+		para, ok := b.(richdoc.Paragraph)
+		if !ok {
+			continue
+		}
+		text := strings.Join(strings.Fields(renderInlines(para.Inlines)), " ")
+		if len([]rune(text)) > 100 || !pdfChapterHeading.MatchString(text) {
+			continue
+		}
+		if strings.HasSuffix(strings.TrimSpace(text), ".") || isWrappedTail(text) {
+			continue
+		}
+		blocks[i] = richdoc.Heading{Level: 2, Inlines: para.Inlines}
+	}
+	return blocks
 }
 
 type furnitureKeys struct {
@@ -143,13 +163,18 @@ func normalizeFurnitureKey(text string) (string, bool) {
 	if len(fields) == 0 {
 		return "", false
 	}
-	var kept []string
+	start, end := 0, len(fields)
 	hasNum := false
-	for _, f := range fields {
-		if furnitureNumber.MatchString(strings.ToLower(f)) {
-			hasNum = true
-			continue
-		}
+	if furnitureNumber.MatchString(strings.ToLower(fields[0])) && len(fields) > 1 {
+		hasNum = true
+		start = 1
+	}
+	if end > start+1 && furnitureNumber.MatchString(strings.ToLower(fields[end-1])) {
+		hasNum = true
+		end--
+	}
+	var kept []string
+	for _, f := range fields[start:end] {
 		trimmed := strings.ToLower(strings.Trim(f, ".,;:!?\"'“”‘’()[]{}—–-"))
 		if trimmed != "" {
 			kept = append(kept, trimmed)

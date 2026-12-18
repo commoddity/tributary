@@ -82,3 +82,46 @@ func TestSectionsFromRichdoc_mergesBareNumeralChapterHeading(t *testing.T) {
 		t.Fatalf("title = %q, want %q", secs[0].Title, want)
 	}
 }
+
+func TestPromotePDFChapterHeadings_splitsPlainChapterParagraphs(t *testing.T) {
+	doc := &richdoc.Document{Blocks: []richdoc.Block{
+		paraBlock("BOOK ONE"),
+		paraBlock("The first chapter body paragraph."),
+		paraBlock("Chapter Two"),
+		paraBlock("The second chapter body paragraph."),
+	}}
+	got := promotePDFChapterHeadings(doc.Blocks)
+	headingCount := 0
+	for _, b := range got {
+		if _, ok := b.(richdoc.Heading); ok {
+			headingCount++
+		}
+	}
+	if headingCount != 2 {
+		t.Fatalf("headings promoted = %d, want 2", headingCount)
+	}
+}
+
+func TestNormalizeFurnitureKey_stripsLeadingAndTrailingPageNumber(t *testing.T) {
+	cases := map[string]string{
+		"64 The Accumulation of Waste Companion": "the accumulation of waste companion",
+		"The Accumulation of Waste Companion 65": "the accumulation of waste companion",
+	}
+	for in, want := range cases {
+		got, hasNum := normalizeFurnitureKey(in)
+		if !hasNum || got != want {
+			t.Fatalf("normalizeFurnitureKey(%q) = (%q, %v), want (%q, true)", in, got, hasNum, want)
+		}
+	}
+}
+
+func TestDropEPUBDotLeaderSections_removesTOCHeadings(t *testing.T) {
+	sections := []Section{
+		{Title: "Preface ............................................................................................", Text: "Contents Preface .... 3 Introduction .... 5"},
+		{Title: "Chapter 1 - Ancient Society", Text: "Ancient body text."},
+	}
+	got := dropEPUBDotLeaderSections(sections)
+	if len(got) != 1 || got[0].Title != "Chapter 1 - Ancient Society" {
+		t.Fatalf("sections = %+v", got)
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"regexp"
 	"sort"
 	"strings"
 	"unicode"
@@ -185,6 +186,7 @@ func extractEPUB(ctx context.Context, item Item, ref string, opts Options) (Body
 	}
 	sections = dropLeadingTitleStubs(sections, bookTitleFromOPF(pkg.Metadata.Title))
 	sections = mergeTitleOnlySections(sections)
+	sections = dropEPUBDotLeaderSections(sections)
 	if len(sections) == 0 {
 		return Body{}, fmt.Errorf("extract epub: no readable sections in %s", display(ref))
 	}
@@ -279,15 +281,29 @@ func sectionsForDocWarn(d spineDoc, entries []tocEntry, t toc, singleDoc bool, d
 			return anchorSecs, anchorMisses
 		}
 		paras, _, _ := xhtmlParagraphs(d.raw)
+		if len(paras) == 0 {
+			paras = d.paragraphs
+		}
 		if secs, ok := splitByParagraphs(paras, title); ok {
 			return secs, anchorMisses
 		}
 		if secs, ok := splitByUnnumberedTitles(paras); ok {
 			return secs, anchorMisses
 		}
+		if secs, ok := splitByEmbeddedChapterLabels(paras); ok {
+			return secs, anchorMisses
+		}
 	}
 	if len(anchorSecs) > 0 {
 		return anchorSecs, anchorMisses
+	}
+	if !singleDoc && len([]rune(d.text)) > 60_000 {
+		if secs, ok := splitByParagraphs(d.paragraphs, d.heading); ok {
+			return secs, anchorMisses
+		}
+		if secs, ok := splitByUnnumberedTitles(d.paragraphs); ok {
+			return secs, anchorMisses
+		}
 	}
 	if title == "" {
 		if name, ok := t.entriesFirstTitle(d.entry); ok {
@@ -688,6 +704,15 @@ func splitByParagraphs(paras []string, title string) ([]Section, bool) {
 		}
 	}
 	runLen := func(kind string) int {
+		if kind == "marker" {
+			best := 0
+			for _, c := range cands {
+				if c.kind == kind {
+					best++
+				}
+			}
+			return best
+		}
 		best, cur := 0, 0
 		prev := 0
 		for _, c := range cands {
@@ -1808,4 +1833,81 @@ func nodeChunkText(n *html.Node) string {
 	}
 	walk(n)
 	return strings.Join(strings.Fields(sb.String()), " ")
+}
+
+func dropEPUBDotLeaderSections(sections []Section) []Section {
+	out := make([]Section, 0, len(sections))
+	for _, s := range sections {
+		if dotLeader.MatchString(s.Title) {
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+var embeddedChapterLabel = regexp.MustCompile(`(?i)^(chapter|part)\s+(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|[0-9]{1,3}|[ivxlcdm]{1,8})(?:\s*[:.\-–—]?\s+|$)`)
+
+func splitByEmbeddedChapterLabels(paras []string) ([]Section, bool) {
+	if len(paras) < 6 {
+		return nil, false
+	}
+	type mark struct {
+		idx   int
+		title string
+		rest  string
+	}
+	var marks []mark
+	for i, p := range paras {
+		t := strings.TrimSpace(p)
+		loc := embeddedChapterLabel.FindStringIndex(t)
+		if loc == nil {
+			continue
+		}
+		label := strings.TrimSpace(t[:loc[1]])
+		rest := strings.TrimSpace(t[loc[1]:])
+		if len([]rune(rest)) < 150 {
+			continue
+		}
+		marks = append(marks, mark{idx: i, title: label, rest: rest})
+	}
+	if len(marks) < 3 {
+		return nil, false
+	}
+	var out []Section
+	if marks[0].idx > 0 {
+		leadParas := paras[:marks[0].idx]
+		lead := strings.TrimSpace(strings.Join(leadParas, "\n\n"))
+		if len([]rune(lead)) >= 200 {
+			title := strings.TrimSpace(leadParas[0])
+			body := leadParas[1:]
+			out = append(out, Section{
+				Path:       []string{title},
+				Title:      title,
+				Text:       strings.TrimSpace(strings.Join(body, "\n\n")),
+				Paragraphs: append([]string(nil), body...),
+			})
+		}
+	}
+	for k, m := range marks {
+		end := len(paras)
+		if k+1 < len(marks) {
+			end = marks[k+1].idx
+		}
+		body := append([]string{m.rest}, paras[m.idx+1:end]...)
+		text := strings.TrimSpace(strings.Join(body, "\n\n"))
+		if text == "" {
+			continue
+		}
+		out = append(out, Section{
+			Path:       []string{m.title},
+			Title:      m.title,
+			Text:       text,
+			Paragraphs: append([]string(nil), body...),
+		})
+	}
+	if len(out) < 3 {
+		return nil, false
+	}
+	return out, true
 }

@@ -672,3 +672,42 @@ func TestExtractEPUB_consolidatesTrailingNotes(t *testing.T) {
 		t.Fatalf("notes sections = %d, want 1 consolidated section", notes)
 	}
 }
+
+func TestSplitByEmbeddedChapterLabels_splitsChapterParagraphs(t *testing.T) {
+	paras := []string{
+		"Chapter One The winter of 1967 was heavy, refusing to depart and competing with the spring trying to peek through with its bright warm sun. " + longPara,
+		longPara,
+		"Chapter Two As the weeks leading up to my brother Mahmoud's release approached, my mother prepared and the camp waited. " + longPara,
+		longPara,
+		"Chapter Three Throughout the night I was either preparing for the visit or fighting in dreams the cold and the water. " + longPara,
+		longPara,
+	}
+	secs, ok := splitByEmbeddedChapterLabels(paras)
+	if !ok {
+		t.Fatal("want split")
+	}
+	if len(secs) != 3 {
+		t.Fatalf("sections = %d, want 3", len(secs))
+	}
+	if secs[0].Title != "Chapter One" || secs[2].Title != "Chapter Three" {
+		t.Fatalf("titles = %q, %q", secs[0].Title, secs[2].Title)
+	}
+}
+
+func TestSplitByParagraphs_splitsMultipleChapterMarkers(t *testing.T) {
+	paras := []string{
+		"CHAPTER I: THE PLAN FOR REMAKING THE WORLD",
+		longPara,
+		"CHAPTER II: THE PARTY OF REVOLUTION",
+		longPara,
+		"CHAPTER III: THE DICTATORSHIP",
+		longPara,
+	}
+	secs, ok := splitByParagraphs(paras, "")
+	if !ok {
+		t.Fatal("want split")
+	}
+	if len(secs) != 3 {
+		t.Fatalf("sections = %d, want 3", len(secs))
+	}
+}
