@@ -174,16 +174,20 @@ func (r Result) FailureSummary() string {
 	return b.String()
 }
 
-// preferArtifactDate keeps the artifact's own date when it has one and warns
-// if the manifest differs by more than a year.
+// minPlausibleYear ignores placeholder artifact dates such as Calibre's 0101-01-01.
+const minPlausibleYear = 1000
+
 func preferArtifactDate(log *slog.Logger, item Item, fileDate string) string {
 	if fileDate == "" {
 		return item.PublishedAt
 	}
+	artifactDate, _ := parseStatedDate(fileDate)
+	if artifactDate == nil || artifactDate.Year() < minPlausibleYear {
+		return item.PublishedAt
+	}
 	if log != nil {
 		manifestDate, _ := parseStatedDate(item.PublishedAt)
-		artifactDate, _ := parseStatedDate(fileDate)
-		if manifestDate != nil && artifactDate != nil &&
+		if manifestDate != nil &&
 			(manifestDate.Sub(*artifactDate) > 365*24*time.Hour || artifactDate.Sub(*manifestDate) > 365*24*time.Hour) {
 			log.Warn("import date disagreement",
 				"component", "corpus-import",
