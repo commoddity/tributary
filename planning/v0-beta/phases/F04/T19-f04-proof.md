@@ -1,6 +1,6 @@
 # T19 — F04 proof
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F04
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T18
@@ -22,27 +22,62 @@ example pool, with all checks green.
 | 2026-12-17 | created | — | Pending | stub from the confirmed F04 intent | |
 | 2026-12-17 | planned | Pending | Planned | execution plan filled on v0b-F04-T19-f04-proof | |
 | 2026-12-17 | started | Planned | InProgress | execution began on the task branch | |
+| 2026-12-18 | completed | InProgress | Done | live proof, follow-up, pool checks and `make verify-all` green; F04 closed | |
 
 ## Requirements
 
-- [ ] A live simple-retrieval session on the home corpus returns Books and/or
+- [x] A live simple-retrieval session on the home corpus returns Books and/or
       Articles lists with explanations, links and verified citations.
-- [ ] A follow-up in the same session runs another round successfully.
-- [ ] The example-question pool for simple-retrieval is generated and offered in the
+- [x] A follow-up in the same session runs another round successfully.
+- [x] The example-question pool for simple-retrieval is generated and offered in the
       UI.
-- [ ] The setup panel shows no "Include specific sources" control.
-- [ ] `make verify-all` green.
+- [x] The setup panel shows no "Include specific sources" control.
+- [x] `make verify-all` green.
 
 ## Verification
 
-- `make verify-all` green.
+- Live simple-retrieval session (+ follow-up) in the debug bundle: first job ends in
+  `done`, has no plan turn, and lists seven works across both kinds with verified
+  citations; the follow-up sets `follow_up_of`, produces one work, and leaves the
+  parent report unchanged.
+- Example pool: 100 rows each for all four methods, including simple-retrieval.
+- Setup panel excludes the specific-sources control and date range (unit + e2e).
+- `make verify-all` green (unit, integration, browser).
 - Definition of done: `planning/checklists/definition-of-done.md`.
 
 ## Notes
 
 - 2026-12-17: Human confirmed a $2.00 USD cap for migration 00029, local stack rebuild, simple-retrieval suggestion generation, one live session, and one follow-up.
-
 - Manual proof uses the home stack with a confirmed cost cap.
+- Live proof bundle: first simple-retrieval turn returned seven works (one book, six
+  articles) with a cited summary and direct `planning` → `done`; its follow-up ran a
+  second round with `follow_up_of` set and a continuation preamble.
+- `simple-retrieval` is listed left-most in the method order with its own deep-green
+  hue; its post-report dock keeps only the prompt with the "Retrieval" submit and no
+  Continue Report strip.
+- Parked scope: method switching on finished turns is in
+  `planning/v0-beta/ideas/change-method-on-follow-up.md`; paragraph-preserving reader
+  text is in `planning/v0-beta/ideas/paragraph-preservation.md`.
+
+## Learnings
+
+- The home stack needs migration 00029 before the suggestion refresher can fill the
+  simple-retrieval pool; once applied, the background refresher fills 100 rows.
+- A simple-retrieval follow-up is a direct round, not a clarify turn: the web app
+  hides the Continue Report strip and submits with the "Retrieval" label.
+- Two small UI fixes fell out of the proof: clearing the composer draft after submit
+  (so the previous question does not reappear) and showing the pinned method label
+  and tint while the first turn is still running.
+
+## Manual test
+
+1. Rebuild the local stack (`local-stack` target) and migrate to 00029.
+2. Ask a simple-retrieval question from the new-chat screen and confirm the answer
+   shows Books and/or Articles lists with links, summaries and interactive citations.
+3. Ask a follow-up in the same thread and confirm a second direct answer with the
+   prompt and "Retrieval" submit, and no Continue Report strip.
+4. Open the setup panel and confirm there is no specific-sources control or date
+   range for simple-retrieval.
 
 
 ## Execution plan (filled by /task-1-plan)
@@ -98,9 +133,16 @@ Invariants:
 - `frontend/e2e/setup-panel.spec.ts`: `simple-retrieval` choice keeps method/types/news and hides `scope-works`/`scope-range`.
 
 ### Commit subjects
-1. `V0B F04 T19 S1 Prove the simple-retrieval UI and setup panel in e2e.`
-2. `V0B F04 T19 S2 Record the F04 proof results and close out the task.`
-3. `V0B F04 T19 S3 Write the F04 study note.`
+1. `V0B F04 T19 S1 Record the F04 proof plan and start the task.`
+2. `V0B F04 T19 S1 Prove the simple-retrieval UI and setup panel in e2e.`
+3. `V0B F04 T19 S2 Prove the simple-retrieval UI and record its method prompts.`
+4. `V0B F04 T19 S3 Tint the pinned question header with its method.`
+5. `V0B F04 T19 S4 Mute the simple-retrieval date bubbles to grey.`
+6. `V0B F04 T19 S5 Clear the simple-retrieval follow-up composer and method header.`
+7. `V0B F04 T19 S6 Sketch method switching on finished research turns.`
+8. `V0B F04 T19 S7 Align the simple-retrieval skill document with the twenty-work cap.`
+9. `V0B F04 T19 S8 Record close-out for the F04 proof.`
+10. `V0B F04 T19 S9 Write the F04 study note.`
 
 ### Verify commands
 - `make verify`
@@ -119,3 +161,18 @@ Invariants:
 
 ### Out of scope
 - New simple-retrieval features beyond the F04 intent; changes to other methods; F05 eval loop; non-proof backend changes.
+
+## Commits
+
+| S | Subject | SHA |
+| --- | --- | --- |
+| 1 | `V0B F04 T19 S1 Record the F04 proof plan and start the task.` | `4490972d` |
+| 2 | `V0B F04 T19 S1 Prove the simple-retrieval UI and setup panel in e2e.` | `2e327fca` |
+| 3 | `V0B F04 T19 S2 Prove the simple-retrieval UI and record its method prompts.` | `891372a3` |
+| 4 | `V0B F04 T19 S3 Tint the pinned question header with its method.` | `5faf9b4c` |
+| 5 | `V0B F04 T19 S4 Mute the simple-retrieval date bubbles to grey.` | `54659433` |
+| 6 | `V0B F04 T19 S5 Clear the simple-retrieval follow-up composer and method header.` | `f2a05998` |
+| 7 | `V0B F04 T19 S6 Sketch method switching on finished research turns.` | `d6efe759` |
+| 8 | `V0B F04 T19 S7 Align the simple-retrieval skill document with the twenty-work cap.` | `407f9987` |
+| 9 | `V0B F04 T19 S8 Record close-out for the F04 proof.` | pending |
+| 10 | `V0B F04 T19 S9 Write the F04 study note.` | pending |
