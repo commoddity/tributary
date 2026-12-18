@@ -103,6 +103,24 @@ func TestExtractEPUB_readsDCDate(t *testing.T) {
 	}
 }
 
+func TestExtractEPUB_paragraphsMatchSectionText(t *testing.T) {
+	body := extractFixture(t, baseEPUBFiles(
+		`<item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/>`,
+		`<itemref idref="c1"/>`,
+		map[string]string{
+			"OEBPS/c1.xhtml": `<html><body><h3>Heading</h3><p>First <em>paragraph</em> here.</p><p>Second paragraph there.</p></body></html>`,
+		},
+	))
+	if len(body.Sections) != 1 {
+		t.Fatalf("sections = %+v", body.Sections)
+	}
+	s := body.Sections[0]
+	starts := contract.ParagraphStartsFromParagraphs(contract.NormalizedText(s.Text), s.Paragraphs)
+	if len(starts) != 3 {
+		t.Fatalf("starts = %v (paragraphs=%q)", starts, s.Paragraphs)
+	}
+}
+
 func TestExtractEPUB_navTitles(t *testing.T) {
 	body := extractFixture(t, baseEPUBFiles(
 		`<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="c2.xhtml" media-type="application/xhtml+xml"/>`,

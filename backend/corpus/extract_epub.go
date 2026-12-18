@@ -354,7 +354,7 @@ func anchoredTextWithBlocks(doc *html.Node) (string, map[string]int, []textBlock
 			switch n.Data {
 			case "script", "style", "head":
 				return
-			case "p", "li", "blockquote":
+			case "p", "li", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6":
 				start := sb.Len()
 				inner := &strings.Builder{}
 				stack = append(stack, openBlock{start: start, sb: inner})
@@ -424,7 +424,7 @@ func splitByHeadings(raw []byte) ([]Section, bool) {
 				return
 			case "p", "li", "blockquote":
 				if current != nil {
-					if t := strings.Join(strings.Fields(nodeText(n)), " "); t != "" {
+					if t := nodeChunkText(n); t != "" {
 						if len(current.paras) > 0 {
 							current.text.WriteByte(' ')
 						}
@@ -1215,8 +1215,8 @@ func xhtmlBlockParagraphs(raw []byte) []string {
 			switch n.Data {
 			case "script", "style", "head":
 				return
-			case "p", "li", "blockquote":
-				if t := strings.Join(strings.Fields(nodeText(n)), " "); t != "" {
+			case "p", "li", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6":
+				if t := nodeChunkText(n); t != "" {
 					out = append(out, t)
 				}
 				return
@@ -1242,7 +1242,7 @@ func xhtmlParagraphs(raw []byte) (paras []string, title string) {
 			case "script", "style", "head":
 				return
 			case "h1", "h2", "h3", "h4", "p", "li", "blockquote", "div":
-				t := strings.Join(strings.Fields(nodeText(n)), " ")
+				t := nodeChunkText(n)
 				if t != "" {
 					if (n.Data == "h1" || n.Data == "h2" || n.Data == "h3") && title == "" {
 						title = t
@@ -1294,5 +1294,29 @@ func nodeText(n *html.Node) string {
 			sb.WriteString(nodeText(c))
 		}
 	}
+	return strings.Join(strings.Fields(sb.String()), " ")
+}
+
+// nodeChunkText joins descendant text nodes the way walkText builds section
+// text, with a space between adjacent nodes, so block paragraphs align with it.
+func nodeChunkText(n *html.Node) string {
+	var sb strings.Builder
+	var walk func(*html.Node)
+	walk = func(cur *html.Node) {
+		if cur.Type == html.ElementNode {
+			switch cur.Data {
+			case "script", "style", "head":
+				return
+			}
+		}
+		if cur.Type == html.TextNode {
+			sb.WriteString(cur.Data)
+			sb.WriteByte(' ')
+		}
+		for c := cur.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(n)
 	return strings.Join(strings.Fields(sb.String()), " ")
 }

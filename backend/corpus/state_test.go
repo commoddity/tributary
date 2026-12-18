@@ -60,8 +60,8 @@ func TestFingerprintOfIncludesTheJournalismMark(t *testing.T) {
 }
 
 func TestExtractorVersionReflectsAttribution(t *testing.T) {
-	if extractorVersion != "t77-v5" {
-		t.Fatalf("extractorVersion = %q, want t77-v5 so a re-import rewrites rows with section paragraph offsets and valid dates", extractorVersion)
+	if extractorVersion != "t77-v6" {
+		t.Fatalf("extractorVersion = %q, want t77-v6 so a re-import rewrites rows with section paragraph offsets and valid dates", extractorVersion)
 	}
 	item := Item{Kind: contract.KindBook, URL: "https://example.test/book", Provider: "example-press"}
 	if got := fingerprintOf(item); got == "" {
