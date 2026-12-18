@@ -176,7 +176,7 @@ Changing the method, the works or the switch on the panel changes what a follow-
 
 The panel holds no **Start a new question** control. It is a panel about continuing this thread, so a control that abandoned the thread contradicted the thing it sat in; the sidebar's **New chat** already opens a fresh conversation without throwing the report away.
 
-The question that scoped a turn is not followed by a row of chips naming those works. Its own prose names them, and the pinned question carries the **View all Sources (n)** button, which opens the thread's one source list, so a comparison question does not repeat the list inline.
+The question that scoped a turn is not followed by a row of chips naming those works. Its own prose names them, and the pinned question carries the **View all Sources (n)** button, which opens the thread's one source list, so a comparison question does not repeat the list inline. The pinned question's clickable header strip names the method that answered it — **Literature Review**, **Simple Retrieval** and so on — and wears that method's own hue, while the question text and source button below stay on the neutral card surface.
 
 A continued report says so. It opens with a heading naming it a continuation and a preamble carrying the earlier question and that report's own conclusion, both composed by the server from the parent's row and stored report rather than written by the model, so the two cannot disagree.
 

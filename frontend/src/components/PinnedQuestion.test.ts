@@ -52,11 +52,10 @@ describe('PinnedQuestion', () => {
 
   it('gives the source button a little more room below than above', () => {
     const wrapper = mountQuestion()
-    const card = wrapper.get('[data-testid="research-question"] > div')
-    expect(card.classes()).toContain('pb-2')
-    expect(card.classes()).not.toContain('pb-3')
+    const body = wrapper.get('#pinned-question-body')
+    expect(body.html()).toContain('pb-1')
     const row = wrapper.get('[data-testid="view-sources-button"]').element.parentElement
-    expect(row?.className ?? '').not.toContain('pb-')
+    expect(row?.className ?? '').not.toContain('pb-3')
   })
 
   it('keeps its rule when collapsed', () => {
@@ -69,13 +68,20 @@ describe('PinnedQuestion', () => {
     }
   })
 
-  it('shows the method badge in the question header', () => {
+  it('names the method in the question header and tints only the header', () => {
     const wrapper = mountQuestion({ method: 'simple-retrieval' })
-    expect(wrapper.get('[data-testid="research-question-method"]').text()).toBe('Simple Retrieval')
+    expect(wrapper.get('[data-testid="research-question-label"]').text()).toBe('Simple Retrieval')
+    const toggle = wrapper.get('[data-testid="research-question-toggle"]')
+    expect(toggle.attributes('style')).toContain('--method-retrieval')
+    const card = wrapper.get('[data-testid="research-question"] > div')
+    expect(card.attributes('style') ?? '').not.toContain('--method-retrieval')
   })
 
-  it('omits the method badge when no method is known', () => {
+  it('falls back to the research-question header when no method is known', () => {
     const wrapper = mountQuestion()
-    expect(wrapper.find('[data-testid="research-question-method"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="research-question-label"]').text()).toBe('Research question')
+    expect(wrapper.get('[data-testid="research-question-toggle"]').attributes('style') ?? '').not.toContain(
+      '--method-',
+    )
   })
 })
