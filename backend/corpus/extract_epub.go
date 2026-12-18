@@ -1579,10 +1579,12 @@ func isFrontMatterTitle(title string) bool {
 
 func isIndexTitle(title string) bool {
 	switch strings.ToLower(strings.TrimSpace(title)) {
-	case "index", "subject index", "name index", "author index", "index of names":
+	case "index", "subject index", "name index", "author index", "index of names",
+		"index nominum", "index rerum", "analytical contents list", "contents list":
 		return true
 	}
-	return false
+	low := strings.ToLower(strings.TrimSpace(title))
+	return strings.HasPrefix(low, "index ") || strings.HasSuffix(low, " contents list")
 }
 
 func openEPUB(ctx context.Context, item Item, ref string, opts Options) (*zip.Reader, func(), error) {

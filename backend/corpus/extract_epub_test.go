@@ -711,3 +711,14 @@ func TestSplitByParagraphs_splitsMultipleChapterMarkers(t *testing.T) {
 		t.Fatalf("sections = %d, want 3", len(secs))
 	}
 }
+
+func TestIsIndexTitle_matchesApparatusVariants(t *testing.T) {
+	for _, title := range []string{"Index", "Index Nominum", "Analytical Contents List", "Contents List"} {
+		if !isIndexTitle(title) {
+			t.Errorf("isIndexTitle(%q) = false, want true", title)
+		}
+	}
+	if isIndexTitle("Introduction") {
+		t.Error("isIndexTitle(Introduction) = true, want false")
+	}
+}
