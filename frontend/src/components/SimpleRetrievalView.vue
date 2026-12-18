@@ -2,7 +2,9 @@
 import { computed, provide } from 'vue'
 
 import { MessageResponse } from '@/components/ai-elements/message'
+import ExternalLinkButton from '@/components/ExternalLinkButton.vue'
 import type { CitationPayload, ResearchTurnPayload } from '@/lib/api'
+import { formatAuthors, formatDate } from '@/lib/citation-display'
 import { citationContextKey, type CitationContext } from '@/lib/citation-context'
 import { linkCitationMarkers } from '@/lib/citation-markdown'
 import { sourceHref } from '@/lib/reader-url'
@@ -50,6 +52,18 @@ function openItem(item: SimpleRetrievalItem) {
   if (item.citation) emit('open', item.citation)
 }
 
+function itemSubheader(item: SimpleRetrievalItem): string {
+  const citation = item.citation
+  if (!citation) return ''
+  const authors = formatAuthors(citation.authors)
+  const source = (citation.source_name ?? citation.source_url ?? '').trim()
+  return [authors, source].filter((part) => part !== '').join(' · ')
+}
+
+function itemDate(item: SimpleRetrievalItem): string {
+  return formatDate(item.citation?.published_at)
+}
+
 function proseOf(section: ReportSection): string {
   return section.blocks.map((block) => block.text).join('\n\n')
 }
@@ -61,29 +75,39 @@ function proseOf(section: ReportSection): string {
       <h3 class="font-display text-xs tracking-[0.14em] uppercase" data-testid="simple-group-heading">
         {{ group.label }}
       </h3>
-      <ul class="mt-2 flex list-disc flex-col gap-3 pl-5 text-sm" data-testid="simple-list">
+      <ol class="mt-2 flex list-decimal flex-col gap-3 pl-5 text-sm" data-testid="simple-list">
         <li v-for="item in group.items" :key="item.title" data-testid="simple-item">
-          <p class="flex flex-wrap items-baseline gap-2">
-            <a
-              v-if="readerHref(item)"
-              :href="readerHref(item)!"
-              class="font-medium underline"
-              data-testid="simple-item-title"
-              @click.prevent="openItem(item)"
-            >
-              {{ item.title }}
-            </a>
-            <span v-else data-testid="simple-item-title">{{ item.title }}</span>
-            <a
-              v-if="canonicalHref(item)"
-              :href="canonicalHref(item)"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="text-muted-foreground text-xs underline"
-              data-testid="simple-item-canonical"
-            >
-              Open original
-            </a>
+          <p class="flex items-baseline justify-between gap-2">
+            <span class="min-w-0 flex-1">
+              <a
+                v-if="readerHref(item)"
+                :href="readerHref(item)!"
+                class="font-medium underline"
+                data-testid="simple-item-title"
+                @click.prevent="openItem(item)"
+              >
+                {{ item.title }}
+              </a>
+              <span v-else data-testid="simple-item-title">{{ item.title }}</span>
+            </span>
+            <span class="flex shrink-0 items-center gap-2">
+              <span
+                v-if="itemDate(item)"
+                class="inline-flex items-center rounded-full border border-emerald-300/70 bg-emerald-50 px-2 py-0.5 text-[0.7rem] leading-none font-medium text-emerald-700 tabular-nums dark:border-emerald-400/40 dark:bg-emerald-500/15 dark:text-emerald-300"
+                data-testid="simple-item-date"
+              >
+                {{ itemDate(item) }}
+              </span>
+              <ExternalLinkButton
+                v-if="canonicalHref(item)"
+                :href="canonicalHref(item)"
+                class="shrink-0"
+                testid="simple-item-canonical"
+              />
+            </span>
+          </p>
+          <p v-if="itemSubheader(item)" class="text-muted-foreground mt-0.5 text-xs" data-testid="simple-item-subheader">
+            {{ itemSubheader(item) }}
           </p>
           <MessageResponse
             v-for="(section, index) in item.sections"
@@ -93,7 +117,7 @@ function proseOf(section: ReportSection): string {
             data-testid="simple-item-explanation"
           />
         </li>
-      </ul>
+      </ol>
     </section>
   </div>
 </template>

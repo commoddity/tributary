@@ -150,18 +150,18 @@ func TestDecide(t *testing.T) {
 			wantLimit: "cap", wantReset: monthReset,
 		},
 		{
-			name: "a zero daily limit refuses everything",
+			name: "a zero daily limit is unlimited",
 			in: usage.DecisionInput{
-				DailyLimit: 0, MonthlyCapUSD: 20, EstimateUSD: 0.01, Now: at(now),
+				DailyLimit: 0, DailyCount: 500, MonthlyCapUSD: 20, EstimateUSD: 0.01, Now: at(now),
 			},
-			wantLimit: "daily", wantReset: dailyReset,
+			wantAllow: true,
 		},
 		{
-			name: "a zero cap refuses everything",
+			name: "a zero cap is unlimited",
 			in: usage.DecisionInput{
-				DailyLimit: 20, MonthlyCapUSD: 0, EstimateUSD: 0, Now: at(now),
+				DailyLimit: 20, DailyCount: 2, MonthlyCapUSD: 0, SpendUSD: 50, EstimateUSD: 1, Now: at(now),
 			},
-			wantLimit: "cap", wantReset: monthReset,
+			wantAllow: true,
 		},
 		{
 			name: "an overridden daily limit admits a high count",

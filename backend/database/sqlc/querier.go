@@ -208,6 +208,8 @@ type Querier interface {
 	ResearchReportTurnForJob(ctx context.Context, arg ResearchReportTurnForJobParams) (int32, error)
 	// The guard is evaluated in the same statement as the insert, so a concurrent
 	// request cannot slip past a check made a moment earlier.
+	// A non-positive limit is unlimited, so an exempt caller can pass zero for
+	// either the daily count or the monthly cap.
 	ReserveUsage(ctx context.Context, arg ReserveUsageParams) (UsageReservation, error)
 	// Turns a titled work the question names into the one document the corpus
 	// holds, so a sub-question about a book can be scoped to that book instead of

@@ -140,6 +140,7 @@ function sideWidth(side: PanelSide) {
 }
 
 const followUpAction = ref<'clarify' | 'further'>('clarify')
+
 /** True while a clarification streams; the panel disables itself meanwhile. */
 const clarifying = ref(false)
 let clarifyAbort: AbortController | null = null
@@ -228,6 +229,17 @@ const pinnedQuestion = computed(() => {
   const index = pinnedQuestionIndex.value
   if (index < 0) return ''
   return messages.value[index]?.content.trim() ?? ''
+})
+
+/** pinnedQuestionMethod is the method that answered the first question, from its report. */
+const pinnedQuestionMethod = computed(() => {
+  for (let i = 0; i < messages.value.length; i++) {
+    const message = messages.value[i]
+    if (message?.kind === 'research_report' && message.payload?.method) {
+      return message.payload.method
+    }
+  }
+  return ''
 })
 
 const transcriptAtTop = ref(true)
@@ -362,6 +374,16 @@ const methodBlurbs = computed<Record<string, string>>(() => {
 /** stagedPulse marks the Start button as the next step after an example was chosen. */
 const stagedPulse = ref(false)
 
+/** stagedText is the exact text a clicked example put in the composer; an edit makes it dirty. */
+const stagedText = ref<string | null>(null)
+
+/** composerText mirrors the empty-state textarea so a method switch can detect a typed draft. */
+const composerText = ref('')
+
+/** switchMethodPending holds the method the reader chose while a dirty-draft prompt is open. */
+const switchMethodPending = ref<string | null>(null)
+const confirmSwitchMethod = computed(() => switchMethodPending.value !== null)
+
 /** methodOffersWorks is whether a method's setup draws a works control at all. */
 function methodOffersWorks(name: string): boolean {
   return (researchMethods.value.find((item) => item.name === name)?.works_mode ?? '') !== ''
@@ -371,6 +393,47 @@ function methodOffersWorks(name: string): boolean {
  * period can travel with the question. */
 function methodNeedsRange(name: string): boolean {
   return researchMethods.value.find((item) => item.name === name)?.needs_range === true
+}
+
+function applyScopeMethod(method: string) {
+  scopeMethod.value = method
+  if (!methodOffersWorks(method)) {
+    scopeWorks.value = []
+    scopeFocusOnly.value = false
+  }
+  adoptStatedPeriod(method, '')
+  clearComposerForMethodSwitch()
+}
+
+function clearComposerForMethodSwitch() {
+  restoreComposer('')
+  stagedText.value = null
+  stagedPulse.value = false
+}
+
+/** chooseExampleMethod syncs the setup's method when an example segment is clicked. */
+function chooseExampleMethod(method: string) {
+  if (method === '' || method === scopeMethod.value) return
+  if (messages.value.length > 0) return
+  const typed = composerText.value.trim()
+  const modified = typed !== '' && stagedText.value !== typed
+  if (modified) {
+    switchMethodPending.value = method
+    return
+  }
+  applyScopeMethod(method)
+}
+
+function resolveExampleMethod(confirm: boolean) {
+  const method = switchMethodPending.value
+  switchMethodPending.value = null
+  if (!confirm || method === null) return
+  applyScopeMethod(method)
+}
+
+function onComposerInput(event: Event) {
+  const target = event.target as HTMLTextAreaElement | null
+  if (target) composerText.value = target.value
 }
 
 /** stageExample fills the question box from a chosen example instead of asking it: the
@@ -390,6 +453,7 @@ function stageExample(question: string, method: string, works: string[] = []) {
     adoptStatedPeriod(method, text)
   }
   restoreComposer(text)
+  stagedText.value = text
   stagedPulse.value = true
 }
 
@@ -909,6 +973,7 @@ const startPromptHeight = ref(131)
 const dockPromptHeight = ref(64)
 
 function restoreComposer(text: string) {
+  composerText.value = text
   composerDraft.value = { text, seq: composerDraft.value.seq + 1 }
 }
 
@@ -946,6 +1011,30 @@ const openJobState = computed(() => {
   }
   return ''
 })
+
+/** startPlaceholder is the empty-state composer's prompt for the chosen method. */
+const START_PLACEHOLDERS: Record<string, string> = {
+  'literature-review':
+    'Describe the research plan you would like to begin: what do you want to learn, research, analyze, retrieve or deconstruct...',
+  'simple-retrieval': 'What question do you want answered from the corpus?',
+  'compare-sources': 'What claim or question do you want to compare across sources?',
+  'build-a-timeline': 'How did a concept, idea or practice change over time?',
+}
+
+const startPlaceholder = computed(
+  () => START_PLACEHOLDERS[scopeMethod.value] ?? START_PLACEHOLDERS['literature-review']!,
+)
+
+/** FOLLOW_UP_PLACEHOLDERS describes what a follow-up turn does under each report's method. */
+const FOLLOW_UP_PLACEHOLDERS: Record<string, string> = {
+  'literature-review': 'Ask a follow-up in this thread — it will plan a new research turn.',
+  'simple-retrieval':
+    'Ask a follow-up — it answers directly from the corpus without a plan.',
+  'compare-sources':
+    'Ask a follow-up — it will plan a new research turn comparing the sources.',
+  'build-a-timeline':
+    'Ask a follow-up — it will plan a new research turn ordered by period.',
+}
 
 /** firstTurnRequirement is the sentence that holds the first question, or empty when it can
  * run. The method's own requirement is the source: the client keeps no rule of its own. */
@@ -991,7 +1080,7 @@ const composerHint = computed(() => {
       break
   }
   if (reportCount.value > 0) {
-    return 'Ask a follow-up in this thread — it will plan a new research turn.'
+    return FOLLOW_UP_PLACEHOLDERS[latestReportMethod.value] ?? FOLLOW_UP_PLACEHOLDERS['literature-review']!
   }
   if (hasStoppedPlan.value) {
     return 'Ask the question again to start a fresh research plan.'
@@ -1022,6 +1111,11 @@ const followUpReport = computed(() => {
   }
   return undefined
 })
+
+/** latestReportMethod is the method that produced the newest report, so a
+ * simple-retrieval thread hides the clarify vs research choice instead of offering it. */
+const latestReportMethod = computed(() => followUpReport.value?.method ?? '')
+const isSimpleRetrievalReport = computed(() => latestReportMethod.value === 'simple-retrieval')
 
 /** stillOpen are the gaps the report itself named, offered as one-tap aims. */
 const stillOpen = computed(() => followUpReport.value?.open_questions ?? [])
@@ -1062,6 +1156,7 @@ watch(
     focusWorks.value = []
     focusOnly.value = false
     comparePair.value = { leftId: '', rightId: '' }
+    followUpAction.value = report?.method === 'simple-retrieval' ? 'further' : 'clarify'
   },
   { immediate: true },
 )
@@ -1868,6 +1963,7 @@ function answerError(message: string): string {
         v-if="pinnedQuestion !== ''"
         :question="pinnedQuestion"
         :citations="conversationSources"
+        :method="pinnedQuestionMethod"
         :collapsed="questionCollapsed"
         @update:collapsed="questionCollapsed = $event"
         @show-sources="sourcesOpen = true"
@@ -1911,7 +2007,9 @@ function answerError(message: string): string {
               :pools="suggestions"
               :counts="corpusCounts"
               :blurbs="methodBlurbs"
+              :method="scopeMethod"
               @stage="stageExample"
+              @method="chooseExampleMethod"
             >
               <template #prompt>
                 <!-- The pre-question setup is the composer's own header band: the method
@@ -1947,11 +2045,12 @@ function answerError(message: string): string {
                   group-class="rounded-t-none border-t-0"
                   :draft="composerDraft"
                   @submit="onSubmit"
+                  @input="onComposerInput"
                   @keydown="clearStaged"
                 >
                   <PromptInputTextarea
                     :disabled="composerLocked"
-                    placeholder="Describe the research plan you would like to begin: what do you want to learn, research, analyze, retrieve or deconstruct..."
+                    :placeholder="startPlaceholder"
                     class="field-sizing-fixed max-h-none flex-none resize-none px-5 pt-4 pb-0"
                     :style="{ height: `${startPromptHeight}px` }"
                   />
@@ -2256,7 +2355,7 @@ function answerError(message: string): string {
                 <!-- One provider for the row, so the three tooltips share a delay and
                      only one is ever open. -->
                 <TooltipProvider :ignore-non-keyboard-focus="true">
-                  <div class="divide-border border-border bg-background grid h-7 w-[25rem] shrink-0 grid-cols-2 divide-x overflow-hidden rounded-full border" role="radiogroup" aria-label="Follow-up action">
+                  <div v-if="!isSimpleRetrievalReport" class="divide-border border-border bg-background grid h-7 w-[25rem] shrink-0 grid-cols-2 divide-x overflow-hidden rounded-full border" role="radiogroup" aria-label="Follow-up action">
                     <!-- One segmented control, not two buttons: the pair chooses what the
                          next submit does, so the selected side is filled and the other is
                          the field's own colour. Two white pills read as two actions that
@@ -2384,6 +2483,35 @@ function answerError(message: string): string {
         </Dialog>
       </div>
     </section>
+    <Dialog :open="confirmSwitchMethod" @update:open="resolveExampleMethod($event)">
+      <DialogContent class="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Switch research method?</DialogTitle>
+          <DialogDescription>
+            Changing the method will reset the question you have drafted. This cannot be undone.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="ghost"
+            data-testid="switch-method-cancel"
+            @click="resolveExampleMethod(false)"
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            class="bg-stop text-stop-foreground hover:bg-stop/90"
+            data-testid="switch-method-confirm"
+            @click="resolveExampleMethod(true)"
+          >
+            Switch method
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
     <!-- The thread's one source list, opened by the button under the pinned question. -->
     <SourcesModal
       :citations="conversationSources"

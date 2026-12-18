@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { ExternalLinkIcon, BookOpenIcon, DownloadIcon, XIcon } from '@lucide/vue'
 
+import ExternalLinkButton from '@/components/ExternalLinkButton.vue'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { getDocumentContent, type CitationPayload } from '@/lib/api'
@@ -203,15 +204,10 @@ const open = ref(false)
           <span v-if="details.kind">{{ details.kind }}</span>
         </p>
 
-        <a
-          v-if="details.externalUrl"
-          :href="details.externalUrl"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="text-muted-foreground shrink-0 truncate text-xs underline"
-        >
-          {{ details.externalUrl }}
-        </a>
+        <div v-if="details.externalUrl" class="flex shrink-0 flex-wrap items-center gap-2">
+          <ExternalLinkButton :href="details.externalUrl" testid="citation-external" />
+          <span class="text-muted-foreground truncate text-xs">{{ details.externalUrl }}</span>
+        </div>
 
         <div class="flex shrink-0 items-center gap-1 border-t pt-2">
           <Tooltip v-for="action in actions" :key="action">

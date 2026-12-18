@@ -203,16 +203,21 @@ func TestSimpleRetrievalEmptyJudge(t *testing.T) {
 	}
 }
 
-func TestSimpleRetrievalCapsPerKind(t *testing.T) {
+func TestSimpleRetrievalRanksByScoreUpToTwenty(t *testing.T) {
 	var hits []search.Hit
-	var keep []map[string]any
-	for i := int64(1); i <= 7; i++ {
-		hits = append(hits, simpleHit(i*10, "article", "Article "+string(rune('A'+i))))
-		keep = append(keep, map[string]any{"chunk_id": i * 10, "why": "ok"})
+	keep := make([]map[string]any, 0, 24)
+	scores := map[int64]float64{}
+	for i := int64(1); i <= 14; i++ {
+		id := i * 10
+		hits = append(hits, simpleHit(id, "article", "Article "+string(rune('A'+i))))
+		scores[id] = float64(i)
+		keep = append(keep, map[string]any{"chunk_id": id, "score": scores[id], "why": "ok"})
 	}
-	for i := int64(1); i <= 6; i++ {
-		hits = append(hits, simpleHit(100+i*10, "book", "Book "+string(rune('A'+i))))
-		keep = append(keep, map[string]any{"chunk_id": 100 + i*10, "why": "ok"})
+	for i := int64(1); i <= 10; i++ {
+		id := 1000 + i*10
+		hits = append(hits, simpleHit(id, "book", "Book "+string(rune('A'+i))))
+		scores[id] = float64(100 + i)
+		keep = append(keep, map[string]any{"chunk_id": id, "score": scores[id], "why": "ok"})
 	}
 	keepRaw, _ := json.Marshal(map[string]any{"keep": keep})
 	works := make([]map[string]any, 0, len(keep))
@@ -228,17 +233,52 @@ func TestSimpleRetrievalCapsPerKind(t *testing.T) {
 	if _, err := svc.Start(context.Background(), "owner", nil, false, "What explains the river?", simpleRetrievalMethod); err != nil {
 		t.Fatal(err)
 	}
-	articles, books := 0, 0
-	for _, section := range reports.last.Sections {
-		switch section.Title[:5] {
-		case "Artic":
-			articles++
-		case "Book ":
-			books++
+	if len(reports.last.Sections) != simpleMaxResults {
+		t.Fatalf("sections = %d, want %d", len(reports.last.Sections), simpleMaxResults)
+	}
+	for i := 0; i < simpleMaxResults; i++ {
+		if i < 10 {
+			want := fmt.Sprintf("Book %c", rune('K'-i))
+			if reports.last.Sections[i].Title != want {
+				t.Fatalf("section %d = %q, want %q (highest score first)", i, reports.last.Sections[i].Title, want)
+			}
+			continue
+		}
+		want := fmt.Sprintf("Article %c", rune('O'-(i-10)))
+		if reports.last.Sections[i].Title != want {
+			t.Fatalf("section %d = %q, want %q (strongest remaining scores)", i, reports.last.Sections[i].Title, want)
 		}
 	}
-	if articles != 5 || books != 5 {
-		t.Fatalf("articles=%d books=%d, want 5 and 5", articles, books)
+}
+
+func TestSimpleRetrievalDoesNotPadToTwenty(t *testing.T) {
+	valid := []search.Hit{
+		simpleHit(11, "book", "River Book"),
+		simpleHit(22, "article", "River Article"),
+	}
+	keepRaw, _ := json.Marshal(map[string]any{"keep": []map[string]any{
+		{"chunk_id": 11, "score": 92, "why": "direct"},
+		{"chunk_id": 22, "score": 70, "why": "related"},
+	}})
+	writeRaw, _ := json.Marshal(map[string]any{
+		"intro": "These answer it [11].",
+		"works": []map[string]any{
+			{"chunk_id": 11, "text": "The book answers directly [11]."},
+			{"chunk_id": 22, "text": "The article adds a related point [22]."},
+		},
+	})
+	ret := &simpleRetriever{hits: valid}
+	mdl := &simpleModel{judge: string(keepRaw), write: string(writeRaw)}
+	reports := &reportMem{}
+	svc, _, _ := simpleService(t, mdl, ret, reports)
+	if _, err := svc.Start(context.Background(), "owner", nil, false, "What explains the river?", simpleRetrievalMethod); err != nil {
+		t.Fatal(err)
+	}
+	if len(reports.last.Sections) != 2 {
+		t.Fatalf("sections = %d, want 2: answered works only, never padded", len(reports.last.Sections))
+	}
+	if reports.last.Sections[0].Title != "River Book" {
+		t.Fatalf("first section = %q, want the higher-scored River Book", reports.last.Sections[0].Title)
 	}
 }
 

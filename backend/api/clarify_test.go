@@ -107,6 +107,16 @@ func postClarify(t *testing.T, srv *server.Server, jobID, body string, token boo
 	return rec
 }
 
+func postClarifyWithToken(t *testing.T, srv *server.Server, jobID, body, tok string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, "/v1/research/"+jobID+"/clarify", strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+tok)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	return rec
+}
+
 func hit() search.Hit {
 	return search.Hit{
 		ChunkIDs: []int64{10}, Score: 1, DocumentID: 1, Title: "Doc",

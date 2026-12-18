@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/commoddity/tributary/backend/auth"
 	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/model"
 )
@@ -137,6 +138,11 @@ func (l *Limiter) Reserve(ctx context.Context, in ReserveInput) (*Handle, error)
 	if in.Kind == KindResearch {
 		dailyLimit = limits.DailyResearch
 	}
+	monthlyCap := settings.MonthlyCapUSD
+	if auth.LimitExempt(ctx) {
+		dailyLimit = 0
+		monthlyCap = 0
+	}
 
 	count, err := l.Store.DailyQuickRequests(ctx, in.Subject, dayStart)
 	if err != nil {
@@ -163,7 +169,7 @@ func (l *Limiter) Reserve(ctx context.Context, in ReserveInput) (*Handle, error)
 	decision := Decide(DecisionInput{
 		DailyLimit:     dailyLimit,
 		DailyCount:     count,
-		MonthlyCapUSD:  settings.MonthlyCapUSD,
+		MonthlyCapUSD:  monthlyCap,
 		SpendUSD:       spend,
 		OutstandingUSD: outstanding,
 		EstimateUSD:    estimate,
@@ -176,7 +182,7 @@ func (l *Limiter) Reserve(ctx context.Context, in ReserveInput) (*Handle, error)
 
 	_, err = l.Store.Reserve(ctx, store.ReserveRequest{
 		Subject: in.Subject, Kind: in.Kind, RequestID: in.RequestID,
-		DailyLimit: dailyLimit, MonthlyCapUSD: settings.MonthlyCapUSD,
+		DailyLimit: dailyLimit, MonthlyCapUSD: monthlyCap,
 		EstimateUSD: estimate, DayStart: dayStart, MonthStart: monthStart,
 	})
 	if err != nil {

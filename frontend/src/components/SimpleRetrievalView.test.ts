@@ -12,7 +12,10 @@ const citations = [
     kind: 'book',
     document_id: 42,
     chunk_id: 9,
+    source_name: 'River Press',
+    authors: ['A. Example', 'B. Writer'],
     source_link: 'https://example.test/river-book',
+    published_at: '1972-01-01T00:00:00Z',
   },
   {
     n: 2,
@@ -21,6 +24,7 @@ const citations = [
     kind: 'article',
     document_id: 43,
     chunk_id: 10,
+    source_name: 'Canal Gazette',
     source_link: 'https://example.test/canal-article',
   },
 ]
@@ -89,6 +93,28 @@ describe('SimpleRetrievalView', () => {
     const canonical = wrapper.findAll('[data-testid="simple-item-canonical"]')[0]!
     expect(canonical.attributes('href')).toBe('https://example.test/river-book')
     expect(canonical.attributes('target')).toBe('_blank')
+    expect(canonical.text()).toBe('Open Original')
+    expect(canonical.classes().join(' ')).toContain('border-blue')
+    expect(canonical.find('svg').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('shows a source and author subheader under the title row', async () => {
+    const wrapper = await mountView()
+    const subheaders = wrapper.findAll('[data-testid="simple-item-subheader"]').map((item) => item.text())
+    expect(subheaders).toEqual(['A. Example, B. Writer · River Press', 'Canal Gazette'])
+    const firstItem = wrapper.findAll('[data-testid="simple-item"]')[0]!
+    expect(firstItem.find('[data-testid="simple-item-title"]').attributes('href')).toContain('/read/42')
+    wrapper.unmount()
+  })
+
+  it('shows the publication date in an outlined bubble when known', async () => {
+    const wrapper = await mountView()
+    const dates = wrapper.findAll('[data-testid="simple-item-date"]')
+    expect(dates).toHaveLength(1)
+    expect(dates[0]!.text()).toContain('1972')
+    expect(dates[0]!.classes().join(' ')).toContain('rounded-full')
+    expect(dates[0]!.classes().join(' ')).toContain('border-emerald')
     wrapper.unmount()
   })
 

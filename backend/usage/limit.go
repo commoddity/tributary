@@ -30,14 +30,18 @@ type DecisionInput struct {
 }
 
 // Decide reports whether one request may proceed. The daily limit is checked
-// first so a user at both limits is told the limit that resets soonest.
+// first so a user at both limits is told the limit that resets soonest. A
+// non-positive daily limit or monthly cap is unlimited: the admin exemption
+// sets both to zero rather than naming ceilings.
 func Decide(in DecisionInput) Decision {
-	if in.DailyCount >= in.DailyLimit {
+	if in.DailyLimit > 0 && in.DailyCount >= in.DailyLimit {
 		return Decision{Limit: LimitDaily, ResetAt: NextUTCMidnight(in.Now)}
 	}
-	committed := in.SpendUSD + in.OutstandingUSD
-	if in.MonthlyCapUSD <= 0 || committed+in.EstimateUSD > in.MonthlyCapUSD {
-		return Decision{Limit: LimitCap, ResetAt: FirstOfNextMonth(in.Now)}
+	if in.MonthlyCapUSD > 0 {
+		committed := in.SpendUSD + in.OutstandingUSD
+		if committed+in.EstimateUSD > in.MonthlyCapUSD {
+			return Decision{Limit: LimitCap, ResetAt: FirstOfNextMonth(in.Now)}
+		}
 	}
 	return Decision{Allowed: true}
 }

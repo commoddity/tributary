@@ -201,14 +201,14 @@ Every answered question is metered. Before the model call, Tributary reserves a 
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `daily_quick` | `20` | Answers per subject per UTC day. `0` refuses every answer. |
-| `daily_research` | `1` | Research jobs per subject per UTC day. A job counts when it is created. |
-| `monthly_cap_usd` | `20` | Spending cap per subject per UTC month. `0` refuses every model call. |
+| `daily_quick` | `20` | Answers per subject per UTC day. `0` means unlimited. |
+| `daily_research` | `1` | Research jobs per subject per UTC day. A job counts when it is created. `0` means unlimited. |
+| `monthly_cap_usd` | `20` | Spending cap per subject per UTC month. `0` means unlimited. |
 | `estimate_output_tokens` | `800` | Output-token budget reserved before a call, between 1 and 8192. |
 
 These values seed the database on first migration; the admin API changes them at runtime without a restart. A negative value fails startup with `config: invalid usage.<key>`.
 
-A refusal is HTTP 429 `{"code":"limit_reached","message":"…","resets_at":"<RFC3339>"}` before the stream opens. `resets_at` is the next UTC midnight for the daily limit and 00:00 UTC on the first of next month for the cap. Each subject has its own cap; one subject reaching it does not pause another. Utility work such as the suggestion pool is its own `system:suggestions` subject with the same cap. When a subject's cap is reached, its model calls pause, but search, document fetch, expand, facets and MCP keep working. `GET /v1/admin/spend` returns the instance totals plus a `subjects` map of per-subject spend and outstanding reservations.
+A refusal is HTTP 429 `{"code":"limit_reached","message":"…","resets_at":"<RFC3339>"}` before the stream opens. `resets_at` is the next UTC midnight for the daily limit and 00:00 UTC on the first of next month for the cap. Each subject has its own cap; one subject reaching it does not pause another. A caller holding `admin:manage` is exempt from the daily counts and the per-subject monthly cap, so an operator can always run research and clarifications. Utility work such as the suggestion pool is its own `system:suggestions` subject with the same cap. When a subject's cap is reached, its model calls pause, but search, document fetch, expand, facets and MCP keep working. `GET /v1/admin/spend` returns the instance totals plus a `subjects` map of per-subject spend and outstanding reservations.
 
 ## Admin
 

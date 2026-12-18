@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/commoddity/tributary/backend/auth"
 	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/model"
 	"github.com/commoddity/tributary/backend/usage"
@@ -164,6 +165,49 @@ func TestLimiterReserveCapRefusal(t *testing.T) {
 	var limited *usage.LimitReachedError
 	if !errors.As(err, &limited) || limited.Limit != usage.LimitCap {
 		t.Fatalf("err = %v, want a cap refusal", err)
+	}
+}
+
+func TestLimiterAdminExemptBypassesDailyAndCap(t *testing.T) {
+	fs := &fakeStore{
+		settings:    store.UsageSettings{DailyQuick: 20, DailyResearch: 1, MonthlyCapUSD: 20},
+		dailyCount:  50,
+		spend:       100,
+		outstanding: 10,
+	}
+	lim := newLimiter(t, fs)
+	ctx := auth.WithLimitExempt(t.Context())
+	h, err := lim.Reserve(ctx, usage.ReserveInput{
+		Subject: "admin", Kind: usage.KindResearch, RequestID: uuid.New(), PromptBytes: 4000,
+	})
+	if err != nil {
+		t.Fatalf("admin Reserve: %v, want allowed despite limits", err)
+	}
+	if h == nil {
+		t.Fatal("admin Reserve returned a nil handle")
+	}
+	if len(fs.reserved) != 1 {
+		t.Fatalf("reserved = %d, want 1", len(fs.reserved))
+	}
+	if fs.reserved[0].DailyLimit != 0 {
+		t.Fatalf("daily limit = %d, want 0 (unlimited)", fs.reserved[0].DailyLimit)
+	}
+}
+
+func TestLimiterAdminExemptCapsRaisesReserveCeiling(t *testing.T) {
+	fs := &fakeStore{
+		settings: store.UsageSettings{DailyQuick: 20, DailyResearch: 1, MonthlyCapUSD: 1},
+		spend:    100,
+	}
+	lim := newLimiter(t, fs)
+	ctx := auth.WithLimitExempt(t.Context())
+	if _, err := lim.Reserve(ctx, usage.ReserveInput{
+		Subject: "admin", Kind: usage.KindQuick, RequestID: uuid.New(), PromptBytes: 400,
+	}); err != nil {
+		t.Fatalf("admin quick Reserve: %v", err)
+	}
+	if fs.reserved[0].MonthlyCapUSD != 0 {
+		t.Fatalf("monthly cap = %v, want 0 (unlimited)", fs.reserved[0].MonthlyCapUSD)
 	}
 }
 

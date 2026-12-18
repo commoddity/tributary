@@ -13,8 +13,8 @@ import (
 	"github.com/commoddity/tributary/backend/logx"
 )
 
-// Bounds for the values an admin may set. They exist so a typo cannot turn into
-// an instance that refuses every request, or one that never limits at all.
+// Bounds for the values an admin may set. Zero means unlimited; the ceilings
+// stop a typo from turning into an absurd limit.
 const (
 	maxDailyQuick    = 10_000
 	maxDailyResearch = 1000

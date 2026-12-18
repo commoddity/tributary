@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -16,8 +17,8 @@ import (
 
 const simpleCandidateLimit = 20
 
-// simpleMaxPerKind is the most works one simple-retrieval answer lists per kind.
-const simpleMaxPerKind = 5
+// simpleMaxResults is the most works one simple-retrieval answer lists, across both kinds.
+const simpleMaxResults = 20
 
 const (
 	simpleJudgePromptFile = "research_judge_simple.prompt"
@@ -68,8 +69,9 @@ type simpleCandidate struct {
 
 type simpleJudgeVerdict struct {
 	Keep []struct {
-		ChunkID int64  `json:"chunk_id"`
-		Why     string `json:"why"`
+		ChunkID int64   `json:"chunk_id"`
+		Score   float64 `json:"score"`
+		Why     string  `json:"why"`
 	} `json:"keep"`
 }
 
@@ -172,30 +174,29 @@ func (s *Service) judgeSimpleCandidates(ctx context.Context, job store.ResearchJ
 	if err := parseSimpleJSON(resp.Text, &verdict); err != nil {
 		return nil, fmt.Errorf("research: simple judge: %w", err)
 	}
-	keptIDs := make(map[int64]bool, len(verdict.Keep))
+	keptScore := make(map[int64]float64, len(verdict.Keep))
 	for _, item := range verdict.Keep {
-		keptIDs[item.ChunkID] = true
+		keptScore[item.ChunkID] = item.Score
 	}
 	out := make([]simpleCandidate, 0, len(candidates))
 	for _, c := range candidates {
-		if keptIDs[c.ChunkID] {
+		if score, ok := keptScore[c.ChunkID]; ok {
+			c.Score = score
 			out = append(out, c)
 		}
 	}
 	return out, nil
 }
 
-func capSimpleCandidates(kept []simpleCandidate) []simpleCandidate {
-	counts := make(map[string]int, len(simpleOutputKinds))
-	out := make([]simpleCandidate, 0, len(kept))
-	for _, c := range kept {
-		if counts[c.Kind] >= simpleMaxPerKind {
-			continue
-		}
-		counts[c.Kind]++
-		out = append(out, c)
+func rankSimpleCandidates(kept []simpleCandidate) []simpleCandidate {
+	ranked := append([]simpleCandidate(nil), kept...)
+	sort.SliceStable(ranked, func(i, j int) bool {
+		return ranked[i].Score > ranked[j].Score
+	})
+	if len(ranked) > simpleMaxResults {
+		ranked = ranked[:simpleMaxResults]
 	}
-	return out
+	return ranked
 }
 
 func simpleRows(kept []simpleCandidate) []store.EvidenceRow {
@@ -279,22 +280,23 @@ func (s *Service) writeSimpleAnswer(ctx context.Context, job store.ResearchJob, 
 	if intro := strings.TrimSpace(rewriteIDs(draft.Intro, c)); intro != "" {
 		rep.Summary = tidyAfterDroppedMarker(intro)
 	}
-	byChunk := make(map[int64]simpleCandidate, len(kept))
-	for _, cand := range kept {
-		byChunk[cand.ChunkID] = cand
-	}
 	seen := make(map[int64]bool, len(kept))
-	for _, work := range draft.Works {
-		cand, ok := byChunk[work.ChunkID]
-		if !ok || seen[work.ChunkID] {
+	for _, cand := range kept {
+		if seen[cand.ChunkID] {
 			continue
 		}
-		text := strings.TrimSpace(rewriteIDs(work.Text, c))
+		seen[cand.ChunkID] = true
+		var text string
+		for _, work := range draft.Works {
+			if work.ChunkID == cand.ChunkID {
+				text = strings.TrimSpace(rewriteIDs(work.Text, c))
+				break
+			}
+		}
 		numbers := footnoteOrder(text)
 		if len(numbers) == 0 {
 			continue
 		}
-		seen[work.ChunkID] = true
 		rep.Sections = append(rep.Sections, report.Section{
 			ID: cand.Title, Title: cand.Title, Kind: sectionKindWork,
 			Blocks: []report.Block{{Text: tidyAfterDroppedMarker(text), Footnotes: numbers}},
@@ -334,7 +336,7 @@ func (s *Service) retrieveSimpleCandidates(ctx context.Context, job store.Resear
 	if err != nil {
 		return nil, err
 	}
-	return capSimpleCandidates(kept), nil
+	return rankSimpleCandidates(kept), nil
 }
 
 func (s *Service) simpleRetrievalStep(ctx context.Context, job store.ResearchJob) (StepResult, error) {

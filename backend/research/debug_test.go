@@ -178,6 +178,45 @@ func TestDebugBundle_recordsThePromptVersionsTheJobUsed(t *testing.T) {
 		got[writePromptFile], current)
 }
 
+func TestDebugBundle_attributesTheSimplePromptsAndCarriesThem(t *testing.T) {
+	id := uuid.New()
+	job := store.ResearchJob{
+		ID: id, Question: "what happened", State: string(Done), Method: simpleRetrievalMethod,
+	}
+	st := &checkpointStore{bundleStore{
+		detail: store.ConversationDetail{ConversationSummary: store.ConversationSummary{ID: id}},
+		jobs:   []store.ResearchJob{job},
+		reports: []store.ReportRevision{{
+			Revision: 1, Markdown: "# a report", WriteVersion: "v2",
+			Report: report.Report{Summary: "a summary"},
+		}},
+	}}
+	svc := newBundleService(st)
+
+	bundle, err := svc.DebugBundle(context.Background(), "dev", id)
+	if err != nil {
+		t.Fatalf("DebugBundle: %v", err)
+	}
+	got := bundle.Jobs[0].PromptVersions
+	if got[simpleWritePromptFile] != "v2" {
+		t.Fatalf("simple write version = %q, want v2 under %s", got[simpleWritePromptFile], simpleWritePromptFile)
+	}
+	if _, ok := got[writePromptFile]; ok {
+		t.Fatalf("simple-retrieval attributed its write to %s: %v", writePromptFile, got)
+	}
+	seen := map[string]bool{}
+	for _, p := range bundle.Prompts {
+		if p.Text != "" {
+			seen[p.File] = true
+		}
+	}
+	for _, name := range []string{simpleWritePromptFile, simpleJudgePromptFile} {
+		if !seen[name] {
+			t.Fatalf("bundle prompts omit %s", name)
+		}
+	}
+}
+
 func TestDebugBundle_omitsTheParentOfAFirstQuestion(t *testing.T) {
 	id, parent := uuid.New(), uuid.New()
 	st := &checkpointStore{bundleStore{

@@ -40,6 +40,8 @@ example pool, with all checks green.
 
 ## Notes
 
+- 2026-12-17: Human confirmed a $2.00 USD cap for migration 00029, local stack rebuild, simple-retrieval suggestion generation, one live session, and one follow-up.
+
 - Manual proof uses the home stack with a confirmed cost cap.
 
 

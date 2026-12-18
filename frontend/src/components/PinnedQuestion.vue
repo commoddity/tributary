@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { ChevronDownIcon } from '@lucide/vue'
 
 import type { CitationPayload } from '@/lib/api'
+import MethodBadge from '@/components/MethodBadge.vue'
 import SourcesButton from '@/components/SourcesButton.vue'
 
 const props = defineProps<{
@@ -10,6 +11,8 @@ const props = defineProps<{
   /** Every citation in the thread; the source button counts the works they name. */
   citations: CitationPayload[]
   collapsed: boolean
+  /** method is the method that answered the pinned question, shown as a badge. */
+  method?: string
 }>()
 
 const emit = defineEmits<{
@@ -34,6 +37,7 @@ const expanded = computed(() => !props.collapsed)
         @click="emit('update:collapsed', expanded)"
       >
         <span class="text-xs tracking-[0.14em] uppercase">Research question</span>
+        <MethodBadge v-if="method" :name="method" testid="research-question-method" />
         <ChevronDownIcon
           aria-hidden="true"
           class="size-3.5 shrink-0 transition-transform duration-200"

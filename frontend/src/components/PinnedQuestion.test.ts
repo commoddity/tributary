@@ -68,4 +68,14 @@ describe('PinnedQuestion', () => {
       expect(inFold).toBe(false)
     }
   })
+
+  it('shows the method badge in the question header', () => {
+    const wrapper = mountQuestion({ method: 'simple-retrieval' })
+    expect(wrapper.get('[data-testid="research-question-method"]').text()).toBe('Simple Retrieval')
+  })
+
+  it('omits the method badge when no method is known', () => {
+    const wrapper = mountQuestion()
+    expect(wrapper.find('[data-testid="research-question-method"]').exists()).toBe(false)
+  })
 })

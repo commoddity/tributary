@@ -25,7 +25,7 @@ describe('methodLabel', () => {
 })
 
 describe('orderMethods', () => {
-  it('puts the default method first, then the other shipped ones', () => {
+  it('puts the shipped methods left to right in reading order', () => {
     const alphabetical = [
       { name: 'build-a-timeline' },
       { name: 'compare-sources' },
@@ -45,10 +45,10 @@ describe('orderMethods', () => {
       { name: 'annotated-bibliography' },
     ]
     expect(orderMethods(methods).map((m) => m.name)).toEqual([
+      'simple-retrieval',
       'literature-review',
       'compare-sources',
       'build-a-timeline',
-      'simple-retrieval',
       'annotated-bibliography',
       'timeline-plus',
     ])

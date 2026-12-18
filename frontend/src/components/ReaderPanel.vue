@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 
 import MediaElement from '@/components/MediaElement.vue'
+import ExternalLinkButton from '@/components/ExternalLinkButton.vue'
 import DownloadDialog from '@/components/DownloadDialog.vue'
 import YouTubePlayer from '@/components/YouTubePlayer.vue'
 import { APIError, getDocument, getDocumentContent, type ContentPage, type DocumentMeta } from '@/lib/api'
@@ -377,13 +378,11 @@ watch(
         :video-id="videoId"
         :start-sec="seconds"
       />
-      <a
+      <ExternalLinkButton
         v-else-if="openVideoHref"
         :href="openVideoHref"
-        target="_blank"
-        rel="noopener noreferrer"
-        class="text-sm underline"
-      >Open video</a>
+        label="Open video"
+      />
       <p ref="passage" class="text-sm leading-relaxed whitespace-pre-wrap">{{ parts.before }}<mark v-if="parts.mark !== ''" class="rounded bg-yellow-200/70 px-0.5 text-foreground dark:bg-yellow-500/30">{{ parts.mark }}</mark>{{ parts.after }}</p>
       <p v-if="page.truncated" class="text-muted-foreground text-xs">This passage was shortened.</p>
       <button v-if="showPlayer" type="button" class="self-start text-sm underline" @click="playFromHere">Play from here</button>
@@ -402,15 +401,11 @@ watch(
       >
         Download {{ panelActions.includes('download') ? 'book' : 'file' }}
       </button>
-      <a
+      <ExternalLinkButton
         v-if="articleUrl"
         :href="articleUrl"
-        target="_blank"
-        rel="noopener noreferrer"
-        class="hover:bg-muted rounded-md border px-3 py-1.5 text-sm font-medium"
-      >
-        {{ downloadUrl ? 'Publisher page' : 'Open the full article' }}
-      </a>
+        :label="downloadUrl ? 'Publisher page' : 'Open the full article'"
+      />
     </footer>
 
     <DownloadDialog

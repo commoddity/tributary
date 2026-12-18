@@ -104,7 +104,7 @@ let appliedDraft = 0
 watch(
   () => props.draft,
   (draft) => {
-    if (draft && draft.text !== '' && draft.seq > appliedDraft) {
+    if (draft && draft.seq > appliedDraft) {
       appliedDraft = draft.seq
       setTextInput(draft.text)
     }

@@ -29,6 +29,8 @@ const simpleCitations = [
     kind: 'book',
     document_id: 101,
     deep_link: '/read/101?chunk=11',
+    source_name: 'Study Press',
+    authors: ['A. Writer'],
     source_link: 'https://example.test/study',
   },
   {
@@ -38,6 +40,7 @@ const simpleCitations = [
     kind: 'article',
     document_id: 102,
     deep_link: '/read/102?chunk=12',
+    source_name: 'Study Gazette',
     source_link: 'https://example.test/article',
   },
 ]
@@ -357,6 +360,10 @@ test('a simple-retrieval answer draws books and articles lists with links and ci
   const canonical = view.getByTestId('simple-group-books').getByTestId('simple-item-canonical')
   await expect(canonical).toHaveAttribute('href', 'https://example.test/study')
   await expect(canonical).toHaveAttribute('target', '_blank')
+  await expect(canonical).toHaveText('Open Original')
+  await expect(view.getByTestId('simple-group-books').getByTestId('simple-item-subheader')).toHaveText(
+    'A. Writer · Study Press',
+  )
   await expect(view.getByTestId('simple-item-explanation').first()).toContainText('One explains the river')
   const chips = view.locator('button[aria-label^="Citation "]')
   await expect(chips).toHaveCount(2)

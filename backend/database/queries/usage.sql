@@ -79,10 +79,13 @@ WITH guard AS (
      WHERE subject = sqlc.arg(subject)
        AND created_at >= sqlc.arg(month_start)::timestamptz) AS outstanding_usd
 )
+-- A non-positive limit is unlimited, so an exempt caller can pass zero for
+-- either the daily count or the monthly cap.
 INSERT INTO usage_reservations (subject, kind, request_id, estimate_usd)
 SELECT sqlc.arg(subject), sqlc.arg(kind), sqlc.arg(request_id), sqlc.arg(estimate_usd)::numeric
 FROM guard
-WHERE guard.daily_count < sqlc.arg(daily_limit)::bigint
-  AND guard.spend_usd + guard.outstanding_usd < sqlc.arg(monthly_cap)::numeric
-  AND guard.spend_usd + guard.outstanding_usd + sqlc.arg(estimate_usd)::numeric <= sqlc.arg(monthly_cap)::numeric
+WHERE (sqlc.arg(daily_limit)::bigint <= 0 OR guard.daily_count < sqlc.arg(daily_limit)::bigint)
+  AND (sqlc.arg(monthly_cap)::numeric <= 0
+       OR (guard.spend_usd + guard.outstanding_usd < sqlc.arg(monthly_cap)::numeric
+           AND guard.spend_usd + guard.outstanding_usd + sqlc.arg(estimate_usd)::numeric <= sqlc.arg(monthly_cap)::numeric))
 RETURNING id, subject, kind, request_id, estimate_usd, created_at;

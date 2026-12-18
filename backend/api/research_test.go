@@ -399,12 +399,29 @@ func researchServer(fake *researchFake) *server.Server {
 	return srv
 }
 
+func TestResearchAdminMarksLimitExempt(t *testing.T) {
+	fake := &researchFake{view: research.View{ID: uuid.New(), State: "done", Method: "simple-retrieval"}}
+	srv := researchServer(fake)
+	req := httptest.NewRequest(http.MethodPost, "/v1/research", strings.NewReader(`{"question":"q","method":"simple-retrieval"}`))
+	req.Header.Set("Authorization", "Bearer admin")
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("admin create %d %s", rec.Code, rec.Body.String())
+	}
+	if fake.startExempt == nil || !*fake.startExempt {
+		t.Fatal("an admin research create reached the runner unmarked")
+	}
+}
+
 type researchTokens struct{}
 
 func (researchTokens) Authenticate(_ context.Context, token string) (auth.Identity, error) {
 	switch token {
 	case "research":
 		return auth.Identity{Subject: "owner", Permissions: []auth.Permission{auth.ResearchRun}}, nil
+	case "admin":
+		return auth.Identity{Subject: "owner", Permissions: []auth.Permission{auth.ResearchRun, auth.AdminManage}}, nil
 	case "other":
 		return auth.Identity{Subject: "someone-else", Permissions: []auth.Permission{auth.ResearchRun}}, nil
 	default:
@@ -427,14 +444,17 @@ type researchFake struct {
 	scopeFocusOnly bool
 	sourceKinds    []string
 	sourceQuery    research.SourceQuery
+	startExempt    *bool
 }
 
 func (f *researchFake) Start(context.Context, string, *uuid.UUID, bool, string, string) (research.View, error) {
 	return f.view, f.err
 }
 
-func (f *researchFake) StartScoped(_ context.Context, _ string, _ *uuid.UUID, _ bool, question, _ string, focusWorks []string, focusOnly bool, scope store.JobScope) (research.View, error) {
+func (f *researchFake) StartScoped(ctx context.Context, _ string, _ *uuid.UUID, _ bool, question, _ string, focusWorks []string, focusOnly bool, scope store.JobScope) (research.View, error) {
 	f.scope, f.scopeWorks, f.asked, f.scopeFocusOnly = scope, focusWorks, question, focusOnly
+	exempt := auth.LimitExempt(ctx)
+	f.startExempt = &exempt
 	return f.view, f.err
 }
 

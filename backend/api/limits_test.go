@@ -15,9 +15,12 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/commoddity/tributary/backend/api"
+	"github.com/commoddity/tributary/backend/auth"
 	"github.com/commoddity/tributary/backend/auth/authtest"
 	"github.com/commoddity/tributary/backend/clarify"
 	"github.com/commoddity/tributary/backend/model"
+	"github.com/commoddity/tributary/backend/policy"
+	"github.com/commoddity/tributary/backend/prompts"
 	"github.com/commoddity/tributary/backend/research"
 	"github.com/commoddity/tributary/backend/server"
 	"github.com/commoddity/tributary/backend/usage"
@@ -29,10 +32,12 @@ type fakeLimiter struct {
 	releases   int
 	records    int
 	lastPrompt int
+	lastExempt bool
 }
 
-func (f *fakeLimiter) Reserve(_ context.Context, in usage.ReserveInput) (api.UsageHandle, error) {
+func (f *fakeLimiter) Reserve(ctx context.Context, in usage.ReserveInput) (api.UsageHandle, error) {
 	f.lastPrompt = in.PromptBytes
+	f.lastExempt = auth.LimitExempt(ctx)
 	if f.reserveErr != nil {
 		return nil, f.reserveErr
 	}
@@ -83,6 +88,50 @@ func TestPostClarify_limitedBeforeStream(t *testing.T) {
 	}
 	if limiter.settles != 0 || limiter.releases != 0 {
 		t.Fatalf("a refused request settled or released: %+v", limiter)
+	}
+}
+
+func TestPostClarify_adminMarksLimitExempt(t *testing.T) {
+	limiter := &fakeLimiter{}
+	st := newClarifyStore()
+	c := testClarifier(t, `Answer [1] "Alpha bravo delta."`, hit())
+	c.Store = st
+	srv := server.New(server.Options{Auth: authtest.Token("admin-token", auth.ResearchRun, auth.AdminManage), Handler: slog.NewJSONHandler(io.Discard, nil)})
+	deps := api.ClarifyDeps{
+		Runner: c, Store: st,
+		Policy:          policy.Settings{FullText: policy.All, QuoteWords: 60},
+		MaxMessageBytes: 2000, Heartbeat: time.Hour, Prompts: prompts.Loader{},
+		Limiter: limiter,
+	}
+	server.Mount(srv, server.Deps{Chat: &deps})
+	rec := postClarifyWithToken(t, srv, uuid.New().String(), `{"question":"q"}`, "admin-token")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code = %d; body %s", rec.Code, rec.Body.String())
+	}
+	if !limiter.lastExempt {
+		t.Fatal("an admin clear of limits reached the limiter unmarked")
+	}
+}
+
+func TestPostClarify_nonAdminIsNotLimitExempt(t *testing.T) {
+	limiter := &fakeLimiter{}
+	st := newClarifyStore()
+	c := testClarifier(t, `Answer [1] "Alpha bravo delta."`, hit())
+	c.Store = st
+	srv := server.New(server.Options{Auth: authtest.Token("dev-token", auth.ResearchRun), Handler: slog.NewJSONHandler(io.Discard, nil)})
+	deps := api.ClarifyDeps{
+		Runner: c, Store: st,
+		Policy:          policy.Settings{FullText: policy.All, QuoteWords: 60},
+		MaxMessageBytes: 2000, Heartbeat: time.Hour, Prompts: prompts.Loader{},
+		Limiter: limiter,
+	}
+	server.Mount(srv, server.Deps{Chat: &deps})
+	rec := postClarify(t, srv, uuid.New().String(), `{"question":"q"}`, true)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code = %d; body %s", rec.Code, rec.Body.String())
+	}
+	if limiter.lastExempt {
+		t.Fatal("a non-admin request was marked limit exempt")
 	}
 }
 

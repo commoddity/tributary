@@ -85,8 +85,8 @@ func simpleCandidateIDs(prompt string) []int64 {
 func simpleJudgeAnswer(prompt string) string {
 	ids := simpleCandidateIDs(prompt)
 	keep := make([]map[string]any, 0, len(ids))
-	for _, id := range ids {
-		keep = append(keep, map[string]any{"chunk_id": id, "why": "answers the question"})
+	for i, id := range ids {
+		keep = append(keep, map[string]any{"chunk_id": id, "score": 100 - i, "why": "answers the question"})
 	}
 	raw, _ := json.Marshal(map[string]any{"keep": keep})
 	return string(raw)
@@ -176,8 +176,8 @@ func TestSimpleRetrievalPath(t *testing.T) {
 			t.Fatalf("section = %+v, want one cited work block", section)
 		}
 	}
-	if len(rep.Sections) > 10 {
-		t.Fatalf("sections = %d, want at most 5 per kind", len(rep.Sections))
+	if len(rep.Sections) > simpleMaxResults {
+		t.Fatalf("sections = %d, want at most %d", len(rep.Sections), simpleMaxResults)
 	}
 
 	detail, err := st.GetConversation(ctx, owner, conv.ConversationID)
