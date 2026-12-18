@@ -68,8 +68,15 @@ case "${mode}" in
     zero="0000000000000000000000000000000000000000"
     while read -r _local_ref local_sha _remote_ref remote_sha; do
       [[ -z "${local_sha:-}" || "${local_sha}" == "${zero}" ]] && continue
-      if [[ "${remote_sha}" == "${zero}" ]]; then range="${local_sha}"; else range="${remote_sha}..${local_sha}"; fi
-      if git -C "${root}" log --format=%B "${range}" | grep -i -F -f "${terms}" >/dev/null; then
+      if [[ "${remote_sha}" == "${zero}" ]]; then
+        # A new branch: scan only commits not already reachable from a remote ref,
+        # so a term in an already-pushed base commit is not reported again here.
+        range="--not --remotes ${local_sha}"
+      else
+        range="${remote_sha}..${local_sha}"
+      fi
+      # shellcheck disable=SC2086
+      if git -C "${root}" log --format=%B ${range} | grep -i -F -f "${terms}" >/dev/null; then
         report "commit messages in ${range}"
       fi
       git -C "${root}" ls-tree -r --name-only "${local_sha}" | scan_paths
