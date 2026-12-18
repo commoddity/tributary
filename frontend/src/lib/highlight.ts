@@ -104,20 +104,58 @@ export type ParagraphParts = {
   before: string;
   mark: string;
   after: string;
+  /** True when this paragraph is a heading; display only, never part of RAG. */
+  heading?: boolean;
 };
+
+function headingUtf16Set(text: string, headingStarts: number[] | undefined): Set<number> {
+  if (!headingStarts || headingStarts.length === 0) {
+    return new Set();
+  }
+  return new Set(runeOffsetsToUtf16(text, headingStarts));
+}
 
 /**
  * Split text into per-paragraph slices with no highlighted span.
  */
-export function splitParagraphs(text: string, starts: number[] | undefined): ParagraphParts[] {
+export function splitParagraphs(
+  text: string,
+  starts: number[] | undefined,
+  headingStarts?: number[],
+): ParagraphParts[] {
   if (!text) {
     return [];
   }
-  return splitParagraphsByRuneOffsets(text, starts).map((paragraph) => ({
-    before: paragraph,
-    mark: '',
-    after: '',
-  }));
+  const headings = headingUtf16Set(text, headingStarts);
+  if (!starts || starts.length < 2) {
+    return [{
+      before: text,
+      mark: '',
+      after: '',
+      ...(headings.has(0) ? { heading: true } : {}),
+    }];
+  }
+  const utf16 = runeOffsetsToUtf16(text, starts);
+  if (utf16.length < 2 || utf16[0] !== 0) {
+    return [{
+      before: text,
+      mark: '',
+      after: '',
+      ...(headings.has(0) ? { heading: true } : {}),
+    }];
+  }
+  const out: ParagraphParts[] = [];
+  for (let i = 0; i < utf16.length; i++) {
+    const from = utf16[i]!;
+    const to = i + 1 < utf16.length ? utf16[i + 1]! : text.length;
+    out.push({
+      before: text.slice(from, to),
+      mark: '',
+      after: '',
+      ...(headings.has(from) ? { heading: true } : {}),
+    });
+  }
+  return out;
 }
 
 /**
@@ -130,10 +168,20 @@ export function splitParagraphsWithHighlight(
   start: number | undefined,
   end: number | undefined,
   truncated: boolean,
+  headingStarts?: number[],
 ): ParagraphParts[] {
   const paragraphs = splitParagraphsByRuneOffsets(text, starts);
+  const headings = headingUtf16Set(text, headingStarts);
+  const paragraphOffsets: number[] = [];
+  if (starts && starts.length >= 2) {
+    const utf16Starts = runeOffsetsToUtf16(text, starts);
+    if (utf16Starts.length === paragraphs.length && utf16Starts[0] === 0) {
+      paragraphOffsets.push(...utf16Starts);
+    }
+  }
   if (paragraphs.length <= 1) {
-    return [highlightRange(text, start, end, truncated)];
+    const base = highlightRange(text, start, end, truncated);
+    return [headings.has(0) ? { ...base, heading: true } : base];
   }
   let s = truncated ? 0 : (start ?? 0);
   let e = truncated ? text.length : (end ?? text.length);
@@ -143,23 +191,26 @@ export function splitParagraphsWithHighlight(
 
   const out: ParagraphParts[] = [];
   let cursor = 0;
-  for (const p of paragraphs) {
+  for (let i = 0; i < paragraphs.length; i++) {
+    const p = paragraphs[i]!;
     const pStart = cursor;
     const pEnd = cursor + p.length;
     cursor = pEnd;
+    const offset = paragraphOffsets[i] ?? pStart;
+    const h = headings.has(offset) ? { heading: true } : {};
     if (truncated) {
-      out.push({ before: '', mark: p, after: '' });
+      out.push({ before: '', mark: p, after: '', ...h });
       continue;
     }
     const localStart = Math.max(0, Math.min(p.length, s - pStart));
     const localEnd = Math.max(0, Math.min(p.length, e - pStart));
     if (localEnd <= localStart) {
       if (e <= pStart) {
-        out.push({ before: '', mark: '', after: p });
+        out.push({ before: '', mark: '', after: p, ...h });
       } else if (s >= pEnd) {
-        out.push({ before: p, mark: '', after: '' });
+        out.push({ before: p, mark: '', after: '', ...h });
       } else {
-        out.push({ before: p, mark: '', after: '' });
+        out.push({ before: p, mark: '', after: '', ...h });
       }
       continue;
     }
@@ -167,6 +218,7 @@ export function splitParagraphsWithHighlight(
       before: p.slice(0, localStart),
       mark: p.slice(localStart, localEnd),
       after: p.slice(localEnd),
+      ...h,
     });
   }
   return out;

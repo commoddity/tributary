@@ -5,14 +5,15 @@ import { SearchIcon } from '@lucide/vue'
 import DocumentCard from '@/components/DocumentCard.vue'
 import DocumentSortSelect from '@/components/DocumentSortSelect.vue'
 import FavouriteRemovePrompt from '@/components/FavouriteRemovePrompt.vue'
-import { APIError, listDocuments, type BrowseDocument, type BrowseSort } from '@/lib/api'
+import { useBrowseState, type BrowseKind } from '@/composables/useBrowseState'
+import { APIError, listDocuments, type BrowseDocument } from '@/lib/api'
 import { kindPillActiveClass } from '@/lib/kind-label'
 
 const emit = defineEmits<{
   openDocument: [document: BrowseDocument]
 }>()
 
-type KindFilter = '' | 'article' | 'book'
+type KindFilter = BrowseKind
 
 const kindOptions: { key: KindFilter; label: string; activeClass: string }[] = [
   { key: '', label: 'All', activeClass: 'bg-foreground text-background border-foreground' },
@@ -28,12 +29,13 @@ const kindOptions: { key: KindFilter; label: string; activeClass: string }[] = [
   },
 ]
 
-const browseKind = ref<KindFilter>('')
-const browseQuery = ref('')
-const sort = ref<BrowseSort>('date_desc')
-const documents = ref<BrowseDocument[]>([])
-const total = ref(0)
-const page = ref(0)
+const state = useBrowseState()
+const browseKind = state.kind
+const browseQuery = state.query
+const sort = state.sort
+const documents = state.documents
+const total = state.total
+const page = state.page
 const loading = ref(false)
 const replacing = ref(false)
 const error = ref('')
@@ -127,7 +129,10 @@ watch(sentinel, (el) => {
   observer.observe(el)
 })
 
-void loadPage(true)
+// Reuse the stored results when returning to the tab instead of refetching.
+if (documents.value.length === 0) {
+  void loadPage(true)
+}
 
 onBeforeUnmount(() => {
   observer?.disconnect()

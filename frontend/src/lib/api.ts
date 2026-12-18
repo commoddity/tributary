@@ -354,6 +354,7 @@ export type ContentPage = {
   truncated: boolean;
   deep_link?: string;
   paragraph_starts?: number[];
+  heading_starts?: number[];
 };
 
 export type ExpandUnit = {
@@ -383,11 +384,14 @@ export async function getDocument(id: number): Promise<DocumentMeta> {
 
 export async function getDocumentContent(
   id: number,
-  opts: { section?: string[]; offset?: number; maxChars?: number } = {},
+  opts: { section?: string[]; sectionOrdinal?: number; offset?: number; maxChars?: number } = {},
 ): Promise<ContentPage> {
   const params = new URLSearchParams();
   for (const part of opts.section ?? []) {
     params.append('section', part);
+  }
+  if (opts.sectionOrdinal !== undefined) {
+    params.set('section_ordinal', String(opts.sectionOrdinal));
   }
   if (opts.offset !== undefined) {
     params.set('offset', String(opts.offset));

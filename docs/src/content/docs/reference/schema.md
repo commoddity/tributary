@@ -268,6 +268,7 @@ erDiagram
         string reproduced_work
         string reproduced_authors
         string paragraph_starts
+        string heading_starts
     }
     segments {
         int id PK

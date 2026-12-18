@@ -26,11 +26,12 @@ func TestGroupBackfillDocs(t *testing.T) {
 
 func TestDocsNeedingParagraphs(t *testing.T) {
 	docs := []BackfillDoc{
-		{DocumentID: 1, Sections: []BackfillSection{{Ordinal: 0, ParagraphStarts: []int{0, 5}}}},
+		{DocumentID: 1, Sections: []BackfillSection{{Ordinal: 0, ParagraphStarts: []int{0, 5}, HeadingStarts: []int{0}}}},
 		{DocumentID: 2, Sections: []BackfillSection{{Ordinal: 0, ParagraphStarts: nil}}},
+		{DocumentID: 3, Sections: []BackfillSection{{Ordinal: 0, ParagraphStarts: []int{0, 5}, HeadingStarts: nil}}},
 	}
 	got := DocsNeedingParagraphs(docs)
-	if len(got) != 1 || got[0].DocumentID != 2 {
+	if len(got) != 2 || got[0].DocumentID != 2 || got[1].DocumentID != 3 {
 		t.Fatalf("got=%+v", got)
 	}
 }

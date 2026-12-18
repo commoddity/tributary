@@ -33,3 +33,14 @@ func TestRebaseParagraphStarts(t *testing.T) {
 		t.Fatalf("got=%v", got)
 	}
 }
+
+func TestRebaseHeadingStartsDoesNotInventOffsetZero(t *testing.T) {
+	got := rebaseHeadingStarts("one two three four", "two three four", []int{0})
+	if len(got) != 0 {
+		t.Fatalf("got=%v, want no heading when the offset-0 heading was clipped off the page", got)
+	}
+	got = rebaseHeadingStarts("one two three four", "two three four", []int{8})
+	if len(got) != 1 || got[0] != 4 {
+		t.Fatalf("got=%v, want heading shifted to 4", got)
+	}
+}

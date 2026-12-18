@@ -91,6 +91,13 @@ describe('splitParagraphs', () => {
 });
 
 describe('splitParagraphsWithHighlight', () => {
+  it('marks headings from heading_starts without changing paragraph text', () => {
+    const parts = splitParagraphs('alpha beta gamma delta', [0, 10], [10]);
+    expect(parts).toEqual([
+      { before: 'alpha beta', mark: '', after: '' },
+      { before: ' gamma delta', mark: '', after: '' , heading: true },
+    ]);
+  });
   it('keeps single paragraph fallback when starts absent', () => {
     expect(splitParagraphsWithHighlight('alpha beta gamma', undefined, 6, 10, false)).toEqual([
       { before: 'alpha ', mark: 'beta', after: ' gamma' },

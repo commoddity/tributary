@@ -184,7 +184,7 @@ func (q *Queries) ListReadingSectionTitles(ctx context.Context, documentID int64
 }
 
 const listReadingSections = `-- name: ListReadingSections :many
-SELECT ordinal, path, title, text, start_char, end_char, reproduced_work, reproduced_authors, paragraph_starts
+SELECT ordinal, path, title, text, start_char, end_char, reproduced_work, reproduced_authors, paragraph_starts, heading_starts
 FROM sections
 WHERE document_id = $1
 ORDER BY ordinal
@@ -200,6 +200,7 @@ type ListReadingSectionsRow struct {
 	ReproducedWork    string
 	ReproducedAuthors []string
 	ParagraphStarts   []byte
+	HeadingStarts     []byte
 }
 
 func (q *Queries) ListReadingSections(ctx context.Context, documentID int64) ([]ListReadingSectionsRow, error) {
@@ -221,6 +222,7 @@ func (q *Queries) ListReadingSections(ctx context.Context, documentID int64) ([]
 			&i.ReproducedWork,
 			&i.ReproducedAuthors,
 			&i.ParagraphStarts,
+			&i.HeadingStarts,
 		); err != nil {
 			return nil, err
 		}

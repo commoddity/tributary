@@ -23,16 +23,14 @@ type HTMLStrategy interface {
 	Extract(ctx context.Context, page *HTMLPage) (string, error)
 }
 
-type floorSetter interface {
-	floor() int
-}
-
 type fragmentFetcher interface {
 	Get(ctx context.Context, ref string, limit int64) ([]byte, error)
 }
 
+// paragraphExtractor is implemented by strategies that can report their block
+// paragraphs and which of those blocks are headings.
 type paragraphExtractor interface {
-	extract(ctx context.Context, page *HTMLPage) (string, []string, error)
+	extract(ctx context.Context, page *HTMLPage) (string, []string, []int, error)
 }
 
 // HTMLPage is one fetched page, analysed once so every strategy shares the work
@@ -86,7 +84,8 @@ var chromePatterns = []string{
 	"sidebar", "widget", "related-posts", "related-articles", "navigation",
 	"breadcrumb", "menu", "share-", "social", "comments-area", "comment-list",
 	"site-footer", "site-header", "cookie", "newsletter", "subscribe",
-	"promo", "advert", "sponsor",
+	"promo", "advert", "sponsor", "episode-related", "field-report-list",
+	"related-episodes", "episode-playlist-link", "video-tags",
 }
 
 func collectChrome(n *html.Node, sb *strings.Builder) {
@@ -206,9 +205,6 @@ func chromeOverlap(text, chrome string) (float64, bool) {
 	return float64(shared) / float64(len(words)), true
 }
 
-// distinctiveWords returns the words long enough to be a label rather than
-// grammar. "the" appears in every nav bar and every article, so counting it
-// would flatten the difference the check exists to detect.
 func distinctiveWords(s string) map[string]bool {
 	out := map[string]bool{}
 	for _, f := range strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
@@ -275,23 +271,25 @@ type HTMLPipeline struct {
 }
 
 // Parse runs the strategy ladder and returns the accepted text with the
-// paragraphs its accepted strategy found.
-func (p HTMLPipeline) Parse(ctx context.Context, page *HTMLPage) (string, []string, []Attempt, error) {
+// paragraphs its accepted strategy found and the paragraph indexes that are
+// headings.
+func (p HTMLPipeline) Parse(ctx context.Context, page *HTMLPage) (string, []string, []int, []Attempt, error) {
 	if len(p.Strategies) == 0 {
-		return "", nil, nil, fmt.Errorf("extract html: no strategies configured")
+		return "", nil, nil, nil, fmt.Errorf("extract html: no strategies configured")
 	}
 	attempts := make([]Attempt, 0, len(p.Strategies))
 	for _, s := range p.Strategies {
 		if err := ctx.Err(); err != nil {
-			return "", nil, attempts, err
+			return "", nil, nil, attempts, err
 		}
 		var (
-			text  string
-			paras []string
-			err   error
+			text     string
+			paras    []string
+			headings []int
+			err      error
 		)
 		if pa, ok := s.(paragraphExtractor); ok {
-			text, paras, err = pa.extract(ctx, page)
+			text, paras, headings, err = pa.extract(ctx, page)
 		} else {
 			text, err = s.Extract(ctx, page)
 		}
@@ -301,11 +299,6 @@ func (p HTMLPipeline) Parse(ctx context.Context, page *HTMLPage) (string, []stri
 		}
 		text = strings.TrimSpace(text)
 		gate := p.Gate
-		if fs, ok := s.(floorSetter); ok {
-			if f := fs.floor(); f > 0 && f < gate.resolve().MinRunes {
-				gate.MinRunes = f
-			}
-		}
 		v := gate.Check(text, page)
 		attempts = append(attempts, Attempt{
 			Strategy: s.Name(),
@@ -316,10 +309,10 @@ func (p HTMLPipeline) Parse(ctx context.Context, page *HTMLPage) (string, []stri
 			if len(paras) == 0 {
 				paras = blockParagraphs(text)
 			}
-			return text, paras, attempts, nil
+			return text, paras, headings, attempts, nil
 		}
 	}
-	return "", nil, attempts, &ExtractionFailure{
+	return "", nil, nil, attempts, &ExtractionFailure{
 		Ref:      display(page.Item.File + page.Item.URL),
 		Page:     page,
 		Attempts: attempts,
@@ -330,6 +323,6 @@ func (p HTMLPipeline) Parse(ctx context.Context, page *HTMLPage) (string, []stri
 // when none was accepted. A non-nil error always carries an ExtractionFailure,
 // so the caller's message explains the page rather than only that it failed.
 func (p HTMLPipeline) Run(ctx context.Context, page *HTMLPage) (string, []Attempt, error) {
-	text, _, attempts, err := p.Parse(ctx, page)
+	text, _, _, attempts, err := p.Parse(ctx, page)
 	return text, attempts, err
 }

@@ -88,8 +88,10 @@ type Section struct {
 	Attribution        *Attribution
 	// Paragraphs carries source block paragraphs during extraction. It is not
 	// serialized; ParagraphStarts is what persists.
-	Paragraphs      []string
-	ParagraphStarts []int
+	Paragraphs        []string
+	ParagraphStarts   []int
+	ParagraphHeadings []int
+	HeadingStarts     []int
 }
 
 // Attribution names the work a section reproduces and its authors.

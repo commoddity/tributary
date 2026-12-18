@@ -369,10 +369,12 @@ embedPass:
 
 func (p *Pipeline) fillSectionParagraphs(ctx context.Context, id int64, doc contract.Document) error {
 	for i, sec := range doc.Sections {
-		if len(sec.ParagraphStarts) == 0 {
-			continue
+		if len(sec.ParagraphStarts) > 0 {
+			if _, err := p.Store.UpdateSectionParagraphStarts(ctx, id, i, sec.ParagraphStarts); err != nil {
+				return err
+			}
 		}
-		if _, err := p.Store.UpdateSectionParagraphStarts(ctx, id, i, sec.ParagraphStarts); err != nil {
+		if _, err := p.Store.UpdateSectionHeadingStarts(ctx, id, i, sec.HeadingStarts); err != nil {
 			return err
 		}
 	}

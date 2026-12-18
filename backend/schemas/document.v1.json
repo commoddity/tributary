@@ -79,6 +79,10 @@
             "type": "array",
             "items": {"type": "integer", "minimum": 0}
           },
+          "heading_starts": {
+            "type": "array",
+            "items": {"type": "integer", "minimum": 0}
+          },
           "attribution": {
             "type": "object",
             "additionalProperties": false,

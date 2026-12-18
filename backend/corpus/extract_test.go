@@ -133,6 +133,129 @@ func TestExtractHTMLKeepsRealArticle(t *testing.T) {
 	}
 }
 
+func TestExtractHTMLMarksHeadingParagraphsWithoutChangingText(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "headings.html")
+	page := `<!doctype html><html><head><title>Headings</title></head><body>
+<article>
+<p>` + articleBody + `</p>
+<h3>A chip-chain buffer</h3>
+<p>` + articleBody + `</p>
+</article></body></html>`
+	if err := os.WriteFile(path, []byte(page), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	item := Item{Line: 1, Kind: contract.KindArticle, Locator: LocatorFile, File: path, Title: "Headings"}
+	body, err := Extract(context.Background(), item, Options{})
+	if err != nil {
+		t.Fatalf("Extract: %v", err)
+	}
+	if len(body.Sections) != 1 {
+		t.Fatalf("sections = %d", len(body.Sections))
+	}
+	s := body.Sections[0]
+	norm := contract.NormalizedText(s.Text)
+	starts, headings, ok := contract.ParagraphStartsWithHeadings(norm, s.Paragraphs, s.ParagraphHeadings)
+	if !ok {
+		t.Fatalf("paragraphs do not reproduce accepted text: %q", s.Paragraphs)
+	}
+	if len(starts) != 3 || len(headings) != 1 {
+		t.Fatalf("starts=%v headings=%v", starts, headings)
+	}
+	headingText := []rune(norm)[headings[0]:]
+	if !strings.HasPrefix(string(headingText), "A chip-chain buffer") {
+		t.Fatalf("heading offset points at %q", string(headingText[:30]))
+	}
+}
+
+func TestExtractHTMLDropsRepeatedExcerptParagraph(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "excerpt.html")
+	page := `<!doctype html><html><head><title>Repeated Excerpt</title></head><body>
+<article>
+<h1>Repeated Excerpt</h1>
+<p>What&rsquo;s really behind the Nvidia "Chinese spy" scandal?</p>
+<p>What&rsquo;s really behind the Nvidia &ldquo;Chinese spy&rdquo; scandal?</p>
+<p>` + articleBody + `</p>
+</article></body></html>`
+	if err := os.WriteFile(path, []byte(page), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	item := Item{Line: 1, Kind: contract.KindArticle, Locator: LocatorFile, File: path, Title: "Repeated Excerpt"}
+	body, err := Extract(context.Background(), item, Options{})
+	if err != nil {
+		t.Fatalf("Extract: %v", err)
+	}
+	if n := strings.Count(body.Text(), "really behind the Nvidia"); n != 1 {
+		t.Fatalf("excerpt repeated %d times in %q", n, body.Text())
+	}
+	s := body.Sections[0]
+	norm := contract.NormalizedText(s.Text)
+	if _, headings, ok := contract.ParagraphStartsWithHeadings(norm, s.Paragraphs, s.ParagraphHeadings); !ok || len(headings) != 0 {
+		t.Fatalf("offset-0 title must not be a heading: ok=%v headings=%v", ok, headings)
+	}
+}
+
+func TestExtractHTMLMarksBoldStandaloneParagraphHeadings(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "bold-headings.html")
+	page := `<!doctype html><html><head><title>Bold Headings</title></head><body>
+<article>
+<p>` + articleBody + `</p>
+<p><strong>A bold subheading</strong></p>
+<p>` + articleBody + `</p>
+<p><em>Follow new articles on our channel</em></p>
+</article></body></html>`
+	if err := os.WriteFile(path, []byte(page), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	item := Item{Line: 1, Kind: contract.KindArticle, Locator: LocatorFile, File: path, Title: "Bold Headings"}
+	body, err := Extract(context.Background(), item, Options{})
+	if err != nil {
+		t.Fatalf("Extract: %v", err)
+	}
+	s := body.Sections[0]
+	norm := contract.NormalizedText(s.Text)
+	_, headings, ok := contract.ParagraphStartsWithHeadings(norm, s.Paragraphs, s.ParagraphHeadings)
+	if !ok {
+		t.Fatalf("paragraphs do not reproduce accepted text: %q", s.Paragraphs)
+	}
+	if len(headings) != 1 {
+		t.Fatalf("headings=%v, want 1", headings)
+	}
+	if !strings.HasPrefix(string([]rune(norm)[headings[0]:]), "A bold subheading") {
+		t.Fatalf("heading offset points elsewhere")
+	}
+}
+
+func TestExtractEPUBMarksHeadingParagraphs(t *testing.T) {
+	chapter := `<html><head><title>Chapter</title></head><body>
+<h2>Chapter One</h2>
+<p>` + longPara + `</p>
+<h4>Inner Heading</h4>
+<p>` + longPara + `</p>
+</body></html>`
+	body := extractFixture(t, baseEPUBFiles(
+		`<item id="c" href="chapter.xhtml" media-type="application/xhtml+xml"/>`,
+		`<itemref idref="c"/>`,
+		map[string]string{"OEBPS/chapter.xhtml": chapter}))
+	found := false
+	for _, s := range body.Sections {
+		norm := contract.NormalizedText(s.Text)
+		starts, headings, ok := contract.ParagraphStartsWithHeadings(norm, s.Paragraphs, s.ParagraphHeadings)
+		if ok && len(headings) > 0 && len(starts) > 1 {
+			for _, h := range headings {
+				if strings.HasPrefix(string([]rune(norm)[h:]), "Chapter One") || strings.HasPrefix(string([]rune(norm)[h:]), "Inner Heading") {
+					found = true
+				}
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("no EPUB section carried heading paragraph metadata: %+v", body.Sections)
+	}
+}
+
 func TestExtractPDF(t *testing.T) {
 	item := Item{Line: 1, Kind: contract.KindBook, Locator: LocatorFile, File: "testdata/sample.pdf"}
 	body, err := Extract(context.Background(), item, Options{})

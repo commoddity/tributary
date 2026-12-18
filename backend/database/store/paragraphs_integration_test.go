@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestUpdateSectionParagraphStartsUpdatesOnlyNull(t *testing.T) {
+func TestUpdateSectionParagraphStartsRefreshesValues(t *testing.T) {
 	ctx := context.Background()
 	in := textDoc("backfill-test", "paragraphs-1", "First paragraph. Second paragraph.")
 	in.Doc.Sections[0].ParagraphStarts = nil
@@ -64,8 +64,18 @@ func TestUpdateSectionParagraphStartsUpdatesOnlyNull(t *testing.T) {
 	if err != nil {
 		t.Fatalf("second update: %v", err)
 	}
-	if n2 != 0 {
-		t.Fatalf("second update rows=%d, want 0", n2)
+	if n2 != 1 {
+		t.Fatalf("second update rows=%d, want 1", n2)
+	}
+	refreshed, err := testStore.ListReadingSections(ctx, id)
+	if err != nil {
+		t.Fatalf("list sections refreshed: %v", err)
+	}
+	if len(refreshed[0].ParagraphStarts) != 3 || refreshed[0].ParagraphStarts[2] != 10 {
+		t.Fatalf("refreshed paragraph starts=%v", refreshed[0].ParagraphStarts)
+	}
+	if _, err := testStore.UpdateSectionParagraphStarts(ctx, id, 0, []int{0, 17}); err != nil {
+		t.Fatalf("restore update: %v", err)
 	}
 
 	backfillRows, err := testStore.ListDocumentSectionsForBackfill(ctx)
@@ -85,4 +95,3 @@ func TestUpdateSectionParagraphStartsUpdatesOnlyNull(t *testing.T) {
 		t.Fatal("backfill listing omitted the test document")
 	}
 }
-

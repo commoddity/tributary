@@ -19,3 +19,17 @@ func TestPageParagraphStartsPrependsZero(t *testing.T) {
 		t.Fatalf("got=%v", got)
 	}
 }
+
+func TestPageHeadingStartsKeepsSingleHeading(t *testing.T) {
+	got := pageHeadingStarts([]int{0}, 0, 40)
+	if len(got) != 1 || got[0] != 0 {
+		t.Fatalf("got=%v", got)
+	}
+	got = pageHeadingStarts([]int{12, 30}, 10, 25)
+	if len(got) != 2 || got[0] != 2 || got[1] != 20 {
+		t.Fatalf("got=%v", got)
+	}
+	if got := pageHeadingStarts([]int{5}, 10, 5); got != nil {
+		t.Fatalf("expected nil for out-of-page heading, got %v", got)
+	}
+}

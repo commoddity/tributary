@@ -46,9 +46,6 @@ var DefaultValidator = Validator{
 	MinSentenceRatio: 0.08,
 }
 
-// resolve fills unset fields so a caller can read the effective limits.
-func (v Validator) resolve() Validator { return v.withDefaults() }
-
 // withDefaults fills unset fields.
 func (v Validator) withDefaults() Validator {
 	if v.MinRunes <= 0 {

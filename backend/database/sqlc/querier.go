@@ -321,6 +321,7 @@ type Querier interface {
 	// and the reader could not tell which was the answer or whether the last was
 	// better than the one before it.
 	UpdateResearchReportTurn(ctx context.Context, arg UpdateResearchReportTurnParams) (pgtype.UUID, error)
+	UpdateSectionHeadingStarts(ctx context.Context, arg UpdateSectionHeadingStartsParams) (int64, error)
 	UpdateSectionParagraphStarts(ctx context.Context, arg UpdateSectionParagraphStartsParams) (int64, error)
 	UpdateUsageSettings(ctx context.Context, arg UpdateUsageSettingsParams) error
 	UpsertProvider(ctx context.Context, slug string) (int64, error)

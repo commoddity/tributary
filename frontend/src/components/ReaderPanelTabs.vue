@@ -139,6 +139,8 @@ function onToggleRead() {
     </div>
 
     <!-- Tab 2: Search / Browse -->
+    <!-- Kept alive (not unmounted) so the query and results survive a trip to
+         Read and back. -->
     <ReaderBrowseTab
       v-else-if="activeTab === 'browse'"
       role="tabpanel"
@@ -149,7 +151,7 @@ function onToggleRead() {
 
     <!-- Tab 3: Favourites -->
     <ReaderFavouritesTab
-      v-else
+      v-if="activeTab === 'favourites'"
       role="tabpanel"
       aria-label="Favourites"
       data-testid="reader-tabpanel-favourites"

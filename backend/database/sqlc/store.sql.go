@@ -663,8 +663,8 @@ func (q *Queries) InsertIngestRunItem(ctx context.Context, arg InsertIngestRunIt
 const insertSection = `-- name: InsertSection :exec
 INSERT INTO sections (
   document_id, ordinal, path, title, text, start_char, end_char,
-  reproduced_work, reproduced_authors, paragraph_starts
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+  reproduced_work, reproduced_authors, paragraph_starts, heading_starts
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 `
 
 type InsertSectionParams struct {
@@ -678,6 +678,7 @@ type InsertSectionParams struct {
 	ReproducedWork    string
 	ReproducedAuthors []string
 	ParagraphStarts   []byte
+	HeadingStarts     []byte
 }
 
 func (q *Queries) InsertSection(ctx context.Context, arg InsertSectionParams) error {
@@ -692,6 +693,7 @@ func (q *Queries) InsertSection(ctx context.Context, arg InsertSectionParams) er
 		arg.ReproducedWork,
 		arg.ReproducedAuthors,
 		arg.ParagraphStarts,
+		arg.HeadingStarts,
 	)
 	return err
 }
@@ -861,7 +863,8 @@ SELECT
   d.media_url,
   s.ordinal,
   s.text,
-  s.paragraph_starts
+  s.paragraph_starts,
+  s.heading_starts
 FROM documents d
 JOIN providers p ON p.id = d.provider_id
 JOIN sections s ON s.document_id = d.id
@@ -880,6 +883,7 @@ type ListDocumentSectionsForBackfillRow struct {
 	Ordinal         int32
 	Text            string
 	ParagraphStarts []byte
+	HeadingStarts   []byte
 }
 
 func (q *Queries) ListDocumentSectionsForBackfill(ctx context.Context) ([]ListDocumentSectionsForBackfillRow, error) {
@@ -902,6 +906,7 @@ func (q *Queries) ListDocumentSectionsForBackfill(ctx context.Context) ([]ListDo
 			&i.Ordinal,
 			&i.Text,
 			&i.ParagraphStarts,
+			&i.HeadingStarts,
 		); err != nil {
 			return nil, err
 		}
@@ -1219,11 +1224,31 @@ func (q *Queries) UpdateEmbeddingFilters(ctx context.Context, documentID int64) 
 	return err
 }
 
+const updateSectionHeadingStarts = `-- name: UpdateSectionHeadingStarts :execrows
+UPDATE sections
+SET heading_starts = $1::jsonb
+WHERE document_id = $2 AND ordinal = $3
+`
+
+type UpdateSectionHeadingStartsParams struct {
+	Starts     []byte
+	DocumentID int64
+	Ordinal    int32
+}
+
+func (q *Queries) UpdateSectionHeadingStarts(ctx context.Context, arg UpdateSectionHeadingStartsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateSectionHeadingStarts, arg.Starts, arg.DocumentID, arg.Ordinal)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const updateSectionParagraphStarts = `-- name: UpdateSectionParagraphStarts :execrows
 UPDATE sections
 SET paragraph_starts = $1::jsonb
 WHERE document_id = $2 AND ordinal = $3
-  AND paragraph_starts IS NULL AND $1::jsonb IS NOT NULL
+  AND $1::jsonb IS NOT NULL
 `
 
 type UpdateSectionParagraphStartsParams struct {

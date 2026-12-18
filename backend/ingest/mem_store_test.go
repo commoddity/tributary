@@ -317,10 +317,22 @@ func (m *memStore) UpdateSectionParagraphStarts(_ context.Context, documentID in
 	if !ok || ordinal < 0 || ordinal >= len(d.doc.Sections) {
 		return 0, errors.New("missing")
 	}
-	if d.doc.Sections[ordinal].ParagraphStarts != nil {
-		return 0, nil
-	}
 	d.doc.Sections[ordinal].ParagraphStarts = append([]int(nil), starts...)
+	return 1, nil
+}
+
+func (m *memStore) UpdateSectionHeadingStarts(_ context.Context, documentID int64, ordinal int, starts []int) (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	d, ok := m.byID[documentID]
+	if !ok || ordinal < 0 || ordinal >= len(d.doc.Sections) {
+		return 0, errors.New("missing")
+	}
+	if len(starts) == 0 {
+		d.doc.Sections[ordinal].HeadingStarts = nil
+	} else {
+		d.doc.Sections[ordinal].HeadingStarts = append([]int(nil), starts...)
+	}
 	return 1, nil
 }
 

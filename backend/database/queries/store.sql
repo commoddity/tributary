@@ -22,14 +22,19 @@ RETURNING id;
 -- name: InsertSection :exec
 INSERT INTO sections (
   document_id, ordinal, path, title, text, start_char, end_char,
-  reproduced_work, reproduced_authors, paragraph_starts
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
+  reproduced_work, reproduced_authors, paragraph_starts, heading_starts
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);
 
 -- name: UpdateSectionParagraphStarts :execrows
 UPDATE sections
 SET paragraph_starts = sqlc.arg(starts)::jsonb
 WHERE document_id = sqlc.arg(document_id) AND ordinal = sqlc.arg(ordinal)
-  AND paragraph_starts IS NULL AND sqlc.arg(starts)::jsonb IS NOT NULL;
+  AND sqlc.arg(starts)::jsonb IS NOT NULL;
+
+-- name: UpdateSectionHeadingStarts :execrows
+UPDATE sections
+SET heading_starts = sqlc.arg(starts)::jsonb
+WHERE document_id = sqlc.arg(document_id) AND ordinal = sqlc.arg(ordinal);
 
 -- name: ListDocumentSectionsForBackfill :many
 SELECT
@@ -42,7 +47,8 @@ SELECT
   d.media_url,
   s.ordinal,
   s.text,
-  s.paragraph_starts
+  s.paragraph_starts,
+  s.heading_starts
 FROM documents d
 JOIN providers p ON p.id = d.provider_id
 JOIN sections s ON s.document_id = d.id

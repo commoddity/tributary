@@ -116,7 +116,7 @@ func TestExtractEPUB_paragraphsMatchSectionText(t *testing.T) {
 	}
 	s := body.Sections[0]
 	starts := contract.ParagraphStartsFromParagraphs(contract.NormalizedText(s.Text), s.Paragraphs)
-	if len(starts) != 3 {
+	if len(starts) != 3 || starts[0] != 0 {
 		t.Fatalf("starts = %v (paragraphs=%q)", starts, s.Paragraphs)
 	}
 }
@@ -140,7 +140,7 @@ func TestExtractEPUB_nestedTitleDoesNotDuplicateHeading(t *testing.T) {
 	if strings.HasPrefix(s.Text, "Preface Preface") {
 		t.Fatalf("nested title duplicated heading: %q", s.Text)
 	}
-	if starts := contract.ParagraphStartsFromParagraphs(contract.NormalizedText(s.Text), s.Paragraphs); len(starts) != 3 {
+	if starts := contract.ParagraphStartsFromParagraphs(contract.NormalizedText(s.Text), s.Paragraphs); len(starts) != 3 || starts[0] != 0 {
 		t.Fatalf("starts = %v (paragraphs=%q)", starts, s.Paragraphs)
 	}
 }
@@ -568,6 +568,24 @@ func TestDropLeadingTitleStubs_keepsABookTitledLaterSection(t *testing.T) {
 	got := dropLeadingTitleStubs(in, "Harbor Notes")
 	if len(got) != 2 {
 		t.Fatalf("sections = %d, want 2 (nothing drops once a real section starts)", len(got))
+	}
+}
+
+func TestMergeTitleOnlySections_attachesHeadingToNextSection(t *testing.T) {
+	in := []Section{
+		{Path: []string{"Chapter III"}, Title: "Chapter III", Text: "Chapter III Some body."},
+		{Path: []string{"1. Reactionary Socialism"}, Title: "1. Reactionary Socialism", Text: "1. Reactionary Socialism"},
+		{Path: []string{"A. Feudal Socialism"}, Title: "A. Feudal Socialism", Text: "A. Feudal Socialism Owing to their historical position."},
+	}
+	got := mergeTitleOnlySections(in)
+	if len(got) != 2 {
+		t.Fatalf("sections = %d, want 2", len(got))
+	}
+	if got[1].Title != "A. Feudal Socialism" {
+		t.Fatalf("second title = %q", got[1].Title)
+	}
+	if !strings.Contains(got[1].Text, "1. Reactionary Socialism") {
+		t.Fatalf("heading lost: %q", got[1].Text)
 	}
 }
 

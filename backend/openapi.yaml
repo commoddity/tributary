@@ -406,6 +406,10 @@ components:
           type: array
           items: {type: integer, minimum: 0}
           description: Rune offsets relative to text where each paragraph begins; omitted when absent or single-paragraph.
+        heading_starts:
+          type: array
+          items: {type: integer, minimum: 0}
+          description: Subset of paragraph_starts that are headings; display metadata only, omitted when absent.
     Expand:
       type: object
       required: [chunk_id, title, kind, text, locator, deep_link, truncated]

@@ -294,6 +294,7 @@ type Section struct {
 	ReproducedWork    string
 	ReproducedAuthors []string
 	ParagraphStarts   []byte
+	HeadingStarts     []byte
 }
 
 type Segment struct {

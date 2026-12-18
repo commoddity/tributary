@@ -305,7 +305,7 @@ func (v *validator) section(path string, raw json.RawMessage) (Section, bool) {
 	if !ok {
 		return Section{}, false
 	}
-	v.unknown(path, obj, "path", "title", "text", "attribution", "paragraph_starts")
+	v.unknown(path, obj, "path", "title", "text", "attribution", "paragraph_starts", "heading_starts")
 	var s Section
 	if items, ok := v.requiredArray(obj, path, "path"); ok {
 		if len(items) > 16 {
@@ -332,6 +332,9 @@ func (v *validator) section(path string, raw json.RawMessage) (Section, bool) {
 	}
 	if raw, ok := obj["paragraph_starts"]; ok && !isNull(raw) {
 		s.ParagraphStarts = v.paragraphStarts(path+"/paragraph_starts", raw)
+	}
+	if raw, ok := obj["heading_starts"]; ok && !isNull(raw) {
+		s.HeadingStarts = v.paragraphStarts(path+"/heading_starts", raw)
 	}
 	return s, true
 }

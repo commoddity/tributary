@@ -49,6 +49,7 @@ type wireSection struct {
 	Text            string           `json:"text"`
 	Attribution     *wireAttribution `json:"attribution,omitempty"`
 	ParagraphStarts []int            `json:"paragraph_starts,omitempty"`
+	HeadingStarts   []int            `json:"heading_starts,omitempty"`
 }
 
 type wireAttribution struct {
@@ -99,10 +100,21 @@ func EncodeDocument(doc contract.Document) (json.RawMessage, error) {
 	}
 	for _, s := range doc.Sections {
 		starts := s.ParagraphStarts
+		headingStarts := s.HeadingStarts
 		if len(starts) == 0 && len(s.Paragraphs) > 0 {
-			starts = contract.ParagraphStartsFromParagraphs(contract.NormalizedText(s.Text), s.Paragraphs)
+			if derived, hs, ok := contract.ParagraphStartsWithHeadings(contract.NormalizedText(s.Text), s.Paragraphs, s.ParagraphHeadings); ok {
+				starts = derived
+				if len(headingStarts) == 0 {
+					headingStarts = hs
+				}
+			} else {
+				starts = contract.ParagraphStartsFromParagraphs(contract.NormalizedText(s.Text), s.Paragraphs)
+			}
 		}
-		ws := wireSection{Path: s.Path, Title: s.Title, Text: s.Text, ParagraphStarts: starts}
+		if len(headingStarts) > 0 {
+			headingStarts = contract.FilterHeadingStarts(starts, headingStarts)
+		}
+		ws := wireSection{Path: s.Path, Title: s.Title, Text: s.Text, ParagraphStarts: starts, HeadingStarts: headingStarts}
 		if s.Attribution != nil {
 			ws.Attribution = &wireAttribution{Work: s.Attribution.Work, Authors: s.Attribution.Authors}
 		}

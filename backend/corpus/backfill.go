@@ -20,6 +20,7 @@ type BackfillSection struct {
 	Ordinal         int
 	Text            string
 	ParagraphStarts []int
+	HeadingStarts   []int
 }
 
 // BackfillDoc groups sections by document.
@@ -59,13 +60,13 @@ func GroupBackfillDocs(rows []BackfillSection) []BackfillDoc {
 func BackfillSectionText(s BackfillSection) string { return s.Text }
 
 // DocsNeedingParagraphs returns only documents that still have a section with
-// NULL paragraph_starts and at least one extractable locator.
+// NULL paragraph_starts or heading_starts and at least one extractable locator.
 func DocsNeedingParagraphs(docs []BackfillDoc) []BackfillDoc {
 	var out []BackfillDoc
 	for _, d := range docs {
 		need := false
 		for _, s := range d.Sections {
-			if s.ParagraphStarts == nil {
+			if s.ParagraphStarts == nil || s.HeadingStarts == nil {
 				need = true
 				break
 			}
@@ -93,11 +94,12 @@ func EligibleDocs(docs []BackfillDoc) []BackfillDoc {
 	return out
 }
 
-// ParagraphPlan is one section's proposed paragraph_starts, or nil when no
-// paragraph structure could be recovered.
+// ParagraphPlan is one section's proposed paragraph and heading offsets, or nil
+// when no paragraph structure could be recovered.
 type ParagraphPlan struct {
-	Ordinal int
-	Starts  []int
+	Ordinal       int
+	Starts        []int
+	HeadingStarts []int
 }
 
 // PlanForDoc computes paragraph offsets for every section of a document from
@@ -116,12 +118,17 @@ func PlanForDoc(doc BackfillDoc, body Body) ([]ParagraphPlan, error) {
 		if normalized != want.Text {
 			return nil, fmt.Errorf("section %d text differs from stored", want.Ordinal)
 		}
-		starts := contract.ParagraphStartsFromParagraphs(want.Text, got.Paragraphs)
+		starts, headings, ok := contract.ParagraphStartsWithHeadings(want.Text, got.Paragraphs, got.ParagraphHeadings)
+		if !ok {
+			starts = contract.ParagraphStartsFromParagraphs(want.Text, got.Paragraphs)
+			headings = nil
+		}
 		if len(starts) > 0 {
 			starts = contract.ValidateParagraphStarts(want.Text, starts)
 		}
 		if len(starts) > 0 {
-			plans = append(plans, ParagraphPlan{Ordinal: want.Ordinal, Starts: starts})
+			headings = contract.FilterHeadingStarts(starts, headings)
+			plans = append(plans, ParagraphPlan{Ordinal: want.Ordinal, Starts: starts, HeadingStarts: headings})
 		}
 	}
 	return plans, nil

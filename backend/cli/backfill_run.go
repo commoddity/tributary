@@ -222,6 +222,13 @@ func backfillRun(ctx context.Context, opts BackfillOptions, stdout, stderr io.Wr
 					} else {
 						report.SectionsSkipped++
 					}
+					if uerr == nil && len(p.HeadingStarts) > 0 {
+						if _, herr := st.UpdateSectionHeadingStarts(ctx, r.doc.DocumentID, p.Ordinal, p.HeadingStarts); herr != nil {
+							report.Errors = append(report.Errors, fmt.Sprintf("document %d section %d headings: %v", r.doc.DocumentID, p.Ordinal, herr))
+							r.rep.Error = herr.Error()
+							r.rep.Status = "error"
+						}
+					}
 				}
 			}
 			if r.err == nil && r.rep.Status == "" {
@@ -271,7 +278,7 @@ func toCorpusRows(rows []store.BackfillSection) []corpus.BackfillSection {
 			DocumentID: r.DocumentID, Provider: r.Provider, ExternalID: r.ExternalID,
 			Kind: string(r.Kind), ContentKind: r.ContentKind,
 			CanonicalURL: r.CanonicalURL, MediaURL: r.MediaURL,
-			Ordinal: r.Ordinal, Text: r.Text, ParagraphStarts: r.ParagraphStarts,
+			Ordinal: r.Ordinal, Text: r.Text, ParagraphStarts: r.ParagraphStarts, HeadingStarts: r.HeadingStarts,
 		}
 	}
 	return out

@@ -51,6 +51,7 @@ type ReadingSection struct {
 	ReproducedWork     string
 	ReproducedAuthors  []string
 	ParagraphStarts    []int
+	HeadingStarts      []int
 }
 
 // ReadingSectionTitle is one stored section's heading without passage text.
@@ -113,6 +114,7 @@ func (s *Store) ListReadingSections(ctx context.Context, documentID int64) ([]Re
 			StartChar: int(row.StartChar), EndChar: int(row.EndChar),
 			ReproducedWork: row.ReproducedWork, ReproducedAuthors: copyStrings(row.ReproducedAuthors),
 			ParagraphStarts: decodeParagraphStarts(row.ParagraphStarts),
+			HeadingStarts:   decodeParagraphStarts(row.HeadingStarts),
 		}
 	}
 	return out, nil

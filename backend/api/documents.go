@@ -95,6 +95,14 @@ func (h *handler) getContent(w http.ResponseWriter, r *http.Request) {
 	if filtered {
 		req.Section = section
 	}
+	if q.Has("section_ordinal") {
+		n, err := strconv.Atoi(q.Get("section_ordinal"))
+		if err != nil || n < 0 {
+			h.reject(w, http.StatusBadRequest, "content", "invalid_section", "section is invalid")
+			return
+		}
+		req.SectionOrdinal = &n
+	}
 	got, err := h.deps.Retriever.Fetch(r.Context(), req)
 	if err != nil {
 		h.writeErr(w, "content", err)
@@ -108,16 +116,19 @@ func (h *handler) getContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var path *[]string
-	if filtered {
+	if (filtered || req.SectionOrdinal != nil) && got.Section != nil {
 		copied := append([]string{}, got.Section...)
 		path = &copied
 	}
 	body := shown.Body()
-	starts := clipParagraphStarts(rebaseParagraphStarts(got.Text, body, got.ParagraphStarts), len([]rune(body)))
+	pageStarts := rebaseParagraphStarts(got.Text, body, got.ParagraphStarts)
+	starts := clipParagraphStarts(pageStarts, len([]rune(body)))
+	pageHeadingStarts := rebaseHeadingStarts(got.Text, body, got.HeadingStarts)
+	headingStarts := clipHeadingStarts(pageStarts, pageHeadingStarts, len([]rune(body)))
 	writeJSON(w, http.StatusOK, contentJSON{
 		DocumentID: id, Section: path, Offset: got.Offset, Text: body,
 		NextOffset: got.NextOffset, Truncated: shown.Truncated(), DeepLink: shown.DeepLink(),
-		SourceLink: got.SourceLink, ParagraphStarts: starts,
+		SourceLink: got.SourceLink, ParagraphStarts: starts, HeadingStarts: headingStarts,
 	})
 }
 
@@ -147,6 +158,29 @@ func rebaseParagraphStarts(pageText, body string, starts []int) []int {
 	return out
 }
 
+func rebaseHeadingStarts(pageText, body string, starts []int) []int {
+	if len(starts) == 0 || body == pageText {
+		return starts
+	}
+	if body == "" {
+		return nil
+	}
+	byteIdx := strings.Index(pageText, body)
+	if byteIdx < 0 {
+		return nil
+	}
+	shift := len([]rune(pageText[:byteIdx]))
+	bodyLen := len([]rune(body))
+	var out []int
+	for _, n := range starts {
+		if n < shift || n >= shift+bodyLen {
+			continue
+		}
+		out = append(out, n-shift)
+	}
+	return out
+}
+
 func clipParagraphStarts(starts []int, bodyLen int) *[]int {
 	if len(starts) == 0 || bodyLen == 0 {
 		return nil
@@ -161,6 +195,31 @@ func clipParagraphStarts(starts []int, bodyLen int) *[]int {
 		out = append(out, n)
 	}
 	if len(out) < 2 || out[0] != 0 {
+		return nil
+	}
+	return &out
+}
+
+func clipHeadingStarts(paragraphStarts, headingStarts []int, bodyLen int) *[]int {
+	if len(headingStarts) == 0 || bodyLen == 0 {
+		return nil
+	}
+	valid := map[int]bool{}
+	for _, n := range paragraphStarts {
+		if n >= 0 && n < bodyLen {
+			valid[n] = true
+		}
+	}
+	var out []int
+	prev := -1
+	for _, n := range headingStarts {
+		if n < 0 || n >= bodyLen || n <= prev || !valid[n] {
+			continue
+		}
+		prev = n
+		out = append(out, n)
+	}
+	if len(out) == 0 {
 		return nil
 	}
 	return &out
@@ -206,6 +265,7 @@ type contentJSON struct {
 	DeepLink        string    `json:"deep_link"`
 	SourceLink      string    `json:"source_link,omitempty"`
 	ParagraphStarts *[]int    `json:"paragraph_starts,omitempty"`
+	HeadingStarts   *[]int    `json:"heading_starts,omitempty"`
 }
 
 type topicJSON struct {

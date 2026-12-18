@@ -282,3 +282,27 @@ func TestDeferStrategyFetchesFragmentAndAcceptsBody(t *testing.T) {
 		t.Fatalf("deferred attempt verdict = %q, want accepted", attempts[len(attempts)-1].Verdict)
 	}
 }
+
+func TestDeferStrategyAppliesUnifiedFloor(t *testing.T) {
+	shell := []byte(`<!doctype html><html><body>
+<article data-post-id="202787" class="js-article-content"><div class="upt-loader"></div></article>
+<script>var s = {"wordpressAjaxUrl":"https://monthlyreview.org/wp-admin/admin-ajax.php"};</script>
+</body></html>`)
+	short := "<div><p>Three hundred runes is too short for an article body, even when the fragment endpoint returns it verbatim and clean.</p></div>"
+	fetcher := &stubFetcher{body: []byte(short)}
+	page := analyseHTML(Item{
+		Locator: LocatorURL,
+		URL:     "https://monthlyreview.org/articles/x/",
+		Title:   "A Short Piece",
+	}, shell, fetcher)
+	p := HTMLPipeline{Strategies: DefaultHTMLStrategies}
+	_, attempts, err := p.Run(context.Background(), page)
+	if err == nil {
+		t.Fatalf("Run accepted a short fragment; attempts = %+v", attempts)
+	}
+	for _, a := range attempts {
+		if a.Strategy == "deferred-fragment" && a.Verdict == "accepted" {
+			t.Fatalf("deferred-fragment accepted below the floor: %+v", a)
+		}
+	}
+}

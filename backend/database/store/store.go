@@ -223,6 +223,7 @@ func insertSectionsSegments(ctx context.Context, q db.Querier, id int64, d contr
 			StartChar: int32(sec.StartChar), EndChar: int32(sec.EndChar),
 			ReproducedWork: work, ReproducedAuthors: nonNilStrings(authors),
 			ParagraphStarts: encodeParagraphStarts(sec.ParagraphStarts),
+			HeadingStarts:   encodeParagraphStarts(sec.HeadingStarts),
 		}); err != nil {
 			return fmt.Errorf("store: section %d: %w", i, err)
 		}
@@ -299,9 +300,8 @@ func insertChunksWithKeep(ctx context.Context, q db.Querier, documentID, embeddi
 	return nil
 }
 
-// UpdateSectionParagraphStarts sets a section's paragraph offsets only when
-// still NULL, returning rows affected. It never touches section text, chunks,
-// or embeddings.
+// UpdateSectionParagraphStarts sets a section's paragraph offsets, returning
+// rows affected. It never touches section text, chunks, or embeddings.
 func (s *Store) UpdateSectionParagraphStarts(ctx context.Context, documentID int64, ordinal int, starts []int) (int64, error) {
 	enc := encodeParagraphStarts(starts)
 	if enc == nil {
@@ -312,6 +312,20 @@ func (s *Store) UpdateSectionParagraphStarts(ctx context.Context, documentID int
 	})
 	if err != nil {
 		return 0, fmt.Errorf("store: update section paragraph starts: %w", err)
+	}
+	return n, nil
+}
+
+// UpdateSectionHeadingStarts sets a section's heading offsets, returning rows
+// affected. An empty slice clears any stale offsets. It never touches section
+// text, chunks, or embeddings.
+func (s *Store) UpdateSectionHeadingStarts(ctx context.Context, documentID int64, ordinal int, starts []int) (int64, error) {
+	enc := encodeParagraphStarts(starts)
+	n, err := db.New(s.pool).UpdateSectionHeadingStarts(ctx, db.UpdateSectionHeadingStartsParams{
+		DocumentID: documentID, Ordinal: int32(ordinal), Starts: enc,
+	})
+	if err != nil {
+		return 0, fmt.Errorf("store: update section heading starts: %w", err)
 	}
 	return n, nil
 }
@@ -328,6 +342,7 @@ type BackfillSection struct {
 	Ordinal         int
 	Text            string
 	ParagraphStarts []int
+	HeadingStarts   []int
 }
 
 // ListDocumentSectionsForBackfill returns article and book sections with their
@@ -346,6 +361,7 @@ func (s *Store) ListDocumentSectionsForBackfill(ctx context.Context) ([]Backfill
 			CanonicalURL: textString(r.CanonicalUrl), MediaURL: textString(r.MediaUrl),
 			Ordinal: int(r.Ordinal), Text: r.Text,
 			ParagraphStarts: decodeParagraphStarts(r.ParagraphStarts),
+			HeadingStarts:   decodeParagraphStarts(r.HeadingStarts),
 		}
 	}
 	return out, nil
