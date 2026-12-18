@@ -246,6 +246,12 @@ func (p *Pipeline) upsertOne(ctx context.Context, setID, runID int64, raw json.R
 			if err := p.Store.UpdateDocumentMeta(ctx, id, doc, meta.EmbeddingState); err != nil {
 				return oneResult{doc: DocumentResult{Provider: doc.Provider, ExternalID: doc.ExternalID, Status: "rejected"}, runError: true}
 			}
+			if err := p.fillSectionParagraphs(ctx, id, doc); err != nil {
+				return oneResult{doc: DocumentResult{
+					Provider: doc.Provider, ExternalID: doc.ExternalID, Status: "rejected",
+					Reasons: []Reason{{Code: "store_failed", Path: "", Message: "store error"}},
+				}, runError: true}
+			}
 			embeddingState = meta.EmbeddingState
 			vectors, _ = p.Store.ListChunkVectors(ctx, id, setID)
 			if allEmbedded {
