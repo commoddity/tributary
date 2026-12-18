@@ -3,6 +3,7 @@ package corpus
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"unicode"
 
@@ -26,8 +27,10 @@ func extractPDF(ctx context.Context, item Item, ref string, opts Options) (Body,
 		return Body{}, fmt.Errorf("open pdf %s: %w", display(ref), err)
 	}
 
-	parsed := document.Parse(doc)
-	sections := sectionsFromRichdoc(parsed)
+	pages := document.Pages(doc)
+	cleaned := cleanPDFPages(pages)
+	sections := sectionsFromRichdoc(cleaned)
+	sections = dropPDFApparatus(sections)
 	if len(sections) == 0 {
 		return Body{}, &ScannedPDFError{Item: display(ref)}
 	}
@@ -189,14 +192,49 @@ func sectionsFromRichdoc(doc *richdoc.Document) []Section {
 		paras = nil
 	}
 
+	skipNext := false
 	for i, b := range doc.Blocks {
+		if skipNext {
+			skipNext = false
+			continue
+		}
 		switch v := b.(type) {
 		case richdoc.Heading:
 			h := strings.Join(strings.Fields(plainTextOf(v)), " ")
 			if h == "" {
 				continue
 			}
-			if pdfHeadingIsProse(h, v.Level, prevBlockText(doc.Blocks, i), nextBlockText(doc.Blocks, i)) {
+			nextForCheck := nextBlockText(doc.Blocks, i)
+			mergedNumeral := false
+			if isBareNumeralHeading(h) && i+1 < len(doc.Blocks) {
+				switch nextB := doc.Blocks[i+1].(type) {
+				case richdoc.Heading:
+					nt := strings.Join(strings.Fields(plainTextOf(nextB)), " ")
+					if nt != "" && !pdfHeadingIsProse(nt, nextB.Level, prevBlockText(doc.Blocks, i), nextBlockText(doc.Blocks, i+1)) {
+						h = mergeNumeralHeading(h, nt)
+						skipNext = true
+						mergedNumeral = true
+						nextForCheck = nextBlockText(doc.Blocks, i+2)
+					}
+				case richdoc.Paragraph:
+					nt := strings.Join(strings.Fields(plainTextOf(nextB)), " ")
+					if looksLikeSmallCapsTitle(nt) {
+						h = mergeNumeralHeading(h, nt)
+						skipNext = true
+						mergedNumeral = true
+						nextForCheck = nextBlockText(doc.Blocks, i+2)
+					}
+				}
+			}
+			if mergedNumeral {
+				if len(paras) > 0 {
+					flush()
+				}
+				title.offer(h, v.Level)
+				started = true
+				continue
+			}
+			if pdfHeadingIsProse(h, v.Level, prevBlockText(doc.Blocks, i), nextForCheck) {
 				started = true
 				paras = append(paras, h)
 				continue
@@ -238,6 +276,35 @@ func sectionsFromRichdoc(doc *richdoc.Document) []Section {
 
 func plainTextOf(b richdoc.Block) string {
 	return richdoc.PlainText(&richdoc.Document{Blocks: []richdoc.Block{b}})
+}
+
+var bareNumeral = regexp.MustCompile(`^[0-9]{1,3}\.?$`)
+
+func isBareNumeralHeading(text string) bool {
+	t := strings.TrimSpace(text)
+	return bareNumeral.MatchString(t)
+}
+
+func mergeNumeralHeading(numeral, title string) string {
+	numeral = strings.TrimRight(strings.TrimSpace(numeral), ".")
+	return numeral + ". " + strings.TrimSpace(title)
+}
+
+func looksLikeSmallCapsTitle(text string) bool {
+	t := strings.TrimSpace(text)
+	if t == "" {
+		return false
+	}
+	r := []rune(t)
+	if len(r) > 120 {
+		return false
+	}
+	last := r[len(r)-1]
+	switch last {
+	case '.', ',', ';', ':', '-', '—', '–':
+		return false
+	}
+	return !isWrappedTail(t)
 }
 
 func nextBlockText(blocks []richdoc.Block, i int) string {

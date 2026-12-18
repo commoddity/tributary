@@ -43,8 +43,6 @@ const activePath = computed(() => jumpOffset.value ?? props.sectionPath)
  *  when two chapters share a title path. Cleared on any other navigation. */
 const jumpOrdinal = ref<number | null>(null)
 
-const currentSectionKey = computed(() => activePath.value.join('\u0000'))
-
 const missingId = computed(() => {
   const id = props.documentId
   return id === null || !Number.isFinite(id) || id < 1

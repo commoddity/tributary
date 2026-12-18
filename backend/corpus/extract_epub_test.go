@@ -602,3 +602,73 @@ func TestBookTitleFromOPF_stripsAuthorSuffixOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestSplitByUnnumberedTitles_splitsOnChapterTitles(t *testing.T) {
+	paras := []string{
+		"Algeria Unveiled",
+		longPara,
+		longPara,
+		"The Algerian Family",
+		longPara,
+		longPara,
+		"This Is the Voice of Algeria",
+		longPara,
+		longPara,
+		longPara,
+		longPara,
+		longPara,
+	}
+	secs, ok := splitByUnnumberedTitles(paras)
+	if !ok {
+		t.Fatal("want split")
+	}
+	if len(secs) != 3 {
+		t.Fatalf("sections = %d, want 3", len(secs))
+	}
+	if secs[0].Title != "Algeria Unveiled" || secs[2].Title != "This Is the Voice of Algeria" {
+		t.Fatalf("titles = %q, %q", secs[0].Title, secs[2].Title)
+	}
+}
+
+func TestSplitByUnnumberedTitles_ignoresProseHeadings(t *testing.T) {
+	paras := []string{
+		"This is an ordinary sentence that ends with a period.",
+		longPara,
+		"Another sentence that continues the argument of the chapter.",
+		longPara,
+		"And a third sentence that is clearly body prose too.",
+		longPara,
+	}
+	if _, ok := splitByUnnumberedTitles(paras); ok {
+		t.Fatal("want no split for prose paragraphs")
+	}
+}
+
+func TestExtractEPUB_consolidatesTrailingNotes(t *testing.T) {
+	const notesManifest = `<item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="c2.xhtml" media-type="application/xhtml+xml"/><item id="n1" href="n1.xhtml" media-type="application/xhtml+xml"/><item id="n2" href="n2.xhtml" media-type="application/xhtml+xml"/>`
+	const notesSpine = `<itemref idref="c1"/><itemref idref="c2"/><itemref idref="n1"/><itemref idref="n2"/>`
+	ch := func(t string) string {
+		return `<html><body><h2>` + t + `</h2><p>` + longPara + `</p></body></html>`
+	}
+	fn := func(n string) string {
+		return `<html><body><p>` + n + ` A footnote exported as its own file.</p></body></html>`
+	}
+	nav := `<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol><li><a href="c1.xhtml">One</a></li><li><a href="c2.xhtml">Two</a></li></ol></nav></body></html>`
+	files := baseEPUBFiles(notesManifest+`<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>`, notesSpine, map[string]string{
+		"OEBPS/nav.xhtml": nav,
+		"OEBPS/c1.xhtml":  ch("One"),
+		"OEBPS/c2.xhtml":  ch("Two"),
+		"OEBPS/n1.xhtml":  fn("1."),
+		"OEBPS/n2.xhtml":  fn("2."),
+	})
+	body := extractFixture(t, files)
+	notes := 0
+	for _, s := range body.Sections {
+		if strings.HasPrefix(s.Title, "Notes") {
+			notes++
+		}
+	}
+	if notes != 1 {
+		t.Fatalf("notes sections = %d, want 1 consolidated section", notes)
+	}
+}

@@ -559,7 +559,7 @@ describe('ReaderPanel', () => {
       ],
     }
     const requested: string[][] = []
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string, _init?: RequestInit) => {
       const target = String(url)
       const path = new URL(target, 'http://local').pathname
       if (path.endsWith('/content')) {

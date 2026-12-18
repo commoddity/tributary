@@ -131,6 +131,7 @@ func extractEPUB(ctx context.Context, item Item, ref string, opts Options) (Body
 	}
 	notesMode := false
 	notesCount := 0
+	var notesSection *Section
 	for i, d := range docs {
 		if isApparatusDoc(d) {
 			continue
@@ -158,7 +159,7 @@ func extractEPUB(ctx context.Context, item Item, ref string, opts Options) (Body
 		}
 		if notesMode && len(entries) == 0 {
 			notesCount++
-			sections = append(sections, trailingNoteSection(d, notesCount))
+			notesSection = appendTrailingNote(notesSection, d, notesCount)
 			continue
 		}
 		secs, misses := sectionsForDocWarn(d, entries, toc, singleDoc, i+1)
@@ -178,6 +179,9 @@ func extractEPUB(ctx context.Context, item Item, ref string, opts Options) (Body
 			}
 			sections = append(sections, sec)
 		}
+	}
+	if notesSection != nil {
+		sections = append(sections, *notesSection)
 	}
 	sections = dropLeadingTitleStubs(sections, bookTitleFromOPF(pkg.Metadata.Title))
 	sections = mergeTitleOnlySections(sections)
@@ -276,6 +280,9 @@ func sectionsForDocWarn(d spineDoc, entries []tocEntry, t toc, singleDoc bool, d
 		}
 		paras, _, _ := xhtmlParagraphs(d.raw)
 		if secs, ok := splitByParagraphs(paras, title); ok {
+			return secs, anchorMisses
+		}
+		if secs, ok := splitByUnnumberedTitles(paras); ok {
 			return secs, anchorMisses
 		}
 	}
@@ -777,6 +784,134 @@ func isArabicTitle(s string) bool {
 		}
 	}
 	return true
+}
+
+func splitByUnnumberedTitles(paras []string) ([]Section, bool) {
+	if len(paras) < 12 {
+		return nil, false
+	}
+	var marks []int
+	for i, p := range paras {
+		if !isUnnumberedTitleLine(p) {
+			continue
+		}
+		if !hasLongParagraphAfter(paras, i) {
+			continue
+		}
+		marks = append(marks, i)
+	}
+	if len(marks) < 3 {
+		return nil, false
+	}
+	var out []Section
+	if marks[0] > 2 {
+		lead := strings.TrimSpace(strings.Join(paras[:marks[0]], "\n\n"))
+		if len([]rune(lead)) >= 200 {
+			head := strings.TrimSpace(paras[marks[0]])
+			out = append(out, Section{
+				Path:       []string{head},
+				Title:      head,
+				Text:       strings.TrimSpace(strings.Join(paras[marks[0]+1:nextMark(marks, 0, len(paras))], "\n\n")),
+				Paragraphs: append([]string(nil), paras[marks[0]+1:nextMark(marks, 0, len(paras))]...),
+			})
+		}
+	}
+	for k, start := range marks {
+		end := nextMark(marks, k, len(paras))
+		title := strings.TrimSpace(paras[start])
+		body := paras[start+1 : end]
+		text := strings.TrimSpace(strings.Join(body, "\n\n"))
+		if text == "" {
+			continue
+		}
+		out = append(out, Section{
+			Path:       []string{title},
+			Title:      title,
+			Text:       text,
+			Paragraphs: append([]string(nil), body...),
+		})
+	}
+	if len(out) < 3 {
+		return nil, false
+	}
+	return out, true
+}
+
+func nextMark(marks []int, k, total int) int {
+	if k+1 < len(marks) {
+		return marks[k+1]
+	}
+	return total
+}
+
+func isUnnumberedTitleLine(p string) bool {
+	t := strings.TrimSpace(p)
+	if t == "" {
+		return false
+	}
+	r := []rune(t)
+	if len(r) > 80 {
+		return false
+	}
+	switch r[len(r)-1] {
+	case '.', '!', '?', ',', ';', ':', '—', '–', '-', ')':
+		return false
+	}
+	if strings.HasPrefix(t, "—") || strings.HasPrefix(t, "--") {
+		return false
+	}
+	lower := strings.ToLower(t)
+	for _, bad := range []string{"http", "www.", "isbn", "(translator", "translator’s note", "notes", "footnote"} {
+		if strings.Contains(lower, bad) {
+			return false
+		}
+	}
+	if bareNumeral.MatchString(t) {
+		return false
+	}
+	words := strings.Fields(t)
+	capWords := 0
+	alphaWords := 0
+	for _, w := range words {
+		for _, c := range w {
+			if unicode.IsLetter(c) {
+				alphaWords++
+				break
+			}
+		}
+		for _, c := range w {
+			if unicode.IsLetter(c) {
+				if unicode.IsUpper(c) || unicode.IsTitle(c) {
+					capWords++
+				}
+				break
+			}
+		}
+	}
+	if alphaWords == 0 || capWords*2 < alphaWords {
+		return false
+	}
+	return true
+}
+
+func hasLongParagraphAfter(paras []string, i int) bool {
+	if i+1 >= len(paras) {
+		return false
+	}
+	next := strings.TrimSpace(paras[i+1])
+	if next == "" || next[0] == 0xe2 {
+		return false
+	}
+	first := []rune(next)[0]
+	if unicode.IsLower(first) {
+		return false
+	}
+	for j := i + 1; j < len(paras) && j <= i+5; j++ {
+		if len([]rune(strings.TrimSpace(paras[j]))) >= 350 {
+			return true
+		}
+	}
+	return false
 }
 
 func isRomanTitle(s string) bool {
@@ -1370,6 +1505,23 @@ func endsSentence(s string) bool {
 		return true
 	}
 	return false
+}
+
+func appendTrailingNote(notesSection *Section, d spineDoc, n int) *Section {
+	noteDoc := trailingNoteSection(d, n)
+	if notesSection == nil {
+		return &Section{
+			Path:              []string{"Notes"},
+			Title:             "Notes",
+			Text:              noteDoc.Text,
+			Paragraphs:        noteDoc.Paragraphs,
+			ParagraphHeadings: noteDoc.ParagraphHeadings,
+			ParagraphStarts:   noteDoc.ParagraphStarts,
+			HeadingStarts:     noteDoc.HeadingStarts,
+		}
+	}
+	mergeIntoPrevious(notesSection, noteDoc)
+	return notesSection
 }
 
 func trailingNoteSection(d spineDoc, n int) Section {
