@@ -187,6 +187,8 @@ func extractEPUB(ctx context.Context, item Item, ref string, opts Options) (Body
 	sections = dropLeadingTitleStubs(sections, bookTitleFromOPF(pkg.Metadata.Title))
 	sections = mergeTitleOnlySections(sections)
 	sections = dropEPUBDotLeaderSections(sections)
+	sections = dropGutenbergSections(sections)
+	sections = dropEmptySections(sections)
 	if len(sections) == 0 {
 		return Body{}, fmt.Errorf("extract epub: no readable sections in %s", display(ref))
 	}
@@ -1571,7 +1573,9 @@ func isFrontMatterTitle(title string) bool {
 	switch low {
 	case "table of contents", "contents", "copyright", "title page",
 		"cover", "colophon", "acknowledgements", "acknowledgments",
-		"abbreviations", "list of abbreviations", "editorial note":
+		"abbreviations", "list of abbreviations", "editorial note",
+		"list of figures", "list of tables", "list of plates", "list of illustrations",
+		"list of maps", "license", "licence", "gutenberg", "gutemberg":
 		return true
 	}
 	return strings.Contains(low, " - ") && strings.Contains(low, "notice")
@@ -1586,6 +1590,39 @@ func isIndexTitle(title string) bool {
 	}
 	low := strings.ToLower(strings.TrimSpace(title))
 	return strings.HasPrefix(low, "index ") || strings.HasSuffix(low, " contents list")
+}
+
+func isGutenbergBoilerplate(text string) bool {
+	low := strings.ToLower(strings.TrimSpace(text))
+	if strings.Contains(low, "*** end of this project gutenberg ebook") {
+		return true
+	}
+	if strings.HasPrefix(low, "the project gutenberg ebook of ") && len([]rune(low)) < 4000 {
+		return true
+	}
+	return strings.HasPrefix(low, "this ebook is for the use of anyone anywhere")
+}
+
+func dropEmptySections(sections []Section) []Section {
+	out := make([]Section, 0, len(sections))
+	for _, s := range sections {
+		if strings.TrimSpace(s.Text) == "" {
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+func dropGutenbergSections(sections []Section) []Section {
+	out := make([]Section, 0, len(sections))
+	for _, s := range sections {
+		if isGutenbergBoilerplate(s.Text) {
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
 }
 
 func openEPUB(ctx context.Context, item Item, ref string, opts Options) (*zip.Reader, func(), error) {

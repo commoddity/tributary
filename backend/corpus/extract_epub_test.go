@@ -728,3 +728,31 @@ func TestIsIndexTitle_matchesGlossaryIndex(t *testing.T) {
 		t.Error("isIndexTitle(GLOSSARY & INDEX) = false, want true")
 	}
 }
+
+func TestDropGutenbergSections_removesProjectGutenbergBoilerplate(t *testing.T) {
+	sections := []Section{
+		{Title: "Gutemberg", Text: "The Project Gutenberg EBook of The Conquest of Bread, by Peter Kropotkin"},
+		{Title: "CHAPTER I", Text: "Body of the chapter."},
+		{Title: "License", Text: "End of Project Gutenberg's The Conquest of Bread, by Peter Kropotkin *** END OF THIS PROJECT GUTENBERG EBOOK THE CONQUEST OF BREAD ***"},
+	}
+	got := dropGutenbergSections(sections)
+	if len(got) != 1 || got[0].Title != "CHAPTER I" {
+		t.Fatalf("got %+v, want only CHAPTER I", got)
+	}
+}
+
+func TestDropEmptySections_removesBlankText(t *testing.T) {
+	sections := []Section{{Title: "Empty", Text: "   \n"}, {Title: "Body", Text: "Real text."}}
+	got := dropEmptySections(sections)
+	if len(got) != 1 || got[0].Title != "Body" {
+		t.Fatalf("got %+v, want only Body", got)
+	}
+}
+
+func TestIsFrontMatterTitle_matchesListOfFiguresAndLicense(t *testing.T) {
+	for _, title := range []string{"List of Figures", "License", "Gutemberg"} {
+		if !isFrontMatterTitle(title) {
+			t.Errorf("isFrontMatterTitle(%q) = false, want true", title)
+		}
+	}
+}
