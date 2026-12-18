@@ -1580,7 +1580,8 @@ func isFrontMatterTitle(title string) bool {
 func isIndexTitle(title string) bool {
 	switch strings.ToLower(strings.TrimSpace(title)) {
 	case "index", "subject index", "name index", "author index", "index of names",
-		"index nominum", "index rerum", "analytical contents list", "contents list":
+		"index nominum", "index rerum", "analytical contents list", "contents list",
+		"glossary & index", "index & glossary":
 		return true
 	}
 	low := strings.ToLower(strings.TrimSpace(title))

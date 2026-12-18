@@ -722,3 +722,9 @@ func TestIsIndexTitle_matchesApparatusVariants(t *testing.T) {
 		t.Error("isIndexTitle(Introduction) = true, want false")
 	}
 }
+
+func TestIsIndexTitle_matchesGlossaryIndex(t *testing.T) {
+	if !isIndexTitle("GLOSSARY & INDEX") {
+		t.Error("isIndexTitle(GLOSSARY & INDEX) = false, want true")
+	}
+}
