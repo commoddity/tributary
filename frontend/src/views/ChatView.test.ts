@@ -1176,7 +1176,7 @@ describe('ChatView', () => {
       expect(wrapper.text()).not.toContain('Searches')
       const question = wrapper.get('[data-testid="research-question"]')
       expect(question.html()).toContain('text-balance')
-      expect(question.text()).toContain('Research question')
+      expect(question.text()).toContain('Literature Review')
       const transcript = wrapper.get('[role="log"]')
       expect(transcript.element.contains(question.element)).toBe(false)
       expect(wrapper.find('[data-testid="research-status"]').exists()).toBe(false)
@@ -1635,6 +1635,50 @@ describe('ChatView', () => {
       const wrapper = await mountReportThread(async () => listResponse(), { method: 'simple-retrieval' })
       expect(wrapper.find('[data-testid="follow-up-action-clarify"]').exists()).toBe(false)
       expect(wrapper.find('[data-testid="follow-up-action-further"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="follow-up-panel"]').exists()).toBe(false)
+      const submit = wrapper.get('[data-testid="composer-dock"] button[type="submit"]')
+      expect(submit.attributes('aria-label')).toBe('Retrieval')
+      wrapper.unmount()
+    })
+
+    it('does not pre-fill the follow-up composer with the question just asked', async () => {
+      stubStorage()
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: 'What does the corpus say?', state: 'done',
+            method: 'simple-retrieval', conversation_id: 'c1', plan: {},
+          }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/research/job-1/events')) return sse([])
+        if (target.includes('/v1/conversations/c1')) {
+          return new Response(JSON.stringify({
+            id: 'c1', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-02T00:00:00Z',
+            messages: [
+              { id: 'm1', role: 'user', content: 'What does the corpus say?', created_at: '2026-01-01T00:01:00Z' },
+              {
+                id: 'm2', role: 'assistant', content: 'An answer [1].', kind: 'research_report',
+                citations: [{ n: 1, document_id: 42, title: 'A Work', quote: 'q' }],
+                payload: { job_id: 'job-1', exports: {}, method: 'simple-retrieval' },
+                created_at: '2026-01-01T00:02:00Z',
+              },
+            ],
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return listResponse()
+      }))
+      const wrapper = await mountChat()
+      const area = wrapper.get('[data-testid="new-research-session"] textarea')
+      await area.setValue('What does the corpus say?')
+      await wrapper.get('form').trigger('submit')
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-report"]').exists()).toBe(true)
+      })
+      const followUpBox = wrapper.get('[data-testid="composer-dock"] textarea')
+      expect((followUpBox.element as HTMLTextAreaElement).value).toBe('')
+      expect(followUpBox.attributes('placeholder')).toContain('answers directly from the corpus')
       wrapper.unmount()
     })
 

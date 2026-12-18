@@ -231,13 +231,26 @@ const pinnedQuestion = computed(() => {
   return messages.value[index]?.content.trim() ?? ''
 })
 
-/** pinnedQuestionMethod is the method that answered the first question, from its report. */
+/** pinnedQuestionMethod is the method that answered the first question, from its report,
+ * or the method of a turn still being planned or run before that report lands. */
 const pinnedQuestionMethod = computed(() => {
   for (let i = 0; i < messages.value.length; i++) {
     const message = messages.value[i]
     if (message?.kind === 'research_report' && message.payload?.method) {
       return message.payload.method
     }
+  }
+  for (let i = messages.value.length - 1; i >= 0; i--) {
+    const message = messages.value[i]
+    if (message?.kind === 'research_plan' && message.payload?.method) {
+      return message.payload.method
+    }
+  }
+  if (researchState.value !== '' && threadMethod.value !== '') {
+    return threadMethod.value
+  }
+  if (messages.value.length === 0 && scopeMethod.value !== '') {
+    return scopeMethod.value
   }
   return ''
 })
@@ -1355,7 +1368,7 @@ const hideScopeStrip = computed(
 const dockContext = computed<'none' | 'setup' | 'plan' | 'continue'>(() => {
   if (hideScopeStrip.value) return 'none'
   if (activePlan.value !== null) return 'plan'
-  if (latestReportJobId.value !== '') return 'continue'
+  if (latestReportJobId.value !== '') return isSimpleRetrievalReport.value ? 'none' : 'continue'
   return 'setup'
 })
 
@@ -1724,6 +1737,8 @@ const composerLocked = computed(() => {
 
 function onSubmit(payload: { text: string }) {
   clearStaged()
+  restoreComposer('')
+  composerText.value = ''
   if (streaming.value) {
     requestStop()
     return
@@ -1813,6 +1828,9 @@ const submitLabel = computed(() => {
   }
   if (latestReportJobId.value === '') {
     return 'Ask'
+  }
+  if (isSimpleRetrievalReport.value) {
+    return 'Retrieval'
   }
   return followUpAction.value === 'clarify' ? 'Clarify' : 'Research'
 })
