@@ -218,7 +218,9 @@ func (p *Pipeline) upsertOne(ctx context.Context, setID, runID int64, raw json.R
 		hashesMatch := slices.Equal(chunkHashes(stored), splitHashes(chunks))
 		metaMatch := metadataMatches(meta, doc)
 		allEmbedded := len(vectors) == len(stored) && len(stored) > 0
-		if hashesMatch && metaMatch && allEmbedded {
+		storedCounts, _ := p.Store.DocumentCounts(ctx, id)
+		sectionsMatch := storedCounts.Sections == int64(len(doc.Sections)) && storedCounts.Segments == int64(len(doc.Segments))
+		if hashesMatch && metaMatch && allEmbedded && sectionsMatch {
 			if err := p.fillSectionParagraphs(ctx, id, doc); err != nil {
 				return oneResult{doc: DocumentResult{
 					Provider: doc.Provider, ExternalID: doc.ExternalID, Status: "rejected",
@@ -236,12 +238,12 @@ func (p *Pipeline) upsertOne(ctx context.Context, setID, runID int64, raw json.R
 			p.logDoc(ctx, res, status, "")
 			return oneResult{doc: res}
 		}
-		if hashesMatch && metaMatch {
+		if hashesMatch && sectionsMatch && metaMatch {
 			status = "updated"
 			embeddingState = meta.EmbeddingState
 			goto embedPass
 		}
-		if hashesMatch && !metaMatch {
+		if hashesMatch && sectionsMatch && !metaMatch {
 			status = "updated"
 			if err := p.Store.UpdateDocumentMeta(ctx, id, doc, meta.EmbeddingState); err != nil {
 				return oneResult{doc: DocumentResult{Provider: doc.Provider, ExternalID: doc.ExternalID, Status: "rejected"}, runError: true}
