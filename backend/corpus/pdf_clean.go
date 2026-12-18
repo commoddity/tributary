@@ -357,6 +357,9 @@ func isPDFApparatusSection(s Section) bool {
 		return true
 	case title == "bibliography", title == "references", title == "works cited":
 		return true
+	case title == "list of figures", title == "list of tables", title == "list of plates",
+		title == "list of illustrations", title == "list of maps", title == "list of illustrations and maps":
+		return true
 	}
 	if looksLikeIndexBody(s.Text) {
 		return true

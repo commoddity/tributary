@@ -125,3 +125,12 @@ func TestDropEPUBDotLeaderSections_removesTOCHeadings(t *testing.T) {
 		t.Fatalf("sections = %+v", got)
 	}
 }
+
+func TestIsPDFApparatusSection_matchesListOfFigures(t *testing.T) {
+	if !isPDFApparatusSection(Section{Title: "List of Figures", Text: "Fig. 1: A"}) {
+		t.Error("isPDFApparatusSection(List of Figures) = false, want true")
+	}
+	if isPDFApparatusSection(Section{Title: "Introduction", Text: "Real prose."}) {
+		t.Error("isPDFApparatusSection(Introduction) = true, want false")
+	}
+}
