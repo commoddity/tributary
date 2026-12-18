@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   highlightRange,
   runeOffsetsToUtf16,
+  splitParagraphs,
   splitParagraphsByRuneOffsets,
   splitParagraphsWithHighlight,
   utf16OffsetToRuneIndex,
@@ -71,6 +72,21 @@ describe('splitParagraphsByRuneOffsets', () => {
 
   it('handles empty text', () => {
     expect(splitParagraphsByRuneOffsets('', [0, 5])).toEqual([]);
+  });
+});
+
+describe('splitParagraphs', () => {
+  it('returns whole text without a mark when starts are absent', () => {
+    expect(splitParagraphs('alpha beta', undefined)).toEqual([
+      { before: 'alpha beta', mark: '', after: '' },
+    ]);
+  });
+
+  it('returns one unmarked slice per paragraph when starts are present', () => {
+    expect(splitParagraphs('alpha beta gamma delta', [0, 10])).toEqual([
+      { before: 'alpha beta', mark: '', after: '' },
+      { before: ' gamma delta', mark: '', after: '' },
+    ]);
   });
 });
 

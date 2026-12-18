@@ -168,7 +168,8 @@ describe('CitationPopover', () => {
     const claim = document.body.querySelector('[data-testid="citation-claim"]')
     expect(claim?.textContent).toContain('The state is the product of society.')
     expect(card!.textContent).toContain('Public Domain Shelf')
-    expect(card!.textContent).toContain('book')
+    expect(card!.textContent).toContain('Book')
+    expect(card!.textContent).not.toContain(' · book')
     wrapper.unmount()
   })
 

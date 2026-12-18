@@ -107,6 +107,20 @@ export type ParagraphParts = {
 };
 
 /**
+ * Split text into per-paragraph slices with no highlighted span.
+ */
+export function splitParagraphs(text: string, starts: number[] | undefined): ParagraphParts[] {
+  if (!text) {
+    return [];
+  }
+  return splitParagraphsByRuneOffsets(text, starts).map((paragraph) => ({
+    before: paragraph,
+    mark: '',
+    after: '',
+  }));
+}
+
+/**
  * Build per-paragraph before/mark/after slices for a highlight crossing
  * a paragraph break; offsets are UTF-16 code units.
  */

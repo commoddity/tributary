@@ -1,0 +1,160 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+
+import DocumentCard from '@/components/DocumentCard.vue'
+import DocumentSortSelect from '@/components/DocumentSortSelect.vue'
+import FavouriteRemovePrompt from '@/components/FavouriteRemovePrompt.vue'
+import { APIError, listFavourites, type BrowseDocument, type BrowseSort } from '@/lib/api'
+import { useFavourites } from '@/composables/useFavourites'
+
+const emit = defineEmits<{
+  openDocument: [document: BrowseDocument]
+  removed: [documentId: number]
+}>()
+
+const { ids, toggle, refresh, busy: favouriteBusy } = useFavourites()
+
+void refresh()
+
+const documents = ref<BrowseDocument[]>([])
+const total = ref(0)
+const page = ref(0)
+const loading = ref(false)
+const replacing = ref(false)
+const error = ref('')
+const sort = ref<BrowseSort>('date_desc')
+const sentinel = ref<HTMLElement | null>(null)
+
+let requestId = 0
+let observer: IntersectionObserver | null = null
+
+const hasMore = computed(() => documents.value.length < total.value)
+
+const countLabel = computed(() => {
+  const n = total.value
+  return `${n} ${n === 1 ? 'favourite' : 'favourites'}`
+})
+
+async function load(reset: boolean) {
+  const current = ++requestId
+  if (reset) {
+    page.value = 0
+    replacing.value = true
+  }
+  if (loading.value && !reset) return
+  loading.value = true
+  error.value = ''
+  const next = page.value + 1
+  try {
+    const got = await listFavourites(next, 32, sort.value)
+    if (current !== requestId) return
+    const incoming = Array.isArray(got.documents) ? got.documents : []
+    if (reset) {
+      documents.value = incoming
+    } else {
+      const seen = new Set(documents.value.map((doc) => doc.id))
+      const fresh = incoming.filter((doc) => !seen.has(doc.id))
+      documents.value = [...documents.value, ...fresh]
+    }
+    total.value = got.total
+    page.value = next
+  } catch (err) {
+    if (current !== requestId) return
+    error.value = err instanceof APIError ? err.message : 'Could not load your favourites.'
+  } finally {
+    if (current === requestId) {
+      loading.value = false
+      replacing.value = false
+    }
+  }
+}
+
+function askRemove(doc: BrowseDocument) {
+  if (favouriteBusy.value) return
+  void toggle(doc.id, doc.title)
+}
+
+/** Keep the visible list in step with the shared favourites set. */
+watch(ids, (next) => {
+  const before = documents.value.length
+  documents.value = documents.value.filter((doc) => next.has(doc.id))
+  if (documents.value.length !== before) {
+    total.value = Math.max(0, total.value - (before - documents.value.length))
+  }
+})
+
+watch(sort, () => {
+  void load(true)
+})
+
+function open(doc: BrowseDocument) {
+  emit('openDocument', doc)
+}
+
+watch(sentinel, (el) => {
+  observer?.disconnect()
+  if (!el || typeof IntersectionObserver === 'undefined') return
+  observer = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((entry) => entry.isIntersecting) && hasMore.value && !loading.value) {
+        void load(false)
+      }
+    },
+    { rootMargin: '200px' },
+  )
+  observer.observe(el)
+})
+
+void load(true)
+
+onBeforeUnmount(() => {
+  observer?.disconnect()
+})
+</script>
+
+<template>
+  <div class="flex min-h-0 flex-1 flex-col" data-testid="favourites-panel">
+    <div
+      class="bg-background sticky top-0 z-10 flex shrink-0 flex-col gap-2 border-b px-4 pt-3 pb-2 shadow-[0_4px_8px_-6px_rgba(0,0,0,0.35)]"
+      data-testid="favourites-filters"
+    >
+      <div class="flex items-center justify-between gap-2">
+        <p class="text-muted-foreground text-xs" data-testid="favourites-count">{{ countLabel }}</p>
+        <DocumentSortSelect v-model="sort" />
+      </div>
+      <FavouriteRemovePrompt />
+    </div>
+
+    <div class="min-h-0 flex-1 overflow-y-auto px-4 py-3" data-testid="favourites-scroll">
+      <p v-if="error" role="alert" class="text-xs text-red-600">{{ error }}</p>
+
+      <div class="flex flex-col gap-1.5" data-testid="favourites-list">
+        <DocumentCard
+          v-for="doc in documents"
+          :key="doc.id"
+          :document="doc"
+          removable
+          @open="open"
+          @remove="askRemove"
+        />
+      </div>
+
+      <p
+        v-if="!loading && documents.length === 0 && !error"
+        class="text-muted-foreground py-6 text-center text-xs"
+        data-testid="favourites-empty"
+      >
+        No favourites yet. Save a document from the Read tab.
+      </p>
+
+      <div ref="sentinel" aria-hidden="true" class="h-1" data-testid="favourites-sentinel" />
+      <p
+        v-if="loading && !replacing"
+        class="text-muted-foreground text-center text-xs"
+        data-testid="favourites-loading"
+      >
+        Loading…
+      </p>
+    </div>
+  </div>
+</template>

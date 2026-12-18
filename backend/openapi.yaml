@@ -563,6 +563,37 @@ components:
             model_id: {type: string}
             dimensions: {type: integer}
             endpoint_label: {type: string}
+    DocumentBrowse:
+      type: object
+      required: [documents, total, page, per_page]
+      properties:
+        documents:
+          type: array
+          items:
+            type: object
+            required: [id, title, authors, kind, source_name, published_at]
+            properties:
+              id: {type: integer}
+              title: {type: string}
+              authors:
+                type: array
+                items: {type: string}
+              kind: {type: string}
+              source_name: {type: string}
+              published_at: {type: [string, "null"], format: date-time}
+              date_precision: {type: string}
+              canonical_url: {type: string}
+              media_url: {type: string}
+              favourited_at: {type: [string, "null"], format: date-time}
+        total: {type: integer}
+        page: {type: integer}
+        per_page: {type: integer}
+    FavouriteResult:
+      type: object
+      required: [document_id, favourited]
+      properties:
+        document_id: {type: integer}
+        favourited: {type: boolean}
 security:
   - bearerAuth: []
 paths:
@@ -877,6 +908,35 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
   /v1/documents:
+    get:
+      summary: Browse or search corpus documents, newest first.
+      parameters:
+        - {name: q, in: query, schema: {type: string}}
+        - {name: kind, in: query, style: form, explode: true, schema: {type: array, items: {type: string}}}
+        - {name: sort, in: query, schema: {type: string, enum: [date_desc, date_asc, author, publication, title], default: date_desc}}
+        - {name: page, in: query, schema: {type: integer, minimum: 1, default: 1}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 64, default: 32}}
+      responses:
+        "200":
+          description: One page of documents with the total matching the query.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/DocumentBrowse"}
+        "400":
+          description: The query or a filter is invalid.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
     put:
       summary: Upsert a batch of documents.
       requestBody:
@@ -2124,6 +2184,92 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
         "503":
           description: Search is not configured.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/favourites:
+    get:
+      summary: List the signed-in user's favourited documents, newest first.
+      parameters:
+        - {name: sort, in: query, schema: {type: string, enum: [date_desc, date_asc, author, publication, title], default: date_desc}}
+        - {name: page, in: query, schema: {type: integer, minimum: 1, default: 1}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 64, default: 32}}
+      responses:
+        "200":
+          description: One page of favourited documents with the total count.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/DocumentBrowse"}
+        "400":
+          description: The page or limit is invalid.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+    put:
+      summary: Save a document to the signed-in user's favourites.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [document_id]
+              properties:
+                document_id: {type: integer}
+      responses:
+        "200":
+          description: The document is now favourited.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/FavouriteResult"}
+        "400":
+          description: The document id is invalid.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/favourites/{id}:
+    delete:
+      summary: Remove a document from the signed-in user's favourites.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      responses:
+        "200":
+          description: The document is no longer favourited.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/FavouriteResult"}
+        "400":
+          description: The document id is invalid.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}

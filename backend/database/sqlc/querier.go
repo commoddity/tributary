@@ -12,6 +12,7 @@ import (
 
 type Querier interface {
 	ActivateEmbeddingSet(ctx context.Context, id int64) (int64, error)
+	AddFavourite(ctx context.Context, arg AddFavouriteParams) (int64, error)
 	ApproveResearchJob(ctx context.Context, id pgtype.UUID) (int64, error)
 	CancelResearchJob(ctx context.Context, id pgtype.UUID) (int64, error)
 	ChecksumChunkEmbeddings(ctx context.Context) (string, error)
@@ -42,6 +43,7 @@ type Querier interface {
 	CountDocumentsByProvider(ctx context.Context, slug string) (int64, error)
 	CountEmbeddedChunks(ctx context.Context) (int64, error)
 	CountEmbeddingsByDocument(ctx context.Context, documentID int64) (int64, error)
+	CountFavourites(ctx context.Context, ownerSubject string) (int64, error)
 	CountOwnedResearchJobsSince(ctx context.Context, arg CountOwnedResearchJobsSinceParams) (int64, error)
 	CountPendingEmbeddingDocuments(ctx context.Context) (int64, error)
 	CountProvidersBySlug(ctx context.Context, slug string) (int64, error)
@@ -156,7 +158,9 @@ type Querier interface {
 	ListConversations(ctx context.Context, arg ListConversationsParams) ([]ListConversationsRow, error)
 	ListDocumentSectionsForBackfill(ctx context.Context) ([]ListDocumentSectionsForBackfillRow, error)
 	ListDocumentTopics(ctx context.Context, documentID int64) ([]ListDocumentTopicsRow, error)
+	ListDocumentsBrowse(ctx context.Context, arg ListDocumentsBrowseParams) ([]ListDocumentsBrowseRow, error)
 	ListExternalIDsByProvider(ctx context.Context, slug string) ([]ListExternalIDsByProviderRow, error)
+	ListFavourites(ctx context.Context, arg ListFavouritesParams) ([]ListFavouritesRow, error)
 	ListFinishedHarvests(ctx context.Context, jobID pgtype.UUID) ([]string, error)
 	ListIngestRunItems(ctx context.Context, ingestRunID int64) ([]ListIngestRunItemsRow, error)
 	ListMessagesByConversation(ctx context.Context, conversationID pgtype.UUID) ([]Message, error)
@@ -204,6 +208,7 @@ type Querier interface {
 	// re-enters writing, and that second pass gets its own budget.
 	RecordResearchStepFailure(ctx context.Context, arg RecordResearchStepFailureParams) (RecordResearchStepFailureRow, error)
 	ReleaseResearchLease(ctx context.Context, arg ReleaseResearchLeaseParams) error
+	RemoveFavourite(ctx context.Context, arg RemoveFavouriteParams) (int64, error)
 	// A step that outlives the lease would be reclaimed and restarted while it is
 	// still working. The worker extends its own lease while the step runs.
 	RenewResearchLease(ctx context.Context, arg RenewResearchLeaseParams) (int64, error)

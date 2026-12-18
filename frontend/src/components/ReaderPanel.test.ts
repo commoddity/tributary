@@ -81,6 +81,44 @@ describe('ReaderPanel', () => {
     expect(paragraphs[1]!.find('mark').element.textContent).toBe(' gamma')
   })
 
+  it('renders paragraphs without a highlight when opened without a citation range', async () => {
+    const content = {
+      document_id: 42,
+      section: ['Part I', 'Chapter 2'],
+      offset: 0,
+      text: 'alpha beta gamma delta',
+      paragraph_starts: [0, 10],
+      truncated: false,
+    }
+    stubFetch(content)
+    const wrapper = mount(ReaderPanel, {
+      props: { ...spanProps, charStart: undefined, charEnd: undefined },
+    })
+    await flushPromises()
+    const paragraphs = wrapper.findAll('p.leading-relaxed')
+    expect(paragraphs).toHaveLength(2)
+    expect(paragraphs[0]!.text()).toBe('alpha beta')
+    expect(paragraphs[1]!.element.textContent).toBe(' gamma delta')
+    expect(wrapper.find('mark').exists()).toBe(false)
+  })
+
+  it('marks no text when the page is truncated but no citation range was supplied', async () => {
+    stubFetch({
+      document_id: 42,
+      section: null,
+      offset: 0,
+      text: 'alpha beta',
+      truncated: true,
+      deep_link: '',
+    })
+    const wrapper = mount(ReaderPanel, {
+      props: { ...spanProps, charStart: undefined, charEnd: undefined },
+    })
+    await flushPromises()
+    expect(wrapper.find('mark').exists()).toBe(false)
+    expect(wrapper.text()).toContain('This passage was shortened.')
+  })
+
   it('loads the document and content and marks the cited span', async () => {
     const content = {
       document_id: 42,

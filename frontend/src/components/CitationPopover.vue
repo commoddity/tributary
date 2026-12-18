@@ -3,6 +3,9 @@ import { computed, ref, watch } from 'vue'
 import { ExternalLinkIcon, BookOpenIcon, DownloadIcon, XIcon } from '@lucide/vue'
 
 import ExternalLinkButton from '@/components/ExternalLinkButton.vue'
+import FavouriteStar from '@/components/FavouriteStar.vue'
+import { useFavourites } from '@/composables/useFavourites'
+import { kindBadgeClass, kindName } from '@/lib/kind-label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { getDocumentContent, type CitationPayload } from '@/lib/api'
@@ -25,6 +28,16 @@ const emit = defineEmits<{ open: [] }>()
 
 const details = computed(() => citationDetails(props.citation))
 const actions = computed(() => citationActions(details.value))
+
+const { isFavourite, toggle, busy } = useFavourites()
+const citationId = computed(() => props.citation.document_id ?? null)
+const saved = computed(() => isFavourite(citationId.value))
+const badgeKind = computed(() => (details.value.kind ? kindName(details.value.kind) : ''))
+
+function onToggleFavourite() {
+  if (citationId.value == null || busy.value) return
+  void toggle(citationId.value, details.value.title)
+}
 
 const contextText = ref('')
 const contextParagraphStarts = ref<number[] | undefined>(undefined)
@@ -141,7 +154,7 @@ const open = ref(false)
            region that stays opaque: translucent body text over a report is hard to read,
            and it is the part the reader opened the popover for. -->
       <PopoverContent
-        class="flex max-h-(--reka-popover-content-available-height) w-[28.8rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden bg-popover/85 p-4 text-popover-foreground shadow-2xl backdrop-blur-2xl"
+        class="relative flex max-h-(--reka-popover-content-available-height) w-[28.8rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden bg-popover/85 p-4 text-popover-foreground shadow-2xl backdrop-blur-2xl"
         align="start"
         :side-offset="6"
         :collision-padding="12"
@@ -155,10 +168,25 @@ const open = ref(false)
         >
           <XIcon aria-hidden="true" class="size-3.5" />
         </button>
+        <div class="absolute top-9 right-2 flex flex-col items-end gap-1">
+          <FavouriteStar
+            compact
+            :active="saved"
+            :label="saved ? 'Remove from favourites' : 'Save to favourites'"
+            testid="citation-favourite-toggle"
+            @click="onToggleFavourite"
+          />
+          <ExternalLinkButton
+            v-if="details.externalUrl"
+            :href="details.externalUrl"
+            label="Open Original"
+            testid="citation-external-top"
+          />
+        </div>
 
         <!-- Metadata stays fixed at the top; only the source list scrolls, so the
              title and actions can never be scrolled out of reach. -->
-        <div class="flex shrink-0 flex-col gap-2 pr-5">
+        <div class="flex shrink-0 flex-col gap-2 pr-32">
           <!-- Chapter first: where the passage sits is what a reader checks
                before who published the container. -->
           <p v-if="details.sectionPath.length > 0" class="text-xs font-medium">
@@ -231,16 +259,17 @@ const open = ref(false)
           </blockquote>
         </div>
 
-        <p v-if="details.source || details.kind" class="shrink-0 text-xs text-muted-foreground">
+        <p v-if="details.source || badgeKind" class="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
           <span v-if="details.source">{{ details.source }}</span>
-          <span v-if="details.source && details.kind"> · </span>
-          <span v-if="details.kind">{{ details.kind }}</span>
+          <span
+            v-if="badgeKind"
+            class="inline-flex items-center rounded-full border px-2 py-0.5 text-[0.7rem] leading-none font-medium"
+            :class="kindBadgeClass(details.kind)"
+            data-testid="citation-kind-badge"
+          >
+            {{ badgeKind }}
+          </span>
         </p>
-
-        <div v-if="details.externalUrl" class="flex shrink-0 flex-wrap items-center gap-2">
-          <ExternalLinkButton :href="details.externalUrl" testid="citation-external" />
-          <span class="text-muted-foreground truncate text-xs">{{ details.externalUrl }}</span>
-        </div>
 
         <div class="flex shrink-0 items-center gap-1 border-t pt-2">
           <Tooltip v-for="action in actions" :key="action">

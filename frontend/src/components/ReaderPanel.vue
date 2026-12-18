@@ -7,7 +7,8 @@ import DownloadDialog from '@/components/DownloadDialog.vue'
 import YouTubePlayer from '@/components/YouTubePlayer.vue'
 import { APIError, getDocument, getDocumentContent, type ContentPage, type DocumentMeta } from '@/lib/api'
 import { citationActions, citationDetails, formatAuthors, formatDate, splitSectionPath } from '@/lib/citation-display'
-import { splitParagraphsWithHighlight, type ParagraphParts } from '@/lib/highlight'
+import { splitParagraphs, splitParagraphsWithHighlight, type ParagraphParts } from '@/lib/highlight'
+import { kindName, kindBadgeClass } from '@/lib/kind-label'
 import { citationPresentation } from '@/lib/links'
 import { startSecondsFromDeepLink, youtubeVideoId } from '@/lib/youtube'
 
@@ -45,9 +46,21 @@ const missingId = computed(() => {
   return id === null || !Number.isFinite(id) || id < 1
 })
 
+const hasCitationHighlight = computed(
+  () =>
+    props.charStart !== undefined &&
+    props.charEnd !== undefined &&
+    Number.isFinite(props.charStart) &&
+    Number.isFinite(props.charEnd) &&
+    props.charEnd > props.charStart,
+)
+
 const parts = computed<ParagraphParts[] | null>(() => {
   if (!page.value) {
     return null
+  }
+  if (!hasCitationHighlight.value) {
+    return splitParagraphs(page.value.text, page.value.paragraph_starts)
   }
   const base = page.value.offset
   return splitParagraphsWithHighlight(
@@ -74,6 +87,59 @@ function fetchOffset(): number | undefined {
   }
   const offset = Math.max(0, start - contextLead)
   return offset > 0 ? offset : undefined
+}
+
+const maxLoadPages = 40
+
+/** Combine consecutive pages of one section or article into a single content page. */
+function mergePages(pages: ContentPage[]): ContentPage {
+  const first = pages[0]!
+  if (pages.length === 1) return first
+  let text = ''
+  const starts: number[] = []
+  for (const current of pages) {
+    const runeBase = Array.from(text).length
+    if (current.paragraph_starts) {
+      for (const start of current.paragraph_starts) {
+        if (start > 0 || runeBase === 0) {
+          starts.push(runeBase + start)
+        }
+      }
+    }
+    text += current.text
+  }
+  const last = pages[pages.length - 1]!
+  return {
+    ...first,
+    text,
+    paragraph_starts: starts.length > 1 ? starts : undefined,
+    offset: first.offset,
+    next_offset: last.next_offset,
+    truncated: last.truncated,
+  }
+}
+
+/** Fetch every page of the current section or article, so the whole work is shown. */
+async function loadAllPages(
+  id: number,
+  path: string[],
+  current: number,
+): Promise<ContentPage | null> {
+  const pages: ContentPage[] = []
+  let offset = fetchOffset()
+  for (let i = 0; i < maxLoadPages; i++) {
+    const content = await getDocumentContent(id, {
+      section: path.length ? path : undefined,
+      offset,
+      maxChars: 20000,
+    })
+    if (current !== loadId) return null
+    pages.push(content)
+    if (content.next_offset === undefined || content.next_offset === null) break
+    if (content.next_offset <= (offset ?? 0)) break
+    offset = content.next_offset
+  }
+  return mergePages(pages)
 }
 
 function externalHref(value: string | undefined): string | null {
@@ -186,6 +252,19 @@ const metaLine = computed(() => {
 /** Chapter/section path when the citation landed inside one. */
 const sectionPathParts = computed(() => splitSectionPath(activePath.value))
 
+/** The reader-facing media type, e.g. "Article" or "Book". */
+const kindBadge = computed(() => (meta.value ? kindName(meta.value.kind) : ''))
+
+/** The name of the article or the book's current chapter. */
+const readingLabel = computed(() => {
+  const current = meta.value
+  if (!current) return ''
+  if (current.kind === 'book') {
+    return sectionPathParts.value.length ? sectionPathParts.value.join(' › ') : ''
+  }
+  return current.title
+})
+
 /** Contents list for a book: section headings without any passage text. */
 const contents = computed(() => meta.value?.sections ?? [])
 
@@ -280,12 +359,8 @@ async function load(resetJump = true) {
       return
     }
     const path = activePath.value
-    const content = await getDocumentContent(id, {
-      section: path.length ? path : undefined,
-      offset: fetchOffset(),
-      maxChars: 20000,
-    })
-    if (current !== loadId) {
+    const content = await loadAllPages(id, path, current)
+    if (content === null || current !== loadId) {
       return
     }
     meta.value = document
@@ -331,9 +406,29 @@ watch(
     <!-- Sticky: the reader scrolls a long passage and must still know what
          they are reading. -->
     <header class="bg-background sticky top-0 z-10 -mx-4 flex flex-col gap-1 border-b px-4 pt-1 pb-3">
-      <h2 class="text-base leading-snug font-semibold">{{ meta.title }}</h2>
+      <div class="flex items-start gap-2">
+        <h2 class="min-w-0 flex-1 text-base leading-snug font-semibold">{{ meta.title }}</h2>
+        <div class="flex flex-col items-end gap-1">
+          <span
+            v-if="kindBadge"
+            class="mt-0.5 inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[0.7rem] leading-none font-medium"
+            :class="kindBadgeClass(meta.kind)"
+            data-testid="reader-kind-badge"
+          >
+            {{ kindBadge }}
+          </span>
+          <slot name="header-action" />
+        </div>
+      </div>
       <p v-if="byline" class="text-sm">{{ byline }}</p>
       <p v-if="metaLine" class="text-muted-foreground text-xs">{{ metaLine }}</p>
+      <p
+        v-if="readingLabel"
+        class="text-muted-foreground text-xs"
+        data-testid="reader-work-name"
+      >
+        {{ readingLabel }}
+      </p>
       <p v-if="sectionPathParts.length > 0" class="text-muted-foreground flex flex-wrap items-center gap-1 text-xs">
         <template v-for="(part, index) in sectionPathParts" :key="index">
           <span v-if="index > 0" aria-hidden="true">›</span>

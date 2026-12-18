@@ -11,7 +11,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { DialogContent, DialogOverlay, DialogPortal } from 'reka-ui'
-import { kindLabel } from '@/lib/kind-label'
+import { kindLabel, kindPillActiveClass } from '@/lib/kind-label'
 import type { SourceOption } from '@/lib/research'
 
 type KindCount = { kind: string; count: number }
@@ -242,7 +242,7 @@ function close() {
             :key="kind.kind"
             type="button"
             class="rounded-full border px-2 py-0.5 text-xs transition-colors"
-            :class="selectedKinds.includes(kind.kind) ? 'bg-foreground text-background border-foreground' : 'bg-muted border-border'"
+            :class="selectedKinds.includes(kind.kind) ? kindPillActiveClass(kind.kind) : 'bg-muted border-border'"
             :aria-pressed="selectedKinds.includes(kind.kind)"
             data-testid="works-dialog-kind-pill"
             @click="toggleKind(kind.kind)"
