@@ -13,7 +13,8 @@ concepts in the question and the kinds the reader allowed as the search's own sc
 Search the corpus for the works whose passages answer the question, and read the section
 around each match rather than the matching sentence alone. Keep only works whose passages
 actually address what was asked; a work that merely shares the question's words is not an
-answer. Prefer the strongest passage from each work, and keep at most five works per kind.
+answer. Prefer the strongest passage from each work, rank the kept works by relevance, and
+keep up to twenty across both kinds without padding when fewer answer.
 
 ## Write
 
