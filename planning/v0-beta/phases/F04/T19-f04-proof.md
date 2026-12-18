@@ -174,5 +174,5 @@ Invariants:
 | 6 | `V0B F04 T19 S5 Clear the simple-retrieval follow-up composer and method header.` | `f2a05998` |
 | 7 | `V0B F04 T19 S6 Sketch method switching on finished research turns.` | `d6efe759` |
 | 8 | `V0B F04 T19 S7 Align the simple-retrieval skill document with the twenty-work cap.` | `407f9987` |
-| 9 | `V0B F04 T19 S8 Record close-out for the F04 proof.` | pending |
+| 9 | `V0B F04 T19 S8 Record close-out for the F04 proof.` | `495e99ba` |
 | 10 | `V0B F04 T19 S9 Write the F04 study note.` | pending |
