@@ -98,7 +98,11 @@ func EncodeDocument(doc contract.Document) (json.RawMessage, error) {
 		w.DatePrecision = string(doc.DatePrecision)
 	}
 	for _, s := range doc.Sections {
-		ws := wireSection{Path: s.Path, Title: s.Title, Text: s.Text, ParagraphStarts: s.ParagraphStarts}
+		starts := s.ParagraphStarts
+		if len(starts) == 0 && len(s.Paragraphs) > 0 {
+			starts = contract.ParagraphStartsFromParagraphs(contract.NormalizedText(s.Text), s.Paragraphs)
+		}
+		ws := wireSection{Path: s.Path, Title: s.Title, Text: s.Text, ParagraphStarts: starts}
 		if s.Attribution != nil {
 			ws.Attribution = &wireAttribution{Work: s.Attribution.Work, Authors: s.Attribution.Authors}
 		}
