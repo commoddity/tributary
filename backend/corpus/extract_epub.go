@@ -1268,7 +1268,7 @@ func xhtmlParagraphs(raw []byte) (paras []string, title string) {
 func walkText(n *html.Node, sb *strings.Builder, title *string) {
 	if n.Type == html.ElementNode {
 		switch n.Data {
-		case "script", "style", "head":
+		case "script", "style", "head", "title":
 			return
 		case "h1", "h2", "h3":
 			if *title == "" {

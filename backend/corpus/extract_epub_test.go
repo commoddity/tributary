@@ -121,6 +121,30 @@ func TestExtractEPUB_paragraphsMatchSectionText(t *testing.T) {
 	}
 }
 
+func TestExtractEPUB_nestedTitleDoesNotDuplicateHeading(t *testing.T) {
+	body := extractFixture(t, baseEPUBFiles(
+		`<item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/>`,
+		`<itemref idref="c1"/>`,
+		map[string]string{
+			"OEBPS/c1.xhtml": `<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head><title>Preface</title></head>
+<body><html><head><title>Preface</title></head><body><h1>Preface</h1><p>First paragraph here.</p><p>Second paragraph there.</p></body></html></body>
+</html>`,
+		},
+	))
+	if len(body.Sections) != 1 {
+		t.Fatalf("sections = %+v", body.Sections)
+	}
+	s := body.Sections[0]
+	if strings.HasPrefix(s.Text, "Preface Preface") {
+		t.Fatalf("nested title duplicated heading: %q", s.Text)
+	}
+	if starts := contract.ParagraphStartsFromParagraphs(contract.NormalizedText(s.Text), s.Paragraphs); len(starts) != 3 {
+		t.Fatalf("starts = %v (paragraphs=%q)", starts, s.Paragraphs)
+	}
+}
+
 func TestExtractEPUB_navTitles(t *testing.T) {
 	body := extractFixture(t, baseEPUBFiles(
 		`<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="c2.xhtml" media-type="application/xhtml+xml"/>`,
