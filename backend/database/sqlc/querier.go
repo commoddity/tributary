@@ -145,10 +145,8 @@ type Querier interface {
 	InsertSection(ctx context.Context, arg InsertSectionParams) error
 	InsertSegment(ctx context.Context, arg InsertSegmentParams) error
 	InsertUsageEvent(ctx context.Context, arg InsertUsageEventParams) error
-	// The final report for a job: the one citing the most evidence, then the newest. A review
-	// round can write a narrower report than the pass before it, and shipping that one threw
-	// away evidence the job had already read — one run's third revision cited 30 sources where
-	// its second cited 44.
+	// The job's newest report revision. A review round's rewrite corrects the draft it
+	// replaces, and choosing by cited-source count can ship an older, uncorrected pass.
 	LatestResearchReport(ctx context.Context, jobID pgtype.UUID) (LatestResearchReportRow, error)
 	ListChunkTexts(ctx context.Context, dollar_1 []int64) ([]ListChunkTextsRow, error)
 	ListChunkVectorsByDocument(ctx context.Context, arg ListChunkVectorsByDocumentParams) ([]ListChunkVectorsByDocumentRow, error)
@@ -213,9 +211,9 @@ type Querier interface {
 	// A step that outlives the lease would be reclaimed and restarted while it is
 	// still working. The worker extends its own lease while the step runs.
 	RenewResearchLease(ctx context.Context, arg RenewResearchLeaseParams) (int64, error)
-	// How many citations the job's report turn currently holds. A revision that cites fewer is
-	// dropped, so a later pass cannot replace a wider report with a narrower one.
-	ResearchReportTurnForJob(ctx context.Context, arg ResearchReportTurnForJobParams) (int32, error)
+	// The report turn's current revision and how many citations it holds. A rewrite with a
+	// higher revision replaces it even when it cites fewer sources.
+	ResearchReportTurnForJob(ctx context.Context, arg ResearchReportTurnForJobParams) (ResearchReportTurnForJobRow, error)
 	// The guard is evaluated in the same statement as the insert, so a concurrent
 	// request cannot slip past a check made a moment earlier.
 	// A non-positive limit is unlimited, so an exempt caller can pass zero for

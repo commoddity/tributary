@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -96,11 +97,55 @@ func (s *Store) AppendResearchTurn(ctx context.Context, turn ResearchTurn) (uuid
 	return id, nil
 }
 
+func payloadRevision(payload any) int {
+	switch p := payload.(type) {
+	case map[string]any:
+		return intField(p["revision"])
+	case interface{ Revision() int }:
+		return p.Revision()
+	case nil:
+		return 0
+	}
+	b, err := json.Marshal(payload)
+	if err != nil {
+		return 0
+	}
+	var raw struct {
+		Revision int `json:"revision"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return 0
+	}
+	return raw.Revision
+}
+
+func intField(v any) int {
+	switch n := v.(type) {
+	case float64:
+		return int(n)
+	case int:
+		return n
+	case int32:
+		return int(n)
+	case int64:
+		return int(n)
+	case json.Number:
+		i, _ := n.Int64()
+		return int(i)
+	case string:
+		i, _ := strconv.Atoi(n)
+		return i
+	case []byte:
+		i, _ := strconv.Atoi(string(n))
+		return i
+	}
+	return 0
+}
+
 // ReplaceResearchReportTurn rewrites the report turn a job already wrote and swaps its
 // citations, so a review round updates the reader's report instead of appending a second
-// one. It reports whether the job already had such a turn, and whether it was replaced: a
-// revision citing fewer sources leaves the wider one standing and reports a turn that was
-// found but not taken.
+// one. A higher revision replaces it even when narrower; an equal or lower revision citing
+// fewer sources leaves the wider one standing.
 func (s *Store) ReplaceResearchReportTurn(ctx context.Context, turn ResearchTurn, jobID uuid.UUID) (found, replaced bool, err error) {
 	raw, err := json.Marshal(turn.Payload)
 	if err != nil {
@@ -117,7 +162,15 @@ func (s *Store) ReplaceResearchReportTurn(ctx context.Context, turn ResearchTurn
 			return fmt.Errorf("store: read report turn: %w", err)
 		}
 		found = true
-		if existing > int32(len(turn.Citations)) {
+		priorRev, nextRev := intField(existing.Revision), payloadRevision(turn.Payload)
+		if priorRev > 0 && nextRev > 0 {
+			if nextRev < priorRev {
+				return nil
+			}
+			if nextRev == priorRev && existing.Citations > int32(len(turn.Citations)) {
+				return nil
+			}
+		} else if existing.Citations > int32(len(turn.Citations)) {
 			return nil
 		}
 		messageID, err := q.UpdateResearchReportTurn(ctx, db.UpdateResearchReportTurnParams{

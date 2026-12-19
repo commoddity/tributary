@@ -81,7 +81,7 @@ func TestARewriteOfTheSameWidthStillReplaces(t *testing.T) {
 	}
 }
 
-func TestANarrowerRevisionLeavesTheWiderReportStanding(t *testing.T) {
+func TestANewerRevisionReplacesTheWiderReportEvenWhenNarrower(t *testing.T) {
 	writer := &fakeTurns{conv: uuid.New(), attached: true}
 	svc := &Service{Conversations: writer}
 	job := store.ResearchJob{ID: uuid.New(), Method: "literature-review"}
@@ -104,15 +104,15 @@ func TestANarrowerRevisionLeavesTheWiderReportStanding(t *testing.T) {
 	if len(writer.turns) != 1 {
 		t.Fatalf("the thread holds %d reports, want 1", len(writer.turns))
 	}
-	if len(writer.turns[0].Citations) != 2 {
-		t.Fatalf("the narrower revision replaced the wider one: %+v", writer.turns[0].Citations)
+	if len(writer.turns[0].Citations) != 1 {
+		t.Fatalf("the older, wider pass stood over the newer revision: %+v", writer.turns[0].Citations)
 	}
 	payload, ok := writer.turns[0].Payload.(reportPayload)
 	if !ok {
 		t.Fatalf("payload = %T", writer.turns[0].Payload)
 	}
-	if !strings.Contains(payload.Summary, "wide") {
-		t.Fatalf("summary = %q, want the wider report kept", payload.Summary)
+	if !strings.Contains(payload.Summary, "narrow") {
+		t.Fatalf("summary = %q, want the newer revision kept", payload.Summary)
 	}
 }
 

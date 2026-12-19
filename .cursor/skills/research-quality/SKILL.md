@@ -144,6 +144,18 @@ belongs to, the evidence, and its approval status (`pending`, `approved`,
 fill the **Before/after comparison** section with the prior run's record and the
 current one.
 
+**Regression confirmation is part of every subsequent run.** A dimension that
+passed in the prior run and fails now is a **new finding** with class
+`regression` (not a repeat of the old finding), and a finding whose check now
+passes is recorded as confirmed fixed. State both explicitly in the
+Before/after comparison:
+- for each previously fixed question, list the dimensions that passed last run
+  and whether they still pass now;
+- for each currently passing question, confirm zero regressions against the
+  prior run for that question;
+- if no prior answer exists (a job failed before scoring last run), say the
+  prior finding is **unconfirmed**, not fixed.
+
 ### 7. Stop at the approval gate
 
 Present the report path and the finding table to the human. Mark every finding
@@ -168,6 +180,7 @@ Rejected findings are recorded as `rejected` and are not worked on.
 | Class | Means |
 | --- | --- |
 | `failing_check` | A judged rubric dimension failed on the report. |
+| `regression` | A dimension or check that passed in the previous run of the same question now fails. |
 | `unsupported_claim` | A claim has no passage in its evidence that states it. |
 | `uncited_claim` | A factual sentence carries no citation marker. |
 | `inconsistency` | Sections, or methods answering the same claim, contradict each other. |
@@ -193,6 +206,7 @@ Rejected findings are recorded as `rejected` and are not worked on.
 | "The pool question is fine, I'll reword it for the eval set." | Keep the exact question text; rewording breaks the before/after comparison. |
 | "I'll put the report in `docs/` so it's easy to read." | Reports over the live corpus live only under `backend/evals/out/`. |
 | "The test can hit the real model once." | No test calls a paid API. Use neutral fixtures. |
+| "Last run passed, I only need to look for new failures." | Confirm no regression on every previously passing dimension of each re-run question and record it. |
 
 ## Red flags
 
@@ -201,6 +215,7 @@ Rejected findings are recorded as `rejected` and are not worked on.
 - A report or question set outside `backend/evals/out/`
 - A question row missing its exact text, pool id, or method
 - A finding with no class or no evidence
+- A subsequent run with no explicit regression check against the prior run
 - A tracked file carrying live corpus text or a private term
 
 ## Under pressure
@@ -217,6 +232,7 @@ Rejected findings are recorded as `rejected` and are not worked on.
 - [ ] Methods, questions per method and dollar cap were confirmed before the paid run
 - [ ] Questions were drawn from the pool or a private set, with exact text, pool id and method recorded
 - [ ] `report.json` and bundles were inspected for all six finding classes
+- [ ] On a re-run, prior fixes were confirmed fixed, previously passing dimensions were checked for regressions, and any regression was recorded as a new finding
 - [ ] The report was written from `report-template.md` under `backend/evals/out/research-quality/<run-id>/review.md`
 - [ ] Every finding has a class, evidence and `pending` status
 - [ ] No code, prompt or harness file was changed without an approved finding

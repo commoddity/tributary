@@ -55,6 +55,11 @@ method.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | {{question}} | {{pool_id}} | {{method}} | {{run_id}} | {{harness_version}} | {{failing_checks}} | {{unsupported}} | {{unanswered}} | {{approval_status}} |
 
+Then record:
+
+- **Regressions**: for each re-run question, any dimension that passed in the previous run and fails now, with class `regression`.
+- **Confirmed fixed**: each prior finding whose check now passes, or `unconfirmed` if no scored answer existed.
+
 ## Approval gate
 
 Human approval is the only gate between a finding and a fix. Every finding

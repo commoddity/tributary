@@ -44,6 +44,20 @@ func (f *fakeTurns) ReplaceResearchReportTurn(_ context.Context, turn store.Rese
 		if !ok || payload.JobID != jobID.String() {
 			continue
 		}
+		priorRev, nextRev := payload.Revision, 0
+		if nextPayload, ok := turn.Payload.(reportPayload); ok {
+			nextRev = nextPayload.Revision
+		}
+		if priorRev > 0 && nextRev > 0 {
+			if nextRev < priorRev {
+				return true, false, nil
+			}
+			if nextRev == priorRev && len(existing.Citations) > len(turn.Citations) {
+				return true, false, nil
+			}
+			f.turns[i] = turn
+			return true, true, nil
+		}
 		if len(existing.Citations) > len(turn.Citations) {
 			return true, false, nil
 		}

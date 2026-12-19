@@ -292,7 +292,7 @@ func TestTheCitationOffsetIgnoresTheReportsOwnOldNumbers(t *testing.T) {
 	}
 }
 
-func TestTheWidestRevisionIsTheFinalReport(t *testing.T) {
+func TestTheNewestRevisionIsTheFinalReport(t *testing.T) {
 	ctx := context.Background()
 	st := testStore
 	restore := allowUsage(t, st)
@@ -325,15 +325,15 @@ func TestTheWidestRevisionIsTheFinalReport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Summary != "wide" {
-		t.Fatalf("final report = %q, want the one citing more evidence", got.Summary)
+	if got.Summary != "narrow" {
+		t.Fatalf("final report = %q, want the newest revision even when narrower", got.Summary)
 	}
-	if len(got.Sources) != 2 {
-		t.Fatalf("sources = %d, want the wider set", len(got.Sources))
+	if len(got.Sources) != 1 {
+		t.Fatalf("sources = %d, want the newer revision's set", len(got.Sources))
 	}
 }
 
-func reportTurnWith(conv, jobID uuid.UUID, summary string, width int) ResearchTurn {
+func reportTurnWith(conv, jobID uuid.UUID, summary string, revision, width int) ResearchTurn {
 	cites := make([]StoredCitation, 0, width)
 	for i := 0; i < width; i++ {
 		cites = append(cites, StoredCitation{
@@ -343,7 +343,7 @@ func reportTurnWith(conv, jobID uuid.UUID, summary string, width int) ResearchTu
 	}
 	return ResearchTurn{
 		ConversationID: conv, Kind: MessageKindResearchReport, Content: summary,
-		Payload: map[string]any{"job_id": jobID.String(), "summary": summary}, Citations: cites,
+		Payload: map[string]any{"job_id": jobID.String(), "summary": summary, "revision": revision}, Citations: cites,
 	}
 }
 
@@ -381,7 +381,7 @@ func TestTheReportTurnAndTheFinalReportAgree(t *testing.T) {
 			t.Fatalf("save revision %d: %v", i+1, err)
 		}
 
-		turn := reportTurnWith(conv, job.ID, summary, width)
+		turn := reportTurnWith(conv, job.ID, summary, i+1, width)
 		if i == 0 {
 			if _, err := st.AppendResearchTurn(ctx, turn); err != nil {
 				t.Fatalf("append: %v", err)
@@ -417,7 +417,7 @@ func TestTheReportTurnAndTheFinalReportAgree(t *testing.T) {
 		t.Fatalf("the thread shows %q but the export is %q: a reader would read one report and "+
 			"download another", turnSummary, final.Summary)
 	}
-	if final.Summary != "revision 2" {
-		t.Fatalf("final = %q, want the widest revision", final.Summary)
+	if final.Summary != "revision 3" {
+		t.Fatalf("final = %q, want the newest revision", final.Summary)
 	}
 }
