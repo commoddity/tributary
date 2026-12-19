@@ -232,4 +232,5 @@ and a home-stack rebuild to pick up the eval method change)
 
 | S | Subject | SHA |
 | --- | --- | --- |
-| 1 | `V0B F05 T30 S1 Record the F05 proof plan and start the task.` | — |
+| 1 | `V0B F05 T30 S1 Record the F05 proof plan and start the task.` | `d284a261` |
+| 2 | `V0B F05 T30 S2 Honor a question's method in the research eval arm.` | — |

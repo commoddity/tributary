@@ -514,7 +514,7 @@ func dimensionRates(r evals.Report) map[evals.Dimension]*evals.DimensionAgreemen
 }
 
 type researchJobDriver interface {
-	Start(ctx context.Context, owner, question string) (researchJob, error)
+	Start(ctx context.Context, owner, question, method string) (researchJob, error)
 	Approve(ctx context.Context, owner string, id uuid.UUID) error
 	RunJob(ctx context.Context, worker string, id uuid.UUID) (bool, error)
 	State(ctx context.Context, id uuid.UUID) (string, error)
@@ -537,8 +537,11 @@ type researchJob struct {
 // researchServiceDriver adapts research.Service to researchJobDriver.
 type researchServiceDriver struct{ svc *research.Service }
 
-func (d researchServiceDriver) Start(ctx context.Context, owner, question string) (researchJob, error) {
-	view, err := d.svc.Start(ctx, owner, nil, false, question, "literature-review")
+func (d researchServiceDriver) Start(ctx context.Context, owner, question, method string) (researchJob, error) {
+	if method == "" {
+		method = "literature-review"
+	}
+	view, err := d.svc.Start(ctx, owner, nil, false, question, method)
 	if err != nil {
 		return researchJob{}, err
 	}
@@ -665,7 +668,11 @@ func reportTitles(rep report.Report) []string {
 func startResearchJob(ctx context.Context, driver researchJobDriver, owner string, q evals.Question, finished map[string]finishedJob) (researchJob, error) {
 	parentID := strings.TrimSpace(q.FollowUpOf)
 	if parentID == "" {
-		return driver.Start(ctx, owner, q.Question)
+		method := strings.TrimSpace(q.Method)
+		if method == "" {
+			method = "literature-review"
+		}
+		return driver.Start(ctx, owner, q.Question, method)
 	}
 	parent, ok := finished[parentID]
 	if !ok {

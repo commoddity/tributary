@@ -41,7 +41,7 @@ type stubSpendDriver struct {
 	starts int
 }
 
-func (s *stubSpendDriver) Start(context.Context, string, string) (researchJob, error) {
+func (s *stubSpendDriver) Start(context.Context, string, string, string) (researchJob, error) {
 	s.starts++
 	return researchJob{ID: uuid.New(), State: "planning"}, nil
 }

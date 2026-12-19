@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/commoddity/tributary/backend/evals"
 	"github.com/commoddity/tributary/backend/research"
 )
 
@@ -16,10 +17,11 @@ import (
 // what a scripted sequence proves and a real service proves slowly.
 
 type fakeDriver struct {
-	states  []string
-	step    int
-	approve error
-	runErr  error
+	states        []string
+	step          int
+	approve       error
+	runErr        error
+	startedMethod string
 	// ranNothingAt makes RunJob report "no work" at that step, which is what a stalled
 	// job looks like.
 	ranNothingAt int
@@ -32,8 +34,31 @@ type fakeDriver struct {
 	spendErr error
 }
 
-func (f *fakeDriver) Start(context.Context, string, string) (researchJob, error) {
+func (f *fakeDriver) Start(_ context.Context, _ string, _ string, method string) (researchJob, error) {
+	f.startedMethod = method
 	return researchJob{ID: uuid.New(), State: "planning"}, nil
+}
+
+func TestStartResearchJob_passesQuestionMethodToDriver(t *testing.T) {
+	d := &fakeDriver{}
+	_, err := startResearchJob(t.Context(), d, "owner", evals.Question{Question: "q", Method: "compare-sources"}, nil)
+	if err != nil {
+		t.Fatalf("startResearchJob: %v", err)
+	}
+	if d.startedMethod != "compare-sources" {
+		t.Fatalf("driver method = %q, want compare-sources", d.startedMethod)
+	}
+}
+
+func TestStartResearchJob_defaultsToLiteratureReview(t *testing.T) {
+	d := &fakeDriver{}
+	_, err := startResearchJob(t.Context(), d, "owner", evals.Question{Question: "q"}, nil)
+	if err != nil {
+		t.Fatalf("startResearchJob: %v", err)
+	}
+	if d.startedMethod != "literature-review" {
+		t.Fatalf("driver method = %q, want literature-review", d.startedMethod)
+	}
 }
 
 func (f *fakeDriver) Spend(context.Context, uuid.UUID) (float64, error) {

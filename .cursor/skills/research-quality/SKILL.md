@@ -94,7 +94,9 @@ returned, including its identifier and method.
 
 Write a temporary YAML set under `backend/evals/out/research-quality/<run-id>/set.yaml`
 (never tracked). Each question carries `id`, `question`, `kind`, `class`,
-`mode: research`, and `content_types` so the eval runner and judge accept it.
+`mode: research`, `method` (one of `literature-review`, `compare-sources`,
+`build-a-timeline`, `simple-retrieval`; omitted means `literature-review`) and
+`content_types` so the eval runner and judge accept it.
 Keep the pool id and method on each entry (in `id` or a `notes` line) so the
 report can map back exactly.
 
