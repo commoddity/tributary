@@ -25,7 +25,7 @@ GOARCH_LIST ?= amd64 arm64
 .PHONY: help lint lint-comments lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live lint-release vet fmt test test-integration test-e2e web-test web-lint web-typecheck build build-binary build-all web-build verify verify-fast verify-all clean \
 	install-hooks docs samples-push check-private-terms stack-up stack-down dev-up dev-down sqlc sqlc-generate sqlc-check erd erd-check \
 	auth-up auth-down auth-status auth-certs auth-trust-system quickstart \
-	db-create db-use db-list db-which db-count eval-retrieval eval-run eval-floor
+	db-create db-use db-list db-which db-count eval-retrieval eval-run eval-regression eval-floor
 
 help:
 	@echo "Targets:"
@@ -473,6 +473,23 @@ eval-floor-gap:
 	$(GO) run $(CLI_PKG) eval floor gap \
 		--controls "$(CURDIR)/$(EVAL_CONTROLS)" --label $(FLOOR_LABEL) \
 		--dimension $(FLOOR_DIMENSION) --floor "$(CURDIR)/$(FLOOR_FILE)"
+
+# eval-regression runs an operator-started regression pass under an explicit cap.
+# Like eval-run it is a paid run, so MAX_COST has no default and the development
+# database is refused.
+eval-regression:
+	@if [ -z '$(MAX_COST)' ]; then \
+		echo "eval-regression needs MAX_COST, for example: make eval-regression MAX_COST=2.00" >&2; \
+		exit 1; \
+	fi
+	@if [ "$(EVAL_DB)" = "$(DB)" ]; then \
+		echo "refusing to run a regression pass against the development database '$(DB)'" >&2; \
+		exit 1; \
+	fi
+	$(call require_database,$(EVAL_DB))
+	@set -a; [ -f '$(ENV_LOCAL)' ] && . './$(ENV_LOCAL)'; set +a; \
+	TRIBUTARY_DB__URL='$(EVAL_DB_URL)' $(GO) run $(CLI_PKG) eval regression \
+		--set $(EVAL_SET) --max-cost $(MAX_COST) --baselines $(BASELINES) --out $(EVAL_OUT)
 
 # eval-run scores answers and judgments against EVAL_DB. It is a paid run, so it
 # takes an explicit cap and no default: a target that silently spent money would

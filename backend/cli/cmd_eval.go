@@ -79,6 +79,15 @@ func (r *runtime) cmdEval() *cobra.Command {
 			c.Flags().StringArray("group", nil, "LABEL=DIR (repeatable)")
 			c.Flags().String("metric", "recall@5", "metric to compare")
 		}),
+		r.legacyCmd("regression", "Run a cap-bounded regression pass", evalRegression, func(c *cobra.Command) {
+			c.Flags().String("config", "", "config file")
+			c.Flags().String("set", "", "question set YAML")
+			c.Flags().String("out", "", "output directory")
+			c.Flags().Float64("max-cost", 0, "maximum spend in USD")
+			c.Flags().String("baselines", string(evals.BaselineResearch), "baselines to run")
+			c.Flags().String("judge-role", string(model.RoleUtility), "model role used for judging")
+			c.Flags().Bool("dry-run", false, "print the plan and exit without calling a model")
+		}),
 		r.legacyCmd("ingest", "Score EPUB extraction shapes before an import", evalIngest, func(c *cobra.Command) {
 			c.Flags().String("manifest", "", "JSONL manifest of local file items")
 			c.Flags().String("out", "backend/evals/out/ingest", "directory for scorecard.json")

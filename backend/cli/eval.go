@@ -50,6 +50,7 @@ const evalUsage = `Usage: tributary eval run --set PATH [flags]
        tributary eval floor check --controls DIR --label NAME
        tributary eval floor gap   --controls DIR --label NAME --dimension D
        tributary eval floor set   --controls DIR --label NAME --yes [--target D=0.95]
+       tributary eval regression  --set PATH --max-cost USD [--baselines LIST]
 
 Scores a question set: retrieval metrics with --retrieval-only, or answers plus
 judged rubric scores.
