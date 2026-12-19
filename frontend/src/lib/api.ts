@@ -285,7 +285,7 @@ export type FacetsResponse = {
   sources: { id: string; name: string; count: number }[];
   kinds: { kind: string; count: number }[];
   dates: { month: string; count: number }[];
-  counts: { documents: number };
+  counts: { documents: number; journalism: number };
 };
 
 export async function listFacets(): Promise<FacetsResponse> {

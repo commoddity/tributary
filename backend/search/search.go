@@ -89,6 +89,7 @@ type searchStore interface {
 	FacetSources(ctx context.Context) ([]store.SourceFacet, error)
 	FacetKinds(ctx context.Context) ([]store.KindFacet, error)
 	FacetMonths(ctx context.Context) ([]store.MonthFacet, error)
+	CountJournalismDocuments(ctx context.Context) (int64, error)
 }
 
 type corpusStatsStore interface {

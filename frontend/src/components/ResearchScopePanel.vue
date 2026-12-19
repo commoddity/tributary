@@ -77,6 +77,8 @@ const props = withDefaults(defineProps<{
   threadScope?: ThreadScope
   /** busy disables every control while a job runs. */
   busy?: boolean
+  /** journalismCount is how many documents the corpus marks as journalism. */
+  journalismCount?: number
   /** lineInFooter says the owner renders the summary beside the action instead, so this
    * panel does not draw it under the title as well. */
   lineInFooter?: boolean
@@ -95,6 +97,7 @@ const props = withDefaults(defineProps<{
   allTime: true,
   publishedAfter: '',
   publishedBefore: '',
+  journalismCount: -1,
 })
 
 const emit = defineEmits<{
@@ -126,9 +129,12 @@ const HELP =
   'you start a research session.'
 
 watch(
-  () => props.open,
-  (open) => {
+  () => [props.open, props.journalismCount] as const,
+  ([open]) => {
     expanded.value = open
+    if (props.journalismCount === 0 && draftNews.value !== 'all') {
+      draftNews.value = 'all'
+    }
   },
 )
 
@@ -213,7 +219,7 @@ const rangeBlocked = computed(() => {
 function adopt() {
   draftMethod.value = props.method
   draftKinds.value = [...props.selectedKinds]
-  draftNews.value = props.newsMode
+  draftNews.value = props.journalismCount === 0 ? 'all' : props.newsMode
   draftWorks.value = [...props.works]
   draftWorkKinds.value = { ...props.workKinds }
   draftFocusOnly.value = props.focusOnly
@@ -238,6 +244,9 @@ watch(
   { deep: true },
 )
 
+/** journalismCount is the corpus's journalism tally from the panel props. */
+const journalismCount = computed(() => props.journalismCount)
+
 /** method is the name both modes show: a thread cannot be left without one either. */
 const shownMethod = computed(() => (staging.value ? draftMethod.value : props.method))
 
@@ -252,10 +261,13 @@ const noKinds = computed(() => shownKinds.value.length === 0)
  * newsDisabled is true when every selected kind is a book: a book cannot be news.
  */
 const newsDisabled = computed(
-  () => shownKinds.value.length > 0 && shownKinds.value.every((kind) => kind === 'book'),
+  () =>
+    (shownKinds.value.length > 0 && shownKinds.value.every((kind) => kind === 'book')) ||
+    props.journalismCount === 0,
 )
 
-/** sentNews is the mode the request carries: all, unless a book-only choice disabled it. */
+/** sentNews is the mode the request carries: all, unless a book-only choice or an
+ * empty journalism set disabled it. */
 const sentNews = computed<NewsMode>(() => (newsDisabled.value ? 'all' : shownNews.value))
 
 /** blocked is the sentence that explains a disabled save, or empty when it can save. */
@@ -619,7 +631,11 @@ function chooseMethod(name: string) {
         <!-- One sentence that answers the choice just made, so the control explains
              itself rather than relying on the reader to infer it from a label. -->
         <p class="text-muted-foreground text-xs" data-testid="scope-news-hint">
-          <template v-if="newsDisabled">
+          <template v-if="journalismCount === 0">
+            No documents in this library are marked as journalism, so there is no news
+            subset to choose from.
+          </template>
+          <template v-else-if="newsDisabled">
             Every media type you chose is Books, and a book cannot be news, so this
             choice does not apply and is left out of the question.
           </template>

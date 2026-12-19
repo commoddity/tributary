@@ -310,10 +310,11 @@ func (nopEmbed) EmbedQuery(context.Context, string) ([]float32, error) {
 }
 
 type memStore struct {
-	rows      []store.CandidateRow
-	texts     map[int64]string
-	authors   []string
-	published time.Time
+	rows       []store.CandidateRow
+	texts      map[int64]string
+	authors    []string
+	published  time.Time
+	journalism int64
 }
 
 func (m *memStore) ActiveEmbeddingSet(context.Context) (store.EmbeddingSet, error) {
@@ -363,7 +364,20 @@ func (m *memStore) FacetSources(context.Context) ([]store.SourceFacet, error) {
 
 func (m *memStore) FacetKinds(context.Context) ([]store.KindFacet, error) { return nil, nil }
 
+func TestFacetsCountJournalism(t *testing.T) {
+	st := &memStore{journalism: 4}
+	got, err := New(st, nil, nil, Settings{}).ListFacets(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Counts.Journalism != 4 {
+		t.Fatalf("journalism = %d, want 4", got.Counts.Journalism)
+	}
+}
+
 func (m *memStore) FacetMonths(context.Context) ([]store.MonthFacet, error) { return nil, nil }
+
+func (m *memStore) CountJournalismDocuments(context.Context) (int64, error) { return m.journalism, nil }
 
 func (m *memStore) ListChunkTexts(_ context.Context, ids []int64) ([]store.ChunkText, error) {
 	out := make([]store.ChunkText, 0, len(ids))

@@ -30,7 +30,7 @@ func (h *handler) getFacets(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, facetsJSON{
 		Topics: topics, Sources: sources, Kinds: kinds, Dates: dates,
-		Counts: countsJSON{Documents: got.Counts.Documents},
+		Counts: countsJSON{Documents: got.Counts.Documents, Journalism: got.Counts.Journalism},
 	})
 }
 
@@ -66,5 +66,6 @@ type monthJSON struct {
 }
 
 type countsJSON struct {
-	Documents int64 `json:"documents"`
+	Documents  int64 `json:"documents"`
+	Journalism int64 `json:"journalism"`
 }

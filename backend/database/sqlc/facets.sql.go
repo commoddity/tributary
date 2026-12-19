@@ -59,6 +59,17 @@ func (q *Queries) CountEmbeddedChunks(ctx context.Context) (int64, error) {
 	return column_1, err
 }
 
+const countJournalismDocuments = `-- name: CountJournalismDocuments :one
+SELECT count(*)::bigint FROM documents WHERE is_journalism
+`
+
+func (q *Queries) CountJournalismDocuments(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countJournalismDocuments)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countPendingEmbeddingDocuments = `-- name: CountPendingEmbeddingDocuments :one
 SELECT count(*)::bigint FROM documents WHERE embedding_state = 'pending_embedding'
 `

@@ -335,6 +335,8 @@ async function loadMethods() {
 }
 
 const corpusCounts = ref<{ documents: number; books: number; articles: number } | undefined>(undefined)
+/** journalismCount is how many documents the corpus marks as journalism; -1 means unknown. */
+const journalismCount = ref(-1)
 
 async function loadCorpusCounts() {
   try {
@@ -347,12 +349,17 @@ async function loadCorpusCounts() {
     }
     scopeKinds.value = facets.kinds.filter((item) => item.kind !== 'other' && item.count > 0)
     scopeKindsOn.value = scopeKinds.value.map((item) => item.kind)
+    journalismCount.value = facets.counts.journalism ?? -1
+    if (journalismCount.value === 0 && scopeNewsMode.value !== 'all') {
+      scopeNewsMode.value = 'all'
+    }
   } catch {
     // The banner stays absent rather than showing zeros: "0 works" over a full library is
     // worse than no line at all.
     corpusCounts.value = undefined
     scopeKinds.value = []
     scopeKindsOn.value = []
+    journalismCount.value = -1
   }
 }
 
@@ -671,7 +678,7 @@ async function askResearch(text: string, followUpOf = '', requestedMethod = '', 
     const scope = firstQuestion
       ? {
           kinds: scopeKindsOn.value,
-          newsMode: scopeNewsMode.value,
+          newsMode: journalismCount.value === 0 ? 'all' : scopeNewsMode.value,
           rangeStated: wantsRange,
           publishedAfter: wantsRange && !scopeAllTime.value ? scopeFrom.value : '',
           publishedBefore: wantsRange && !scopeAllTime.value ? scopeTo.value : '',
@@ -926,7 +933,7 @@ function saveScope(choice: {
 }) {
   scopeMethod.value = choice.method
   scopeKindsOn.value = choice.selectedKinds
-  scopeNewsMode.value = choice.newsMode
+  scopeNewsMode.value = journalismCount.value === 0 ? 'all' : choice.newsMode
   scopeWorks.value = choice.works
   scopeFocusOnly.value = choice.focusOnly
   // A method that declares no range never sends these, so an absent answer is All time.
@@ -1064,7 +1071,7 @@ const startScopeLine = computed(() =>
   scopeSummary({
     selectedKinds: scopeKindsOn.value,
     offerableKinds: scopeKinds.value.map((item) => item.kind),
-    newsMode: scopeNewsMode.value,
+    newsMode: journalismCount.value === 0 ? 'all' : scopeNewsMode.value,
     works: scopeWorks.value,
     focusOnly: scopeFocusOnly.value,
     from: dayOf(scopeFrom.value),
@@ -2044,6 +2051,7 @@ function answerError(message: string): string {
                   :source-total="scopeSourceTotal"
                   :source-matched="scopeSourceMatched"
                   :line-in-footer="true"
+                  :journalism-count="journalismCount"
                   @save="saveScope"
                   @search-sources="searchScopeSources"
                 />
@@ -2248,6 +2256,7 @@ function answerError(message: string): string {
           :all-time="!threadScope?.published_after && !threadScope?.published_before"
           :published-after="threadScope?.published_after ?? ''"
           :published-before="threadScope?.published_before ?? ''"
+          :journalism-count="journalismCount"
           :busy="streaming"
           @update:method="stageThreadMethod"
         />

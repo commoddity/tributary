@@ -117,3 +117,4 @@ func (s *textStub) FacetKinds(context.Context) ([]store.KindFacet, error) {
 func (s *textStub) FacetMonths(context.Context) ([]store.MonthFacet, error) {
 	return nil, nil
 }
+func (s *textStub) CountJournalismDocuments(context.Context) (int64, error) { return 0, nil }
