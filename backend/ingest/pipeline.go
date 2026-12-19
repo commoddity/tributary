@@ -302,14 +302,8 @@ embedPass:
 		return oneResult{doc: DocumentResult{Provider: doc.Provider, ExternalID: doc.ExternalID, Status: "rejected"}, runError: true}
 	}
 	hasVector := make(map[int64]bool, len(vectors))
-	hashToID := make(map[string]int64, len(storedChunks))
-	for _, c := range storedChunks {
-		hashToID[c.ContentHash] = c.ID
-	}
 	for _, v := range vectors {
-		if cid, ok := hashToID[v.ContentHash]; ok {
-			hasVector[cid] = true
-		}
+		hasVector[v.ChunkID] = true
 	}
 	var todo []string
 	var todoIDs []int64

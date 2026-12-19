@@ -603,8 +603,9 @@ type StoredChunk struct {
 	ContentHash string
 }
 
-// ChunkVector pairs a content hash with its stored embedding.
+// ChunkVector pairs a stored chunk with its embedding in one set.
 type ChunkVector struct {
+	ChunkID     int64
 	ContentHash string
 	Embedding   pgvector.HalfVector
 }
@@ -680,7 +681,7 @@ func (s *Store) ListChunkVectors(ctx context.Context, documentID, embeddingSetID
 	}
 	out := make([]ChunkVector, len(rows))
 	for i, r := range rows {
-		out[i] = ChunkVector{ContentHash: r.ContentHash, Embedding: r.Embedding}
+		out[i] = ChunkVector{ChunkID: r.ID, ContentHash: r.ContentHash, Embedding: r.Embedding}
 	}
 	return out, nil
 }

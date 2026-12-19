@@ -219,7 +219,7 @@ WHERE document_id = $1
 ORDER BY ordinal;
 
 -- name: ListChunkVectorsByDocument :many
-SELECT c.content_hash, e.embedding
+SELECT c.id, c.content_hash, e.embedding
 FROM chunks c
 JOIN chunk_embeddings e ON e.chunk_id = c.id AND e.embedding_set_id = $2
 WHERE c.document_id = $1

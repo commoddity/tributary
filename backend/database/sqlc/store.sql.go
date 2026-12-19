@@ -727,7 +727,7 @@ func (q *Queries) InsertSegment(ctx context.Context, arg InsertSegmentParams) er
 }
 
 const listChunkVectorsByDocument = `-- name: ListChunkVectorsByDocument :many
-SELECT c.content_hash, e.embedding
+SELECT c.id, c.content_hash, e.embedding
 FROM chunks c
 JOIN chunk_embeddings e ON e.chunk_id = c.id AND e.embedding_set_id = $2
 WHERE c.document_id = $1
@@ -740,6 +740,7 @@ type ListChunkVectorsByDocumentParams struct {
 }
 
 type ListChunkVectorsByDocumentRow struct {
+	ID          int64
 	ContentHash string
 	Embedding   pgvector_go.HalfVector
 }
@@ -753,7 +754,7 @@ func (q *Queries) ListChunkVectorsByDocument(ctx context.Context, arg ListChunkV
 	var items []ListChunkVectorsByDocumentRow
 	for rows.Next() {
 		var i ListChunkVectorsByDocumentRow
-		if err := rows.Scan(&i.ContentHash, &i.Embedding); err != nil {
+		if err := rows.Scan(&i.ID, &i.ContentHash, &i.Embedding); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

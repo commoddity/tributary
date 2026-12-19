@@ -123,7 +123,7 @@ func (m *memStore) ListChunkVectors(_ context.Context, id, _ int64) ([]store.Chu
 	var out []store.ChunkVector
 	for _, c := range d.stored {
 		if v, ok := d.vectors[c.ID]; ok {
-			out = append(out, store.ChunkVector{ContentHash: c.ContentHash, Embedding: v})
+			out = append(out, store.ChunkVector{ChunkID: c.ID, ContentHash: c.ContentHash, Embedding: v})
 		}
 	}
 	return out, nil
@@ -189,17 +189,13 @@ func (m *memStore) InsertChunkEmbedding(_ context.Context, chunkID, _ int64, v p
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, d := range m.byID {
-		if _, ok := d.vectors[chunkID]; ok || containsChunk(d, chunkID) {
+		if _, ok := d.vectors[chunkID]; ok {
+			return errors.New("duplicate chunk embedding")
+		}
+		if containsChunk(d, chunkID) {
 			d.vectors[chunkID] = v
 			d.counts.Embeddings = int64(len(d.vectors))
 			return nil
-		}
-		for _, c := range d.stored {
-			if c.ID == chunkID {
-				d.vectors[chunkID] = v
-				d.counts.Embeddings = int64(len(d.vectors))
-				return nil
-			}
 		}
 	}
 	return errors.New("chunk missing")
