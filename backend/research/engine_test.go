@@ -82,7 +82,7 @@ func TestEngineReviewCap(t *testing.T) {
 	if _, err := eng.RunOnce(context.Background(), "w"); err == nil {
 		t.Fatal("third review loop was allowed")
 	}
-	mustState(t, mem, job.ID, Reviewing)
+	mustState(t, mem, job.ID, Failed)
 }
 
 func TestEngineBudget(t *testing.T) {
@@ -703,5 +703,98 @@ func TestSimpleRetrievalCompletesInOneStep(t *testing.T) {
 	effects, _ := mem.Effects(context.Background(), job.ID)
 	if events != 1 || effects != 1 {
 		t.Fatalf("events=%d effects=%d, want 1 and 1", events, effects)
+	}
+}
+
+func TestEngineBudgetFromWritingFinishesInReviewing(t *testing.T) {
+	mem := newMem()
+	eng := engine(mem, nil)
+	eng.BudgetUSD = 0.10
+	var writes int
+	eng.Steps = map[State]Step{
+		Planning: func(context.Context, store.ResearchJob) (StepResult, error) {
+			return StepResult{Next: AwaitingReview}, nil
+		},
+		Harvesting: func(context.Context, store.ResearchJob) (StepResult, error) {
+			return StepResult{Next: Writing, EvidenceDelta: 1}, nil
+		},
+		Writing: func(context.Context, store.ResearchJob) (StepResult, error) {
+			writes++
+			return StepResult{Next: Reviewing, SpendDelta: 0.20}, nil
+		},
+	}
+	job := mustCreate(t, eng, "q")
+	mustRun(t, eng, "w")
+	if err := eng.Approve(context.Background(), job.ID, "person"); err != nil {
+		t.Fatal(err)
+	}
+	mustRun(t, eng, "w")
+	mustRun(t, eng, "w")
+	got := mustGet(t, mem, job.ID)
+	if got.State != string(Reviewing) {
+		t.Fatalf("state = %s, want reviewing: writing must route to the review edge its saved report survives in", got.State)
+	}
+	if got.SpendUSD != 0.20 {
+		t.Fatalf("spend = %v, want the $0.20 the write cost committed once", got.SpendUSD)
+	}
+	if writes != 1 {
+		t.Fatalf("writes = %d, want 1 write call", writes)
+	}
+	if ok, err := eng.RunOnce(context.Background(), "w"); err != nil || ok {
+		t.Fatalf("job was claimable again: ok=%v err=%v", ok, err)
+	}
+}
+
+func TestEngineBudgetFromReviewingFinishesDone(t *testing.T) {
+	mem := newMem()
+	eng := engine(mem, nil)
+	eng.BudgetUSD = 0.10
+	eng.Steps = map[State]Step{
+		Planning: func(context.Context, store.ResearchJob) (StepResult, error) {
+			return StepResult{Next: AwaitingReview}, nil
+		},
+		Harvesting: func(context.Context, store.ResearchJob) (StepResult, error) {
+			return StepResult{Next: Writing, EvidenceDelta: 1}, nil
+		},
+		Writing: func(context.Context, store.ResearchJob) (StepResult, error) {
+			return StepResult{Next: Reviewing}, nil
+		},
+		Reviewing: func(context.Context, store.ResearchJob) (StepResult, error) {
+			return StepResult{Next: Harvesting, SpendDelta: 0.20}, nil
+		},
+	}
+	job := mustCreate(t, eng, "q")
+	mustRun(t, eng, "w")
+	if err := eng.Approve(context.Background(), job.ID, "person"); err != nil {
+		t.Fatal(err)
+	}
+	mustRun(t, eng, "w")
+	mustRun(t, eng, "w")
+	mustRun(t, eng, "w")
+	mustState(t, mem, job.ID, Done)
+	if got := mustGet(t, mem, job.ID); got.SpendUSD != 0.20 {
+		t.Fatalf("spend = %v, want 0.20", got.SpendUSD)
+	}
+}
+
+func TestEngineIllegalNextSettlesFailedWithSpend(t *testing.T) {
+	mem := newMem()
+	eng := engine(mem, nil)
+	eng.BudgetUSD = 1.0
+	eng.Steps = map[State]Step{
+		Planning: func(context.Context, store.ResearchJob) (StepResult, error) {
+			return StepResult{Next: Planning}, nil
+		},
+	}
+	job := mustCreate(t, eng, "q")
+	if _, err := eng.RunOnce(context.Background(), "w"); err == nil {
+		t.Fatal("an illegal transition returned nil")
+	}
+	got := mustGet(t, mem, job.ID)
+	if got.State != string(Failed) {
+		t.Fatalf("state = %s, want failed: an illegal post-step transition must settle the job", got.State)
+	}
+	if ok, err := eng.RunOnce(context.Background(), "w"); err != nil || ok {
+		t.Fatalf("job was claimable again after an illegal transition: ok=%v err=%v", ok, err)
 	}
 }

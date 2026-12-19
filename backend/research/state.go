@@ -85,13 +85,30 @@ func AllowedFor(method string, from, to State, reviewRounds int, followUp bool) 
 	return fmt.Errorf("%w: %s to %s", ErrTransition, from, to)
 }
 
-// BudgetRoute is where a job goes when spend passes its budget.
-// Evidence already gathered is written up. None means the job has failed.
-func BudgetRoute(evidenceCount int) State {
-	if evidenceCount > 0 {
-		return Writing
+// BudgetRoute is where a job goes when spend passes its budget. The route is
+// always legal from the current state: writing finishes in reviewing so its saved
+// report survives, reviewing finishes done, and harvesting writes only when it
+// already has evidence. Anything else fails.
+func BudgetRoute(from State, evidenceCount int) State {
+	switch from {
+	case Writing:
+		if evidenceCount > 0 {
+			return Reviewing
+		}
+		return Failed
+	case Reviewing:
+		if evidenceCount > 0 {
+			return Done
+		}
+		return Failed
+	case Harvesting:
+		if evidenceCount > 0 {
+			return Writing
+		}
+		return Failed
+	default:
+		return Failed
 	}
-	return Failed
 }
 
 // Terminal is a state with no exit.

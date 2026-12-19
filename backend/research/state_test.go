@@ -62,11 +62,30 @@ func TestReviewCap(t *testing.T) {
 }
 
 func TestBudgetRoute(t *testing.T) {
-	if got := BudgetRoute(0); got != Failed {
-		t.Fatalf("no evidence: %s", got)
+	tests := []struct {
+		name     string
+		from     State
+		evidence int
+		want     State
+	}{
+		{name: "harvesting with evidence writes", from: Harvesting, evidence: 2, want: Writing},
+		{name: "harvesting without evidence fails", from: Harvesting, evidence: 0, want: Failed},
+		{name: "writing finishes in review", from: Writing, evidence: 2, want: Reviewing},
+		{name: "writing without evidence fails", from: Writing, evidence: 0, want: Failed},
+		{name: "reviewing finishes done", from: Reviewing, evidence: 2, want: Done},
+		{name: "reviewing without evidence fails", from: Reviewing, evidence: 0, want: Failed},
+		{name: "planning fails", from: Planning, evidence: 0, want: Failed},
 	}
-	if got := BudgetRoute(2); got != Writing {
-		t.Fatalf("evidence: %s", got)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := BudgetRoute(tt.from, tt.evidence)
+			if got != tt.want {
+				t.Fatalf("BudgetRoute(%s, %d) = %s, want %s", tt.from, tt.evidence, got, tt.want)
+			}
+			if err := AllowedFor("literature-review", tt.from, got, 0, false); err != nil {
+				t.Fatalf("BudgetRoute(%s, %d) = %s is not an allowed transition: %v", tt.from, tt.evidence, got, err)
+			}
+		})
 	}
 }
 
