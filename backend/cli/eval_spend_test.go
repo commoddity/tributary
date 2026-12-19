@@ -9,9 +9,13 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/commoddity/tributary/backend/config"
+	"github.com/commoddity/tributary/backend/contract"
 	"github.com/commoddity/tributary/backend/evals"
 	"github.com/commoddity/tributary/backend/model"
+	"github.com/commoddity/tributary/backend/reading"
+	"github.com/commoddity/tributary/backend/report"
 	"github.com/commoddity/tributary/backend/research"
+	"github.com/commoddity/tributary/backend/search"
 )
 
 func TestResearchJobSpend_returnsTheDriversSpend(t *testing.T) {
@@ -65,6 +69,26 @@ func (s *stubSpendDriver) Spend(context.Context, uuid.UUID) (float64, error) {
 
 func (s *stubSpendDriver) Bundle(context.Context, uuid.UUID) (research.Bundle, error) {
 	return research.Bundle{}, nil
+}
+
+type fakeReportReader struct {
+	report report.Report
+	err    error
+}
+
+func (f *fakeReportReader) LatestReport(context.Context, uuid.UUID) (report.Report, error) {
+	if f.err != nil {
+		return report.Report{}, f.err
+	}
+	return f.report, nil
+}
+
+func judgeReplyForCLI(q evals.Question) string {
+	verdicts := make([]string, 0, 16)
+	for _, d := range evals.MainJudgeDimensionsFor(q) {
+		verdicts = append(verdicts, `{"dimension":"`+string(d)+`","pass":true,"note":"ok"}`)
+	}
+	return `{"verdicts":[` + strings.Join(verdicts, ",") + `],"summary":"s"}`
 }
 
 func researchBaselineSet() evals.Set {
@@ -133,6 +157,133 @@ func TestRunResearchBaseline_admitsWorkAbsent(t *testing.T) {
 		if strings.Contains(note, "not answerable") {
 			t.Fatalf("work_absent question was skipped as unanswerable: %q", note)
 		}
+	}
+}
+
+func TestEvalClarificationBaseline_answersFromTheReport(t *testing.T) {
+	parent := evals.Question{
+		ID: "q1", Question: "What does the parent report argue?", Kind: evals.KindTheory,
+		Class: evals.ClassGeneral, Mode: evals.ModeResearch, Notes: "It must use the report's evidence.",
+	}
+	followUp := evals.Question{
+		ID: "q2", Question: "What does each case say?", Kind: evals.KindTheory,
+		Class: evals.ClassGeneral, Mode: evals.ModeResearch, FollowUpOf: "q1",
+		Notes: "It must stay on the report's cited works.",
+	}
+	set := evals.Set{Name: "continuation", Questions: []evals.Question{parent, followUp}}
+
+	rep := report.Report{
+		Sources: []report.Source{{
+			ChunkID: 5, DocumentID: 7, Title: "A Work", Kind: "book",
+			Quote: "The rupture came from outside.", N: 1,
+		}},
+	}
+	var gotReq search.SearchRequest
+	retriever := &search.FakeRetriever{
+		SearchFn: func(_ context.Context, req search.SearchRequest) (search.SearchResponse, error) {
+			gotReq = req
+			return search.SearchResponse{Hits: []search.Hit{{
+				ChunkIDs: []int64{5}, Score: 1, DocumentID: 7, Title: "A Work",
+				Kind: contract.KindBook, Source: "src",
+			}}}, nil
+		},
+		ExpandFn: func(context.Context, int64) (reading.Unit, error) {
+			return reading.Unit{ChunkID: 5, Text: "The rupture came from outside."}, nil
+		},
+	}
+
+	rec := &model.MemRecorder{}
+	chain := &model.Chain{
+		Chat: []model.Hop{{Provider: "fake", Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{
+			{Text: "It says the rupture came from outside [1].", Provider: "fake", Model: "m",
+				Usage: model.Usage{InputTokens: 1000, OutputTokens: 100}, Repeat: true},
+		}, rec)}}},
+		Utility: []model.Hop{{Provider: "fake", Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{
+			{Text: judgeReplyForCLI(evals.Question{
+				ID: "q1", Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeGrounded,
+			}), Provider: "fake", Model: "m",
+				Usage: model.Usage{InputTokens: 500, OutputTokens: 200}, Repeat: true},
+		}, rec)}}},
+		Recorder: rec,
+	}
+
+	driver := &stubSpendDriver{states: []string{"done"}, spend: 0.01}
+	fakes := &fakeReportReader{report: rep}
+
+	res, err := runClarificationBaseline(t.Context(), evalRetrievalDeps{
+		set:       set,
+		setPath:   "continuation.yaml",
+		cfg:       config.Config{SearchKeep: 12},
+		retriever: retriever,
+		prices:    researchBaselinePrices(),
+	}, chain, driver, fakes, 1.00)
+	if err != nil {
+		t.Fatalf("runClarificationBaseline: %v", err)
+	}
+	if len(res.Answers) != 2 {
+		t.Fatalf("answers = %d, want 2 (one per question)", len(res.Answers))
+	}
+	if res.CostUSD <= 0 {
+		t.Fatalf("CostUSD = %v, want a priced run", res.CostUSD)
+	}
+	if len(gotReq.DocumentIDs) == 0 || gotReq.DocumentIDs[0] != 7 {
+		t.Fatalf("clarification searched %v, want only the report's document 7", gotReq.DocumentIDs)
+	}
+	for i, a := range res.Answers {
+		if a.Err != "" {
+			t.Fatalf("answer %d error: %s", i, a.Err)
+		}
+		if a.Text == "" || len(a.Passages) == 0 {
+			t.Fatalf("answer %d missing text or passages: %+v", i, a)
+		}
+	}
+}
+
+func TestEvalClarificationBaseline_stopsAtCap(t *testing.T) {
+	parent := evals.Question{
+		ID: "q1", Question: "One?", Kind: evals.KindTheory,
+		Class: evals.ClassGeneral, Mode: evals.ModeResearch, Notes: "n",
+	}
+	followUp := evals.Question{
+		ID: "q2", Question: "Two?", Kind: evals.KindTheory,
+		Class: evals.ClassGeneral, Mode: evals.ModeResearch, FollowUpOf: "q1", Notes: "n",
+	}
+	set := evals.Set{Name: "cap", Questions: []evals.Question{parent, followUp}}
+	rep := report.Report{Sources: []report.Source{{ChunkID: 5, DocumentID: 7, Title: "A Work"}}}
+	retriever := &search.FakeRetriever{
+		SearchFn: func(context.Context, search.SearchRequest) (search.SearchResponse, error) {
+			return search.SearchResponse{Hits: []search.Hit{{ChunkIDs: []int64{5}, Score: 1, DocumentID: 7}}}, nil
+		},
+		ExpandFn: func(context.Context, int64) (reading.Unit, error) {
+			return reading.Unit{ChunkID: 5, Text: "A passage."}, nil
+		},
+	}
+	chain := &model.Chain{
+		Chat: []model.Hop{{Provider: "fake", Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{
+			{Text: "Answer [1].", Provider: "fake", Model: "m",
+				Usage: model.Usage{InputTokens: 1000000, OutputTokens: 10000}},
+		}, nil)}}},
+		Utility: []model.Hop{{Provider: "fake", Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{
+			{Text: judgeReplyForCLI(evals.Question{
+				ID: "q1", Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeGrounded,
+			}), Provider: "fake", Model: "m",
+				Usage: model.Usage{InputTokens: 500, OutputTokens: 200}},
+		}, nil)}}},
+	}
+	driver := &stubSpendDriver{states: []string{"done"}}
+	fakes := &fakeReportReader{report: rep}
+	res, err := runClarificationBaseline(t.Context(), evalRetrievalDeps{
+		set:       set,
+		setPath:   "cap.yaml",
+		cfg:       config.Config{SearchKeep: 12},
+		retriever: retriever,
+		prices:    researchBaselinePrices(),
+	}, chain, driver, fakes, 0.01)
+	if err != nil {
+		t.Fatalf("runClarificationBaseline: %v", err)
+	}
+	if len(res.Answers) != 1 {
+		t.Fatalf("answers = %d, want 1 before the cap stopped the second", len(res.Answers))
 	}
 }
 

@@ -21,12 +21,17 @@ const (
 	// BaselinePlainLLM answers the same question from the same model with no
 	// retrieval at all. It is never scored on the citation dimensions.
 	BaselinePlainLLM Baseline = "plain_llm"
+	// BaselineClarification answers a follow-up from a finished report's cited
+	// evidence (Gather + AnswerFrom). It searches only that report's documents,
+	// so it has no gold retrieval score.
+	BaselineClarification Baseline = "clarification"
 )
 
 var validBaselines = map[Baseline]bool{
-	BaselineResearch: true,
-	BaselineGrounded: true,
-	BaselinePlainLLM: true,
+	BaselineResearch:      true,
+	BaselineGrounded:      true,
+	BaselinePlainLLM:      true,
+	BaselineClarification: true,
 }
 
 // ParseBaselines reads a comma-separated list of baseline names.
@@ -75,7 +80,7 @@ func (b Baseline) ScoresRetrieval() bool {
 
 // ScoresAnswers reports whether a baseline produces an answer a judge can read.
 func (b Baseline) ScoresAnswers() bool {
-	return b == BaselineResearch || b == BaselineGrounded || b == BaselinePlainLLM
+	return b == BaselineResearch || b == BaselineGrounded || b == BaselinePlainLLM || b == BaselineClarification
 }
 
 // Ungrounded reports whether the baseline answers without retrieval, which is what

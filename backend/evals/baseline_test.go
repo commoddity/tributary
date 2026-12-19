@@ -17,6 +17,13 @@ func TestParseBaselines(t *testing.T) {
 		wantErr string
 	}{
 		{
+			name: "all four",
+			in:   "research,grounded,plain_llm,clarification",
+			want: []evals.Baseline{
+				evals.BaselineClarification, evals.BaselineGrounded, evals.BaselinePlainLLM, evals.BaselineResearch,
+			},
+		},
+		{
 			name: "all three",
 			in:   "research,grounded,plain_llm",
 			want: []evals.Baseline{
@@ -76,6 +83,16 @@ func TestParseBaselines(t *testing.T) {
 	}
 }
 
+func TestParseBaselines_clarificationScoresAnswersNotRetrieval(t *testing.T) {
+	b := evals.BaselineClarification
+	if !b.ScoresAnswers() {
+		t.Fatal("clarification must produce a judged answer")
+	}
+	if b.ScoresRetrieval() {
+		t.Fatal("clarification searches only a report's cited documents, so it has no gold retrieval score")
+	}
+}
+
 func TestParseBaselines_rejectsTheRetiredNames(t *testing.T) {
 	for _, name := range []string{"quick", "external_search"} {
 		if _, err := evals.ParseBaselines(name); err == nil {
@@ -87,7 +104,7 @@ func TestParseBaselines_rejectsTheRetiredNames(t *testing.T) {
 // TestBaselines_stayInsideThisInstance is the agnosticism rule, asserted.
 func TestBaselines_stayInsideThisInstance(t *testing.T) {
 	known := evals.KnownBaselines()
-	want := []string{"grounded", "plain_llm", "research"}
+	want := []string{"clarification", "grounded", "plain_llm", "research"}
 	if len(known) != len(want) {
 		t.Fatalf("baselines = %v, want exactly %v", known, want)
 	}

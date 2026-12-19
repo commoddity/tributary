@@ -422,6 +422,16 @@ func evalBaselines(ctx context.Context, d evalRetrievalDeps, baselines []evals.B
 				return cmp, rerr
 			}
 			cmp.Baselines = append(cmp.Baselines, res)
+		case evals.BaselineClarification:
+			chain, cerr := model.NewChainFromConfig(ctx, d.cfg.Models, d.cfg.ModelAPIKeys, &model.RefusalDetector{}, usagepkg.ChainRecorder{})
+			if cerr != nil {
+				return cmp, fmt.Errorf("evals: build chain for clarification: %w", cerr)
+			}
+			res, rerr := evalClarificationBaseline(ctx, d, chain, maxCost)
+			if rerr != nil {
+				return cmp, rerr
+			}
+			cmp.Baselines = append(cmp.Baselines, res)
 		default:
 			return cmp, fmt.Errorf("evals: baseline %q has no arm in this command", b)
 		}
@@ -666,6 +676,175 @@ func startResearchJob(ctx context.Context, driver researchJobDriver, owner strin
 		return researchJob{}, fmt.Errorf("this driver cannot continue a report")
 	}
 	return follow.StartFollowUp(ctx, owner, parent.ID, q.Question)
+}
+
+func evalClarificationBaseline(ctx context.Context, d evalRetrievalDeps, chain *model.Chain, maxCost float64) (evals.BaselineResult, error) {
+	svc, err := stack.NewResearchService(d.cfg, d.st, d.retriever, chain, d.log.Handler())
+	if err != nil {
+		return evals.BaselineResult{}, err
+	}
+	return runClarificationBaseline(ctx, d, chain, researchServiceDriver{svc: svc}, storeReportReader{st: d.st}, maxCost)
+}
+
+type reportReader interface {
+	LatestReport(ctx context.Context, jobID uuid.UUID) (report.Report, error)
+}
+
+type storeReportReader struct{ st *store.Store }
+
+func (r storeReportReader) LatestReport(ctx context.Context, jobID uuid.UUID) (report.Report, error) {
+	return r.st.LatestReport(ctx, jobID)
+}
+
+func runClarificationBaseline(
+	ctx context.Context,
+	d evalRetrievalDeps,
+	chain *model.Chain,
+	driver researchJobDriver,
+	reports reportReader,
+	maxCost float64,
+) (evals.BaselineResult, error) {
+	out := evals.BaselineResult{Baseline: evals.BaselineClarification}
+	engine := clarify.NewEngine(d.retriever, chain, d.log, d.cfg.SearchKeep)
+	engine.Budget = reading.Budget{
+		Tokens:      d.cfg.ChatContextBudgetTokens,
+		MinPassages: d.cfg.ChatMinPassages,
+	}
+	if d.st != nil {
+		engine.ChunkTexts = d.st.ChunkTextsByID
+	}
+	judge := evals.NewRunner(evals.Options{
+		Set: d.set, Chain: chain, Prompts: internprompts.Loader{}, Log: d.log,
+		Prices:    d.priceTable(),
+		MaxCost:   evals.USD(maxCost),
+		JudgeRole: model.RoleUtility,
+	})
+
+	owner := "eval-" + evals.HashFilePath(d.setPath)
+	prices := d.priceTable()
+	spent := 0.0
+	finished := make(map[string]finishedJob, len(d.set.Questions))
+	for _, q := range d.set.Questions {
+		if !q.Scorable() || q.Mode != evals.ModeResearch {
+			switch {
+			case !q.Scorable():
+				out.Notes = append(out.Notes, fmt.Sprintf("%s: skipped, class %q cannot be scored", q.ID, q.Class))
+			default:
+				out.Notes = append(out.Notes, fmt.Sprintf("%s: skipped, mode is %q not %q", q.ID, q.Mode, evals.ModeResearch))
+			}
+			continue
+		}
+		if spent >= maxCost {
+			out.Notes = append(out.Notes, fmt.Sprintf("%s: not run, cost cap reached", q.ID))
+			break
+		}
+
+		rep, jobID, jobSpend, rerr := clarificationReport(ctx, driver, owner, q, finished, reports)
+		spent += jobSpend
+		if rerr != nil {
+			out.Notes = append(out.Notes, fmt.Sprintf("%s: %v", q.ID, rerr))
+			continue
+		}
+		finished[q.ID] = finishedJob{ID: jobID, Question: q.Question, Report: rep}
+		out.Questions++
+
+		documents := citedDocumentIDs(rep)
+		gathered, gerr := engine.Gather(ctx, q.Question, rep.Sources, documents)
+		if gerr != nil {
+			out.Notes = append(out.Notes, fmt.Sprintf("%s: gather: %v", q.ID, gerr))
+			continue
+		}
+
+		var captured []clarify.Passage
+		engine.OnPassages = func(ps []clarify.Passage) { captured = ps }
+		var renumber map[int]int
+		engine.OnRenumber = func(m map[int]int) { renumber = m }
+		var logUsage model.Usage
+		var provider, modelName string
+		var text strings.Builder
+		sink := func(ev clarify.Event) error {
+			switch ev.Type {
+			case clarify.EventToken:
+				text.WriteString(ev.Text)
+			case clarify.EventDone:
+				logUsage = ev.Usage
+				provider, modelName = ev.Provider, ev.Model
+			}
+			return nil
+		}
+		if err := engine.AnswerFrom(ctx, q.Question, gathered, 0, sink); err != nil {
+			out.Notes = append(out.Notes, fmt.Sprintf("%s: answer: %v", q.ID, err))
+			cost := evals.Cost(evals.Answer{
+				Usage: logUsage, Provider: provider, Model: modelName,
+			}, prices)
+			spent += cost
+			continue
+		}
+
+		passages := evals.RenumberPassages(evals.ToPassages(captured), renumber)
+		ans := evals.Answer{
+			QuestionID: q.ID, Kind: q.Kind, Question: q.Question,
+			Text: text.String(), Passages: passages,
+			Usage: logUsage, Provider: provider, Model: modelName,
+			AnswerAt: time.Now().UTC(),
+		}
+		judgedQ := q
+		judgedQ.Mode = evals.ModeGrounded
+		ans = judge.JudgeAnswer(ctx, judgedQ, ans, false)
+		if ans.Err != "" {
+			out.Notes = append(out.Notes, fmt.Sprintf("%s: judged with an error: %s", q.ID, ans.Err))
+		}
+		out.Answers = append(out.Answers, ans)
+		spent += evals.Cost(ans, prices)
+	}
+	out.CostUSD = spent
+	out.Dimensions = dimensionRatesOf(out.Answers)
+	return out, nil
+}
+
+func clarificationReport(
+	ctx context.Context,
+	driver researchJobDriver,
+	owner string,
+	q evals.Question,
+	finished map[string]finishedJob,
+	reports reportReader,
+) (report.Report, uuid.UUID, float64, error) {
+	parentID := strings.TrimSpace(q.FollowUpOf)
+	if parentID != "" {
+		if parent, ok := finished[parentID]; ok {
+			return parent.Report, parent.ID, 0, nil
+		}
+	}
+	job, err := startResearchJob(ctx, driver, owner, q, finished)
+	if err != nil {
+		return report.Report{}, uuid.Nil, 0, fmt.Errorf("start: %w", err)
+	}
+	state, derr := driveResearchJob(ctx, driver, owner, job)
+	jobSpend := researchJobSpend(ctx, driver, job.ID)
+	if derr != nil {
+		return report.Report{}, job.ID, jobSpend, derr
+	}
+	if state != "done" {
+		return report.Report{}, job.ID, jobSpend, fmt.Errorf("finished in %q, so its report was not scored", state)
+	}
+	rep, rerr := reports.LatestReport(ctx, job.ID)
+	if rerr != nil {
+		return report.Report{}, job.ID, jobSpend, fmt.Errorf("done but its report could not be read: %w", rerr)
+	}
+	return rep, job.ID, jobSpend, nil
+}
+
+func citedDocumentIDs(rep report.Report) []int64 {
+	var docs []int64
+	seen := map[int64]bool{}
+	for _, src := range rep.Sources {
+		if src.DocumentID != 0 && !seen[src.DocumentID] {
+			seen[src.DocumentID] = true
+			docs = append(docs, src.DocumentID)
+		}
+	}
+	return docs
 }
 
 func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model.Chain, maxCost float64) (evals.BaselineResult, error) {
