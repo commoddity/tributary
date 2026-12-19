@@ -835,12 +835,15 @@ func splitByUnnumberedTitles(paras []string) ([]Section, bool) {
 		lead := strings.TrimSpace(strings.Join(paras[:marks[0]], "\n\n"))
 		if len([]rune(lead)) >= 200 {
 			head := strings.TrimSpace(paras[marks[0]])
+			body := []string{lead}
+			body = append(body, paras[marks[0]+1:nextMark(marks, 0, len(paras))]...)
 			out = append(out, Section{
 				Path:       []string{head},
 				Title:      head,
-				Text:       strings.TrimSpace(strings.Join(paras[marks[0]+1:nextMark(marks, 0, len(paras))], "\n\n")),
-				Paragraphs: append([]string(nil), paras[marks[0]+1:nextMark(marks, 0, len(paras))]...),
+				Text:       strings.TrimSpace(strings.Join(body, "\n\n")),
+				Paragraphs: append([]string(nil), body...),
 			})
+			marks = marks[1:]
 		}
 	}
 	for k, start := range marks {

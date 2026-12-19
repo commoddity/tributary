@@ -756,3 +756,32 @@ func TestIsFrontMatterTitle_matchesListOfFiguresAndLicense(t *testing.T) {
 		}
 	}
 }
+
+func TestSplitByUnnumberedTitles_leadIsNotDuplicated(t *testing.T) {
+	paras := []string{
+		"A long opening epigraph or preface line that belongs before the first chapter title.",
+		"Another long opening paragraph establishing the context before chapter one begins in earnest.",
+		"Still more introductory prose that should stay attached to the first chapter rather than vanish.",
+		"First Chapter",
+		longPara,
+		longPara,
+		"Second Chapter",
+		longPara,
+		longPara,
+		"Third Chapter",
+		longPara,
+		longPara,
+	}
+	secs, ok := splitByUnnumberedTitles(paras)
+	if !ok {
+		t.Fatal("want split")
+	}
+	if len(secs) != 3 {
+		t.Fatalf("sections = %d, want 3", len(secs))
+	}
+	for i := 1; i < len(secs); i++ {
+		if secs[i].Title == secs[0].Title && secs[i].Text == secs[0].Text {
+			t.Fatalf("section %d duplicates section 0 (%q)", i, secs[0].Title)
+		}
+	}
+}
