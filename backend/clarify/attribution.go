@@ -29,6 +29,9 @@ var (
 	// headingLine matches an ATX heading, where a leading marker is a label
 	// rather than a sentence subject and reads acceptably.
 	headingLine = regexp.MustCompile(`^\s*#{1,6}\s`)
+	// questionHeading opens a section of open questions: a question is not a claim,
+	// so it needs no citation and a vague noun in it is not evasion.
+	questionHeading = regexp.MustCompile(`(?i)^\s*#{1,6}\s+(open questions|what the corpus did not answer)\b`)
 	// vagueSubject matches "the passages" and its relatives where a name belongs.
 	vagueSubject     = regexp.MustCompile(`(?i)\b(the|these|those|both)\s+(passages?|corpus|sources?|readings?|texts?)\b`)
 	limitingSentence = regexp.MustCompile(`(?i)\b(does not|do not|not|never|cannot|unable to|insufficient)\b` +
@@ -43,6 +46,7 @@ var (
 func AttributionIssues(answer string) []AttributionIssue {
 	var out []AttributionIssue
 	inFence := false
+	inQuestions := false
 	for _, line := range strings.Split(answer, "\n") {
 		trim := strings.TrimSpace(line)
 		if strings.HasPrefix(trim, "```") {
@@ -53,6 +57,11 @@ func AttributionIssues(answer string) []AttributionIssue {
 			continue
 		}
 		isHeading := headingLine.MatchString(line)
+		if isHeading {
+			inQuestions = questionHeading.MatchString(line)
+		} else if inQuestions {
+			continue
+		}
 		if !isHeading {
 			if m := leaderPattern.FindStringSubmatch(trim); m != nil {
 				if n := atoi(m[1]); n > 0 {

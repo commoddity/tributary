@@ -54,7 +54,7 @@ func TestResearchWritePrompt_keepsAMarkerOnItsOwnClaim(t *testing.T) {
 		t.Fatalf("load: %v", err)
 	}
 	lower := strings.ToLower(body)
-	for _, want := range []string{"not just a nearby one", "does not state", "move a term from the subject", "lacks passages for a work"} {
+	for _, want := range []string{"not just a nearby one", "does not state", "move a term from the subject", "lacks passages for a work", "in february this year", "no wider than the passage", "named thesis", "labour\naristocracy"} {
 		if !strings.Contains(lower, want) {
 			t.Errorf("the research write prompt does not mention %q", want)
 		}

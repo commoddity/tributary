@@ -709,6 +709,25 @@ func TestEngineStepStaysSubjectlessWhenMarked(t *testing.T) {
 	}
 }
 
+func TestEngineStepStaysSubjectlessForAnEvalOwner(t *testing.T) {
+	mem := newMem()
+	eng := engine(mem, nil)
+	var got string
+	eng.Steps = map[State]Step{
+		Planning: func(ctx context.Context, job store.ResearchJob) (StepResult, error) {
+			got = model.SubjectFromContext(ctx)
+			return StepResult{Next: AwaitingReview}, nil
+		},
+	}
+	if _, err := eng.Create(context.Background(), "eval-abc123", "question", "literature-review", nil); err != nil {
+		t.Fatal(err)
+	}
+	mustRun(t, eng, "w")
+	if got != "" {
+		t.Fatalf("subject in step ctx = %q, want empty for an eval-owned job claimed by the resident worker", got)
+	}
+}
+
 func TestSimpleRetrievalCompletesInOneStep(t *testing.T) {
 	mem := newMem()
 	eng := engine(mem, nil)

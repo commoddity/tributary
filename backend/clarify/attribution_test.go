@@ -121,6 +121,16 @@ func TestAttributionIssues_vagueSubject(t *testing.T) {
 			in:   "## Mechanisms named across the corpus\n\nKarl Marx establishes it [1].",
 			want: 0,
 		},
+		{
+			name: "an open question needs no citation and is not a vague subject",
+			in:   "## Open questions\n\n- How do the sources distinguish the two periods?\n\n## Findings\n\nThe passages establish the rate [1].",
+			want: 0,
+		},
+		{
+			name: "the next section after the open questions is checked again",
+			in:   "## Open questions\n\n- Which sources disagree?\n\n## Findings\n\nThe passages establish the rate.",
+			want: 1,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

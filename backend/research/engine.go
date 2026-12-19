@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -12,6 +13,15 @@ import (
 	"github.com/commoddity/tributary/backend/model"
 	"github.com/commoddity/tributary/backend/usage"
 )
+
+// EvalOwnerPrefix marks a research job owned by an evaluation run rather than a person.
+// Evaluation jobs pay through the instance key, so their owner is never a subject.
+const EvalOwnerPrefix = "eval-"
+
+// IsEvalOwner reports whether owner names an evaluation run.
+func IsEvalOwner(owner string) bool {
+	return strings.HasPrefix(owner, EvalOwnerPrefix)
+}
 
 // Step runs one claimed state and returns the move to commit.
 // A non-nil error commits nothing. The lease is released.
@@ -208,7 +218,7 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 	}
 	stepCtx, stopHeartbeat := e.keepLease(ctx, worker, job)
 	calls := &usage.Recorder{}
-	if !model.IsSubjectless(stepCtx) {
+	if !model.IsSubjectless(stepCtx) && !IsEvalOwner(job.Owner) {
 		stepCtx = model.WithSubject(stepCtx, job.Owner)
 	}
 	result, err := step(usage.WithRecorder(stepCtx, calls), job)
