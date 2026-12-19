@@ -208,3 +208,14 @@ func TestCleanPDFPages_healsSoftHyphensPreservingCompounds(t *testing.T) {
 		}
 	}
 }
+
+func TestDropEPUBDotLeaderSections_removesBodyTOCWithDots(t *testing.T) {
+	sections := []Section{
+		{Title: "Example Author", Text: "Example Author Example Title and Subtitle ................................................."},
+		{Title: "Chapter 1", Text: "Real body text without any leaders."},
+	}
+	got := dropEPUBDotLeaderSections(sections)
+	if len(got) != 1 || got[0].Title != "Chapter 1" {
+		t.Fatalf("sections = %+v", got)
+	}
+}

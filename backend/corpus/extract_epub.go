@@ -1881,12 +1881,19 @@ func nodeChunkText(n *html.Node) string {
 func dropEPUBDotLeaderSections(sections []Section) []Section {
 	out := make([]Section, 0, len(sections))
 	for _, s := range sections {
-		if dotLeader.MatchString(s.Title) {
+		if dotLeader.MatchString(s.Title) || looksLikeTableOfContentsBody(s.Text) {
 			continue
 		}
 		out = append(out, s)
 	}
 	return out
+}
+
+func looksLikeTableOfContentsBody(text string) bool {
+	if len([]rune(text)) > 6_000 {
+		return false
+	}
+	return dotLeader.MatchString(text) && strings.Count(text, "....")+strings.Count(text, ". . .") >= 3
 }
 
 var embeddedChapterLabel = regexp.MustCompile(`(?i)^(chapter|part)\s+(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|[0-9]{1,3}|[ivxlcdm]{1,8})(?:\s*[:.\-–—]?\s+|$)`)
