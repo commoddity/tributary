@@ -1,0 +1,61 @@
+name: eval-regression
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_cost:
+        description: Explicit cost cap in USD for this regression pass
+        required: true
+        type: string
+      baselines:
+        description: Comma-separated baselines to run
+        required: false
+        default: research
+        type: string
+
+permissions:
+  contents: read
+
+# A regression pass is a paid run a person starts. It is never triggered by a
+# pull request, a push or a schedule, and it needs the operator's self-hosted
+# runner because the local stack and config hold the database and model keys.
+jobs:
+  regression:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: self-hosted
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate the cost cap
+        env:
+          MAX_COST: ${{ inputs.max_cost }}
+          BASELINES: ${{ inputs.baselines }}
+        run: |
+          case "$MAX_COST" in
+            ''|*[!0-9.]*|.*|*..*|*.) echo "max_cost must be a positive number, got '$MAX_COST'" >&2; exit 1 ;;
+          esac
+          if ! awk -v c="$MAX_COST" 'BEGIN { exit !(c + 0 > 0) }'; then
+            echo "max_cost must be greater than 0, got '$MAX_COST'" >&2
+            exit 1
+          fi
+          case "$BASELINES" in
+            *[!a-zA-Z0-9_,-]*) echo "baselines must be a comma-separated list of names" >&2; exit 1 ;;
+          esac
+      - name: Refuse a runner without the operator stack
+        run: |
+          if [ "${RUNNER_ENVIRONMENT:-}" = "github-hosted" ]; then
+            echo "eval regression needs the operator's self-hosted runner with the local stack" >&2
+            exit 1
+          fi
+          if [ ! -f tributary.yaml ] && [ -z "${TRIBUTARY_CONFIG:-}" ]; then
+            echo "eval regression needs an operator config (tributary.yaml or TRIBUTARY_CONFIG)" >&2
+            exit 1
+          fi
+      - name: Run the regression pass
+        env:
+          MAX_COST: ${{ inputs.max_cost }}
+          BASELINES: ${{ inputs.baselines }}
+        run: make eval-regression MAX_COST="$MAX_COST" BASELINES="$BASELINES"
