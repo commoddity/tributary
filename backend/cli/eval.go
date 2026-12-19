@@ -30,6 +30,7 @@ import (
 	"github.com/commoddity/tributary/backend/stack"
 	usagepkg "github.com/commoddity/tributary/backend/usage"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -249,6 +250,12 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	report.Config.Keep = cfg.SearchKeep
 	report.Config.MaxPerDocument = cfg.SearchMaxPerDocument
 	report.Config.SetPathHash = evals.HashFilePath(*setPath)
+	report.Warnings = goldWarnings(ctx, st, set)
+	if len(report.Warnings) > 0 {
+		for _, w := range report.Warnings {
+			_, _ = fmt.Fprintf(stderr, "tributary: warning: %s\n", w)
+		}
+	}
 
 	if cal := calibrate(set, *setPath, report, stderr); cal != nil {
 		report.Calibration = cal
@@ -338,6 +345,12 @@ func evalScoreRetrieval(ctx context.Context, d evalRetrievalDeps) int {
 			SetQuestions:   len(d.set.Questions),
 		},
 		Retrieval: report,
+		Warnings:  report.Warnings,
+	}
+	if len(report.Warnings) > 0 {
+		for _, w := range report.Warnings {
+			_, _ = fmt.Fprintf(d.stderr, "tributary: warning: %s\n", w)
+		}
 	}
 	if err := doc.Write(d.outDir); err != nil {
 		_, _ = fmt.Fprintf(d.stderr, "tributary: %v\n", err)
@@ -462,6 +475,7 @@ func evalAnswerBaseline(ctx context.Context, d evalRetrievalDeps, b evals.Baseli
 			out.Recall = recall
 			out.NDCG, out.MRR = 0, 0
 		}
+		out.Notes = append(out.Notes, goldWarnings(ctx, d.st, d.set)...)
 	}
 	return out, nil
 }
@@ -810,7 +824,10 @@ func resolveGold(ctx context.Context, st *store.Store, keys []string) (map[strin
 		}
 		id, err := st.FindDocument(ctx, provider, externalID)
 		if err != nil {
-			return nil, fmt.Errorf("gold %q is not in the corpus: %w", key, err)
+			if errors.Is(err, pgx.ErrNoRows) {
+				continue
+			}
+			return nil, fmt.Errorf("gold %q lookup failed: %w", key, err)
 		}
 		ref := evals.DocumentRef{DocumentID: id, Provider: provider, ExternalID: externalID}
 		if meta, merr := st.GetDocumentMeta(ctx, id); merr == nil {
@@ -820,6 +837,18 @@ func resolveGold(ctx context.Context, st *store.Store, keys []string) (map[strin
 		out[key] = ref
 	}
 	return out, nil
+}
+
+func goldWarnings(ctx context.Context, st *store.Store, set evals.Set) []string {
+	keys := evals.GoldKeys(set)
+	if len(keys) == 0 {
+		return nil
+	}
+	found, err := resolveGold(ctx, st, keys)
+	if err != nil {
+		return []string{fmt.Sprintf("gold documents could not be checked: %v", err)}
+	}
+	return evals.MissingGoldWarnings(set, found)
 }
 
 func nameDocument(ctx context.Context, st *store.Store, id int64) (evals.DocumentRef, bool) {
@@ -1075,6 +1104,7 @@ func evalCompare(
 			SetQuestions:   len(d.set.Questions),
 		},
 		Comparison: cmp,
+		Warnings:   goldWarnings(ctx, d.st, d.set),
 	}
 	// A comparison builds its answers per arm, so there is no chain at the end to ask
 	// which judge scored them. Reading it off the answers is what lets the report name
@@ -1559,7 +1589,6 @@ func (g *groupFlag) Set(v string) error {
 	return nil
 }
 
-// evalCompareRuns reports ranges across several runs and says whether two groups differ.
 func evalCompareRuns(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("eval compare", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
