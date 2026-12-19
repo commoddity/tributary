@@ -54,7 +54,7 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | T18 | F04 | [Add the Simple Retrieval UI, colour and setup panel](./F04/T18-simple-retrieval-ui.md) | ✅ | T17 | T19 | L7 | First method; own hue; setup panel excludes specific sources |
 | T19 | F04 | [F04 proof](./F04/T19-f04-proof.md) | ✅ | T18 | T20 | L8 | Lists, citations, links and follow-up on the real corpus; verify-all green |
 | T20 | F05 | [Stop the write-review rewrite loop](./F05/T20-stop-rewrite-loop.md) | ✅ | T19 | T21 | L4 | Top-priority runtime fix |
-| T21 | F05 | [Reject a news-only scope when the corpus has no journalism documents](./F05/T21-stop-empty-news-scope.md) | Pending | T20 | T22 | L4 | Top-priority empty-scope fix |
+| T21 | F05 | [Reject a news-only scope when the corpus has no journalism documents](./F05/T21-stop-empty-news-scope.md) | InProgress | T20 | T22 | L4 | Top-priority empty-scope fix |
 | T22 | F05 | [Measure eval cost as a bill](./F05/T22-eval-cost-bill.md) | Pending | T21 | T23 | L3 | Real spend, not a bound |
 | T23 | F05 | [Run scheduled regression passes a person starts with a cap](./F05/T23-eval-regression-passes.md) | Pending | T22 | T24 | L6 | On-demand regression with an explicit cap |
 | T24 | F05 | [Isolate the sense-accuracy construct](./F05/T24-sense-accuracy-construct.md) | Pending | T23 | T25 | L3 | Sense accuracy measures sense only |
