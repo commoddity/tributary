@@ -9,6 +9,12 @@ import (
 	"github.com/go-richdoc/richdoc"
 )
 
+var (
+	pdfFootNoteStart = regexp.MustCompile(`^(\d{1,3}|[*†‡§])\s+\S`)
+	pdfFootnoteEntry = regexp.MustCompile(`(?:^|\s)\d{1,3}\s+\[?[A-Z]`)
+	pdfKerningY      = regexp.MustCompile(`(?i)\b([a-z]+g) y\b`)
+)
+
 func cleanPDFPages(pages []document.Page) *richdoc.Document {
 	if len(pages) == 0 {
 		return &richdoc.Document{}
@@ -16,8 +22,10 @@ func cleanPDFPages(pages []document.Page) *richdoc.Document {
 	furniture := repeatedFurniture(pages)
 	var blocks []richdoc.Block
 	prevEndedHyphen := false
+	prevText := ""
 	for _, p := range pages {
 		edge := pageEdgeSet(len(p.Blocks))
+		inFootnote := false
 		for bi, b := range p.Blocks {
 			text := strings.Join(strings.Fields(plainTextOf(b)), " ")
 			if text == "" {
@@ -28,6 +36,7 @@ func cleanPDFPages(pages []document.Page) *richdoc.Document {
 				if !atEdge || !isPageFurniture(text, furniture) {
 					blocks = append(blocks, b)
 					prevEndedHyphen = strings.HasSuffix(text, "-")
+					prevText = text
 				}
 				continue
 			}
@@ -37,28 +46,113 @@ func cleanPDFPages(pages []document.Page) *richdoc.Document {
 			if isBarePageNumber(text) || isDropCapFragment(text) {
 				continue
 			}
+			if inFootnote || isPageFootnoteBlock(text, bi, len(p.Blocks)) {
+				inFootnote = true
+				continue
+			}
 			text = stripInlineFootnoteMarkers(text)
-			text = joinBrokenWords(text)
-			if prevEndedHyphen && len(blocks) > 0 {
+			text = healPDFKerning(text)
+			text = dehyphenateSoftHyphens(text)
+			if len(blocks) > 0 && (prevEndedHyphen || shouldStitchAcrossPage(prevText, text)) {
 				if para, ok := blocks[len(blocks)-1].(richdoc.Paragraph); ok && len(para.Inlines) > 0 {
-					prevText := strings.Join(strings.Fields(renderInlines(para.Inlines)), " ")
-					joined := joinHyphenated(prevText, text)
-					if joined != prevText+text {
-						blocks[len(blocks)-1] = richdoc.Paragraph{
-							Inlines: []richdoc.Inline{richdoc.Text{Value: joined}},
-						}
-						prevEndedHyphen = strings.HasSuffix(joined, "-")
-						continue
+					prevPara := strings.Join(strings.Fields(renderInlines(para.Inlines)), " ")
+					joined := joinTextAcrossBreak(prevPara, text, prevEndedHyphen)
+					blocks[len(blocks)-1] = richdoc.Paragraph{
+						Inlines: []richdoc.Inline{richdoc.Text{Value: joined}},
 					}
+					prevEndedHyphen = strings.HasSuffix(joined, "-")
+					prevText = joined
+					continue
 				}
 			}
 			blocks = append(blocks, richdoc.Paragraph{
 				Inlines: []richdoc.Inline{richdoc.Text{Value: text}},
 			})
 			prevEndedHyphen = strings.HasSuffix(text, "-")
+			prevText = text
 		}
 	}
 	return &richdoc.Document{Blocks: promotePDFChapterHeadings(blocks)}
+}
+
+func isPageFootnoteBlock(text string, bi, totalBlocks int) bool {
+	if bi < totalBlocks-2 {
+		return false
+	}
+	if pdfFootNoteStart.MatchString(text) && len(text) > 12 {
+		return true
+	}
+	if len(text) > 24 && strings.Count(text, " ") > 4 && pdfFootnoteEntry.MatchString(text) {
+		if strings.Contains(text, "Ibid") || strings.Contains(text, "See ") || strings.Contains(text, "pp.") || strings.HasSuffix(text, ".") {
+			return true
+		}
+	}
+	return false
+}
+
+func shouldStitchAcrossPage(prev, next string) bool {
+	if prev == "" || next == "" {
+		return false
+	}
+	if pdfEndsSentence(prev) && !strings.HasSuffix(strings.TrimSpace(prev), ",") {
+		return false
+	}
+	if strings.HasSuffix(prev, "-") || strings.HasSuffix(prev, ",") || strings.HasSuffix(prev, ":") || strings.HasSuffix(prev, ";") {
+		return true
+	}
+	if isWrappedTail(prev) {
+		return true
+	}
+	return startsLowercase(next)
+}
+
+func joinTextAcrossBreak(before, after string, hyphen bool) string {
+	if hyphen && strings.HasSuffix(before, "-") && !strings.HasSuffix(before, "--") {
+		return strings.TrimRight(before, "-") + after
+	}
+	return before + " " + after
+}
+
+func healPDFKerning(text string) string {
+	return pdfKerningY.ReplaceAllString(text, "${1}y")
+}
+
+var softHyphen = regexp.MustCompile(`\b([A-Za-z]{2,})-([a-z]{2,})\b`)
+
+func dehyphenateSoftHyphens(text string) string {
+	return softHyphen.ReplaceAllStringFunc(text, func(m string) string {
+		i := strings.Index(m, "-")
+		if i <= 0 {
+			return m
+		}
+		left := m[:i]
+		right := m[i+1:]
+		for _, p := range preservedHyphenPrefixes {
+			if strings.EqualFold(left, p) {
+				return m
+			}
+		}
+		for _, s := range compoundHyphenSuffixes {
+			if strings.HasSuffix(strings.ToLower(right), s) {
+				return m
+			}
+		}
+		return left + right
+	})
+}
+
+var preservedHyphenPrefixes = []string{
+	"anti", "co", "counter", "de", "ex", "inter", "intra", "mis", "multi",
+	"non", "over", "post", "pre", "pro", "re", "self", "semi", "sub", "super",
+	"trans", "un", "under", "well", "world", "socio", "neo", "pseudo", "quasi",
+	"after", "auto", "cross", "double", "every", "half", "high", "low", "mid",
+	"mixed", "new", "old", "one", "open", "post", "short", "single", "soft",
+	"three", "two", "vice",
+}
+
+var compoundHyphenSuffixes = []string{
+	"based", "driven", "ridden", "like", "wide", "effects", "labor", "labour",
+	"oriented", "minded", "style", "born", "free", "made", "owned", "run",
 }
 
 var pdfChapterHeading = regexp.MustCompile(`(?i)^(chapter|part|book)\s+([0-9]{1,3}|[ivxlcdm]{1,8}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)(?:\s*[:.\-–—]?\s+|$)`)
@@ -240,36 +334,6 @@ func stripInlineFootnoteMarkers(text string) string {
 		return m
 	})
 	return strings.Join(strings.Fields(out), " ")
-}
-
-func joinBrokenWords(text string) string {
-	fields := strings.Fields(text)
-	if len(fields) < 2 {
-		return text
-	}
-	var out []string
-	for i := 0; i < len(fields); i++ {
-		f := fields[i]
-		if i+1 < len(fields) && len([]rune(f)) <= 2 && isSingleLetterWord(fields[i+1]) {
-			out = append(out, f+fields[i+1])
-			i++
-			continue
-		}
-		out = append(out, f)
-	}
-	return strings.Join(out, " ")
-}
-
-func isSingleLetterWord(s string) bool {
-	r := []rune(s)
-	return len(r) == 1 && unicode.IsLetter(r[0])
-}
-
-func joinHyphenated(before, after string) string {
-	if strings.HasSuffix(before, "-") && !strings.HasSuffix(before, "--") {
-		return strings.TrimRight(before, "-") + after
-	}
-	return before + " " + after
 }
 
 func renderInlines(inlines []richdoc.Inline) string {

@@ -134,3 +134,77 @@ func TestIsPDFApparatusSection_matchesListOfFigures(t *testing.T) {
 		t.Error("isPDFApparatusSection(Introduction) = true, want false")
 	}
 }
+
+func TestCleanPDFPages_preservesShortWordsBeforeSingleLetter(t *testing.T) {
+	pages := []document.Page{
+		{Number: 1, Blocks: []richdoc.Block{paraBlock("It is a deeply rooted idea in a given context of a party.")}},
+	}
+	doc := cleanPDFPages(pages)
+	got := plainTextOf(doc.Blocks[0])
+	for _, bad := range []string{"isa", "ina", "ofa", "toa", "asa"} {
+		if strings.Contains(got, bad) {
+			t.Fatalf("munged word %q in %q", bad, got)
+		}
+	}
+}
+
+func TestCleanPDFPages_healsTrailingYKerning(t *testing.T) {
+	pages := []document.Page{
+		{Number: 1, Blocks: []richdoc.Block{paraBlock("the ideolog y and strateg y of the technolog y")}},
+	}
+	doc := cleanPDFPages(pages)
+	got := plainTextOf(doc.Blocks[0])
+	for _, good := range []string{"ideology", "strategy", "technology"} {
+		if !strings.Contains(got, good) {
+			t.Fatalf("kerning not healed: %q", got)
+		}
+	}
+}
+
+func TestCleanPDFPages_dropsBottomFootnoteBlock(t *testing.T) {
+	pages := []document.Page{
+		{Number: 1, Blocks: []richdoc.Block{
+			paraBlock("First page body sentence."),
+			paraBlock("4 Throughout his work, the author develops the theory of society."),
+		}},
+		{Number: 2, Blocks: []richdoc.Block{paraBlock("Second page body sentence.")}},
+	}
+	doc := cleanPDFPages(pages)
+	all := plainTextOf(doc.Blocks[0]) + " " + plainTextOf(doc.Blocks[len(doc.Blocks)-1])
+	if strings.Contains(all, "Throughout his work") {
+		t.Fatalf("footnote survived: %q", all)
+	}
+}
+
+func TestCleanPDFPages_stitchesSentenceAcrossPageBreak(t *testing.T) {
+	pages := []document.Page{
+		{Number: 1, Blocks: []richdoc.Block{
+			paraBlock("The geopolitical struggle heightens, most notably in the AW where"),
+			paraBlock("5 footnote text here with citation."),
+		}},
+		{Number: 2, Blocks: []richdoc.Block{
+			paraBlock("the permanence of war has become a principal component."),
+		}},
+	}
+	doc := cleanPDFPages(pages)
+	got := plainTextOf(doc.Blocks[0])
+	if !strings.Contains(got, "in the AW where the permanence") {
+		t.Fatalf("not stitched: %q", got)
+	}
+	if strings.Contains(got, "footnote") {
+		t.Fatalf("footnote leaked into stitch: %q", got)
+	}
+}
+
+func TestCleanPDFPages_healsSoftHyphensPreservingCompounds(t *testing.T) {
+	pages := []document.Page{
+		{Number: 1, Blocks: []richdoc.Block{paraBlock("possible development anti-capitalist self-made well-known")}},
+	}
+	doc := cleanPDFPages(pages)
+	got := plainTextOf(doc.Blocks[0])
+	for _, good := range []string{"possible", "development", "anti-capitalist", "self-made", "well-known"} {
+		if !strings.Contains(got, good) {
+			t.Fatalf("dehyphenation wrong: %q", got)
+		}
+	}
+}
