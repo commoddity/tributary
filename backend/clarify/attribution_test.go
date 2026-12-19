@@ -102,6 +102,11 @@ func TestAttributionIssues_vagueSubject(t *testing.T) {
 			want: 0,
 		},
 		{
+			name: "a limitation about what the passages do not examine is allowed",
+			in:   `One claim reports a defence of colonialism and the other a general account; the passages do not examine the same colonies.`,
+			want: 0,
+		},
+		{
 			name: "the closing limitation is allowed",
 			in:   `The corpus does not establish that any observed rise measures socialisation.`,
 			want: 0,

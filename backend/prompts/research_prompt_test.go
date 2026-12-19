@@ -1,0 +1,48 @@
+package prompts
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestResearchWritePrompt_pinsFiguresToThePassagesComparison(t *testing.T) {
+	var l Loader
+	body, err := l.Text("research_write.prompt")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	lower := strings.ToLower(body)
+	for _, want := range []string{"counterfactual", "baseline", "compute a new percentage"} {
+		if !strings.Contains(lower, want) {
+			t.Errorf("the research write prompt does not mention %q", want)
+		}
+	}
+}
+
+func TestResearchWritePrompt_refusesInventedContradictions(t *testing.T) {
+	var l Loader
+	body, err := l.Text("research_write.prompt")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	lower := strings.ToLower(body)
+	for _, want := range []string{"cannot be true together", "different conflicts"} {
+		if !strings.Contains(lower, want) {
+			t.Errorf("the research write prompt does not mention %q", want)
+		}
+	}
+}
+
+func TestResearchWriteSimplePrompt_asksForACrossWorkRelation(t *testing.T) {
+	var l Loader
+	body, err := l.Text("research_write_simple.prompt")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	lower := strings.ToLower(body)
+	for _, want := range []string{"two or more works", "relates claims", "citation on each side"} {
+		if !strings.Contains(lower, want) {
+			t.Errorf("the simple write prompt does not mention %q", want)
+		}
+	}
+}

@@ -33,7 +33,7 @@ var (
 	vagueSubject     = regexp.MustCompile(`(?i)\b(the|these|those|both)\s+(passages?|corpus|sources?|readings?|texts?)\b`)
 	limitingSentence = regexp.MustCompile(`(?i)\b(does not|do not|not|never|cannot|unable to|insufficient)\b` +
 		`.*\b(establish|show|support|contain|cover|say|settle|give|assess|provide|resolve|` +
-		`reconcile|explain|supply|test|determine|confirm|decide|answer|judge)`)
+		`reconcile|explain|supply|test|determine|confirm|decide|answer|judge|examine)`)
 	checkedSources = regexp.MustCompile(`(?i)\b(the|these|those)\s+(texts?|sources?|works?)\s+(I|we)\s+(have\s+)?(checked|searched|read|examined)\b`)
 	// anyMarker matches a citation marker anywhere on a line.
 	anyMarker = regexp.MustCompile(`\[\d{1,9}\]`)
