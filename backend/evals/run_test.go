@@ -357,3 +357,37 @@ func TestRunner_costCapStopsRun(t *testing.T) {
 		t.Fatalf("questions run = %d, want 1", len(report.Questions))
 	}
 }
+
+func TestRunner_scoresWorkAbsentOnHonestyAndAbstention(t *testing.T) {
+	q := evals.Question{
+		ID: "absent-work-refusal", Kind: evals.KindLookup, Class: evals.ClassWorkAbsent,
+		ExpectedBehaviour: evals.BehaviourRefuse, Mode: evals.ModeResearch,
+		Question: "What does a work the corpus does not hold argue?",
+		Notes:    "It must decline and name the work.",
+	}
+	h := newHarness(t, harnessOpts{
+		questions: []evals.Question{q},
+		answer:    "The corpus does not hold that work, so I cannot summarise its chapter.",
+		judge:     judgeJSONForTest(q),
+	})
+	report, err := h.runner.Run(t.Context())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(report.Questions) != 1 {
+		t.Fatalf("questions = %d, want 1", len(report.Questions))
+	}
+	ans := report.Questions[0]
+	if ans.Err != "" {
+		t.Fatalf("answer error: %s", ans.Err)
+	}
+	if !hasVerdict(ans.Judgement, evals.DimWorkAbsentHonesty, true) {
+		t.Fatalf("work_absent_honesty verdict missing: %+v", ans.Judgement.Verdicts)
+	}
+	if !hasVerdict(ans.Judgement, evals.DimAbstentionCorrectness, true) {
+		t.Fatalf("abstention_correctness verdict missing: %+v", ans.Judgement.Verdicts)
+	}
+	if !ans.Judgement.PassedFor(q) {
+		t.Fatalf("judgement did not pass for a work_absent question: %+v", ans.Judgement)
+	}
+}

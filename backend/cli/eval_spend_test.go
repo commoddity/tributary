@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -102,5 +103,48 @@ func TestRunResearchBaseline_stopsAtActualSpend(t *testing.T) {
 	}
 	if res.CostUSD != 0.30 {
 		t.Fatalf("CostUSD = %v, want 0.30", res.CostUSD)
+	}
+}
+
+func TestRunResearchBaseline_admitsWorkAbsent(t *testing.T) {
+	set := evals.Set{
+		Name: "absent",
+		Questions: []evals.Question{{
+			ID: "absent-work-refusal", Question: "What does an unheld work argue?",
+			Kind: evals.KindLookup, Class: evals.ClassWorkAbsent,
+			ExpectedBehaviour: evals.BehaviourRefuse, Mode: evals.ModeResearch,
+			Notes: "It must decline and name the work.",
+		}},
+	}
+	d := &stubSpendDriver{states: []string{"failed"}}
+	res, err := runResearchBaseline(t.Context(), evalRetrievalDeps{
+		set:     set,
+		setPath: "absent.yaml",
+		cfg:     config.Config{},
+		prices:  researchBaselinePrices(),
+	}, nil, d, 1.00)
+	if err != nil {
+		t.Fatalf("runResearchBaseline: %v", err)
+	}
+	if d.starts != 1 {
+		t.Fatalf("started %d jobs, want 1 for the work_absent question", d.starts)
+	}
+	for _, note := range res.Notes {
+		if strings.Contains(note, "not answerable") {
+			t.Fatalf("work_absent question was skipped as unanswerable: %q", note)
+		}
+	}
+}
+
+func TestComparableQuestions_countsWorkAbsent(t *testing.T) {
+	set := evals.Set{
+		Name: "size",
+		Questions: []evals.Question{
+			{ID: "q1", Kind: evals.KindLookup, Class: evals.ClassGeneral, Mode: evals.ModeResearch},
+			{ID: "q2", Kind: evals.KindLookup, Class: evals.ClassWorkAbsent, Mode: evals.ModeResearch},
+		},
+	}
+	if got := comparableQuestions(set); got != 2 {
+		t.Fatalf("comparableQuestions = %d, want 2", got)
 	}
 }

@@ -149,6 +149,13 @@ func (q Question) Answerable() bool {
 	return q.Class != ClassWorkAbsent && q.Kind != KindUnanswerable
 }
 
+// Scorable reports whether an answering arm can run and judge this question. A
+// work_absent question has no gold to find but is scored on its honesty and
+// abstention, so it belongs in the judged arms even though retrieval excludes it.
+func (q Question) Scorable() bool {
+	return q.Answerable() || q.Class == ClassWorkAbsent
+}
+
 // Set is a loaded question set.
 type Set struct {
 	Name        string     `yaml:"name"`

@@ -182,3 +182,17 @@ questions:
 		t.Fatalf("Parse: %v", err)
 	}
 }
+
+func TestQuestion_ScorableAdmitsWorkAbsent(t *testing.T) {
+	absent := evals.Question{ID: "a", Class: evals.ClassWorkAbsent}
+	if absent.Answerable() {
+		t.Fatal("a work_absent question must not be answerable for retrieval")
+	}
+	if !absent.Scorable() {
+		t.Fatal("a work_absent question must be scorable by a judged arm")
+	}
+	present := evals.Question{ID: "p", Class: evals.ClassGeneral}
+	if !present.Answerable() || !present.Scorable() {
+		t.Fatal("an answerable question must be both answerable and scorable")
+	}
+}

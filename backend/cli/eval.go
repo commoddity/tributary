@@ -690,10 +690,10 @@ func runResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model.
 	spent := 0.0
 	finished := make(map[string]finishedJob, len(d.set.Questions))
 	for _, q := range d.set.Questions {
-		if !q.Answerable() || q.Mode != evals.ModeResearch {
+		if !q.Scorable() || q.Mode != evals.ModeResearch {
 			switch {
-			case !q.Answerable():
-				out.Notes = append(out.Notes, fmt.Sprintf("%s: skipped, class %q is not answerable", q.ID, q.Class))
+			case !q.Scorable():
+				out.Notes = append(out.Notes, fmt.Sprintf("%s: skipped, class %q cannot be scored", q.ID, q.Class))
 			default:
 				out.Notes = append(out.Notes, fmt.Sprintf("%s: skipped, mode is %q not %q", q.ID, q.Mode, evals.ModeResearch))
 			}
@@ -1128,7 +1128,7 @@ func evalCompare(
 func comparableQuestions(set evals.Set) int {
 	n := 0
 	for _, q := range set.Questions {
-		if q.Answerable() {
+		if q.Scorable() {
 			n++
 		}
 	}

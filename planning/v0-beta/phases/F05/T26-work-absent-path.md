@@ -1,6 +1,6 @@
 # T26 — Reach the `work_absent` question path
 
-**Status**: Planned
+**Status**: InProgress
 **Feature**: F05
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T25
@@ -20,6 +20,7 @@ its honesty rather than dropped or forced through the grounded path.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-16 | created | — | Pending | stub from the confirmed F05 intent | |
 | 2026-12-19 | planned | Pending | Planned | plan recorded | |
+| 2026-12-19 | started | Planned | InProgress | executing T26 | |
 
 ## Requirements
 
@@ -33,6 +34,14 @@ its honesty rather than dropped or forced through the grounded path.
 
 - `make verify` green.
 - Definition of done: `planning/checklists/definition-of-done.md`.
+
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S1 | V0B F05 T26 S1 Record the execution plan for the work-absent question path. | afba0393 |
+| S2 | V0B F05 T26 S2 Admit work-absent questions into the research eval arm. | — |
+| S3 | V0B F05 T26 S3 Document the work-absent eval path and close out. | — |
 
 ## Notes
 
