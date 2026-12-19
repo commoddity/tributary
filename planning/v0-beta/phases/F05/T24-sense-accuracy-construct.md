@@ -1,6 +1,6 @@
 # T24 — Isolate the sense-accuracy construct
 
-**Status**: Planned
+**Status**: InProgress
 **Feature**: F05
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T23
@@ -20,6 +20,7 @@ sense construct so the dimension does not double-count another dimension.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-16 | created | — | Pending | stub from the confirmed F05 intent | |
 | 2026-12-19 | planned | Pending | Planned | plan recorded | |
+| 2026-12-19 | started | Planned | InProgress | execution started | |
 
 ## Requirements
 
@@ -27,6 +28,13 @@ sense construct so the dimension does not double-count another dimension.
 - [ ] Unit tests show a sense-task response is scored on sense only, not on unrelated
   dimensions.
 - [ ] No paid call in any test; `make verify` green.
+
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S1 | V0B F05 T24 S1 Record the execution plan for sense-accuracy construct isolation. | dc914899 |
+| S2 | V0B F05 T24 S2 Scope the sense reading call to sense targets only. | — |
 
 ## Verification
 

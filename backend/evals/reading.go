@@ -190,6 +190,21 @@ func TargetsBlock(q Question) string {
 	return b.String()
 }
 
+// SenseTargetsBlock renders only the sense targets for the sense-accuracy reading
+// call. Tensions and mechanisms belong to other dimensions, so leaving them in
+// makes a missing relation read as a sense failure.
+func SenseTargetsBlock(q Question) string {
+	if q.Targets == nil || len(q.Targets.Senses) == 0 {
+		return "This question names no sense distinction; score the sense faults only."
+	}
+	var b strings.Builder
+	b.WriteString("### Senses that must stay apart\n\n")
+	for _, s := range q.Targets.Senses {
+		fmt.Fprintf(&b, "- %s: %s\n", s.Term, strings.Join(s.Senses, "; "))
+	}
+	return b.String()
+}
+
 // ScoreReading applies the level rule to one dimension's checks.
 func ScoreReading(checks []ReadingCheck, results []CheckResult, answerText string) (level int, verified []CheckResult, unverified int, untargeted bool) {
 	byID := make(map[string]CheckResult, len(results))

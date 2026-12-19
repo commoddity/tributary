@@ -37,7 +37,11 @@ func (r *Runner) JudgeReading(ctx context.Context, q Question, a Answer, d Dimen
 	body = strings.ReplaceAll(body, "{{dimension_description}}", readingDimensionDescription[d])
 	body = strings.ReplaceAll(body, "{{checks}}", ReadingCheckBlock(checks))
 	body = strings.ReplaceAll(body, "{{question}}", q.Question)
-	body = strings.ReplaceAll(body, "{{targets}}", TargetsBlock(q))
+	targets := TargetsBlock(q)
+	if d == DimSenseAccuracy {
+		targets = SenseTargetsBlock(q)
+	}
+	body = strings.ReplaceAll(body, "{{targets}}", targets)
 	body = strings.ReplaceAll(body, "{{passages}}", FormatPassages(a.Passages))
 	body = strings.ReplaceAll(body, "{{answer}}", a.Text)
 
