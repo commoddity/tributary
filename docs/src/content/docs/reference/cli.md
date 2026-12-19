@@ -310,4 +310,6 @@ because the two systems' clocks disagree.
 
 `tributary-cli eval run` scores a question set two ways: retrieval, with `--retrieval-only` (recall, nDCG and MRR, no model call), and answers plus judgments with the judge rubric. Baselines and model sweeps are not built yet, and the flags that would select them are rejected rather than ignored. See [Evaluation](/tributary/evaluation/).
 
+`tributary-cli eval regression --set PATH --max-cost USD [--baselines LIST]` runs an operator-started regression pass under an explicit positive cap and reports the billed cost and completion (`complete`, `partial`, `capped`); `make eval-regression MAX_COST=2.00` wraps it. It never runs in tests, lint or CI, and the `workflow_dispatch`-only workflow needs a self-hosted runner. See [Scheduling a regression pass](/tributary/evaluation/#scheduling-a-regression-pass).
+
 `tributary-cli eval ingest --manifest PATH` walks a JSONL manifest of local files through the real extractor, scores each work's shape and diffs it against the previous scorecard; `--stored` proves a changed fingerprint rewrites stored rows against a throwaway database (`make eval-ingest`, `make eval-ingest-stored`). See [Evaluation](/tributary/evaluation/#the-ingest-eval).
