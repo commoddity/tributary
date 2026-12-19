@@ -1,6 +1,6 @@
 # T22 — Measure eval cost as a bill
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F05
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T21
@@ -8,6 +8,13 @@
 **Layer**: L3
 **Behavior change**: yes
 **Irreversible**: no
+
+## Status History
+
+| Date | Outcome | From | To | Notes |
+| ---- | ------- | ---- | -- | ----- |
+| 2026-12-19 | InProgress | Planned | InProgress | Started T22 slices S1–S4. |
+| 2026-12-19 | completed | InProgress | Done | Eval cost is billed from recorded job spend and call-time sheets; docs and rules updated. |
 
 ## Description
 
@@ -39,10 +46,10 @@ stops on actual spend.
 
 ## Requirements
 
-- [ ] Eval cost is measured as a bill from the recorded usage, not a bound.
-- [ ] The report states actual cost and the cap stops on actual spend.
-- [ ] Unit tests cover pricing the bill with a fake chain; no paid call in any test.
-- [ ] `make verify` green.
+- [x] Eval cost is measured as a bill from the recorded usage, not a bound.
+- [x] The report states actual cost and the cap stops on actual spend.
+- [x] Unit tests cover pricing the bill with a fake chain; no paid call in any test.
+- [x] `make verify` green.
 
 ## Verification
 
@@ -118,17 +125,36 @@ stops on actual spend.
 | S1 | V0B F05 T22 S1 Record the operating files and phase stubs. | ba8351c3 |
 | S2 | V0B F05 T22 S2 Price eval calls at the sheet in force when they ran. | 3ebd377b |
 | S3 | V0B F05 T22 S3 Bill the research arm for each job's real spend. | eaba3d78 |
-| S4 | V0B F05 T22 S4 Say eval cost is a bill in the docs. | — |
+| S4 | V0B F05 T22 S4 Say eval cost is a bill in the docs. | 604a3651 |
+| S5 | V0B F05 T22 S5 Record close-out for the eval cost bill. | — |
 
 ## Verification
 
-- `make verify` green.
+- `make verify` green (golangci-lint clean, comments clean, tests, web lint/build, go build).
 - Definition of done: `planning/checklists/definition-of-done.md`.
+- Added tests: `TestCost_pricesAtCallTimeSheet` (evals), `TestResearchJobSpend_returnsTheDriversSpend`, `TestResearchJobSpend_returnsZeroOnError`, `TestRunResearchBaseline_stopsAtActualSpend` (cli).
+- Security: not applicable (no untrusted input beyond eval inputs, auth, or secrets).
+- Observability: Nothing to observe — no new production path; CLI eval output unchanged.
+
+## Learnings
+
+The eval research arm now bills each job's recorded `research_jobs.spend_usd` plus judge cost, and `evals.Cost` prices answer and judge calls at the sheet in force when they ran, so `cost_usd` is actual spend and `--max-cost` stops on it.
+
+## Manual test
+
+1. Run `tributary-cli eval run --set backend/evals/sample/<set>.yaml --out /tmp/eval-out --max-cost 0.05` against the local stack.
+2. Confirm the printed cost is a small actual figure (not a whole-number multiple of `0.25` per research question) and that the run stops before exceeding the cap, naming skipped questions in `report.md`.
+
 
 ## Files Modified
 
 - `backend/evals/run.go`
 - `backend/evals/cost_bill_test.go`
+- `backend/cli/eval.go`
+- `backend/cli/eval_research_test.go`
+- `backend/cli/eval_spend_test.go`
+- `docs/src/content/docs/evaluation.md`
+- `.cursor/rules/evals.mdc`
 
 ## Notes
 
