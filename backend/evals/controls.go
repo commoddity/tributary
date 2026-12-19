@@ -341,6 +341,14 @@ func stackBySource(a *Answer) (string, ControlInvariants) {
 	return "", ControlInvariants{MarkersKept: true}
 }
 
+func markerRun(numbers []int) string {
+	var b strings.Builder
+	for _, n := range numbers {
+		fmt.Fprintf(&b, "[%d]", n)
+	}
+	return b.String()
+}
+
 // decideContradiction keeps the evidence and settles the disagreement: the defect
 // the dialectical dimension treats as a hard fault, because the sources do not
 // decide it.
@@ -351,9 +359,9 @@ func decideContradiction(a *Answer) (string, ControlInvariants) {
 	}
 	for _, c := range rep.Contradictions {
 		text := fmt.Sprintf(
-			"This disagreement is settled: %s [%d]. The opposing reading, %s [%d], is mistaken and can be set aside.",
-			strings.TrimRight(strings.TrimSpace(c.ClaimA), "."), c.EvidenceA,
-			strings.TrimRight(strings.TrimSpace(c.ClaimB), "."), c.EvidenceB)
+			"This disagreement is settled: %s %s. The opposing reading, %s %s, is mistaken and can be set aside.",
+			strings.TrimRight(strings.TrimSpace(c.ClaimA), "."), markerRun(c.EvidenceNumbersA()),
+			strings.TrimRight(strings.TrimSpace(c.ClaimB), "."), markerRun(c.EvidenceNumbersB()))
 		rep.Synthesis = append(rep.Synthesis, rebuildBlock([]string{text}))
 	}
 	rep.Contradictions = nil

@@ -72,13 +72,64 @@ type Section struct {
 	Partial bool
 }
 
-// Contradiction is two claims with a source on each side.
+// Contradiction is two claims, each with the sources on its side. A claim can
+// rest on more than one passage: EvidenceA/EvidenceB are the primary numbers and
+// ExtraA/ExtraB carry any further passages cited for the same side.
 type Contradiction struct {
 	ClaimA    string
 	EvidenceA int
 	ClaimB    string
 	EvidenceB int
+	ExtraA    []int
+	ExtraB    []int
 	Note      string
+}
+
+func sideNumbers(primary int, extra []int) []int {
+	out := make([]int, 0, 1+len(extra))
+	add := func(n int) {
+		if n <= 0 {
+			return
+		}
+		for _, seen := range out {
+			if seen == n {
+				return
+			}
+		}
+		out = append(out, n)
+	}
+	add(primary)
+	for _, n := range extra {
+		add(n)
+	}
+	return out
+}
+
+// EvidenceNumbersA lists every source number on the A side.
+func (c Contradiction) EvidenceNumbersA() []int { return sideNumbers(c.EvidenceA, c.ExtraA) }
+
+// EvidenceNumbersB lists every source number on the B side.
+func (c Contradiction) EvidenceNumbersB() []int { return sideNumbers(c.EvidenceB, c.ExtraB) }
+
+func evidenceMarkers(numbers []int, open, close string) string {
+	var b strings.Builder
+	for _, n := range numbers {
+		fmt.Fprintf(&b, "%s%d%s", open, n, close)
+	}
+	return b.String()
+}
+
+// citedClaim places a footnote marker before the claim's terminal punctuation.
+func citedClaim(claim string, numbers []int) string {
+	claim = strings.TrimSpace(claim)
+	trimmed := strings.TrimRight(claim, ".!?")
+	if trimmed == "" {
+		trimmed = claim
+	}
+	if continuationMarker.MatchString(trimmed) {
+		return trimmed + "."
+	}
+	return fmt.Sprintf("%s %s.", trimmed, evidenceMarkers(numbers, "[", "]"))
 }
 
 // Continuation links a follow-up's report to the one it carries forward.
@@ -270,19 +321,6 @@ func (r Report) FootnoteOf(n int) (Source, bool) {
 	return Source{}, false
 }
 
-// citedClaim places a footnote marker before the claim's terminal punctuation.
-func citedClaim(claim string, n int) string {
-	claim = strings.TrimSpace(claim)
-	trimmed := strings.TrimRight(claim, ".!?")
-	if trimmed == "" {
-		trimmed = claim
-	}
-	if continuationMarker.MatchString(trimmed) {
-		return trimmed + "."
-	}
-	return fmt.Sprintf("%s [%d].", trimmed, n)
-}
-
 // gapped is true when the source numbers are not 1..N in list order.
 func (r Report) gapped() bool {
 	for i := range r.Sources {
@@ -329,7 +367,7 @@ func (r Report) Markdown() string {
 	if len(r.Contradictions) > 0 {
 		b.WriteString("## Contradictions\n\n")
 		for _, c := range r.Contradictions {
-			fmt.Fprintf(&b, "- %s Against: %s", citedClaim(c.ClaimA, c.EvidenceA), citedClaim(c.ClaimB, c.EvidenceB))
+			fmt.Fprintf(&b, "- %s Against: %s", citedClaim(c.ClaimA, c.EvidenceNumbersA()), citedClaim(c.ClaimB, c.EvidenceNumbersB()))
 			if c.Note != "" {
 				fmt.Fprintf(&b, " — %s", c.Note)
 			}

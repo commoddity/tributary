@@ -34,6 +34,7 @@ type Transition struct {
 	FollowUpOnly bool
 	// OnReviewCap marks the review edge, which a third round may not take.
 	OnReviewCap bool
+	RewriteCap  bool
 	DirectOnly  bool
 }
 
@@ -47,7 +48,7 @@ var Transitions = []Transition{
 	{From: Writing, To: Reviewing},
 	{From: Reviewing, To: Done},
 	{From: Reviewing, To: Harvesting, OnReviewCap: true},
-	{From: Reviewing, To: Writing, OnReviewCap: true},
+	{From: Reviewing, To: Writing, OnReviewCap: true, RewriteCap: true},
 	{From: Planning, To: Done, DirectOnly: true},
 }
 
@@ -77,8 +78,14 @@ func AllowedFor(method string, from, to State, reviewRounds int, followUp bool) 
 		if t.FollowUpOnly && !followUp {
 			continue
 		}
-		if t.OnReviewCap && reviewRounds >= 2 {
-			return fmt.Errorf("%w: %d rounds already used", ErrReviewCap, reviewRounds)
+		if t.OnReviewCap {
+			limit := 2
+			if t.RewriteCap {
+				limit = rewriteRoundCap
+			}
+			if reviewRounds >= limit {
+				return fmt.Errorf("%w: %d rounds already used", ErrReviewCap, reviewRounds)
+			}
 		}
 		return nil
 	}

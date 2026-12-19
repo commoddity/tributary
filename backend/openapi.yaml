@@ -225,8 +225,10 @@ components:
             properties:
               claim_a: {type: string}
               evidence_a: {type: integer}
+              extra_a: {type: array, items: {type: integer}}
               claim_b: {type: string}
               evidence_b: {type: integer}
+              extra_b: {type: array, items: {type: integer}}
               note: {type: string}
         open_questions:
           type: array

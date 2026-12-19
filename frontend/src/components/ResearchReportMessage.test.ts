@@ -99,6 +99,27 @@ describe('ResearchReportMessage', () => {
     expect(chips.map((chip) => chip.text().trim())).toEqual(['[1]', '[2]'])
   })
 
+  it('shows every extra marker a contradiction side cites', () => {
+    const wrapper = mountReport({
+      payload: {
+        ...payload,
+        contradictions: [
+          { claim_a: 'It rose.', evidence_a: 1, extra_a: [3], claim_b: 'It fell.', evidence_b: 2, extra_b: [4], note: '' },
+        ],
+      },
+      citations: [
+        ...citations,
+        { ...citations[0], n: 3, title: 'Third Notes' },
+        { ...citations[1], n: 4, title: 'Fourth Notes' },
+      ],
+      content: 'x [1].',
+    })
+    const chips = wrapper
+      .findAll('[data-testid="research-report-contradictions"] button')
+      .filter((button) => /^\[[0-9]+\]$/.test(button.text().trim()))
+    expect(chips.map((chip) => chip.text().trim())).toEqual(['[1]', '[3]', '[2]', '[4]'])
+  })
+
   it('says what a continued report extends', () => {
     const wrapper = mountReport({
       payload: { ...payload, continues: 'This report continues an earlier one on: Why?' },

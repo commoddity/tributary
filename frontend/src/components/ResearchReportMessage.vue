@@ -44,6 +44,16 @@ provide(citationContextKey, context)
 
 const sections = computed(() => props.payload.sections ?? [])
 const contradictions = computed(() => props.payload.contradictions ?? [])
+
+/** sideMarkers lists a contradiction side's citation numbers: its primary one
+ * followed by any extra passages the report cited for the same side. */
+function sideMarkers(primary: number, extra?: number[]): number[] {
+  const out: number[] = []
+  for (const n of [primary, ...(extra ?? [])]) {
+    if (typeof n === 'number' && n > 0 && !out.includes(n)) out.push(n)
+  }
+  return out
+}
 const questions = computed(() => props.payload.open_questions ?? [])
 
 const exportFormats = computed(() => {
@@ -231,9 +241,13 @@ watch(
       <ul class="mt-2 flex flex-col gap-2 text-sm" data-testid="research-report-contradictions">
         <li v-for="(item, index) in contradictions" :key="index">
           <span>{{ item.claim_a }}</span>
-          <CitationMark :href="citeHref(item.evidence_a)" />
+          <CitationMark v-for="n in sideMarkers(item.evidence_a, item.extra_a)" :key="`a-${n}`" :href="citeHref(n)" />
           <span> — against: {{ item.claim_b }}</span>
-          <CitationMark :href="citeHref(item.evidence_b)" />
+          <CitationMark
+            v-for="n in sideMarkers(item.evidence_b, item.extra_b)"
+            :key="`b-${n}`"
+            :href="citeHref(n)"
+          />
           <span v-if="item.note" class="text-muted-foreground block text-xs italic">{{ item.note }}</span>
         </li>
       </ul>

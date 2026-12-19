@@ -33,6 +33,34 @@ func TestResearchWritePrompt_refusesInventedContradictions(t *testing.T) {
 	}
 }
 
+func TestResearchWritePrompt_pinsEachSpecificInAPackedSentence(t *testing.T) {
+	var l Loader
+	body, err := l.Text("research_write.prompt")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	lower := strings.ToLower(body)
+	for _, want := range []string{"packs several specifics", "every one of them stated", "do not widen a list of measures", "travel restrictions"} {
+		if !strings.Contains(lower, want) {
+			t.Errorf("the research write prompt does not mention %q", want)
+		}
+	}
+}
+
+func TestResearchWritePrompt_keepsASecondarySummaryAsCommentary(t *testing.T) {
+	var l Loader
+	body, err := l.Text("research_write.prompt")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	lower := strings.ToLower(body)
+	for _, want := range []string{"modern scholar's summary of a classic", "as lauesen reads", "secondary author's report"} {
+		if !strings.Contains(lower, want) {
+			t.Errorf("the research write prompt does not mention %q", want)
+		}
+	}
+}
+
 func TestResearchWriteSimplePrompt_asksForACrossWorkRelation(t *testing.T) {
 	var l Loader
 	body, err := l.Text("research_write_simple.prompt")

@@ -46,7 +46,7 @@ func (r Report) PrintHTML() string {
 	if len(r.Contradictions) > 0 {
 		b.WriteString("<section>\n<h2>Contradictions</h2>\n<ul>\n")
 		for _, c := range r.Contradictions {
-			fmt.Fprintf(&b, "<li>%s Against: %s", citedHTMLClaim(c.ClaimA, c.EvidenceA), citedHTMLClaim(c.ClaimB, c.EvidenceB))
+			fmt.Fprintf(&b, "<li>%s Against: %s", citedHTMLClaim(c.ClaimA, c.EvidenceNumbersA()), citedHTMLClaim(c.ClaimB, c.EvidenceNumbersB()))
 			if c.Note != "" {
 				fmt.Fprintf(&b, " — %s", html.EscapeString(c.Note))
 			}
@@ -136,13 +136,17 @@ func marker(n int) string {
 	return fmt.Sprintf(`<a class="mark" href="#footnote-%d">[%d]</a>`, n, n)
 }
 
-// citedHTMLClaim places the footnote anchor before the claim's terminal punctuation,
+// citedHTMLClaim places the footnote anchors before the claim's terminal punctuation,
 // matching the Markdown renderer and the prose.
-func citedHTMLClaim(claim string, n int) string {
+func citedHTMLClaim(claim string, numbers []int) string {
 	claim = strings.TrimSpace(claim)
 	trimmed := strings.TrimRight(claim, ".!?")
 	if trimmed == "" {
 		trimmed = claim
 	}
-	return fmt.Sprintf("%s %s.", html.EscapeString(trimmed), marker(n))
+	var anchors strings.Builder
+	for _, n := range numbers {
+		anchors.WriteString(marker(n))
+	}
+	return fmt.Sprintf("%s %s.", html.EscapeString(trimmed), anchors.String())
 }

@@ -18,9 +18,13 @@ export type Disagreement = {
   work: string
   claim: string
   evidence: number
+  /** Every citation number on this side: the primary one, then any extras. */
+  evidenceNumbers: number[]
   otherWork: string
   otherClaim: string
   otherEvidence: number
+  /** Every citation number on the other side: the primary one, then any extras. */
+  otherEvidenceNumbers: number[]
   note: string
 }
 
@@ -68,15 +72,28 @@ export function readDisagreements(
   citations: CitationPayload[],
 ): Disagreement[] {
   const titleOf = (n: number) => (citations.find((item) => item.n === n)?.title ?? '').trim()
-  return contradictions.map((item) => ({
-    work: titleOf(item.evidence_a),
-    claim: item.claim_a,
-    evidence: item.evidence_a,
-    otherWork: titleOf(item.evidence_b),
-    otherClaim: item.claim_b,
-    otherEvidence: item.evidence_b,
-    note: item.note,
-  }))
+  const numbersOf = (primary: number, extra?: number[]): number[] => {
+    const out: number[] = []
+    for (const n of [primary, ...(extra ?? [])]) {
+      if (typeof n === 'number' && n > 0 && !out.includes(n)) out.push(n)
+    }
+    return out
+  }
+  return contradictions.map((item) => {
+    const numbersA = numbersOf(item.evidence_a, item.extra_a)
+    const numbersB = numbersOf(item.evidence_b, item.extra_b)
+    return {
+      work: titleOf(numbersA[0] ?? 0),
+      claim: item.claim_a,
+      evidence: item.evidence_a,
+      evidenceNumbers: numbersA,
+      otherWork: titleOf(numbersB[0] ?? 0),
+      otherClaim: item.claim_b,
+      otherEvidence: item.evidence_b,
+      otherEvidenceNumbers: numbersB,
+      note: item.note,
+    }
+  })
 }
 
 export type DisagreementPlacement = {

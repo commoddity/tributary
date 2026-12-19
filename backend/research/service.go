@@ -812,11 +812,15 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 	}
 	step := StepResult{Next: Done}
 	switch {
-	case len(draft.Gaps) > 0 && job.ReviewRounds < 2 && job.SpendUSD < job.BudgetUSD:
+	case len(draft.Gaps) > 0 && job.ReviewRounds < gapRoundCap && job.SpendUSD < job.BudgetUSD:
 		step = StepResult{Next: Harvesting, Reason: reasonReviewGaps}
 		s.nextGaps = draft.Gaps
 		s.noteReviewLoop(ctx, job, draft.Gaps)
 	case len(draftNotes) > 0 && job.ReviewRounds < 1 && job.SpendUSD < job.BudgetUSD:
+		step = StepResult{Next: Writing, Reason: reasonReviewRewrite}
+		s.nextDraftNotes = draftNotes
+		s.noteRewrite(ctx, job, draftNotes)
+	case len(draft.Unsupported) > 0 && job.ReviewRounds >= gapRoundCap && job.ReviewRounds < rewriteRoundCap && job.SpendUSD < job.BudgetUSD:
 		step = StepResult{Next: Writing, Reason: reasonReviewRewrite}
 		s.nextDraftNotes = draftNotes
 		s.noteRewrite(ctx, job, draftNotes)
@@ -846,6 +850,12 @@ const reasonFocusWorksUnavailable = "focus_works_unavailable"
 
 // reasonReviewGaps is the transition a review takes back to harvest with work left.
 const reasonReviewGaps = "review_gaps"
+
+// gapRoundCap is how many review rounds may send a job back to search.
+const gapRoundCap = 2
+
+// rewriteRoundCap is how many review rounds may send a job back to the writer.
+const rewriteRoundCap = 3
 
 const reasonReviewRewrite = "review_rewrite"
 
@@ -1599,10 +1609,17 @@ func (s *Service) Report(ctx context.Context, owner string, id uuid.UUID) (Repor
 		out.Synthesis = append(out.Synthesis, map[string]any{"text": block.Text, "footnotes": block.Footnotes})
 	}
 	for _, c := range rep.Contradictions {
-		out.Contradictions = append(out.Contradictions, map[string]any{
+		entry := map[string]any{
 			"claim_a": c.ClaimA, "evidence_a": c.EvidenceA,
 			"claim_b": c.ClaimB, "evidence_b": c.EvidenceB, "note": c.Note,
-		})
+		}
+		if len(c.ExtraA) > 0 {
+			entry["extra_a"] = c.ExtraA
+		}
+		if len(c.ExtraB) > 0 {
+			entry["extra_b"] = c.ExtraB
+		}
+		out.Contradictions = append(out.Contradictions, entry)
 	}
 	for i, src := range rep.Sources {
 		entry := map[string]any{

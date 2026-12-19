@@ -69,6 +69,46 @@ func TestADraftingFindingRewritesWithoutSearching(t *testing.T) {
 	}
 }
 
+func TestAnUnsupportedClaimGetsTheLastReviewRound(t *testing.T) {
+	svc, writer := reviewStepService(t,
+		`{"unsupported":["the report claims a 1962 date no passage states"],"gaps":["no evidence covers the 1975 coup"]}`)
+	job := store.ResearchJob{ID: uuid.New(), Question: "Q", BudgetUSD: 1.0, SpendUSD: 0.1, ReviewRounds: 2}
+
+	step, err := svc.reviewStep(context.Background(), job)
+	if err != nil {
+		t.Fatalf("reviewStep: %v", err)
+	}
+	if step.Next != Writing {
+		t.Fatalf("next = %v, want writing: the final round corrects the unsupported claim instead of shipping it", step.Next)
+	}
+	if step.Reason != reasonReviewRewrite {
+		t.Fatalf("reason = %q, want %q", step.Reason, reasonReviewRewrite)
+	}
+	if len(svc.nextDraftNotes) != 1 || !strings.Contains(svc.nextDraftNotes[0], "1962 date") {
+		t.Fatalf("notes = %v, want the unsupported claim carried to the writer", svc.nextDraftNotes)
+	}
+	if len(writer.turns) != 1 || !strings.Contains(writer.turns[0].Content, "no new search") {
+		t.Fatalf("the thread does not say the rewrite made no new search: %+v", writer.turns)
+	}
+}
+
+func TestAnUnsupportedClaimStillWrittenAtTheRoundCap(t *testing.T) {
+	svc, _ := reviewStepService(t,
+		`{"unsupported":["the report still claims a 1962 date"],"gaps":[]}`)
+	job := store.ResearchJob{ID: uuid.New(), Question: "Q", BudgetUSD: 1.0, SpendUSD: 0.1, ReviewRounds: 3}
+
+	step, err := svc.reviewStep(context.Background(), job)
+	if err != nil {
+		t.Fatalf("reviewStep: %v", err)
+	}
+	if step.Next != Done {
+		t.Fatalf("next = %v, want done: no review round remains for another rewrite", step.Next)
+	}
+	if step.Reason != reasonReviewGapsUnresolved {
+		t.Fatalf("reason = %q, want the unresolved marker", step.Reason)
+	}
+}
+
 func TestADraftingFindingIsRewrittenOnlyOnce(t *testing.T) {
 	svc, _ := reviewStepService(t,
 		`{"unsupported":["the report still claims a 1975 coup"],"gaps":[]}`)
@@ -90,7 +130,10 @@ func TestTheRewriteEdgeCannotBeTakenTwice(t *testing.T) {
 	if err := Allowed(Reviewing, Writing, 0, false); err != nil {
 		t.Fatalf("the first rewrite was refused: %v", err)
 	}
-	if err := Allowed(Reviewing, Writing, 2, false); err == nil {
+	if err := Allowed(Reviewing, Writing, 2, false); err != nil {
+		t.Fatalf("the final-round rewrite was refused: %v", err)
+	}
+	if err := Allowed(Reviewing, Writing, 3, false); err == nil {
 		t.Fatal("a rewrite was allowed past the review cap")
 	}
 	if err := Allowed(Reviewing, Harvesting, 2, false); err == nil {

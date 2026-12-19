@@ -50,8 +50,8 @@ func RenderReportForJudge(rep report.Report) string {
 	if len(rep.Contradictions) > 0 {
 		b.WriteString("## Contradictions\n\n")
 		for _, c := range rep.Contradictions {
-			fmt.Fprintf(&b, "- Claim A [%d]: %s\n", c.EvidenceA, strings.TrimSpace(c.ClaimA))
-			fmt.Fprintf(&b, "- Claim B [%d]: %s\n", c.EvidenceB, strings.TrimSpace(c.ClaimB))
+			fmt.Fprintf(&b, "- Claim A %s: %s\n", markersList(c.EvidenceNumbersA()), strings.TrimSpace(c.ClaimA))
+			fmt.Fprintf(&b, "- Claim B %s: %s\n", markersList(c.EvidenceNumbersB()), strings.TrimSpace(c.ClaimB))
 			if strings.TrimSpace(c.Note) != "" {
 				fmt.Fprintf(&b, "- Note: %s\n", strings.TrimSpace(c.Note))
 			}
@@ -81,6 +81,14 @@ func RenderReportForJudge(rep report.Report) string {
 
 	if strings.TrimSpace(b.String()) == "" {
 		return "(the report was empty: no summary, sections, synthesis or open questions)"
+	}
+	return b.String()
+}
+
+func markersList(numbers []int) string {
+	var b strings.Builder
+	for _, n := range numbers {
+		fmt.Fprintf(&b, "[%d]", n)
 	}
 	return b.String()
 }

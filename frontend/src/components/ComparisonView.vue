@@ -110,10 +110,18 @@ function titleOf(column: WorkColumn, section: ReportSection): string {
             <span class="text-muted-foreground block text-xs italic">
               Where {{ column.work }} and {{ item.otherWork || 'an unnamed work' }} part:
             </span>
-            <span class="block">{{ item.claim }}<CitationMark :href="citeHref(item.evidence)" /></span>
+            <span class="block"
+              >{{ item.claim }}<CitationMark
+                v-for="n in item.evidenceNumbers"
+                :key="`a-${n}`"
+                :href="citeHref(n)"
+            /></span>
             <span class="block">
-              {{ item.otherWork || 'That work' }} holds: {{ item.otherClaim }}<CitationMark
-                :href="citeHref(item.otherEvidence)"
+              {{ item.otherWork || 'That work' }} holds: {{ item.otherClaim
+              }}<CitationMark
+                v-for="n in item.otherEvidenceNumbers"
+                :key="`b-${n}`"
+                :href="citeHref(n)"
               />
             </span>
             <span v-if="item.note" class="text-muted-foreground block text-xs italic">
@@ -138,9 +146,13 @@ function titleOf(column: WorkColumn, section: ReportSection): string {
       >
         <li v-for="(item, index) in placement.unplaced" :key="index">
           <span>{{ item.claim }}</span>
-          <CitationMark :href="citeHref(item.evidence)" />
+          <CitationMark v-for="n in item.evidenceNumbers" :key="`a-${n}`" :href="citeHref(n)" />
           <span> — against: {{ item.otherClaim }}</span>
-          <CitationMark :href="citeHref(item.otherEvidence)" />
+          <CitationMark
+            v-for="n in item.otherEvidenceNumbers"
+            :key="`b-${n}`"
+            :href="citeHref(n)"
+          />
           <span v-if="item.note" class="text-muted-foreground block text-xs italic">{{ item.note }}</span>
         </li>
       </ul>

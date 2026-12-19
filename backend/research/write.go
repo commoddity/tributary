@@ -695,20 +695,24 @@ func assemble(job store.ResearchJob, plan Plan, draft writeDraft, rows map[int64
 		rep.Synthesis = append(rep.Synthesis, blocks...)
 	}
 	for _, contradiction := range draft.Contradictions {
-		idA, okA := firstEvidenceID(contradiction.EvidenceA, c)
-		idB, okB := firstEvidenceID(contradiction.EvidenceB, c)
-		if !okA || !okB || sameSourceWork(c.rows[canonicalID(idA, c)], c.rows[canonicalID(idB, c)]) {
+		idsA := validEvidenceIDs(contradiction.EvidenceA, c)
+		idsB := validEvidenceIDs(contradiction.EvidenceB, c)
+		if len(idsA) == 0 || len(idsB) == 0 || sameSourceWork(c.rows[idsA[0]], c.rows[idsB[0]]) {
 			continue
 		}
-		a, okA := c.number(idA)
-		b, okB := c.number(idB)
+		numbersA := c.numberIDs(idsA)
+		numbersB := c.numberIDs(idsB)
+		if len(numbersA) == 0 || len(numbersB) == 0 {
+			continue
+		}
 		claimA := tidyAfterDroppedMarker(strings.TrimSpace(rewriteIDs(contradiction.ClaimA, c)))
 		claimB := tidyAfterDroppedMarker(strings.TrimSpace(rewriteIDs(contradiction.ClaimB, c)))
-		if !okA || !okB || claimA == "" || claimB == "" {
+		if claimA == "" || claimB == "" {
 			continue
 		}
 		rep.Contradictions = append(rep.Contradictions, report.Contradiction{
-			ClaimA: claimA, EvidenceA: a, ClaimB: claimB, EvidenceB: b, Note: contradiction.Note,
+			ClaimA: claimA, EvidenceA: numbersA[0], ClaimB: claimB, EvidenceB: numbersB[0],
+			ExtraA: numbersA[1:], ExtraB: numbersB[1:], Note: contradiction.Note,
 		})
 	}
 	for _, question := range draft.OpenQuestions {
@@ -731,14 +735,32 @@ func sourceDedupeKey(src report.Source) string {
 	return q
 }
 
-func firstEvidenceID(ids []int64, c *citer) (int64, bool) {
+func validEvidenceIDs(ids []int64, c *citer) []int64 {
+	out := make([]int64, 0, len(ids))
+	seen := make(map[int64]bool, len(ids))
 	for _, id := range ids {
 		canon := canonicalID(id, c)
-		if _, exists := c.rows[canon]; exists {
-			return canon, true
+		if _, exists := c.rows[canon]; !exists || seen[canon] {
+			continue
 		}
+		seen[canon] = true
+		out = append(out, canon)
 	}
-	return 0, false
+	return out
+}
+
+func (c *citer) numberIDs(ids []int64) []int {
+	out := make([]int, 0, len(ids))
+	seen := make(map[int]bool, len(ids))
+	for _, id := range ids {
+		n, ok := c.number(id)
+		if !ok || seen[n] {
+			continue
+		}
+		seen[n] = true
+		out = append(out, n)
+	}
+	return out
 }
 
 func canonicalID(id int64, c *citer) int64 {
