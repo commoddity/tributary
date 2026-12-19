@@ -30,12 +30,14 @@ type Answer struct {
 	Usage     model.Usage `json:"usage"`
 	Provider  string      `json:"provider"`
 	Model     string      `json:"model"`
+	AnswerAt  time.Time   `json:"answer_at,omitempty"`
 	JudgeCost model.Usage `json:"judge_usage"`
 	// JudgeProvider and JudgeModel name what judged the answer. A research answer
 	// has no provider or model of its own, so without these the judge bill prices
 	// at nothing and the cap cannot see it.
-	JudgeProvider string `json:"judge_provider,omitempty"`
-	JudgeModel    string `json:"judge_model,omitempty"`
+	JudgeProvider string    `json:"judge_provider,omitempty"`
+	JudgeModel    string    `json:"judge_model,omitempty"`
+	JudgeAt       time.Time `json:"judge_at,omitempty"`
 	// JudgementAttempts is how many judge calls this answer took. A malformed
 	// reply is retried once, so two means the judge failed first time.
 	JudgementAttempts int                  `json:"judgement_attempts,omitempty"`
@@ -208,7 +210,7 @@ func (r *Runner) JudgeAnswerWith(ctx context.Context, q Question, a Answer, opts
 	res, err := r.judge(ctx, q, out.Text, out.Passages)
 	out.JudgementAttempts = res.attempts
 	out.JudgeCost = res.usage
-	out.JudgeProvider, out.JudgeModel = res.provider, res.modelName
+	out.JudgeProvider, out.JudgeModel, out.JudgeAt = res.provider, res.modelName, res.at
 	if err != nil {
 		out.Err = err.Error()
 		return out
@@ -262,19 +264,17 @@ func judgePricing(a Answer) (provider, modelName string) {
 }
 
 // Cost prices one answer's spend, including the judge call, so a caller that
-// produces its own answers can report what they cost.
+// produces its own answers can report what they cost. Each call is priced at
+// the sheet in force when it ran; a call with no recorded time prices at peak.
 func Cost(a Answer, prices model.PriceTable) float64 {
 	jp, jm := judgePricing(a)
-	return a.Usage.WithCost(prices, a.Provider, a.Model).USD +
-		a.JudgeCost.WithCost(prices, jp, jm).USD
+	return a.Usage.WithCostAt(prices, a.Provider, a.Model, a.AnswerAt).USD +
+		a.JudgeCost.WithCostAt(prices, jp, jm, a.JudgeAt).USD
 }
 
 // cost prices one answer's spend, including the judge call.
 func (r *Runner) cost(a Answer) float64 {
-	jp, jm := judgePricing(a)
-	total := a.Usage.WithCost(r.opts.Prices, a.Provider, a.Model).USD +
-		a.JudgeCost.WithCost(r.opts.Prices, jp, jm).USD
-	return total
+	return Cost(a, r.opts.Prices)
 }
 
 func (r *Runner) runOne(ctx context.Context, q Question) Answer {
@@ -302,6 +302,7 @@ func (r *Runner) runOne(ctx context.Context, q Question) Answer {
 			out.Usage = ev.Usage
 			out.Provider = ev.Provider
 			out.Model = ev.Model
+			out.AnswerAt = time.Now().UTC()
 		}
 		return nil
 	}
@@ -323,7 +324,7 @@ func (r *Runner) runOne(ctx context.Context, q Question) Answer {
 	res, err := r.judge(ctx, q, out.Text, out.Passages)
 	out.JudgementAttempts = res.attempts
 	out.JudgeCost = res.usage
-	out.JudgeProvider, out.JudgeModel = res.provider, res.modelName
+	out.JudgeProvider, out.JudgeModel, out.JudgeAt = res.provider, res.modelName, res.at
 	if err != nil {
 		out.Err = err.Error()
 		return out
@@ -365,11 +366,12 @@ func (r *Runner) runUngrounded(ctx context.Context, q Question, out Answer) Answ
 	out.Usage = resp.Usage
 	out.Provider = resp.Provider
 	out.Model = resp.Model
+	out.AnswerAt = time.Now().UTC()
 
 	res, err := r.judgeUngrounded(ctx, q, out.Text)
 	out.JudgementAttempts = res.attempts
 	out.JudgeCost = res.usage
-	out.JudgeProvider, out.JudgeModel = res.provider, res.modelName
+	out.JudgeProvider, out.JudgeModel, out.JudgeAt = res.provider, res.modelName, res.at
 	if err != nil {
 		out.Err = err.Error()
 		return out
@@ -398,6 +400,7 @@ type judgeResult struct {
 	attempts  int
 	provider  string
 	modelName string
+	at        time.Time
 }
 
 // judgeUngrounded scores a no-retrieval answer.
@@ -424,23 +427,24 @@ func (r *Runner) judgeUngrounded(ctx context.Context, q Question, answer string)
 	}
 	var usage model.Usage
 	provider, modelName := "", ""
+	at := time.Now().UTC()
 	for attempt := 1; attempt <= maxJudgeAttempts; attempt++ {
 		resp, gerr := r.opts.Chain.Generate(ctx, req)
 		usage = usageSum(usage, resp.Usage)
 		provider, modelName = resp.Provider, resp.Model
 		if gerr != nil {
-			return judgeResult{usage: usage, attempts: attempt, provider: provider, modelName: modelName},
+			return judgeResult{usage: usage, attempts: attempt, provider: provider, modelName: modelName, at: at},
 				fmt.Errorf("evals: judge call: %w", gerr)
 		}
 		j, perr := ParseUngroundedJudgement(resp.Text, q)
 		if perr == nil {
-			return judgeResult{judgement: j, usage: usage, attempts: attempt, provider: provider, modelName: modelName}, nil
+			return judgeResult{judgement: j, usage: usage, attempts: attempt, provider: provider, modelName: modelName, at: at}, nil
 		}
 		if !ShouldRetryJudgement(req, perr) || attempt == maxJudgeAttempts {
-			return judgeResult{usage: usage, attempts: attempt, provider: provider, modelName: modelName}, perr
+			return judgeResult{usage: usage, attempts: attempt, provider: provider, modelName: modelName, at: at}, perr
 		}
 	}
-	return judgeResult{usage: usage, attempts: maxJudgeAttempts, provider: provider, modelName: modelName},
+	return judgeResult{usage: usage, attempts: maxJudgeAttempts, provider: provider, modelName: modelName, at: at},
 		fmt.Errorf("evals: judge failed after %d attempts", maxJudgeAttempts)
 }
 
@@ -519,25 +523,26 @@ func (r *Runner) judge(ctx context.Context, q Question, answer string, passages 
 
 	var usage model.Usage
 	provider, modelName := "", ""
+	at := time.Now().UTC()
 	for attempt := 1; attempt <= maxJudgeAttempts; attempt++ {
 		resp, err := r.opts.Chain.Generate(ctx, req)
 		usage = usageSum(usage, resp.Usage)
 		provider, modelName = resp.Provider, resp.Model
 		if err != nil {
-			return judgeResult{usage: usage, attempts: attempt, provider: provider, modelName: modelName},
+			return judgeResult{usage: usage, attempts: attempt, provider: provider, modelName: modelName, at: at},
 				fmt.Errorf("evals: judge call: %w", err)
 		}
 		j, perr := ParseMainJudgement(resp.Text, q)
 		if perr == nil {
-			return judgeResult{judgement: j, usage: usage, attempts: attempt, provider: provider, modelName: modelName}, nil
+			return judgeResult{judgement: j, usage: usage, attempts: attempt, provider: provider, modelName: modelName, at: at}, nil
 		}
 		if !ShouldRetryJudgement(req, perr) || attempt == maxJudgeAttempts {
-			return judgeResult{usage: usage, attempts: attempt, provider: provider, modelName: modelName}, perr
+			return judgeResult{usage: usage, attempts: attempt, provider: provider, modelName: modelName, at: at}, perr
 		}
 		r.log().Warn("eval_judge_retry",
 			slog.String("question", q.ID), slog.Int("attempt", attempt), slog.String("error_class", perr.Error()))
 	}
-	return judgeResult{usage: usage, attempts: maxJudgeAttempts, provider: provider, modelName: modelName},
+	return judgeResult{usage: usage, attempts: maxJudgeAttempts, provider: provider, modelName: modelName, at: at},
 		fmt.Errorf("evals: judge failed after %d attempts", maxJudgeAttempts)
 }
 

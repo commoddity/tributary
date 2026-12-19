@@ -111,6 +111,23 @@ stops on actual spend.
 - Changing price tables, adding providers, or rebuilding the eval harness.
 - Live paid eval runs (manual, explicit cap only).
 
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S1 | V0B F05 T22 S1 Record the operating files and phase stubs. | — |
+| S2 | V0B F05 T22 S2 Price eval calls at the sheet in force when they ran. | — |
+
+## Verification
+
+- `make verify` green.
+- Definition of done: `planning/checklists/definition-of-done.md`.
+
+## Files Modified
+
+- `backend/evals/run.go`
+- `backend/evals/cost_bill_test.go`
+
 ## Notes
 
 - Absorbed from `FUTURE.md` (old F08). Extend `tributary-cli eval` and the existing
