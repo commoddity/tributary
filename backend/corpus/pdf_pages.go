@@ -11,9 +11,15 @@ import (
 	"github.com/go-richdoc/richdoc"
 )
 
-var (
-	pdfSpaceThreshold = 0.2
+const (
+	pdfPositionalSpaceThreshold = 0.2
+	pdfExplicitSpaceThreshold   = 0.7
 )
+
+type pdfLexicon struct {
+	hyphenated map[string]int
+	plain      map[string]int
+}
 
 func pdfPages(doc *reader.Document) []document.Page {
 	byPage := make([][]extract.Run, 0, doc.PageCount())
@@ -24,20 +30,61 @@ func pdfPages(doc *reader.Document) []document.Page {
 		}
 		byPage = append(byPage, runs)
 	}
+	threshold := pdfSpaceThreshold(byPage)
 	bodySize := pdfBodySize(byPage)
 	for i := range byPage {
-		byPage[i] = pdfDropSuperscriptLines(byPage[i], bodySize)
+		byPage[i] = pdfDropSuperscriptLines(byPage[i], bodySize, threshold)
 	}
+	lex := pdfBuildLexicon(byPage, threshold)
 	levels := pdfHeadingLevels(byPage)
 	out := make([]document.Page, 0, len(byPage))
 	for i, runs := range byPage {
 		lines := pdfGroupLines(runs)
 		out = append(out, document.Page{
 			Number: i + 1,
-			Blocks: pdfBlocks(lines, pdfTablesBelowHeadings(lines, levels, i+1), levels),
+			Blocks: pdfBlocks(lines, pdfTablesBelowHeadings(lines, levels, i+1), levels, threshold, lex),
 		})
 	}
 	return out
+}
+
+func pdfSpaceThreshold(byPage [][]extract.Run) float64 {
+	total, spaced := 0, 0
+	for _, runs := range byPage {
+		for _, r := range runs {
+			if strings.TrimSpace(r.Text) == "" {
+				continue
+			}
+			total++
+			if strings.ContainsAny(r.Text, " \t\n") {
+				spaced++
+			}
+		}
+	}
+	if total > 0 && spaced*8 > total {
+		return pdfExplicitSpaceThreshold
+	}
+	return pdfPositionalSpaceThreshold
+}
+
+func pdfBuildLexicon(byPage [][]extract.Run, threshold float64) *pdfLexicon {
+	lex := &pdfLexicon{hyphenated: map[string]int{}, plain: map[string]int{}}
+	for _, runs := range byPage {
+		for _, line := range pdfGroupLines(runs) {
+			for _, tok := range strings.Fields(pdfJoinLine(line, threshold)) {
+				tok = strings.ToLower(strings.Trim(tok, ".,;:!?\"'“”‘’()[]{}<>—–-"))
+				if len(tok) < 3 {
+					continue
+				}
+				if strings.Contains(tok, "-") {
+					lex.hyphenated[tok]++
+					continue
+				}
+				lex.plain[tok]++
+			}
+		}
+	}
+	return lex
 }
 
 func pdfBodySize(byPage [][]extract.Run) float64 {
@@ -60,14 +107,14 @@ func pdfBodySize(byPage [][]extract.Run) float64 {
 
 var pdfFootnoteSymbols = map[string]bool{"*": true, "†": true, "‡": true, "§": true}
 
-func pdfDropSuperscriptLines(runs []extract.Run, bodySize float64) []extract.Run {
+func pdfDropSuperscriptLines(runs []extract.Run, bodySize, threshold float64) []extract.Run {
 	if bodySize <= 0 {
 		return runs
 	}
 	lines := pdfGroupLines(runs)
 	out := make([]extract.Run, 0, len(runs))
 	for _, line := range lines {
-		if isSuperscriptMarkerLine(line, bodySize) {
+		if isSuperscriptMarkerLine(line, bodySize, threshold) {
 			continue
 		}
 		out = append(out, line...)
@@ -75,11 +122,11 @@ func pdfDropSuperscriptLines(runs []extract.Run, bodySize float64) []extract.Run
 	return out
 }
 
-func isSuperscriptMarkerLine(line []extract.Run, bodySize float64) bool {
+func isSuperscriptMarkerLine(line []extract.Run, bodySize, threshold float64) bool {
 	if len(line) == 0 || len(line) > 2 {
 		return false
 	}
-	text := strings.TrimSpace(pdfJoinLine(line))
+	text := strings.TrimSpace(pdfJoinLine(line, threshold))
 	if text == "" || len([]rune(text)) > 3 {
 		return false
 	}
@@ -126,13 +173,13 @@ func pdfSameLine(a, b extract.Run) bool {
 	return d < tol && d > -tol
 }
 
-func pdfJoinLine(line []extract.Run) string {
+func pdfJoinLine(line []extract.Run, threshold float64) string {
 	var out strings.Builder
 	for i, r := range line {
 		if i > 0 {
 			prev := line[i-1]
 			gap := r.X - (prev.X + prev.Width)
-			if pdfWantsSpace(prev, r, gap) {
+			if pdfWantsSpace(prev, r, gap, threshold) {
 				out.WriteByte(' ')
 			}
 		}
@@ -141,7 +188,7 @@ func pdfJoinLine(line []extract.Run) string {
 	return strings.TrimRight(out.String(), " ")
 }
 
-func pdfWantsSpace(prev, next extract.Run, gap float64) bool {
+func pdfWantsSpace(prev, next extract.Run, gap, threshold float64) bool {
 	if strings.HasSuffix(prev.Text, " ") || strings.HasPrefix(next.Text, " ") {
 		return false
 	}
@@ -149,7 +196,7 @@ func pdfWantsSpace(prev, next extract.Run, gap float64) bool {
 	if space <= 0 {
 		space = prev.Size * 0.25
 	}
-	return gap > space*pdfSpaceThreshold
+	return gap > space*threshold
 }
 
 func pdfHeadingLevels(byPage [][]extract.Run) map[int]int {
@@ -224,8 +271,8 @@ func pdfTablesBelowHeadings(lines [][]extract.Run, levels map[int]int, page int)
 	return extract.TablesInRuns(rest, page, extract.TableOptions{})
 }
 
-func pdfBlocks(lines [][]extract.Run, tables []extract.Table, levels map[int]int) []richdoc.Block {
-	b := pdfBuilder{levels: levels, tables: tables, inTable: -1}
+func pdfBlocks(lines [][]extract.Run, tables []extract.Table, levels map[int]int, threshold float64, lex *pdfLexicon) []richdoc.Block {
+	b := pdfBuilder{levels: levels, tables: tables, inTable: -1, threshold: threshold, lex: lex}
 	for _, line := range lines {
 		b.take(line)
 	}
@@ -234,9 +281,11 @@ func pdfBlocks(lines [][]extract.Run, tables []extract.Table, levels map[int]int
 }
 
 type pdfBuilder struct {
-	out    []richdoc.Block
-	levels map[int]int
-	tables []extract.Table
+	out       []richdoc.Block
+	levels    map[int]int
+	tables    []extract.Table
+	threshold float64
+	lex       *pdfLexicon
 
 	para        []string
 	items       []string
@@ -250,7 +299,7 @@ const pdfParagraphBreak = 1.8
 
 func (b *pdfBuilder) take(line []extract.Run) {
 	defer func() { b.prev = line }()
-	said := pdfJoinLine(line)
+	said := pdfJoinLine(line, b.threshold)
 	if strings.TrimSpace(said) == "" {
 		return
 	}
@@ -258,7 +307,7 @@ func (b *pdfBuilder) take(line []extract.Run) {
 		size := pdfRound(pdfLineSize(line))
 		if h, ok := b.lastHeading(); ok && b.headingSize == size && !b.far(line) {
 			b.out[len(b.out)-1] = richdoc.Heading{
-				Level: h.Level, Inlines: pdfInlines(pdfJoin(pdfInlineText(h.Inlines), said)),
+				Level: h.Level, Inlines: pdfInlines(pdfJoinLex(pdfInlineText(h.Inlines), said, b.lex)),
 			}
 			return
 		}
@@ -275,7 +324,7 @@ func (b *pdfBuilder) take(line []extract.Run) {
 		}
 		return
 	}
-	if mark, rest, ok := pdfListMark(line); ok {
+	if mark, rest, ok := pdfListMark(line, b.threshold); ok {
 		if len(b.items) > 0 && mark != b.mark {
 			b.flush()
 		}
@@ -287,7 +336,7 @@ func (b *pdfBuilder) take(line []extract.Run) {
 		b.flush()
 	}
 	if len(b.items) > 0 {
-		b.items[len(b.items)-1] = pdfJoin(b.items[len(b.items)-1], said)
+		b.items[len(b.items)-1] = pdfJoinLex(b.items[len(b.items)-1], said, b.lex)
 		return
 	}
 	b.para = append(b.para, said)
@@ -324,7 +373,7 @@ func (b *pdfBuilder) tableAt(line []extract.Run) (int, bool) {
 
 func (b *pdfBuilder) flush() {
 	if len(b.para) > 0 {
-		b.out = append(b.out, richdoc.Paragraph{Inlines: pdfInlines(pdfJoinAll(b.para))})
+		b.out = append(b.out, richdoc.Paragraph{Inlines: pdfInlines(pdfJoinAll(b.para, b.lex))})
 		b.para = nil
 	}
 	if len(b.items) > 0 {
@@ -339,19 +388,23 @@ func (b *pdfBuilder) flush() {
 	}
 }
 
-func pdfJoinAll(lines []string) string {
+func pdfJoinAll(lines []string, lex *pdfLexicon) string {
 	out := lines[0]
 	for _, line := range lines[1:] {
-		out = pdfJoin(out, line)
+		out = pdfJoinLex(out, line, lex)
 	}
 	return out
 }
 
 func pdfJoin(before, next string) string {
+	return pdfJoinLex(before, next, nil)
+}
+
+func pdfJoinLex(before, next string, lex *pdfLexicon) string {
 	if strings.HasSuffix(before, "-") && !strings.HasSuffix(before, "--") {
 		left := pdfTrailingWord(strings.TrimRight(before, "-"))
 		right := pdfLeadingWord(next)
-		if pdfKeepHyphen(left, right) {
+		if pdfKeepHyphenLex(left, right, lex) {
 			return before + next
 		}
 		return strings.TrimRight(before, "-") + next
@@ -379,7 +432,17 @@ func isAlphaNum(b byte) bool {
 	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
 }
 
-func pdfKeepHyphen(left, right string) bool {
+func pdfKeepHyphenLex(left, right string, lex *pdfLexicon) bool {
+	if lex != nil && left != "" && right != "" {
+		with := lex.hyphenated[left+"-"+right]
+		without := lex.plain[left+right]
+		if with > 0 && with >= without {
+			return true
+		}
+		if without > 0 {
+			return false
+		}
+	}
 	for _, p := range preservedHyphenPrefixes {
 		if left == p {
 			return true
@@ -438,7 +501,7 @@ func pdfCells(row []string) []richdoc.Cell {
 	return out
 }
 
-func pdfListMark(line []extract.Run) (mark, rest string, ok bool) {
+func pdfListMark(line []extract.Run, threshold float64) (mark, rest string, ok bool) {
 	if len(line) < 2 {
 		return "", "", false
 	}
@@ -451,5 +514,5 @@ func pdfListMark(line []extract.Run) (mark, rest string, ok bool) {
 			return "", "", false
 		}
 	}
-	return first, pdfJoinLine(line[1:]), true
+	return first, pdfJoinLine(line[1:], threshold), true
 }

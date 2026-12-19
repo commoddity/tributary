@@ -224,7 +224,7 @@ func TestDropEPUBDotLeaderSections_removesBodyTOCWithDots(t *testing.T) {
 func TestPDFWantsSpace_keepsTightlyJustifiedWordGaps(t *testing.T) {
 	prev := extract.Run{Text: "during", X: 78.3, Width: 25.7, Size: 10, Space: 4.78}
 	next := extract.Run{Text: "the", X: 105.3, Width: 12.1, Size: 10, Space: 4.78}
-	if !pdfWantsSpace(prev, next, 105.3-(78.3+25.7)) {
+	if !pdfWantsSpace(prev, next, 105.3-(78.3+25.7), pdfPositionalSpaceThreshold) {
 		t.Fatal("word gap at 0.29 of a space was not recognised")
 	}
 }
@@ -232,8 +232,40 @@ func TestPDFWantsSpace_keepsTightlyJustifiedWordGaps(t *testing.T) {
 func TestPDFWantsSpace_joinsKerningPieces(t *testing.T) {
 	prev := extract.Run{Text: "ideolog", X: 100, Width: 22.5, Size: 10, Space: 2.5}
 	next := extract.Run{Text: "y", X: 122.4, Width: 2.4, Size: 10, Space: 2.5}
-	if pdfWantsSpace(prev, next, 122.4-(100+22.5)) {
+	if pdfWantsSpace(prev, next, 122.4-(100+22.5), pdfPositionalSpaceThreshold) {
 		t.Fatal("kerning gap was read as a space")
+	}
+}
+
+func TestPDFWantsSpace_keepsKerningInsideWordsWithExplicitSpaces(t *testing.T) {
+	prev := extract.Run{Text: "inter", X: 100, Width: 22.5, Size: 11, Space: 2.19}
+	next := extract.Run{Text: "vention", X: 123.6, Width: 30, Size: 11, Space: 2.19}
+	if pdfWantsSpace(prev, next, 123.6-(100+22.5), pdfExplicitSpaceThreshold) {
+		t.Fatal("kerning gap inside a word was read as a space")
+	}
+}
+
+func TestPDFSpaceThreshold_detectsExplicitRuns(t *testing.T) {
+	positional := [][]extract.Run{{{Text: "capitalism"}, {Text: "during"}}}
+	explicit := [][]extract.Run{{{Text: "capitalism during"}, {Text: "the last"}}}
+	if got := pdfSpaceThreshold(positional); got != pdfPositionalSpaceThreshold {
+		t.Fatalf("positional threshold = %.1f", got)
+	}
+	if got := pdfSpaceThreshold(explicit); got != pdfExplicitSpaceThreshold {
+		t.Fatalf("explicit threshold = %.1f", got)
+	}
+}
+
+func TestPDFKeepHyphenLex_prefersWordFormsInDocument(t *testing.T) {
+	lex := &pdfLexicon{
+		hyphenated: map[string]int{"co-operation": 4},
+		plain:      map[string]int{"developed": 5, "operation": 1},
+	}
+	if !pdfKeepHyphenLex("co", "operation", lex) {
+		t.Fatal("hyphenated compound present in document was dropped")
+	}
+	if pdfKeepHyphenLex("de", "veloped", lex) {
+		t.Fatal("soft hyphen was kept even though the plain word appears in the document")
 	}
 }
 
@@ -242,7 +274,7 @@ func TestPDFDropSuperscriptLines_removesOwnLineMarkers(t *testing.T) {
 		{Text: "49", X: 68, Y: 570, Width: 6, Size: 5.5, Space: 2},
 		{Text: "Early on the morning of March 6, 1942", X: 60, Y: 567, Width: 180, Size: 9.5, Space: 2},
 	}
-	got := pdfDropSuperscriptLines(runs, 9.5)
+	got := pdfDropSuperscriptLines(runs, 9.5, pdfPositionalSpaceThreshold)
 	for _, r := range got {
 		if r.Text == "49" {
 			t.Fatal("superscript marker line survived")
