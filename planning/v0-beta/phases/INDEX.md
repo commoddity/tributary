@@ -63,7 +63,7 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | T27 | F05 | [Add the clarification eval arm](./F05/T27-clarification-eval-arm.md) | ✅ | T26 | T28 | L7 | Grounded short answers in the eval runner |
 | T28 | F05 | [Create the research-quality skill and report template](./F05/T28-research-quality-skill.md) | ✅ | T27 | T29 | L6 | Three methods, review report, human approval gate |
 | T29 | F05 | [Add the beta-tester feedback intake template](./F05/T29-beta-feedback-intake.md) | ✅ | T28 | T30 | L6 | Free-form tester reports map to the finding list |
-| T30 | F05 | [F05 proof](./F05/T30-f05-proof.md) | Pending | T29 | T31 | L8 | Full pass with cap; one approved finding fixed with a test |
+| T30 | F05 | [F05 proof](./F05/T30-f05-proof.md) | Planned | T29 | T31 | L8 | Full pass with cap; one approved finding fixed with a test |
 | T31 | F07 | [Reorganize the docs site into three audience tracks](./F07/T31-docs-audience-tracks.md) | Pending | T30 | T32 | L6 | Three tracks; Reference and Decisions under Technical |
 | T32 | F07 | [Pin the Archify renderer](./F07/T32-pin-archify.md) | Pending | T31 | T33 | L6 | Moved from old F15 T81; Archify v3.3.5 in a gitignored cache |
 | T33 | F07 | [Publish the runtime architecture diagram](./F07/T33-architecture-diagram.md) | Pending | T32 | T34 | L7 | Moved from old F15 T82; Architecture page iframe |
