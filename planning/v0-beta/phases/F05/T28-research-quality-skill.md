@@ -1,6 +1,6 @@
 # T28 — Create the research-quality skill and report template
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F05
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T27
@@ -31,30 +31,47 @@ workflow.
 | 2026-12-16 | created | — | Pending | stub from the confirmed F05 intent | |
 | 2026-12-19 | planned | Pending | Planned | plan recorded | |
 | 2026-12-19 | started | Planned | InProgress | executing T28 | |
+| 2026-12-19 | completed | InProgress | Done | all acceptance criteria met; verify green | |
 
 ## Requirements
 
-- [ ] A new skill orchestrates research sessions for any method (`literature-review`,
+- [x] A new skill orchestrates research sessions for any method (`literature-review`,
       `compare-sources`, `build-a-timeline`, and `simple-retrieval` once F04 lands),
       drawing questions from the example-question pool (or a private set), under an
       explicit cost cap confirmed at run time.
-- [ ] The report records each question's exact text, pool id and method and includes a
+- [x] The report records each question's exact text, pool id and method and includes a
       before/after comparison section when the same question is re-run, so harness
       changes can be measured.
-- [ ] The report is written under a gitignored output path from a tracked template and
+- [x] The report is written under a gitignored output path from a tracked template and
       lists failing checks, unsupported/uncited claims, inconsistencies, shape/coverage
       errors, unanswered sub-questions or works, and citation-support failures.
-- [ ] The loop never fixes anything automatically; on explicit approval it helps draft
+- [x] The loop never fixes anything automatically; on explicit approval it helps draft
       and apply fixes with tests, with human approval as the only middle step.
-- [ ] Findings and reports derived from the live corpus stay under gitignored/private
+- [x] Findings and reports derived from the live corpus stay under gitignored/private
       paths; no private material in tracked files; tests, lint and CI make no paid call.
-- [ ] The skill's run is exercised with fakes or a dry run proving the report shape and
+- [x] The skill's run is exercised with fakes or a dry run proving the report shape and
       the approval gate; `make verify` green.
 
 ## Verification
 
-- `make verify` green.
-- Definition of done: `planning/checklists/definition-of-done.md`.
+- `make verify` green on 2026-12-19: golangci-lint 0 issues, lint checks clean, `go test ./...` ok, web lint/typecheck/test/build ok, Go build ok, fixture-term scan clean.
+- `go -C backend test ./evals/ -run TestResearchQuality` passes.
+- Definition of done: `planning/checklists/definition-of-done.md` applied.
+- Security: not applicable — no untrusted input, auth, or secrets changed.
+- Observability: skill orchestration and template only; tests use neutral fixtures with no paid API call.
+- Docs: `.cursor/rules/general.mdc` lists `/research-quality`; `docs/src/content/docs/evaluation.md` documents the skill, template, output path, cost cap, and approval gate.
+
+## Execution plan (filled by /task-1-plan)
+
+**Date:** 2026-12-19
+**Codebase snapshot:** T27 complete at `78c7e6b0`; `backend/evals/` has
+template-pinning tests; `GET /v1/research/suggestions` serves the pools;
+`evals.PrivateOutDir` is `backend/evals/out`.
+**Stage:** v0-beta (`planning/ACTIVE`)
+**Feature:** F05 (stage-local id)
+**Task:** T28
+**Behavior change:** yes
+**Irreversible:** no
 
 ### Context for executor
 - Goal: add the manual `/research-quality` skill and its tracked report template. The
@@ -217,7 +234,28 @@ workflow.
 | S | Subject | SHA |
 | - | ------- | --- |
 | S1 | V0B F05 T28 S1 Record the execution plan for the research-quality skill and report template. | 59417357 |
-| S2 | V0B F05 T28 S2 Add the research-quality skill and report template. | — |
+| S2 | V0B F05 T28 S2 Add the research-quality skill and report template. | 47a81367 |
+| S3 | V0B F05 T28 S3 Document the research-quality skill and close out. | — |
+
+## Learnings
+
+- The loop stays a skill orchestrating `tributary-cli eval run` rather than a new CLI command, matching the intent (decision 6).
+- Pinning tracked Markdown templates with a repo-root-reading test in `backend/evals/` follows the existing `intake_sheet_test.go` / `form_guide_test.go` pattern and works in `make verify` with no DB or model.
+- The template's placeholder fixture test proves the report shape and approval gate without recording any live-corpus text.
+
+## Files Modified
+
+- `.cursor/skills/research-quality/SKILL.md`
+- `.cursor/skills/research-quality/report-template.md`
+- `backend/evals/research_quality_template_test.go`
+- `.cursor/rules/general.mdc`
+- `docs/src/content/docs/evaluation.md`
+- `planning/v0-beta/phases/F05/T28-research-quality-skill.md`
+- `planning/v0-beta/phases/INDEX.md`
+
+## Manual test
+
+Nothing to test — the skill's live paid run is T30 and requires a human-confirmed cost cap; the template shape and approval gate are pinned by `go -C backend test ./evals/ -run TestResearchQuality`.
 
 ## Notes
 
