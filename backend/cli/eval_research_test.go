@@ -14,6 +14,7 @@ import (
 // fakeDriver scripts a research job's states so the drive loop can be tested without
 // a database. The loop's whole job is to stop in the right place, which is exactly
 // what a scripted sequence proves and a real service proves slowly.
+
 type fakeDriver struct {
 	states  []string
 	step    int
@@ -25,10 +26,18 @@ type fakeDriver struct {
 	// approvals counts how many times the loop waived the plan checkpoint, so a test can
 	// assert a retried plan was released rather than left waiting.
 	approvals int
+	// spend is the job's recorded spend, which a test sets to check the arm bills it.
+	spend float64
+	// spendErr makes spend lookup fail, so a test can check it is reported.
+	spendErr error
 }
 
 func (f *fakeDriver) Start(context.Context, string, string) (researchJob, error) {
 	return researchJob{ID: uuid.New(), State: "planning"}, nil
+}
+
+func (f *fakeDriver) Spend(context.Context, uuid.UUID) (float64, error) {
+	return f.spend, f.spendErr
 }
 
 func (f *fakeDriver) Bundle(context.Context, uuid.UUID) (research.Bundle, error) {
@@ -142,8 +151,6 @@ func TestDriveResearchJob_approvesAgainAfterAPlanRetry(t *testing.T) {
 	}
 }
 
-// TestDriveResearchJob_propagatesAStepFailure checks that a failing step is reported
-// with its step number, so a retry loop is diagnosable from the report.
 func TestDriveResearchJob_propagatesAStepFailure(t *testing.T) {
 	d := &fakeDriver{states: []string{"harvesting"}, runErr: errors.New("model unavailable")}
 	_, err := driveResearchJob(t.Context(), d, "owner", researchJob{ID: uuid.New(), State: "planning"})
@@ -155,8 +162,6 @@ func TestDriveResearchJob_propagatesAStepFailure(t *testing.T) {
 	}
 }
 
-// TestTerminalJobState pins which states will not advance. A new state added to the
-// research machine must be classified deliberately rather than assumed runnable.
 func TestTerminalJobState(t *testing.T) {
 	terminal := []string{"done", "failed", "cancelled"}
 	for _, s := range terminal {

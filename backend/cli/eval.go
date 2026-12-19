@@ -28,6 +28,7 @@ import (
 	"github.com/commoddity/tributary/backend/research"
 	"github.com/commoddity/tributary/backend/search"
 	"github.com/commoddity/tributary/backend/stack"
+	usagepkg "github.com/commoddity/tributary/backend/usage"
 	"github.com/google/uuid"
 	"go.yaml.in/yaml/v4"
 )
@@ -281,6 +282,14 @@ type evalRetrievalDeps struct {
 	log       *slog.Logger
 	stdout    io.Writer
 	stderr    io.Writer
+	prices    *model.PriceTable
+}
+
+func (d evalRetrievalDeps) priceTable() model.PriceTable {
+	if d.prices != nil {
+		return *d.prices
+	}
+	return model.NewPricesFromConfig(d.cfg.Models)
 }
 
 func (d evalRetrievalDeps) writeBundle(questionID string, bundle research.Bundle) {
@@ -390,7 +399,7 @@ func evalBaselines(ctx context.Context, d evalRetrievalDeps, baselines []evals.B
 			}
 			cmp.Baselines = append(cmp.Baselines, res)
 		case evals.BaselineResearch:
-			chain, cerr := model.NewChainFromConfig(ctx, d.cfg.Models, d.cfg.ModelAPIKeys, &model.RefusalDetector{}, nil)
+			chain, cerr := model.NewChainFromConfig(ctx, d.cfg.Models, d.cfg.ModelAPIKeys, &model.RefusalDetector{}, usagepkg.ChainRecorder{})
 			if cerr != nil {
 				return cmp, fmt.Errorf("evals: build chain for research: %w", cerr)
 			}
@@ -484,6 +493,7 @@ type researchJobDriver interface {
 	Approve(ctx context.Context, owner string, id uuid.UUID) error
 	RunJob(ctx context.Context, worker string, id uuid.UUID) (bool, error)
 	State(ctx context.Context, id uuid.UUID) (string, error)
+	Spend(ctx context.Context, id uuid.UUID) (float64, error)
 	// Bundle returns the debug export for one job, so an eval run can keep the
 	// evidence, prompts and trace beside its score.
 	Bundle(ctx context.Context, id uuid.UUID) (research.Bundle, error)
@@ -534,6 +544,14 @@ func (d researchServiceDriver) State(ctx context.Context, id uuid.UUID) (string,
 	return job.State, nil
 }
 
+func (d researchServiceDriver) Spend(ctx context.Context, id uuid.UUID) (float64, error) {
+	job, err := d.svc.Engine.Backend.Get(ctx, id)
+	if err != nil {
+		return 0, err
+	}
+	return job.SpendUSD, nil
+}
+
 func (d researchServiceDriver) Bundle(ctx context.Context, id uuid.UUID) (research.Bundle, error) {
 	return d.svc.DebugJobBundle(ctx, id)
 }
@@ -547,6 +565,17 @@ func terminalJobState(state string) bool {
 		return true
 	}
 	return false
+}
+
+// researchJobSpend returns a job's recorded spend, or zero when it cannot be read.
+// A job that failed mid-run still spent money, so the caller counts whatever the
+// driver reports even when the state is not done.
+func researchJobSpend(ctx context.Context, driver researchJobDriver, id uuid.UUID) float64 {
+	spend, err := driver.Spend(ctx, id)
+	if err != nil {
+		return 0
+	}
+	return spend
 }
 
 // driveResearchJob advances one job to a terminal state and reports what stopped it.
@@ -625,21 +654,24 @@ func startResearchJob(ctx context.Context, driver researchJobDriver, owner strin
 }
 
 func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model.Chain, maxCost float64) (evals.BaselineResult, error) {
-	out := evals.BaselineResult{Baseline: evals.BaselineResearch}
 	svc, err := stack.NewResearchService(d.cfg, d.st, d.retriever, chain, d.log.Handler())
 	if err != nil {
 		return evals.BaselineResult{}, err
 	}
-	driver := researchServiceDriver{svc: svc}
+	return runResearchBaseline(ctx, d, chain, researchServiceDriver{svc: svc}, maxCost)
+}
 
+func runResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model.Chain, driver researchJobDriver, maxCost float64) (evals.BaselineResult, error) {
+	out := evals.BaselineResult{Baseline: evals.BaselineResearch}
 	judge := evals.NewRunner(evals.Options{
 		Set: d.set, Chain: chain, Prompts: internprompts.Loader{}, Log: d.log,
-		Prices:    model.NewPricesFromConfig(d.cfg.Models),
+		Prices:    d.priceTable(),
 		MaxCost:   evals.USD(maxCost),
 		JudgeRole: model.RoleUtility,
 	})
 
 	owner := "eval-" + evals.HashFilePath(d.setPath)
+	prices := d.priceTable()
 	spent := 0.0
 	finished := make(map[string]finishedJob, len(d.set.Questions))
 	for _, q := range d.set.Questions {
@@ -664,8 +696,14 @@ func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model
 		state, derr := driveResearchJob(ctx, driver, owner, job)
 		if derr != nil {
 			out.Notes = append(out.Notes, fmt.Sprintf("%s: %v", q.ID, derr))
+			spent += researchJobSpend(ctx, driver, job.ID)
 			continue
 		}
+		jobSpend, serr := driver.Spend(ctx, job.ID)
+		if serr != nil {
+			out.Notes = append(out.Notes, fmt.Sprintf("%s: spend could not be read: %v", q.ID, serr))
+		}
+		spent += jobSpend
 		if state != "done" {
 			out.Notes = append(out.Notes, fmt.Sprintf("%s: finished in %q, so its report was not scored", q.ID, state))
 			continue
@@ -723,12 +761,8 @@ func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model
 			out.Notes = append(out.Notes, fmt.Sprintf("%s: its debug bundle could not be written: %v", q.ID, berr))
 		}
 
-		cost := evals.Cost(ans, model.NewPricesFromConfig(d.cfg.Models))
-		jobCost := d.cfg.ResearchJobBudgetUSD
-		if jobCost <= 0 {
-			jobCost = 0.25
-		}
-		spent += cost + jobCost
+		cost := evals.Cost(ans, prices)
+		spent += cost
 	}
 	out.CostUSD = spent
 	out.Dimensions = dimensionRatesOf(out.Answers)
@@ -1581,7 +1615,6 @@ func evalCompareRuns(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// readReports loads every report.json under dir, one tree deep.
 func readReports(dir string) ([]evals.RunSample, error) {
 	var out []evals.RunSample
 	entries, err := os.ReadDir(dir)

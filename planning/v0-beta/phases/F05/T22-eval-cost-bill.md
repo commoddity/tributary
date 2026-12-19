@@ -115,8 +115,9 @@ stops on actual spend.
 
 | S | Subject | SHA |
 | - | ------- | --- |
-| S1 | V0B F05 T22 S1 Record the operating files and phase stubs. | — |
-| S2 | V0B F05 T22 S2 Price eval calls at the sheet in force when they ran. | — |
+| S1 | V0B F05 T22 S1 Record the operating files and phase stubs. | ba8351c3 |
+| S2 | V0B F05 T22 S2 Price eval calls at the sheet in force when they ran. | 3ebd377b |
+| S3 | V0B F05 T22 S3 Bill the research arm for each job's real spend. | — |
 
 ## Verification
 
