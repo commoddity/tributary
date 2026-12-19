@@ -14,6 +14,12 @@ The floating, capsule-based layout in the DeepSeek interface screenshots:
 - Floating right-side controls and a reader/configuration panel, without a
   full-height top bar or side rails.
 
+## Ordering (decided 2026-12-18)
+
+Scheduled after F08 and before the admin settings panel. The admin panel inherits this
+floating chrome (capsules, no top bar or rails, settings menu), so the chrome lands
+first; see [`admin-settings-panel.md`](admin-settings-panel.md).
+
 ## What exists today
 
 - Header in `frontend/src/App.vue` (`data-testid="app-header"`): logo, a `nav`

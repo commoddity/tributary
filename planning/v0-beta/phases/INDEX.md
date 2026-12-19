@@ -26,7 +26,7 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | F05 | North Star research quality | vertical user paths (run methods → review report → approve finding → fix with test) | [`v0-beta/intents/F05.md`](../intents/F05.md) (Confirmed) | T20–T30 |
 | F06 | Public VPS deployment | horizontal layers (public TLS host → persistent sessions → reverse tunnel → home ingest and backup/verify → proof on the VPS) | [`v0-beta/intents/F06.md`](../intents/F06.md) (Confirmed) | T50–T55 |
 | F07 | Docs site | horizontal layers (track structure → diagrams/F15 → learnings curation → additions and runbooks → proof) | [`v0-beta/intents/F07.md`](../intents/F07.md) (Confirmed) | T31–T44 |
-| F08 | Research quality judged by people who asked the questions | vertical user paths (peer asks → report runs → peer grades → agreement published) | [`v0-beta/intents/F08.md`](../intents/F08.md) (Confirmed) | T45–T49 |
+| F08 | Research quality judged by people who asked the questions | vertical user paths (peer asks → report runs → peer grades → agreement published; tester rates report and citations → done freezes snapshot → survey and citation feedback submitted → admin exports JSONL → improvement skill critiques feedback → human-approved fix) | [`v0-beta/intents/F08.md`](../intents/F08.md) (Confirmed) | T45–T62 |
 
 **Parallel work**: F07 (Docs site) and F08 (peer-judged quality) are independent of each other and may be worked in parallel (switch between their task branches at will); neither depends on the other. F06 follows both.
 
@@ -89,6 +89,13 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | T53 | F06 | [Run the scheduled ingest on the home backend only](./F06/T53-home-scheduled-ingest.md) | Pending | T52 | T54 | L6 | Home-only schedule; `tributary serve` stays no-fetch |
 | T54 | F06 | [Back up and non-destructively verify the home database](./F06/T54-db-backup-verify.md) | Pending | T53 | T55 | L6 | Daily pg_dump, 7 daily + 4 weekly, throwaway restore verify |
 | T55 | F06 | [F06 proof](./F06/T55-f06-proof.md) | Pending | T54 | — | L8 | HTTPS sign-in, corpus calls over tunnel, restart, restore |
+| T56 | F08 | [Beta-feedback config flag and beta-tester permission](./F08/T56-beta-feedback-flag-permission.md) | Pending | T49 | T57 | L3 | File-only `beta.feedback`; new `beta:feedback` permission (auth change, explicit yes) |
+| T57 | F08 | [Beta-feedback schema and versioned bad-reason lookup](./F08/T57-feedback-schema-lookup.md) | Pending | T56 | T58 | L3 | Feedback root snapshot, typed survey rows, citation ratings, seeded category lookup |
+| T58 | F08 | [Done snapshot and feedback-submission API](./F08/T58-snapshot-submission-api.md) | Pending | T57 | T59 | L5 | Frozen full-conversation snapshot, unavailable flags, immutable submit guarded by flag+permission |
+| T59 | F08 | [Beta-feedback UI in the report dock and citation popover](./F08/T59-feedback-ui.md) | Pending | T58 | T60 | L7 | Red destructive controls, report survey dock, citation good/bad + category, Done flow |
+| T60 | F08 | [Admin feedback API and JSONL export](./F08/T60-admin-api-jsonl-export.md) | Pending | T59 | T61 | L6 | Admin-only read routes; `tributary-cli` self-contained JSONL export under gitignored path |
+| T61 | F08 | [Beta-feedback improvement skill](./F08/T61-improvement-skill.md) | Pending | T60 | T62 | L6 | Extends latest F05 skill; clusters patterns, critiques claims against evidence, approval gate |
+| T62 | F08 | [F08 beta-feedback proof](./F08/T62-f08-beta-feedback-proof.md) | Pending | T61 | T50 | L8 | Flag/permission gating, immutable snapshot with follow-ups and debug data, export, skill dry run |
 
 No moved stubs remain awaiting numbering.
 
