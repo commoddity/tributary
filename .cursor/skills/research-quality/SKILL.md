@@ -1,0 +1,221 @@
+---
+name: research-quality
+description: >
+  Run one or more research-quality passes for any method (literature-review,
+  compare-sources, build-a-timeline, simple-retrieval) against questions drawn
+  from the example-question pool or a private set under an explicit cost cap,
+  write a human-readable review report from the tracked template under a
+  gitignored path, and stop for human approval. Never fixes anything
+  automatically. Manual only — /research-quality <methods> <questions-per-method>
+  <cost-cap-usd>.
+disable-model-invocation: true
+allowed-tools: Read, Grep, Glob, Bash, AskQuestion
+---
+
+# /research-quality — run research-quality passes and report findings
+
+This skill orchestrates the existing evaluation machinery (`tributary-cli eval
+run`, the stored reports and debug bundles, and the example-question pool). It
+is not a new CLI command and it adds no runner. It runs real research sessions
+over the questions the operator selects, inspects what came back, fills the
+tracked report template, writes the report under `backend/evals/out/research-quality/<run-id>/`,
+and **stops**. Selecting approved findings is the only route to a fix, and that
+fix is a separate, human-approved slice with tests.
+
+## Arguments
+
+```text
+/research-quality <methods> <questions-per-method> <cost-cap-usd>
+/research-quality literature-review,compare-sources,build-a-timeline,simple-retrieval 2 5.00
+```
+
+- `methods`: one or more of `literature-review`, `compare-sources`,
+  `build-a-timeline`, `simple-retrieval`. All four are the standard pass.
+- `questions-per-method`: how many questions to draw per method from the pool.
+- `cost-cap-usd`: the **explicit cap** for the whole pass. It is confirmed with
+  the human before any paid call. `research.job_budget_usd: 0.25` still bounds
+  each individual job.
+
+## Hard constraints
+
+1. **Never fix anything automatically.** The skill stops at the report and the
+   approval gate. No prompt edit, harness change, code change or test may happen
+   from a finding until the human marks that finding `approved`.
+2. **Explicit cost cap confirmed at run time.** Ask the human to confirm the
+   dollar cap via `AskQuestion` before running `eval run` without `--dry-run`.
+   The cap is passed to `--max-cost`. Never run a paid pass without it.
+3. **Private output only.** Every report and finding derived from the live
+   corpus goes under the gitignored `backend/evals/out/research-quality/<run-id>/`.
+   Tracked files stay neutral: no corpus text, no corpus names, no private terms.
+4. **No paid calls in tests, lint or CI.** Only a live manual pass, under the
+   confirmed cap, calls a model provider.
+5. **Record the question identity.** Every question row records the exact
+   question text, its pool id, and the method, so the same question can be
+   re-run later and compared before/after across harness changes.
+
+## Procedure
+
+### 1. Confirm the pass
+
+Ask the human for the methods, questions per method, and the dollar cap with
+`AskQuestion`. Do not start without an explicit yes to the cap.
+
+### 2. Draw questions
+
+Questions come from the example-question pool or a private set.
+
+**From the pool (default).** Read the pool either from the running API or from
+the database:
+
+```bash
+curl -s "$TRIBUTARY_BASE_URL/v1/research/suggestions" | jq '.pools'
+```
+
+The API returns `{question, claim, works}` per method with no stored row id, so
+the report's pool id is `<method>#<1-based-index>` (for example
+`compare-sources#2`). When reading the table directly, use the stored id:
+
+```sql
+SELECT id, method, question FROM research_suggestions
+WHERE method = '<method>' ORDER BY id;
+```
+
+Then the pool id is `<method>:<id>`.
+
+**From a private set (optional).** A private question set outside
+`backend/evals/sample/` (for example under `backend/evals/out/` or a configured
+path) is recorded as `<set-name>:<question-id>`. Never copy a private set into
+tracked files.
+
+Take at most `questions-per-method` per method. Keep the exact question text as
+returned, including its identifier and method.
+
+### 3. Write a runnable question set
+
+Write a temporary YAML set under `backend/evals/out/research-quality/<run-id>/set.yaml`
+(never tracked). Each question carries `id`, `question`, `kind`, `class`,
+`mode: research`, and `content_types` so the eval runner and judge accept it.
+Keep the pool id and method on each entry (in `id` or a `notes` line) so the
+report can map back exactly.
+
+### 4. Dry run, then the capped run
+
+```bash
+tributary-cli eval run \
+  --set backend/evals/out/research-quality/<run-id>/set.yaml \
+  --out backend/evals/out/research-quality/<run-id>/ \
+  --baselines research \
+  --max-cost <cost-cap-usd> --dry-run
+```
+
+Read the printed plan and estimate. Confirm it stays within the cap the human
+approved, then run the same command without `--dry-run`. Every run is manual and
+paid; there is no CI invocation. When the cap is hit, the runner records skipped
+questions in `report.json`; do not silently drop them from the report.
+
+### 5. Inspect the reports and bundles
+
+Read `report.json` and the per-question bundles under
+`backend/evals/out/research-quality/<run-id>/bundles/`. Extract findings into the
+six classes below. For each question, inspect:
+
+- the judged dimensions and any failed verdicts (`failing_check`);
+- claim-level verdicts and whether sentences carry citation markers
+  (`unsupported_claim`, `uncited_claim`);
+- contradictions across a report's sections, or between two methods answering
+  the same claim (`inconsistency`);
+- missing sections, empty synthesis, missing works, or partial reports
+  (`shape_coverage_error`);
+- `report.Report.Unanswered` entries where harvest found no evidence
+  (`unanswered_subquestion_or_work`);
+- whether the cited passage actually supports its sentence
+  (`citation_support_failure`).
+
+### 6. Fill the tracked template and write the report
+
+Copy `.cursor/skills/research-quality/report-template.md` to
+`backend/evals/out/research-quality/<run-id>/review.md` and replace every
+placeholder with the real values. The question table records exact question
+text, pool id and method. Every finding records the class, the question it
+belongs to, the evidence, and its approval status (`pending`, `approved`,
+`rejected`). When the same question has run before (same pool id and method),
+fill the **Before/after comparison** section with the prior run's record and the
+current one.
+
+### 7. Stop at the approval gate
+
+Present the report path and the finding table to the human. Mark every finding
+`pending`. Do not change any code or prompt. The loop ends here.
+
+### 8. Approved findings → fix slice
+
+Only after a human marks specific findings `approved` does the skill help draft
+and apply fixes. For each approved finding:
+
+1. Restate the finding and the evidence from the report.
+2. Draft the smallest harness/prompt/code fix with a test that fails before the
+   change and passes after. Planned, not applied while status is `pending`.
+3. Wait for the human's explicit go-ahead before changing files.
+4. Re-run the same question(s) under a new confirmed cap and fill the
+   **Before/after comparison** section.
+
+Rejected findings are recorded as `rejected` and are not worked on.
+
+## Finding classes
+
+| Class | Means |
+| --- | --- |
+| `failing_check` | A judged rubric dimension failed on the report. |
+| `unsupported_claim` | A claim has no passage in its evidence that states it. |
+| `uncited_claim` | A factual sentence carries no citation marker. |
+| `inconsistency` | Sections, or methods answering the same claim, contradict each other. |
+| `shape_coverage_error` | Missing/empty sections, missing synthesis, missing works, or a partial report. |
+| `unanswered_subquestion_or_work` | A sub-question or work went unanswered by harvest. |
+| `citation_support_failure` | A citation points at a passage that does not support its sentence. |
+
+## Do not
+
+- Fix a finding automatically, or edit a prompt or harness file from a report
+  before human approval.
+- Run `eval run` without `--dry-run` before the human confirms the dollar cap.
+- Write a report, set, or bundle outside the gitignored output path.
+- Commit corpus text, private question text, or `.private/` contents.
+- Create a new CLI command or change the eval runner to own this workflow.
+
+## Common rationalizations
+
+| Excuse | Required action |
+| ------ | --------------- |
+| "The finding is obvious and small, I'll just fix it now." | Stop. Mark it `pending` and wait for explicit human approval. |
+| "The cap is roughly $5, I'll start without asking." | Confirm the exact cap via `AskQuestion` before the paid run. |
+| "The pool question is fine, I'll reword it for the eval set." | Keep the exact question text; rewording breaks the before/after comparison. |
+| "I'll put the report in `docs/` so it's easy to read." | Reports over the live corpus live only under `backend/evals/out/`. |
+| "The test can hit the real model once." | No test calls a paid API. Use neutral fixtures. |
+
+## Red flags
+
+- A code, prompt or harness edit before any finding is `approved`
+- A paid `eval run` with no confirmed cap
+- A report or question set outside `backend/evals/out/`
+- A question row missing its exact text, pool id, or method
+- A finding with no class or no evidence
+- A tracked file carrying live corpus text or a private term
+
+## Under pressure
+
+- "We know what's broken, skip the report and patch the prompt." → The report
+  and approval gate are the feature. Write the report and stop.
+- "Just re-run the same cap, we're close." → Any additional paid run needs a
+  fresh confirmed cap.
+- "Publish the findings table to the docs site." → Tracked files stay neutral;
+  the findings live under the gitignored output path.
+
+## Verification
+
+- [ ] Methods, questions per method and dollar cap were confirmed before the paid run
+- [ ] Questions were drawn from the pool or a private set, with exact text, pool id and method recorded
+- [ ] `report.json` and bundles were inspected for all six finding classes
+- [ ] The report was written from `report-template.md` under `backend/evals/out/research-quality/<run-id>/review.md`
+- [ ] Every finding has a class, evidence and `pending` status
+- [ ] No code, prompt or harness file was changed without an approved finding
+- [ ] No tracked file carries private material

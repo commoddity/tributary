@@ -1,6 +1,6 @@
 # T28 — Create the research-quality skill and report template
 
-**Status**: Planned
+**Status**: InProgress
 **Feature**: F05
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T27
@@ -30,6 +30,7 @@ workflow.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-16 | created | — | Pending | stub from the confirmed F05 intent | |
 | 2026-12-19 | planned | Pending | Planned | plan recorded | |
+| 2026-12-19 | started | Planned | InProgress | executing T28 | |
 
 ## Requirements
 
@@ -210,6 +211,13 @@ workflow.
   path for non-public sets.
 - `tributary-cli eval run` supports `--set`, `--out`, `--max-cost`,
   `--baselines`, `--dry-run`, `--only`, and writes `report.json`/`report.md`.
+
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S1 | V0B F05 T28 S1 Record the execution plan for the research-quality skill and report template. | 59417357 |
+| S2 | V0B F05 T28 S2 Add the research-quality skill and report template. | — |
 
 ## Notes
 
