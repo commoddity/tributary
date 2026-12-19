@@ -325,7 +325,7 @@ Two numbers are recorded for each, and they are not interchangeable.
 | **Instrument** | Can we trust the ruler? The share of deliberately broken reports the judge fails. | Analytic depth **1.00**, citation mechanics **1.00**, dialectical structure **1.00** (stability 0.55, unvalidated), sense accuracy **0.40** (unvalidated) |
 | **Product** | Is the app still good? The share of real reports that passed. | 8 of 14 analytic depth, 9 of 14 citation mechanics, 11 of 14 dialectical structure, 12 of 14 sense accuracy |
 
-Measured under `eval_judge` v10 and `eval_reading` v3, label `post-fix`, 3 repeats. Every figure above is a rate over small integers — 14 reports, 5 to 12 controls — so treat a one-report change as noise rather than a trend.
+Measured under `eval_judge` v10 and `eval_reading` v3, label `post-fix`, 3 repeats (the sense-accuracy reading prompt is now v4 with the construct-isolation rule; the recorded floor is still the v3 measurement until the operator re-runs the controls). Every figure above is a rate over small integers — 14 reports, 5 to 12 controls — so treat a one-report change as noise rather than a trend.
 
 `backend/evals/floor.yaml` is the tracked record: the figure, the floor, the stability kappa, the off-target rate, the target, and the note saying what closes the gap. It holds aggregate numbers only.
 

@@ -1,6 +1,6 @@
 # T24 — Isolate the sense-accuracy construct
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F05
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T23
@@ -21,13 +21,14 @@ sense construct so the dimension does not double-count another dimension.
 | 2026-12-16 | created | — | Pending | stub from the confirmed F05 intent | |
 | 2026-12-19 | planned | Pending | Planned | plan recorded | |
 | 2026-12-19 | started | Planned | InProgress | execution started | |
+| 2026-12-19 | completed | InProgress | Done | all acceptance criteria met; verify green | |
 
 ## Requirements
 
-- [ ] Sense accuracy isolates its construct in the rubric and judge checks.
-- [ ] Unit tests show a sense-task response is scored on sense only, not on unrelated
+- [x] Sense accuracy isolates its construct in the rubric and judge checks.
+- [x] Unit tests show a sense-task response is scored on sense only, not on unrelated
   dimensions.
-- [ ] No paid call in any test; `make verify` green.
+- [x] No paid call in any test; `make verify` green.
 
 ## Commits
 
@@ -35,12 +36,17 @@ sense construct so the dimension does not double-count another dimension.
 | - | ------- | --- |
 | S1 | V0B F05 T24 S1 Record the execution plan for sense-accuracy construct isolation. | dc914899 |
 | S2 | V0B F05 T24 S2 Scope the sense reading call to sense targets only. | 841bb198 |
-| S3 | V0B F05 T24 S3 Narrow the silent-merge fault and bump the reading prompt. | — |
+| S3 | V0B F05 T24 S3 Narrow the silent-merge fault and bump the reading prompt. | 782ae160 |
+| S4 | V0B F05 T24 S4 Document the sense-accuracy construct boundary and close out. | — |
 
 ## Verification
 
-- `make verify` green.
-- Definition of done: `planning/checklists/definition-of-done.md`.
+- `make verify` green on 2026-12-19: golangci-lint 0 issues, lint checks clean, `go test ./...` ok, web tests/build ok, Go build ok.
+- Definition of done: `planning/checklists/definition-of-done.md` applied.
+- Security: not applicable — no untrusted input, auth, or secrets changed.
+- Observability: Nothing to observe — an eval rubric prompt and check wording only.
+- No paid API was called by tests, lint, or any command in this close-out.
+- Docs: `docs/src/content/docs/evaluation.md` notes the v4 reading prompt and that the recorded floor is still the v3 measurement.
 
 ## Notes
 
@@ -171,3 +177,37 @@ always and `SA-R1-n` when `q.Targets.Senses` is set.
 - Re-running the paid control set or re-recording the floor (operator's manual cost-capped
   pass later).
 - Changing the `colloquial_sense` / `merge_senses` generators or confirmation files.
+
+## Learnings
+
+- The sense-accuracy construct leaked because the sense reading call received the whole
+  question targets block and the prompt did not state that another dimension's defect is
+  not a fault for this one. `SenseTargetsBlock` and the v4 prompt rule isolate it; a
+  future reading dimension should get its own dimension-scoped targets block from the
+  start.
+- A pre-existing comment-debt cleanup in `reading_judge_test.go` lowered the debt count
+  in `scripts/lint-comments-debt.txt` from 10 to 5 as the test doc comments were removed.
+
+## Manual test
+
+1. `cd backend && go test ./evals/ -run 'TestSenseTargetsBlock|TestJudgeReading_senseCallSeesOnlySenseTargets|TestSenseAccuracyChecks_isolateSenseConstruct|TestReadingPrompt_isolatesSenseConstruct' -count=1` — passes with fakes, no paid call.
+2. Run a dry `eval run --dry-run` against a set with sense targets and inspect the sense reading prompt; it contains `### Senses that must stay apart` and no tension/mechanism headings.
+3. `make verify` — green.
+
+- Mode A: no debugging triggers — skipping.
+- Mode B: one recognition class encoded in `.cursor/rules/evals.mdc` (a reading dimension gets only its own targets).
+
+## Files Modified
+
+- `backend/evals/reading.go`
+- `backend/evals/readingcall.go`
+- `backend/evals/reading_test.go`
+- `backend/evals/targets_test.go`
+- `backend/evals/reading_judge_test.go`
+- `backend/prompts/eval_reading.prompt`
+- `backend/prompts/prompts_test.go`
+- `scripts/lint-comments-debt.txt`
+- `docs/src/content/docs/evaluation.md`
+- `.cursor/rules/evals.mdc`
+- `planning/v0-beta/phases/F05/T24-sense-accuracy-construct.md`
+- `planning/v0-beta/phases/INDEX.md`
