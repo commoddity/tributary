@@ -14,6 +14,7 @@ import (
 const (
 	pdfPositionalSpaceThreshold = 0.2
 	pdfExplicitSpaceThreshold   = 0.7
+	pdfDropCapMinScale          = 1.8
 )
 
 type pdfLexicon struct {
@@ -40,9 +41,10 @@ func pdfPages(doc *reader.Document) []document.Page {
 	out := make([]document.Page, 0, len(byPage))
 	for i, runs := range byPage {
 		lines := pdfGroupLines(runs)
+		lines = pdfStitchDropCaps(lines, bodySize)
 		out = append(out, document.Page{
 			Number: i + 1,
-			Blocks: pdfBlocks(lines, pdfTablesBelowHeadings(lines, levels, i+1), levels, threshold, lex),
+			Blocks: pdfBlocks(lines, pdfTablesBelowHeadings(lines, levels, i+1), levels, threshold, lex, bodySize),
 		})
 	}
 	return out
@@ -107,19 +109,91 @@ func pdfBodySize(byPage [][]extract.Run) float64 {
 
 var pdfFootnoteSymbols = map[string]bool{"*": true, "†": true, "‡": true, "§": true}
 
+var pdfOrdinalSuffixes = map[string]bool{"st": true, "nd": true, "rd": true, "th": true}
+
 func pdfDropSuperscriptLines(runs []extract.Run, bodySize, threshold float64) []extract.Run {
 	if bodySize <= 0 {
 		return runs
 	}
 	lines := pdfGroupLines(runs)
 	out := make([]extract.Run, 0, len(runs))
-	for _, line := range lines {
+	for i, line := range lines {
+		if suffix, ok := pdfOrdinalSuffixLine(line, bodySize, threshold); ok {
+			if i+1 < len(lines) && attachPDFOrdinalSuffixLine(lines[i+1], line[0], suffix, bodySize) {
+				continue
+			}
+			if attachPDFOrdinalSuffix(out, line[0], suffix, bodySize) {
+				continue
+			}
+		}
 		if isSuperscriptMarkerLine(line, bodySize, threshold) {
 			continue
 		}
 		out = append(out, line...)
 	}
 	return out
+}
+
+func attachPDFOrdinalSuffixLine(line []extract.Run, sup extract.Run, suffix string, bodySize float64) bool {
+	for i := range line {
+		if pdfAttachOrdinalAt(line, i, sup, suffix, bodySize) {
+			return true
+		}
+	}
+	return false
+}
+
+func attachPDFOrdinalSuffix(out []extract.Run, sup extract.Run, suffix string, bodySize float64) bool {
+	for i := len(out) - 1; i >= 0; i-- {
+		if pdfAttachOrdinalAt(out, i, sup, suffix, bodySize) {
+			return true
+		}
+	}
+	return false
+}
+
+func pdfAttachOrdinalAt(runs []extract.Run, i int, sup extract.Run, suffix string, bodySize float64) bool {
+	r := runs[i]
+	if r.Size < bodySize*0.8 {
+		return false
+	}
+	trimmed := strings.TrimRight(r.Text, " ")
+	if trimmed == "" {
+		return false
+	}
+	runes := []rune(trimmed)
+	if last := runes[len(runes)-1]; last < '0' || last > '9' {
+		return false
+	}
+	if r.Y-sup.Y > sup.Size+2 || sup.Y-r.Y > sup.Size+2 {
+		return false
+	}
+	gap := sup.X - (r.X + r.Width)
+	if gap < -1 || gap > sup.Size*1.5 {
+		return false
+	}
+	runs[i].Text = r.Text + suffix
+	runs[i].Width = r.Width + sup.Width
+	return true
+}
+
+func pdfOrdinalSuffixLine(line []extract.Run, bodySize, threshold float64) (string, bool) {
+	if len(line) == 0 || len(line) > 2 {
+		return "", false
+	}
+	text := strings.TrimSpace(pdfJoinLine(line, threshold))
+	if text == "" || len([]rune(text)) > 3 {
+		return "", false
+	}
+	for _, r := range line {
+		if r.Size >= bodySize*0.8 {
+			return "", false
+		}
+	}
+	if !pdfOrdinalSuffixes[strings.ToLower(text)] {
+		return "", false
+	}
+	return text, true
 }
 
 func isSuperscriptMarkerLine(line []extract.Run, bodySize, threshold float64) bool {
@@ -142,7 +216,7 @@ func isSuperscriptMarkerLine(line []extract.Run, bodySize, threshold float64) bo
 			break
 		}
 	}
-	return allDigits || pdfFootnoteSymbols[text]
+	return allDigits || pdfFootnoteSymbols[text] || pdfOrdinalSuffixes[strings.ToLower(text)]
 }
 
 func pdfGroupLines(runs []extract.Run) [][]extract.Run {
@@ -173,19 +247,210 @@ func pdfSameLine(a, b extract.Run) bool {
 	return d < tol && d > -tol
 }
 
+func pdfStitchDropCaps(lines [][]extract.Run, bodySize float64) [][]extract.Run {
+	if bodySize <= 0 || len(lines) < 2 {
+		return lines
+	}
+	for i := 1; i < len(lines); i++ {
+		if len(lines[i]) == 0 || len(lines[i-1]) == 0 {
+			continue
+		}
+		first := lines[i][0]
+		if !pdfIsDropCapRun(first, bodySize) {
+			continue
+		}
+		prev := lines[i-1]
+		if prev[0].Size >= first.Size*0.6 {
+			continue
+		}
+		if first.X > prev[0].X+first.Size {
+			continue
+		}
+		lines[i-1] = append([]extract.Run{first}, prev...)
+		lines[i] = lines[i][1:]
+	}
+	out := lines[:0]
+	for _, line := range lines {
+		if len(line) == 0 {
+			continue
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
+func pdfIsDropCapRun(r extract.Run, bodySize float64) bool {
+	text := strings.TrimSpace(r.Text)
+	if len([]rune(text)) != 1 || !unicode.IsLetter([]rune(text)[0]) {
+		return false
+	}
+	return r.Size >= bodySize*pdfDropCapMinScale
+}
+
 func pdfJoinLine(line []extract.Run, threshold float64) string {
-	var out strings.Builder
-	for i, r := range line {
-		if i > 0 {
-			prev := line[i-1]
-			gap := r.X - (prev.X + prev.Width)
-			if pdfWantsSpace(prev, r, gap, threshold) {
-				out.WriteByte(' ')
+	maxSize := pdfLineMaxSize(line)
+	var (
+		out        strings.Builder
+		last       extract.Run
+		hasLast    bool
+		prevSpace  bool
+		joinedGlue bool
+	)
+	smallCaps := pdfSmallCapsLine(line)
+	prevLetter := false
+	for _, r := range line {
+		text := pdfRunText(r, maxSize)
+		if smallCaps && r.Size > maxSize*0.85 {
+			text, prevLetter = pdfSmallCapsCase(text, true, prevLetter)
+		} else if smallCaps && r.Size >= maxSize*0.55 && r.Size <= maxSize*0.85 {
+			text, prevLetter = pdfSmallCapsCase(text, false, prevLetter)
+		} else {
+			prevLetter = pdfSmallCapsNextState(text, prevLetter)
+		}
+		if hasLast {
+			gap := r.X - (last.X + last.Width)
+			if joinedGlue {
+				joinedGlue = false
+			} else if gap > -1 && pdfWantsSpace(last, r, gap, threshold) {
+				if !strings.HasSuffix(out.String(), " ") && !strings.HasPrefix(text, " ") {
+					out.WriteByte(' ')
+					prevSpace = true
+					prevLetter = false
+				}
+			} else if gap <= -1 {
+				text = strings.TrimLeft(text, " ")
 			}
 		}
-		out.WriteString(r.Text)
+		if strings.TrimSpace(text) == "" {
+			if hasLast && r.X+r.Width/2 < last.X+last.Width {
+				joinedGlue = true
+			}
+			prevSpace = true
+			continue
+		}
+		if prevSpace {
+			text = strings.TrimLeft(text, " ")
+		}
+		out.WriteString(text)
+		prevSpace = strings.HasSuffix(text, " ")
+		last = r
+		hasLast = true
 	}
 	return strings.TrimRight(out.String(), " ")
+}
+
+func pdfLineMaxSize(line []extract.Run) float64 {
+	max := 0.0
+	for _, r := range line {
+		if r.Size > max {
+			max = r.Size
+		}
+	}
+	return max
+}
+
+func pdfRunText(r extract.Run, maxSize float64) string {
+	if maxSize <= 0 || r.Size > maxSize*0.85 || r.Size < maxSize*0.55 {
+		return r.Text
+	}
+	var b strings.Builder
+	for _, ch := range r.Text {
+		if unicode.IsUpper(ch) {
+			ch = unicode.ToLower(ch)
+		}
+		b.WriteRune(ch)
+	}
+	return b.String()
+}
+
+func pdfSmallCapsLine(line []extract.Run) bool {
+	maxSize := pdfLineMaxSize(line)
+	if maxSize <= 0 {
+		return false
+	}
+	small, cap := 0, 0
+	for _, r := range line {
+		n := pdfLetterCount(r.Text)
+		if n == 0 || r.Size <= 0 {
+			continue
+		}
+		switch {
+		case r.Size <= maxSize*0.85 && r.Size >= maxSize*0.55:
+			small += n
+		case r.Size > maxSize*0.85:
+			cap += n
+		}
+	}
+	return small >= 2 && cap >= 1 && small*10 >= cap*2
+}
+
+func pdfLetterCount(text string) int {
+	n := 0
+	for _, ch := range text {
+		if unicode.IsLetter(ch) {
+			n++
+		}
+	}
+	return n
+}
+
+func pdfSmallCapsCase(text string, capRun, prevLetter bool) (string, bool) {
+	upperAll := capRun && pdfAllLowerLetters(text)
+	var b strings.Builder
+	for _, ch := range text {
+		if unicode.IsLetter(ch) {
+			switch {
+			case !capRun:
+				ch = unicode.ToLower(ch)
+			case upperAll || !prevLetter:
+				ch = unicode.ToUpper(ch)
+			default:
+				ch = unicode.ToLower(ch)
+			}
+			prevLetter = true
+		} else if !pdfWordContinuation(ch) {
+			prevLetter = false
+		}
+		b.WriteRune(ch)
+	}
+	return b.String(), prevLetter
+}
+
+func pdfAllLowerLetters(text string) bool {
+	seen := false
+	for _, ch := range text {
+		if !unicode.IsLetter(ch) {
+			continue
+		}
+		seen = true
+		if !unicode.IsLower(ch) {
+			return false
+		}
+	}
+	return seen
+}
+
+func pdfWordContinuation(ch rune) bool {
+	return ch == '-' || ch == '’' || ch == '\''
+}
+
+func pdfSmallCapsNextState(text string, prevLetter bool) bool {
+	if strings.TrimSpace(text) == "-" || text == "’" || text == "'" {
+		return prevLetter
+	}
+	return pdfEndsWithLetter(text)
+}
+
+func pdfEndsWithLetter(s string) bool {
+	for i := len(s) - 1; i >= 0; i-- {
+		switch {
+		case unicode.IsLetter(rune(s[i])):
+			return true
+		case unicode.IsSpace(rune(s[i])):
+			return false
+		}
+	}
+	return false
 }
 
 func pdfWantsSpace(prev, next extract.Run, gap, threshold float64) bool {
@@ -237,6 +502,9 @@ func pdfHeadingLevels(byPage [][]extract.Run) map[int]int {
 func pdfRound(size float64) int { return int(size + 0.5) }
 
 func pdfLineSize(line []extract.Run) float64 {
+	if pdfSmallCapsLine(line) {
+		return pdfLineMaxSize(line)
+	}
 	chars := map[float64]int{}
 	for _, r := range line {
 		chars[r.Size] += len([]rune(r.Text))
@@ -268,11 +536,36 @@ func pdfTablesBelowHeadings(lines [][]extract.Run, levels map[int]int, page int)
 		}
 		rest = append(rest, line...)
 	}
-	return extract.TablesInRuns(rest, page, extract.TableOptions{})
+	var out []extract.Table
+	for _, t := range extract.TablesInRuns(rest, page, extract.TableOptions{}) {
+		if pdfPlausibleTable(t) {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
-func pdfBlocks(lines [][]extract.Run, tables []extract.Table, levels map[int]int, threshold float64, lex *pdfLexicon) []richdoc.Block {
-	b := pdfBuilder{levels: levels, tables: tables, inTable: -1, threshold: threshold, lex: lex}
+func pdfPlausibleTable(t extract.Table) bool {
+	if len(t.Rows) < 2 {
+		return false
+	}
+	multi := 0
+	for _, row := range t.Rows {
+		filled := 0
+		for _, cell := range row {
+			if strings.TrimSpace(cell) != "" {
+				filled++
+			}
+		}
+		if filled >= 2 {
+			multi++
+		}
+	}
+	return multi >= 2
+}
+
+func pdfBlocks(lines [][]extract.Run, tables []extract.Table, levels map[int]int, threshold float64, lex *pdfLexicon, bodySize float64) []richdoc.Block {
+	b := pdfBuilder{levels: levels, tables: tables, inTable: -1, threshold: threshold, lex: lex, bodySize: bodySize}
 	for _, line := range lines {
 		b.take(line)
 	}
@@ -286,6 +579,7 @@ type pdfBuilder struct {
 	tables    []extract.Table
 	threshold float64
 	lex       *pdfLexicon
+	bodySize  float64
 
 	para        []string
 	items       []string
@@ -293,14 +587,22 @@ type pdfBuilder struct {
 	prev        []extract.Run
 	inTable     int
 	headingSize int
+	margin      float64
 }
 
 const pdfParagraphBreak = 1.8
+
+const pdfIndentBreak = 0.8
 
 func (b *pdfBuilder) take(line []extract.Run) {
 	defer func() { b.prev = line }()
 	said := pdfJoinLine(line, b.threshold)
 	if strings.TrimSpace(said) == "" {
+		return
+	}
+	if b.footnoteLine(line) {
+		b.flush()
+		b.out = append(b.out, richdoc.Paragraph{Inlines: pdfInlines(said)})
 		return
 	}
 	if level, ok := b.levels[pdfRound(pdfLineSize(line))]; ok {
@@ -332,7 +634,8 @@ func (b *pdfBuilder) take(line []extract.Run) {
 		b.items = append(b.items, rest)
 		return
 	}
-	if b.far(line) {
+	b.observeMargin(line)
+	if b.far(line) || b.indented(line) {
 		b.flush()
 	}
 	if len(b.items) > 0 {
@@ -340,6 +643,34 @@ func (b *pdfBuilder) take(line []extract.Run) {
 		return
 	}
 	b.para = append(b.para, said)
+}
+
+func (b *pdfBuilder) observeMargin(line []extract.Run) {
+	x := line[0].X
+	if b.margin == 0 || x < b.margin {
+		b.margin = x
+	}
+}
+
+func (b *pdfBuilder) indented(line []extract.Run) bool {
+	if len(b.para) == 0 || b.margin <= 0 || len(b.prev) == 0 {
+		return false
+	}
+	size := pdfLineSize(line)
+	if size <= 0 {
+		return false
+	}
+	if b.prev[0].X-b.margin > pdfIndentBreak*size {
+		return false
+	}
+	return line[0].X-b.margin >= pdfIndentBreak*size
+}
+
+func (b *pdfBuilder) footnoteLine(line []extract.Run) bool {
+	if b.bodySize <= 0 || len(line) == 0 {
+		return false
+	}
+	return pdfLineSize(line) <= b.bodySize*0.85
 }
 
 func (b *pdfBuilder) lastHeading() (richdoc.Heading, bool) {
@@ -501,18 +832,19 @@ func pdfCells(row []string) []richdoc.Cell {
 	return out
 }
 
+var pdfListMarks = map[rune]bool{
+	'•': true, '·': true, '▪': true, '▫': true, '◦': true, '‣': true,
+	'⁃': true, '∙': true, '●': true, '○': true, '■': true, '□': true,
+	'-': true, '*': true, '»': true,
+}
+
 func pdfListMark(line []extract.Run, threshold float64) (mark, rest string, ok bool) {
 	if len(line) < 2 {
 		return "", "", false
 	}
 	first := strings.TrimSpace(line[0].Text)
-	if first == "" || len([]rune(first)) > 2 {
+	if len([]rune(first)) != 1 || !pdfListMarks[[]rune(first)[0]] {
 		return "", "", false
-	}
-	for _, r := range first {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
-			return "", "", false
-		}
 	}
 	return first, pdfJoinLine(line[1:], threshold), true
 }

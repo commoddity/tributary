@@ -189,6 +189,7 @@ func extractEPUB(ctx context.Context, item Item, ref string, opts Options) (Body
 	sections = dropEPUBDotLeaderSections(sections)
 	sections = dropGutenbergSections(sections)
 	sections = dropEmptySections(sections)
+	sections = dropDebrisSections(sections)
 	if len(sections) == 0 {
 		return Body{}, fmt.Errorf("extract epub: no readable sections in %s", display(ref))
 	}
@@ -1884,9 +1885,60 @@ func dropEPUBDotLeaderSections(sections []Section) []Section {
 		if dotLeader.MatchString(s.Title) || looksLikeTableOfContentsBody(s.Text) {
 			continue
 		}
-		out = append(out, s)
+		out = append(out, stripEPUBTrailingTOCLinks(s))
 	}
 	return out
+}
+
+var epubTOCLinkLeaf = regexp.MustCompile(`(?i)^(?:(?:chapter|part|section|book)\s+[\divxlcdm]+\s*[|–—-]\s*)?(?:table of )?contents(?: for [^.]+)?$`)
+
+func stripEPUBTrailingTOCLinks(s Section) Section {
+	if len(s.Paragraphs) == 0 {
+		if trimmed := stripTrailingTOCLinkText(s.Text); trimmed != s.Text {
+			s.Text = trimmed
+		}
+		return s
+	}
+	kept := make([]string, 0, len(s.Paragraphs))
+	keptHeads := make([]int, 0, len(s.ParagraphHeadings))
+	oldToNew := map[int]int{}
+	changed := false
+	for i, p := range s.Paragraphs {
+		trimmed := stripTrailingTOCLinkText(p)
+		if epubTOCLinkLeaf.MatchString(strings.TrimSpace(p)) || strings.TrimSpace(trimmed) == "" {
+			if i == len(s.Paragraphs)-1 {
+				changed = true
+				continue
+			}
+		}
+		if trimmed != p {
+			changed = true
+		}
+		oldToNew[i] = len(kept)
+		kept = append(kept, trimmed)
+	}
+	for _, h := range s.ParagraphHeadings {
+		if idx, ok := oldToNew[h]; ok && idx < len(kept) {
+			keptHeads = append(keptHeads, idx)
+		}
+	}
+	if changed {
+		s.Paragraphs = kept
+		s.ParagraphHeadings = keptHeads
+		s.Text = stripTrailingTOCLinkText(s.Text)
+		s.ParagraphStarts = nil
+	}
+	return s
+}
+
+var epubTrailingTOCSuffix = regexp.MustCompile(`(?i)(?:\s+[|–—-]\s+|\s+)(?:table of )?contents(?: for [^.]+?(?:\.\s*(?:vol\.?|volume)\s*[ivxlcdm\d]+\.?)?)?\s*$`)
+
+func stripTrailingTOCLinkText(text string) string {
+	trimmed := strings.TrimSpace(text)
+	if epubTOCLinkLeaf.MatchString(trimmed) {
+		return ""
+	}
+	return strings.TrimSpace(epubTrailingTOCSuffix.ReplaceAllString(trimmed, ""))
 }
 
 func looksLikeTableOfContentsBody(text string) bool {

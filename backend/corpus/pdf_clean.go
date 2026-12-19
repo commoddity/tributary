@@ -10,9 +10,8 @@ import (
 )
 
 var (
-	pdfFootNoteStart = regexp.MustCompile(`^(\d{1,3}|[*†‡§])\s+\S`)
+	pdfFootNoteStart = regexp.MustCompile(`^(\d{1,3}|[*†‡§])(?:\s+\S|\s*\[?[A-Z])`)
 	pdfFootnoteEntry = regexp.MustCompile(`(?:^|\s)\d{1,3}\s+\[?[A-Z]`)
-	pdfKerningY      = regexp.MustCompile(`(?i)\b([a-z]+g) y\b`)
 )
 
 func cleanPDFPages(pages []document.Page) *richdoc.Document {
@@ -75,11 +74,14 @@ func cleanPDFPages(pages []document.Page) *richdoc.Document {
 }
 
 func isPageFootnoteBlock(text string, bi, totalBlocks int) bool {
+	if pdfFootNoteStart.MatchString(text) && len(text) > 12 {
+		return true
+	}
 	if bi < totalBlocks-2 {
 		return false
 	}
-	if pdfFootNoteStart.MatchString(text) && len(text) > 12 {
-		return true
+	if len([]rune(text)) > 300 {
+		return false
 	}
 	if len(text) > 24 && strings.Count(text, " ") > 4 && pdfFootnoteEntry.MatchString(text) {
 		if strings.Contains(text, "Ibid") || strings.Contains(text, "See ") || strings.Contains(text, "pp.") || strings.HasSuffix(text, ".") {
@@ -112,8 +114,14 @@ func joinTextAcrossBreak(before, after string, hyphen bool) string {
 	return before + " " + after
 }
 
+var (
+	pdfGluedPartHeading = regexp.MustCompile(`((?i:part|chapter|book))\s+((?i:[ivxlcdm]+|[0-9]{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty))([A-Z][a-z])`)
+	pdfKerningY         = regexp.MustCompile(`(?i)\b([a-z]+g) y\b`)
+)
+
 func healPDFKerning(text string) string {
-	return pdfKerningY.ReplaceAllString(text, "${1}y")
+	text = pdfKerningY.ReplaceAllString(text, "${1}y")
+	return pdfGluedPartHeading.ReplaceAllString(text, "${1} ${2} ${3}")
 }
 
 var preservedHyphenPrefixes = []string{
@@ -139,6 +147,10 @@ func promotePDFChapterHeadings(blocks []richdoc.Block) []richdoc.Block {
 			continue
 		}
 		text := strings.Join(strings.Fields(renderInlines(para.Inlines)), " ")
+		if title, ok := pdfWorkTitle(text); ok {
+			blocks[i] = richdoc.Heading{Level: 1, Inlines: []richdoc.Inline{richdoc.Text{Value: title}}}
+			continue
+		}
 		if len([]rune(text)) > 100 || !pdfChapterHeading.MatchString(text) {
 			continue
 		}
@@ -148,6 +160,23 @@ func promotePDFChapterHeadings(blocks []richdoc.Block) []richdoc.Block {
 		blocks[i] = richdoc.Heading{Level: 2, Inlines: para.Inlines}
 	}
 	return blocks
+}
+
+const pdfWorkTitleMarker = "*****"
+
+func pdfWorkTitle(text string) (string, bool) {
+	t := strings.TrimSpace(text)
+	if !strings.HasPrefix(t, pdfWorkTitleMarker) {
+		return "", false
+	}
+	rest := strings.TrimSpace(strings.TrimLeft(t, "*"))
+	if len([]rune(rest)) < 2 || len([]rune(rest)) > 120 {
+		return "", false
+	}
+	if strings.ContainsAny(rest, ".!?") && len([]rune(rest)) > 60 {
+		return "", false
+	}
+	return rest, true
 }
 
 type furnitureKeys struct {
@@ -244,7 +273,7 @@ func normalizeFurnitureKey(text string) (string, bool) {
 	}
 	var kept []string
 	for _, f := range fields[start:end] {
-		trimmed := strings.ToLower(strings.Trim(f, ".,;:!?\"'“”‘’()[]{}—–-"))
+		trimmed := strings.ToLower(strings.Trim(f, ".,;:!?\"'“”‘’()[]{}—–-/"))
 		if trimmed != "" {
 			kept = append(kept, trimmed)
 		}
@@ -321,6 +350,30 @@ func renderInlines(inlines []richdoc.Inline) string {
 	return sb.String()
 }
 
+func dropDebrisSections(sections []Section) []Section {
+	out := make([]Section, 0, len(sections))
+	for _, s := range sections {
+		if isDebrisText(s.Text) {
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+func isDebrisText(text string) bool {
+	t := strings.TrimSpace(text)
+	if t == "" {
+		return true
+	}
+	r := []rune(t)
+	if len(r) > 1 {
+		return false
+	}
+	c := r[0]
+	return unicode.IsLetter(c) || unicode.IsPunct(c) || unicode.IsSymbol(c)
+}
+
 func dropPDFApparatus(sections []Section) []Section {
 	var out []Section
 	leading := true
@@ -340,7 +393,7 @@ func dropPDFApparatus(sections []Section) []Section {
 }
 
 func isPDFFrontMatterStub(s Section) bool {
-	if len([]rune(s.Text)) > 2000 {
+	if len([]rune(s.Text)) > 4000 {
 		return false
 	}
 	text := s.Text
@@ -351,6 +404,13 @@ func isPDFFrontMatterStub(s Section) bool {
 		return true
 	}
 	lower := strings.ToLower(text)
+	if strings.Contains(lower, "edited by") || strings.Contains(lower, "typesetting by") ||
+		strings.Contains(lower, "cover design") || strings.Contains(lower, "series editor") ||
+		strings.Contains(lower, "translation ©") || strings.Contains(lower, "translation (c)") ||
+		strings.Contains(lower, "catalogue record") || strings.Contains(lower, "catalog record") ||
+		strings.Contains(lower, "praise for") {
+		return true
+	}
 	urls := strings.Count(lower, "http") + strings.Count(lower, "www.")
 	if urls >= 2 {
 		return true
@@ -387,15 +447,33 @@ func isShortUnpunctuatedStub(text string) bool {
 
 var dotLeader = regexp.MustCompile(`(?:\.\s*){4,}`)
 
+var (
+	pdfTOCLeader     = regexp.MustCompile(`\.{2,}\s*\d{1,4}\b`)
+	pdfTOCSlashPage  = regexp.MustCompile(`\s*/\s*(?:(?i:[ivxlcdm]{1,7})|\d{1,4})\b`)
+	pdfTOCSlashEntry = regexp.MustCompile(`\S\s*/\s*(?:(?i:[ivxlcdm]{1,7})|\d{1,4})\b`)
+)
+
+func isPDFContentsHeading(text string) bool {
+	t := strings.ToLower(strings.TrimSpace(text))
+	switch t {
+	case "contents", "table of contents", "table of contents.", "contents.":
+		return true
+	}
+	return false
+}
+
 func isPDFTOCBlock(text string) bool {
-	leaders := strings.Count(text, "....") + strings.Count(text, ". . .")
-	return leaders >= 2
+	if len(pdfTOCLeader.FindAllString(text, -1)) >= 1 {
+		return true
+	}
+	return len(pdfTOCSlashPage.FindAllString(text, -1)) >= 1 && pdfTOCSlashEntry.MatchString(text)
 }
 
 func isPDFApparatusSection(s Section) bool {
 	title := strings.ToLower(strings.TrimSpace(s.Title))
 	switch {
-	case title == "contents", title == "table of contents", title == "table of contents.":
+	case title == "contents", title == "table of contents", title == "table of contents.",
+		strings.HasPrefix(title, "contents "), strings.HasPrefix(title, "table of contents "):
 		return true
 	case strings.HasPrefix(title, "index"), title == "index nominum", title == "index of names":
 		return true
@@ -408,6 +486,9 @@ func isPDFApparatusSection(s Section) bool {
 	if looksLikeIndexBody(s.Text) {
 		return true
 	}
+	if isIndexLetterTitle(s.Title) && indexNumberRatio(s.Text) >= 0.10 {
+		return true
+	}
 	text := s.Text
 	runes := []rune(text)
 	if len(runes) > 4_000 {
@@ -417,7 +498,19 @@ func isPDFApparatusSection(s Section) bool {
 	if dotLeader.MatchString(sample) && strings.Count(sample, "....")+strings.Count(sample, ". . .") >= 3 {
 		return true
 	}
-	return false
+	return pdfTOCChapters(s.Text)
+}
+
+var pdfChapterList = regexp.MustCompile(`(?i)\bchapter\s+(?:[ivxlcdm]+(?:\b|$)|“[^”]+”|\d+\b|[A-Z][a-z]+)`)
+
+func pdfTOCChapters(text string) bool {
+	if len([]rune(text)) > 600 {
+		return false
+	}
+	if len(pdfChapterList.FindAllString(text, -1)) < 3 {
+		return false
+	}
+	return !pdfEndsSentence(text)
 }
 
 func looksLikeIndexBody(text string) bool {
@@ -440,4 +533,36 @@ func looksLikeIndexBody(text string) bool {
 		}
 	}
 	return numbers*5 > len(fields)
+}
+
+func isIndexLetterTitle(title string) bool {
+	t := strings.TrimSpace(title)
+	if t == "" || len([]rune(t)) > 8 {
+		return false
+	}
+	for _, r := range t {
+		if !unicode.IsUpper(r) && !unicode.IsSpace(r) {
+			return false
+		}
+	}
+	return true
+}
+
+func indexNumberRatio(text string) float64 {
+	fields := strings.Fields(text)
+	if len(fields) < 30 {
+		return 0
+	}
+	numbers := 0
+	for _, f := range fields {
+		t := strings.Trim(f, ",;.:()[]–—0123456789")
+		if t == "" || furnitureNumber.MatchString(strings.Trim(f, ",;.:()[]")) {
+			numbers++
+			continue
+		}
+		if len(f) > 1 && unicode.IsDigit(rune(f[0])) && unicode.IsDigit(rune(f[len(f)-1])) {
+			numbers++
+		}
+	}
+	return float64(numbers) / float64(len(fields))
 }

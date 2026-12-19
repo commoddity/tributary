@@ -30,6 +30,7 @@ func extractPDF(ctx context.Context, item Item, ref string, opts Options) (Body,
 	cleaned := cleanPDFPages(pages)
 	sections := sectionsFromRichdoc(cleaned)
 	sections = dropPDFApparatus(sections)
+	sections = dropDebrisSections(sections)
 	if len(sections) == 0 {
 		return Body{}, &ScannedPDFError{Item: display(ref)}
 	}
@@ -68,6 +69,9 @@ func clampTitle(s string) string {
 // headings splits a single paragraph into dozens of tiny chapters, so they are
 // treated as a paragraph instead.
 func pdfHeadingIsProse(text string, level int, prev, next string) bool {
+	if isPDFContentsHeading(text) {
+		return false
+	}
 	r := []rune(text)
 	if len(r) > 160 {
 		return true
@@ -85,7 +89,7 @@ func pdfHeadingIsProse(text string, level int, prev, next string) bool {
 	if startsLowercase(text) || startsLowercase(next) {
 		return true
 	}
-	if prev != "" && !pdfEndsSentence(prev) {
+	if prev != "" && !pdfEndsSentence(prev) && len([]rune(prev)) > 40 {
 		return true
 	}
 	if isWrappedTail(text) {
@@ -96,6 +100,22 @@ func pdfHeadingIsProse(text string, level int, prev, next string) bool {
 
 // isWrappedTail reports a heading that reads as a sentence fragment cut at a
 // line break: its last word is a preposition, article or conjunction.
+func pdfNumberedHeading(text string) bool {
+	lower := strings.ToLower(strings.TrimSpace(text))
+	if strings.HasPrefix(lower, "chapter") || strings.HasPrefix(lower, "part") ||
+		strings.HasPrefix(lower, "book") {
+		return true
+	}
+	i := 0
+	for i < len(lower) && lower[i] >= '0' && lower[i] <= '9' {
+		i++
+	}
+	if i == 0 || i >= len(lower) {
+		return false
+	}
+	return lower[i] == '.' && i+1 < len(lower) && lower[i+1] == ' '
+}
+
 func isWrappedTail(text string) bool {
 	fields := strings.Fields(strings.ToLower(text))
 	if len(fields) == 0 {
@@ -240,6 +260,22 @@ func sectionsFromRichdoc(doc *richdoc.Document) []Section {
 			}
 			if len(paras) > 0 {
 				flush()
+			}
+			if title.text != "" && len(paras) == 0 && v.Level <= title.level {
+				l := strings.ToLower(title.text)
+				numbered := pdfNumberedHeading(title.text)
+				compatible := !numbered || v.Level >= title.level
+				if compatible &&
+					!strings.Contains(l, strings.ToLower(h)) &&
+					!strings.Contains(strings.ToLower(h), l) &&
+					(numbered || len([]rune(title.text)) < len([]rune(h))) {
+					joined := title.text + " " + h
+					if len([]rune(joined)) <= maxSectionTitleRunes {
+						title.text = joined
+						started = true
+						continue
+					}
+				}
 			}
 			title.offer(h, v.Level)
 			started = true

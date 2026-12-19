@@ -785,3 +785,32 @@ func TestSplitByUnnumberedTitles_leadIsNotDuplicated(t *testing.T) {
 		}
 	}
 }
+
+func TestStripEPUBTrailingTOCLinks_removesBoilerplateLinks(t *testing.T) {
+	sections := []Section{
+		{
+			Title:      "Chapter 1",
+			Text:       "Chapter body text. Table of Contents",
+			Paragraphs: []string{"Chapter body text.", "Table of Contents"},
+		},
+		{
+			Title:      "Notes",
+			Text:       "A note. Chapter 1 | Table of Contents",
+			Paragraphs: []string{"A note. Chapter 1 | Table of Contents"},
+		},
+		{Title: "Plain", Text: "No link here.", Paragraphs: []string{"No link here."}},
+	}
+	got := dropEPUBDotLeaderSections(sections)
+	if len(got) != 3 {
+		t.Fatalf("sections = %d, want 3", len(got))
+	}
+	if got[0].Text != "Chapter body text." || len(got[0].Paragraphs) != 1 {
+		t.Fatalf("paragraph link survived: %+v", got[0])
+	}
+	if strings.Contains(got[1].Text, "Contents") {
+		t.Fatalf("inline suffix survived: %q", got[1].Text)
+	}
+	if got[2].Text != "No link here." {
+		t.Fatalf("plain section changed: %q", got[2].Text)
+	}
+}

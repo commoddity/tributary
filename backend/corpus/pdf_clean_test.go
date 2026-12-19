@@ -302,6 +302,36 @@ func TestPDFDropSuperscriptLines_removesOwnLineMarkers(t *testing.T) {
 	}
 }
 
+func TestPDFDropSuperscriptLines_attachesOrdinalSuffix(t *testing.T) {
+	runs := []extract.Run{
+		{Text: "th", X: 268.7, Y: 211.3, Width: 5.2, Size: 6.41, Space: 2},
+		{Text: "away on the 28", X: 60, Y: 207.6, Width: 208.7, Size: 11, Space: 2},
+	}
+	got := pdfDropSuperscriptLines(runs, 11, pdfPositionalSpaceThreshold)
+	if len(got) != 1 {
+		t.Fatalf("want 1 run, got %d: %+v", len(got), got)
+	}
+	if got[0].Text != "away on the 28th" {
+		t.Fatalf("ordinal suffix not attached: %q", got[0].Text)
+	}
+}
+
+func TestPDFDropSuperscriptLines_dropsUnattachedOrdinalSuffix(t *testing.T) {
+	runs := []extract.Run{
+		{Text: "th", X: 500, Y: 211.3, Width: 5.2, Size: 6.41, Space: 2},
+		{Text: "passed away on the 28 of June 2018", X: 60, Y: 207.6, Width: 180, Size: 11, Space: 2},
+	}
+	got := pdfDropSuperscriptLines(runs, 11, pdfPositionalSpaceThreshold)
+	for _, r := range got {
+		if strings.TrimSpace(r.Text) == "th" {
+			t.Fatal("unattached ordinal superscript survived")
+		}
+	}
+	if len(got) != 1 || !strings.Contains(got[0].Text, "passed away") {
+		t.Fatalf("body run lost: %+v", got)
+	}
+}
+
 func TestPDFJoin_healsSoftHyphenButKeepsCompounds(t *testing.T) {
 	if got := pdfJoin("impor-", "tant"); got != "important" {
 		t.Fatalf("soft hyphen not healed: %q", got)
@@ -311,5 +341,283 @@ func TestPDFJoin_healsSoftHyphenButKeepsCompounds(t *testing.T) {
 	}
 	if got := pdfJoin("60-", "yearlong"); got != "60-yearlong" {
 		t.Fatalf("numeral compound dropped: %q", got)
+	}
+}
+
+func TestPDFStitchDropCaps_reattachesFloatingInitial(t *testing.T) {
+	body := 10.0
+	lines := [][]extract.Run{
+		{{Text: "hy? Kadri", X: 60, Y: 100, Width: 40, Size: body}},
+		{{Text: "W", X: 30, Y: 88, Width: 12, Size: body * 2.4}, {Text: "once", X: 45, Y: 88, Width: 20, Size: body}},
+	}
+	got := pdfStitchDropCaps(lines, body)
+	if len(got) != 2 {
+		t.Fatalf("want 2 lines, got %d", len(got))
+	}
+	if joined := pdfJoinLine(got[0], pdfPositionalSpaceThreshold); !strings.HasPrefix(joined, "W") && !strings.Contains(joined, "Why?") {
+		t.Fatalf("drop cap not stitched to previous line: %q", joined)
+	}
+	if joined := pdfJoinLine(got[1], pdfPositionalSpaceThreshold); strings.HasPrefix(joined, "W") {
+		t.Fatalf("drop cap remained on second line: %q", joined)
+	}
+}
+
+func TestPDFJoinLine_lowercasesSmallCapRuns(t *testing.T) {
+	line := []extract.Run{
+		{Text: "Tri-", X: 10, Y: 100, Width: 18, Size: 11, Space: 2},
+		{Text: "CY", X: 28, Y: 100, Width: 12, Size: 7.7, Space: 2},
+		{Text: "cle", X: 40, Y: 100, Width: 18, Size: 7.7, Space: 2},
+	}
+	if got := pdfJoinLine(line, pdfPositionalSpaceThreshold); got != "Tri-cycle" {
+		t.Fatalf("small caps not normalized: %q", got)
+	}
+}
+
+func TestPDFJoinLine_dropsOverlappingSpaceGlyph(t *testing.T) {
+	line := []extract.Run{
+		{Text: "Th", X: 121.9, Y: 500, Width: 12.6, Size: 12, Space: 2.39},
+		{Text: " ", X: 128.2, Y: 500, Width: 2.9, Size: 12, Space: 2.39},
+		{Text: "e aggravation", X: 134.5, Y: 500, Width: 60, Size: 12, Space: 2.39},
+	}
+	if got := pdfJoinLine(line, pdfPositionalSpaceThreshold); !strings.HasPrefix(got, "The aggravation") {
+		t.Fatalf("overlapping space not removed: %q", got)
+	}
+}
+
+func TestPDFPlausibleTable_rejectsSingleColumnText(t *testing.T) {
+	heading := extract.Table{Rows: [][]string{{"Additional bibliographical references"}, {"For the english edition"}, {""}}}
+	if pdfPlausibleTable(heading) {
+		t.Fatal("single-column prose parsed as table")
+	}
+	real := extract.Table{Rows: [][]string{{"Year", "Rate"}, {"2020", "4.2"}, {"2021", "5.1"}}}
+	if !pdfPlausibleTable(real) {
+		t.Fatal("two-column table rejected")
+	}
+}
+
+func TestHealPDFKerning_splitsGluedPartHeading(t *testing.T) {
+	if got := healPDFKerning("PART IIThe History of Revolutions"); got != "PART II The History of Revolutions" {
+		t.Fatalf("glued heading not healed: %q", got)
+	}
+}
+
+func TestDropPDFDebrisSections_dropsSingleCharacterSections(t *testing.T) {
+	sections := []Section{
+		{Title: "Opening", Text: "k"},
+		{Title: "Opening", Text: "/"},
+		{Title: "Chapter", Text: "Real prose here."},
+	}
+	got := dropDebrisSections(sections)
+	if len(got) != 1 || got[0].Text != "Real prose here." {
+		t.Fatalf("debris sections kept: %+v", got)
+	}
+}
+
+func TestIsPDFTOCBlock_matchesVariableDotLeaders(t *testing.T) {
+	for _, text := range []string{
+		"Section 1. Formation .....17",
+		"Part 2. Threats ... 3",
+		"Introduction ......................19",
+	} {
+		if !isPDFTOCBlock(text) {
+			t.Fatalf("TOC block not matched: %q", text)
+		}
+	}
+	if isPDFTOCBlock("An ordinary sentence with no leaders.") {
+		t.Fatal("plain prose matched as TOC")
+	}
+}
+
+func TestPDFJoinLine_reconstructsSmallCapsTitleCase(t *testing.T) {
+	line := []extract.Run{
+		{Text: "l", X: 10, Y: 100, Width: 6, Size: 16, Space: 2},
+		{Text: "iber", X: 16, Y: 100, Width: 26, Size: 11.2, Space: 2},
+		{Text: "A", X: 42, Y: 100, Width: 8, Size: 11.2, Space: 2},
+		{Text: "l", X: 50, Y: 100, Width: 5, Size: 11.2, Space: 2},
+		{Text: " ", X: 55, Y: 100, Width: 4, Size: 16, Space: 2},
+		{Text: "s", X: 59, Y: 100, Width: 5, Size: 16, Space: 2},
+		{Text: "oci", X: 64, Y: 100, Width: 18, Size: 11.2, Space: 2},
+		{Text: "A", X: 82, Y: 100, Width: 8, Size: 11.2, Space: 2},
+		{Text: "lism", X: 90, Y: 100, Width: 26, Size: 11.2, Space: 2},
+	}
+	if got := pdfJoinLine(line, pdfPositionalSpaceThreshold); got != "Liberal Socialism" {
+		t.Fatalf("small caps title case wrong: %q", got)
+	}
+}
+
+func TestIsPDFTOCBlock_detectsSlashLeaders(t *testing.T) {
+	for _, s := range []string{
+		"Preface to the Second Edition / ix",
+		"Preface to the Author Edition/ xv Rethinking Design",
+		"Appendix / 177 Appendix / 180",
+	} {
+		if !isPDFTOCBlock(s) {
+			t.Fatalf("slash leader not detected as TOC: %q", s)
+		}
+	}
+	if isPDFTOCBlock("A normal sentence with a / slash and 12 words.") {
+		t.Fatal("plain slash sentence treated as TOC")
+	}
+}
+
+func TestIsPDFFrontMatterStub_dropsSeriesFrontMatter(t *testing.T) {
+	text := strings.Repeat("A series editorial board and advisory board list. ", 45) + " Series Editors; Translation © Example."
+	if !isPDFFrontMatterStub(Section{Title: "Series", Text: text}) {
+		t.Fatal("long series front matter not treated as stub")
+	}
+}
+
+func TestSectionsFromRichdoc_joinsChapterHeadingWithSubsection(t *testing.T) {
+	doc := &richdoc.Document{Blocks: []richdoc.Block{
+		headBlock(6, "1. Chapter Title as Subheading?"),
+		headBlock(6, "First Subsection Heading"),
+		paraBlock("Body prose."),
+	}}
+	secs := sectionsFromRichdoc(doc)
+	if len(secs) != 1 {
+		t.Fatalf("sections = %d, want 1", len(secs))
+	}
+	want := "1. Chapter Title as Subheading? First Subsection Heading"
+	if secs[0].Title != want {
+		t.Fatalf("title = %q, want %q", secs[0].Title, want)
+	}
+}
+
+func TestIsPDFApparatusSection_dropsIndexLetterSection(t *testing.T) {
+	body := strings.Repeat("Dahrendorf, Ralf 31 Smith, Adam 81, 103-4 ", 40)
+	if !isPDFApparatusSection(Section{Title: "L", Text: body}) {
+		t.Fatal("index letter section not treated as apparatus")
+	}
+	if isPDFApparatusSection(Section{Title: "L", Text: "Ordinary chapter prose without reference numbers."}) {
+		t.Fatal("chapter with single-letter title wrongly dropped")
+	}
+}
+
+func TestIsPDFTOCBlock_detectsUppercaseRomanSlashLeaders(t *testing.T) {
+	for _, s := range []string{
+		"Introduction / Vii",
+		"Appendices / Xii",
+		"Notes / IV",
+	} {
+		if !isPDFTOCBlock(s) {
+			t.Fatalf("uppercase roman slash leader not detected as TOC: %q", s)
+		}
+	}
+}
+
+func TestIsPDFApparatusSection_matchesMergedContentsTitle(t *testing.T) {
+	title := "CONTENTS Introduction / Vii Appendices to the Shorter Works"
+	if !isPDFApparatusSection(Section{Title: title, Text: "Body."}) {
+		t.Fatalf("merged contents title not treated as apparatus: %q", title)
+	}
+}
+
+func TestIsPDFFrontMatterStub_dropsPraisePage(t *testing.T) {
+	text := "Praise for The Unexamined Work\n\nA striking and original contribution to the field, widely discussed today."
+	if !isPDFFrontMatterStub(Section{Title: "Opening", Text: text}) {
+		t.Fatal("praise front matter not treated as stub")
+	}
+}
+
+func TestDropPDFApparatus_cleansFrontMatterAfterPraisePage(t *testing.T) {
+	sections := []Section{
+		{Title: "Opening", Text: "Praise for The Book\n\nA short blurb."},
+		{Title: "Series Page", Text: "Series Editors: A, B, and C."},
+		{Title: "Copyright", Text: "Published by Example Press\nISBN-13: 9790000000000"},
+		{Title: "Contents Abbreviations", Text: "Contents\n\nChapter One .... 1"},
+		{Title: "Introduction", Text: "Real prose begins here."},
+	}
+	got := dropPDFApparatus(sections)
+	if len(got) != 1 || got[0].Title != "Introduction" {
+		t.Fatalf("front matter survived: %+v", got)
+	}
+}
+
+func TestPDFJoinLine_uppercasesLowercaseRomanCapRun(t *testing.T) {
+	line := []extract.Run{
+		{Text: "C", X: 72, Y: 100, Width: 14.4, Size: 20, Space: 2},
+		{Text: "h", X: 86.4, Y: 100, Width: 10.1, Size: 14, Space: 2},
+		{Text: "A", X: 96.6, Y: 100, Width: 10.1, Size: 14, Space: 2},
+		{Text: "pter", X: 106.7, Y: 100, Width: 37.3, Size: 14, Space: 2},
+		{Text: " ", X: 144, Y: 100, Width: 5.6, Size: 20, Space: 2},
+		{Text: "ii", X: 149.6, Y: 100, Width: 11.1, Size: 20, Space: 2},
+		{Text: ": ", X: 160.7, Y: 100, Width: 12.2, Size: 20, Space: 2},
+	}
+	if got := pdfJoinLine(line, pdfPositionalSpaceThreshold); got != "Chapter II:" {
+		t.Fatalf("roman numeral small caps wrong: %q", got)
+	}
+}
+
+func TestPDFListMark_onlyMatchesBullets(t *testing.T) {
+	line := func(mark, rest string) []extract.Run {
+		return []extract.Run{
+			{Text: mark, X: 10, Y: 100, Width: 4, Size: 11, Space: 2},
+			{Text: rest, X: 18, Y: 100, Width: 60, Size: 11, Space: 2},
+		}
+	}
+	if _, rest, ok := pdfListMark(line("•", "item"), pdfPositionalSpaceThreshold); !ok || rest != "item" {
+		t.Fatalf("bullet not recognised: ok=%v rest=%q", ok, rest)
+	}
+	for _, mark := range []string{"[", "(", "“", "\"", "—"} {
+		if _, _, ok := pdfListMark(line(mark, "Tr. Note"), pdfPositionalSpaceThreshold); ok {
+			t.Fatalf("punctuation %q treated as a list marker", mark)
+		}
+	}
+}
+
+func TestPDFBuilder_breaksParagraphOnFirstLineIndent(t *testing.T) {
+	b := pdfBuilder{bodySize: 11}
+	b.take([]extract.Run{{Text: "First paragraph runs", X: 54, Y: 300, Width: 100, Size: 11, Space: 2}})
+	b.take([]extract.Run{{Text: "to the margin and ends.", X: 54, Y: 287, Width: 100, Size: 11, Space: 2}})
+	b.take([]extract.Run{{Text: "Second paragraph starts indented", X: 72, Y: 274, Width: 100, Size: 11, Space: 2}})
+	b.flush()
+	if len(b.out) != 2 {
+		t.Fatalf("blocks = %d, want 2 paragraphs", len(b.out))
+	}
+	first := plainTextOf(b.out[0])
+	second := plainTextOf(b.out[1])
+	if !strings.HasPrefix(first, "First paragraph") || !strings.HasPrefix(second, "Second paragraph") {
+		t.Fatalf("paragraphs = %q then %q", first, second)
+	}
+}
+
+func TestPromotePDFChapterHeadings_workTitleMarker(t *testing.T) {
+	blocks := []richdoc.Block{
+		paraBlock("***** ERIN’S HOPE – THE END AND THE MEANS"),
+		paraBlock("Body text follows."),
+	}
+	got := promotePDFChapterHeadings(blocks)
+	h, ok := got[0].(richdoc.Heading)
+	if !ok || plainTextOf(h) != "ERIN’S HOPE – THE END AND THE MEANS" {
+		t.Fatalf("work title not promoted: %#v", got[0])
+	}
+}
+
+func TestIsPDFApparatusSection_dropsChapterListFragment(t *testing.T) {
+	body := "Chapter Liberal Socialism Chapter “Radical Democracy” Chapter Luddism and “Degrowth” Chapter Return to Utopian Socialism? –"
+	if !isPDFApparatusSection(Section{Title: "Part One The Possible Alternatives to Communism", Text: body}) {
+		t.Fatal("chapter list fragment not treated as apparatus")
+	}
+	prose := "Chapter One introduces the theme. Chapter Two develops the argument further, and chapter Three concludes it."
+	if isPDFApparatusSection(Section{Title: "Prose", Text: prose}) {
+		t.Fatal("ordinary prose with chapter references dropped")
+	}
+}
+
+func TestPDFSmallCapsLine_requiresTwoSmallLetters(t *testing.T) {
+	line := []extract.Run{
+		{Text: "2", X: 100, Y: 100, Width: 6, Size: 12.7},
+		{Text: " edition, 1906", X: 108, Y: 100, Width: 60, Size: 10.8},
+	}
+	if pdfSmallCapsLine(line) {
+		t.Fatal("numeric edition line treated as small caps")
+	}
+	heading := []extract.Run{
+		{Text: "C", X: 72, Y: 100, Width: 14, Size: 20},
+		{Text: "hapter ", X: 86, Y: 100, Width: 50, Size: 14},
+		{Text: "iii", X: 140, Y: 100, Width: 16, Size: 20},
+	}
+	if !pdfSmallCapsLine(heading) {
+		t.Fatal("chapter heading small caps not detected")
 	}
 }

@@ -32,6 +32,7 @@ const error = ref('')
 const meta = ref<DocumentMeta | null>(null)
 const page = ref<ContentPage | null>(null)
 const passage = ref<HTMLElement | null>(null)
+const readerBody = ref<HTMLElement | null>(null)
 const player = ref<{ seek: (seconds: number) => void } | null>(null)
 
 let loadId = 0
@@ -436,6 +437,8 @@ async function load(resetJump = true) {
     const mark = passage.value?.querySelector('mark')
     if (mark && typeof mark.scrollIntoView === 'function') {
       mark.scrollIntoView({ block: 'nearest' })
+    } else if (readerBody.value) {
+      readerBody.value.scrollTop = 0
     }
   } catch (err) {
     if (current !== loadId) {
@@ -567,7 +570,7 @@ watch(
         </ol>
       </div>
     </header>
-    <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pt-3">
+    <div ref="readerBody" class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pt-3">
       <MediaElement
         v-if="playable"
         ref="player"

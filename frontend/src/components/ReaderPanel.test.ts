@@ -582,6 +582,9 @@ describe('ReaderPanel', () => {
       props: { ...spanProps, sectionPath: ['Part I', 'Chapter 1'], charStart: undefined, charEnd: undefined },
     })
     await flushPromises()
+    const scroller = wrapper.get('.overflow-y-auto')
+    expect(scroller.element).toBeTruthy()
+    ;(scroller.element as HTMLElement).scrollTop = 240
     expect(wrapper.get('[data-testid="reader-chapter-position"]').text()).toBe('1 of 3')
     expect(wrapper.get('[data-testid="reader-chapter-prev"]').attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-testid="reader-chapter-select"]').element.value).toBe('0')
@@ -590,16 +593,19 @@ describe('ReaderPanel', () => {
     await flushPromises()
     expect(wrapper.get('[data-testid="reader-chapter-position"]').text()).toBe('2 of 3')
     expect(requested.at(-1)).toEqual(['#1'])
+    expect((scroller.element as HTMLElement).scrollTop).toBe(0)
 
     await wrapper.get('[data-testid="reader-chapter-prev"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="reader-chapter-position"]').text()).toBe('1 of 3')
 
+    ;(scroller.element as HTMLElement).scrollTop = 180
     const select = wrapper.get('[data-testid="reader-chapter-select"]')
     await select.setValue('2')
     await flushPromises()
     expect(wrapper.get('[data-testid="reader-chapter-position"]').text()).toBe('3 of 3')
     expect(requested.at(-1)).toEqual(['#2'])
+    expect((scroller.element as HTMLElement).scrollTop).toBe(0)
     expect(wrapper.get('[data-testid="reader-chapter-next"]').attributes('disabled')).toBeDefined()
   })
 
