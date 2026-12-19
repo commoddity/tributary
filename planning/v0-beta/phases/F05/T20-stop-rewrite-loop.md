@@ -107,7 +107,7 @@ Related defects found while tracing the run:
 | S | Subject | SHA |
 | - | ------- | --- |
 | S1 | V0B F05 T20 S1 Record the operating files and phase stubs. | 30b2b100 |
-| S2 | V0B F05 T20 S2 Route budget stops through legal states. | — |
+| S2 | V0B F05 T20 S2 Route budget stops through legal states. | 0a3adc8a |
 | S3 | V0B F05 T20 S3 Stop paid review and rewriting past the budget. | — |
 
 ## Verification

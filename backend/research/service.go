@@ -666,7 +666,7 @@ func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepRes
 		return StepResult{}, err
 	}
 	deps := s.Writer
-	deps.Partial = job.State == string(Writing) && job.Error == "budget_exhausted"
+	deps.Partial = job.SpendUSD >= job.BudgetUSD
 	deps.Unanswered = s.unansweredNames(job.ID, plan)
 	deps.DraftNotes = s.nextDraftNotes
 	s.nextDraftNotes = nil
@@ -771,6 +771,9 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 	if s.Writer.Model == nil || s.Writer.Store == nil {
 		return StepResult{Next: Done}, nil
 	}
+	if job.SpendUSD >= job.BudgetUSD {
+		return StepResult{Next: Done, Reason: "budget_exhausted"}, nil
+	}
 	rep, err := s.Writer.Store.LatestReport(ctx, job.ID)
 	if err != nil {
 		rep = report.Report{Question: job.Question}
@@ -808,7 +811,7 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 		step = StepResult{Next: Harvesting, Reason: reasonReviewGaps}
 		s.nextGaps = draft.Gaps
 		s.noteReviewLoop(ctx, job, draft.Gaps)
-	case len(draftNotes) > 0 && job.ReviewRounds < 1:
+	case len(draftNotes) > 0 && job.ReviewRounds < 1 && job.SpendUSD < job.BudgetUSD:
 		step = StepResult{Next: Writing, Reason: reasonReviewRewrite}
 		s.nextDraftNotes = draftNotes
 		s.noteRewrite(ctx, job, draftNotes)

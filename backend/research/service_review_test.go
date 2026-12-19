@@ -2,6 +2,7 @@ package research
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -97,6 +98,96 @@ func TestService_reviewStep_stopsWhenTheBudgetIsSpent(t *testing.T) {
 	}
 }
 
+func TestService_reviewStep_spendsNothingAtBudget(t *testing.T) {
+	calls := 0
+	svc := &Service{
+		Writer: WriteDeps{
+			Model: modelFunc(func(context.Context, model.GenerateRequest) (model.GenerateResponse, error) {
+				calls++
+				return model.GenerateResponse{Text: `{"unsupported":["a claim"],"gaps":[]}`}, nil
+			}),
+			Loader: prompts.Loader{},
+			Store:  &reviewStore{rep: report.Report{Question: "Q"}},
+		},
+	}
+	job := store.ResearchJob{ID: uuid.New(), Question: "Q", BudgetUSD: 0.25, SpendUSD: 0.25}
+
+	step, err := svc.reviewStep(context.Background(), job)
+	if err != nil {
+		t.Fatalf("reviewStep: %v", err)
+	}
+	if step.Next != Done {
+		t.Fatalf("next = %v, want done at budget", step.Next)
+	}
+	if calls != 0 {
+		t.Fatalf("review model called %d times at budget, want 0 paid calls", calls)
+	}
+	if len(svc.nextDraftNotes) != 0 {
+		t.Fatalf("notes = %v, want none at budget", svc.nextDraftNotes)
+	}
+}
+
+func TestService_reviewStep_neverRewritesOverBudget(t *testing.T) {
+	svc, _ := reviewStepService(t, `{"unsupported":["the report claims a 1975 coup"],"gaps":[]}`)
+	svc.Writer.Store = &reviewStore{rep: report.Report{Question: "Q"}}
+	m, ok := svc.Writer.Model.(*reviewModel)
+	if !ok {
+		t.Fatalf("writer model = %T", svc.Writer.Model)
+	}
+	m.reply = `{"unsupported":["the report claims a 1975 coup"],"gaps":[]}`
+	job := store.ResearchJob{ID: uuid.New(), Question: "Q", BudgetUSD: 0.25, SpendUSD: 0.30, ReviewRounds: 0}
+
+	step, err := svc.reviewStep(context.Background(), job)
+	if err != nil {
+		t.Fatalf("reviewStep: %v", err)
+	}
+	if step.Next != Done {
+		t.Fatalf("next = %v, want done: a rewrite over budget must never be taken", step.Next)
+	}
+}
+
+func TestService_writeStep_marksPartialFromSpend(t *testing.T) {
+	m := &capturingModel{reply: `{"summary":"x","sections":[],"open_questions":[]}`}
+	mem := &partialReportMem{}
+	deps := WriteDeps{
+		Model:  m,
+		Loader: prompts.Loader{},
+		Store:  mem,
+	}
+	job := store.ResearchJob{ID: uuid.New(), Question: "Q", State: string(Writing), BudgetUSD: 0.25, SpendUSD: 0.30}
+	plan, err := json.Marshal(samplePlan())
+	if err != nil {
+		t.Fatal(err)
+	}
+	job.Plan = plan
+	svc := &Service{Writer: deps}
+	if _, err := svc.writeStep(context.Background(), job); err != nil {
+		t.Fatalf("writeStep: %v", err)
+	}
+	if !mem.last.Partial {
+		t.Fatal("a write at spend >= budget was not marked partial")
+	}
+}
+
+type partialReportMem struct{ reportMem }
+
+func (partialReportMem) EvidenceRows(context.Context, uuid.UUID) ([]store.EvidenceRow, error) {
+	return []store.EvidenceRow{{
+		ChunkID: 11, DocumentID: 42, Title: "River Notes", SourceName: "Example",
+		Quote: "The river rises in spring.", Kind: "article",
+	}}, nil
+}
+
+type modelFunc func(context.Context, model.GenerateRequest) (model.GenerateResponse, error)
+
+func (f modelFunc) Generate(ctx context.Context, req model.GenerateRequest) (model.GenerateResponse, error) {
+	return f(ctx, req)
+}
+
+func (f modelFunc) Stream(context.Context, model.GenerateRequest) (model.Stream, error) {
+	return nil, model.ErrNotConfigured
+}
+
 // TestService_reviewStep_finishesWhenNothingIsFlagged keeps a clean review from re-harvesting
 // for no reason: a job that spends its budget again on an empty list is slower for nothing.
 func TestService_reviewStep_finishesWhenNothingIsFlagged(t *testing.T) {
@@ -108,7 +199,7 @@ func TestService_reviewStep_finishesWhenNothingIsFlagged(t *testing.T) {
 			Store: rs,
 		},
 	}
-	job := store.ResearchJob{ID: uuid.New(), Question: "Q", ReviewRounds: 1}
+	job := store.ResearchJob{ID: uuid.New(), Question: "Q", ReviewRounds: 1, BudgetUSD: 1.0}
 
 	step, err := svc.reviewStep(context.Background(), job)
 	if err != nil {
