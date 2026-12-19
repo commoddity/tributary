@@ -52,7 +52,6 @@ func cleanPDFPages(pages []document.Page) *richdoc.Document {
 			}
 			text = stripInlineFootnoteMarkers(text)
 			text = healPDFKerning(text)
-			text = dehyphenateSoftHyphens(text)
 			if len(blocks) > 0 && (prevEndedHyphen || shouldStitchAcrossPage(prevText, text)) {
 				if para, ok := blocks[len(blocks)-1].(richdoc.Paragraph); ok && len(para.Inlines) > 0 {
 					prevPara := strings.Join(strings.Fields(renderInlines(para.Inlines)), " ")
@@ -115,30 +114,6 @@ func joinTextAcrossBreak(before, after string, hyphen bool) string {
 
 func healPDFKerning(text string) string {
 	return pdfKerningY.ReplaceAllString(text, "${1}y")
-}
-
-var softHyphen = regexp.MustCompile(`\b([A-Za-z]{2,})-([a-z]{2,})\b`)
-
-func dehyphenateSoftHyphens(text string) string {
-	return softHyphen.ReplaceAllStringFunc(text, func(m string) string {
-		i := strings.Index(m, "-")
-		if i <= 0 {
-			return m
-		}
-		left := m[:i]
-		right := m[i+1:]
-		for _, p := range preservedHyphenPrefixes {
-			if strings.EqualFold(left, p) {
-				return m
-			}
-		}
-		for _, s := range compoundHyphenSuffixes {
-			if strings.HasSuffix(strings.ToLower(right), s) {
-				return m
-			}
-		}
-		return left + right
-	})
 }
 
 var preservedHyphenPrefixes = []string{

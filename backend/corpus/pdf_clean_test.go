@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/go-pdfkit/document"
+	"github.com/go-pdfkit/extract"
 	"github.com/go-richdoc/richdoc"
 )
 
@@ -217,5 +218,49 @@ func TestDropEPUBDotLeaderSections_removesBodyTOCWithDots(t *testing.T) {
 	got := dropEPUBDotLeaderSections(sections)
 	if len(got) != 1 || got[0].Title != "Chapter 1" {
 		t.Fatalf("sections = %+v", got)
+	}
+}
+
+func TestPDFWantsSpace_keepsTightlyJustifiedWordGaps(t *testing.T) {
+	prev := extract.Run{Text: "during", X: 78.3, Width: 25.7, Size: 10, Space: 4.78}
+	next := extract.Run{Text: "the", X: 105.3, Width: 12.1, Size: 10, Space: 4.78}
+	if !pdfWantsSpace(prev, next, 105.3-(78.3+25.7)) {
+		t.Fatal("word gap at 0.29 of a space was not recognised")
+	}
+}
+
+func TestPDFWantsSpace_joinsKerningPieces(t *testing.T) {
+	prev := extract.Run{Text: "ideolog", X: 100, Width: 22.5, Size: 10, Space: 2.5}
+	next := extract.Run{Text: "y", X: 122.4, Width: 2.4, Size: 10, Space: 2.5}
+	if pdfWantsSpace(prev, next, 122.4-(100+22.5)) {
+		t.Fatal("kerning gap was read as a space")
+	}
+}
+
+func TestPDFDropSuperscriptLines_removesOwnLineMarkers(t *testing.T) {
+	runs := []extract.Run{
+		{Text: "49", X: 68, Y: 570, Width: 6, Size: 5.5, Space: 2},
+		{Text: "Early on the morning of March 6, 1942", X: 60, Y: 567, Width: 180, Size: 9.5, Space: 2},
+	}
+	got := pdfDropSuperscriptLines(runs, 9.5)
+	for _, r := range got {
+		if r.Text == "49" {
+			t.Fatal("superscript marker line survived")
+		}
+	}
+	if len(got) != 1 || !strings.Contains(got[0].Text, "Early on") {
+		t.Fatalf("body run lost: %+v", got)
+	}
+}
+
+func TestPDFJoin_healsSoftHyphenButKeepsCompounds(t *testing.T) {
+	if got := pdfJoin("impor-", "tant"); got != "important" {
+		t.Fatalf("soft hyphen not healed: %q", got)
+	}
+	if got := pdfJoin("well-", "known"); got != "well-known" {
+		t.Fatalf("compound hyphen dropped: %q", got)
+	}
+	if got := pdfJoin("60-", "yearlong"); got != "60-yearlong" {
+		t.Fatalf("numeral compound dropped: %q", got)
 	}
 }

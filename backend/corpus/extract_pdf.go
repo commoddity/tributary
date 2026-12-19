@@ -7,7 +7,6 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/go-pdfkit/document"
 	"github.com/go-pdfkit/reader"
 	"github.com/go-richdoc/richdoc"
 )
@@ -27,7 +26,7 @@ func extractPDF(ctx context.Context, item Item, ref string, opts Options) (Body,
 		return Body{}, fmt.Errorf("open pdf %s: %w", display(ref), err)
 	}
 
-	pages := document.Pages(doc)
+	pages := pdfPages(doc)
 	cleaned := cleanPDFPages(pages)
 	sections := sectionsFromRichdoc(cleaned)
 	sections = dropPDFApparatus(sections)
