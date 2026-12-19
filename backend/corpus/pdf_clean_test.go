@@ -221,6 +221,23 @@ func TestDropEPUBDotLeaderSections_removesBodyTOCWithDots(t *testing.T) {
 	}
 }
 
+func TestCleanPDFPages_dropsTableOfContentsBlocks(t *testing.T) {
+	toc := "Contents 3.4.3 Chinese Characteristics .................... 4.1 Opening Remarks . . . . . . . . . . . . . . 4.2 One Big Pot . . . . . ."
+	pages := []document.Page{
+		{Number: 1, Blocks: []richdoc.Block{
+			paraBlock("Real preface prose that should stay."),
+			paraBlock(toc),
+		}},
+	}
+	doc := cleanPDFPages(pages)
+	if len(doc.Blocks) != 1 {
+		t.Fatalf("blocks = %d, want 1: %+v", len(doc.Blocks), doc.Blocks)
+	}
+	if got := plainTextOf(doc.Blocks[0]); strings.Contains(got, "....") || !strings.Contains(got, "Real preface prose") {
+		t.Fatalf("TOC block survived or prose lost: %q", got)
+	}
+}
+
 func TestPDFWantsSpace_keepsTightlyJustifiedWordGaps(t *testing.T) {
 	prev := extract.Run{Text: "during", X: 78.3, Width: 25.7, Size: 10, Space: 4.78}
 	next := extract.Run{Text: "the", X: 105.3, Width: 12.1, Size: 10, Space: 4.78}

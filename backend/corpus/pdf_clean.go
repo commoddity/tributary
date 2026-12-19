@@ -28,7 +28,7 @@ func cleanPDFPages(pages []document.Page) *richdoc.Document {
 		inFootnote := false
 		for bi, b := range p.Blocks {
 			text := strings.Join(strings.Fields(plainTextOf(b)), " ")
-			if text == "" {
+			if text == "" || isPDFTOCBlock(text) {
 				continue
 			}
 			atEdge := edge[bi]
@@ -386,6 +386,11 @@ func isShortUnpunctuatedStub(text string) bool {
 }
 
 var dotLeader = regexp.MustCompile(`(?:\.\s*){4,}`)
+
+func isPDFTOCBlock(text string) bool {
+	leaders := strings.Count(text, "....") + strings.Count(text, ". . .")
+	return leaders >= 2
+}
 
 func isPDFApparatusSection(s Section) bool {
 	title := strings.ToLower(strings.TrimSpace(s.Title))
