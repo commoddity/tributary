@@ -1,6 +1,6 @@
 # T23 — Run scheduled regression passes a person starts with a cap
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F05
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T22
@@ -21,14 +21,15 @@ lint or CI.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-16 | created | — | Pending | stub from the confirmed F05 intent | |
 | 2026-12-19 | planned | Pending | Planned | plan recorded | |
+| 2026-12-19 | completed | InProgress | Done | close-out recorded | |
 
 ## Requirements
 
-- [ ] A regression pass can be started by a person with an explicit cost cap.
-- [ ] The regression entry point reports its cost and completion; it never runs in
+- [x] A regression pass can be started by a person with an explicit cost cap.
+- [x] The regression entry point reports its cost and completion; it never runs in
   test, lint or CI, and makes no paid call without an explicit human yes.
-- [ ] Unit tests cover the regression path with fakes; no paid call in any test.
-- [ ] `make verify` green.
+- [x] Unit tests cover the regression path with fakes; no paid call in any test.
+- [x] `make verify` green.
 
 ## Verification
 
@@ -160,12 +161,30 @@ lint or CI.
 | S2 | V0B F05 T23 S2 Model a regression pass that refuses an unset cap. | b09b77f6 |
 | S3 | V0B F05 T23 S3 Add the operator regression entry points with an explicit cap. | bf6ee0ad |
 | S4 | V0B F05 T23 S4 Schedule the regression workflow only by manual dispatch. | 2f465ca2 |
-| S5 | V0B F05 T23 S5 Document starting a regression pass with a cap. | — |
+| S5 | V0B F05 T23 S5 Document starting a regression pass with a cap. | b47f5908 |
+| S6 | V0B F05 T23 S6 Document the regression command in the CLI reference. | 2484a45e |
+| S7 | V0B F05 T23 S7 Record close-out for the operator regression pass. | — |
 
 ## Verification
 
-- `make verify` green.
-- Definition of done: `planning/checklists/definition-of-done.md`.
+- `make verify` green on 2026-12-19: golangci-lint 0 issues, all lint checks clean, `go test ./...` ok, web tests 888 passed, web build ok, Go build ok, `lint-release` clean (17 selftest cases).
+- Definition of done: `planning/checklists/definition-of-done.md` applied.
+- Security: reviewed — the workflow carries no provider key, allows only `GITHUB_TOKEN`, stays `contents: read`, pins actions by SHA, validates `max_cost` and `baselines` before calling `make`, and fails closed on a GitHub-hosted runner or missing operator config; the CLI validates input before any DB or model call.
+- Observability: Nothing to observe — this is a one-shot operator CLI and a manually dispatched workflow; the pass prints its outcome, billed cost and completion itself.
+- No paid API was called by tests, lint, or any command in this close-out.
+
+## Learnings
+
+Nothing to capture — session was routine.
+
+## Manual test
+
+1. `go -C backend run ./cmd/tributary-cli eval regression --set backend/evals/sample/questions.yaml --max-cost 2.00 --dry-run` — prints the question count, cap and baseline list without calling a model.
+2. `make eval-regression` without `MAX_COST` — exits non-zero naming the required variable.
+3. `make lint-release` — clean, proving the new workflow is manual-dispatch only and keyless.
+
+- Mode A: no debugging triggers — skipping.
+- Mode B: no new recognition class to encode; stale research-arm rule in `harness.mdc` (nil recorder) synced to the T22/T23 fact.
 
 ## Files Modified
 
@@ -178,5 +197,7 @@ lint or CI.
 - `Makefile`
 - `.github/workflows/eval-regression.yml`
 - `docs/src/content/docs/evaluation.md`
+- `docs/src/content/docs/reference/cli.md`
+- `.cursor/rules/harness.mdc`
 - `planning/v0-beta/phases/F05/T23-eval-regression-passes.md`
 - `planning/v0-beta/phases/INDEX.md`

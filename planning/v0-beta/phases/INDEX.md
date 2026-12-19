@@ -56,7 +56,7 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | T20 | F05 | [Stop the write-review rewrite loop](./F05/T20-stop-rewrite-loop.md) | ✅ | T19 | T21 | L4 | Top-priority runtime fix |
 | T21 | F05 | [Reject a news-only scope when the corpus has no journalism documents](./F05/T21-stop-empty-news-scope.md) | ✅ | T20 | T22 | L4 | Top-priority empty-scope fix |
 | T22 | F05 | [Measure eval cost as a bill](./F05/T22-eval-cost-bill.md) | ✅ | T21 | T23 | L3 | Real spend, not a bound |
-| T23 | F05 | [Run scheduled regression passes a person starts with a cap](./F05/T23-eval-regression-passes.md) | Planned | T22 | T24 | L6 | On-demand regression with an explicit cap |
+| T23 | F05 | [Run scheduled regression passes a person starts with a cap](./F05/T23-eval-regression-passes.md) | ✅ | T22 | T24 | L6 | On-demand regression with an explicit cap |
 | T24 | F05 | [Isolate the sense-accuracy construct](./F05/T24-sense-accuracy-construct.md) | Pending | T23 | T25 | L3 | Sense accuracy measures sense only |
 | T25 | F05 | [Produce public-set results locally with a gold-document warning](./F05/T25-public-set-local-warning.md) | Pending | T24 | T26 | L3 | Absent gold warns rather than zeroes |
 | T26 | F05 | [Reach the `work_absent` question path](./F05/T26-work-absent-path.md) | Pending | T25 | T27 | L3 | Scored on honesty behaviour |
