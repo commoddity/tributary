@@ -156,7 +156,7 @@ lint or CI.
 
 | S | Subject | SHA |
 | - | ------- | --- |
-| S1 | V0B F05 T23 S1 Record the operating files and phase stubs. | — |
+| S1 | V0B F05 T23 S1 Record the operating files and phase stubs. | cdacbf2c |
 | S2 | V0B F05 T23 S2 Model a regression pass that refuses an unset cap. | — |
 | S3 | V0B F05 T23 S3 Add the operator regression entry points with an explicit cap. | — |
 | S4 | V0B F05 T23 S4 Schedule the regression workflow only by manual dispatch. | — |
