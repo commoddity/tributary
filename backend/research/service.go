@@ -34,7 +34,7 @@ type reviewVersionRecorder interface {
 // expectedSources previews the works a plan will draw on. A confined plan searches
 // only its named works, so the preview is confined too: listing the rest of the corpus
 // beside a card that promises "only these" is the contradiction readers reported.
-func (s *Service) expectedSources(ctx context.Context, plan Plan, scope *SubQuestionScope) []planWork {
+func (s *Service) expectedSources(ctx context.Context, plan Plan, scope *SubQuestionScope, jobScope store.JobScope) []planWork {
 	if s.Harvest.Retriever == nil || len(plan.Concepts) == 0 {
 		return nil
 	}
@@ -54,10 +54,15 @@ func (s *Service) expectedSources(ctx context.Context, plan Plan, scope *SubQues
 		terms = terms[:maxPreviewTerms]
 	}
 	req := search.SearchRequest{
-		Query:      strings.Join(terms, " "),
-		Limit:      previewCandidates,
-		SkipRerank: true,
-		ProseOnly:  true,
+		Query:           strings.Join(terms, " "),
+		Limit:           previewCandidates,
+		SkipRerank:      true,
+		ProseOnly:       true,
+		Kinds:           jobScope.Kinds,
+		NewsOnly:        newsOnly(jobScope),
+		ExcludeNews:     newsExcluded(jobScope),
+		PublishedAfter:  jobScope.PublishedAfter,
+		PublishedBefore: jobScope.PublishedBefore,
 	}
 	if scope != nil {
 		req.DocumentIDs = scope.DocumentIDs
@@ -992,6 +997,12 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 		return StepResult{}, err
 	}
 	if result.Empty() {
+		if job.Scope.NewsMode == store.NewsOnly {
+			return StepResult{Next: Failed, Reason: "no_evidence_news_scope"}, nil
+		}
+		if !job.Scope.IncludeJournalism {
+			return StepResult{Next: Failed, Reason: "no_evidence_exclude_news"}, nil
+		}
 		return StepResult{Next: Failed, Reason: "no_evidence"}, nil
 	}
 	s.lastUnanswered = result.Unanswered

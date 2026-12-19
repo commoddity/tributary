@@ -41,6 +41,9 @@ func ResolveJobScope(req JobScopeRequest, facets search.Facets) (store.JobScope,
 	if err != nil {
 		return store.JobScope{}, err
 	}
+	if err := checkNewsAgainstCorpus(mode, kinds, facets); err != nil {
+		return store.JobScope{}, err
+	}
 	return store.JobScope{
 		IncludeJournalism: mode != store.NewsExclude,
 		NewsMode:          mode,
@@ -63,6 +66,34 @@ func resolveNewsMode(req JobScopeRequest) (string, error) {
 	default:
 		return "", ErrScopeUnknownNewsMode
 	}
+}
+
+func checkNewsAgainstCorpus(mode string, kinds []string, facets search.Facets) error {
+	if mode == store.NewsOnly && facets.Counts.Journalism == 0 {
+		return ErrScopeNoJournalism
+	}
+	if mode != store.NewsExclude {
+		return nil
+	}
+	if facets.Counts.Journalism == 0 {
+		return nil
+	}
+	if len(kinds) == 0 || len(facets.Kinds) == 0 {
+		return nil
+	}
+	var chosen int64
+	for _, facet := range facets.Kinds {
+		if !slices.Contains(kinds, facet.Kind) {
+			continue
+		}
+		if facet.Count > 0 {
+			chosen += facet.Count
+		}
+	}
+	if chosen > 0 && chosen <= facets.Counts.Journalism {
+		return ErrScopeOnlyJournalism
+	}
+	return nil
 }
 
 func newsExcluded(scope store.JobScope) bool {

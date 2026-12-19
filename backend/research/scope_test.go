@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -315,7 +316,7 @@ func TestThePreviewSearchesThePlanAndListsDistinctWorks(t *testing.T) {
 		{ID: "a1", Term: "A. Writer", Kind: "actor"},
 	}}
 
-	got := svc.expectedSources(context.Background(), plan, nil)
+	got := svc.expectedSources(context.Background(), plan, nil, store.DefaultScope())
 
 	if retriever.queries == 0 {
 		t.Fatal("the preview did not search; the card has nothing to preview with")
@@ -345,7 +346,7 @@ func TestThePreviewListsARepublishedWorkOnce(t *testing.T) {
 	svc := &Service{Harvest: HarvestDeps{Retriever: retriever}}
 	plan := Plan{Concepts: []Concept{{ID: "c1", Term: "NATO expansion", Kind: "concept"}}}
 
-	got := svc.expectedSources(context.Background(), plan, nil)
+	got := svc.expectedSources(context.Background(), plan, nil, store.DefaultScope())
 
 	if len(got) != 2 {
 		t.Fatalf("listed %d works, want 2 (one entry for the republished work): %+v", len(got), got)
@@ -364,7 +365,7 @@ func TestThePreviewStaysInsideAConfinedSearch(t *testing.T) {
 	}}
 	svc.expectedSources(context.Background(), plan, &SubQuestionScope{
 		Titles: []string{"The Wretched of the Earth"}, DocumentIDs: []int64{781}, OnlyNamedWorks: true,
-	})
+	}, store.DefaultScope())
 	if len(retriever.lastScope) != 1 || retriever.lastScope[0] != 781 {
 		t.Fatalf("the preview searched %v, want only the confined work", retriever.lastScope)
 	}
@@ -372,27 +373,55 @@ func TestThePreviewStaysInsideAConfinedSearch(t *testing.T) {
 
 // TestAPreviewFailureIsNotAnError keeps the checkpoint safe. The preview is a
 // convenience; a retrieval fault must not stop a reader approving a good plan.
+func TestThePreviewCarriesTheJobScope(t *testing.T) {
+	retriever := &capturingRetriever{hits: []search.Hit{{DocumentID: 9, Title: "A News Piece"}}}
+	svc := &Service{Harvest: HarvestDeps{Retriever: retriever}}
+	plan := Plan{Concepts: []Concept{{ID: "c1", Term: "NATO expansion", Kind: "concept"}}}
+	after := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	before := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	scope := store.JobScope{
+		Kinds: []string{"article"}, NewsMode: store.NewsOnly, IncludeJournalism: true,
+		PublishedAfter: &after, PublishedBefore: &before,
+	}
+	svc.expectedSources(context.Background(), plan, nil, scope)
+	got := retriever.lastRequest
+	if !slices.Equal(got.Kinds, []string{"article"}) {
+		t.Fatalf("preview kinds = %v, want [article]", got.Kinds)
+	}
+	if !got.NewsOnly {
+		t.Fatal("preview did not carry NewsOnly")
+	}
+	if got.ExcludeNews {
+		t.Fatal("preview carried ExcludeNews with news only")
+	}
+	if got.PublishedAfter == nil || !got.PublishedAfter.Equal(after) || got.PublishedBefore == nil || !got.PublishedBefore.Equal(before) {
+		t.Fatalf("preview date bounds = %v..%v, want %v..%v", got.PublishedAfter, got.PublishedBefore, after, before)
+	}
+}
+
 func TestAPreviewFailureIsNotAnError(t *testing.T) {
 	svc := &Service{Harvest: HarvestDeps{Retriever: &capturingRetriever{err: errors.New("index down")}}}
 	plan := Plan{Concepts: []Concept{{ID: "c1", Term: "an idea", Kind: "concept"}}}
-	if got := svc.expectedSources(context.Background(), plan, nil); got != nil {
+	if got := svc.expectedSources(context.Background(), plan, nil, store.DefaultScope()); got != nil {
 		t.Fatalf("got %+v, want nothing", got)
 	}
 }
 
 // capturingRetriever records the preview query and answers with fixed hits.
 type capturingRetriever struct {
-	hits      []search.Hit
-	err       error
-	queries   int
-	lastQuery string
-	lastScope []int64
+	hits        []search.Hit
+	err         error
+	queries     int
+	lastQuery   string
+	lastScope   []int64
+	lastRequest search.SearchRequest
 }
 
 func (c *capturingRetriever) Search(_ context.Context, req search.SearchRequest) (search.SearchResponse, error) {
 	c.queries++
 	c.lastQuery = req.Query
 	c.lastScope = req.DocumentIDs
+	c.lastRequest = req
 	if c.err != nil {
 		return search.SearchResponse{}, c.err
 	}

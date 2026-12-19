@@ -764,6 +764,10 @@ func (h *researchHandler) writeScopeErr(w http.ResponseWriter, err error) {
 		writeAPIError(w, http.StatusBadRequest, "invalid_scope", "say whether the range was chosen, or clear the dates")
 	case errors.Is(err, research.ErrScopeUnknownNewsMode):
 		writeAPIError(w, http.StatusBadRequest, "invalid_scope", "news mode must be all, only or exclude")
+	case errors.Is(err, research.ErrScopeNoJournalism):
+		writeAPIError(w, http.StatusBadRequest, "invalid_scope", "this library holds no journalism documents, so news only cannot be searched")
+	case errors.Is(err, research.ErrScopeOnlyJournalism):
+		writeAPIError(w, http.StatusBadRequest, "invalid_scope", "the chosen kinds hold only journalism documents, so excluding news leaves nothing to search")
 	default:
 		h.failWithLog(w, http.StatusInternalServerError, "internal", "internal error", err, "scope_resolve_failed")
 	}

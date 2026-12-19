@@ -52,4 +52,6 @@ var (
 	ErrScopeRangeSilent   = errors.New("research: a date bound was set without saying the range was chosen")
 
 	ErrScopeUnknownNewsMode = errors.New("research: question scope names a news mode that is not all, only or exclude")
+	ErrScopeNoJournalism    = errors.New("research: this library has no journalism documents, so news only cannot be searched")
+	ErrScopeOnlyJournalism  = errors.New("research: the chosen kinds hold only journalism documents, so excluding news leaves nothing to search")
 )
