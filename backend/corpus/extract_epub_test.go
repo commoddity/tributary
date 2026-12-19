@@ -103,6 +103,48 @@ func TestExtractEPUB_readsDCDate(t *testing.T) {
 	}
 }
 
+func TestExtractEPUB_paragraphsMatchSectionText(t *testing.T) {
+	body := extractFixture(t, baseEPUBFiles(
+		`<item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/>`,
+		`<itemref idref="c1"/>`,
+		map[string]string{
+			"OEBPS/c1.xhtml": `<html><body><h3>Heading</h3><p>First <em>paragraph</em> here.</p><p>Second paragraph there.</p></body></html>`,
+		},
+	))
+	if len(body.Sections) != 1 {
+		t.Fatalf("sections = %+v", body.Sections)
+	}
+	s := body.Sections[0]
+	starts := contract.ParagraphStartsFromParagraphs(contract.NormalizedText(s.Text), s.Paragraphs)
+	if len(starts) != 3 || starts[0] != 0 {
+		t.Fatalf("starts = %v (paragraphs=%q)", starts, s.Paragraphs)
+	}
+}
+
+func TestExtractEPUB_nestedTitleDoesNotDuplicateHeading(t *testing.T) {
+	body := extractFixture(t, baseEPUBFiles(
+		`<item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/>`,
+		`<itemref idref="c1"/>`,
+		map[string]string{
+			"OEBPS/c1.xhtml": `<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head><title>Preface</title></head>
+<body><html><head><title>Preface</title></head><body><h1>Preface</h1><p>First paragraph here.</p><p>Second paragraph there.</p></body></html></body>
+</html>`,
+		},
+	))
+	if len(body.Sections) != 1 {
+		t.Fatalf("sections = %+v", body.Sections)
+	}
+	s := body.Sections[0]
+	if strings.HasPrefix(s.Text, "Preface Preface") {
+		t.Fatalf("nested title duplicated heading: %q", s.Text)
+	}
+	if starts := contract.ParagraphStartsFromParagraphs(contract.NormalizedText(s.Text), s.Paragraphs); len(starts) != 3 || starts[0] != 0 {
+		t.Fatalf("starts = %v (paragraphs=%q)", starts, s.Paragraphs)
+	}
+}
+
 func TestExtractEPUB_navTitles(t *testing.T) {
 	body := extractFixture(t, baseEPUBFiles(
 		`<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="c2.xhtml" media-type="application/xhtml+xml"/>`,
@@ -529,6 +571,24 @@ func TestDropLeadingTitleStubs_keepsABookTitledLaterSection(t *testing.T) {
 	}
 }
 
+func TestMergeTitleOnlySections_attachesHeadingToNextSection(t *testing.T) {
+	in := []Section{
+		{Path: []string{"Chapter III"}, Title: "Chapter III", Text: "Chapter III Some body."},
+		{Path: []string{"1. Reactionary Socialism"}, Title: "1. Reactionary Socialism", Text: "1. Reactionary Socialism"},
+		{Path: []string{"A. Feudal Socialism"}, Title: "A. Feudal Socialism", Text: "A. Feudal Socialism Owing to their historical position."},
+	}
+	got := mergeTitleOnlySections(in)
+	if len(got) != 2 {
+		t.Fatalf("sections = %d, want 2", len(got))
+	}
+	if got[1].Title != "A. Feudal Socialism" {
+		t.Fatalf("second title = %q", got[1].Title)
+	}
+	if !strings.Contains(got[1].Text, "1. Reactionary Socialism") {
+		t.Fatalf("heading lost: %q", got[1].Text)
+	}
+}
+
 func TestBookTitleFromOPF_stripsAuthorSuffixOnly(t *testing.T) {
 	cases := map[string]string{
 		"Harbor Notes by A Writer":  "Harbor Notes",
@@ -539,6 +599,189 @@ func TestBookTitleFromOPF_stripsAuthorSuffixOnly(t *testing.T) {
 	for in, want := range cases {
 		if got := bookTitleFromOPF(in); got != want {
 			t.Errorf("bookTitleFromOPF(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestSplitByUnnumberedTitles_splitsOnChapterTitles(t *testing.T) {
+	paras := []string{
+		"Algeria Unveiled",
+		longPara,
+		longPara,
+		"The Algerian Family",
+		longPara,
+		longPara,
+		"This Is the Voice of Algeria",
+		longPara,
+		longPara,
+		longPara,
+		longPara,
+		longPara,
+	}
+	secs, ok := splitByUnnumberedTitles(paras)
+	if !ok {
+		t.Fatal("want split")
+	}
+	if len(secs) != 3 {
+		t.Fatalf("sections = %d, want 3", len(secs))
+	}
+	if secs[0].Title != "Algeria Unveiled" || secs[2].Title != "This Is the Voice of Algeria" {
+		t.Fatalf("titles = %q, %q", secs[0].Title, secs[2].Title)
+	}
+}
+
+func TestSplitByUnnumberedTitles_ignoresProseHeadings(t *testing.T) {
+	paras := []string{
+		"This is an ordinary sentence that ends with a period.",
+		longPara,
+		"Another sentence that continues the argument of the chapter.",
+		longPara,
+		"And a third sentence that is clearly body prose too.",
+		longPara,
+	}
+	if _, ok := splitByUnnumberedTitles(paras); ok {
+		t.Fatal("want no split for prose paragraphs")
+	}
+}
+
+func TestExtractEPUB_consolidatesTrailingNotes(t *testing.T) {
+	const notesManifest = `<item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="c2.xhtml" media-type="application/xhtml+xml"/><item id="n1" href="n1.xhtml" media-type="application/xhtml+xml"/><item id="n2" href="n2.xhtml" media-type="application/xhtml+xml"/>`
+	const notesSpine = `<itemref idref="c1"/><itemref idref="c2"/><itemref idref="n1"/><itemref idref="n2"/>`
+	ch := func(t string) string {
+		return `<html><body><h2>` + t + `</h2><p>` + longPara + `</p></body></html>`
+	}
+	fn := func(n string) string {
+		return `<html><body><p>` + n + ` A footnote exported as its own file.</p></body></html>`
+	}
+	nav := `<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol><li><a href="c1.xhtml">One</a></li><li><a href="c2.xhtml">Two</a></li></ol></nav></body></html>`
+	files := baseEPUBFiles(notesManifest+`<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>`, notesSpine, map[string]string{
+		"OEBPS/nav.xhtml": nav,
+		"OEBPS/c1.xhtml":  ch("One"),
+		"OEBPS/c2.xhtml":  ch("Two"),
+		"OEBPS/n1.xhtml":  fn("1."),
+		"OEBPS/n2.xhtml":  fn("2."),
+	})
+	body := extractFixture(t, files)
+	notes := 0
+	for _, s := range body.Sections {
+		if strings.HasPrefix(s.Title, "Notes") {
+			notes++
+		}
+	}
+	if notes != 1 {
+		t.Fatalf("notes sections = %d, want 1 consolidated section", notes)
+	}
+}
+
+func TestSplitByEmbeddedChapterLabels_splitsChapterParagraphs(t *testing.T) {
+	paras := []string{
+		"Chapter One The winter of 1967 was heavy, refusing to depart and competing with the spring trying to peek through with its bright warm sun. " + longPara,
+		longPara,
+		"Chapter Two As the weeks leading up to my brother Mahmoud's release approached, my mother prepared and the camp waited. " + longPara,
+		longPara,
+		"Chapter Three Throughout the night I was either preparing for the visit or fighting in dreams the cold and the water. " + longPara,
+		longPara,
+	}
+	secs, ok := splitByEmbeddedChapterLabels(paras)
+	if !ok {
+		t.Fatal("want split")
+	}
+	if len(secs) != 3 {
+		t.Fatalf("sections = %d, want 3", len(secs))
+	}
+	if secs[0].Title != "Chapter One" || secs[2].Title != "Chapter Three" {
+		t.Fatalf("titles = %q, %q", secs[0].Title, secs[2].Title)
+	}
+}
+
+func TestSplitByParagraphs_splitsMultipleChapterMarkers(t *testing.T) {
+	paras := []string{
+		"CHAPTER I: THE PLAN FOR REMAKING THE WORLD",
+		longPara,
+		"CHAPTER II: THE PARTY OF REVOLUTION",
+		longPara,
+		"CHAPTER III: THE DICTATORSHIP",
+		longPara,
+	}
+	secs, ok := splitByParagraphs(paras, "")
+	if !ok {
+		t.Fatal("want split")
+	}
+	if len(secs) != 3 {
+		t.Fatalf("sections = %d, want 3", len(secs))
+	}
+}
+
+func TestIsIndexTitle_matchesApparatusVariants(t *testing.T) {
+	for _, title := range []string{"Index", "Index Nominum", "Analytical Contents List", "Contents List"} {
+		if !isIndexTitle(title) {
+			t.Errorf("isIndexTitle(%q) = false, want true", title)
+		}
+	}
+	if isIndexTitle("Introduction") {
+		t.Error("isIndexTitle(Introduction) = true, want false")
+	}
+}
+
+func TestIsIndexTitle_matchesGlossaryIndex(t *testing.T) {
+	if !isIndexTitle("GLOSSARY & INDEX") {
+		t.Error("isIndexTitle(GLOSSARY & INDEX) = false, want true")
+	}
+}
+
+func TestDropGutenbergSections_removesProjectGutenbergBoilerplate(t *testing.T) {
+	sections := []Section{
+		{Title: "Gutemberg", Text: "The Project Gutenberg EBook of The Conquest of Bread, by Peter Kropotkin"},
+		{Title: "CHAPTER I", Text: "Body of the chapter."},
+		{Title: "License", Text: "End of Project Gutenberg's The Conquest of Bread, by Peter Kropotkin *** END OF THIS PROJECT GUTENBERG EBOOK THE CONQUEST OF BREAD ***"},
+	}
+	got := dropGutenbergSections(sections)
+	if len(got) != 1 || got[0].Title != "CHAPTER I" {
+		t.Fatalf("got %+v, want only CHAPTER I", got)
+	}
+}
+
+func TestDropEmptySections_removesBlankText(t *testing.T) {
+	sections := []Section{{Title: "Empty", Text: "   \n"}, {Title: "Body", Text: "Real text."}}
+	got := dropEmptySections(sections)
+	if len(got) != 1 || got[0].Title != "Body" {
+		t.Fatalf("got %+v, want only Body", got)
+	}
+}
+
+func TestIsFrontMatterTitle_matchesListOfFiguresAndLicense(t *testing.T) {
+	for _, title := range []string{"List of Figures", "License", "Gutemberg"} {
+		if !isFrontMatterTitle(title) {
+			t.Errorf("isFrontMatterTitle(%q) = false, want true", title)
+		}
+	}
+}
+
+func TestSplitByUnnumberedTitles_leadIsNotDuplicated(t *testing.T) {
+	paras := []string{
+		"A long opening epigraph or preface line that belongs before the first chapter title.",
+		"Another long opening paragraph establishing the context before chapter one begins in earnest.",
+		"Still more introductory prose that should stay attached to the first chapter rather than vanish.",
+		"First Chapter",
+		longPara,
+		longPara,
+		"Second Chapter",
+		longPara,
+		longPara,
+		"Third Chapter",
+		longPara,
+		longPara,
+	}
+	secs, ok := splitByUnnumberedTitles(paras)
+	if !ok {
+		t.Fatal("want split")
+	}
+	if len(secs) != 3 {
+		t.Fatalf("sections = %d, want 3", len(secs))
+	}
+	for i := 1; i < len(secs); i++ {
+		if secs[i].Title == secs[0].Title && secs[i].Text == secs[0].Text {
+			t.Fatalf("section %d duplicates section 0 (%q)", i, secs[0].Title)
 		}
 	}
 }

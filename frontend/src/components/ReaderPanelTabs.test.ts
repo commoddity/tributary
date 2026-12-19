@@ -1,0 +1,177 @@
+// @vitest-environment jsdom
+
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { setToken } from '@/lib/api'
+import ReaderPanelTabs from './ReaderPanelTabs.vue'
+
+const documentJson = {
+  id: 42,
+  title: 'River Notes',
+  kind: 'book',
+  authors: ['A. Example'],
+  source: { id: 'pg-1', name: 'Public Domain Shelf' },
+  published_at: '1912-01-01T00:00:00Z',
+  language: 'en',
+  canonical_url: 'https://example.com/river',
+  media_url: '',
+}
+
+const contentJson = {
+  document_id: 42,
+  section: ['Part I'],
+  offset: 0,
+  text: 'First paragraph.\n\nSecond paragraph.',
+  paragraph_starts: [0, 18],
+  truncated: false,
+}
+
+const browsePage = {
+  documents: [
+    {
+      id: 42,
+      title: 'River Notes',
+      authors: ['A. Example'],
+      kind: 'book',
+      source_name: 'Public Domain Shelf',
+      published_at: '1912-01-01T00:00:00Z',
+      date_precision: 'year',
+    },
+  ],
+  total: 1,
+  page: 1,
+  per_page: 32,
+}
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+function stubFetch(overrides: { browse?: unknown; favourites?: unknown } = {}) {
+  const requests: { url: string; method: string; body?: string }[] = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const target = String(url)
+      const method = (init?.method ?? 'GET').toUpperCase()
+      requests.push({ url: target, method, body: init?.body ? String(init.body) : undefined })
+      if (target.includes('/content')) return jsonResponse(contentJson)
+      if (target.includes('/v1/documents?')) return jsonResponse(overrides.browse ?? browsePage)
+      if (target.includes('/v1/favourites')) {
+        if (method === 'GET') return jsonResponse(overrides.favourites ?? { ...browsePage, documents: [] })
+        return jsonResponse({ ok: true })
+      }
+      return jsonResponse(documentJson)
+    }),
+  )
+  return requests
+}
+
+const props = {
+  documentId: 42,
+  chunkId: null,
+  sectionPath: ['Part I'],
+}
+
+describe('ReaderPanelTabs', () => {
+  beforeEach(() => {
+    setToken('dev')
+    if (!Element.prototype.scrollIntoView) {
+      Element.prototype.scrollIntoView = () => {}
+    }
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+    if (typeof IntersectionObserver === 'undefined') {
+      vi.stubGlobal(
+        'IntersectionObserver',
+        class {
+          observe() {}
+          disconnect() {}
+        },
+      )
+    }
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    document.body.innerHTML = ''
+  })
+
+  it('shows Read, Search/Browse and Favourites tabs and the Read kind badge', async () => {
+    stubFetch()
+    const wrapper = mount(ReaderPanelTabs, { props })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="reader-tab-read"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="reader-tab-browse"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="reader-tab-favourites"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="reader-kind-badge"]').text()).toBe('Book')
+  })
+
+  it('loads Browse cards and opens a chosen document', async () => {
+    stubFetch()
+    const wrapper = mount(ReaderPanelTabs, { props })
+    await flushPromises()
+    await wrapper.get('[data-testid="reader-tab-browse"]').trigger('click')
+    await flushPromises()
+    const card = wrapper.get('[data-testid="document-card-title"]')
+    expect(card.text()).toBe('River Notes')
+    await card.trigger('click')
+    await flushPromises()
+    expect(wrapper.emitted('openDocument')?.[0]?.[0]).toMatchObject({ id: 42 })
+    expect(wrapper.find('[data-testid="reader-tabpanel-read"]').exists()).toBe(true)
+  })
+
+  it('switches kind filters without showing a loading flash or clearing cards', async () => {
+    let resolveBrowse: ((value: Response) => void) | null = null
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const target = String(url)
+        if (target.includes('/content')) return jsonResponse(contentJson)
+        if (target.includes('/v1/documents?')) {
+          if (target.includes('kind=')) {
+            return await new Promise<Response>((resolve) => {
+              resolveBrowse = resolve
+            })
+          }
+          return jsonResponse(browsePage)
+        }
+        return jsonResponse(documentJson)
+      }),
+    )
+    const wrapper = mount(ReaderPanelTabs, { props })
+    await flushPromises()
+    await wrapper.get('[data-testid="reader-tab-browse"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="document-card-title"]').text()).toBe('River Notes')
+
+    await wrapper.get('[data-testid="browse-kind-article"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="browse-loading"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="document-card-title"]').text()).toBe('River Notes')
+
+    resolveBrowse?.(jsonResponse(browsePage))
+    await flushPromises()
+    wrapper.unmount()
+  })
+
+  it('prompts before removing a favourite', async () => {
+    const requests = stubFetch({ favourites: browsePage })
+    const wrapper = mount(ReaderPanelTabs, { props })
+    await flushPromises()
+    await wrapper.get('[data-testid="reader-tab-favourites"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="favourites-list"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="document-card-remove"]').trigger('click')
+    await flushPromises()
+    expect(document.querySelector('[data-testid="favourite-remove-prompt"]')).not.toBeNull()
+    expect(requests.some((r) => r.method === 'DELETE')).toBe(false)
+    ;(document.querySelector('[data-testid="favourite-remove-confirm"]') as HTMLElement).click()
+    await flushPromises()
+    expect(requests.some((r) => r.method === 'DELETE')).toBe(true)
+  })
+})

@@ -14,6 +14,7 @@ import (
 
 	"github.com/commoddity/tributary/backend/chunk"
 	"github.com/commoddity/tributary/backend/contract"
+	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/embed"
 )
 
@@ -303,6 +304,74 @@ func TestEmbedStartsAfterCommit(t *testing.T) {
 	}
 	if len(vecs) != 0 {
 		t.Fatalf("vectors stored after a failed embed: %d", len(vecs))
+	}
+}
+
+func TestDuplicateChunkHashesEmbedAllChunks(t *testing.T) {
+	ctx := t.Context()
+	book := []byte(`{
+	  "provider": "example-press",
+	  "external_id": "book-1",
+	  "kind": "book",
+	  "title": "A Sample Book",
+	  "authors": ["Ada Lovelace"],
+	  "source": {"id": "example-press", "name": "Example Press", "url": "https://example.com/press"},
+	  "published_at": "2020-06-15T12:00:00Z",
+	  "language": "en-US",
+	  "canonical_url": "https://example.com/books/sample",
+	  "media_url": null,
+	  "duration_s": null,
+	  "topics": [],
+	  "summary": "A short public-domain sample.",
+	  "updated_at": "2020-06-16T08:30:00Z",
+	  "sections": [
+	    {"path": ["Part I", "Same"], "title": "Same", "text": "Repeated text."},
+	    {"path": ["Part I", "Same"], "title": "Same", "text": "Repeated text."},
+	    {"path": ["Part I", "Other"], "title": "Other", "text": "Unique text."}
+	  ]
+	}`)
+	st := newMemStore()
+	fake := embed.NewFake("")
+	p := testPipeline(fake, st)
+
+	if _, err := p.Upsert(ctx, []json.RawMessage{book}); err != nil {
+		t.Fatal(err)
+	}
+	id, err := st.FindDocument(ctx, "example-press", "book-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.mu.Lock()
+	stored := append([]store.StoredChunk(nil), st.byID[id].stored...)
+	if len(stored) != 3 || stored[0].ContentHash != stored[1].ContentHash {
+		t.Fatalf("setup stored = %+v", stored)
+	}
+	delete(st.byID[id].vectors, stored[2].ID)
+	st.byID[id].state = "pending_embedding"
+	st.mu.Unlock()
+
+	var doc map[string]any
+	if err := json.Unmarshal(book, &doc); err != nil {
+		t.Fatal(err)
+	}
+	doc["summary"] = "Summary forcing the embed pass."
+	edited, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := p.Upsert(ctx, []json.RawMessage{edited})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := res.Documents[0].EmbeddingState; got != "embedded" {
+		t.Fatalf("embedding state = %q, want embedded", got)
+	}
+	vecs, err := st.ListChunkVectors(ctx, id, st.setID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(vecs) != len(stored) {
+		t.Fatalf("vectors = %d of %d chunks, want all", len(vecs), len(stored))
 	}
 }
 

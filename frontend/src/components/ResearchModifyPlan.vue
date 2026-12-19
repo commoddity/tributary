@@ -5,6 +5,7 @@ import { PlusIcon, Trash2Icon } from '@lucide/vue'
 import PlanSection from '@/components/PlanSection.vue'
 import PlanSkeletonEditor from '@/components/PlanSkeletonEditor.vue'
 import MethodBadge from '@/components/MethodBadge.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import ResearchDock from '@/components/ResearchDock.vue'
 import WorksSearchDialog from '@/components/WorksSearchDialog.vue'
 import { Button } from '@/components/ui/button'
@@ -890,66 +891,46 @@ function confirmStartDiscarding() {
       </div>
     </div>
 
-    <Dialog :open="confirmDiscard" @update:open="confirmDiscard = false">
-      <DialogContent class="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Discard your unsaved changes?</DialogTitle>
-          <DialogDescription>
-            The changes you staged in this panel will be thrown away, and the plan will stay as it
-            is. Nothing has been written yet.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button type="button" variant="ghost" data-testid="research-plan-discard-cancel" @click="confirmDiscard = false">
-            Keep editing
-          </Button>
-          <Button type="button" variant="destructive" data-testid="research-plan-discard-confirm" @click="discardChanges">
-            Discard changes
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog
+      :open="confirmDiscard"
+      title="Discard your unsaved changes?"
+      description="The changes you staged in this panel will be thrown away, and the plan will stay as it is. Nothing has been written yet."
+      confirm-label="Discard changes"
+      cancel-label="Keep editing"
+      destructive
+      confirm-testid="research-plan-discard-confirm"
+      cancel-testid="research-plan-discard-cancel"
+      @update:open="confirmDiscard = $event"
+      @confirm="discardChanges"
+      @cancel="confirmDiscard = false"
+    />
 
-    <Dialog :open="pendingRemoval !== ''" @update:open="pendingRemoval = ''">
-      <DialogContent class="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Remove this work from the plan?</DialogTitle>
-          <DialogDescription>
-            <span class="font-medium italic">{{ pendingRemoval }}</span> will be taken out of the
-            plan when you press Save modified plan or Start research. The plan's connections are
-            redrawn from the ideas that remain, so an arrow that depended on this one goes with it.
-            Nothing is written until then.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button type="button" variant="ghost" @click="pendingRemoval = ''">Keep it</Button>
-          <Button type="button" variant="destructive" data-testid="research-plan-remove-confirm" @click="confirmRemove">
-            Remove
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog
+      :open="pendingRemoval !== ''"
+      title="Remove this work from the plan?"
+      :description="`${pendingRemoval} will be taken out of the plan when you press Save modified plan or Start research. The plan's connections are redrawn from the ideas that remain, so an arrow that depended on this one goes with it. Nothing is written until then.`"
+      confirm-label="Remove"
+      cancel-label="Keep it"
+      destructive
+      confirm-testid="research-plan-remove-confirm"
+      @update:open="pendingRemoval = $event ? pendingRemoval : ''"
+      @confirm="confirmRemove"
+      @cancel="pendingRemoval = ''"
+    />
 
-    <Dialog :open="pendingQuestion !== null" @update:open="pendingQuestion = null">
-      <DialogContent class="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Remove this question from the plan?</DialogTitle>
-          <DialogDescription>
-            <span class="font-medium italic">{{ pendingQuestion?.text || 'This line' }}</span> will
-            be taken out of the plan when you press Save modified plan or Start research. The
-            report will no longer answer it. Nothing is written until then.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button type="button" variant="ghost" data-testid="research-plan-remove-question-cancel" @click="pendingQuestion = null">
-            Keep it
-          </Button>
-          <Button type="button" variant="destructive" data-testid="research-plan-remove-question-confirm" @click="confirmRemoveQuestion">
-            Remove
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog
+      :open="pendingQuestion !== null"
+      title="Remove this question from the plan?"
+      :description="`${pendingQuestion?.text || 'This line'} will be taken out of the plan when you press Save modified plan or Start research. The report will no longer answer it. Nothing is written until then.`"
+      confirm-label="Remove"
+      cancel-label="Keep it"
+      destructive
+      confirm-testid="research-plan-remove-question-confirm"
+      cancel-testid="research-plan-remove-question-cancel"
+      @update:open="pendingQuestion = $event ? pendingQuestion : null"
+      @confirm="confirmRemoveQuestion"
+      @cancel="pendingQuestion = null"
+    />
 
     <!-- The same picker the setup panel uses, so a work is searched for one way in
          both places rather than two lists that drift apart. The media-type filter is

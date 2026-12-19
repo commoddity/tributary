@@ -123,7 +123,7 @@ func (m *memStore) ListChunkVectors(_ context.Context, id, _ int64) ([]store.Chu
 	var out []store.ChunkVector
 	for _, c := range d.stored {
 		if v, ok := d.vectors[c.ID]; ok {
-			out = append(out, store.ChunkVector{ContentHash: c.ContentHash, Embedding: v})
+			out = append(out, store.ChunkVector{ChunkID: c.ID, ContentHash: c.ContentHash, Embedding: v})
 		}
 	}
 	return out, nil
@@ -189,17 +189,13 @@ func (m *memStore) InsertChunkEmbedding(_ context.Context, chunkID, _ int64, v p
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, d := range m.byID {
-		if _, ok := d.vectors[chunkID]; ok || containsChunk(d, chunkID) {
+		if _, ok := d.vectors[chunkID]; ok {
+			return errors.New("duplicate chunk embedding")
+		}
+		if containsChunk(d, chunkID) {
 			d.vectors[chunkID] = v
 			d.counts.Embeddings = int64(len(d.vectors))
 			return nil
-		}
-		for _, c := range d.stored {
-			if c.ID == chunkID {
-				d.vectors[chunkID] = v
-				d.counts.Embeddings = int64(len(d.vectors))
-				return nil
-			}
 		}
 	}
 	return errors.New("chunk missing")
@@ -308,6 +304,32 @@ func splitKey(k string) (string, string, bool) {
 		}
 	}
 	return "", "", false
+}
+
+func (m *memStore) UpdateSectionParagraphStarts(_ context.Context, documentID int64, ordinal int, starts []int) (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	d, ok := m.byID[documentID]
+	if !ok || ordinal < 0 || ordinal >= len(d.doc.Sections) {
+		return 0, errors.New("missing")
+	}
+	d.doc.Sections[ordinal].ParagraphStarts = append([]int(nil), starts...)
+	return 1, nil
+}
+
+func (m *memStore) UpdateSectionHeadingStarts(_ context.Context, documentID int64, ordinal int, starts []int) (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	d, ok := m.byID[documentID]
+	if !ok || ordinal < 0 || ordinal >= len(d.doc.Sections) {
+		return 0, errors.New("missing")
+	}
+	if len(starts) == 0 {
+		d.doc.Sections[ordinal].HeadingStarts = nil
+	} else {
+		d.doc.Sections[ordinal].HeadingStarts = append([]int(nil), starts...)
+	}
+	return 1, nil
 }
 
 func (m *memStore) docCount() int {

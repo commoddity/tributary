@@ -16,20 +16,13 @@ import {
 import AnswerWaiting from '@/components/AnswerWaiting.vue'
 import CitedAnswer from '@/components/CitedAnswer.vue'
 import ComposerGrip from '@/components/ComposerGrip.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import PinnedQuestion from '@/components/PinnedQuestion.vue'
 import SourcesModal from '@/components/SourcesModal.vue'
 import PanelResizer from '@/components/PanelResizer.vue'
-import ReaderPanel from '@/components/ReaderPanel.vue'
+import ReaderPanel from '@/components/ReaderPanelTabs.vue'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 
 import {
   Conversation,
@@ -123,16 +116,10 @@ const {
   setWidth,
 } = usePanelLayout()
 
-const sourceOpen = computed(() => location.value !== null && !rightCollapsed.value)
+const sourceOpen = computed(() => !rightCollapsed.value)
 
 function toggleSourcePanel() {
-  if (sourceOpen.value) {
-    rightCollapsed.value = true
-    return
-  }
-  if (location.value !== null) {
-    rightCollapsed.value = false
-  }
+  rightCollapsed.value = !rightCollapsed.value
 }
 
 function sideWidth(side: PanelSide) {
@@ -511,6 +498,12 @@ function openSource(citation: CitationPayload) {
     rightCollapsed.value = false
     open(href)
   }
+}
+
+/** Open a document chosen from the panel's Browse or Favourites tab. */
+function openBrowsedDocument(doc: { id: number }) {
+  rightCollapsed.value = false
+  open(`/read/${doc.id}`)
 }
 
 const sourcesOpen = ref(false)
@@ -2469,67 +2462,34 @@ function answerError(message: string): string {
               /></PromptInputFooter>
           </PromptInput>
         </template>
-        <Dialog :open="confirmCancelResearch" @update:open="confirmCancelResearch = $event">
-          <DialogContent class="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle>Stop this research?</DialogTitle>
-              <DialogDescription>
-                Reading and writing will stop. The plan will stay on screen so you can change it
-                and start again.
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="ghost"
-                data-testid="research-cancel-dismiss"
-                @click="confirmCancelResearch = false"
-              >
-                Keep going
-              </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                class="bg-stop text-stop-foreground hover:bg-stop/90"
-                data-testid="research-cancel-confirm"
-                @click="cancelRunningResearch"
-              >
-                Stop research
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <ConfirmDialog
+          :open="confirmCancelResearch"
+          title="Stop this research?"
+          description="Reading and writing will stop. The plan will stay on screen so you can change it and start again."
+          confirm-label="Stop research"
+          cancel-label="Keep going"
+          destructive
+          confirm-testid="research-cancel-confirm"
+          cancel-testid="research-cancel-dismiss"
+          @update:open="confirmCancelResearch = $event"
+          @confirm="cancelRunningResearch"
+          @cancel="confirmCancelResearch = false"
+        />
       </div>
     </section>
-    <Dialog :open="confirmSwitchMethod" @update:open="resolveExampleMethod($event)">
-      <DialogContent class="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Switch research method?</DialogTitle>
-          <DialogDescription>
-            Changing the method will reset the question you have drafted. This cannot be undone.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="ghost"
-            data-testid="switch-method-cancel"
-            @click="resolveExampleMethod(false)"
-          >
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            variant="destructive"
-            class="bg-stop text-stop-foreground hover:bg-stop/90"
-            data-testid="switch-method-confirm"
-            @click="resolveExampleMethod(true)"
-          >
-            Switch method
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog
+      :open="confirmSwitchMethod"
+      title="Switch research method?"
+      description="Changing the method will reset the question you have drafted. This cannot be undone."
+      confirm-label="Switch method"
+      cancel-label="Cancel"
+      destructive
+      confirm-testid="switch-method-confirm"
+      cancel-testid="switch-method-cancel"
+      @update:open="resolveExampleMethod($event)"
+      @confirm="resolveExampleMethod(true)"
+      @cancel="resolveExampleMethod(false)"
+    />
     <!-- The thread's one source list, opened by the button under the pinned question. -->
     <SourcesModal
       :citations="conversationSources"
@@ -2550,17 +2510,15 @@ function answerError(message: string): string {
       class="bg-background fixed inset-y-0 right-0 z-40 flex w-full max-w-md min-h-0 flex-col border-l shadow-xl lg:static lg:inset-auto lg:z-auto lg:max-w-none lg:shrink-0 lg:shadow-none"
       :style="{ width: `min(${sideWidth('right')}px, 100vw)` }"
     >
-      <div class="flex items-center justify-between gap-2 border-b px-4 py-2">
-        <p class="text-sm font-medium">Source</p>
-      </div>
-      <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 py-3">
+      <div class="flex min-h-0 flex-1 flex-col">
         <ReaderPanel
-          :document-id="location!.documentId"
-          :chunk-id="location!.chunkId"
-          :section-path="location!.sectionPath"
-          :char-start="location!.charStart"
-          :char-end="location!.charEnd"
-          :start-ms="location!.startMs"
+          :document-id="location?.documentId ?? null"
+          :chunk-id="location?.chunkId ?? null"
+          :section-path="location?.sectionPath ?? []"
+          :char-start="location?.charStart"
+          :char-end="location?.charEnd"
+          :start-ms="location?.startMs"
+          @open-document="openBrowsedDocument"
         />
       </div>
     </aside>
@@ -2570,11 +2528,9 @@ function answerError(message: string): string {
     <div class="flex w-9 shrink-0 flex-col items-center gap-1 border-l py-2">
       <button
         type="button"
-        class="hover:bg-muted rounded-md p-1.5 disabled:opacity-40"
+        class="hover:bg-muted rounded-md p-1.5"
         :aria-label="sourceOpen ? 'Hide source panel' : 'Show source panel'"
         :aria-expanded="sourceOpen"
-        :disabled="location === null"
-        :title="location === null ? 'Open a citation to see its source' : undefined"
         @click="toggleSourcePanel"
       >
         <PanelRightOpenIcon v-if="!sourceOpen" aria-hidden="true" class="size-4" />

@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/commoddity/tributary/backend/policy"
@@ -94,6 +95,14 @@ func (h *handler) getContent(w http.ResponseWriter, r *http.Request) {
 	if filtered {
 		req.Section = section
 	}
+	if q.Has("section_ordinal") {
+		n, err := strconv.Atoi(q.Get("section_ordinal"))
+		if err != nil || n < 0 {
+			h.reject(w, http.StatusBadRequest, "content", "invalid_section", "section is invalid")
+			return
+		}
+		req.SectionOrdinal = &n
+	}
 	got, err := h.deps.Retriever.Fetch(r.Context(), req)
 	if err != nil {
 		h.writeErr(w, "content", err)
@@ -107,15 +116,113 @@ func (h *handler) getContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var path *[]string
-	if filtered {
+	if (filtered || req.SectionOrdinal != nil) && got.Section != nil {
 		copied := append([]string{}, got.Section...)
 		path = &copied
 	}
+	body := shown.Body()
+	pageStarts := rebaseParagraphStarts(got.Text, body, got.ParagraphStarts)
+	starts := clipParagraphStarts(pageStarts, len([]rune(body)))
+	pageHeadingStarts := rebaseHeadingStarts(got.Text, body, got.HeadingStarts)
+	headingStarts := clipHeadingStarts(pageStarts, pageHeadingStarts, len([]rune(body)))
 	writeJSON(w, http.StatusOK, contentJSON{
-		DocumentID: id, Section: path, Offset: got.Offset, Text: shown.Body(),
+		DocumentID: id, Section: path, Offset: got.Offset, Text: body,
 		NextOffset: got.NextOffset, Truncated: shown.Truncated(), DeepLink: shown.DeepLink(),
-		SourceLink: got.SourceLink,
+		SourceLink: got.SourceLink, ParagraphStarts: starts, HeadingStarts: headingStarts,
 	})
+}
+
+func rebaseParagraphStarts(pageText, body string, starts []int) []int {
+	if len(starts) == 0 || body == pageText {
+		return starts
+	}
+	if body == "" {
+		return nil
+	}
+	byteIdx := strings.Index(pageText, body)
+	if byteIdx < 0 {
+		return nil
+	}
+	shift := len([]rune(pageText[:byteIdx]))
+	bodyLen := len([]rune(body))
+	out := make([]int, 0, len(starts))
+	for _, n := range starts {
+		if n < shift || n >= shift+bodyLen {
+			continue
+		}
+		out = append(out, n-shift)
+	}
+	if len(out) == 0 || out[0] != 0 {
+		out = append([]int{0}, out...)
+	}
+	return out
+}
+
+func rebaseHeadingStarts(pageText, body string, starts []int) []int {
+	if len(starts) == 0 || body == pageText {
+		return starts
+	}
+	if body == "" {
+		return nil
+	}
+	byteIdx := strings.Index(pageText, body)
+	if byteIdx < 0 {
+		return nil
+	}
+	shift := len([]rune(pageText[:byteIdx]))
+	bodyLen := len([]rune(body))
+	var out []int
+	for _, n := range starts {
+		if n < shift || n >= shift+bodyLen {
+			continue
+		}
+		out = append(out, n-shift)
+	}
+	return out
+}
+
+func clipParagraphStarts(starts []int, bodyLen int) *[]int {
+	if len(starts) == 0 || bodyLen == 0 {
+		return nil
+	}
+	out := make([]int, 0, len(starts))
+	prev := -1
+	for _, n := range starts {
+		if n < 0 || n >= bodyLen || n <= prev {
+			return nil
+		}
+		prev = n
+		out = append(out, n)
+	}
+	if len(out) < 2 || out[0] != 0 {
+		return nil
+	}
+	return &out
+}
+
+func clipHeadingStarts(paragraphStarts, headingStarts []int, bodyLen int) *[]int {
+	if len(headingStarts) == 0 || bodyLen == 0 {
+		return nil
+	}
+	valid := map[int]bool{}
+	for _, n := range paragraphStarts {
+		if n >= 0 && n < bodyLen {
+			valid[n] = true
+		}
+	}
+	var out []int
+	prev := -1
+	for _, n := range headingStarts {
+		if n < 0 || n >= bodyLen || n <= prev || !valid[n] {
+			continue
+		}
+		prev = n
+		out = append(out, n)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return &out
 }
 
 func (h *handler) documentID(w http.ResponseWriter, r *http.Request) (int64, bool) {
@@ -149,14 +256,16 @@ type documentSectionJSON struct {
 }
 
 type contentJSON struct {
-	DocumentID int64     `json:"document_id"`
-	Section    *[]string `json:"section"`
-	Offset     int       `json:"offset"`
-	Text       string    `json:"text"`
-	NextOffset *int      `json:"next_offset,omitempty"`
-	Truncated  bool      `json:"truncated"`
-	DeepLink   string    `json:"deep_link"`
-	SourceLink string    `json:"source_link,omitempty"`
+	DocumentID      int64     `json:"document_id"`
+	Section         *[]string `json:"section"`
+	Offset          int       `json:"offset"`
+	Text            string    `json:"text"`
+	NextOffset      *int      `json:"next_offset,omitempty"`
+	Truncated       bool      `json:"truncated"`
+	DeepLink        string    `json:"deep_link"`
+	SourceLink      string    `json:"source_link,omitempty"`
+	ParagraphStarts *[]int    `json:"paragraph_starts,omitempty"`
+	HeadingStarts   *[]int    `json:"heading_starts,omitempty"`
 }
 
 type topicJSON struct {

@@ -961,8 +961,12 @@ describe('ChatView', () => {
     }))
     const wrapper = await mountChat()
 
-    const toggle = wrapper.get('[aria-label="Show source panel"]')
-    expect(toggle.attributes('disabled')).toBeDefined()
+    const toggle = wrapper.get('[aria-label="Hide source panel"]')
+    expect(toggle.attributes('disabled')).toBeUndefined()
+    await wrapper.get('[data-testid="reader-tab-read"]').trigger('click')
+    expect(wrapper.find('[data-testid="reader-empty"]').exists()).toBe(true)
+    await toggle.trigger('click')
+    expect(wrapper.get('[aria-label="Show source panel"]').attributes('disabled')).toBeUndefined()
 
     wrapper.unmount()
   })

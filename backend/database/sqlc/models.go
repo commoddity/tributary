@@ -98,6 +98,12 @@ type EmbeddingSet struct {
 	Active        bool
 }
 
+type Favourite struct {
+	OwnerSubject string
+	DocumentID   int64
+	CreatedAt    pgtype.Timestamptz
+}
+
 type IngestRun struct {
 	ID         int64
 	StartedAt  pgtype.Timestamptz
@@ -287,6 +293,8 @@ type Section struct {
 	EndChar           int32
 	ReproducedWork    string
 	ReproducedAuthors []string
+	ParagraphStarts   []byte
+	HeadingStarts     []byte
 }
 
 type Segment struct {

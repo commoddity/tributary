@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue'
 
 import ChatFilters from '@/components/ChatFilters.vue'
-import ReaderPanel from '@/components/ReaderPanel.vue'
+import ReaderPanel from '@/components/ReaderPanelTabs.vue'
 import { useSourcePane } from '@/composables/useSourcePane'
 import {
   APIError,
@@ -51,6 +51,10 @@ function toggleKind(kind: string) {
 
 function toggleSource(id: string) {
   selectedSources.value = toggleValue(selectedSources.value, id)
+}
+
+function openBrowsedDocument(doc: { id: number }) {
+  open(`/read/${doc.id}`)
 }
 
 function onSubmit() {
@@ -135,11 +139,11 @@ function openHit(hit: SearchHit) {
     <aside
       v-if="location"
       aria-label="Source"
-      class="fixed inset-0 z-40 flex min-h-0 flex-col overflow-y-auto bg-background lg:static lg:inset-auto lg:z-auto lg:w-96 lg:shrink-0 lg:border-l"
+      class="fixed inset-0 z-40 flex min-h-0 flex-col bg-background lg:static lg:inset-auto lg:z-auto lg:w-96 lg:shrink-0 lg:border-l"
     >
-      <button type="button" @click="close()">
-        Close
-      </button>
+      <div class="flex items-center justify-end border-b px-2 py-1">
+        <button type="button" class="text-xs underline" @click="close()">Close</button>
+      </div>
       <ReaderPanel
         :document-id="location.documentId"
         :chunk-id="location.chunkId"
@@ -147,6 +151,7 @@ function openHit(hit: SearchHit) {
         :char-start="location.charStart"
         :char-end="location.charEnd"
         :start-ms="location.startMs"
+        @open-document="openBrowsedDocument"
       />
     </aside>
   </div>

@@ -121,43 +121,41 @@ type deferStrategy struct{}
 // Name identifies the rung in diagnostics.
 func (deferStrategy) Name() string { return "deferred-fragment" }
 
-func (deferStrategy) floor() int { return minFragmentRunes }
-
-// minFragmentRunes is the floor for a body fetched from a declared fragment.
-// It is small on purpose: the source is known, so length is not what proves the
-// text is real.
-const minFragmentRunes = 150
-
 // Extract fetches the fragment and returns the body found in it.
 func (deferStrategy) Extract(ctx context.Context, page *HTMLPage) (string, error) {
+	text, _, _, err := (deferStrategy{}).extract(ctx, page)
+	return text, err
+}
+
+func (deferStrategy) extract(ctx context.Context, page *HTMLPage) (string, []string, []int, error) {
 	if !deferrablePage(page) {
-		return "", errNoFragment
+		return "", nil, nil, errNoFragment
 	}
 	target, ok := deferrableFragment(page)
 	if !ok {
-		return "", errNoFragment
+		return "", nil, nil, errNoFragment
 	}
 	if page.Fetcher == nil {
-		return "", errNoFragment
+		return "", nil, nil, errNoFragment
 	}
 	raw, err := page.Fetcher.Get(ctx, target, 8<<20)
 	if err != nil {
-		return "", err
+		return "", nil, nil, err
 	}
 	wrapped := append([]byte(`<!doctype html><html><head><title></title></head><body><article>`), raw...)
 	wrapped = append(wrapped, []byte(`</article></body></html>`)...)
 
 	inner := analyseHTML(page.Item, wrapped, page.Fetcher)
-	text, err := trafilaturaStrategy{
+	text, paragraphs, headings, err := trafilaturaStrategy{
 		name:            "deferred-precise",
 		focus:           trafilatura.FavorPrecision,
 		pruneSelector:   pruneSelector,
 		excludeComments: true,
-	}.Extract(ctx, inner)
+	}.extract(ctx, inner)
 	if err != nil {
-		return "", err
+		return "", nil, nil, err
 	}
-	return text, nil
+	return text, paragraphs, headings, nil
 }
 
 var errNoFragment = errNoFragmentError{}

@@ -353,6 +353,8 @@ export type ContentPage = {
   next_offset?: number;
   truncated: boolean;
   deep_link?: string;
+  paragraph_starts?: number[];
+  heading_starts?: number[];
 };
 
 export type ExpandUnit = {
@@ -382,11 +384,14 @@ export async function getDocument(id: number): Promise<DocumentMeta> {
 
 export async function getDocumentContent(
   id: number,
-  opts: { section?: string[]; offset?: number; maxChars?: number } = {},
+  opts: { section?: string[]; sectionOrdinal?: number; offset?: number; maxChars?: number } = {},
 ): Promise<ContentPage> {
   const params = new URLSearchParams();
   for (const part of opts.section ?? []) {
     params.append('section', part);
+  }
+  if (opts.sectionOrdinal !== undefined) {
+    params.set('section_ordinal', String(opts.sectionOrdinal));
   }
   if (opts.offset !== undefined) {
     params.set('offset', String(opts.offset));
@@ -444,6 +449,86 @@ export type SearchHit = {
     rerank: SearchRank | null;
   };
 };
+
+export type BrowseDocument = {
+  id: number;
+  title: string;
+  authors: string[];
+  kind: string;
+  source_name: string;
+  published_at: string | null;
+  date_precision?: string;
+  canonical_url?: string;
+  media_url?: string;
+  favourited_at?: string | null;
+};
+
+export type BrowseResponse = {
+  documents: BrowseDocument[];
+  total: number;
+  page: number;
+  per_page: number;
+};
+
+export type BrowseSort = 'date_desc' | 'date_asc' | 'author' | 'publication' | 'title';
+
+export async function listDocuments(input: {
+  q?: string;
+  kind?: string;
+  sort?: BrowseSort;
+  page?: number;
+  limit?: number;
+} = {}): Promise<BrowseResponse> {
+  const params = new URLSearchParams();
+  if (input.q && input.q.trim() !== '') params.set('q', input.q.trim());
+  for (const kind of input.kind ? [input.kind] : []) {
+    if (kind) params.append('kind', kind);
+  }
+  if (input.sort && input.sort !== 'date_desc') params.set('sort', input.sort);
+  if (input.page !== undefined) params.set('page', String(input.page));
+  if (input.limit !== undefined) params.set('limit', String(input.limit));
+  const q = params.toString();
+  const res = await fetch(`/v1/documents${q ? `?${q}` : ''}`, { headers: authHeaders() });
+  if (!res.ok) {
+    throw await readAPIError(res);
+  }
+  return (await res.json()) as BrowseResponse;
+}
+
+export async function listFavourites(
+  page = 1,
+  limit = 32,
+  sort: BrowseSort = 'date_desc',
+): Promise<BrowseResponse> {
+  const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+  if (sort !== 'date_desc') params.set('sort', sort);
+  const res = await fetch(`/v1/favourites?${params.toString()}`, { headers: authHeaders() });
+  if (!res.ok) {
+    throw await readAPIError(res);
+  }
+  return (await res.json()) as BrowseResponse;
+}
+
+export async function addFavourite(documentId: number): Promise<void> {
+  const res = await fetch('/v1/favourites', {
+    method: 'PUT',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ document_id: documentId }),
+  });
+  if (!res.ok) {
+    throw await readAPIError(res);
+  }
+}
+
+export async function removeFavourite(documentId: number): Promise<void> {
+  const res = await fetch(`/v1/favourites/${documentId}`, {
+    method: 'DELETE',
+    headers: authHeaders(),
+  });
+  if (!res.ok) {
+    throw await readAPIError(res);
+  }
+}
 
 export type SearchResponse = {
   results: SearchHit[];

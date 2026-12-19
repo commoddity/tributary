@@ -390,7 +390,30 @@ body {
   .action-label-fade,
   .action-select-pop,
   .start-pulse,
-  .example-swap {
+  .example-swap,
+  .reader-fade {
     animation: none;
   }
+}
+
+/* A page or chapter change fades in place rather than flashing a blank state.
+   One rule for every reader transition. */
+@keyframes reader-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.reader-fade {
+  animation: reader-fade-in 180ms ease-out;
+}
+
+/* Chapter and section headings inside passage text. */
+.reader-heading {
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.35;
 }

@@ -621,6 +621,43 @@ func TestImportWarnsWhenTheFileDisagreesWithTheManifest(t *testing.T) {
 	}
 }
 
+func TestImportIgnoresPlaceholderFileDate(t *testing.T) {
+	fake := &fakeServer{}
+	srv := httptest.NewServer(fake.handler(t))
+	defer srv.Close()
+
+	extract := func(_ context.Context, item Item, _ Options) (Body, error) {
+		return Body{
+			Sections: []Section{{Path: []string{"Chapter"}, Title: "Chapter", Text: "Extracted body."}},
+			Meta:     ArtifactMeta{PublishedAt: "0101-01-01T00:00:00+00:00"},
+		}, nil
+	}
+	manifest := writeManifest(t,
+		`{"url":"https://example.org/books/one","kind":"book","title":"One","external_id":"one","source":{"name":"S"},"published_at":"1964-01-01"}`,
+	)
+	opts := RunOptions{
+		ManifestPath: manifest,
+		ServerURL:    srv.URL,
+		Token:        "test-token",
+		Kind:         contract.KindBook,
+		StatePath:    filepath.Join(t.TempDir(), "state.json"),
+		CacheDir:     t.TempDir(),
+		Extract:      extract,
+		Now:          func() time.Time { return time.Date(2026, 6, 1, 3, 0, 0, 0, time.UTC) },
+	}
+	res, err := Run(context.Background(), opts)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if res.Created != 1 {
+		t.Fatalf("created = %d, want 1", res.Created)
+	}
+	raw, _ := json.Marshal(fake.batches[0][0])
+	if !strings.Contains(string(raw), "1964-01-01") || strings.Contains(string(raw), "0101-01-01") {
+		t.Fatalf("expected manifest date kept over placeholder, got: %s", raw)
+	}
+}
+
 func TestImportRefusesAFutureDate(t *testing.T) {
 	fake := &fakeServer{}
 	srv := httptest.NewServer(fake.handler(t))

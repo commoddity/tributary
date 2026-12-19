@@ -22,8 +22,65 @@ RETURNING id;
 -- name: InsertSection :exec
 INSERT INTO sections (
   document_id, ordinal, path, title, text, start_char, end_char,
-  reproduced_work, reproduced_authors
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+  reproduced_work, reproduced_authors, paragraph_starts, heading_starts
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);
+
+-- name: UpdateSectionParagraphStarts :execrows
+UPDATE sections
+SET paragraph_starts = sqlc.arg(starts)::jsonb
+WHERE document_id = sqlc.arg(document_id) AND ordinal = sqlc.arg(ordinal)
+  AND sqlc.arg(starts)::jsonb IS NOT NULL;
+
+-- name: UpdateSectionHeadingStarts :execrows
+UPDATE sections
+SET heading_starts = sqlc.arg(starts)::jsonb
+WHERE document_id = sqlc.arg(document_id) AND ordinal = sqlc.arg(ordinal);
+
+-- name: ListDocumentSectionsForBackfill :many
+SELECT
+  d.id AS document_id,
+  p.slug AS provider,
+  d.external_id,
+  d.kind,
+  d.content_kind,
+  d.canonical_url,
+  d.media_url,
+  s.ordinal,
+  s.text,
+  s.paragraph_starts,
+  s.heading_starts
+FROM documents d
+JOIN providers p ON p.id = d.provider_id
+JOIN sections s ON s.document_id = d.id
+WHERE d.kind IN ('article', 'book') AND d.content_kind = 'sections'
+ORDER BY d.id, s.ordinal;
+
+-- name: ChecksumSectionText :one
+SELECT coalesce(md5(string_agg(row_hash, E'\n' ORDER BY document_id, ordinal)), '')::text
+FROM (
+  SELECT d.id AS document_id, s.ordinal AS ordinal,
+    md5(d.id::text || ':' || s.ordinal::text || ':' || s.text) AS row_hash
+  FROM sections s
+  JOIN documents d ON d.id = s.document_id
+) t;
+
+-- name: ChecksumChunks :one
+SELECT coalesce(md5(string_agg(row_hash, E'\n' ORDER BY id)), '')::text
+FROM (
+  SELECT c.id AS id,
+    md5(c.id::text || ':' || c.document_id::text || ':' || c.ordinal::text || ':' ||
+      coalesce(c.header, '') || ':' || coalesce(c.text, '') || ':' ||
+      coalesce(c.search_text, '') || ':' || c.content_hash) AS row_hash
+  FROM chunks c
+) t;
+
+-- name: ChecksumChunkEmbeddings :one
+SELECT coalesce(md5(string_agg(row_hash, E'\n' ORDER BY chunk_id, embedding_set_id)), '')::text
+FROM (
+  SELECT e.chunk_id AS chunk_id, e.embedding_set_id AS embedding_set_id,
+    md5(e.chunk_id::text || ':' || e.embedding_set_id::text || ':' || e.embedding::text) AS row_hash
+  FROM chunk_embeddings e
+) t;
 
 -- name: InsertSegment :exec
 INSERT INTO segments (document_id, ordinal, start_ms, end_ms, speaker, text, words)
@@ -162,7 +219,7 @@ WHERE document_id = $1
 ORDER BY ordinal;
 
 -- name: ListChunkVectorsByDocument :many
-SELECT c.content_hash, e.embedding
+SELECT c.id, c.content_hash, e.embedding
 FROM chunks c
 JOIN chunk_embeddings e ON e.chunk_id = c.id AND e.embedding_set_id = $2
 WHERE c.document_id = $1

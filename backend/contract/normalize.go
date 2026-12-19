@@ -49,7 +49,25 @@ func Normalize(doc Document) Document {
 			}
 			text := prose(s.Text)
 			end := cursor + utf8.RuneCountInString(text)
-			out.Sections[i] = Section{Path: nfcAll(s.Path), Title: nfc(s.Title), Text: text, StartChar: cursor, EndChar: end, Attribution: nfcAttribution(s.Attribution)}
+			headingStarts := s.HeadingStarts
+			starts := paragraphStartsFor(s.ParagraphStarts, len([]rune(text)))
+			if len(starts) == 0 && len(s.Paragraphs) > 0 {
+				if derived, hs, ok := ParagraphStartsWithHeadings(text, s.Paragraphs, s.ParagraphHeadings); ok {
+					starts = derived
+					if len(headingStarts) == 0 {
+						headingStarts = hs
+					}
+				} else {
+					starts = ParagraphStartsFromParagraphs(text, s.Paragraphs)
+				}
+			}
+			if len(starts) == 0 {
+				starts = ParagraphStarts(text)
+			}
+			if len(headingStarts) > 0 {
+				headingStarts = FilterHeadingStarts(starts, headingStarts)
+			}
+			out.Sections[i] = Section{Path: nfcAll(s.Path), Title: nfc(s.Title), Text: text, StartChar: cursor, EndChar: end, Attribution: nfcAttribution(s.Attribution), ParagraphStarts: starts, HeadingStarts: headingStarts}
 			cursor = end
 		}
 	}

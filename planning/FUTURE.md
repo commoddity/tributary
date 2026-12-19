@@ -158,39 +158,6 @@ start.
 - **Depends on:** Research jobs and a way for a person to curate relations.
 - **How to start:** Extend the stored skeleton after a curation workflow exists. Report writing does not wait for it.
 
-### Layered graph layout and user-edited diagrams
-
-- **What:** Two related things, both deferred together because the second is only worth building once
-  the first renders a plan cleanly.
-  1. **A real layered layout engine.** The plan diagram is drawn by hand-written rank assignment plus a
-     barycentre pass (`frontend/src/lib/plan-graph.ts`). That is enough for the six relations a plan may
-     hold. It is not enough for a curated graph with twenty nodes, multiple edges between the same
-     pair, or clusters. A layered layout library does rank assignment, crossing minimisation and edge
-     routing properly. Dagre's algorithm is the reference description worth reading before choosing
-     one: <https://github.com/dagrejs/dagre/wiki> (not opened while writing this note — verify it before
-     adopting anything from it).
-  2. **Diagrams the reader can edit to shape the research.** Add a relation, remove one, redirect an
-     edge from one concept to another, and have the plan — and therefore the harvest — follow the
-     edited graph. This turns the figure from a picture of the plan into one of the inputs to it.
-- **Why:** The figure is currently the clearest thing on the plan card, and it is also the least
-  flexible. A reader who can see that a relation is wrong has no way to say so except by describing it
-  in words, which the planner may or may not honour.
-- **Rejected on purpose:** Mermaid (130 MB unpacked, parses free text as syntax, so an apostrophe in a
-  concept term is a parse error) and a hand-rolled SVG (built, tried, and replaced by Vue Flow). Both
-  decisions are recorded in `planning/completed/mvp/learnings/F07.md`; do not revisit them without reading that first.
-- **Depends on:** The plan checkpoint contract (`concept.gloss` and `relation.why` now carry the
-  diagram's text) and a way to store an edited plan, which `PATCH /v1/research/{id}/plan` already
-  provides. The layout library choice must be MIT or Apache-2.0 and ship its own types.
-- **Where the editing half lives now:** [`planning/completed/mvp/intents/F11.md`](planning/completed/mvp/intents/F11.md) (T68–T71)
-  owns reader editing of a plan, and [`planning/completed/mvp/intents/F12.md`](planning/completed/mvp/intents/F12.md) (T72–T73)
-  makes the edited skeleton a contract the writer and reviewer answer. This item keeps the
-  layout-library half. Do not build a second editor; the plan endpoint and validator are the ones to use.
-- **How to start:** Swap `buildGraph`'s layout step for the library, keeping its return shape
-  (`nodes`, `edges`, `width`, `height`) so the "no scrolling" contract and its tests survive. Measure a
-  twenty-node graph before and after. Only then add edge editing, and make an edited relation a stored
-  plan field rather than a client-side override — the harvest reads the plan, so a client-only edit
-  would change the picture and not the research.
-
 ### Multi-source research diagrams
 
 - **What:** Visualise relations across primary, secondary and web sources once secondary-source
@@ -199,8 +166,10 @@ start.
 - **Why:** A single-work diagram answers "how does this argument hang together". A research question
   with reception usually has a second shape — who says what about whom — and that shape is invisible in
   a prose report.
-- **Depends on:** Secondary-source expansion (below), the provenance kind it introduces, and the
-  layered layout above. Building it first would draw one column of nodes and call it a diagram.
+- **Depends on:** Secondary-source expansion (below) and a real layered layout engine (see
+  [`planning/v0-beta/ideas/clear-plan-diagram.md`](v0-beta/ideas/clear-plan-diagram.md); the
+  earlier `plan-graph.ts` layout was not enough). Building it first would draw one column of nodes
+  and call it a diagram.
 - **How to start:** Do not start until the secondary path reports provenance per claim. Then extend
   `buildGraph` with a node kind (`primary`, `secondary`, `web`) and render the kinds distinctly; the
   relation vocabulary does not need to change.

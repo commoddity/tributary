@@ -28,6 +28,8 @@ type Writer interface {
 	InsertRunItem(ctx context.Context, runID int64, providerSlug, externalID, outcome string, documentID *int64) error
 	DocumentCounts(ctx context.Context, id int64) (store.Counts, error)
 	DeleteDocument(ctx context.Context, id int64) error
+	UpdateSectionParagraphStarts(ctx context.Context, documentID int64, ordinal int, starts []int) (int64, error)
+	UpdateSectionHeadingStarts(ctx context.Context, documentID int64, ordinal int, starts []int) (int64, error)
 	ListExternalIDs(ctx context.Context, provider string) ([]store.ExternalRef, error)
 	GetRun(ctx context.Context, id int64) (store.IngestRun, error)
 }
