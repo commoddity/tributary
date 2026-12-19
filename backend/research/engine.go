@@ -208,7 +208,10 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 	}
 	stepCtx, stopHeartbeat := e.keepLease(ctx, worker, job)
 	calls := &usage.Recorder{}
-	result, err := step(usage.WithRecorder(model.WithSubject(stepCtx, job.Owner), calls), job)
+	if !model.IsSubjectless(stepCtx) {
+		stepCtx = model.WithSubject(stepCtx, job.Owner)
+	}
+	result, err := step(usage.WithRecorder(stepCtx, calls), job)
 	stopHeartbeat()
 	clean := context.WithoutCancel(ctx)
 	if err == nil {

@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/commoddity/tributary/backend/auth"
 	"github.com/commoddity/tributary/backend/clarify"
 	"github.com/commoddity/tributary/backend/config"
 	"github.com/commoddity/tributary/backend/database/store"
@@ -711,6 +712,7 @@ func runClarificationBaseline(
 	reports reportReader,
 	maxCost float64,
 ) (evals.BaselineResult, error) {
+	ctx = auth.WithLimitExempt(model.WithoutSubject(ctx))
 	out := evals.BaselineResult{Baseline: evals.BaselineClarification}
 	engine := clarify.NewEngine(d.retriever, chain, d.log, d.cfg.SearchKeep)
 	engine.Budget = reading.Budget{
@@ -863,6 +865,7 @@ func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model
 }
 
 func runResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model.Chain, driver researchJobDriver, maxCost float64) (evals.BaselineResult, error) {
+	ctx = auth.WithLimitExempt(model.WithoutSubject(ctx))
 	out := evals.BaselineResult{Baseline: evals.BaselineResearch}
 	judge := evals.NewRunner(evals.Options{
 		Set: d.set, Chain: chain, Prompts: internprompts.Loader{}, Log: d.log,

@@ -8,7 +8,10 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/commoddity/tributary/backend/auth"
+	"github.com/commoddity/tributary/backend/config"
 	"github.com/commoddity/tributary/backend/evals"
+	"github.com/commoddity/tributary/backend/model"
 	"github.com/commoddity/tributary/backend/research"
 )
 
@@ -22,6 +25,7 @@ type fakeDriver struct {
 	approve       error
 	runErr        error
 	startedMethod string
+	seenCtx       context.Context
 	// ranNothingAt makes RunJob report "no work" at that step, which is what a stalled
 	// job looks like.
 	ranNothingAt int
@@ -34,8 +38,9 @@ type fakeDriver struct {
 	spendErr error
 }
 
-func (f *fakeDriver) Start(_ context.Context, _ string, _ string, method string) (researchJob, error) {
+func (f *fakeDriver) Start(ctx context.Context, _ string, _ string, method string) (researchJob, error) {
 	f.startedMethod = method
+	f.seenCtx = ctx
 	return researchJob{ID: uuid.New(), State: "planning"}, nil
 }
 
@@ -198,5 +203,27 @@ func TestTerminalJobState(t *testing.T) {
 		if terminalJobState(s) {
 			t.Errorf("%q must not be terminal", s)
 		}
+	}
+}
+
+func TestRunResearchBaseline_marksJobsSubjectlessAndLimitExempt(t *testing.T) {
+	d := &fakeDriver{states: []string{"failed"}}
+	_, err := runResearchBaseline(t.Context(), evalRetrievalDeps{
+		set:     researchBaselineSet(),
+		setPath: "subjectless.yaml",
+		cfg:     config.Config{},
+		prices:  researchBaselinePrices(),
+	}, nil, d, 1.00)
+	if err != nil {
+		t.Fatalf("runResearchBaseline: %v", err)
+	}
+	if d.seenCtx == nil {
+		t.Fatal("driver Start saw no context")
+	}
+	if !model.IsSubjectless(d.seenCtx) {
+		t.Fatal("eval research job context is not marked subjectless")
+	}
+	if !auth.LimitExempt(d.seenCtx) {
+		t.Fatal("eval research job context is not limit exempt")
 	}
 }

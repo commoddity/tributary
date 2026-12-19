@@ -685,6 +685,30 @@ func TestEngineStepCarriesJobOwnerAsSubject(t *testing.T) {
 	_ = job
 }
 
+func TestEngineStepStaysSubjectlessWhenMarked(t *testing.T) {
+	mem := newMem()
+	eng := engine(mem, nil)
+	var got string
+	eng.Steps = map[State]Step{
+		Planning: func(ctx context.Context, job store.ResearchJob) (StepResult, error) {
+			got = model.SubjectFromContext(ctx)
+			if job.Owner == "" {
+				t.Fatal("job owner is empty")
+			}
+			return StepResult{Next: AwaitingReview}, nil
+		},
+	}
+	if _, err := eng.Create(context.Background(), "eval-owner", "question", "literature-review", nil); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := eng.RunOnce(model.WithoutSubject(context.Background()), "w"); err != nil || !ok {
+		t.Fatalf("RunOnce ok=%v err=%v", ok, err)
+	}
+	if got != "" {
+		t.Fatalf("subject in step ctx = %q, want empty for a subjectless run", got)
+	}
+}
+
 func TestSimpleRetrievalCompletesInOneStep(t *testing.T) {
 	mem := newMem()
 	eng := engine(mem, nil)
