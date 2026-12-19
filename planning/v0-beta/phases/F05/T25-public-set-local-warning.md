@@ -1,6 +1,6 @@
 # T25 — Produce public-set results locally with a gold-document warning
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F05
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T24
@@ -19,20 +19,33 @@ warning that names the missing gold rather than a silent zero or refusal.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-16 | created | — | Pending | stub from the confirmed F05 intent | |
 | 2026-12-19 | planned | Pending | Planned | plan recorded | |
+| 2026-12-19 | completed | Planned | Done | all acceptance criteria met; verify green | |
 
 ## Requirements
 
-- [ ] Public-set results can be produced locally when gold documents are absent, with a
+- [x] Public-set results can be produced locally when gold documents are absent, with a
       warning naming the missing gold documents.
-- [ ] The warning is distinct from a scoring zero and does not silently pass or fail a
+- [x] The warning is distinct from a scoring zero and does not silently pass or fail a
       metric.
-- [ ] Unit tests cover the absent-gold path with fakes; no paid call in any test.
-- [ ] `make verify` green.
+- [x] Unit tests cover the absent-gold path with fakes; no paid call in any test.
+- [x] `make verify` green.
+
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S1 | V0B F05 T25 S1 Record the execution plan for the local public-set gold warning. | 99f857b7 |
+| S2 | V0B F05 T25 S2 Warn about absent gold in eval runs and reports. | 7c8f7d31 |
+| S3 | V0B F05 T25 S3 Record close-out for the local public-set gold warning. | — |
 
 ## Verification
 
-- `make verify` green.
-- Definition of done: `planning/checklists/definition-of-done.md`.
+- `make verify` green on 2026-12-19: golangci-lint 0 issues, lint checks clean, `go test ./...` ok, web build ok, Go build ok.
+- Definition of done: `planning/checklists/definition-of-done.md` applied.
+- Security: not applicable — no untrusted input, auth, or secrets changed.
+- Observability: the warning is printed to stderr and recorded in `report.json`/`report.md`.
+- No paid API was called by tests, lint, or any command in this close-out.
+- Docs: `docs/src/content/docs/evaluation.md` Known limits updated.
 
 ## Notes
 
@@ -179,3 +192,34 @@ reports.
 - Pushing the sample corpus (`make samples-push`) or providing the push token.
 - Making the public report publishable without human calibration.
 - Judging missing-gold questions against the operator's corpus as if they were valid.
+
+## Learnings
+
+- `resolveGold` treated an absent gold document as a fatal error, which made a local
+  public-set retrieval run fail the question instead of warning; skipping `pgx.ErrNoRows`
+  and recording `MissingGold`/`Warnings` on the retrieval report and `Report` makes the
+  absent-gold path visible without a silent zero or a refusal.
+- A retrieval question with any absent gold stays out of the scored denominator and its
+  `Failure` names the missing key; the report's warnings block names each absent
+  document.
+
+## Manual test
+
+1. `cd backend && go test ./evals/ -run 'TestRetrieveOnly_warnsAboutAbsentGold|TestRetrieveOnly_absentGoldIsNotAZero|TestReportMarkdown_warnsAboutMissingGold|TestReportJSON_carriesWarnings|TestMissingGoldWarnings' -count=1` — passes with fakes, no paid call.
+2. `cd backend && go test ./cli/ -run TestGoldWarnings -count=1` — passes.
+3. Run `tributary-cli eval run --set backend/evals/sample/questions.yaml --retrieval-only` against a local database without the sample corpus; it completes, prints warning lines naming the missing sample gold keys on stderr, and `report.md` carries a **Warnings** block.
+4. `make verify` — green.
+
+- Mode A: no debugging triggers — skipping.
+- Mode B: no new recognition class beyond the above.
+
+## Files Modified
+
+- `backend/evals/retrieval.go`
+- `backend/evals/retrieval_test.go`
+- `backend/evals/report.go`
+- `backend/cli/eval.go`
+- `backend/cli/eval_gold_test.go`
+- `docs/src/content/docs/evaluation.md`
+- `planning/v0-beta/phases/F05/T25-public-set-local-warning.md`
+- `planning/v0-beta/phases/INDEX.md`
