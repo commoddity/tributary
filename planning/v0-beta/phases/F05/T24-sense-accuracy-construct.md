@@ -34,7 +34,8 @@ sense construct so the dimension does not double-count another dimension.
 | S | Subject | SHA |
 | - | ------- | --- |
 | S1 | V0B F05 T24 S1 Record the execution plan for sense-accuracy construct isolation. | dc914899 |
-| S2 | V0B F05 T24 S2 Scope the sense reading call to sense targets only. | — |
+| S2 | V0B F05 T24 S2 Scope the sense reading call to sense targets only. | 841bb198 |
+| S3 | V0B F05 T24 S3 Narrow the silent-merge fault and bump the reading prompt. | — |
 
 ## Verification
 

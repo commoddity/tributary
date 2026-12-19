@@ -93,7 +93,9 @@ var readingCatalogue = []ReadingCheck{
 	{
 		ID: "SA-F2", Dimension: DimSenseAccuracy, Kind: CheckHardFault,
 		Text: "Silent merge: one term carries two senses from different works within one argument, " +
-			"and the report does not say so.",
+			"and the report does not say so. This fault is about the term's senses only; it does " +
+			"not fire when a report breaks its argument or omits a relation between claims, which " +
+			"belongs to another dimension.",
 	},
 }
 

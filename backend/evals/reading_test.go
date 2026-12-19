@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/commoddity/tributary/backend/evals"
+	"github.com/commoddity/tributary/backend/prompts"
 )
 
 // answerText is the text the harness answer actually contains, so a quote from it
@@ -189,6 +190,44 @@ func TestReadingCheckBlock_namesTheKindOfEachCheck(t *testing.T) {
 	for _, want := range []string{"DS-F1 (hard fault)", "DS-F3 (fault)", "DS-R2 (requirement)"} {
 		if !strings.Contains(block, want) {
 			t.Fatalf("block does not contain %q:\n%s", want, block)
+		}
+	}
+}
+
+func TestSenseAccuracyChecks_isolateSenseConstruct(t *testing.T) {
+	checks := evals.ReadingChecksFor(targetsQuestion(), evals.DimSenseAccuracy)
+	if got := strings.Join(idsOf(checks), ","); got != "SA-F1,SA-F2,SA-R1-1" {
+		t.Fatalf("sense checks = %s, want SA-F1,SA-F2,SA-R1-1", got)
+	}
+	for _, c := range checks {
+		if c.Dimension != evals.DimSenseAccuracy {
+			t.Fatalf("%s belongs to %s", c.ID, c.Dimension)
+		}
+		if c.ID == "SA-F2" {
+			if !strings.Contains(strings.ToLower(c.Text), "one term carries two senses") {
+				t.Fatalf("SA-F2 no longer names the same-term two-senses fault: %s", c.Text)
+			}
+			if !strings.Contains(strings.ToLower(c.Text), "not fire") {
+				t.Fatalf("SA-F2 does not state the construct boundary: %s", c.Text)
+			}
+			for _, leak := range []string{"stacks", "flatten"} {
+				if strings.Contains(strings.ToLower(c.Text), leak) {
+					t.Fatalf("SA-F2 leaked another dimension via %q: %s", leak, c.Text)
+				}
+			}
+		}
+	}
+}
+func TestReadingPrompt_isolatesSenseConstruct(t *testing.T) {
+	var l prompts.Loader
+	text, err := l.Text("eval_reading.prompt")
+	if err != nil {
+		t.Fatalf("read prompt: %v", err)
+	}
+	lower := strings.ToLower(text)
+	for _, want := range []string{"other dimension", "not a fault for this dimension"} {
+		if !strings.Contains(lower, want) {
+			t.Fatalf("eval_reading.prompt does not state the construct-isolation rule (%q)", want)
 		}
 	}
 }
