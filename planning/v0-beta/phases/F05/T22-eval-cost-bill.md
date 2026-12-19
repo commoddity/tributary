@@ -117,7 +117,8 @@ stops on actual spend.
 | - | ------- | --- |
 | S1 | V0B F05 T22 S1 Record the operating files and phase stubs. | ba8351c3 |
 | S2 | V0B F05 T22 S2 Price eval calls at the sheet in force when they ran. | 3ebd377b |
-| S3 | V0B F05 T22 S3 Bill the research arm for each job's real spend. | — |
+| S3 | V0B F05 T22 S3 Bill the research arm for each job's real spend. | eaba3d78 |
+| S4 | V0B F05 T22 S4 Say eval cost is a bill in the docs. | — |
 
 ## Verification
 
