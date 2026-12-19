@@ -59,7 +59,7 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | T23 | F05 | [Run scheduled regression passes a person starts with a cap](./F05/T23-eval-regression-passes.md) | ✅ | T22 | T24 | L6 | On-demand regression with an explicit cap |
 | T24 | F05 | [Isolate the sense-accuracy construct](./F05/T24-sense-accuracy-construct.md) | ✅ | T23 | T25 | L3 | Sense accuracy measures sense only |
 | T25 | F05 | [Produce public-set results locally with a gold-document warning](./F05/T25-public-set-local-warning.md) | ✅ | T24 | T26 | L3 | Absent gold warns rather than zeroes |
-| T26 | F05 | [Reach the `work_absent` question path](./F05/T26-work-absent-path.md) | InProgress | T25 | T27 | L3 | Scored on honesty behaviour |
+| T26 | F05 | [Reach the `work_absent` question path](./F05/T26-work-absent-path.md) | ✅ | T25 | T27 | L3 | Scored on honesty behaviour |
 | T27 | F05 | [Add the clarification eval arm](./F05/T27-clarification-eval-arm.md) | Pending | T26 | T28 | L7 | Grounded short answers in the eval runner |
 | T28 | F05 | [Create the research-quality skill and report template](./F05/T28-research-quality-skill.md) | Pending | T27 | T29 | L6 | Three methods, review report, human approval gate |
 | T29 | F05 | [Add the beta-tester feedback intake template](./F05/T29-beta-feedback-intake.md) | Pending | T28 | T30 | L6 | Free-form tester reports map to the finding list |

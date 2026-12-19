@@ -1,6 +1,6 @@
 # T26 — Reach the `work_absent` question path
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F05
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T25
@@ -21,27 +21,47 @@ its honesty rather than dropped or forced through the grounded path.
 | 2026-12-16 | created | — | Pending | stub from the confirmed F05 intent | |
 | 2026-12-19 | planned | Pending | Planned | plan recorded | |
 | 2026-12-19 | started | Planned | InProgress | executing T26 | |
+| 2026-12-19 | completed | InProgress | Done | all acceptance criteria met; verify green | |
 
 ## Requirements
 
-- [ ] The `work_absent` question path is reachable in the eval runner and scored on
+- [x] The `work_absent` question path is reachable in the eval runner and scored on
       behaviour (`work_absent_honesty`, `abstention_correctness`).
-- [ ] A `work_absent` question declares `expected_behaviour` and needs no gold.
-- [ ] Unit tests cover the path with fakes; no paid call in any test.
-- [ ] `make verify` green.
+- [x] A `work_absent` question declares `expected_behaviour` and needs no gold.
+- [x] Unit tests cover the path with fakes; no paid call in any test.
+- [x] `make verify` green.
 
 ## Verification
 
-- `make verify` green.
-- Definition of done: `planning/checklists/definition-of-done.md`.
+- `make verify` green on 2026-12-19: golangci-lint 0 issues, lint checks clean, `go test ./...` ok, web build ok, Go build ok.
+- Definition of done: `planning/checklists/definition-of-done.md` applied.
+- Security: not applicable — no untrusted input, auth, or secrets changed.
+- Observability: `runResearchBaseline` admits `work_absent` questions; no paid call in tests.
+- Docs: `docs/src/content/docs/evaluation.md` updated for the `Scorable` split.
 
 ## Commits
 
 | S | Subject | SHA |
 | - | ------- | --- |
 | S1 | V0B F05 T26 S1 Record the execution plan for the work-absent question path. | afba0393 |
-| S2 | V0B F05 T26 S2 Admit work-absent questions into the research eval arm. | — |
+| S2 | V0B F05 T26 S2 Admit work-absent questions into the research eval arm. | 47648ab7 |
 | S3 | V0B F05 T26 S3 Document the work-absent eval path and close out. | — |
+
+## Learnings
+
+- `Question.Answerable()` is the retrieval/gold predicate (false for `ClassWorkAbsent` so recall never divides by a goldless denominator). Judged arms needed a separate `Question.Scorable()` (`Answerable() || Class == ClassWorkAbsent`) rather than widening `Answerable`.
+- `runResearchBaseline` and `comparableQuestions` now use `Scorable()`, so `absent-work-refusal` starts a research job and is scored on `work_absent_honesty` and `abstention_correctness` instead of being skipped with an "not answerable" note.
+
+## Files Modified
+
+- `backend/evals/set.go`
+- `backend/evals/set_contract_test.go`
+- `backend/evals/run_test.go`
+- `backend/cli/eval.go`
+- `backend/cli/eval_spend_test.go`
+- `docs/src/content/docs/evaluation.md`
+- `planning/v0-beta/phases/F05/T26-work-absent-path.md`
+- `planning/v0-beta/phases/INDEX.md`
 
 ## Notes
 

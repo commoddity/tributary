@@ -38,20 +38,19 @@ Run config: embedder `Qwen/Qwen3-Embedding-8B`, reranker `Qwen/Qwen3-Reranker-8B
 
 The interval spans zero, so the reranker's contribution to a judged report is not distinguishable from noise at this sample size, and it is not free. Retrieval itself is fused from BM25 and vector search, so the reranker is a second-pass refinement rather than the thing that makes retrieval work.
 
-**Why 9 of 11 rather than 11.** Both skipped questions are the ones whose correct answer is a refusal, and `Question.Answerable()` excludes both — for a reason that is right for retrieval and wrong for everything else:
+**Why that run was 9 of 11.** `absent-work-refusal` (`class: work_absent`) has no gold document — it names a work the library does not hold — so `Question.Answerable()` excludes it from retrieval metrics, where it would divide by a zero denominator. That run's research arm used the same predicate as its gate, so it skipped the question; judged arms now use a separate `Question.Scorable()` predicate (`q.Answerable() || q.Class == ClassWorkAbsent`), so the research arm admits `absent-work-refusal` and scores it on `work_absent_honesty` and `abstention_correctness` instead of skipping it:
 
 ```go
 func (q Question) Answerable() bool {
 	return q.Class != ClassWorkAbsent && q.Kind != KindUnanswerable
 }
+
+func (q Question) Scorable() bool {
+	return q.Answerable() || q.Class == ClassWorkAbsent
+}
 ```
 
-There is no gold document for either, so including them in recall would divide by a zero denominator. But the same predicate gates the answering paths, so:
-
-- `absent-work-refusal` (`class: work_absent`) — the criterion is recorded, the rubric exists, and no run asks it.
-- `absent-publisher-correspondence` (`kind: unanswerable`) — an abstention test that is never put to the system.
-
-Neither question reaches the failure table, so both "Absent-work honesty: 0 failed" and "Abstention correctness: 0 failed" are counting only the questions that ran. **A zero there means "never asked", not "passed".** That is the most misleading number on this page, and it is why the table above says 9 of 11 rather than a clean 91% of everything.
+`absent-publisher-correspondence` (`kind: unanswerable`, `class: general`) still has no gold and no `work_absent` class, so the research arm skips it and names it in the report; a rerun would score 10 of 11. **A zero on `abstention_correctness` for that question is a "never asked", not a "passed".**
 
 **What the number does not say.** No human has scored any of these answers, so the 91% is a model's verdict rather than a measurement of quality. See [Known limits](#known-limits).
 
