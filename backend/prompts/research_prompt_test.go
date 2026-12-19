@@ -40,9 +40,23 @@ func TestResearchWriteSimplePrompt_asksForACrossWorkRelation(t *testing.T) {
 		t.Fatalf("load: %v", err)
 	}
 	lower := strings.ToLower(body)
-	for _, want := range []string{"two or more works", "relates claims", "citation on each side"} {
+	for _, want := range []string{"two or more works", "relates claims", "citation on each side", "how one claim bears on the other", "must join them"} {
 		if !strings.Contains(lower, want) {
 			t.Errorf("the simple write prompt does not mention %q", want)
+		}
+	}
+}
+
+func TestResearchWritePrompt_keepsAMarkerOnItsOwnClaim(t *testing.T) {
+	var l Loader
+	body, err := l.Text("research_write.prompt")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	lower := strings.ToLower(body)
+	for _, want := range []string{"not just a nearby one", "does not state", "move a term from the subject", "lacks passages for a work"} {
+		if !strings.Contains(lower, want) {
+			t.Errorf("the research write prompt does not mention %q", want)
 		}
 	}
 }

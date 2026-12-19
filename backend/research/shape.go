@@ -20,7 +20,7 @@ func checkShape(plan Plan, draft writeDraft, unread map[string]bool) error {
 func compareWorks(plan Plan) []string {
 	out := make([]string, 0, len(plan.Concepts))
 	for _, concept := range plan.Concepts {
-		if isSourceKind(concept.Kind) {
+		if isWorkKind(concept.Kind) {
 			out = append(out, strings.TrimSpace(concept.Term))
 		}
 	}

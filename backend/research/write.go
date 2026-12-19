@@ -338,6 +338,9 @@ func unreadByTitle(plan Plan, rows []store.EvidenceRow) (map[string]bool, []stri
 	read := make(map[string]bool, len(rows))
 	for _, row := range rows {
 		read[strings.ToLower(strings.TrimSpace(row.Title))] = true
+		if source := strings.ToLower(strings.TrimSpace(row.SourceName)); source != "" {
+			read[source] = true
+		}
 	}
 	var skip map[string]bool
 	var names []string
@@ -569,7 +572,7 @@ func scopeOf(job store.ResearchJob, plan Plan) *report.Scope {
 	}
 	if job.Method == methodCompareSources {
 		for _, concept := range plan.Concepts {
-			if isSourceKind(concept.Kind) {
+			if isWorkKind(concept.Kind) {
 				scope.Works = append(scope.Works, concept.Term)
 			}
 		}
