@@ -587,6 +587,15 @@ func (d researchServiceDriver) Bundle(ctx context.Context, id uuid.UUID) (resear
 
 const maxResearchSteps = 40
 
+const maxRetryableStepErrors = 3
+
+// leaseHeldRetryWait is how long the eval driver waits when another worker holds
+// the job's lease, before retrying the step itself.
+var leaseHeldRetryWait = 2 * time.Second
+
+// leaseHeldMaxWaits bounds consecutive lease-held waits one step may take.
+var leaseHeldMaxWaits = 15
+
 // terminalJobState reports whether a state will not advance on its own.
 func terminalJobState(state string) bool {
 	switch state {
@@ -614,6 +623,8 @@ func driveResearchJob(ctx context.Context, driver researchJobDriver, owner strin
 	}
 	approved := make(map[string]bool, 4)
 	approved["start"] = true
+	stepErrors := 0
+	leaseWaits := 0
 	for step := 0; step < maxResearchSteps; step++ {
 		state, serr := driver.State(ctx, job.ID)
 		if serr != nil {
@@ -630,8 +641,20 @@ func driveResearchJob(ctx context.Context, driver researchJobDriver, owner strin
 		}
 		ran, err := driver.RunJob(ctx, "eval", job.ID)
 		if err != nil {
-			return "", fmt.Errorf("step %d: %w", step+1, err)
+			after, serr := driver.State(ctx, job.ID)
+			if serr != nil {
+				return "", fmt.Errorf("read state after step %d: %w", step+1, serr)
+			}
+			if terminalJobState(after) {
+				return after, nil
+			}
+			stepErrors++
+			if after != state || stepErrors > maxRetryableStepErrors {
+				return "", fmt.Errorf("step %d: %w", step+1, err)
+			}
+			continue
 		}
+		stepErrors = 0
 		if !ran {
 			state, serr = driver.State(ctx, job.ID)
 			if serr != nil {
@@ -640,8 +663,19 @@ func driveResearchJob(ctx context.Context, driver researchJobDriver, owner strin
 			if terminalJobState(state) {
 				return state, nil
 			}
+			if leaseWaits < leaseHeldMaxWaits {
+				leaseWaits++
+				select {
+				case <-ctx.Done():
+					return "", ctx.Err()
+				case <-time.After(leaseHeldRetryWait):
+				}
+				step--
+				continue
+			}
 			return "", fmt.Errorf("stalled in %q after step %d", state, step+1)
 		}
+		leaseWaits = 0
 	}
 	return "", fmt.Errorf("did not finish within %d steps", maxResearchSteps)
 }

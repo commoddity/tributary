@@ -35,7 +35,9 @@ type fakeDriver struct {
 	// spend is the job's recorded spend, which a test sets to check the arm bills it.
 	spend float64
 	// spendErr makes spend lookup fail, so a test can check it is reported.
-	spendErr error
+	spendErr  error
+	stepErrAt int
+	stepErrs  int
 }
 
 func (f *fakeDriver) Start(ctx context.Context, _ string, _ string, method string) (researchJob, error) {
@@ -83,6 +85,10 @@ func (f *fakeDriver) RunJob(context.Context, string, uuid.UUID) (bool, error) {
 	if f.runErr != nil {
 		return false, f.runErr
 	}
+	if f.stepErrAt > 0 && f.step == f.stepErrAt-1 && f.stepErrs == 0 {
+		f.stepErrs++
+		return false, errors.New("report json: unexpected end of JSON input")
+	}
 	if f.ranNothingAt == f.step+1 {
 		return false, nil
 	}
@@ -129,6 +135,9 @@ func TestDriveResearchJob_reportsAFailedJobDistinctly(t *testing.T) {
 // original loop broke out of the bound and returned no error, so a job stuck in a
 // non-terminal state was counted as finished.
 func TestDriveResearchJob_stalledJobIsAnError(t *testing.T) {
+	prevWait, prevWaits := leaseHeldRetryWait, leaseHeldMaxWaits
+	leaseHeldRetryWait, leaseHeldMaxWaits = 0, 1
+	t.Cleanup(func() { leaseHeldRetryWait, leaseHeldMaxWaits = prevWait, prevWaits })
 	d := &fakeDriver{states: []string{"harvesting", "writing"}, ranNothingAt: 2}
 	_, err := driveResearchJob(t.Context(), d, "owner", researchJob{ID: uuid.New(), State: "planning"})
 	if err == nil {
@@ -189,6 +198,20 @@ func TestDriveResearchJob_propagatesAStepFailure(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "model unavailable") || !strings.Contains(err.Error(), "step") {
 		t.Fatalf("error = %q", err)
+	}
+}
+
+func TestDriveResearchJob_retriesATransientStepFailure(t *testing.T) {
+	d := &fakeDriver{states: []string{"harvesting", "writing", "reviewing", "done"}, stepErrAt: 3}
+	state, err := driveResearchJob(t.Context(), d, "owner", researchJob{ID: uuid.New(), State: "planning"})
+	if err != nil {
+		t.Fatalf("drive: %v", err)
+	}
+	if state != "done" {
+		t.Fatalf("state = %q, want done", state)
+	}
+	if d.stepErrs != 1 {
+		t.Fatalf("step errors = %d, want 1", d.stepErrs)
 	}
 }
 
