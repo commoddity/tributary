@@ -248,12 +248,15 @@ Its most useful questions are about capability rather than quality — what the 
 | Baseline | What it does | What is scored |
 | --- | --- | --- |
 | `research` | Drives a real research job: plan, harvest, write. **The product's primary arm**, because every typed question becomes a research job. | The full research rubric |
-| `grounded` | One retrieval and one generation through the clarification answerer — the machinery a clarification uses. The cheap comparison arm. | The grounded rubric |
+| `clarification` | The report-scoped clarification path: a finished report's cited documents feed `Gather` and `AnswerFrom`, so a follow-up is answered only from that report's evidence. | The grounded (clarification) rubric |
+| `grounded` | One retrieval and one generation through the clarification answerer over the whole corpus — the machinery a clarification uses. The cheap comparison arm. | The grounded rubric |
 | `plain_llm` | The same model with no retrieval at all. | **Completeness, abstention and, for a research-shaped question, comprehensiveness, reflexivity and depth. No citation dimensions.** |
 
 Every baseline answers over **the corpus this instance holds**. There is no adapter for an outside search service, because the evaluation must be agnostic to whatever data is loaded: a user who imports nothing but books about frogs gets the same measurements as any other corpus.
 
 `plain_llm` is deliberately never scored on citations. It cannot fail to cite what it was never given, and a guaranteed zero would read as a retrieval fault when it is the design. In the report its retrieval columns are dashes, not zeroes.
+
+`clarification` is scored on the clarification rubric (`ModeGrounded`), even when its question declares the research mode: a report-scoped follow-up is answered from a finished report's cited evidence, so the dimensions are faithfulness, citation precision, attribution, completeness, abstention, scholarship and mechanics. Its retrieval columns are dashes, not zeroes, because it searches only the report's cited documents rather than a gold retrieval target. It reports its own cost — the clarification call, the judge call and any parent report job — and shares `--max-cost` with the other arms, stopping before the next question once the cap is reached.
 
 ```bash
 tributary-cli eval run --set backend/evals/sample/questions.yaml \

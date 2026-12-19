@@ -1,6 +1,6 @@
 # T27 — Add the clarification eval arm
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F05
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T26
@@ -19,19 +19,51 @@ follow-up question's cited answer is measured by the same instrument.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-16 | created | — | Pending | stub from the confirmed F05 intent | |
 | 2026-12-19 | planned | Pending | Planned | plan recorded | |
+| 2026-12-19 | started | Planned | InProgress | executing T27 | |
+| 2026-12-19 | completed | InProgress | Done | all acceptance criteria met; verify green | |
 
 ## Requirements
 
-- [ ] A clarification eval arm exists for grounded short answers scored against the
+- [x] A clarification eval arm exists for grounded short answers scored against the
       clarification rubric.
-- [ ] Unit tests cover the arm with fakes; no paid call in any test.
-- [ ] The arm reports its cost and shares the runner's explicit cap.
-- [ ] `make verify` green.
+- [x] Unit tests cover the arm with fakes; no paid call in any test.
+- [x] The arm reports its cost and shares the runner's explicit cap.
+- [x] `make verify` green.
 
 ## Verification
 
-- `make verify` green.
-- Definition of done: `planning/checklists/definition-of-done.md`.
+- `make verify` green on 2026-12-19: golangci-lint 0 issues, lint checks clean, `go test ./...` ok, web build ok, Go build ok.
+- Definition of done: `planning/checklists/definition-of-done.md` applied.
+- Security: not applicable — no untrusted input, auth, or secrets changed.
+- Observability: `BaselineClarification` runs the report-scoped path via `Clarify` hook and judges under `ModeGrounded`; no paid call in tests.
+- Docs: `docs/src/content/docs/evaluation.md` updated for the `clarification` baseline and rubric/cost/cap behavior.
+
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S1 | V0B F05 T27 S1 Record the execution plan for the clarification eval arm. | c340167d |
+| S2 | V0B F05 T27 S2 Add the report-scoped clarification eval arm. | e4244790 |
+| S3 | V0B F05 T27 S3 Document the clarification arm and close out. | — |
+
+## Learnings
+
+- `BaselineClarification` is a fourth baseline (`ScoresAnswers() == true`, `ScoresRetrieval() == false`) that reuses `groundedDimensions` + `citation_mechanics` by judging a `Mode: ModeGrounded` question copy, keeping the rich clarification rubric instead of adding an unvalidated dimension.
+- The clarification arm needs a finished report; a `reportReader` seam (`fakeReportReader` in tests, `storeReportReader` in production) keeps `store.Store` out of unit tests. Follow-up questions reuse a parent's finished report from `finished[]` to avoid redundant jobs.
+- `Runner.Run` already enforces the per-question cost cap via `overCap()` before each question, recording skipped IDs in `report.Skipped`; the clarification CLI arm mirrors that with `spent >= maxCost` and names the capped question.
+
+## Files Modified
+
+- `backend/evals/baseline.go`
+- `backend/evals/baseline_test.go`
+- `backend/evals/comparison.go`
+- `backend/evals/run.go`
+- `backend/evals/run_test.go`
+- `backend/cli/eval.go`
+- `backend/cli/eval_spend_test.go`
+- `docs/src/content/docs/evaluation.md`
+- `planning/v0-beta/phases/F05/T27-clarification-eval-arm.md`
+- `planning/v0-beta/phases/INDEX.md`
 
 ## Notes
 
