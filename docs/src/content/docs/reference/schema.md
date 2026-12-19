@@ -92,6 +92,11 @@ erDiagram
         string created_at
         boolean active
     }
+    favourites {
+        string owner_subject PK
+        int document_id PK, FK
+        string created_at
+    }
     ingest_run_items {
         int id PK
         int ingest_run_id FK
@@ -262,6 +267,8 @@ erDiagram
         int end_char
         string reproduced_work
         string reproduced_authors
+        string paragraph_starts
+        string heading_starts
     }
     segments {
         int id PK
@@ -336,6 +343,7 @@ erDiagram
     document_topics }o--|| topics : ""
     documents }o--|| providers : ""
     documents }o--|| sources : ""
+    favourites }o--|| documents : ""
     ingest_run_items }o--|| documents : ""
     ingest_run_items }o--|| ingest_runs : ""
     message_citations }o--|| messages : ""

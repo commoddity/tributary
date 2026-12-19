@@ -24,6 +24,57 @@ func (q *Queries) ActivateEmbeddingSet(ctx context.Context, id int64) (int64, er
 	return result.RowsAffected(), nil
 }
 
+const checksumChunkEmbeddings = `-- name: ChecksumChunkEmbeddings :one
+SELECT coalesce(md5(string_agg(row_hash, E'\n' ORDER BY chunk_id, embedding_set_id)), '')::text
+FROM (
+  SELECT e.chunk_id AS chunk_id, e.embedding_set_id AS embedding_set_id,
+    md5(e.chunk_id::text || ':' || e.embedding_set_id::text || ':' || e.embedding::text) AS row_hash
+  FROM chunk_embeddings e
+) t
+`
+
+func (q *Queries) ChecksumChunkEmbeddings(ctx context.Context) (string, error) {
+	row := q.db.QueryRow(ctx, checksumChunkEmbeddings)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const checksumChunks = `-- name: ChecksumChunks :one
+SELECT coalesce(md5(string_agg(row_hash, E'\n' ORDER BY id)), '')::text
+FROM (
+  SELECT c.id AS id,
+    md5(c.id::text || ':' || c.document_id::text || ':' || c.ordinal::text || ':' ||
+      coalesce(c.header, '') || ':' || coalesce(c.text, '') || ':' ||
+      coalesce(c.search_text, '') || ':' || c.content_hash) AS row_hash
+  FROM chunks c
+) t
+`
+
+func (q *Queries) ChecksumChunks(ctx context.Context) (string, error) {
+	row := q.db.QueryRow(ctx, checksumChunks)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const checksumSectionText = `-- name: ChecksumSectionText :one
+SELECT coalesce(md5(string_agg(row_hash, E'\n' ORDER BY document_id, ordinal)), '')::text
+FROM (
+  SELECT d.id AS document_id, s.ordinal AS ordinal,
+    md5(d.id::text || ':' || s.ordinal::text || ':' || s.text) AS row_hash
+  FROM sections s
+  JOIN documents d ON d.id = s.document_id
+) t
+`
+
+func (q *Queries) ChecksumSectionText(ctx context.Context) (string, error) {
+	row := q.db.QueryRow(ctx, checksumSectionText)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const clearActiveEmbeddingSets = `-- name: ClearActiveEmbeddingSets :exec
 UPDATE embedding_sets SET active = false WHERE active
 `
@@ -612,8 +663,8 @@ func (q *Queries) InsertIngestRunItem(ctx context.Context, arg InsertIngestRunIt
 const insertSection = `-- name: InsertSection :exec
 INSERT INTO sections (
   document_id, ordinal, path, title, text, start_char, end_char,
-  reproduced_work, reproduced_authors
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+  reproduced_work, reproduced_authors, paragraph_starts, heading_starts
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 `
 
 type InsertSectionParams struct {
@@ -626,6 +677,8 @@ type InsertSectionParams struct {
 	EndChar           int32
 	ReproducedWork    string
 	ReproducedAuthors []string
+	ParagraphStarts   []byte
+	HeadingStarts     []byte
 }
 
 func (q *Queries) InsertSection(ctx context.Context, arg InsertSectionParams) error {
@@ -639,6 +692,8 @@ func (q *Queries) InsertSection(ctx context.Context, arg InsertSectionParams) er
 		arg.EndChar,
 		arg.ReproducedWork,
 		arg.ReproducedAuthors,
+		arg.ParagraphStarts,
+		arg.HeadingStarts,
 	)
 	return err
 }
@@ -672,7 +727,7 @@ func (q *Queries) InsertSegment(ctx context.Context, arg InsertSegmentParams) er
 }
 
 const listChunkVectorsByDocument = `-- name: ListChunkVectorsByDocument :many
-SELECT c.content_hash, e.embedding
+SELECT c.id, c.content_hash, e.embedding
 FROM chunks c
 JOIN chunk_embeddings e ON e.chunk_id = c.id AND e.embedding_set_id = $2
 WHERE c.document_id = $1
@@ -685,6 +740,7 @@ type ListChunkVectorsByDocumentParams struct {
 }
 
 type ListChunkVectorsByDocumentRow struct {
+	ID          int64
 	ContentHash string
 	Embedding   pgvector_go.HalfVector
 }
@@ -698,7 +754,7 @@ func (q *Queries) ListChunkVectorsByDocument(ctx context.Context, arg ListChunkV
 	var items []ListChunkVectorsByDocumentRow
 	for rows.Next() {
 		var i ListChunkVectorsByDocumentRow
-		if err := rows.Scan(&i.ContentHash, &i.Embedding); err != nil {
+		if err := rows.Scan(&i.ID, &i.ContentHash, &i.Embedding); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -786,6 +842,72 @@ func (q *Queries) ListChunksByIDs(ctx context.Context, dollar_1 []int64) ([]List
 			&i.FilterSource,
 			&i.ReproducedWork,
 			&i.ReproducedAuthors,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDocumentSectionsForBackfill = `-- name: ListDocumentSectionsForBackfill :many
+SELECT
+  d.id AS document_id,
+  p.slug AS provider,
+  d.external_id,
+  d.kind,
+  d.content_kind,
+  d.canonical_url,
+  d.media_url,
+  s.ordinal,
+  s.text,
+  s.paragraph_starts,
+  s.heading_starts
+FROM documents d
+JOIN providers p ON p.id = d.provider_id
+JOIN sections s ON s.document_id = d.id
+WHERE d.kind IN ('article', 'book') AND d.content_kind = 'sections'
+ORDER BY d.id, s.ordinal
+`
+
+type ListDocumentSectionsForBackfillRow struct {
+	DocumentID      int64
+	Provider        string
+	ExternalID      string
+	Kind            string
+	ContentKind     string
+	CanonicalUrl    pgtype.Text
+	MediaUrl        pgtype.Text
+	Ordinal         int32
+	Text            string
+	ParagraphStarts []byte
+	HeadingStarts   []byte
+}
+
+func (q *Queries) ListDocumentSectionsForBackfill(ctx context.Context) ([]ListDocumentSectionsForBackfillRow, error) {
+	rows, err := q.db.Query(ctx, listDocumentSectionsForBackfill)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDocumentSectionsForBackfillRow
+	for rows.Next() {
+		var i ListDocumentSectionsForBackfillRow
+		if err := rows.Scan(
+			&i.DocumentID,
+			&i.Provider,
+			&i.ExternalID,
+			&i.Kind,
+			&i.ContentKind,
+			&i.CanonicalUrl,
+			&i.MediaUrl,
+			&i.Ordinal,
+			&i.Text,
+			&i.ParagraphStarts,
+			&i.HeadingStarts,
 		); err != nil {
 			return nil, err
 		}
@@ -1101,6 +1223,47 @@ WHERE e.chunk_id = c.id AND c.document_id = $1
 func (q *Queries) UpdateEmbeddingFilters(ctx context.Context, documentID int64) error {
 	_, err := q.db.Exec(ctx, updateEmbeddingFilters, documentID)
 	return err
+}
+
+const updateSectionHeadingStarts = `-- name: UpdateSectionHeadingStarts :execrows
+UPDATE sections
+SET heading_starts = $1::jsonb
+WHERE document_id = $2 AND ordinal = $3
+`
+
+type UpdateSectionHeadingStartsParams struct {
+	Starts     []byte
+	DocumentID int64
+	Ordinal    int32
+}
+
+func (q *Queries) UpdateSectionHeadingStarts(ctx context.Context, arg UpdateSectionHeadingStartsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateSectionHeadingStarts, arg.Starts, arg.DocumentID, arg.Ordinal)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const updateSectionParagraphStarts = `-- name: UpdateSectionParagraphStarts :execrows
+UPDATE sections
+SET paragraph_starts = $1::jsonb
+WHERE document_id = $2 AND ordinal = $3
+  AND $1::jsonb IS NOT NULL
+`
+
+type UpdateSectionParagraphStartsParams struct {
+	Starts     []byte
+	DocumentID int64
+	Ordinal    int32
+}
+
+func (q *Queries) UpdateSectionParagraphStarts(ctx context.Context, arg UpdateSectionParagraphStartsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateSectionParagraphStarts, arg.Starts, arg.DocumentID, arg.Ordinal)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const upsertProvider = `-- name: UpsertProvider :one

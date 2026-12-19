@@ -256,6 +256,9 @@ func buildServer(
 		Keep:      cfg.SearchKeep,
 		Log:       slog.New(handler),
 	}
+	if st != nil {
+		routes.Retrieval.Documents = st
+	}
 	routes.MCP = &mcp.Options{
 		Retriever:    retriever,
 		Policy:       policy.Settings{FullText: cfg.DisplayFullText, QuoteWords: cfg.DisplayQuoteWords},

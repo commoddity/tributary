@@ -32,7 +32,7 @@ LEFT JOIN sources s ON s.id = d.source_id
 WHERE c.id = $1;
 
 -- name: ListReadingSections :many
-SELECT ordinal, path, title, text, start_char, end_char, reproduced_work, reproduced_authors
+SELECT ordinal, path, title, text, start_char, end_char, reproduced_work, reproduced_authors, paragraph_starts, heading_starts
 FROM sections
 WHERE document_id = $1
 ORDER BY ordinal;

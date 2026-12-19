@@ -2,6 +2,7 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 
 import DateFieldButton from '@/components/DateFieldButton.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import MethodBadge from '@/components/MethodBadge.vue'
 import MethodPicker from '@/components/MethodPicker.vue'
 import ResearchDock from '@/components/ResearchDock.vue'
@@ -9,15 +10,7 @@ import ScopeWorksControl from '@/components/ScopeWorksControl.vue'
 import WorksSearchDialog from '@/components/WorksSearchDialog.vue'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { kindLabel } from '@/lib/kind-label'
+import { kindLabel, kindPillActiveClass } from '@/lib/kind-label'
 import { dayOf, rangeBounds, rangeProblem } from '@/lib/date-range'
 import type { Day } from '@/lib/date-range'
 import type { ResearchMethod, SourceOption } from '@/lib/research'
@@ -588,7 +581,7 @@ function chooseMethod(name: string) {
             :key="kind.kind"
             type="button"
             class="rounded-full border px-2 py-0.5 text-xs transition-colors disabled:opacity-50"
-            :class="toggleKindOn(kind.kind) ? 'bg-foreground text-background border-foreground' : 'bg-muted border-border'"
+            :class="toggleKindOn(kind.kind) ? kindPillActiveClass(kind.kind) : 'bg-muted border-border'"
             :aria-pressed="toggleKindOn(kind.kind)"
             :disabled="busy || !staging"
             data-testid="scope-kind-pill"
@@ -696,23 +689,16 @@ function chooseMethod(name: string) {
       </div>
     </div>
 
-    <Dialog v-model:open="confirmDiscard">
-      <DialogContent class="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Discard your research setup?</DialogTitle>
-          <DialogDescription>
-            The method, media types and sources you changed here are not saved. Discarding puts
-            them back to what the question would use now.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button type="button" variant="ghost" @click="confirmDiscard = false">Keep editing</Button>
-          <Button type="button" variant="destructive" data-testid="scope-discard-confirm" @click="discard">
-            Discard
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog
+      v-model:open="confirmDiscard"
+      title="Discard your research setup?"
+      description="The method, media types and sources you changed here are not saved. Discarding puts them back to what the question would use now."
+      confirm-label="Discard"
+      cancel-label="Keep editing"
+      destructive
+      confirm-testid="scope-discard-confirm"
+      @confirm="discard"
+    />
 
     <!-- Search lives in its own dialog rather than in the panel: a live search that
          grows the panel moves every control below it on each keystroke. -->

@@ -24,6 +24,7 @@ type Deps struct {
 	Policy    policy.Settings
 	Keep      int
 	Log       *slog.Logger
+	Documents DocumentBrowser
 }
 
 type handler struct {
@@ -33,13 +34,17 @@ type handler struct {
 
 // RetrievalHandlers are the retrieval routes, bound by the router.
 type RetrievalHandlers struct {
-	GetSearch   http.Handler
-	PostSearch  http.Handler
-	GetContent  http.Handler
-	GetDocument http.Handler
-	PostExpand  http.Handler
-	GetFacets   http.Handler
-	GetCorpus   http.Handler
+	GetSearch       http.Handler
+	PostSearch      http.Handler
+	GetContent      http.Handler
+	GetDocument     http.Handler
+	PostExpand      http.Handler
+	GetFacets       http.Handler
+	GetCorpus       http.Handler
+	GetDocuments    http.Handler
+	GetFavourites   http.Handler
+	PutFavourite    http.Handler
+	DeleteFavourite http.Handler
 }
 
 // NewRetrieval builds the retrieval handlers.
@@ -49,12 +54,16 @@ func NewRetrieval(d Deps) RetrievalHandlers {
 	}
 	h := &handler{deps: d, log: logx.WithComponent(d.Log.Handler(), "api")}
 	return RetrievalHandlers{
-		GetSearch:   http.HandlerFunc(h.getSearch),
-		PostSearch:  http.HandlerFunc(h.postSearch),
-		GetContent:  http.HandlerFunc(h.getContent),
-		GetDocument: http.HandlerFunc(h.getDocument),
-		PostExpand:  http.HandlerFunc(h.postExpand),
-		GetFacets:   http.HandlerFunc(h.getFacets),
-		GetCorpus:   http.HandlerFunc(h.getCorpusStats),
+		GetSearch:       http.HandlerFunc(h.getSearch),
+		PostSearch:      http.HandlerFunc(h.postSearch),
+		GetContent:      http.HandlerFunc(h.getContent),
+		GetDocument:     http.HandlerFunc(h.getDocument),
+		PostExpand:      http.HandlerFunc(h.postExpand),
+		GetFacets:       http.HandlerFunc(h.getFacets),
+		GetCorpus:       http.HandlerFunc(h.getCorpusStats),
+		GetDocuments:    http.HandlerFunc(h.getDocuments),
+		GetFavourites:   http.HandlerFunc(h.getFavourites),
+		PutFavourite:    http.HandlerFunc(h.putFavourite),
+		DeleteFavourite: http.HandlerFunc(h.deleteFavouriteByID),
 	}
 }

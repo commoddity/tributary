@@ -2,15 +2,8 @@
 import { computed, ref } from 'vue'
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, XIcon } from '@lucide/vue'
 
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import type { ResearchConcept } from '@/lib/research'
 
 const KINDS = ['concept', 'period', 'place', 'actor', 'work']
@@ -187,26 +180,18 @@ const canMoveDown = (index: number) => rows.value[rows.value.length - 1]?.index 
       </li>
     </ul>
 
-    <Dialog :open="pendingRemoval !== null" @update:open="pendingRemoval = null">
-      <DialogContent class="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Remove this idea from the plan?</DialogTitle>
-          <DialogDescription>
-            <span class="font-medium italic">{{ pendingRemoval?.term }}</span> will be taken out of
-            the plan when you press Save modified plan or Start research. The plan's connections are
-            redrawn from the ideas that remain, so an arrow that depended on this one goes with it.
-            Nothing is written until then.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button type="button" variant="ghost" data-testid="plan-skeleton-remove-cancel" @click="pendingRemoval = null">
-            Keep it
-          </Button>
-          <Button type="button" variant="destructive" data-testid="plan-skeleton-remove-confirm" @click="confirmRemove">
-            Remove
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog
+      :open="pendingRemoval !== null"
+      title="Remove this idea from the plan?"
+      :description="`${pendingRemoval?.term ?? 'This idea'} will be taken out of the plan when you press Save modified plan or Start research. The plan's connections are redrawn from the ideas that remain, so an arrow that depended on this one goes with it. Nothing is written until then.`"
+      confirm-label="Remove"
+      cancel-label="Keep it"
+      destructive
+      confirm-testid="plan-skeleton-remove-confirm"
+      cancel-testid="plan-skeleton-remove-cancel"
+      @update:open="pendingRemoval = null"
+      @confirm="confirmRemove"
+      @cancel="pendingRemoval = null"
+    />
   </div>
 </template>

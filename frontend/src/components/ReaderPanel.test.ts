@@ -61,6 +61,90 @@ describe('ReaderPanel', () => {
     vi.restoreAllMocks()
   })
 
+  it('renders one <p> per paragraph when paragraph_starts is present and keeps highlight within each', async () => {
+    const content = {
+      document_id: 42,
+      section: ['Part I', 'Chapter 2'],
+      offset: 0,
+      text: 'alpha beta gamma delta',
+      paragraph_starts: [0, 10],
+      truncated: false,
+    }
+    stubFetch(content)
+    const wrapper = mount(ReaderPanel, { props: { ...spanProps, charStart: 6, charEnd: 16 } })
+    await flushPromises()
+    const paragraphs = wrapper.findAll('p.leading-relaxed')
+    expect(paragraphs).toHaveLength(2)
+    expect(paragraphs[0]!.text()).toBe('alpha beta')
+    expect(paragraphs[0]!.find('mark').text()).toBe('beta')
+    expect(paragraphs[1]!.element.textContent).toBe(' gamma delta')
+    expect(paragraphs[1]!.find('mark').element.textContent).toBe(' gamma')
+  })
+
+  it('renders heading paragraphs with heading styling and body paragraphs unchanged', async () => {
+    const content = {
+      document_id: 42,
+      section: ['Part I', 'Chapter 2'],
+      offset: 0,
+      text: 'Alpha heading Second paragraph here.',
+      paragraph_starts: [0, 14],
+      heading_starts: [0],
+      truncated: false,
+    }
+    stubFetch(content)
+    const wrapper = mount(ReaderPanel, {
+      props: { ...spanProps, charStart: undefined, charEnd: undefined },
+    })
+    await flushPromises()
+    const paragraphs = wrapper.findAll('p')
+    const heading = paragraphs.find((p) => p.attributes('data-heading') === 'true')
+    expect(heading).toBeTruthy()
+    expect(heading!.text()).toBe('Alpha heading')
+    expect(heading!.classes()).toContain('reader-heading')
+    const bodyText = paragraphs.find((p) => p.attributes('data-heading') === undefined && p.text().includes('Second paragraph'))
+    expect(bodyText).toBeTruthy()
+    expect(bodyText!.attributes('data-heading')).toBeUndefined()
+    expect(bodyText!.classes()).toContain('leading-relaxed')
+  })
+
+  it('renders paragraphs without a highlight when opened without a citation range', async () => {
+    const content = {
+      document_id: 42,
+      section: ['Part I', 'Chapter 2'],
+      offset: 0,
+      text: 'alpha beta gamma delta',
+      paragraph_starts: [0, 10],
+      truncated: false,
+    }
+    stubFetch(content)
+    const wrapper = mount(ReaderPanel, {
+      props: { ...spanProps, charStart: undefined, charEnd: undefined },
+    })
+    await flushPromises()
+    const paragraphs = wrapper.findAll('p.leading-relaxed')
+    expect(paragraphs).toHaveLength(2)
+    expect(paragraphs[0]!.text()).toBe('alpha beta')
+    expect(paragraphs[1]!.element.textContent).toBe(' gamma delta')
+    expect(wrapper.find('mark').exists()).toBe(false)
+  })
+
+  it('marks no text when the page is truncated but no citation range was supplied', async () => {
+    stubFetch({
+      document_id: 42,
+      section: null,
+      offset: 0,
+      text: 'alpha beta',
+      truncated: true,
+      deep_link: '',
+    })
+    const wrapper = mount(ReaderPanel, {
+      props: { ...spanProps, charStart: undefined, charEnd: undefined },
+    })
+    await flushPromises()
+    expect(wrapper.find('mark').exists()).toBe(false)
+    expect(wrapper.text()).toContain('This passage was shortened.')
+  })
+
   it('loads the document and content and marks the cited span', async () => {
     const content = {
       document_id: 42,
@@ -460,8 +544,69 @@ describe('ReaderPanel', () => {
     expect(wrapper.emitted('navigate')?.[0]).toEqual([['Part I', 'Chapter 2']])
     const contentRequests = requests.filter((r) => r.url.includes('/content'))
     const last = new URL(contentRequests[contentRequests.length - 1]!.url, 'http://local')
-    expect(last.searchParams.getAll('section')).toEqual(['Part I', 'Chapter 2'])
+    expect(last.searchParams.get('section_ordinal')).toBe('1')
+    expect(last.searchParams.getAll('section')).toEqual([])
     expect(wrapper.text()).toContain('second chapter text')
+  })
+
+  it('navigates book chapters one at a time with select, position, and arrows', async () => {
+    const withChapters = {
+      ...documentJson,
+      sections: [
+        { ordinal: 0, path: ['Part I', 'Chapter 1'], title: 'Chapter 1' },
+        { ordinal: 1, path: ['Part I', 'Chapter 2'], title: 'Chapter 2' },
+        { ordinal: 2, path: ['Part II', 'Chapter 3'], title: 'Chapter 3' },
+      ],
+    }
+    const requested: string[][] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, _init?: RequestInit) => {
+      const target = String(url)
+      const path = new URL(target, 'http://local').pathname
+      if (path.endsWith('/content')) {
+        const parsed = new URL(target, 'http://local')
+        const section = parsed.searchParams.getAll('section')
+        const ordinal = parsed.searchParams.get('section_ordinal')
+        requested.push(section.length ? section : [`#${ordinal}`])
+        return jsonResponse({
+          document_id: 42,
+          section: section.length ? section : ['Part I', 'Chapter 1'],
+          offset: 0,
+          text: `text for ${section.join(' / ') || parsed.searchParams.get('section_ordinal') || ''}`,
+          truncated: false,
+          deep_link: '',
+        })
+      }
+      return jsonResponse(withChapters)
+    }))
+    const wrapper = mount(ReaderPanel, {
+      props: { ...spanProps, sectionPath: ['Part I', 'Chapter 1'], charStart: undefined, charEnd: undefined },
+    })
+    await flushPromises()
+    const scroller = wrapper.get('.overflow-y-auto')
+    expect(scroller.element).toBeTruthy()
+    ;(scroller.element as HTMLElement).scrollTop = 240
+    expect(wrapper.get('[data-testid="reader-chapter-position"]').text()).toBe('1 of 3')
+    expect(wrapper.get('[data-testid="reader-chapter-prev"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="reader-chapter-select"]').element.value).toBe('0')
+
+    await wrapper.get('[data-testid="reader-chapter-next"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="reader-chapter-position"]').text()).toBe('2 of 3')
+    expect(requested.at(-1)).toEqual(['#1'])
+    expect((scroller.element as HTMLElement).scrollTop).toBe(0)
+
+    await wrapper.get('[data-testid="reader-chapter-prev"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="reader-chapter-position"]').text()).toBe('1 of 3')
+
+    ;(scroller.element as HTMLElement).scrollTop = 180
+    const select = wrapper.get('[data-testid="reader-chapter-select"]')
+    await select.setValue('2')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="reader-chapter-position"]').text()).toBe('3 of 3')
+    expect(requested.at(-1)).toEqual(['#2'])
+    expect((scroller.element as HTMLElement).scrollTop).toBe(0)
+    expect(wrapper.get('[data-testid="reader-chapter-next"]').attributes('disabled')).toBeDefined()
   })
 
   it('shows a nested path as a part and a chapter', async () => {

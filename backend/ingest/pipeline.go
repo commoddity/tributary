@@ -218,7 +218,15 @@ func (p *Pipeline) upsertOne(ctx context.Context, setID, runID int64, raw json.R
 		hashesMatch := slices.Equal(chunkHashes(stored), splitHashes(chunks))
 		metaMatch := metadataMatches(meta, doc)
 		allEmbedded := len(vectors) == len(stored) && len(stored) > 0
-		if hashesMatch && metaMatch && allEmbedded {
+		storedCounts, _ := p.Store.DocumentCounts(ctx, id)
+		sectionsMatch := storedCounts.Sections == int64(len(doc.Sections)) && storedCounts.Segments == int64(len(doc.Segments))
+		if hashesMatch && metaMatch && allEmbedded && sectionsMatch {
+			if err := p.fillSectionParagraphs(ctx, id, doc); err != nil {
+				return oneResult{doc: DocumentResult{
+					Provider: doc.Provider, ExternalID: doc.ExternalID, Status: "rejected",
+					Reasons: []Reason{{Code: "store_failed", Path: "", Message: "store error"}},
+				}, runError: true}
+			}
 			status = "unchanged"
 			embeddingState = meta.EmbeddingState
 			counts, _ := p.Store.DocumentCounts(ctx, id)
@@ -230,15 +238,21 @@ func (p *Pipeline) upsertOne(ctx context.Context, setID, runID int64, raw json.R
 			p.logDoc(ctx, res, status, "")
 			return oneResult{doc: res}
 		}
-		if hashesMatch && metaMatch {
+		if hashesMatch && sectionsMatch && metaMatch {
 			status = "updated"
 			embeddingState = meta.EmbeddingState
 			goto embedPass
 		}
-		if hashesMatch && !metaMatch {
+		if hashesMatch && sectionsMatch && !metaMatch {
 			status = "updated"
 			if err := p.Store.UpdateDocumentMeta(ctx, id, doc, meta.EmbeddingState); err != nil {
 				return oneResult{doc: DocumentResult{Provider: doc.Provider, ExternalID: doc.ExternalID, Status: "rejected"}, runError: true}
+			}
+			if err := p.fillSectionParagraphs(ctx, id, doc); err != nil {
+				return oneResult{doc: DocumentResult{
+					Provider: doc.Provider, ExternalID: doc.ExternalID, Status: "rejected",
+					Reasons: []Reason{{Code: "store_failed", Path: "", Message: "store error"}},
+				}, runError: true}
 			}
 			embeddingState = meta.EmbeddingState
 			vectors, _ = p.Store.ListChunkVectors(ctx, id, setID)
@@ -288,14 +302,8 @@ embedPass:
 		return oneResult{doc: DocumentResult{Provider: doc.Provider, ExternalID: doc.ExternalID, Status: "rejected"}, runError: true}
 	}
 	hasVector := make(map[int64]bool, len(vectors))
-	hashToID := make(map[string]int64, len(storedChunks))
-	for _, c := range storedChunks {
-		hashToID[c.ContentHash] = c.ID
-	}
 	for _, v := range vectors {
-		if cid, ok := hashToID[v.ContentHash]; ok {
-			hasVector[cid] = true
-		}
+		hasVector[v.ChunkID] = true
 	}
 	var todo []string
 	var todoIDs []int64
@@ -353,6 +361,20 @@ embedPass:
 	p.logDoc(ctx, res, status, errClass)
 	p.warnBookShape(ctx, doc, chunks)
 	return oneResult{doc: res}
+}
+
+func (p *Pipeline) fillSectionParagraphs(ctx context.Context, id int64, doc contract.Document) error {
+	for i, sec := range doc.Sections {
+		if len(sec.ParagraphStarts) > 0 {
+			if _, err := p.Store.UpdateSectionParagraphStarts(ctx, id, i, sec.ParagraphStarts); err != nil {
+				return err
+			}
+		}
+		if _, err := p.Store.UpdateSectionHeadingStarts(ctx, id, i, sec.HeadingStarts); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func idsFromRaw(raw json.RawMessage) (string, string) {

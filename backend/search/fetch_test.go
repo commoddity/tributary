@@ -138,6 +138,24 @@ func TestFetch(t *testing.T) {
 		}
 	})
 
+	t.Run("section ordinal selects the section", func(t *testing.T) {
+		dup := []store.ReadingSection{
+			{Ordinal: 4, Path: []string{"The Vienna Insurrection"}, Text: "first occurrence", StartChar: 0},
+			{Ordinal: 10, Path: []string{"The Vienna Insurrection"}, Text: "second occurrence", StartChar: 100},
+		}
+		st := &fetchStore{meta: meta, sections: dup}
+		ord := 10
+		got, err := New(st, nil, nil, Settings{}).Fetch(t.Context(), FetchRequest{
+			DocumentID: 7, SectionOrdinal: &ord, MaxChars: 200,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Text != "second occurrence" {
+			t.Fatalf("text = %q, want the ordinal's section", got.Text)
+		}
+	})
+
 	t.Run("missing document", func(t *testing.T) {
 		st := &fetchStore{metaErr: fmt.Errorf("store: get document meta: %w", pgx.ErrNoRows)}
 		_, err := New(st, nil, nil, Settings{}).Fetch(t.Context(), FetchRequest{DocumentID: 9, MaxChars: 0})

@@ -66,13 +66,15 @@ func NewRoot(opts RootOptions) *cobra.Command {
 	push.GroupID = "corpus"
 	imp := ctx.cmdImport()
 	imp.GroupID = "corpus"
+	prefix := ctx.cmdBackfill()
+	prefix.GroupID = "corpus"
 	eval := ctx.cmdEval()
 	eval.GroupID = "eval"
 	embed := ctx.cmdEmbed()
 	embed.GroupID = "tools"
 	erd := ctx.cmdErd()
 	erd.GroupID = "tools"
-	root.AddCommand(version, migrate, push, imp, eval, embed, erd)
+	root.AddCommand(version, migrate, push, imp, prefix, eval, embed, erd)
 
 	return root
 }

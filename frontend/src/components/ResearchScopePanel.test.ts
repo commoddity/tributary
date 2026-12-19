@@ -168,7 +168,7 @@ describe('ResearchScopePanel', () => {
     const pills = Array.from(document.querySelectorAll('[data-testid="scope-kind-pill"]')) as HTMLElement[]
     const selected = pills.find((pill) => pill.getAttribute('aria-pressed') === 'true')
     const unselected = pills.find((pill) => pill.getAttribute('aria-pressed') === 'false')
-    expect(selected?.className).toContain('bg-foreground')
+    expect(selected?.className).toContain('bg-orange-100')
     expect(unselected?.className).toContain('bg-muted')
     expect(unselected?.className).toContain('border')
     wrapper.unmount()

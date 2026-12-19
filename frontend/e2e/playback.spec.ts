@@ -313,7 +313,7 @@ test('highlight is in view', async ({ page }) => {
     baseDocument('book', '', 'https://example.com/river'),
     passage.text,
   )
-  const mark = page.locator('mark')
+  const mark = page.getByTestId('reader-tabpanel-read').locator('mark')
   await expect(mark).toHaveText('CITED')
   await expect(mark).toBeInViewport()
   expect(forbidden).toEqual([])

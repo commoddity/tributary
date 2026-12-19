@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -49,6 +50,8 @@ type ReadingSection struct {
 	StartChar, EndChar int
 	ReproducedWork     string
 	ReproducedAuthors  []string
+	ParagraphStarts    []int
+	HeadingStarts      []int
 }
 
 // ReadingSectionTitle is one stored section's heading without passage text.
@@ -110,6 +113,8 @@ func (s *Store) ListReadingSections(ctx context.Context, documentID int64) ([]Re
 			Ordinal: int(row.Ordinal), Path: copyStrings(row.Path), Title: row.Title, Text: row.Text,
 			StartChar: int(row.StartChar), EndChar: int(row.EndChar),
 			ReproducedWork: row.ReproducedWork, ReproducedAuthors: copyStrings(row.ReproducedAuthors),
+			ParagraphStarts: decodeParagraphStarts(row.ParagraphStarts),
+			HeadingStarts:   decodeParagraphStarts(row.HeadingStarts),
 		}
 	}
 	return out, nil
@@ -178,6 +183,28 @@ func copyStrings(v []string) []string {
 		return nil
 	}
 	return append([]string{}, v...)
+}
+
+func decodeParagraphStarts(raw []byte) []int {
+	if len(raw) == 0 {
+		return nil
+	}
+	var out []int
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil
+	}
+	return out
+}
+
+func encodeParagraphStarts(starts []int) []byte {
+	if len(starts) == 0 {
+		return nil
+	}
+	b, err := json.Marshal(starts)
+	if err != nil {
+		return nil
+	}
+	return b
 }
 
 func textString(t pgtype.Text) string {

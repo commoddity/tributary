@@ -70,6 +70,10 @@ func Mount(srv *Server, d Deps) {
 		srv.Handle("POST /v1/expand", auth.ChatUse, h.PostExpand)
 		srv.Handle("GET /v1/facets", auth.ChatUse, h.GetFacets)
 		srv.Handle("GET /v1/corpus/stats", auth.ChatUse, h.GetCorpus)
+		srv.Handle("GET /v1/documents", auth.ChatUse, h.GetDocuments)
+		srv.Handle("GET /v1/favourites", auth.ChatUse, h.GetFavourites)
+		srv.Handle("PUT /v1/favourites", auth.ChatUse, h.PutFavourite)
+		srv.Handle("DELETE /v1/favourites/{id}", auth.ChatUse, h.DeleteFavourite)
 	}
 	if d.Chat != nil {
 		h := api.NewClarify(*d.Chat)

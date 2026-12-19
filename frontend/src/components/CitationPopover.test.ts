@@ -168,7 +168,8 @@ describe('CitationPopover', () => {
     const claim = document.body.querySelector('[data-testid="citation-claim"]')
     expect(claim?.textContent).toContain('The state is the product of society.')
     expect(card!.textContent).toContain('Public Domain Shelf')
-    expect(card!.textContent).toContain('book')
+    expect(card!.textContent).toContain('Book')
+    expect(card!.textContent).not.toContain(' · book')
     wrapper.unmount()
   })
 
@@ -192,6 +193,37 @@ describe('CitationPopover', () => {
     const region = document.body.querySelector('[data-testid="citation-passage"]')
     expect(region).toBeTruthy()
     expect(region!.textContent).toContain('Unrelated opening sentence.')
+    wrapper.unmount()
+  })
+
+  it('renders separate paragraphs and splits a highlight across a paragraph break', async () => {
+    setToken('dev')
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      document_id: 42,
+      section: null,
+      offset: 0,
+      text: 'First paragraph ends here. Second paragraph starts here and continues.',
+      paragraph_starts: [0, 27],
+      truncated: false,
+      deep_link: '',
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } })))
+    const wrapper = mount(CitationPopover, {
+      props: {
+        citation: { ...citation, quote: 'here. Second' },
+        label: '[5]',
+      },
+      attachTo: document.body,
+    })
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+
+    const region = document.body.querySelector('[data-testid="citation-passage"]')
+    const blocks = region?.querySelectorAll('blockquote p') ?? []
+    expect(blocks.length).toBe(2)
+    const marks = region?.querySelectorAll('mark') ?? []
+    expect(marks.length).toBe(2)
+    expect(marks[0]!.textContent).toBe('here. ')
+    expect(marks[1]!.textContent).toBe('Second')
     wrapper.unmount()
   })
 })

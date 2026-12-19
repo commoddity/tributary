@@ -50,13 +50,17 @@ function write(key: string, value: string): void {
   }
 }
 
+function isOverlayViewport(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && !window.matchMedia('(min-width: 1024px)').matches
+}
+
 export function usePanelLayout() {
   const bounds = PANEL_BOUNDS
 
   const leftWidth = ref(readWidth(PANEL_STORAGE_KEYS.leftWidth, bounds.left.defaultWidth, bounds.left.min, bounds.left.max))
   const leftCollapsed = ref(readCollapsed(PANEL_STORAGE_KEYS.leftCollapsed))
   const rightWidth = ref(readWidth(PANEL_STORAGE_KEYS.rightWidth, bounds.right.defaultWidth, bounds.right.min, bounds.right.max))
-  const rightCollapsed = ref(readCollapsed(PANEL_STORAGE_KEYS.rightCollapsed))
+  const rightCollapsed = ref(readCollapsed(PANEL_STORAGE_KEYS.rightCollapsed, isOverlayViewport()))
 
   // Watched rather than written from setCollapsed alone, because a view also assigns the
   // refs directly (a citation opening the pane, the strip's own toggle). A write that
