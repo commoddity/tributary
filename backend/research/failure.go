@@ -84,6 +84,10 @@ func FailureSentence(method, reason string) string {
 	case strings.Contains(lower, "do not follow the method"),
 		strings.Contains(lower, "report_shape"):
 		return methodShapeSentence(method)
+	case strings.Contains(lower, "no_evidence_news_scope"):
+		return "The research found nothing it could cite: this question is limited to journalism documents, and this library's news outlets held no relevant passages. Widening the question, adding a source, or choosing All news outlets is the way forward."
+	case strings.Contains(lower, "no_evidence_exclude_news"):
+		return "The research found nothing it could cite: this question excludes journalism documents and the rest of the library held no relevant passages. Widening the question, adding a source, or allowing news outlets is the way forward."
 	case strings.Contains(lower, "no evidence"),
 		strings.Contains(lower, "no_evidence"):
 		return "The research found nothing it could cite, so there was no report to write. Widening the question, or adding a source, is the way forward."
@@ -122,6 +126,10 @@ func FailureCode(reason string) string {
 	case strings.Contains(lower, "do not follow the method"),
 		strings.Contains(lower, "report_shape"):
 		return "report_shape"
+	case strings.Contains(lower, "no_evidence_news_scope"):
+		return "no_evidence"
+	case strings.Contains(lower, "no_evidence_exclude_news"):
+		return "no_evidence"
 	case strings.Contains(lower, "no evidence"), strings.Contains(lower, "no_evidence"):
 		return "no_evidence"
 	case strings.Contains(lower, reasonFocusWorksUnavailable):

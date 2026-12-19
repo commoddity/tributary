@@ -540,9 +540,10 @@ components:
               count: {type: integer}
         counts:
           type: object
-          required: [documents]
+          required: [documents, journalism]
           properties:
             documents: {type: integer}
+            journalism: {type: integer}
     CorpusStats:
       type: object
       required: [documents, chunks, embedded_chunks, pending_embedding, database_size_bytes, kinds]
@@ -1426,7 +1427,10 @@ paths:
                     The three-way form of the news choice. `all` reads every outlet,
                     `only` reads just those marked as journalism, and `exclude`
                     drops them. Omitted falls back to `include_journalism`, which
-                    can express only `all` and `exclude`.
+                    can express only `all` and `exclude`. `only` is refused with
+                    `invalid_scope` when the corpus holds no journalism documents,
+                    and `exclude` is refused when the chosen kinds hold only
+                    journalism.
                 published_after:
                   type: string
                   format: date-time
