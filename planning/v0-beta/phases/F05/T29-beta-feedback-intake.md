@@ -1,6 +1,6 @@
 # T29 — Add the beta-tester feedback intake template
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F05
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T28
@@ -20,22 +20,52 @@ reports into the finding list shape the research-quality report produces.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-16 | created | — | Pending | stub from the confirmed F05 intent | |
 | 2026-12-19 | planned | Pending | Planned | plan recorded | |
+| 2026-12-19 | started | Planned | InProgress | executing T29 | |
+| 2026-12-19 | completed | InProgress | Done | tracked beta-feedback template, parser/validator and tests; make verify green | |
 
 ## Requirements
 
-- [ ] A tracked markdown beta-tester feedback template exists and matches the F07 docs
+- [x] A tracked markdown beta-tester feedback template exists and matches the F07 docs
       feedback page's description.
-- [ ] A tester report maps into the same finding list the automated loop produces, with
+- [x] A tester report maps into the same finding list the automated loop produces, with
       fields for the method/question, failing check, cited evidence and the tester's
       words.
-- [ ] The template stays neutral and generic; no private material or corpus specifics.
-- [ ] Tests or a parser/validator prove a filled template maps to the finding shape;
+- [x] The template stays neutral and generic; no private material or corpus specifics.
+- [x] Tests or a parser/validator prove a filled template maps to the finding shape;
       `make verify` green.
 
 ## Verification
 
 - `make verify` green.
 - Definition of done: `planning/checklists/definition-of-done.md`.
+
+### Verification recorded
+
+- `go -C backend test ./evals/ -run TestBetaFeedback` — passed (5 tests).
+- `make verify` — passed (golangci-lint, comment/boundary/commit-subject/e2e checks,
+  `go test ./...`, web lint/build, `go build ./...`, fixture-term scan clean).
+- `scripts/check-fixture-terms.sh --all` — clean.
+
+## Outcomes
+
+- Tracked template `backend/evals/sample/beta-feedback.md` and neutral filled example
+  `backend/evals/sample/beta-feedback.example.md` (public-domain sample corpus only).
+- `backend/evals/betafeedback.go` defines `BetaFinding`, `BetaFeedbackReport`,
+  `ParseBetaFeedback`, `BetaFinding.Valid`, `FindingClass` and `RenderBetaFeedback`;
+  finding classes match `.cursor/skills/research-quality/report-template.md`.
+- `backend/evals/betafeedback_test.go` pins the template shape, blank parse, example
+  mapping, validation failures and rendered round-trip.
+- `docs/src/content/docs/evaluation.md` references the template and the gitignored
+  `backend/evals/out/` path for filled reports.
+
+## Learnings
+
+- The rendered report bullet shape needs single-line values, since a newline inside a
+  `- **Label**: value` line would break the field when parsed back; `RenderBetaFeedback`
+  collapses whitespace before emitting.
+- Parsing both the `**Label.**` fenced blocks and the rendered `- **Label**:` bullets in
+  one parser makes the template-to-report mapping round-trip testable without a second
+  format.
 
 ## Execution plan (filled by /task-1-plan)
 
