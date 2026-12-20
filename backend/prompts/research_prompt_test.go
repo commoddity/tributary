@@ -68,7 +68,7 @@ func TestResearchWritePrompt_keepsNegationsAndParagraphWork(t *testing.T) {
 		t.Fatalf("load: %v", err)
 	}
 	lower := strings.ToLower(body)
-	for _, want := range []string{"keep a negation attached to its clause", "do not turn an omission into a telling", "say how what it reports bears on the question"} {
+	for _, want := range []string{"keep a negation attached to its clause", "do not turn an omission into a telling", "say how what it reports bears on the question", "every sentence must earn its place"} {
 		if !strings.Contains(lower, want) {
 			t.Errorf("the research write prompt does not mention %q", want)
 		}
