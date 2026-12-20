@@ -61,6 +61,20 @@ func TestResearchWritePrompt_keepsASecondarySummaryAsCommentary(t *testing.T) {
 	}
 }
 
+func TestResearchWritePrompt_keepsNegationsAndParagraphWork(t *testing.T) {
+	var l Loader
+	body, err := l.Text("research_write.prompt")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	lower := strings.ToLower(body)
+	for _, want := range []string{"keep a negation attached to its clause", "do not turn an omission into a telling", "say how what it reports bears on the question"} {
+		if !strings.Contains(lower, want) {
+			t.Errorf("the research write prompt does not mention %q", want)
+		}
+	}
+}
+
 func TestResearchWriteSimplePrompt_asksForACrossWorkRelation(t *testing.T) {
 	var l Loader
 	body, err := l.Text("research_write_simple.prompt")
