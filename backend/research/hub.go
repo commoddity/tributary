@@ -65,6 +65,8 @@ func (h *Hub) Publish(jobID string, ev Event) {
 	}
 }
 
+const maxIdlePoll = 5 * time.Second
+
 // Worker claims runnable jobs and runs one step at a time.
 type Worker struct {
 	Engine *Engine
@@ -100,9 +102,9 @@ func (w *Worker) Run(ctx context.Context) {
 	if w.Every <= 0 {
 		w.Every = time.Second
 	}
-	t := time.NewTicker(w.Every)
-	defer t.Stop()
+	wait := w.Every
 	for {
+		worked := false
 		for {
 			ok, err := w.Engine.RunOnce(ctx, "worker")
 			if err != nil {
@@ -115,11 +117,19 @@ func (w *Worker) Run(ctx context.Context) {
 			if !ok {
 				break
 			}
+			worked = true
 		}
+		if worked {
+			wait = w.Every
+		} else if next := wait * 2; next <= maxIdlePoll {
+			wait = next
+		}
+		timer := time.NewTimer(wait)
 		select {
 		case <-ctx.Done():
+			timer.Stop()
 			return
-		case <-t.C:
+		case <-timer.C:
 		}
 	}
 }
