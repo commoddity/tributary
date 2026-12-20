@@ -31,51 +31,51 @@ general and anonymous.
 
 ## Requirements
 
-- [ ] Read all six tuning references in the F06 intent before profiling or
+- [x] Read all six tuning references in the F06 intent before profiling or
       optimization, and before changing any index, GUC, query or relevance setting.
-- [ ] Size the production Postgres container and Postgres settings to the container
+- [x] Size the production Postgres container and Postgres settings to the container
       memory limit, not host RAM. Keep swap disabled (`memswap_limit == mem_limit`)
       and verify cgroup current/peak stay below the memory limit with zero OOM events.
-- [ ] Set explicit persistent Postgres overrides for `shared_buffers`, `work_mem`,
+- [x] Set explicit persistent Postgres overrides for `shared_buffers`, `work_mem`,
       `maintenance_work_mem`, `effective_cache_size`, parallel worker limits,
       `temp_buffers`, `jit`/huge-page settings and `shm_size` so ParadeDB image
       auto-tuning cannot size buffers/workers for host RAM or overwrite explicit
       values on restart or image upgrade. Account for `work_mem` per sort/hash node
       multiplied by parallel workers and connections, `maintenance_work_mem` per
       maintenance operation, and `shared_buffers` plus shared memory.
-- [ ] Verify shared memory (`shm_size`) is sufficient for `maintenance_work_mem`,
+- [x] Verify shared memory (`shm_size`) is sufficient for `maintenance_work_mem`,
       parallel query DSM and index builds; raise only when profiling proves a need.
-- [ ] Profile real usage read-only first: `pg_stat_statements` top queries by total
+- [x] Profile real usage read-only first: `pg_stat_statements` top queries by total
       and max time, calls, rows and shared block hits/reads; `pg_stat_database` temp
       files/bytes and deadlocks; `pg_stat_user_tables` sequential/index scans and dead
       tuples; `pg_stat_user_indexes` unused indexes; relation and index sizes;
       autovacuum settings and bloat; and `pg_cron` jobs and recent runs for periodic
       spikes.
-- [ ] Run `VACUUM (ANALYZE)`/`ANALYZE` as appropriate, then `EXPLAIN (ANALYZE, BUFFERS)`
+- [x] Run `VACUUM (ANALYZE)`/`ANALYZE` as appropriate, then `EXPLAIN (ANALYZE, BUFFERS)`
       on the hot retrieval query shapes: BM25 top-K (verify the BM25 Top K scan), vector
       ANN with `embedding_set_id`, filtered BM25/vector variants (kind, dates, topics,
       language, provider, document ids, prose-only), RRF candidate fetch and locator
       joins and document/section reads. Measure recall versus latency before changing
       HNSW/BM25 parameters.
-- [ ] Validate pg_search diagnostics and execution GUCs before changing them:
+- [x] Validate pg_search diagnostics and execution GUCs before changing them:
       `paradedb.schema`, `paradedb.index_fields`, `paradedb.layer_sizes`,
       `paradedb.explain_score`, custom-scan/join-scan/segmented-top-K toggles, merge
       policy and mutable-segment settings; confirm the HNSW index build parameters.
-- [ ] Make only evidence-backed index changes: add/drop indexes for measured sequential
+- [x] Make only evidence-backed index changes: add/drop indexes for measured sequential
       scans, missing lookup/foreign-key access or unused/duplicate indexes; use
       concurrent index builds for live swaps, raised session maintenance memory for
       HNSW/BM25 rebuilds, and verify index validity and plans after change.
-- [ ] Evaluate relevance tuning (`pdb.boost`, `pdb.const`, fuzzy/regex, BM25 parameters)
+- [x] Evaluate relevance tuning (`pdb.boost`, `pdb.const`, fuzzy/regex, BM25 parameters)
       and RAG parameters (chunk size, overlap, top-K, embedding choice) only with
       controlled retrieval evals after the operational tuning is stable; do not change
       ranking behavior ad hoc.
-- [ ] Keep all tracked repository changes general and anonymous (apply to any Tributary
+- [x] Keep all tracked repository changes general and anonymous (apply to any Tributary
       deployment; no host paths, container or stack names, volume names, secrets,
       corpus specifics or host-specific values). Keep profiling outputs and exact
       measurements on the operator's machine.
-- [ ] Verify health, memory/OOM/swap, before/after plans and latency, and document the
+- [x] Verify health, memory/OOM/swap, before/after plans and latency, and document the
       general operator guidance; `make verify` green.
-- [ ] Add an opt-in `pprof` profiling surface to the Go API for load profiling and VPS
+- [x] Add an opt-in `pprof` profiling surface to the Go API for load profiling and VPS
       sizing: disabled by default; enabled only by explicit startup flag
       (`tributary serve --pprof` or dedicated opt-in flag/config, with no always-on
       route and no non-secret env override); binds a dedicated loopback-only listener
@@ -86,7 +86,7 @@ general and anonymous.
       updates for capturing CPU, heap, goroutine, block and mutex profiles under load
       and tuning the VPS API; no secrets or PII in profile logs; `make verify` and
       `make verify-all` green.
-- [ ] Carry forward the Phase 3 F05 profiling evidence (report:
+- [x] Carry forward the Phase 3 F05 profiling evidence (report:
       `backend/evals/out/research-quality/t30-phase3/review.md`; raw notes
       `TUNING_NOTES.md`): (a) the image auto-tuner sized `shared_buffers`/parallel
       workers to host RAM despite a much smaller container cap, with `memory.peak`
