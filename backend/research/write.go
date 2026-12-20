@@ -164,7 +164,7 @@ func evidenceProvenance(row store.EvidenceRow) string {
 		parts = append(parts, row.Kind)
 	}
 	if row.PublishedAt != nil {
-		parts = append(parts, row.PublishedAt.UTC().Format("2006"))
+		parts = append(parts, row.PublishedAt.UTC().Format("2006-01-02"))
 	}
 	if path := strings.Join(row.SectionPath, " > "); strings.TrimSpace(path) != "" {
 		parts = append(parts, path)

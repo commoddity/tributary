@@ -39,7 +39,7 @@ func TestWriterPrompt_evidenceBlockShape(t *testing.T) {
 	prompt := m.req.Messages[0].Content
 	for _, want := range []string{
 		"[11] A Source · A Work",
-		"An Author · book · 1887 · Chapter 2",
+		"An Author · book · 1887-01-01 · Chapter 2",
 		short,
 		"[12] Another Source · A Commentary",
 		"A Commentator · article",
