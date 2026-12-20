@@ -112,6 +112,11 @@ func TestAttributionIssues_vagueSubject(t *testing.T) {
 			want: 0,
 		},
 		{
+			name: "a disagreement the corpus reports without adjudicating is a limitation",
+			in:   `Iqbal places Bourdieu on the side of the working class. The corpus reports this colonial-Algeria disagreement without adjudicating it.`,
+			want: 0,
+		},
+		{
 			name: "a heading is a label, not a claim",
 			in:   "## What the passages show\n\nKarl Marx establishes it [1].",
 			want: 0,

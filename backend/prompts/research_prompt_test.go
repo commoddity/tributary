@@ -40,7 +40,7 @@ func TestResearchWritePrompt_pinsEachSpecificInAPackedSentence(t *testing.T) {
 		t.Fatalf("load: %v", err)
 	}
 	lower := strings.ToLower(body)
-	for _, want := range []string{"packs several specifics", "every one of them stated", "do not widen a list of measures", "do not add an item"} {
+	for _, want := range []string{"packs several specifics", "every one of them stated", "do not widen a list of measures", "do not add an item", "same work or carry the same title", "copy a nearby id"} {
 		if !strings.Contains(lower, want) {
 			t.Errorf("the research write prompt does not mention %q", want)
 		}
@@ -69,6 +69,20 @@ func TestResearchWriteSimplePrompt_asksForACrossWorkRelation(t *testing.T) {
 	}
 	lower := strings.ToLower(body)
 	for _, want := range []string{"two or more works", "relates claims", "citation on each side", "how one claim bears on the other", "must join them"} {
+		if !strings.Contains(lower, want) {
+			t.Errorf("the simple write prompt does not mention %q", want)
+		}
+	}
+}
+
+func TestResearchWriteSimplePrompt_pinsSubjectsAndInference(t *testing.T) {
+	var l Loader
+	body, err := l.Text("research_write_simple.prompt")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	lower := strings.ToLower(body)
+	for _, want := range []string{"supported by the passage cited", "do not merge two different subjects", "primary or first-hand account", "say what is inference", "name it in `intro`", "do not restate a passage"} {
 		if !strings.Contains(lower, want) {
 			t.Errorf("the simple write prompt does not mention %q", want)
 		}

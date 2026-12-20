@@ -34,9 +34,10 @@ var (
 	questionHeading = regexp.MustCompile(`(?i)^\s*#{1,6}\s+(open questions|what the corpus did not answer)\b`)
 	// vagueSubject matches "the passages" and its relatives where a name belongs.
 	vagueSubject     = regexp.MustCompile(`(?i)\b(the|these|those|both)\s+(passages?|corpus|sources?|readings?|texts?)\b`)
-	limitingSentence = regexp.MustCompile(`(?i)\b(does not|do not|not|never|cannot|unable to|insufficient)\b` +
+	limitingSentence = regexp.MustCompile(`(?i)\b(does not|do not|did not|not|never|cannot|unable to|insufficient|without)\b` +
 		`.*\b(establish|show|support|contain|cover|say|settle|give|assess|provide|resolve|` +
-		`reconcile|explain|supply|test|determine|confirm|decide|answer|judge|examine)`)
+		`reconcile|explain|supply|test|determine|confirm|decide|answer|judge|examine|` +
+		`adjudicat|choos|separat|dat|attribut)`)
 	checkedSources = regexp.MustCompile(`(?i)\b(the|these|those)\s+(texts?|sources?|works?)\s+(I|we)\s+(have\s+)?(checked|searched|read|examined)\b`)
 	// anyMarker matches a citation marker anywhere on a line.
 	anyMarker = regexp.MustCompile(`\[\d{1,9}\]`)
