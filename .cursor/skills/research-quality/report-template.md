@@ -39,11 +39,17 @@ passage and evidence.
 
 ## Performance evidence
 
-Fill only when Go (pprof) or Postgres/ParadeDB profiling ran under load. Record the
-bottleneck, the evidence, and the before/after measurement. Concrete host values
-stay on the operator's machine; this report lives under the gitignored output path.
-When API-mode eval drove the load, quote the run's `timing.json` per-job wall-clock
-and state transitions alongside the profile evidence.
+Every pass fills this section:
+- **Postgres / ParadeDB**: always. Record the bottleneck (or state `none — no
+  bottleneck found`), the evidence, and the before/after measurement.
+- **Go API (pprof)**: only when the pass ran in **API mode** (`--api-url`). Record
+  the profile summary and any allocation, goroutine or lock finding (or `none —
+  no bottleneck found`).
+
+Concrete host values stay on the operator's machine; this report lives under the
+gitignored output path. When API-mode eval drove the load, quote the run's
+`timing.json` per-job wall-clock and state transitions alongside the profile
+evidence.
 
 | Surface | Bottleneck | Evidence (profile / `EXPLAIN ANALYZE` / stats) | Before | After | Status |
 | --- | --- | --- | --- | --- | --- |

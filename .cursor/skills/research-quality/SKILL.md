@@ -232,6 +232,13 @@ eval pass. Do not take a tester's word on trust:
 
 ### 10. Profiling and tuning Go + Postgres under load
 
+**Every pass runs a Postgres optimization analysis. A pass in API mode also runs
+a Go (pprof) analysis.** Neither is optional and neither waits for a separate
+invitation: the report template's **Performance evidence** section is filled
+for every run, with `Status` set to what the analysis found (applied, proposed,
+or `none — no bottleneck found`), and each view names the concrete evidence and
+the before/after measurement.
+
 The same loop tunes performance, not only research quality. Profile read-only
 first; make only evidence-backed changes. Every concrete host value (paths,
 container/stack names, memory limits, measured numbers) stays on the operator's
@@ -244,15 +251,19 @@ changing any GUC, index, query or relevance setting:
 - https://medium.com/@firmanbrilian/indexing-and-data-modeling-strategies-in-paradedb-for-scalable-query-performance-ee9cbf022df6
 - https://dev.to/wonderlab/rag-series-3-tuning-these-4-parameters-to-go-from-it-works-to-it-works-well-2kp6
 
-**Go API (pprof).** The API exposes an opt-in profiling surface, off by default,
-enabled only by explicit startup flag (`tributary serve --pprof` or dedicated
-flag/config; no always-on route, no env override), bound to a loopback-only
-listener by default and kept outside auth/OpenAPI. Under representative load
-capture `cpu`, `heap`, `goroutine`, `block` and `mutex` profiles and read them
-with `go tool pprof`; tune allocations, goroutine leaks, lock contention and
-serialization. Never log secrets or document text in profiling output.
+**Go API (pprof), API mode only.** A pass is in API mode when it drives jobs
+through the live API (`--api-url`). The API exposes an opt-in profiling surface,
+off by default, enabled only by explicit startup flag (`tributary serve --pprof`
+or dedicated flag/config; no always-on route, no env override), bound to a
+loopback-only listener by default and kept outside auth/OpenAPI. In API mode,
+always capture `cpu`, `heap`, `goroutine`, `block` and `mutex` profiles under the
+eval's load and read them with `go tool pprof`; report any allocations, goroutine
+leaks, lock contention or serialization, or state explicitly that no bottleneck
+was found. Never log secrets or document text in profiling output. A direct
+(non-API) pass skips Go profiling but still runs the Postgres analysis below.
 
-**Postgres / ParadeDB.** Before profiling: size the container to its memory limit
+**Postgres / ParadeDB, every pass.** Run this analysis on every pass and record
+it in the report. Before profiling: size the container to its memory limit
 (not host RAM), keep swap disabled, verify cgroup current/peak below the limit and
 zero OOM events, and set explicit persistent overrides (`shared_buffers`,
 `work_mem`, `maintenance_work_mem`, `effective_cache_size`, parallel worker limits,
@@ -358,4 +369,6 @@ choice) only with controlled retrieval evals, never ad hoc.
 - [ ] No tracked file carries private material
 - [ ] Beta-feedback findings were checked against each bundle's cited passage and evidence, clustered apart from one-offs, and labelled confirmed/debatable/unsupported
 - [ ] Performance profiling ran read-only first; every GUC/index/query change cites its `pg_stat_statements`, spill or `EXPLAIN ANALYZE` evidence, and Go profiles used the opt-in loopback-only `pprof` surface
+- [ ] The Postgres optimization analysis ran on this pass and is recorded in the report's Performance evidence section (apply, propose, or state no bottleneck)
+- [ ] In API mode, the Go (pprof) analysis ran under the eval's load and is recorded in the report (apply, propose, or state no bottleneck)
 - [ ] Relevance/RAG parameter changes were validated with controlled retrieval evals; host-specific values stayed local
