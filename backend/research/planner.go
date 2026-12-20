@@ -120,11 +120,14 @@ func planRetryCorrection(err error) string {
 }
 
 func completePlan(ctx context.Context, m model.Model, prompt string, methods []string) (Plan, error) {
+	zero := 0.0
 	resp, err := m.Generate(ctx, model.GenerateRequest{
-		Messages:   []model.Message{{Role: "user", Content: prompt}},
-		MaxTokens:  24_000,
-		Role:       model.RoleUtility,
-		AllowShort: true,
+		Messages:    []model.Message{{Role: "user", Content: prompt}},
+		MaxTokens:   24_000,
+		Role:        model.RoleUtility,
+		AllowShort:  true,
+		NoThinking:  true,
+		Temperature: &zero,
 	})
 	if err != nil {
 		return Plan{}, err
@@ -155,11 +158,14 @@ func RevisePlan(ctx context.Context, m model.Model, loader prompts.Loader, curre
 		return Plan{}, err
 	}
 	prompt := text + "\n\nCurrent plan:\n" + string(raw) + "\n\nWhat they want changed:\n" + instruction
+	zero := 0.0
 	resp, err := m.Generate(ctx, model.GenerateRequest{
-		Messages:   []model.Message{{Role: "user", Content: prompt}},
-		MaxTokens:  8_000,
-		Role:       model.RoleUtility,
-		AllowShort: true,
+		Messages:    []model.Message{{Role: "user", Content: prompt}},
+		MaxTokens:   8_000,
+		Role:        model.RoleUtility,
+		AllowShort:  true,
+		NoThinking:  true,
+		Temperature: &zero,
 	})
 	if err != nil {
 		return Plan{}, err

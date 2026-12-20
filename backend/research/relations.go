@@ -75,10 +75,12 @@ func rederiveRelations(ctx context.Context, m model.Model, loader prompts.Loader
 	if strings.TrimSpace(plan.Method) != "" {
 		prompt += "\nMethod: " + plan.Method
 	}
+	zero := 0.0
 	resp, err := m.Generate(ctx, model.GenerateRequest{
 		Messages:  []model.Message{{Role: "user", Content: prompt}},
 		MaxTokens: relationsMaxTokens, Role: model.RoleUtility,
 		AllowShort: true, ReasoningEffort: model.ReasoningEffortLow,
+		NoThinking: true, Temperature: &zero,
 	})
 	if err != nil {
 		return plan, err

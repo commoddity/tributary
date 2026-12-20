@@ -86,7 +86,7 @@ func DefaultPolicies() BundlePolicies {
 		QueryRewrite: plain,
 		Shortlist:    plain,
 		Read:         BundleCallPolicy{},
-		Plan:         BundleCallPolicy{},
+		Plan:         plain,
 		SimpleJudge:  plain,
 		SimpleWrite:  BundleCallPolicy{ReasoningEffort: string(model.ReasoningEffortLow), Temperature: &zero},
 		Writer:       BundleCallPolicy{},

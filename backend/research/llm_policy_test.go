@@ -8,6 +8,7 @@ import (
 	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/model"
 	"github.com/commoddity/tributary/backend/prompts"
+	"github.com/commoddity/tributary/backend/search"
 )
 
 func TestQueryRewriteIsExtractiveAndDeterministic(t *testing.T) {
@@ -74,13 +75,41 @@ func simpleRowsFrom(rows []store.EvidenceRow) []simpleCandidate {
 	return out
 }
 
+func TestPlannerIsExtractiveAndDeterministic(t *testing.T) {
+	good, err := json.Marshal(samplePlan())
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake := &scriptModel{texts: []string{string(good)}}
+	if _, err := DraftPlan(context.Background(), fake, prompts.Loader{}, search.Facets{},
+		"How did the term change?", "literature-review", []string{"literature-review"}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !fake.lastNoThinking {
+		t.Fatal("the plan draft must disable thinking")
+	}
+	if fake.lastTemp == nil || *fake.lastTemp != 0 {
+		t.Fatalf("plan draft temperature = %v, want 0", fake.lastTemp)
+	}
+	reviseFake := &scriptModel{repeat: string(good)}
+	if _, err := RevisePlan(context.Background(), reviseFake, prompts.Loader{}, samplePlan(), "tighten it", []string{"literature-review"}); err != nil {
+		t.Fatal(err)
+	}
+	if !reviseFake.lastNoThinking {
+		t.Fatal("the plan revision must disable thinking")
+	}
+	if reviseFake.lastTemp == nil || *reviseFake.lastTemp != 0 {
+		t.Fatalf("plan revision temperature = %v, want 0", reviseFake.lastTemp)
+	}
+}
+
 func TestDebugBundleRecordsCallPolicy(t *testing.T) {
 	knobs := DefaultPolicies()
-	if !knobs.QueryRewrite.NoThinking || !knobs.Shortlist.NoThinking || !knobs.SimpleJudge.NoThinking {
+	if !knobs.QueryRewrite.NoThinking || !knobs.Shortlist.NoThinking || !knobs.SimpleJudge.NoThinking || !knobs.Plan.NoThinking {
 		t.Fatalf("extractive calls must record NoThinking: %+v", knobs)
 	}
-	if knobs.Writer.NoThinking || knobs.Plan.NoThinking || knobs.Read.NoThinking {
-		t.Fatalf("writing and planning calls must keep thinking on: %+v", knobs)
+	if knobs.Writer.NoThinking || knobs.Read.NoThinking {
+		t.Fatalf("writing and reading calls must keep thinking on: %+v", knobs)
 	}
 	raw, err := json.Marshal(knobs)
 	if err != nil {
