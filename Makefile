@@ -383,6 +383,13 @@ db-list:
 		printf '%-20s %-10s %s\n' "$$name" "$${docs:--}" "$${prov:--}"; \
 	done
 
+# db-explain runs EXPLAIN inside a READ ONLY transaction against DB, so query
+# plans can be captured without any write reaching the database.
+.PHONY: db-explain
+db-explain:
+	@test -n '$(SQL)' || { echo "db-explain: pass SQL='EXPLAIN (ANALYZE, BUFFERS) SELECT ...'" >&2; exit 2; }
+	@EXPLAIN_DB_URL='$(DB_URL)' scripts/explain-readonly.sh '$(SQL)'
+
 # db-which prints which database the eval targets and which development uses.
 db-which:
 	@echo "eval    $(EVAL_DB)"
