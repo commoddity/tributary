@@ -183,11 +183,25 @@ func selectionSentence(sel Selection) string {
 // formatPassages renders the numbered context the answer model reads.
 func formatPassages(ps []Passage) string {
 	var b strings.Builder
+	firstByDoc := make(map[int64]int, len(ps))
+	siblings := make(map[int]int, len(ps))
+	for _, p := range ps {
+		if p.DocumentID != 0 {
+			if first, ok := firstByDoc[p.DocumentID]; ok {
+				siblings[p.Number] = first
+			} else {
+				firstByDoc[p.DocumentID] = p.Number
+			}
+		}
+	}
 	for _, p := range ps {
 		fmt.Fprintf(&b, "[%d] %s\n", p.Number, p.Title)
 		if label := passageLabel(p); label != "" {
 			b.WriteString(label)
 			b.WriteString("\n")
+		}
+		if first, ok := siblings[p.Number]; ok && first != p.Number {
+			fmt.Fprintf(&b, "Same document as [%d], a different passage: cite this id only for what this passage says.\n", first)
 		}
 		b.WriteString(p.Text)
 		b.WriteString("\n\n")

@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/commoddity/tributary/backend/clarify"
 	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/model"
 	"github.com/commoddity/tributary/backend/prompts"
@@ -470,6 +471,11 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 			rep, err = fixed, nil
 		}
 	}
+	if err == nil {
+		if fixed, changed := repairGrounding(ctx, d, job, plan, b.String(), rep, rows, sources, unread); changed {
+			rep = fixed
+		}
+	}
 	if err != nil {
 		return report.Report{}, err
 	}
@@ -707,6 +713,9 @@ func assemble(job store.ResearchJob, plan Plan, draft writeDraft, rows map[int64
 		idsA := validEvidenceIDs(contradiction.EvidenceA, c)
 		idsB := validEvidenceIDs(contradiction.EvidenceB, c)
 		if len(idsA) == 0 || len(idsB) == 0 || sameSourceWork(c.rows[idsA[0]], c.rows[idsB[0]]) {
+			continue
+		}
+		if clarify.SameEvidenceSides(idsA, idsB) || clarify.VagueContradictionSubject(contradiction.Note) {
 			continue
 		}
 		numbersA := c.numberIDs(idsA)
