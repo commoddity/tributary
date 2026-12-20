@@ -24,7 +24,7 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | F03 | Home-server corpus database and local Compose stack | vertical user paths (home Compose up → real corpus ingest → query/research/clarify proof) | [`v0-beta/intents/F03.md`](../intents/F03.md) (Confirmed) | T11–T13 |
 | F04 | Simple Retrieval method | vertical user paths (method exists and answers → judge and citations → UI setup and answer rendering → example pool → follow-up → proof) | [`v0-beta/intents/F04.md`](../intents/F04.md) (Confirmed) | T14–T19 |
 | F05 | North Star research quality | vertical user paths (run methods → review report → approve finding → fix with test) | [`v0-beta/intents/F05.md`](../intents/F05.md) (Confirmed) | T20–T30 |
-| F06 | Public VPS deployment | horizontal layers (public TLS host → persistent sessions → reverse tunnel → home ingest and backup/verify → proof on the VPS) | [`v0-beta/intents/F06.md`](../intents/F06.md) (Confirmed) | T50–T55 |
+| F06 | Public VPS deployment | horizontal layers (public TLS host → persistent sessions → reverse tunnel → home ingest and backup/verify → proof on the VPS) | [`v0-beta/intents/F06.md`](../intents/F06.md) (Confirmed) | T50–T55, T63 |
 | F07 | Docs site | horizontal layers (track structure → diagrams/F15 → learnings curation → additions and runbooks → proof) | [`v0-beta/intents/F07.md`](../intents/F07.md) (Confirmed) | T31–T44 |
 | F08 | Research quality judged by people who asked the questions | vertical user paths (peer asks → report runs → peer grades → agreement published; tester rates report and citations → done freezes snapshot → survey and citation feedback submitted → admin exports JSONL → improvement skill critiques feedback → human-approved fix) | [`v0-beta/intents/F08.md`](../intents/F08.md) (Confirmed) | T45–T62 |
 
@@ -82,8 +82,9 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | T46 | F08 | [Unanchored grading](./F08/T46-unanchored-grading.md) | Pending | T45 | T47 | L7 | Moved from old F17 T91; grade before verdict visible |
 | T47 | F08 | [Record report-preference pairs separately](./F08/T47-preference-pairs.md) | Pending | T46 | T48 | L7 | Preferences never pooled with rubric grades |
 | T48 | F08 | [Publish human-versus-judge agreement and inspect disagreements](./F08/T48-agreement-and-disagreements.md) | Pending | T47 | T49 | L7 | `CohenKappa`, calibrated docs page, rubric version |
-| T49 | F08 | [F08 proof](./F08/T49-f08-proof.md) | Pending | T48 | T50 | L8 | Moved from old F17 T92; 30 human grades, calibrated agreement |
-| T50 | F06 | [Deploy the VPS TLS host](./F06/T50-vps-tls-host.md) | Pending | T44, T49 | T51 | L6 | Ingress nginx, HTTPS, env-file secrets |
+| T49 | F08 | [F08 proof](./F08/T49-f08-proof.md) | Pending | T48 | T63 | L8 | Moved from old F17 T92; 30 human grades, calibrated agreement |
+| T63 | F06 | [Tune the production Postgres container and RAG workload](./F06/T63-postgres-beta-tuning.md) | Pending | T44, T49 | T50 | L1 | Memory/swap guardrails, query profiling, evidence-backed PG/BM25/vector tuning; read six tuning references |
+| T50 | F06 | [Deploy the VPS TLS host](./F06/T50-vps-tls-host.md) | Pending | T63 | T51 | L6 | Ingress nginx, HTTPS, env-file secrets |
 | T51 | F06 | [Persist sessions in Postgres](./F06/T51-postgres-sessions.md) | Pending | T50 | T52 | L4 | Opaque cookie; refresh-token-at-rest decision recorded |
 | T52 | F06 | [Run the reverse SSH tunnel as a Compose sidecar](./F06/T52-reverse-tunnel-sidecar.md) | Pending | T51 | T53 | L5 | Profile `tunnel`, restart, health check |
 | T53 | F06 | [Run the scheduled ingest on the home backend only](./F06/T53-home-scheduled-ingest.md) | Pending | T52 | T54 | L6 | Home-only schedule; `tributary serve` stays no-fetch |

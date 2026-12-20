@@ -44,4 +44,13 @@ destroys it; status file and log are updated and a failed verify exits non-zero.
 
 - Never delete the `tributary-prod-db` volume or the legacy `docker/compose/data/`
   directory; use a throwaway container for verification.
-- Follow `local-stack.mdc` and `database.mdc`.
+- Follow `local-stack.mdc` and `database.mdc`; the backup directory stays gitignored
+  and is never pushed. `pg_dump` runs against the live database without stopping it;
+  restore verification uses a fresh throwaway container so production is untouched.
+- Required reading before starting F06 and especially database optimization:
+  1. [ParadeDB performance tuning overview](https://www.paradedb.com/docs/operate/performance-tuning/overview)
+  2. [ParadeDB relevance tuning](https://www.paradedb.com/docs/reference/full-text/relevance-tuning)
+  3. [ParadeDB configuration and tuning](https://deepwiki.com/paradedb/paradedb/7.5-configuration-and-tuning)
+  4. [ParadeDB faceted search and RAG](https://deepwiki.com/paradedb/sqlalchemy-paradedb/5.3-faceted-search-and-rag)
+  5. [ParadeDB indexing and data-modeling strategies](https://medium.com/@firmanbrilian/indexing-and-data-modeling-strategies-in-paradedb-for-scalable-query-performance-ee9cbf022df6)
+  6. [RAG parameter tuning](https://dev.to/wonderlab/rag-series-3-tuning-these-4-parameters-to-go-from-it-works-to-it-works-well-2kp6)
