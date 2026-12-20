@@ -340,13 +340,16 @@ func TestWriteKeepsTheMarkerAfterItsClaim(t *testing.T) {
 	}
 }
 
-func TestALengthStopAtTheCeilingIsNotRetriedIdentically(t *testing.T) {
+func TestALengthStopAtTheCeilingRetriesWithLowReasoningEffort(t *testing.T) {
 	fake := &lengthModel{}
 	deps := WriteDeps{Model: fake, Loader: prompts.Loader{}, Store: &bigEvidenceStore{}}
 	job := store.ResearchJob{ID: uuid.New(), Question: "Q"}
 	_, _ = Write(context.Background(), job, samplePlan(), 1, deps)
-	if fake.calls != 1 {
-		t.Fatalf("calls = %d, want 1: a retry at the ceiling resends the identical request, so it cannot differ", fake.calls)
+	if fake.calls != 2 {
+		t.Fatalf("calls = %d, want 2: a length stop at the ceiling is retried at a lower reasoning effort", fake.calls)
+	}
+	if fake.reasoning[1] != model.ReasoningEffortLow {
+		t.Fatalf("retry reasoning effort = %q, want %q", fake.reasoning[1], model.ReasoningEffortLow)
 	}
 }
 
@@ -363,10 +366,14 @@ func (bigEvidenceStore) EvidenceRows(context.Context, uuid.UUID) ([]store.Eviden
 	return rows, nil
 }
 
-type lengthModel struct{ calls int }
+type lengthModel struct {
+	calls     int
+	reasoning []model.ReasoningEffort
+}
 
-func (m *lengthModel) Generate(context.Context, model.GenerateRequest) (model.GenerateResponse, error) {
+func (m *lengthModel) Generate(_ context.Context, req model.GenerateRequest) (model.GenerateResponse, error) {
 	m.calls++
+	m.reasoning = append(m.reasoning, req.ReasoningEffort)
 	return model.GenerateResponse{Text: "", FinishReason: "length"}, nil
 }
 

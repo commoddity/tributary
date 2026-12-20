@@ -440,14 +440,14 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 		if bigger > 32_000 {
 			bigger = 32_000
 		}
-		if bigger > writeTokens(len(promptText)) {
-			if again, serr := d.Model.Generate(ctx, model.GenerateRequest{
-				Messages:  []model.Message{{Role: "user", Content: promptText}},
-				MaxTokens: bigger, Role: model.RoleChat, AllowShort: true,
-			}); serr == nil && again.FinishReason != "length" {
-				if redraft, perr := parseDraft(again.Text); perr == nil {
-					draft, err = redraft, nil
-				}
+		effort := model.ReasoningEffortLow
+		if again, serr := d.Model.Generate(ctx, model.GenerateRequest{
+			Messages:  []model.Message{{Role: "user", Content: promptText}},
+			MaxTokens: bigger, Role: model.RoleChat, AllowShort: true,
+			ReasoningEffort: effort,
+		}); serr == nil && again.FinishReason != "length" {
+			if redraft, perr := parseDraft(again.Text); perr == nil {
+				draft, err = redraft, nil
 			}
 		}
 	}
