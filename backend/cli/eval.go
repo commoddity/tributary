@@ -66,6 +66,9 @@ judged rubric scores.
   --retrieval-only  score retrieval only: no answer and no judge call
   --only ID         run only the question with this id
   --dry-run         print the planned calls and estimated cost, then exit
+  --api-url URL     drive research jobs through a live API server (profiling)
+  --api-client-id   client id for API-mode eval (default identity.eval_client_id)
+  --api-client-secret  client secret for API-mode eval (default env)
 
 Baselines (--baselines) and model sweeps (--models) are not built yet and are
 rejected rather than ignored.
@@ -89,6 +92,9 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	baselines := fs.String("baselines", "", "baselines to compare against")
 	sweepModels := fs.String("models", "", "chat models to sweep, as provider/model pairs")
 	rerankers := fs.String("rerankers", "", "rerankers to sweep; empty uses the configured one")
+	apiURL := fs.String("api-url", "", "live API base URL for API-mode eval (profiling)")
+	apiClientID := fs.String("api-client-id", "", "client id for API-mode eval")
+	apiClientSecret := fs.String("api-client-secret", "", "client secret for API-mode eval")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			_, _ = fmt.Fprint(stdout, evalUsage)
@@ -181,12 +187,14 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 		return evalScoreRetrieval(ctx, evalRetrievalDeps{
 			set: set, setPath: *setPath, outDir: *outDir, cfg: cfg, st: st,
 			retriever: retriever, log: log, stdout: stdout, stderr: stderr,
+			apiOptions: evalAPIOptions{URL: *apiURL, ClientID: *apiClientID, ClientSecret: *apiClientSecret},
 		})
 	}
 	if len(baselineList) > 0 || len(modelSweep) > 0 {
 		return evalCompare(ctx, evalRetrievalDeps{
 			set: set, setPath: *setPath, outDir: *outDir, cfg: cfg, st: st,
 			retriever: retriever, log: log, stdout: stdout, stderr: stderr,
+			apiOptions: evalAPIOptions{URL: *apiURL, ClientID: *apiClientID, ClientSecret: *apiClientSecret},
 		}, baselineList, modelSweep, rerankerSweep, *maxCost)
 	}
 	chain, err := model.NewChainFromConfig(ctx, cfg.Models, cfg.ModelAPIKeys, &model.RefusalDetector{}, nil)
@@ -282,16 +290,17 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 // evalRetrievalDeps carries what a retrieval-only run needs, which is everything
 // except a model: no chain, no prompt and no judge.
 type evalRetrievalDeps struct {
-	set       evals.Set
-	setPath   string
-	outDir    string
-	cfg       config.Config
-	st        *store.Store
-	retriever search.Retriever
-	log       *slog.Logger
-	stdout    io.Writer
-	stderr    io.Writer
-	prices    *model.PriceTable
+	set        evals.Set
+	setPath    string
+	outDir     string
+	cfg        config.Config
+	st         *store.Store
+	retriever  search.Retriever
+	log        *slog.Logger
+	stdout     io.Writer
+	stderr     io.Writer
+	prices     *model.PriceTable
+	apiOptions evalAPIOptions
 }
 
 func (d evalRetrievalDeps) priceTable() model.PriceTable {
@@ -596,6 +605,21 @@ var leaseHeldRetryWait = 2 * time.Second
 // leaseHeldMaxWaits bounds consecutive lease-held waits one step may take.
 var leaseHeldMaxWaits = 15
 
+func driveResearchJobTimed(ctx context.Context, driver researchJobDriver, owner string, job researchJob, timing *timingRecorder, q evals.Question) (string, error) {
+	if timing != nil {
+		method := strings.TrimSpace(q.Method)
+		if method == "" {
+			method = "literature-review"
+		}
+		timing.start(q.ID, method, job.ID)
+		timing.transition(job.ID, job.State)
+		state, err := drivePolledResearchJob(ctx, driver, owner, job)
+		timing.finish(job.ID, state)
+		return state, err
+	}
+	return driveResearchJob(ctx, driver, owner, job)
+}
+
 // terminalJobState reports whether a state will not advance on its own.
 func terminalJobState(state string) bool {
 	switch state {
@@ -895,11 +919,24 @@ func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model
 	if err != nil {
 		return evals.BaselineResult{}, err
 	}
+	if d.apiOptions.enabled() {
+		drv, derr := newAPIResearchDriver(d.cfg, svc, d.apiOptions, nil)
+		if derr != nil {
+			return evals.BaselineResult{}, derr
+		}
+		return runResearchBaseline(ctx, d, chain, drv, maxCost)
+	}
 	return runResearchBaseline(ctx, d, chain, researchServiceDriver{svc: svc}, maxCost)
 }
 
 func runResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model.Chain, driver researchJobDriver, maxCost float64) (evals.BaselineResult, error) {
 	ctx = auth.WithLimitExempt(model.WithoutSubject(ctx))
+	var timing *timingRecorder
+	if api, isAPI := driver.(*apiResearchDriver); isAPI {
+		timing = newTimingRecorder()
+		api.timing = timing
+		defer func() { _ = timing.write(d.outDir) }()
+	}
 	out := evals.BaselineResult{Baseline: evals.BaselineResearch}
 	judge := evals.NewRunner(evals.Options{
 		Set: d.set, Chain: chain, Prompts: internprompts.Loader{}, Log: d.log,
@@ -931,7 +968,7 @@ func runResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model.
 			out.Notes = append(out.Notes, fmt.Sprintf("%s: start: %v", q.ID, err))
 			continue
 		}
-		state, derr := driveResearchJob(ctx, driver, owner, job)
+		state, derr := driveResearchJobTimed(ctx, driver, owner, job, timing, q)
 		if derr != nil {
 			out.Notes = append(out.Notes, fmt.Sprintf("%s: %v", q.ID, derr))
 			spent += researchJobSpend(ctx, driver, job.ID)

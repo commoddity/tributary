@@ -91,12 +91,20 @@ type ResearchHandlers struct {
 	CompileEPUB     http.Handler
 }
 
+// ResearchOptions configure the research handlers.
+type ResearchOptions struct {
+	EvalClientID string
+}
+
 // NewResearch builds the research handlers.
-func NewResearch(runner ResearchRunner, log *slog.Logger) ResearchHandlers {
+func NewResearch(runner ResearchRunner, log *slog.Logger, opts ...ResearchOptions) ResearchHandlers {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
 	h := &researchHandler{runner: runner, log: logx.WithComponent(log.Handler(), "api")}
+	if len(opts) > 0 {
+		h.evalClientID = strings.TrimSpace(opts[0].EvalClientID)
+	}
 	return ResearchHandlers{
 		Post:            http.HandlerFunc(h.post),
 		List:            http.HandlerFunc(h.list),
@@ -135,7 +143,7 @@ func (h *researchHandler) export(w http.ResponseWriter, r *http.Request, format 
 		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
 		return
 	}
-	rep, err := h.runner.Export(r.Context(), id.Subject, jobID)
+	rep, err := h.runner.Export(r.Context(), h.owner(id), jobID)
 	if err != nil {
 		h.writeExportErr(w, err)
 		return
@@ -159,7 +167,7 @@ func (h *researchHandler) compile(w http.ResponseWriter, r *http.Request, format
 		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
 		return
 	}
-	rep, err := h.runner.Compile(r.Context(), id.Subject, jobID)
+	rep, err := h.runner.Compile(r.Context(), h.owner(id), jobID)
 	if err != nil {
 		h.writeExportErr(w, err)
 		return
@@ -242,7 +250,7 @@ func (h *researchHandler) report(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
 		return
 	}
-	view, err := h.runner.Report(r.Context(), id.Subject, jobID)
+	view, err := h.runner.Report(r.Context(), h.owner(id), jobID)
 	switch {
 	case errors.Is(err, research.ErrNotFound):
 		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
@@ -260,8 +268,20 @@ func (h *researchHandler) report(w http.ResponseWriter, r *http.Request) {
 }
 
 type researchHandler struct {
-	runner ResearchRunner
-	log    *slog.Logger
+	runner       ResearchRunner
+	log          *slog.Logger
+	evalClientID string
+}
+
+func (h *researchHandler) isEvalClient(id auth.Identity) bool {
+	return h.evalClientID != "" && (id.Subject == h.evalClientID || id.Subject == h.evalClientID+"@clients")
+}
+
+func (h *researchHandler) owner(id auth.Identity) string {
+	if h.isEvalClient(id) {
+		return research.EvalOwnerPrefix + id.Subject
+	}
+	return id.Subject
 }
 
 // compileIntoThread merges the thread's reports and writes the result into the thread,
@@ -281,7 +301,7 @@ func (h *researchHandler) compileIntoThread(w http.ResponseWriter, r *http.Reque
 		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
 		return
 	}
-	if err := h.runner.CompileIntoThread(r.Context(), id.Subject, jobID); err != nil {
+	if err := h.runner.CompileIntoThread(r.Context(), h.owner(id), jobID); err != nil {
 		h.writeExportErr(w, err)
 		return
 	}
@@ -324,7 +344,7 @@ func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	if id.Has(auth.AdminManage) {
+	if id.Has(auth.AdminManage) || h.isEvalClient(id) {
 		ctx = auth.WithLimitExempt(ctx)
 	}
 	if strings.TrimSpace(body.Question) == "" || utf8.RuneCountInString(body.Question) > 4000 {
@@ -348,7 +368,7 @@ func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
 			h.fail(w, http.StatusBadRequest, "invalid_follow_up", "follow_up_of is not a UUID")
 			return
 		}
-		view, err = h.runner.StartFollowUp(ctx, id.Subject, research.FollowUp{
+		view, err = h.runner.StartFollowUp(ctx, h.owner(id), research.FollowUp{
 			Parent: parentID, Question: body.Question, Method: body.Method,
 			FocusWorks: body.FocusWorks, FocusOnly: body.FocusOnly,
 		})
@@ -366,7 +386,7 @@ func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
 			h.writeScopeErr(w, serr)
 			return
 		}
-		view, err = h.runner.StartScoped(ctx, id.Subject, convID, attach, body.Question, body.Method, body.FocusWorks, body.FocusOnly, scope)
+		view, err = h.runner.StartScoped(ctx, h.owner(id), convID, attach, body.Question, body.Method, body.FocusWorks, body.FocusOnly, scope)
 	}
 	if err != nil {
 		h.writeStartErr(w, err, view)
@@ -391,7 +411,7 @@ func (h *researchHandler) get(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
 		return
 	}
-	view, err := h.runner.Get(r.Context(), id.Subject, jobID)
+	view, err := h.runner.Get(r.Context(), h.owner(id), jobID)
 	if errors.Is(err, research.ErrNotFound) {
 		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
 		return
@@ -422,7 +442,7 @@ func (h *researchHandler) list(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = n
 	}
-	jobs, err := h.runner.List(r.Context(), id.Subject, limit)
+	jobs, err := h.runner.List(r.Context(), h.owner(id), limit)
 	if err != nil {
 		h.fail(w, http.StatusInternalServerError, "internal", "internal error")
 		return
@@ -525,7 +545,7 @@ func (h *researchHandler) patchPlan(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, http.StatusBadRequest, "invalid_body", "a revision and a plan are required")
 		return
 	}
-	view, err := h.runner.UpdatePlan(r.Context(), id.Subject, jobID, body.Revision, body.Plan)
+	view, err := h.runner.UpdatePlan(r.Context(), h.owner(id), jobID, body.Revision, body.Plan)
 	switch {
 	case errors.Is(err, research.ErrNotFound):
 		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
@@ -578,7 +598,7 @@ func (h *researchHandler) edit(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, http.StatusBadRequest, "invalid_body", "say what you want changed")
 		return
 	}
-	view, change, err := h.runner.EditPlan(r.Context(), id.Subject, jobID, body.Instruction, body.Method)
+	view, change, err := h.runner.EditPlan(r.Context(), h.owner(id), jobID, body.Instruction, body.Method)
 	switch {
 	case errors.Is(err, research.ErrNotFound):
 		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
@@ -639,7 +659,7 @@ func (h *researchHandler) move(w http.ResponseWriter, r *http.Request, outcome s
 		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
 		return
 	}
-	view, err := run(r.Context(), id.Subject, jobID)
+	view, err := run(r.Context(), h.owner(id), jobID)
 	switch {
 	case errors.Is(err, research.ErrNotFound):
 		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
@@ -679,7 +699,7 @@ func (h *researchHandler) events(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
 		return
 	}
-	view, err := h.runner.Get(r.Context(), id.Subject, jobID)
+	view, err := h.runner.Get(r.Context(), h.owner(id), jobID)
 	if errors.Is(err, research.ErrNotFound) {
 		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
 		return
@@ -716,7 +736,7 @@ func (h *researchHandler) events(w http.ResponseWriter, r *http.Request) {
 			_ = sw.WriteEvent("warning", map[string]any{"job_id": view.ID.String(), "message": "progress stream timed out"})
 			return
 		case <-tick.C:
-			got, gerr := h.runner.Get(r.Context(), id.Subject, jobID)
+			got, gerr := h.runner.Get(r.Context(), h.owner(id), jobID)
 			if gerr != nil || got.State == state {
 				continue
 			}

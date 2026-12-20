@@ -117,6 +117,28 @@ approved, then run the same command without `--dry-run`. Every run is manual and
 paid; there is no CI invocation. When the cap is hit, the runner records skipped
 questions in `report.json`; do not silently drop them from the report.
 
+**API mode (profiling).** To generate live API load for `pprof` while scoring the
+same set, pass the live API coordinates (or rely on `identity.eval_client_id` and
+`TRIBUTARY_IDENTITY__EVAL_CLIENT_SECRET` in the config/env):
+
+```bash
+tributary-cli eval run \
+  --set backend/evals/out/research-quality/<run-id>/set.yaml \
+  --out backend/evals/out/research-quality/<run-id>/ \
+  --baselines research \
+  --max-cost <cost-cap-usd> \
+  --api-url http://127.0.0.1:8080 \
+  --api-client-id tributary-eval \
+  --api-client-secret "$TRIBUTARY_IDENTITY__EVAL_CLIENT_SECRET"
+```
+
+The CLI drives each job over HTTP (`POST /v1/research`, poll `GET /v1/research/{id}`,
+auto-approve at `awaiting_review`) while report judging, spend and debug bundles
+stay on direct Postgres reads. The API server's background worker runs the job
+steps, and a `timing.json` under the output directory records per-job wall-clock
+and state transitions for profiling. Keep API mode sequential and under the same
+confirmed cap.
+
 ### 5. Inspect the reports and bundles
 
 Read `report.json` and the per-question bundles under

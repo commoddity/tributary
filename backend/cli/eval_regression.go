@@ -30,6 +30,9 @@ It is never invoked by tests, lint or CI.
   --baselines LIST  comma-separated baselines to run (default research)
   --judge-role R    model role used for judging (chat or utility, default utility)
   --dry-run         print the plan and exit without calling a model
+  --api-url URL     drive research jobs through a live API server (profiling)
+  --api-client-id   client id for API-mode eval (default identity.eval_client_id)
+  --api-client-secret  client secret for API-mode eval (default env)
 `
 
 type regressionArgs struct {
@@ -40,6 +43,7 @@ type regressionArgs struct {
 	baselines  []evals.Baseline
 	judgeRole  string
 	dryRun     bool
+	apiOptions evalAPIOptions
 }
 
 func parseRegressionFlags(args []string) (regressionArgs, int) {
@@ -52,6 +56,9 @@ func parseRegressionFlags(args []string) (regressionArgs, int) {
 	baselines := fs.String("baselines", string(evals.BaselineResearch), "baselines to run")
 	judgeRole := fs.String("judge-role", string(model.RoleUtility), "model role used for judging")
 	dryRun := fs.Bool("dry-run", false, "print the plan and exit without calling a model")
+	apiURL := fs.String("api-url", "", "live API base URL for API-mode eval (profiling)")
+	apiClientID := fs.String("api-client-id", "", "client id for API-mode eval")
+	apiClientSecret := fs.String("api-client-secret", "", "client secret for API-mode eval")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return regressionArgs{}, -1
@@ -71,6 +78,7 @@ func parseRegressionFlags(args []string) (regressionArgs, int) {
 	return regressionArgs{
 		configPath: *configFlag, setPath: *setPath, outDir: *outDir, maxCost: *maxCost,
 		baselines: list, judgeRole: *judgeRole, dryRun: *dryRun,
+		apiOptions: evalAPIOptions{URL: *apiURL, ClientID: *apiClientID, ClientSecret: *apiClientSecret},
 	}, 0
 }
 
@@ -144,6 +152,7 @@ func runRegressionPass(ctx context.Context, opts regressionArgs, set evals.Set, 
 	d := evalRetrievalDeps{
 		set: set, setPath: opts.setPath, outDir: opts.outDir, cfg: cfg, st: st,
 		retriever: retriever, log: log, stdout: stdout, stderr: stderr,
+		apiOptions: opts.apiOptions,
 	}
 	cmp, err := evalBaselines(ctx, d, opts.baselines, opts.maxCost)
 	if err != nil {

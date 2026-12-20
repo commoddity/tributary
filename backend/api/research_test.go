@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/commoddity/tributary/backend/api"
 	"github.com/commoddity/tributary/backend/auth"
 	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/model"
@@ -391,12 +392,53 @@ func TestResearchCheckpoint(t *testing.T) {
 }
 
 func researchServer(fake *researchFake) *server.Server {
+	return researchServerWithOptions(fake, api.ResearchOptions{})
+}
+
+func researchServerWithOptions(fake *researchFake, opts api.ResearchOptions) *server.Server {
 	srv := server.New(server.Options{
 		Auth:    researchTokens{},
 		Handler: slog.NewJSONHandler(io.Discard, nil),
 	})
-	server.Mount(srv, server.Deps{Research: &server.ResearchDeps{Runner: fake}})
+	server.Mount(srv, server.Deps{Research: &server.ResearchDeps{Runner: fake, EvalClientID: opts.EvalClientID}})
 	return srv
+}
+
+func TestResearchEvalClientMapsOwnerAndExemptsLimits(t *testing.T) {
+	fake := &researchFake{view: research.View{ID: uuid.New(), State: "awaiting_review", Method: "literature-review"}}
+	srv := researchServerWithOptions(fake, api.ResearchOptions{EvalClientID: "tributary-eval"})
+	body := strings.NewReader(`{"question":"How did the term change?"}`)
+	req := httptest.NewRequest(http.MethodPost, "/v1/research", body)
+	req.Header.Set("Authorization", "Bearer eval")
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("eval create %d %s", rec.Code, rec.Body.String())
+	}
+	if fake.lastOwner != research.EvalOwnerPrefix+"tributary-eval@clients" {
+		t.Fatalf("owner = %q, want eval-tributary-eval@clients", fake.lastOwner)
+	}
+	if fake.startExempt == nil || !*fake.startExempt {
+		t.Fatal("an eval client research create reached the runner unmarked")
+	}
+}
+
+func TestResearchUnknownEvalClientKeepsRawOwner(t *testing.T) {
+	fake := &researchFake{view: research.View{ID: uuid.New(), State: "awaiting_review", Method: "literature-review"}}
+	srv := researchServerWithOptions(fake, api.ResearchOptions{EvalClientID: "tributary-eval"})
+	req := httptest.NewRequest(http.MethodPost, "/v1/research", strings.NewReader(`{"question":"q"}`))
+	req.Header.Set("Authorization", "Bearer research")
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("research create %d %s", rec.Code, rec.Body.String())
+	}
+	if fake.lastOwner != "owner" {
+		t.Fatalf("owner = %q, want raw subject", fake.lastOwner)
+	}
+	if fake.startExempt == nil || *fake.startExempt {
+		t.Fatal("a non-admin non-eval client was marked limit exempt")
+	}
 }
 
 func TestResearchAdminMarksLimitExempt(t *testing.T) {
@@ -424,6 +466,8 @@ func (researchTokens) Authenticate(_ context.Context, token string) (auth.Identi
 		return auth.Identity{Subject: "owner", Permissions: []auth.Permission{auth.ResearchRun, auth.AdminManage}}, nil
 	case "other":
 		return auth.Identity{Subject: "someone-else", Permissions: []auth.Permission{auth.ResearchRun}}, nil
+	case "eval":
+		return auth.Identity{Subject: "tributary-eval@clients", Permissions: []auth.Permission{auth.ResearchRun}}, nil
 	default:
 		return auth.Identity{}, auth.ErrInvalidToken
 	}
@@ -445,14 +489,16 @@ type researchFake struct {
 	sourceKinds    []string
 	sourceQuery    research.SourceQuery
 	startExempt    *bool
+	lastOwner      string
 }
 
 func (f *researchFake) Start(context.Context, string, *uuid.UUID, bool, string, string) (research.View, error) {
 	return f.view, f.err
 }
 
-func (f *researchFake) StartScoped(ctx context.Context, _ string, _ *uuid.UUID, _ bool, question, _ string, focusWorks []string, focusOnly bool, scope store.JobScope) (research.View, error) {
+func (f *researchFake) StartScoped(ctx context.Context, owner string, _ *uuid.UUID, _ bool, question, _ string, focusWorks []string, focusOnly bool, scope store.JobScope) (research.View, error) {
 	f.scope, f.scopeWorks, f.asked, f.scopeFocusOnly = scope, focusWorks, question, focusOnly
+	f.lastOwner = owner
 	exempt := auth.LimitExempt(ctx)
 	f.startExempt = &exempt
 	return f.view, f.err

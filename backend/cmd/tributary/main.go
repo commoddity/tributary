@@ -400,9 +400,10 @@ func buildServer(
 		// chat never waits for a model call.
 		pool := stack.NewSuggestionPool(st, retriever, chain, limiter, handler)
 		routes.Research = &server.ResearchDeps{
-			Runner:      svc,
-			Suggestions: &research.Suggester{Store: st},
-			Log:         slog.New(handler),
+			Runner:       svc,
+			Suggestions:  &research.Suggester{Store: st},
+			Log:          slog.New(handler),
+			EvalClientID: cfg.EvalClientID,
 		}
 		clarifyDeps := api.ClarifyDeps{
 			Runner: svc, Store: st,

@@ -354,6 +354,15 @@ func TestLoad(t *testing.T) {
 			}),
 		},
 		{
+			name:    "eval client id from file and secret from env",
+			yaml:    "identity:\n  issuer: https://auth.example.test/\n  audience: https://api.example.test\n  eval_client_id: tributary-eval\n",
+			environ: []string{"TRIBUTARY_IDENTITY__EVAL_CLIENT_SECRET=canary-eval"},
+			want: with(func(c *Config) {
+				c.IdentityIssuer, c.IdentityAudience = "https://auth.example.test/", "https://api.example.test"
+				c.EvalClientID, c.EvalClientSecret = "tributary-eval", "canary-eval"
+			}),
+		},
+		{
 			name:    "dev token is refused",
 			environ: []string{"TRIBUTARY_AUTH__DEV_TOKEN=x"},
 			errHas:  []string{"config: TRIBUTARY_AUTH__DEV_TOKEN is not supported; configure identity.issuer and identity.audience"},

@@ -95,6 +95,8 @@ type Config struct {
 	IdentityConnection     string
 	ManagementClientSecret string
 	IngestClientID         string
+	EvalClientID           string
+	EvalClientSecret       string
 
 	UsageDailyQuick           int
 	UsageDailyResearch        int
@@ -152,7 +154,7 @@ var allowed = map[string][]string{
 	"display":  {"full_text", "quote_words"},
 	"rerank":   {"provider", "model", "base_url", "timeout", "max_doc_tokens", "max_query_tokens", "instruction"},
 	"mcp":      {"name", "instructions"},
-	"identity": {"issuer", "audience", "jwks_cache_ttl", "leeway", "ca_file", "management_client_id", "connection", "ingest_client_id"},
+	"identity": {"issuer", "audience", "jwks_cache_ttl", "leeway", "ca_file", "management_client_id", "connection", "ingest_client_id", "eval_client_id"},
 	"usage":    {"daily_quick", "daily_research", "monthly_cap_usd", "estimate_output_tokens"},
 	"web_auth": {"issuer", "client_id", "client_secret", "audience", "redirect_uri", "logout_redirect_uri"},
 	"models":   nil,
@@ -495,6 +497,8 @@ func applyEnvironment(cfg *Config, values map[string]string, environ []string) e
 			cfg.RerankAPIKey = value
 		case "TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_SECRET":
 			cfg.ManagementClientSecret = value
+		case "TRIBUTARY_IDENTITY__EVAL_CLIENT_SECRET":
+			cfg.EvalClientSecret = value
 		case "TRIBUTARY_WEB_AUTH__CLIENT_SECRET":
 			values["web_auth.client_secret"] = value
 		default:
@@ -579,6 +583,7 @@ func loadIdentity(cfg *Config, values map[string]string) error {
 	cfg.ManagementClientID = values["identity.management_client_id"]
 	cfg.IdentityConnection = values["identity.connection"]
 	cfg.IngestClientID = values["identity.ingest_client_id"]
+	cfg.EvalClientID = values["identity.eval_client_id"]
 	return nil
 }
 
