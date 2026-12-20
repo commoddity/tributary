@@ -11,6 +11,7 @@ import (
 	"github.com/commoddity/tributary/backend/buildinfo"
 	"github.com/commoddity/tributary/backend/clarify"
 	"github.com/commoddity/tributary/backend/database/store"
+	"github.com/commoddity/tributary/backend/model"
 	"github.com/commoddity/tributary/backend/prompts"
 	"github.com/commoddity/tributary/backend/report"
 )
@@ -48,13 +49,49 @@ type BundleMeta struct {
 // service, not the database: a job row does not carry them, and without them a
 // bundle cannot say whether a short report was the model or the window.
 type BundleKnobs struct {
-	JobBudgetUSD    float64       `json:"job_budget_usd"`
-	LeaseTTLSeconds float64       `json:"lease_ttl_seconds"`
-	Harvest         HarvestConfig `json:"harvest"`
-	SkipRerank      bool          `json:"skip_rerank"`
-	Temperature     *float64      `json:"temperature,omitempty"`
-	Methods         []string      `json:"methods"`
-	Chat            BundleChat    `json:"chat"`
+	JobBudgetUSD    float64        `json:"job_budget_usd"`
+	LeaseTTLSeconds float64        `json:"lease_ttl_seconds"`
+	Harvest         HarvestConfig  `json:"harvest"`
+	SkipRerank      bool           `json:"skip_rerank"`
+	Temperature     *float64       `json:"temperature,omitempty"`
+	Methods         []string       `json:"methods"`
+	Chat            BundleChat     `json:"chat"`
+	Policies        BundlePolicies `json:"policies"`
+}
+
+// BundlePolicies is the reasoning and temperature policy sent on each model call.
+type BundlePolicies struct {
+	QueryRewrite BundleCallPolicy `json:"query_rewrite"`
+	Shortlist    BundleCallPolicy `json:"shortlist"`
+	Read         BundleCallPolicy `json:"read"`
+	Plan         BundleCallPolicy `json:"plan"`
+	SimpleJudge  BundleCallPolicy `json:"simple_judge"`
+	SimpleWrite  BundleCallPolicy `json:"simple_write"`
+	Writer       BundleCallPolicy `json:"writer"`
+	Reviewer     BundleCallPolicy `json:"reviewer"`
+}
+
+// BundleCallPolicy is one call site's thinking and sampling settings.
+type BundleCallPolicy struct {
+	ReasoningEffort string   `json:"reasoning_effort,omitempty"`
+	NoThinking      bool     `json:"no_thinking"`
+	Temperature     *float64 `json:"temperature,omitempty"`
+}
+
+// DefaultPolicies is the policy each named call makes unless it overrides it.
+func DefaultPolicies() BundlePolicies {
+	zero := 0.0
+	plain := BundleCallPolicy{NoThinking: true, Temperature: &zero}
+	return BundlePolicies{
+		QueryRewrite: plain,
+		Shortlist:    plain,
+		Read:         BundleCallPolicy{},
+		Plan:         BundleCallPolicy{},
+		SimpleJudge:  plain,
+		SimpleWrite:  BundleCallPolicy{ReasoningEffort: string(model.ReasoningEffortLow), Temperature: &zero},
+		Writer:       BundleCallPolicy{},
+		Reviewer:     BundleCallPolicy{ReasoningEffort: string(model.ReasoningEffortLow)},
+	}
 }
 
 // BundleChat is the knobs a clarification answers under. They are reported
@@ -220,6 +257,7 @@ func (s *Service) DebugBundle(ctx context.Context, owner string, conversationID 
 				JobBudgetUSD: s.Engine.BudgetUSD, LeaseTTLSeconds: s.Engine.Lease.Seconds(),
 				Harvest: harvest, SkipRerank: s.Harvest.SkipRerank,
 				Temperature: s.Temperature, Methods: s.MethodNames, Chat: s.chatKnobs(),
+				Policies: DefaultPolicies(),
 			},
 		},
 		Conversation: BundleConversation{
@@ -270,6 +308,7 @@ func (s *Service) DebugJobBundle(ctx context.Context, jobID uuid.UUID) (Bundle, 
 				JobBudgetUSD: s.Engine.BudgetUSD, LeaseTTLSeconds: s.Engine.Lease.Seconds(),
 				Harvest: harvest, SkipRerank: s.Harvest.SkipRerank,
 				Temperature: s.Temperature, Methods: s.MethodNames, Chat: s.chatKnobs(),
+				Policies: DefaultPolicies(),
 			},
 		},
 		Prompts: promptCopies(),
