@@ -227,6 +227,8 @@ func (d *apiResearchDriver) Bundle(ctx context.Context, id uuid.UUID) (research.
 
 var pollInterval = 500 * time.Millisecond
 
+const pollWaitLimit = 90 * time.Minute
+
 func drivePolledResearchJob(ctx context.Context, driver researchJobDriver, owner string, job researchJob) (string, error) {
 	lastApproved := ""
 	if job.State == "awaiting_review" {
@@ -235,7 +237,7 @@ func drivePolledResearchJob(ctx context.Context, driver researchJobDriver, owner
 		}
 		lastApproved = "awaiting_review"
 	}
-	waitLimit := 15 * time.Minute
+	waitLimit := pollWaitLimit
 	if deadline, ok := ctx.Deadline(); ok {
 		waitLimit = time.Until(deadline)
 	}

@@ -72,6 +72,12 @@ func TestDrivePolledResearchJob_timesOutWhenStalled(t *testing.T) {
 	}
 }
 
+func TestPollWaitLimit_exceedsOneSlowJob(t *testing.T) {
+	if pollWaitLimit < 30*time.Minute {
+		t.Fatalf("pollWaitLimit = %v; a healthy API-worker job needs more than the old 15m bound", pollWaitLimit)
+	}
+}
+
 type pollDriver struct {
 	states    []string
 	polls     int
