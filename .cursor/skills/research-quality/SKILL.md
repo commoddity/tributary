@@ -5,14 +5,16 @@ description: >
   compare-sources, build-a-timeline, simple-retrieval) against questions drawn
   from the example-question pool or a private set under an explicit cost cap,
   write a human-readable review report from the tracked template under a
-  gitignored path, and stop for human approval. Never fixes anything
-  automatically. Manual only — /research-quality <methods> <questions-per-method>
-  <cost-cap-usd>.
+  gitignored path, and stop for human approval. Also ingests exported beta-tester
+  feedback bundles (F08) into the same finding list, and profiles/tunes Go API
+  performance (pprof) and Postgres/ParadeDB RAG workload performance under load.
+  Never fixes anything automatically. Manual only — /research-quality <methods>
+  <questions-per-method> <cost-cap-usd>.
 disable-model-invocation: true
 allowed-tools: Read, Grep, Glob, Bash, AskQuestion
 ---
 
-# /research-quality — run research-quality passes and report findings
+# /research-quality — run research-quality passes, read beta feedback, profile the stack
 
 This skill orchestrates the existing evaluation machinery (`tributary-cli eval
 run`, the stored reports and debug bundles, and the example-question pool). It
@@ -175,6 +177,87 @@ and apply fixes. For each approved finding:
 
 Rejected findings are recorded as `rejected` and are not worked on.
 
+### 9. Beta-tester feedback intake (F08)
+
+When exported beta-feedback bundles exist under `backend/evals/out/beta-feedback/`
+(one self-contained JSONL line per submitted response: frozen conversation snapshot,
+report survey, citation ratings, debug bundle, and an `unavailable` list for data
+that could not be captured), read them into the **same finding list shape** as the
+eval pass. Do not take a tester's word on trust:
+
+1. **Read the bundle, not the database.** Each line carries the report sentence and
+   paragraph a citation was rated on, the cited claim, quote, locator, deep link,
+   and passage context, plus the producing method, model, prompt version and rubric
+   version.
+2. **Check each tester claim against the cited passage and evidence.** Label each
+   point:
+   - `confirmed` — the passage/report supports the tester's complaint (for example
+     `claim_not_supported` or `quote_off_topic` where the cited passage text does
+     not state the claim);
+   - `debatable` — the passage partly supports it, or the disagreement is about
+     judgement/scope rather than fact;
+   - `unsupported` — the bundle shows the cited passage does state the claim and the
+     complaint is mistaken.
+3. **Cluster repeated patterns separately from one-off opinions.** A rating reason,
+   method, or sentence pattern that recurs across several responses is a pattern;
+   a single response is an opinion. Report both, labelled, never pooled.
+4. **Map to the finding classes below** with a `finding_source` of `beta_feedback`
+   and evidence quoting the bundle id and citation rating. `citation_support_failure`
+   and `regression` are the common classes; a survey score or free text is evidence,
+   not by itself a confirmed bug.
+5. **Human approval is still the only gate.** Proposed fixes wait for `approved`.
+   A beta-feedback finding never triggers an automatic prompt or harness change.
+
+### 10. Profiling and tuning Go + Postgres under load
+
+The same loop tunes performance, not only research quality. Profile read-only
+first; make only evidence-backed changes. Every concrete host value (paths,
+container/stack names, memory limits, measured numbers) stays on the operator's
+machine, never in tracked files. Read the six tuning references below before
+changing any GUC, index, query or relevance setting:
+- https://www.paradedb.com/docs/operate/performance-tuning/overview
+- https://www.paradedb.com/docs/reference/full-text/relevance-tuning
+- https://deepwiki.com/paradedb/paradedb/7.5-configuration-and-tuning
+- https://deepwiki.com/paradedb/sqlalchemy-paradedb/5.3-faceted-search-and-rag
+- https://medium.com/@firmanbrilian/indexing-and-data-modeling-strategies-in-paradedb-for-scalable-query-performance-ee9cbf022df6
+- https://dev.to/wonderlab/rag-series-3-tuning-these-4-parameters-to-go-from-it-works-to-it-works-well-2kp6
+
+**Go API (pprof).** The API exposes an opt-in profiling surface, off by default,
+enabled only by explicit startup flag (`tributary serve --pprof` or dedicated
+flag/config; no always-on route, no env override), bound to a loopback-only
+listener by default and kept outside auth/OpenAPI. Under representative load
+capture `cpu`, `heap`, `goroutine`, `block` and `mutex` profiles and read them
+with `go tool pprof`; tune allocations, goroutine leaks, lock contention and
+serialization. Never log secrets or document text in profiling output.
+
+**Postgres / ParadeDB.** Before profiling: size the container to its memory limit
+(not host RAM), keep swap disabled, verify cgroup current/peak below the limit and
+zero OOM events, and set explicit persistent overrides (`shared_buffers`,
+`work_mem`, `maintenance_work_mem`, `effective_cache_size`, parallel worker limits,
+`temp_buffers`, `shm_size`) so the image auto-tuner cannot overwrite them. Then
+profile read-only:
+- `pg_stat_statements` top queries by total/max time, calls, rows and shared block
+  hits/reads;
+- `pg_stat_database` temp files/bytes and deadlocks;
+- `pg_stat_user_tables` sequential/index scans and dead tuples;
+- `pg_stat_user_indexes` unused indexes; relation/index sizes; autovacuum and bloat;
+- `pg_cron` jobs and recent runs for periodic spikes.
+Run `VACUUM (ANALYZE)` where appropriate, then `EXPLAIN (ANALYZE, BUFFERS)` on the
+hot retrieval shapes: BM25 top-K (confirm the BM25 Top K scan), vector ANN with
+`embedding_set_id` and per-query `hnsw.ef_search`/`iterative_scan`, filtered
+BM25/vector variants (kind, dates, topics, language, provider, document ids,
+prose-only), RRF candidate fetch and locator joins. Validate `paradedb.schema`,
+`paradedb.index_fields`, `paradedb.layer_sizes`, `paradedb.explain_score`, the
+custom-scan/join-scan/segmented-top-K toggles, merge policy, `mutable_segment_rows`
+and the HNSW build parameters (`m=16`, `ef_construction=64`) before changing them.
+Measure recall vs latency (`paradedb.vector_cluster_max_probe`/adaptive probing,
+exact vs indexed with `paradedb.enable_custom_scan` off) before tuning vector
+search. Change indexes only where scans/spills/sizes justify it; use concurrent
+builds for live swaps and raised session maintenance memory for rebuilds. Tune
+relevance (`pdb.boost`, `pdb.const`, fuzzy/regex, BM25 parameters) and RAG
+parameters (chunk size ~512 with 10–20% overlap as a starting point, top-K, embedding
+choice) only with controlled retrieval evals, never ad hoc.
+
 ## Finding classes
 
 | Class | Means |
@@ -187,6 +270,8 @@ Rejected findings are recorded as `rejected` and are not worked on.
 | `shape_coverage_error` | Missing/empty sections, missing synthesis, missing works, or a partial report. |
 | `unanswered_subquestion_or_work` | A sub-question or work went unanswered by harvest. |
 | `citation_support_failure` | A citation points at a passage that does not support its sentence. |
+| `beta_feedback` | An exported beta-tester response (survey, citation rating, note) confirmed against the cited passage; carries `source: beta_feedback` and `confirmed`/`debatable`/`unsupported` label. |
+| `performance_regression` | A measured latency, query plan, memory/OOM, spill or allocation regression under load; carries the profile or `EXPLAIN ANALYZE` evidence. |
 
 ## Do not
 
@@ -196,6 +281,10 @@ Rejected findings are recorded as `rejected` and are not worked on.
 - Write a report, set, or bundle outside the gitignored output path.
 - Commit corpus text, private question text, or `.private/` contents.
 - Create a new CLI command or change the eval runner to own this workflow.
+- Treat a beta tester's rating as confirmed without checking the cited passage and evidence.
+- Pool one-off opinions with clustered repeated patterns, or pool preference pairs with rubric grades.
+- Change a GUC, index, query, relevance or RAG parameter without a profile or `EXPLAIN ANALYZE` showing the bottleneck, or run a paid ingest during tuning.
+- Bind `pprof` to a public/non-loopback listener by default or expose it without the explicit opt-in flag.
 
 ## Common rationalizations
 
@@ -207,6 +296,11 @@ Rejected findings are recorded as `rejected` and are not worked on.
 | "I'll put the report in `docs/` so it's easy to read." | Reports over the live corpus live only under `backend/evals/out/`. |
 | "The test can hit the real model once." | No test calls a paid API. Use neutral fixtures. |
 | "Last run passed, I only need to look for new failures." | Confirm no regression on every previously passing dimension of each re-run question and record it. |
+| "The beta tester said it's wrong, so it's a bug." | Check the bundle's cited passage and evidence; label confirmed, debatable or unsupported before proposing anything. |
+| "One tester disliked this, let's change the prompt." | Cluster repeated patterns separately from one-off opinions; report both, then wait for approval. |
+| "Let's bump `shared_buffers`/`work_mem` or add an index first." | Profile read-only first; change only what `pg_stat_statements`, spill stats or `EXPLAIN ANALYZE` justify, and measure before/after. |
+| "Turn pprof on and expose it on the API port." | Keep it opt-in, loopback-only by default, outside auth/OpenAPI; no env override. |
+| "Tune relevance and chunk size alongside the GUCs." | Operational tuning first; relevance/RAG parameter changes only with controlled retrieval evals. |
 
 ## Red flags
 
@@ -217,6 +311,9 @@ Rejected findings are recorded as `rejected` and are not worked on.
 - A finding with no class or no evidence
 - A subsequent run with no explicit regression check against the prior run
 - A tracked file carrying live corpus text or a private term
+- A beta-feedback finding marked `confirmed` without the bundle's cited passage/evidence checked
+- A GUC, index or query change with no profile/plan evidence, or a `pprof` listener reachable beyond loopback by default
+- Host-specific values (container/stack names, memory limits, measured numbers) written into tracked files
 
 ## Under pressure
 
@@ -237,3 +334,6 @@ Rejected findings are recorded as `rejected` and are not worked on.
 - [ ] Every finding has a class, evidence and `pending` status
 - [ ] No code, prompt or harness file was changed without an approved finding
 - [ ] No tracked file carries private material
+- [ ] Beta-feedback findings were checked against each bundle's cited passage and evidence, clustered apart from one-offs, and labelled confirmed/debatable/unsupported
+- [ ] Performance profiling ran read-only first; every GUC/index/query change cites its `pg_stat_statements`, spill or `EXPLAIN ANALYZE` evidence, and Go profiles used the opt-in loopback-only `pprof` surface
+- [ ] Relevance/RAG parameter changes were validated with controlled retrieval evals; host-specific values stayed local

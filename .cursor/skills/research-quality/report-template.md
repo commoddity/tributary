@@ -26,6 +26,27 @@
 | --- | --- | --- | --- |
 | {{question}} | {{pool_id}} | {{method}} | {{harness_version}} |
 
+## Beta-feedback intake
+
+Fill only when exported bundles under `backend/evals/out/beta-feedback/` were read.
+Cluster repeated patterns separately from one-off opinions; label every point
+`confirmed`, `debatable` or `unsupported` after checking it against the cited
+passage and evidence.
+
+| Bundle id | Source method | Tester point | Checked against passage | Label | Cluster / one-off |
+| --- | --- | --- | --- | --- | --- |
+| {{bundle_id}} | {{source_method}} | {{tester_point}} | {{passage_check}} | {{label}} | {{cluster_kind}} |
+
+## Performance evidence
+
+Fill only when Go (pprof) or Postgres/ParadeDB profiling ran under load. Record the
+bottleneck, the evidence, and the before/after measurement. Concrete host values
+stay on the operator's machine; this report lives under the gitignored output path.
+
+| Surface | Bottleneck | Evidence (profile / `EXPLAIN ANALYZE` / stats) | Before | After | Status |
+| --- | --- | --- | --- | --- | --- |
+| {{surface}} | {{bottleneck}} | {{evidence}} | {{before}} | {{after}} | {{performance_status}} |
+
 ## Findings
 
 ### Finding {{finding_id}}
