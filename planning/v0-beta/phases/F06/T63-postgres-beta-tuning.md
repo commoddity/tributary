@@ -83,6 +83,21 @@ general and anonymous.
       updates for capturing CPU, heap, goroutine, block and mutex profiles under load
       and tuning the VPS API; no secrets or PII in profile logs; `make verify` and
       `make verify-all` green.
+- [ ] Carry forward the Phase 3 F05 profiling evidence (report:
+      `backend/evals/out/research-quality/t30-phase3/review.md`; raw notes
+      `TUNING_NOTES.md`): (a) the image auto-tuner sized `shared_buffers`/parallel
+      workers to host RAM despite a much smaller container cap, with `memory.peak`
+      above the cap and swap disabled — persistent overrides and a correctly sized
+      container are required before beta; (b) a research-suggestions query joining
+      `documents.title = w.title` had no index on `title` and drove ~120 full table
+      scans per call (~463 s cumulative), and the fingerprint `count(*)`/`max(updated_at)`
+      scan plus the `documents` 14.7% dead-tuple/stale-autovacuum state need evidence-
+      backed indexes and maintenance; (c) BM25 top-K launched 8 parallel workers for a
+      small top-K result, and `chunk_embeddings` lacked an index on `embedding_set_id`
+      alone; (d) the API's 1 s idle worker poll (`ClaimResearchJob`) produced ~532k
+      sequential scans on `research_jobs` — verify a partial runnable index/backoff;
+      (e) Go pprof showed the API is I/O-bound (0.2–0.3% CPU, ~23 MB heap, bounded
+      goroutines) and the opt-in loopback pprof surface added no measurable cost.
 
 ## Verification
 

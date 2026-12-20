@@ -1,0 +1,87 @@
+# T64 — Apply a per-call reasoning-effort and temperature policy
+
+**Status**: Pending
+**Feature**: F05
+**Parent INDEX**: [INDEX.md](../INDEX.md)
+**Depends-on**: T30
+**Next**: —
+**Layer**: L5
+**Behavior change**: yes
+**Irreversible**: no
+
+## Description
+
+Path: the research flow spends reasoning tokens on mechanical extraction calls that
+do not benefit from deep thinking, and its writer can exhaust its output budget on
+reasoning before emitting the report JSON. The assistant applies a per-call
+reasoning-effort and temperature policy — one call site at a time, measured against a
+baseline on the same eval questions — and fixes the writer's budget starvation
+independently of any quality change, recording each call's policy where the debug
+bundle exposes it.
+
+## Status History
+
+| Timestamp | Event | From | To | Details | User |
+| --------- | ----- | ---- | -- | ------- | ---- |
+| 2026-12-20 | created | — | Pending | stub from F05 intent decision 16 (Phase 3 eval audit) | |
+
+## Requirements
+
+- [ ] Baseline first: per-operation reasoning/output/input token usage and wall time
+      from `research_trace`/`usage_events` on the four-method eval set (no paid call
+      beyond the existing confirmed cap and human yes).
+- [ ] Fix the research writer's budget starvation without changing its reasoning
+      policy: when `writeTokens` is already at the 32k `max_tokens` ceiling and the
+      answer stops at `length`, retry with `ReasoningEffortLow` (or raise the
+      effective output budget only if the provider allows), and never skip the retry
+      because the doubled value is still at the cap.
+- [ ] Apply `NoThinking: true` to the mechanical/extractive calls: sub-question query
+      rewrite, harvest shortlist, and simple-retrieval judge. Verify parse-error
+      rates, empty/truncated shortlists and all 16 rubric dimensions do not regress.
+- [ ] Apply `ReasoningEffortLow` (and later test `NoThinking`) to the reviewer and the
+      simple-retrieval writer after the extractive calls are proven neutral-positive.
+- [ ] When a call is switched to `NoThinking`, test temperature `0–0.2` as a separate
+      round; do not change temperature on thinking-enabled calls (it is ignored by the
+      provider and cannot be measured).
+- [ ] Keep thinking enabled on the research writer, draft repair, planner, and eval
+      judges/reading calls; a judge change must never share a round with a writer
+      change (judge-agreement tooling validates it first).
+- [ ] Record each call's reasoning/token policy in the debug bundle so an eval round
+      is attributable to a specific policy rather than guessed from prompts.
+- [ ] Default policy keeps thinking on everywhere; each policy change is one variable
+      per eval round on the same four questions, with a test pinning the request fields
+      (`NoThinking`, `ReasoningEffort`, `Temperature`) at each changed call site.
+- [ ] `make verify` green; no test/lint/CI calls a paid API.
+
+## Verification
+
+- `go -C backend test ./model/ ./research/` and `make verify` green.
+- Eval rounds recorded with before/after per-kind token usage and rubric scores on
+  the same four questions under the confirmed cost cap.
+- Definition of done: `planning/checklists/definition-of-done.md`.
+
+## Notes
+
+- DeepSeek facts (fetched 2026-12-20, `https://api-docs.deepseek.com/guides/thinking_mode/`):
+  thinking is on by default at effort `high`; `reasoning_effort` maps `minimal`/`low`
+  to `low` and `medium`/`high`/`xhigh` to `high`; `temperature`, `presence_penalty`
+  and `frequency_penalty` are ignored while thinking is on; `NoThinking: true`
+  (`thinking: {"type": "disabled"}`) is the only lever and the only state where
+  temperature acts.
+- Existing levers already exist on `model.GenerateRequest` (`ReasoningEffort`,
+  `NoThinking`, `Temperature`); `deepseekConfig` in `backend/model/genkit.go` already
+  forwards all three. The change is per-call policy at the call sites named in the
+  requirements, not new model-layer work.
+- Call-site inventory (file:line captured 2026-12-20 before the policy changes):
+  plan draft `planner.go`, plan revise `planner.go`, plan relations `relations.go`,
+  sub-question rewrite `subquestion_edit.go`, harvest shortlist/read `harvest.go`,
+  research writer/draft repair/reviewer `write.go`, simple-retrieval judge/writer
+  `simple.go`, clarify `clarify/engine.go`, suggestions `suggestions.go` (already
+  `NoThinking: true` + `0.9`).
+- The writer failure mode: reasoning tokens count against `MaxTokens`; a large
+  build-a-timeline prompt pegged `writeTokens` at 32k, reasoning consumed 28,969–31,900
+  tokens, and the JSON report truncated (`report json: unexpected end of JSON input`),
+  with the retry skipped because `writeTokens(...) * 2` also clamped to 32k.
+- Do not touch eval judges/reading/claims/controls without judge-agreement checks;
+  they move the measuring instrument.
+  Exact questions and run details for paid re-runs stay under the gitignored eval output.

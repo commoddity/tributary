@@ -1,6 +1,6 @@
 # T30 — F05 proof
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F05
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T29
@@ -22,6 +22,7 @@ runs were never recorded.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-16 | created | — | Pending | stub from the confirmed F05 intent | |
 | 2026-12-19 | planned | Pending | Planned | execution plan filled on v0b-F05-T30-f05-proof | |
+| 2026-12-20 | completed | Planned | Done | Phase 3 report, tuning evidence and F05 learnings recorded; INDEX ✅ | |
 
 ## Requirements
 
@@ -39,6 +40,15 @@ runs were never recorded.
 - [ ] No test, lint or CI step calls a paid API; the private-term scan is clean; gaps
       found while walking the path are fixed here.
 - [ ] `make verify-all` green.
+
+## Learnings
+
+Captured in `planning/v0-beta/learnings/F05.md`. The 16 Phase 1–2 passes fixed
+F1–F26 and reached 100%; Phase 3 on a fresh four-question set scored 48/48 in
+rounds 1–3 and 45/48 in round 4, surfacing actor-only `compare-sources` plan
+rejection, writer reasoning-token starvation at the 32k cap, and an orphaned
+after-422 job. Phase 3 Go/Postgres evidence is carried into F06 T63; the per-call
+reasoning/temperature policy is carried into T64.
 
 ## Verification
 
@@ -234,3 +244,9 @@ and a home-stack rebuild to pick up the eval method change)
 | --- | --- | --- |
 | 1 | `V0B F05 T30 S1 Record the F05 proof plan and start the task.` | `d284a261` |
 | 2 | `V0B F05 T30 S2 Honor a question's method in the research eval arm.` | — |
+| 25 | `V0B F05 T30 S25 Wait longer than one slow job in API-mode evaluation polling.` | `fe540905` |
+
+## Manual test
+
+- Dry-run a four-method set: `tributary-cli eval run --set <set.yaml> --out <dir> --baselines research --max-cost <cap> --dry-run`.
+- With the API started as `tributary serve --pprof`, capture `curl -sS http://127.0.0.1:6060/debug/pprof/heap` while a research job runs.

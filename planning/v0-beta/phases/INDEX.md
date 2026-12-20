@@ -23,7 +23,7 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | F02 | Release pipeline and published container images | horizontal layers (PR-title gate and versioning → image builds and publish → release proof and self-hosting docs) | [`v0-beta/intents/F02.md`](../intents/F02.md) (Confirmed) | T08–T10 |
 | F03 | Home-server corpus database and local Compose stack | vertical user paths (home Compose up → real corpus ingest → query/research/clarify proof) | [`v0-beta/intents/F03.md`](../intents/F03.md) (Confirmed) | T11–T13 |
 | F04 | Simple Retrieval method | vertical user paths (method exists and answers → judge and citations → UI setup and answer rendering → example pool → follow-up → proof) | [`v0-beta/intents/F04.md`](../intents/F04.md) (Confirmed) | T14–T19 |
-| F05 | North Star research quality | vertical user paths (run methods → review report → approve finding → fix with test) | [`v0-beta/intents/F05.md`](../intents/F05.md) (Confirmed) | T20–T30 |
+| F05 | North Star research quality | vertical user paths (run methods → review report → approve finding → fix with test) | [`v0-beta/intents/F05.md`](../intents/F05.md) (Confirmed) | T20–T30, T64 |
 | F06 | Public VPS deployment | horizontal layers (public TLS host → persistent sessions → reverse tunnel → home ingest and backup/verify → proof on the VPS) | [`v0-beta/intents/F06.md`](../intents/F06.md) (Confirmed) | T50–T55, T63 |
 | F07 | Docs site | horizontal layers (track structure → diagrams/F15 → learnings curation → additions and runbooks → proof) | [`v0-beta/intents/F07.md`](../intents/F07.md) (Confirmed) | T31–T44 |
 | F08 | Research quality judged by people who asked the questions | vertical user paths (peer asks → report runs → peer grades → agreement published; tester rates report and citations → done freezes snapshot → survey and citation feedback submitted → admin exports JSONL → improvement skill critiques feedback → human-approved fix) | [`v0-beta/intents/F08.md`](../intents/F08.md) (Confirmed) | T45–T62 |
@@ -63,7 +63,7 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | T27 | F05 | [Add the clarification eval arm](./F05/T27-clarification-eval-arm.md) | ✅ | T26 | T28 | L7 | Grounded short answers in the eval runner |
 | T28 | F05 | [Create the research-quality skill and report template](./F05/T28-research-quality-skill.md) | ✅ | T27 | T29 | L6 | Three methods, review report, human approval gate |
 | T29 | F05 | [Add the beta-tester feedback intake template](./F05/T29-beta-feedback-intake.md) | ✅ | T28 | T30 | L6 | Free-form tester reports map to the finding list |
-| T30 | F05 | [F05 proof](./F05/T30-f05-proof.md) | Planned | T29 | T31 | L8 | Full pass with cap; one approved finding fixed with a test |
+| T30 | F05 | [F05 proof](./F05/T30-f05-proof.md) | ✅ | T29 | T31 | L8 | Full pass with cap; one approved finding fixed with a test |
 | T31 | F07 | [Reorganize the docs site into three audience tracks](./F07/T31-docs-audience-tracks.md) | Pending | T30 | T32 | L6 | Three tracks; Reference and Decisions under Technical |
 | T32 | F07 | [Pin the Archify renderer](./F07/T32-pin-archify.md) | Pending | T31 | T33 | L6 | Moved from old F15 T81; Archify v3.3.5 in a gitignored cache |
 | T33 | F07 | [Publish the runtime architecture diagram](./F07/T33-architecture-diagram.md) | Pending | T32 | T34 | L7 | Moved from old F15 T82; Architecture page iframe |
@@ -97,6 +97,7 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | T60 | F08 | [Admin feedback API and JSONL export](./F08/T60-admin-api-jsonl-export.md) | Pending | T59 | T61 | L6 | Admin-only read routes; `tributary-cli` self-contained JSONL export under gitignored path |
 | T61 | F08 | [Beta-feedback improvement skill](./F08/T61-improvement-skill.md) | Pending | T60 | T62 | L6 | Extends latest F05 skill; clusters patterns, critiques claims against evidence, approval gate |
 | T62 | F08 | [F08 beta-feedback proof](./F08/T62-f08-beta-feedback-proof.md) | Pending | T61 | T50 | L8 | Flag/permission gating, immutable snapshot with follow-ups and debug data, export, skill dry run |
+| T64 | F05 | [Apply a per-call reasoning-effort and temperature policy](./F05/T64-llm-reasoning-policy.md) | Pending | T30 | — | L5 | Mechanical calls `NoThinking`; writer budget fix; policy recorded |
 
 No moved stubs remain awaiting numbering.
 
