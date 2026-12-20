@@ -54,7 +54,7 @@ func TestResearchWritePrompt_keepsASecondarySummaryAsCommentary(t *testing.T) {
 		t.Fatalf("load: %v", err)
 	}
 	lower := strings.ToLower(body)
-	for _, want := range []string{"scholar's summary", "as the later commentator reads", "secondary author's report"} {
+	for _, want := range []string{"scholar's summary", "as the later commentator reads", "secondary author's report", "name the source of a figure", "do not attribute that figure to the outlet"} {
 		if !strings.Contains(lower, want) {
 			t.Errorf("the research write prompt does not mention %q", want)
 		}
