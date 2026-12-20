@@ -40,7 +40,7 @@ func TestResearchWritePrompt_pinsEachSpecificInAPackedSentence(t *testing.T) {
 		t.Fatalf("load: %v", err)
 	}
 	lower := strings.ToLower(body)
-	for _, want := range []string{"packs several specifics", "every one of them stated", "do not widen a list of measures", "do not add an item", "same work or carry the same title", "copy a nearby id"} {
+	for _, want := range []string{"packs several specifics", "every one of them stated", "do not widen a list of measures", "do not add an item", "same work or carry the same title", "copy a nearby id", "same document as [n], a different passage"} {
 		if !strings.Contains(lower, want) {
 			t.Errorf("the research write prompt does not mention %q", want)
 		}

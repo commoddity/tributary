@@ -56,6 +56,35 @@ func TestWriterPrompt_evidenceBlockShape(t *testing.T) {
 	t.Logf("evidence block:\n%s", clip(evidenceSectionOf(prompt), 700))
 }
 
+func TestWriterPrompt_marksSameDocumentNeighbours(t *testing.T) {
+	m := &requestModel{text: `{"summary":"s","sections":[],"synthesis":null,"contradictions":[],"open_questions":[]}`}
+	if _, err := Write(context.Background(), store.ResearchJob{
+		ID: uuidMust(t), Question: "q", Method: "literature-review",
+	}, samplePlan(), 1, WriteDeps{
+		Model: m, Loader: prompts.Loader{}, Store: &reportMem{rows: []store.EvidenceRow{
+			{ChunkID: 11, DocumentID: 7, Title: "A Work", SourceName: "A Source", Quote: "First passage."},
+			{ChunkID: 12, DocumentID: 7, Title: "A Work", SourceName: "A Source", Quote: "Second passage."},
+			{ChunkID: 13, DocumentID: 8, Title: "Other", SourceName: "A Source", Quote: "Elsewhere."},
+			{ChunkID: 14, DocumentID: 7, Title: "A Work", SourceName: "A Source", Quote: "Third passage."},
+		}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	prompt := m.req.Messages[0].Content
+	if !strings.Contains(prompt, "Same document as [11], a different passage: cite this id only for what this passage says.\nSecond passage.") {
+		t.Errorf("the writer is not told that [12] is a sibling passage of [11]:\n%s", evidenceSectionOf(prompt))
+	}
+	if !strings.Contains(prompt, "Same document as [11], a different passage: cite this id only for what this passage says.\nThird passage.") {
+		t.Errorf("every later passage of the same document is not marked as a sibling:\n%s", evidenceSectionOf(prompt))
+	}
+	if strings.Contains(prompt, "Same document as [13]") || strings.Contains(prompt, "Same document as [11], a different passage: cite this id only for what this passage says.\nElsewhere.") {
+		t.Errorf("the label leaked onto another document:\n%s", evidenceSectionOf(prompt))
+	}
+	if got := strings.Count(evidenceSectionOf(prompt), "Same document as"); got != 2 {
+		t.Errorf("sibling hints = %d, want 2 (one for [12], one for [14]):\n%s", got, evidenceSectionOf(prompt))
+	}
+}
+
 // evidenceSectionOf returns everything from the evidence heading, so a failing test prints
 // the part that matters rather than the whole instruction preamble.
 func evidenceSectionOf(prompt string) string {

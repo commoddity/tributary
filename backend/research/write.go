@@ -190,6 +190,12 @@ type ReportStore interface {
 
 func evidenceBlock(ctx context.Context, rows []store.EvidenceRow, d WriteDeps) string {
 	var b strings.Builder
+	firstByDoc := make(map[int64]int64, len(rows))
+	for _, row := range rows {
+		if _, seen := firstByDoc[row.DocumentID]; !seen && row.DocumentID != 0 {
+			firstByDoc[row.DocumentID] = row.ChunkID
+		}
+	}
 	for _, row := range rows {
 		text := row.Quote
 		if d.PassageText != nil {
@@ -200,6 +206,9 @@ func evidenceBlock(ctx context.Context, rows []store.EvidenceRow, d WriteDeps) s
 		fmt.Fprintf(&b, "\n[%d] %s · %s\n", row.ChunkID, row.SourceName, row.Title)
 		if prov := evidenceProvenance(row); prov != "" {
 			fmt.Fprintf(&b, "%s\n", prov)
+		}
+		if first, ok := firstByDoc[row.DocumentID]; ok && first != row.ChunkID {
+			fmt.Fprintf(&b, "Same document as [%d], a different passage: cite this id only for what this passage says.\n", first)
 		}
 		if len(text) > evidenceContextChars {
 			fmt.Fprintf(&b, "%s (clipped)\n", clip(text, evidenceContextChars))
