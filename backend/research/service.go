@@ -820,7 +820,7 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 		step = StepResult{Next: Writing, Reason: reasonReviewRewrite}
 		s.nextDraftNotes = draftNotes
 		s.noteRewrite(ctx, job, draftNotes)
-	case len(draft.Unsupported) > 0 && job.ReviewRounds >= gapRoundCap && job.ReviewRounds < rewriteRoundCap && job.SpendUSD < job.BudgetUSD:
+	case len(draft.Unsupported) > 0 && job.ReviewRounds < rewriteRoundCap && job.SpendUSD < job.BudgetUSD:
 		step = StepResult{Next: Writing, Reason: reasonReviewRewrite}
 		s.nextDraftNotes = draftNotes
 		s.noteRewrite(ctx, job, draftNotes)

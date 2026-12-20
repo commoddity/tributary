@@ -92,6 +92,29 @@ func TestAnUnsupportedClaimGetsTheLastReviewRound(t *testing.T) {
 	}
 }
 
+func TestAnUnsupportedClaimAfterAGapRoundRewrites(t *testing.T) {
+	svc, writer := reviewStepService(t,
+		`{"unsupported":["the report claims a 1962 date no passage states"],"gaps":[]}`)
+	job := store.ResearchJob{ID: uuid.New(), Question: "Q", BudgetUSD: 1.0, SpendUSD: 0.1, ReviewRounds: 1}
+
+	step, err := svc.reviewStep(context.Background(), job)
+	if err != nil {
+		t.Fatalf("reviewStep: %v", err)
+	}
+	if step.Next != Writing {
+		t.Fatalf("next = %v, want writing: a gap round already used the harvest edge, so the unsupported claim gets the writer", step.Next)
+	}
+	if step.Reason != reasonReviewRewrite {
+		t.Fatalf("reason = %q, want %q", step.Reason, reasonReviewRewrite)
+	}
+	if len(svc.nextDraftNotes) != 1 || !strings.Contains(svc.nextDraftNotes[0], "1962 date") {
+		t.Fatalf("notes = %v, want the unsupported claim carried to the writer", svc.nextDraftNotes)
+	}
+	if len(writer.turns) != 1 || !strings.Contains(writer.turns[0].Content, "no new search") {
+		t.Fatalf("the thread does not say the rewrite made no new search: %+v", writer.turns)
+	}
+}
+
 func TestAnUnsupportedClaimStillWrittenAtTheRoundCap(t *testing.T) {
 	svc, _ := reviewStepService(t,
 		`{"unsupported":["the report still claims a 1962 date"],"gaps":[]}`)
@@ -109,7 +132,7 @@ func TestAnUnsupportedClaimStillWrittenAtTheRoundCap(t *testing.T) {
 	}
 }
 
-func TestADraftingFindingIsRewrittenOnlyOnce(t *testing.T) {
+func TestADraftingFindingRewritesUntilTheRewriteCap(t *testing.T) {
 	svc, _ := reviewStepService(t,
 		`{"unsupported":["the report still claims a 1975 coup"],"gaps":[]}`)
 	job := store.ResearchJob{ID: uuid.New(), Question: "Q", BudgetUSD: 1.0, ReviewRounds: 1}
@@ -118,11 +141,11 @@ func TestADraftingFindingIsRewrittenOnlyOnce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reviewStep: %v", err)
 	}
-	if step.Next != Done {
-		t.Fatalf("next = %v, want done: a second rewrite of the same draft would never converge", step.Next)
+	if step.Next != Writing {
+		t.Fatalf("next = %v, want writing: a drafting finding rewrites until the rewrite round cap", step.Next)
 	}
-	if step.Reason != reasonReviewGapsUnresolved {
-		t.Fatalf("reason = %q, want the unresolved marker", step.Reason)
+	if step.Reason != reasonReviewRewrite {
+		t.Fatalf("reason = %q, want %q", step.Reason, reasonReviewRewrite)
 	}
 }
 
