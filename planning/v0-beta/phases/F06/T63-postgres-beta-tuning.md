@@ -1,6 +1,6 @@
 # T63 — Tune the production Postgres container and RAG workload
 
-**Status**: InProgress
+**Status**: ✅
 **Feature**: F06
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T44, T49
@@ -27,6 +27,7 @@ general and anonymous.
 | 2026-12-20 | created | — | Pending | stub from F06 tuning review | |
 | 2026-12-20 | planned | Pending | Planned | execution plan filled on v0b-F05-T30-f05-proof (T44/T49 waived by human) | |
 | 2026-12-20 | started | Planned | InProgress | execution starting on current branch per human choice | |
+| 2026-12-20 | completed | InProgress | ✅ | 8 slices committed; `make verify` green | |
 
 ## Requirements
 
@@ -353,6 +354,30 @@ general and anonymous.
 
 | S | Subject | SHA |
 | --- | --- | --- |
-| 1 | `V0B F06 T63 S1 Record the T63 execution plan and INDEX state.` | — |
+| 1 | `V0B F06 T63 S1 Record the T63 execution plan and INDEX state.` | `c3107cf6` |
+| 2 | `V0B F06 T63 S2 Size the local Postgres container and override ParadeDB auto-tuning.` | `79bbf39b` |
+| 3 | `V0B F06 T63 S3 Add evidence-backed title, embedding-set and updated-at indexes.` | `baf889e3` |
+| 4 | `V0B F06 T63 S4 Back off the research worker poll when no job is runnable.` | `735e88c4` |
+| 5 | `V0B F06 T63 S5 Require compare-sources plans to name works, not only an actor.` | `9b46bc14` |
+| 6 | `V0B F06 T63 S6 Retry a length-starved writer at low reasoning effort.` | `10e535e9` |
+| 7 | `V0B F06 T63 S7 Cancel a job whose initial plan fails validation.` | `9043bc03` |
+| 8 | `V0B F06 T63 S8 Document the beta database and worker tuning guidance.` | `14adcac7` |
+
+## Verification
+
+- `make verify` green on `v0b-F05-T30-f05-proof` (lint, comments, boundaries, numerals, subject, guard, channels, e2e-live, release, sqlc-check, backend tests, web lint/typecheck/test/build, backend build, fixture-term scan).
+- `make docs` green after the self-hosting tuning guidance edit.
+- Unit tests added: `backend/database/migrations/tuning_indexes_test.go`, `backend/research/hub_test.go` (idle backoff), `backend/research/plan_contract_test.go` (actor-centred compare-sources retry), `backend/research/write_test.go` / `write_truncation_test.go` (length retry at the 32k ceiling with low reasoning effort), `backend/research/service_test.go` (plan-invalid start cancels the job).
+- Local Compose DB verification recorded on the operator machine: `PDB_TUNE=false` plus explicit GUCs applied, `shared_buffers`/`work_mem`/`effective_cache_size` match the overrides, memory current/peak under the 6 GB limit with swap disabled, `pg_isready` healthy, `/readyz` ok, and the new indexes present as valid.
+
+## Files Modified
+
+- `docker/compose/compose.yaml` — `PDB_TUNE=false`, explicit `-c` GUCs, `mem_limit`/`memswap_limit: 6g`, `shm_size: 1gb`.
+- `backend/database/migrations/00033_tuning_indexes.sql` + `tuning_indexes_test.go` — evidence-backed indexes and autovacuum settings.
+- `backend/research/hub.go` + `hub_test.go` — idle worker poll backoff to 5 s.
+- `backend/research/planner.go`, `backend/prompts/research_plan.prompt` (v16), `backend/skills/examples/compare-sources.md`, `backend/research/plan_contract_test.go` — P3-1 compare-sources actor contract.
+- `backend/research/write.go`, `write_test.go`, `write_truncation_test.go` — P3-2 writer low-effort retry at the 32k ceiling.
+- `backend/research/service.go`, `service_test.go` — P3-4 cancel a job whose initial plan fails validation.
+- `docs/src/content/docs/self-hosting/index.md` — operator tuning guidance.
 
 

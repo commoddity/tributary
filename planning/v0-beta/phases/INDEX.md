@@ -83,7 +83,7 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | T47 | F08 | [Record report-preference pairs separately](./F08/T47-preference-pairs.md) | Pending | T46 | T48 | L7 | Preferences never pooled with rubric grades |
 | T48 | F08 | [Publish human-versus-judge agreement and inspect disagreements](./F08/T48-agreement-and-disagreements.md) | Pending | T47 | T49 | L7 | `CohenKappa`, calibrated docs page, rubric version |
 | T49 | F08 | [F08 proof](./F08/T49-f08-proof.md) | Pending | T48 | T63 | L8 | Moved from old F17 T92; 30 human grades, calibrated agreement |
-| T63 | F06 | [Tune the production Postgres container and RAG workload](./F06/T63-postgres-beta-tuning.md) | InProgress | T44, T49 | T50 | L1 | Memory/swap guardrails, query profiling, evidence-backed PG/BM25/vector tuning; read six tuning references |
+| T63 | F06 | [Tune the production Postgres container and RAG workload](./F06/T63-postgres-beta-tuning.md) | ✅ | T44, T49 | T50 | L1 | Memory/swap guardrails, query profiling, evidence-backed PG/BM25/vector tuning; read six tuning references |
 | T50 | F06 | [Deploy the VPS TLS host](./F06/T50-vps-tls-host.md) | Pending | T63 | T51 | L6 | Ingress nginx, HTTPS, env-file secrets |
 | T51 | F06 | [Persist sessions in Postgres](./F06/T51-postgres-sessions.md) | Pending | T50 | T52 | L4 | Opaque cookie; refresh-token-at-rest decision recorded |
 | T52 | F06 | [Run the reverse SSH tunnel as a Compose sidecar](./F06/T52-reverse-tunnel-sidecar.md) | Pending | T51 | T53 | L5 | Profile `tunnel`, restart, health check |
