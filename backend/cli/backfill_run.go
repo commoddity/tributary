@@ -90,7 +90,12 @@ func backfillRun(ctx context.Context, opts BackfillOptions, stdout, stderr io.Wr
 		_, _ = fmt.Fprintln(stderr, "tributary: database url is not configured")
 		return 1
 	}
-	st, err := store.Open(ctx, cfg.DatabaseURL)
+	dbURL, err := preflightDatabase(ctx, cfg.DatabaseURL)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "tributary: database unavailable")
+		return 1
+	}
+	st, err := store.Open(ctx, dbURL)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "tributary: database unavailable")
 		return 1

@@ -139,6 +139,12 @@ steps, and a `timing.json` under the output directory records per-job wall-clock
 and state transitions for profiling. Keep API mode sequential and under the same
 confirmed cap.
 
+When the host CLI opens Postgres directly (judging, spend, report and bundle
+reads), it pings `TRIBUTARY_DB__URL` before any paid work. If that URL names the
+Compose service host `db` and it does not resolve on the host, the CLI retries
+the same URL with `127.0.0.1` on the published port, so a `.env` written for
+containers works unchanged from the host.
+
 ### 5. Inspect the reports and bundles
 
 Read `report.json` and the per-question bundles under

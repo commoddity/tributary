@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/url"
 	"os"
 	"os/signal"
@@ -166,7 +167,12 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "tributary: database url is not configured; set TRIBUTARY_DB__URL")
 		return 1
 	}
-	st, err := store.Open(ctx, cfg.DatabaseURL)
+	dbURL, err := preflightDatabase(ctx, cfg.DatabaseURL)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	st, err := store.Open(ctx, dbURL)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: database unavailable (%s)\n", databaseLabel(cfg.DatabaseURL))
 		return 1
@@ -1524,6 +1530,54 @@ func databaseLabel(raw string) string {
 		db = "?"
 	}
 	return fmt.Sprintf("host %s, database %s", u.Host, db)
+}
+
+func databaseHint(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() != "db" {
+		return ""
+	}
+	port := u.Port()
+	if port == "" {
+		port = "5432"
+	}
+	return fmt.Sprintf(" (Compose service host \"db\" does not resolve on the host; point TRIBUTARY_DB__URL at 127.0.0.1:%s)", port)
+}
+
+func composeHostURL(raw string) (string, bool) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() != "db" {
+		return raw, false
+	}
+	port := u.Port()
+	if port == "" {
+		port = "5432"
+	}
+	u.Host = net.JoinHostPort("127.0.0.1", port)
+	return u.String(), true
+}
+
+func preflightDatabase(ctx context.Context, raw string) (string, error) {
+	pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := pingDatabase(pingCtx, raw); err == nil {
+		return raw, nil
+	}
+	if loopback, ok := composeHostURL(raw); ok {
+		if err := pingDatabase(pingCtx, loopback); err == nil {
+			return loopback, nil
+		}
+	}
+	return raw, fmt.Errorf("database unavailable (%s)%s", databaseLabel(raw), databaseHint(raw))
+}
+
+func pingDatabase(ctx context.Context, raw string) error {
+	st, err := store.Open(ctx, raw)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	return st.Ping(ctx)
 }
 
 // evalLabelSheet writes the two files a person needs to label answers.

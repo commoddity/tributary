@@ -136,7 +136,11 @@ func runRegressionPass(ctx context.Context, opts regressionArgs, set evals.Set, 
 	if cfg.DatabaseURL == "" {
 		return evals.RegressionResult{}, fmt.Errorf("database url is not configured; set TRIBUTARY_DB__URL")
 	}
-	st, err := store.Open(ctx, cfg.DatabaseURL)
+	dbURL, err := preflightDatabase(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return evals.RegressionResult{}, err
+	}
+	st, err := store.Open(ctx, dbURL)
 	if err != nil {
 		return evals.RegressionResult{}, fmt.Errorf("database unavailable (%s)", databaseLabel(cfg.DatabaseURL))
 	}
