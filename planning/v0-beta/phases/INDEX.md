@@ -97,7 +97,7 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | T60 | F08 | [Admin feedback API and JSONL export](./F08/T60-admin-api-jsonl-export.md) | Pending | T59 | T61 | L6 | Admin-only read routes; `tributary-cli` self-contained JSONL export under gitignored path |
 | T61 | F08 | [Beta-feedback improvement skill](./F08/T61-improvement-skill.md) | Pending | T60 | T62 | L6 | Extends latest F05 skill; clusters patterns, critiques claims against evidence, approval gate |
 | T62 | F08 | [F08 beta-feedback proof](./F08/T62-f08-beta-feedback-proof.md) | Pending | T61 | T50 | L8 | Flag/permission gating, immutable snapshot with follow-ups and debug data, export, skill dry run |
-| T64 | F05 | [Apply a per-call reasoning-effort and temperature policy](./F05/T64-llm-reasoning-policy.md) | Pending | T30 | — | L5 | Mechanical calls `NoThinking`; writer budget fix; policy recorded |
+| T64 | F05 | [Apply a per-call reasoning-effort and temperature policy](./F05/T64-llm-reasoning-policy.md) | ✅ | T30 | — | L5 | Mechanical calls `NoThinking`; writer budget fix; policy recorded |
 
 No moved stubs remain awaiting numbering.
 

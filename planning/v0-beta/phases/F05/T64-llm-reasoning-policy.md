@@ -1,6 +1,6 @@
 # T64 — Apply a per-call reasoning-effort and temperature policy
 
-**Status**: Pending
+**Status**: ✅
 **Feature**: F05
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T30
@@ -24,6 +24,8 @@ bundle exposes it.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-20 | created | — | Pending | stub from F05 intent decision 16 (Phase 3 eval audit) | |
+| 2026-12-20 | started | Pending | InProgress | execution starting on current branch after T63 | |
+| 2026-12-20 | completed | InProgress | ✅ | 2 slices committed; `make verify` green | |
 
 ## Requirements
 
@@ -85,3 +87,19 @@ bundle exposes it.
 - Do not touch eval judges/reading/claims/controls without judge-agreement checks;
   they move the measuring instrument.
   Exact questions and run details for paid re-runs stay under the gitignored eval output.
+
+## Commits
+
+| S | Subject | SHA |
+| --- | --- | --- |
+| 1 | `V0B F05 T64 S1 Apply the extractive call policy to rewrite, shortlist and judge.` | `5c387750` |
+| 2 | `V0B F05 T64 S2 Record the per-call reasoning policy in the debug bundle.` | `99f6f655` |
+
+## Completion notes
+
+- Applied `NoThinking: true` + `Temperature: 0` to the three extractive call sites: query rewrite (`subquestion_edit.go`), harvest shortlist (`harvest.go`, including its retry), and simple-retrieval judge (`simple.go`).
+- Simple-retrieval writer now uses `ReasoningEffortLow` + `Temperature: 0`; the reviewer already used `ReasoningEffortLow`.
+- The research writer budget fix (P3-2) landed in T63 S6: a `length` stop at the 32k ceiling retries with `ReasoningEffortLow`.
+- `DefaultPolicies()` in `debug.go` records each call's `ReasoningEffort`/`NoThinking`/`Temperature` under `knobs.policies` in both the conversation and job debug bundles.
+- Tests pin the request fields: `backend/research/llm_policy_test.go` and `backend/research/harvest_salvage_test.go`.
+- No paid eval round was run in this task (no cost cap confirmed); the rubric/token comparison remains for the next live eval round.
