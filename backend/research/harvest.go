@@ -500,12 +500,15 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 
 		shortlist := shortlistPrompt(prompt, job, sub, method, glossary, query, resp.Hits, d.StandingQuestion, shapeFor(plan.Method).everyWorkRead)
 		budget := shortlistTokens(len(shortlist))
+		zero := 0.0
 		choice, gerr := d.Model.Generate(ctx, model.GenerateRequest{
 			Messages:        []model.Message{{Role: "user", Content: shortlist}},
 			MaxTokens:       budget,
 			Role:            model.RoleUtility,
 			AllowShort:      true,
 			ReasoningEffort: model.ReasoningEffortLow,
+			NoThinking:      true,
+			Temperature:     &zero,
 		})
 		if gerr != nil {
 			d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
@@ -525,6 +528,8 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 				Role:            model.RoleUtility,
 				AllowShort:      true,
 				ReasoningEffort: model.ReasoningEffortLow,
+				NoThinking:      true,
+				Temperature:     &zero,
 			})
 			if gerr != nil {
 				d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
