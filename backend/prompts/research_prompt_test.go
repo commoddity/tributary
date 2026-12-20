@@ -40,7 +40,7 @@ func TestResearchWritePrompt_pinsEachSpecificInAPackedSentence(t *testing.T) {
 		t.Fatalf("load: %v", err)
 	}
 	lower := strings.ToLower(body)
-	for _, want := range []string{"packs several specifics", "every one of them stated", "do not widen a list of measures", "travel restrictions"} {
+	for _, want := range []string{"packs several specifics", "every one of them stated", "do not widen a list of measures", "do not add an item"} {
 		if !strings.Contains(lower, want) {
 			t.Errorf("the research write prompt does not mention %q", want)
 		}
@@ -54,7 +54,7 @@ func TestResearchWritePrompt_keepsASecondarySummaryAsCommentary(t *testing.T) {
 		t.Fatalf("load: %v", err)
 	}
 	lower := strings.ToLower(body)
-	for _, want := range []string{"modern scholar's summary of a classic", "as lauesen reads", "secondary author's report"} {
+	for _, want := range []string{"scholar's summary", "as the later commentator reads", "secondary author's report"} {
 		if !strings.Contains(lower, want) {
 			t.Errorf("the research write prompt does not mention %q", want)
 		}
@@ -82,7 +82,7 @@ func TestResearchWritePrompt_keepsAMarkerOnItsOwnClaim(t *testing.T) {
 		t.Fatalf("load: %v", err)
 	}
 	lower := strings.ToLower(body)
-	for _, want := range []string{"not just a nearby one", "does not state", "move a term from the subject", "lacks passages for a work", "in february this year", "no wider than the passage", "named thesis", "labour\naristocracy"} {
+	for _, want := range []string{"not just a nearby one", "does not state", "move a term from the subject", "lacks passages for a work", "in february this year", "no wider than the passage", "named thesis", "without naming the label"} {
 		if !strings.Contains(lower, want) {
 			t.Errorf("the research write prompt does not mention %q", want)
 		}
