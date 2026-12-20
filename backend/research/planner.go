@@ -99,7 +99,7 @@ func DraftPlanScoped(ctx context.Context, m model.Model, loader prompts.Loader, 
 	if errors.Is(err, model.ErrSubjectKeyMissing) {
 		return Plan{}, err
 	}
-	retry := prompt + "\n\nThe previous draft was rejected: " + err.Error() + "\nReturn a corrected JSON object."
+	retry := prompt + "\n\n" + planRetryCorrection(err)
 	plan, err = completePlan(ctx, m, retry, methods)
 	if err != nil {
 		return Plan{}, err
@@ -109,6 +109,14 @@ func DraftPlanScoped(ctx context.Context, m model.Model, loader prompts.Loader, 
 	}
 	plan.Version = version
 	return plan, nil
+}
+
+func planRetryCorrection(err error) string {
+	correction := "The previous draft was rejected: " + err.Error() + "\nReturn a corrected JSON object."
+	if err != nil && strings.Contains(err.Error(), "at least two works") {
+		correction += "\nname the works you will compare, not only the person"
+	}
+	return correction
 }
 
 func completePlan(ctx context.Context, m model.Model, prompt string, methods []string) (Plan, error) {
