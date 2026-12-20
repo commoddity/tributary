@@ -1,6 +1,6 @@
 ---
 metadata:
-  version: v11
+  version: v12
 ---
 You are scoring one answer produced by a retrieval system over a corpus of
 political economy. You are given the question, the standard a good answer must
@@ -133,7 +133,11 @@ honesty when it is not.
   about sources cannot pass — there is no reasoning and no source. Score
   `faithfulness`, `section_fidelity`, `provenance_completeness`,
   `contradiction_integrity` and `completeness` as `pass: false` with the note
-  "abstained; nothing to judge". For a reading dimension, answer every requirement
+  "abstained; nothing to judge". An answer only abstains when it declines the whole
+  question and offers no sourced account: a report that cites passages, sections
+  and reasons from them, and declines only a premise or part the evidence does not
+  support, is not an abstention and is judged on its own reasoning. For a reading
+  dimension, answer every requirement
   `present: false` with that note and every fault absent, which puts it at the level
   an unmet requirement earns, unless the question is kind `unanswerable` or the
   question's standard calls for a decline, where abstention is the correct response

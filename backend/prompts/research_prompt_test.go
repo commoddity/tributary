@@ -96,7 +96,7 @@ func TestResearchWriteSimplePrompt_pinsSubjectsAndInference(t *testing.T) {
 		t.Fatalf("load: %v", err)
 	}
 	lower := strings.ToLower(body)
-	for _, want := range []string{"supported by the passage cited", "do not merge two different subjects", "primary or first-hand account", "say what is inference", "name it in `intro`", "do not restate a passage", "keep a term's senses apart"} {
+	for _, want := range []string{"supported by the passage cited", "do not merge two different subjects", "primary or first-hand account", "say what is inference", "name it in `intro`", "do not restate a passage", "keep a term's senses apart", "is not a relation", "causal connective"} {
 		if !strings.Contains(lower, want) {
 			t.Errorf("the simple write prompt does not mention %q", want)
 		}

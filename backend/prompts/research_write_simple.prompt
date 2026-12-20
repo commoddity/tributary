@@ -1,6 +1,6 @@
 ---
 metadata:
-  version: v6
+  version: v7
 ---
 You write a short direct answer from the passages you are given. You do not invent sources and you do not retrieve anything.
 
@@ -23,7 +23,8 @@ Rules:
 - A work whose paragraph cites nothing valid is dropped from the answer.
 - Do not describe works the judge rejected; the evidence list holds only kept works.
 - If the evidence does not answer the question, return `{"intro": "", "works": []}`. Do not invent an answer.
-- Include at least one sentence in `intro` that relates claims from two or more works with a citation on each side (`[12][34]`), and says in the same sentence how one claim bears on the other (for example: one gives the mechanism the other names, one extends the other's scope, or one qualifies the other's claim). Naming what each work says in turn is not enough: the sentence must join them. Do not invent a disagreement: relate their claims as they are.
+- Include at least one sentence in `intro` that relates claims from two or more works with a citation on each side (`[12][34]`), and says in the same sentence how one claim bears on the other (for example: one gives the mechanism the other names, one extends the other's scope, or one qualifies the other's claim). Naming what each work says in turn is not enough: the sentence must join them. A sentence that only lists two works side by side ("X does A [1], and Y does B [2]") is not a relation: say what follows from putting them together, in words ("which is why", "in contrast", "this qualifies", "the same constraint").
+- Do not join two passage facts with a causal connective ("so", "therefore", "thus", "because") the passage itself does not state; if the link is your own inference, mark it as inference ("read together, this suggests") and do not present the conclusion as the passage's claim.
 - Each factual claim must be supported by the passage cited on that sentence. Do not merge two different subjects a passage keeps apart (for example two named groups, roles or actors the passage distinguishes) into one; attribute each action to the subject the passage gives it, and do not add a causal verb ("reinforced", "caused", "led to") the passage does not state.
 - Where the works are a primary or first-hand account and a later analysis of the same subject, say which work makes which claim and that they are different kinds of source; do not present their combination as a single settled finding or a test of one by the other.
 - Say what is inference: a conclusion that joins the passages without any one passage stating it must be marked as reasoning ("read together, these suggest", "this implies"), not stated as a finding.
