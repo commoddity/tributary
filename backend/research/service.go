@@ -366,9 +366,11 @@ type Service struct {
 	Log  *slog.Logger
 	once sync.Once
 	// nextGaps carries a self-review's gaps into the next harvest.
-	nextGaps       []string
-	lastGapText    map[string]string
-	nextDraftNotes []string
+	nextGaps        []string
+	lastGapText     map[string]string
+	nextDraftNotes  []string
+	priorDraftNotes []string
+	priorNotesJob   uuid.UUID
 	// lastUnanswered names the sub-questions the last harvest could not fill,
 	// so the writer can mark them in the report.
 	lastUnanswered    []string
@@ -678,7 +680,13 @@ func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepRes
 	deps := s.Writer
 	deps.Partial = job.SpendUSD >= job.BudgetUSD
 	deps.Unanswered = s.unansweredNames(job.ID, plan)
-	deps.DraftNotes = s.nextDraftNotes
+	if s.priorNotesJob != job.ID {
+		s.priorDraftNotes = nil
+		s.priorNotesJob = job.ID
+	}
+	notes := dedupeNotes(append(append([]string{}, s.priorDraftNotes...), s.nextDraftNotes...))
+	deps.DraftNotes = notes
+	s.priorDraftNotes = notes
 	s.nextDraftNotes = nil
 	if resolver, ok := s.Harvest.Store.(titleResolver); ok {
 		deps.Scope = s.resolveScope(ctx, resolver, plan)
@@ -820,14 +828,17 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 	case len(draft.Gaps) > 0 && job.ReviewRounds < gapRoundCap && job.SpendUSD < job.BudgetUSD:
 		step = StepResult{Next: Harvesting, Reason: reasonReviewGaps}
 		s.nextGaps = draft.Gaps
+		if len(draftNotes) > 0 {
+			s.nextDraftNotes = append(s.nextDraftNotes, draftNotes...)
+		}
 		s.noteReviewLoop(ctx, job, draft.Gaps)
 	case len(draftNotes) > 0 && job.ReviewRounds < 1 && job.SpendUSD < job.BudgetUSD:
 		step = StepResult{Next: Writing, Reason: reasonReviewRewrite}
-		s.nextDraftNotes = draftNotes
+		s.nextDraftNotes = append(s.nextDraftNotes, draftNotes...)
 		s.noteRewrite(ctx, job, draftNotes)
 	case len(draft.Unsupported) > 0 && job.ReviewRounds < rewriteRoundCap && job.SpendUSD < job.BudgetUSD:
 		step = StepResult{Next: Writing, Reason: reasonReviewRewrite}
-		s.nextDraftNotes = draftNotes
+		s.nextDraftNotes = append(s.nextDraftNotes, draftNotes...)
 		s.noteRewrite(ctx, job, draftNotes)
 	case len(draft.Gaps)+len(draftNotes) > 0:
 		step.Reason = reasonReviewGapsUnresolved
@@ -1697,6 +1708,19 @@ func (s *Service) SearchSources(ctx context.Context, q SourceQuery) (SourceSearc
 		Sources: out, Total: found.Total, Matched: found.Matched,
 		Page: max(q.Page, 1), PerPage: SourcePageSize,
 	}, nil
+}
+
+func dedupeNotes(notes []string) []string {
+	seen := make(map[string]bool, len(notes))
+	out := make([]string, 0, len(notes))
+	for _, note := range notes {
+		if note == "" || seen[note] {
+			continue
+		}
+		seen[note] = true
+		out = append(out, note)
+	}
+	return out
 }
 
 // SourcePageSize is how many works one page of a picker shows.

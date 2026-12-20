@@ -26,7 +26,21 @@ func TestResearchWritePrompt_refusesInventedContradictions(t *testing.T) {
 		t.Fatalf("load: %v", err)
 	}
 	lower := strings.ToLower(body)
-	for _, want := range []string{"cannot be true together", "different conflicts"} {
+	for _, want := range []string{"cannot be true together", "different conflicts", "cannot contradict a claim about conduct after that event"} {
+		if !strings.Contains(lower, want) {
+			t.Errorf("the research write prompt does not mention %q", want)
+		}
+	}
+}
+
+func TestResearchWritePrompt_refusesUnstatedCausalLinks(t *testing.T) {
+	var l Loader
+	body, err := l.Text("research_write.prompt")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	lower := strings.ToLower(body)
+	for _, want := range []string{"does not excuse a relation the cited passages do not give", "keep any causal direction to the one the passage gives", "setting out that work's own policy programme on its own terms is restatement", "do not combine stated conditions or steps into a sequence the passage does not state"} {
 		if !strings.Contains(lower, want) {
 			t.Errorf("the research write prompt does not mention %q", want)
 		}

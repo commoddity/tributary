@@ -65,13 +65,15 @@ func TestReviewIsGivenTheEvidenceNotTheMarkdown(t *testing.T) {
 	}
 }
 
-func TestReviewPromptSaysTheEvidenceFollows(t *testing.T) {
+func TestReviewPromptNamesTheEvidence(t *testing.T) {
 	text, err := prompts.Loader{}.Text(reviewPromptFile)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(text, "followed by the evidence") {
-		t.Fatalf("the review prompt does not tell the reviewer the evidence follows the draft:\n%s", text)
+	for _, want := range []string{"followed by the evidence", "temporal mismatch", "asserted causal or relational link", "restates a\npassage's argument", "stated sequence or ordering"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("the review prompt does not mention %q:\n%s", want, text)
+		}
 	}
 }
 
@@ -80,7 +82,7 @@ func TestReviewPromptName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if version != "v4" {
-		t.Fatalf("review prompt version = %q, want v4", version)
+	if version != "v6" {
+		t.Fatalf("review prompt version = %q, want v6", version)
 	}
 }

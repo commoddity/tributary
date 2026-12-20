@@ -2,6 +2,7 @@ package research
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -40,6 +41,23 @@ func TestOnlyAnEvidenceGapSendsTheJobBackToSearch(t *testing.T) {
 	}
 	if len(svc.nextGaps) != 1 || len(svc.nextDraftNotes) != 0 {
 		t.Fatalf("gaps = %v notes = %v, want the gap queued for search only", svc.nextGaps, svc.nextDraftNotes)
+	}
+}
+
+func TestAGapRoundStillCarriesUnsupportedClaimsToTheNextWriter(t *testing.T) {
+	svc, _ := reviewStepService(t,
+		`{"unsupported":["the report pairs a 2014 report with claims about conduct after the 2014 agreement"],"gaps":["no evidence covers the 1975 coup"]}`)
+	job := store.ResearchJob{ID: uuid.New(), Question: "Q", BudgetUSD: 1.0}
+
+	step, err := svc.reviewStep(context.Background(), job)
+	if err != nil {
+		t.Fatalf("reviewStep: %v", err)
+	}
+	if step.Next != Harvesting {
+		t.Fatalf("next = %v, want harvesting: the reviewer named a gap", step.Next)
+	}
+	if len(svc.nextDraftNotes) != 1 || !strings.Contains(svc.nextDraftNotes[0], "conduct after the 2014 agreement") {
+		t.Fatalf("notes = %v, want the unsupported claim carried into the next write after the gap round", svc.nextDraftNotes)
 	}
 }
 
@@ -89,6 +107,31 @@ func TestAnUnsupportedClaimGetsTheLastReviewRound(t *testing.T) {
 	}
 	if len(writer.turns) != 1 || !strings.Contains(writer.turns[0].Content, "no new search") {
 		t.Fatalf("the thread does not say the rewrite made no new search: %+v", writer.turns)
+	}
+}
+
+func TestPriorDraftNotesReachEveryLaterWrite(t *testing.T) {
+	svc, _ := reviewStepService(t, `{"unsupported":["the report claims a 1962 date no passage states"],"gaps":[]}`)
+	job := store.ResearchJob{ID: uuid.New(), Question: "Q", BudgetUSD: 1.0, ReviewRounds: 0}
+	if _, err := svc.reviewStep(context.Background(), job); err != nil {
+		t.Fatalf("reviewStep: %v", err)
+	}
+	if len(svc.nextDraftNotes) != 1 {
+		t.Fatalf("notes = %v, want the first round's note", svc.nextDraftNotes)
+	}
+	mdl := &capturingModel{reply: `{"summary":"s","sections":[],"synthesis":null,"contradictions":[],"open_questions":[]}`}
+	svc.Writer.Model = mdl
+	svc.Writer.Store = &oneRowStore{reviewStore{rep: report.Report{Question: "Q"}}}
+	plan, err := json.Marshal(Plan{SubQuestions: []SubQuestion{{ID: "sq1", Text: "q"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	job.Plan = plan
+	if _, err := svc.writeStep(context.Background(), job); err != nil {
+		t.Fatalf("writeStep: %v", err)
+	}
+	if !strings.Contains(mdl.prompt, "1962 date") {
+		t.Fatal("the earlier review note was not carried into the later write")
 	}
 }
 
