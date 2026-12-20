@@ -524,12 +524,17 @@ func (s *Service) start(ctx context.Context, owner string, conversationID *uuid.
 			view.ConversationID = conv
 			return view, nil
 		}
-		view := viewOf(got)
-		view.ConversationID = conv
 		if errors.Is(err, model.ErrSubjectKeyMissing) {
 			_ = s.Engine.Cancel(context.WithoutCancel(ctx), job.ID, "start")
 			return View{}, err
 		}
+		_ = s.Engine.Cancel(context.WithoutCancel(ctx), job.ID, "start")
+		got, gerr = s.Engine.Backend.Get(context.WithoutCancel(ctx), job.ID)
+		if gerr != nil {
+			return View{}, fmt.Errorf("%w: %w", ErrPlanInvalid, err)
+		}
+		view := viewOf(got)
+		view.ConversationID = conv
 		return view, fmt.Errorf("%w: %w", ErrPlanInvalid, err)
 	}
 	got, err := s.Engine.Backend.Get(ctx, job.ID)

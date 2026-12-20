@@ -44,7 +44,7 @@ func TestStartStoresAValidPlan(t *testing.T) {
 	}
 }
 
-func TestStartKeepsAnInvalidPlanInPlanning(t *testing.T) {
+func TestStartCancelsAnInvalidPlanSoWorkersCannotClaimIt(t *testing.T) {
 	mem := newMem()
 	svc := &Service{
 		Engine:      engine(mem, nil),
@@ -56,8 +56,15 @@ func TestStartKeepsAnInvalidPlanInPlanning(t *testing.T) {
 	if !errors.Is(err, ErrPlanInvalid) {
 		t.Fatalf("err = %v", err)
 	}
-	if view.State != string(Planning) {
-		t.Fatalf("state %s", view.State)
+	if view.State != string(Cancelled) {
+		t.Fatalf("state %s, want cancelled so no worker claims the abandoned job", view.State)
+	}
+	mem.mu.Lock()
+	defer mem.mu.Unlock()
+	for id, job := range mem.jobs {
+		if job.State != string(Cancelled) {
+			t.Fatalf("job %s state = %q, want cancelled", id, job.State)
+		}
 	}
 }
 
