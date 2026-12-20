@@ -89,6 +89,7 @@ lint-subject:
 
 lint-guard:
 	@sh scripts/test-guard-shell.sh
+	@python3 scripts/test-comment-guard.py
 
 lint-channels:
 	@python3 scripts/lint-config-channels.py --selftest

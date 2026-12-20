@@ -9,6 +9,18 @@ alwaysApply: false
 A comment is a claim nothing checks. `make lint-comments` refuses the categories
 below on the whole tree; the rest is the judgment `/sweep-comments` applies.
 
+**Before writing a line of code, know why the comment policy exists.** A comment
+inside a body or explaining a workaround is where an agent writes down a
+shortcut instead of doing the work. If you catch yourself drafting a comment to
+say why code does less than it should, why a case is skipped, why a value is
+tuned by hand, or what used to happen, stop: that is the signal to name the
+constraint (a constant, a named function, a test) or to do the missing work.
+Leaving the comment alone produces the worst outcome: the code stays wrong and
+the reason is buried where `make lint-comments` will reject it later anyway.
+The `.cursor/hooks/comment-guard.sh` `preToolUse` hook refuses such an edit
+before it lands; a `sessionStart` hook restates this policy at the top of every
+session.
+
 ## Kept
 
 - A licence header, and one 6-line header at the top of a script or YAML file
@@ -42,6 +54,16 @@ body; a trailing comment on a statement; narration or justification (how the cod
 got here, what it used to do, what went wrong once, why a workaround was chosen);
 banners and dividers; commented-out code; `TODO`, `FIXME`, `HACK`; and any
 feature, task or slice id.
+
+### Shortcut rule
+
+A comment never buys permission to take a shortcut. "For now", "usually right",
+"too slow to", "good enough" and their relatives are refused as shortcut
+justification, and so is any comment whose content is an excuse for code that
+does less than the task asks. If the code needs a comment to defend its shape,
+the code is unfinished: extract a named function, introduce a constant, or add
+a failing test that pins the rule. Then write the comment only for the contract
+a caller needs.
 
 ## Encoding a claim
 
