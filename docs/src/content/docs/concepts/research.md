@@ -104,7 +104,7 @@ A footer holds the two ways out: **Discard** on the left of the buttons with an 
 
 `POST /v1/research/{id}/approve` moves `awaiting_review` to `harvesting`, and it is the only way a job starts reading. `POST /v1/research/{id}/cancel` moves any active job to `cancelled`. Both write an event with the caller as actor and both refuse a job that has already left the state they expect.
 
-Research is the only mode. There is no Chat/Research switch: an uncited quick answer was a second, weaker way to ask the same question, and a cited answer is this product's whole value. Every question from the composer creates a research job against that conversation (`"conversation_id"` on the create request), and the plan and the report arrive as turns in the same thread. `/research` lists past jobs and opens the thread each belongs to.
+Research is the only mode. There is no Chat/Research switch: an uncited quick answer was a second, weaker way to ask the same question, and a cited answer is this product's whole value. Every question from the composer creates a research job against that conversation (`"conversation_id"` on the create request), and the plan and the report arrive as turns in the same thread. Earlier threads are listed in the conversations sidebar and open the thread each job belongs to.
 
 The composer is disabled while a job runs — between `planning` and `done`, and while a plan waits for review — because there is nowhere for the text to go. It re-enables when the report lands, and from then on the composer carries the **Follow-up** actions.
 
