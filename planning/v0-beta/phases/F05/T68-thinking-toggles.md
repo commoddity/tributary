@@ -52,6 +52,8 @@ be varied without editing code. The assistant adds `research.writer_thinking` an
 | S | Subject | SHA |
 | --- | --- | --- |
 | 1 | `V0B F05 T68 S1 Add independent writer and reviewer thinking toggles.` | `cbb52fe2` |
+| 2 | `V0B F05 T68 S2 Record the thinking-toggle completion.` | `0306214d` |
+| 3 | `V0B F05 T68 S3 Record the writer and reviewer thinking-off A/B result.` | `28ebaf92` |
 
 ## Learnings
 

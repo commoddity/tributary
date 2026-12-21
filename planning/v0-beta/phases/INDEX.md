@@ -101,7 +101,7 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | T66 | F08 | [Beta experiments and per-conversation variant assignment](./F08/T66-beta-experiments.md) | Pending | T65 | T67 | L5 | File-only `beta.experiments`; arm overrides for writer/reviewer thinking; random per-conversation assignment; explicit forced override; recorded on job/bundle/telemetry |
 | T67 | F08 | [Paired A/B mode in the research-quality skill and comparison report](./F08/T67-skill-ab-mode.md) | Pending | T66 | T62 | L6 | Explicit `--ab` arg; both arms same questions/judge; per-variant comparison keeping human preference separate; inconclusive on small/overlapping samples |
 | T64 | F05 | [Apply a per-call reasoning-effort and temperature policy](./F05/T64-llm-reasoning-policy.md) | ✅ | T30 | T68 | L5 | Mechanical calls `NoThinking`; writer budget fix; policy recorded |
-| T68 | F05 | [Make writer and reviewer thinking toggles independent and code-overridable](./F05/T68-thinking-toggles.md) | InProgress | T64 | — | L5 | `research.writer_thinking`/`reviewer_thinking` YAML toggles with call-site overrides; recorded in debug bundle |
+| T68 | F05 | [Make writer and reviewer thinking toggles independent and code-overridable](./F05/T68-thinking-toggles.md) | ✅ | T64 | — | L5 | `research.writer_thinking`/`reviewer_thinking` YAML toggles with call-site overrides; recorded in debug bundle |
 
 No moved stubs remain awaiting numbering.
 
