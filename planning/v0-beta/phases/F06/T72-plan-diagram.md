@@ -229,7 +229,7 @@ Invariants:
 | S1 | V0B F06 T72 S1 Lay out diagrams with ELK in a generic module. | 811a6961 |
 | S2 | V0B F06 T72 S2 Map plan concepts and relations onto the ELK layout. | f5c112f0 |
 | S3 | V0B F06 T72 S3 Render plan diagrams with our own SVG and modal view. | cf925fb1 |
-| S4 | V0B F06 T72 S4 Prove the ELK plan diagram in browser tests. | 1f72ba9c |
+| S4 | V0B F06 T72 S4 Prove the ELK plan diagram in browser tests. | df9e0c29 |
 | S5 | V0B F06 T72 S5 Record close-out for the ELK plan diagram. | — |
 
 ## Manual test
