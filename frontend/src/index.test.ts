@@ -18,15 +18,36 @@ function tokenValue(block: string, name: string): string {
   return match?.[1]?.trim() ?? ''
 }
 
-/** oklchHex converts a neutral `oklch(L 0 0)` to the sRGB hex the inline style uses. */
+/** oklchHex converts an `oklch(L C H)` token to the sRGB hex the inline style uses. */
 function oklchHex(value: string): string {
-  const L = Number(/oklch\(([\d.]+)/.exec(value)?.[1])
-  if (!Number.isFinite(L)) return ''
-  // With a = b = 0 the CSS Color 4 matrices collapse: every channel is L³.
-  const linear = L ** 3
-  const encoded = linear <= 0.0031308 ? 12.92 * linear : 1.055 * linear ** (1 / 2.4) - 0.055
-  const channel = Math.round(Math.min(1, Math.max(0, encoded)) * 255)
-  return `#${channel.toString(16).padStart(2, '0').repeat(3)}`
+  const match = /oklch\(([\d.]+)\s+([\d.]+)\s+([\d.]+)/.exec(value)
+  if (!match) return ''
+  const L = Number(match[1])
+  const C = Number(match[2])
+  const H = Number(match[3])
+  if (!Number.isFinite(L) || !Number.isFinite(C) || !Number.isFinite(H)) return ''
+  const rad = (H * Math.PI) / 180
+  const a = C * Math.cos(rad)
+  const b = C * Math.sin(rad)
+  const l_ = L + 0.3963377774 * a + 0.2158037573 * b
+  const m_ = L - 0.1055613458 * a - 0.0638541728 * b
+  const s_ = L - 0.0894841775 * a - 1.291485548 * b
+  const l = l_ ** 3
+  const m = m_ ** 3
+  const s = s_ ** 3
+  const linear = [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ]
+  return `#${linear
+    .map((c) => {
+      const encoded = c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055
+      return Math.round(Math.min(1, Math.max(0, encoded)) * 255)
+        .toString(16)
+        .padStart(2, '0')
+    })
+    .join('')}`
 }
 
 describe('first paint', () => {
