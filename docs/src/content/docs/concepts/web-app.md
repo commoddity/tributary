@@ -36,7 +36,9 @@ The standalone `/search` and `/research` views have been retired; unknown paths 
 ## Admin panel and instance branding
 
 `/admin` is visible only to a session holding `admin:manage`; the API answers 403 for
-any other token. The panel has a left section nav (Users, Invites, Settings, Spend,
+any other token. The panel opens as a centred modal from the shield button in the
+floating right capsule or the Settings menu, and `/admin` redirects to `/?admin=1`
+to open the same modal. It has a left section nav (Users, Invites, Settings, Spend,
 Branding) with inline per-section feedback. Beta feedback appears as a disabled
 placeholder marked available after F09.
 

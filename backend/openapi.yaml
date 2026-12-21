@@ -269,6 +269,8 @@ components:
         daily_quick_used: {type: integer}
         daily_quick_limit: {type: integer}
         limit_is_override: {type: boolean}
+        daily_research_limit: {type: integer}
+        daily_research_override: {type: boolean}
         spend_usd: {type: number, description: Month-to-date settled spend for this user.}
         key:
           type: [object, "null"]
