@@ -1,6 +1,6 @@
 # T71 — Admin settings panel and instance branding
 
-**Status**: InProgress
+**Status**: ✅ Complete
 **Feature**: F06
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T69
@@ -23,31 +23,32 @@ replacing the bundled logo without rebuilding the web image.
 | 2026-12-21 | created | — | Pending | stub from the confirmed F06 intent | |
 | 2026-12-21 | planned | Pending | Planned | execution plan written | |
 | 2026-12-21 | started | Planned | InProgress | executing the plan | |
+| 2026-12-21 | completed | InProgress | ✅ Complete | all slices verified (make verify green, admin e2e green) | |
 
 ## Requirements
 
-- [ ] `/admin` route remains, rebuilt in place with left section nav (Users, Invites,
+- [x] `/admin` route remains, rebuilt in place with left section nav (Users, Invites,
       Settings, Spend, Branding) and a styled main panel per section; loading, empty,
       error and busy states are consistent; inline feedback replaces global error
       lines; no raw server errors are shown.
-- [ ] Invite section: email, role, optional provider key + label, one-time ticket with
+- [x] Invite section: email, role, optional provider key + label, one-time ticket with
       a copy button; Users section: role select, today's usage, spend, daily limit
       override, key metadata and replace-key action; Settings: daily quick, daily
       research, monthly cap; Spend: month summary and per-subject breakdown.
-- [ ] Admin entry point visible only to `admin:manage` (in the floating settings menu);
+- [x] Admin entry point visible only to `admin:manage` (in the floating settings menu);
       UI gate and API `403` enforcement tested.
-- [ ] Branding section: upload and clear an instance logo; requires both a full-width
+- [x] Branding section: upload and clear an instance logo; requires both a full-width
       logo and an icon-only SVG variant (the icon-only one is what the collapsed
       floating capsule shows); accepts PNG/WebP/SVG up to a bounded size; sanitizes SVG
       or rejects it; serves with correct `Content-Type` and safe headers.
-- [ ] Logo stored in the database (bytea) so DB backups cover it; public read endpoint
+- [x] Logo stored in the database (bytea) so DB backups cover it; public read endpoint
       (e.g. `GET /v1/branding/logo`) and admin `PUT/DELETE /v1/admin/branding/logo`;
       frontend fetches it on runtime/session load, falls back to the bundled SVG pair
       when unset, and cache-busts on change.
-- [ ] The Beta feedback section/tab is present as a **disabled placeholder** with a
+- [x] The Beta feedback section/tab is present as a **disabled placeholder** with a
       short "available after F09" note; no feedback data/API is built in F06; F09 T60
       enables it.
-- [ ] Component tests for each section and an e2e proof of the admin-only gate and a
+- [x] Component tests for each section and an e2e proof of the admin-only gate and a
       save round-trip; branding validation/serving/fallback tests; OpenAPI entries;
       `make verify` green.
 

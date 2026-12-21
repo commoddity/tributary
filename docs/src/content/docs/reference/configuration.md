@@ -228,6 +228,8 @@ The admin routes exist only when `identity.management_client_id` and
 | `PUT /v1/admin/users/{id}/roles` | `{role}`, one of `reader`, `researcher`, `admin`. Refuses to change the caller's own role: 403 `cannot_change_own_role`. |
 | `PUT /v1/admin/users/{id}/limits` | `{daily_quick, daily_research}`. Absent or zero means the instance default. Invalidates that user's cached limits, so the next request uses the new value. |
 | `PUT /v1/admin/settings` | `{daily_quick, daily_research, monthly_cap_usd}`. The limiter picks the change up without a restart. |
+| `PUT /v1/admin/branding/logo` | `{full_logo, icon_logo}`, each a data URL of a PNG, WebP or SVG up to 256 KiB. SVG is sanitized; both variants are required together. |
+| `DELETE /v1/admin/branding/logo` | Clears the uploaded logo pair so the bundled logos show. |
 
 An auth-server outage on a read answers 502 `identity_unavailable`; it never breaks chat,
 because the limiter falls back to the configured limits.
@@ -239,6 +241,7 @@ because the limiter falls back to the configured limits.
 | `GET /healthz` | 200 and `{"status":"ok"}` when the process is up. |
 | `GET /readyz` | A `checks` array with one check, `db`. Its status is `not_configured` when `TRIBUTARY_DB__URL` is empty, `ok` when the database answers and every migration is applied, `migrations_pending` when it answers but `tributary-cli migrate` has not run, and `unavailable` when it cannot be reached. The response is 200 only when the status is `ok`, otherwise 503. |
 | `GET /v1/whoami` | With a valid access token carrying `chat:use`, returns `subject` and `name`. A missing or invalid token is 401; a token without the permission is 403. |
+| `GET /v1/branding/logo` | Public read; `?variant=full` (default) or `?variant=icon` returns the stored logo bytes with `Content-Type`, `X-Content-Type-Options: nosniff`, and `Cache-Control: no-store`, or 404 when unset. |
 | `GET /v1/usage/me` | With a valid access token carrying `chat:use`, returns the caller's effective daily limits (`daily_quick_limit`, `daily_research_limit`), today's used counts (`daily_quick_used`, `daily_research_used`) and research plans made today and all time (`research_plans_today`, `research_plans_all_time`). No spend or cap figures are returned. |
 | `PUT /v1/documents` | Batch upsert. See [ingest API](/tributary/reference/ingest-api/). |
 | `DELETE /v1/documents` | Batch delete by provider and external id. |

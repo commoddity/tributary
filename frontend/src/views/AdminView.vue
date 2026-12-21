@@ -319,7 +319,7 @@ async function submitBranding() {
   }
 }
 
-async function clearBranding() {
+async function clearBrandingForm() {
   brandingError.value = ''
   brandingStatus.value = ''
   if (!props.clearBranding) {
@@ -716,7 +716,7 @@ onMounted(() => {
                 size="sm"
                 data-testid="branding-clear"
                 :disabled="brandingBusy"
-                @click="clearBranding"
+                @click="clearBrandingForm"
               >
                 Clear logo
               </Button>
