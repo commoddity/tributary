@@ -1,0 +1,173 @@
+import { expect, test, type Route } from '@playwright/test'
+
+function json(body: unknown) {
+  return {
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(body),
+  }
+}
+
+type Options = {
+  admin: boolean
+}
+
+function makeFulfill(options: Options) {
+  const state = {
+    dailyQuick: 20,
+    dailyResearch: 1,
+    cap: 20,
+    fullLogo: null as Uint8Array | null,
+    iconLogo: null as Uint8Array | null,
+  }
+  async function fulfill(route: Route) {
+    const req = route.request()
+    const url = new URL(req.url())
+    const path = url.pathname
+    if (path === '/v1/auth/config') {
+      await route.fulfill(json({
+        issuer: 'https://auth.example.test/',
+        client_id: 'tributary-web',
+        audience: 'https://api.example.test',
+        redirect_uri: 'http://127.0.0.1:4173/v1/auth/callback',
+        logout_redirect_uri: 'http://127.0.0.1:4173/',
+      }))
+      return
+    }
+    if (path === '/v1/auth/session') {
+      await route.fulfill(json({
+        subject: 'auth0|e2e',
+        permissions: options.admin
+          ? ['chat:use', 'research:run', 'admin:manage']
+          : ['chat:use', 'research:run'],
+        expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+      }))
+      return
+    }
+    if (path === '/v1/runtime') {
+      await route.fulfill(json({ chat: { mode: 'live', provider: 'stub', model: 'stub', ready: true } }))
+      return
+    }
+    if (path === '/v1/facets') {
+      await route.fulfill(json({
+        topics: [],
+        sources: [],
+        kinds: [],
+        dates: [],
+        counts: { documents: 0, books: 0 },
+      }))
+      return
+    }
+    if (path === '/v1/conversations') {
+      await route.fulfill(json({ conversations: [] }))
+      return
+    }
+    if (path === '/v1/branding/logo') {
+      const variant = url.searchParams.get('variant')
+      const bytes = variant === 'icon' ? state.iconLogo : state.fullLogo
+      if (!bytes) {
+        await route.fulfill({ status: 404, body: '' })
+        return
+      }
+      await route.fulfill({ status: 200, contentType: 'image/svg+xml', body: Buffer.from(bytes) })
+      return
+    }
+    if (path === '/v1/admin/branding/logo') {
+      if (req.method() === 'PUT') {
+        const body = req.postDataJSON() as { full_logo: string; icon_logo: string }
+        state.fullLogo = new Uint8Array(Buffer.from(body.full_logo.split(',')[1] ?? '', 'base64'))
+        state.iconLogo = new Uint8Array(Buffer.from(body.icon_logo.split(',')[1] ?? '', 'base64'))
+        await route.fulfill({ status: 204, body: '' })
+        return
+      }
+      if (req.method() === 'DELETE') {
+        state.fullLogo = null
+        state.iconLogo = null
+        await route.fulfill({ status: 204, body: '' })
+        return
+      }
+    }
+    if (path === '/v1/admin/users') {
+      await route.fulfill(json({ users: [] }))
+      return
+    }
+    if (path === '/v1/admin/spend') {
+      await route.fulfill(json({
+        spend_usd: 1.25,
+        outstanding_usd: 0,
+        cap_usd: state.cap,
+        subjects: { 'auth0|e2e': { spend_usd: 1.25, outstanding_usd: 0 } },
+      }))
+      return
+    }
+    if (path === '/v1/admin/settings') {
+      if (req.method() === 'PUT') {
+        const body = req.postDataJSON() as { daily_quick: number; daily_research: number; monthly_cap_usd: number }
+        state.dailyQuick = body.daily_quick
+        state.dailyResearch = body.daily_research
+        state.cap = body.monthly_cap_usd
+        await route.fulfill({ status: 204, body: '' })
+        return
+      }
+      await route.fulfill(json({
+        daily_quick: state.dailyQuick,
+        daily_research: state.dailyResearch,
+        monthly_cap_usd: state.cap,
+      }))
+      return
+    }
+    await route.fulfill(json({}))
+  }
+  return { state, fulfill }
+}
+
+test.use({ baseURL: 'http://127.0.0.1:4173', viewport: { width: 1280, height: 900 } })
+
+test('non-admin sees no permission on /admin', async ({ page }) => {
+  const { fulfill } = makeFulfill({ admin: false })
+  await page.route('**/v1/**', fulfill)
+  await page.goto('/admin')
+  await expect(page.getByRole('alert')).toContainText('do not have permission', { timeout: 15_000 })
+  await expect(page.getByTestId('admin-nav')).toHaveCount(0)
+})
+
+test('admin switches sections, saves settings and uploads and clears branding', async ({ page }) => {
+  const { fulfill, state } = makeFulfill({ admin: true })
+  await page.route('**/v1/**', fulfill)
+  await page.goto('/admin')
+  await expect(page.getByTestId('admin-nav')).toBeVisible({ timeout: 15_000 })
+
+  const nav = page.getByTestId('admin-nav')
+  await expect(nav).toContainText('Users')
+  await expect(nav).toContainText('Invites')
+  await expect(nav).toContainText('Settings')
+  await expect(nav).toContainText('Spend')
+  await expect(nav).toContainText('Branding')
+  await expect(page.getByTestId('admin-nav-feedback')).toBeDisabled()
+  await expect(page.getByText('available after F09')).toBeVisible()
+
+  await page.getByTestId('admin-nav-settings').click()
+  await page.getByTestId('daily-quick-input').fill('12')
+  await page.getByTestId('daily-research-input').fill('3')
+  await page.getByTestId('settings-cap-input').fill('30')
+  await page.getByTestId('settings-submit').click()
+  await expect(page.getByTestId('settings-status')).toContainText('saved', { timeout: 15_000 })
+  expect(state.dailyQuick).toBe(12)
+  expect(state.dailyResearch).toBe(3)
+  expect(state.cap).toBe(30)
+
+  await page.getByTestId('admin-nav-branding').click()
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>'
+  const fullFile = { name: 'full.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(svg) }
+  const iconFile = { name: 'icon.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(svg) }
+  await page.getByTestId('branding-full-file').setInputFiles(fullFile)
+  await page.getByTestId('branding-icon-file').setInputFiles(iconFile)
+  await page.getByTestId('branding-save').click()
+  await expect(page.getByTestId('branding-status')).toContainText('saved', { timeout: 15_000 })
+  await expect(page.getByTestId('branding-full-preview')).toBeVisible()
+  expect(state.fullLogo?.length).toBeGreaterThan(0)
+
+  await page.getByTestId('branding-clear').click()
+  await expect(page.getByTestId('branding-status')).toContainText('cleared', { timeout: 15_000 })
+  expect(state.fullLogo).toBeNull()
+})
