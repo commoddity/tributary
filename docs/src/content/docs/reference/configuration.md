@@ -239,6 +239,7 @@ because the limiter falls back to the configured limits.
 | `GET /healthz` | 200 and `{"status":"ok"}` when the process is up. |
 | `GET /readyz` | A `checks` array with one check, `db`. Its status is `not_configured` when `TRIBUTARY_DB__URL` is empty, `ok` when the database answers and every migration is applied, `migrations_pending` when it answers but `tributary-cli migrate` has not run, and `unavailable` when it cannot be reached. The response is 200 only when the status is `ok`, otherwise 503. |
 | `GET /v1/whoami` | With a valid access token carrying `chat:use`, returns `subject` and `name`. A missing or invalid token is 401; a token without the permission is 403. |
+| `GET /v1/usage/me` | With a valid access token carrying `chat:use`, returns the caller's effective daily limits (`daily_quick_limit`, `daily_research_limit`), today's used counts (`daily_quick_used`, `daily_research_used`) and research plans made today and all time (`research_plans_today`, `research_plans_all_time`). No spend or cap figures are returned. |
 | `PUT /v1/documents` | Batch upsert. See [ingest API](/tributary/reference/ingest-api/). |
 | `DELETE /v1/documents` | Batch delete by provider and external id. |
 | `POST /v1/providers/{provider}/reconcile` | Delete documents missing from the provider id list. |
@@ -303,7 +304,7 @@ Two cheaper candidates were rejected: `mistralai/Mistral-Small-3.2-24B-Instruct-
 | --- | --- |
 | `debug.research_export` | `false` |
 
-`debug.research_export` is `true` or `false` and defaults to `false`. It turns on the [debug export](/tributary/reference/debug-export/): the research trace table, `GET /v1/conversations/{id}/debug.json` and the DEBUG button in the web header. Off, every trace call is a no-op and the route answers 404.
+`debug.research_export` is `true` or `false` and defaults to `false`. It turns on the [debug export](/tributary/reference/debug-export/): the research trace table, `GET /v1/conversations/{id}/debug.json` and the DEBUG button in the floating right capsule. Off, every trace call is a no-op and the route answers 404.
 
 This key has no environment override, like every other non-secret setting. Setting `TRIBUTARY_DEBUG__RESEARCH_EXPORT` fails startup with `config: TRIBUTARY_DEBUG__RESEARCH_EXPORT is not a secret: set debug.research_export in the config file`.
 

@@ -1,6 +1,6 @@
 # T69 — Floating capsule chrome and user navigation cleanup
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F06
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T68
@@ -23,41 +23,42 @@ modal backed by `GET /v1/usage/me`. Non-chat screens keep their current layout.
 | 2026-12-21 | created | — | Pending | stub from the confirmed F06 intent | |
 | 2026-12-21 | planned | Pending | Planned | execution plan written | |
 | 2026-12-21 | started | Planned | InProgress | executing the plan | |
+| 2026-12-21 | completed | InProgress | Done | slices S1–S8 committed; verify green; docs updated | |
 
 ## Requirements
 
-- [ ] Remove the top header bar and both side-panel 36px rails; floating capsules sit
+- [x] Remove the top header bar and both side-panel 36px rails; floating capsules sit
       fixed at top-left/top-right inside the former rail area and take no space from
       the main research/chat column.
-- [ ] Left capsule: wide brand logo + sidebar toggle + New chat icon; collapses to
+- [x] Left capsule: wide brand logo + sidebar toggle + New chat icon; collapses to
       icon-only brand mark when the sidebar is closed; clicking the icon-only brand
       toggles the sidebar; width/wordmark animation respects `prefers-reduced-motion`;
       icon-only SVG asset ships as a separate replaceable file (placeholder copy of the
       stock logo).
-- [ ] Right capsule: reader/source-panel toggle, theme toggle, settings menu and
+- [x] Right capsule: reader/source-panel toggle, theme toggle, settings menu and
       usage/plans button; z-index stays above the research setup blur overlay and below
       dialogs and toasts; icons conditional per view/context (source-panel icon
       disabled/hidden until a citation is open).
-- [ ] New chat button has a plus-in-circle icon (`aria-hidden`, accessible name kept,
+- [x] New chat button has a plus-in-circle icon (`aria-hidden`, accessible name kept,
       no emoji) in the floating left capsule and the sidebar button; clicking starts a
       fresh conversation.
-- [ ] Narrow screens show icon-only compact capsules; sign-in, loading, forbidden and
+- [x] Narrow screens show icon-only compact capsules; sign-in, loading, forbidden and
       limit screens keep their current layout with no capsules.
-- [ ] Deleting a chat (active and archived lists) opens a confirmation dialog naming
+- [x] Deleting a chat (active and archived lists) opens a confirmation dialog naming
       the conversation (safe default, destructive confirm); cancelling leaves the
       conversation and confirming removes it.
-- [ ] Remove the Search/Research nav and retire `/search` and `/research` routes and
+- [x] Remove the Search/Research nav and retire `/search` and `/research` routes and
       their views (no redirect; unknown paths get the existing server 404/non-HTML
       handling).
-- [ ] Settings/usage modal has Settings and Usage sections; the Usage tab shows
+- [x] Settings/usage modal has Settings and Usage sections; the Usage tab shows
       effective daily quick and research limits (instance default or per-user
       override), used/limit today (e.g. `2/5`), and research plans made today and
       all-time.
-- [ ] New `GET /v1/usage/me` endpoint returns daily limits, today's used counts (quick
+- [x] New `GET /v1/usage/me` endpoint returns daily limits, today's used counts (quick
       + research), and research plans made today/all-time; no spend/cap for ordinary
       users; OpenAPI entry and contract test; data matches the jobs/usage ledger for a
       seeded user.
-- [ ] E2E/component checks prove toggling sidebar and source panel from floating
+- [x] E2E/component checks prove toggling sidebar and source panel from floating
       controls, no rail exists, chrome stays above the dim overlay, New chat accessible
       name and fresh conversation, delete confirm behavior, retired routes, and usage
       tab fixture data; `make verify` green.
@@ -292,3 +293,45 @@ Invariants:
 - ELK plan diagram (T72).
 - Print report styling (T73).
 - Full settings menu reorganization; other brand touchpoints.
+
+## Commits
+
+| S | Subject | SHA |
+| --- | --- | --- |
+| S1 | V0B F06 T69 S1 Serve the signed-in user's usage and research counts. | d8a23475 |
+| S2 | V0B F06 T69 S2 Retire the standalone search and research views. | e67fe30d |
+| S3 | V0B F06 T69 S3 Confirm before permanently deleting a chat. | 47668601 |
+| S4 | V0B F06 T69 S4 Replace the header and rails with floating capsule chrome. | e56f7fbb |
+| S5 | V0B F06 T69 S5 Add the centred settings and usage modal. | 997c934a |
+| S6 | V0B F06 T69 S6 Prove the floating chrome behavior in the browser. | 07013906 |
+| S7 | V0B F06 T69 S7 Keep the floating capsule compact on narrow screens. | 3d9138e3 |
+| S8 | V0B F06 T69 S8 Remove unused chrome imports flagged by lint. | 513b88c4 |
+| S9 | V0B F06 T69 S9 Record close-out for floating capsule chrome. | — |
+
+## Verification
+
+- `make verify` green (golangci-lint, lint-boundaries, lint-numerals, lint-commit-subject, lint-guard, lint-config-channels, lint-e2e-live, lint-release-config, sqlc check, ERD check, Go tests, web lint, web tests, web build, Go build).
+- `go test ./api ./server ./cmd/tributary` green including `TestUsageMe_*`, `TestRoutesMatchSpec`, `TestRoutePermissions`.
+- `yarn vitest run` green (82 files, 887 tests) and `yarn typecheck` clean.
+- `yarn playwright test e2e/chrome.spec.ts e2e/setup-panel.spec.ts` green (6 tests).
+- Security: endpoint requires `auth.ChatUse`; all queries parameterised; no secrets or new dependencies; reversible via `git revert`.
+- Observability: usage handler logs overrides fallback (warn) and store failures (error).
+
+## Learnings
+
+- `yarn -C frontend` is not supported by Yarn 4; use `yarn --cwd frontend` or run from `frontend/`.
+- Every new route in `server.Mount` also needs a row in `cmd/tributary/routes_test.go`'s permission map in addition to `openapi.yaml`.
+- The comment-guard `preToolUse` hook can fail with `spawn E2BIG` on very large files; small targeted edits or avoiding giant replacement payloads works.
+- Moving chrome into `ChatView` via `router-view` slot props cleanly keeps gate screens chrome-free; avoid a prop named `conversationId` colliding with the conversation composable ref.
+- On desktop the source panel defaults open, so e2e toggle tests should assert visibility flips rather than assuming it starts closed.
+
+## Manual test
+
+1. Run `make dev-up` (or `make web-dev`) and open `http://127.0.0.1:5173/` after signing in.
+2. Confirm there is no full-width top bar and no 36px side rails; floating capsules sit at top-left and top-right.
+3. Toggle the sidebar from the left capsule: it widens to the wordmark when open and collapses to the icon-only brand mark when closed; clicking the icon reopens it. Toggle the source panel from the right capsule.
+4. Click the **New chat** icon in the capsule and the sidebar button; both start a fresh conversation and keep an accessible name.
+5. Click Delete on an active or archived conversation: the dialog names the conversation; Cancel leaves it, Delete removes it.
+6. Visit `/search` and `/research`: the SPA no longer matches those routes.
+7. Open the right capsule Usage button: the centred modal shows Settings and Usage tabs; Usage shows e.g. `2/5` quick answers today, research turns used/limit, and research plans today/all-time.
+8. Open the research setup panel: the blur overlay sits below the floating capsules and the capsule controls stay clickable.
