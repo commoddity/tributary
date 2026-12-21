@@ -229,6 +229,7 @@ func TestService_reviewStep_stillActsOnGaps(t *testing.T) {
 			Model: m, Loader: prompts.Loader{},
 			Store: &reviewStore{rep: report.Report{Question: "Q"}},
 		},
+		ReviewCaps: &ReviewCaps{GapRounds: 2, RewriteRounds: 3},
 	}
 	job := store.ResearchJob{ID: uuid.New(), Question: "Q", BudgetUSD: 1.0}
 

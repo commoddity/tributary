@@ -262,6 +262,8 @@ type View struct {
 	// editor holding an old number is refused rather than overwriting.
 	PlanRevision int
 	Scope        store.JobScope
+	Evidence     int
+	ReviewRounds int
 }
 
 // ReportView is the stored report as the HTTP layer returns it.
@@ -363,8 +365,9 @@ type Service struct {
 	Temperature *float64
 	// Log records the conversation writer's own failures, which must never
 	// fail the step that produced the content.
-	Log  *slog.Logger
-	once sync.Once
+	Log        *slog.Logger
+	ReviewCaps *ReviewCaps
+	once       sync.Once
 	// nextGaps carries a self-review's gaps into the next harvest.
 	nextGaps        []string
 	lastGapText     map[string]string
@@ -645,6 +648,16 @@ func (s *Service) preflight(question, method string) error {
 	return nil
 }
 
+func (s *Service) reviewCaps() ReviewCaps {
+	if s.ReviewCaps != nil {
+		return *s.ReviewCaps
+	}
+	if s.Engine != nil && s.Engine.ReviewCaps != nil {
+		return *s.Engine.ReviewCaps
+	}
+	return DefaultReviewCaps()
+}
+
 func (s *Service) ensureStep() {
 	s.once.Do(func() {
 		if s.Engine.Steps == nil {
@@ -658,6 +671,9 @@ func (s *Service) ensureStep() {
 			s.Engine.OnFailed = func(ctx context.Context, job store.ResearchJob, reason string) {
 				s.noteFailure(ctx, job, reason)
 			}
+			s.Engine.OnDone = func(ctx context.Context, job store.ResearchJob) {
+				s.finishReportTurn(ctx, job)
+			}
 		}
 	})
 }
@@ -669,6 +685,24 @@ func (s *Service) Steps() { s.ensureStep() }
 // writeStep writes revision rounds+1 and moves the job to reviewing. The
 // revision number grows with each review loop, so a later pass never
 // overwrites an earlier one.
+// finishReportTurn writes the finished report into the thread once the job has
+// reached Done, so a report turn only appears after every review round is over.
+func (s *Service) finishReportTurn(ctx context.Context, job store.ResearchJob) {
+	if s.Conversations == nil || s.Writer.Store == nil {
+		return
+	}
+	rep, err := s.Writer.Store.LatestReport(ctx, job.ID)
+	if err != nil {
+		if s.Log != nil {
+			s.Log.Warn("research_conversation", "outcome", "failed", "operation", "report_load", "job_id", job.ID.String())
+		}
+		return
+	}
+	if err := s.reportTurn(ctx, job, rep); err != nil && s.Log != nil {
+		s.Log.Warn("research_conversation", "outcome", "failed", "operation", "report_turn", "job_id", job.ID.String())
+	}
+}
+
 func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepResult, error) {
 	if s.Writer.Model == nil || s.Writer.Store == nil {
 		return StepResult{Next: Reviewing}, nil
@@ -709,9 +743,6 @@ func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepRes
 			"unanswered": rep.Unanswered,
 		},
 	})
-	if err := s.reportTurn(ctx, job, rep); err != nil && s.Log != nil {
-		s.Log.Warn("research_conversation", "outcome", "failed", "operation", "report_turn", "job_id", job.ID.String())
-	}
 	if s.Hub != nil {
 		s.Hub.Publish(job.ID.String(), Event{Name: "progress", Detail: map[string]any{
 			"job_id": job.ID.String(), "state": string(Reviewing), "sections": len(rep.Sections),
@@ -806,6 +837,11 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 	if err != nil {
 		return s.skipReview(ctx, job, err)
 	}
+	if s.Hub != nil {
+		s.Hub.Publish(job.ID.String(), Event{Name: "progress", Detail: map[string]any{
+			"job_id": job.ID.String(), "state": string(Reviewing), "sections": len(rep.Sections),
+		}})
+	}
 	relationGaps := skeletonGaps(plan, rep)
 	draftNotes := append([]string{}, relationGaps...)
 	for _, claim := range draft.Unsupported {
@@ -823,20 +859,21 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 		"unsupported": draft.Unsupported, "gaps": draft.Gaps,
 		"draft_notes": draftNotes, "rounds": job.ReviewRounds, "prompt_version": reviewVersion,
 	}
+	caps := s.reviewCaps()
 	step := StepResult{Next: Done}
 	switch {
-	case len(draft.Gaps) > 0 && job.ReviewRounds < gapRoundCap && job.SpendUSD < job.BudgetUSD:
+	case len(draft.Gaps) > 0 && job.ReviewRounds < caps.GapRounds && job.SpendUSD < job.BudgetUSD:
 		step = StepResult{Next: Harvesting, Reason: reasonReviewGaps}
 		s.nextGaps = draft.Gaps
 		if len(draftNotes) > 0 {
 			s.nextDraftNotes = append(s.nextDraftNotes, draftNotes...)
 		}
 		s.noteReviewLoop(ctx, job, draft.Gaps)
-	case len(draftNotes) > 0 && job.ReviewRounds < 1 && job.SpendUSD < job.BudgetUSD:
+	case len(draftNotes) > 0 && job.ReviewRounds < min(1, caps.RewriteRounds) && job.SpendUSD < job.BudgetUSD:
 		step = StepResult{Next: Writing, Reason: reasonReviewRewrite}
 		s.nextDraftNotes = append(s.nextDraftNotes, draftNotes...)
 		s.noteRewrite(ctx, job, draftNotes)
-	case len(draft.Unsupported) > 0 && job.ReviewRounds < rewriteRoundCap && job.SpendUSD < job.BudgetUSD:
+	case len(draft.Unsupported) > 0 && job.ReviewRounds < caps.RewriteRounds && job.SpendUSD < job.BudgetUSD:
 		step = StepResult{Next: Writing, Reason: reasonReviewRewrite}
 		s.nextDraftNotes = append(s.nextDraftNotes, draftNotes...)
 		s.noteRewrite(ctx, job, draftNotes)
@@ -866,12 +903,6 @@ const reasonFocusWorksUnavailable = "focus_works_unavailable"
 
 // reasonReviewGaps is the transition a review takes back to harvest with work left.
 const reasonReviewGaps = "review_gaps"
-
-// gapRoundCap is how many review rounds may send a job back to search.
-const gapRoundCap = 2
-
-// rewriteRoundCap is how many review rounds may send a job back to the writer.
-const rewriteRoundCap = 3
 
 const reasonReviewRewrite = "review_rewrite"
 
@@ -1146,6 +1177,7 @@ func viewOf(job store.ResearchJob) View {
 	return View{
 		ID: job.ID, Question: job.Question, State: job.State, Method: job.Method,
 		Plan: plan, Error: job.Error, PlanRevision: job.PlanRevision, Scope: job.Scope,
+		Evidence: job.Evidence, ReviewRounds: job.ReviewRounds,
 	}
 }
 
@@ -1300,6 +1332,35 @@ func (s *Service) UpdatePlan(ctx context.Context, owner string, id uuid.UUID, re
 	s.recordPlanSpend(ctx, job, calls.Records())
 	s.refreshPlanTurn(ctx, updated, plan)
 	return s.Get(ctx, owner, id)
+}
+
+// ClearCheckpoint discards harvests, evidence and round counters for a stopped
+// job so the reader's edited plan starts fresh rather than resuming old reading.
+func (s *Service) ClearCheckpoint(ctx context.Context, owner string, id uuid.UUID) error {
+	job, err := s.ownJob(ctx, owner, id)
+	if err != nil {
+		return err
+	}
+	if job.State != string(AwaitingReview) {
+		return store.ErrWrongState
+	}
+	clearer, ok := s.Store.(interface {
+		ClearResearchCheckpoint(ctx context.Context, id uuid.UUID) error
+	})
+	if !ok {
+		return nil
+	}
+	if err := clearer.ClearResearchCheckpoint(ctx, id); err != nil {
+		return err
+	}
+	updated, err := s.Engine.Backend.Get(ctx, id)
+	if err == nil && len(updated.Plan) > 0 {
+		var plan Plan
+		if err := json.Unmarshal(updated.Plan, &plan); err == nil {
+			s.refreshPlanTurn(ctx, updated, plan)
+		}
+	}
+	return nil
 }
 
 func (s *Service) EditPlan(ctx context.Context, owner string, id uuid.UUID, instruction, method string) (View, string, error) {
@@ -1494,6 +1555,15 @@ func (s *Service) Approve(ctx context.Context, owner string, id uuid.UUID) (View
 	if err := s.Engine.Approve(ctx, id, owner); err != nil {
 		return View{}, err
 	}
+	if len(job.Plan) == 0 {
+		if _, err := s.Engine.RunJob(context.WithoutCancel(ctx), "planner", id); err != nil {
+			view, gerr := s.Get(ctx, owner, id)
+			if gerr == nil && view.State == string(AwaitingReview) {
+				return view, nil
+			}
+			return View{}, err
+		}
+	}
 	return s.Get(ctx, owner, id)
 }
 
@@ -1533,7 +1603,14 @@ func (s *Service) Stop(ctx context.Context, owner string, id uuid.UUID) (View, e
 	if err := s.Engine.Stop(ctx, id, owner); err != nil {
 		return View{}, err
 	}
-	return s.Get(ctx, owner, id)
+	view, err := s.Get(ctx, owner, id)
+	if err != nil {
+		return View{}, err
+	}
+	if stopped, err := s.Engine.Backend.Get(ctx, id); err == nil {
+		s.stopTurn(ctx, stopped)
+	}
+	return view, nil
 }
 
 func (s *Service) own(ctx context.Context, owner string, id uuid.UUID) error {

@@ -549,14 +549,67 @@ func (s *Service) NoteProgress(ctx context.Context, job store.ResearchJob, line 
 // groups the turns its own job wrote, so each one names the round it opened and the items
 // it found: the sentence truncates them, and a card that lists them needs every item.
 type progressPayload struct {
-	JobID string `json:"job_id"`
-	// Failed marks the line that records a job giving up. It is the only terminal
-	// progress line: done is implied by the report turn that follows it.
-	Failed      bool     `json:"failed,omitempty"`
-	Rounds      int      `json:"rounds,omitempty"`
-	Gaps        []string `json:"gaps,omitempty"`
-	Unsupported []string `json:"unsupported,omitempty"`
-	Unresolved  []string `json:"unresolved,omitempty"`
+	JobID        string   `json:"job_id"`
+	Failed       bool     `json:"failed,omitempty"`
+	Stopped      bool     `json:"stopped,omitempty"`
+	Rounds       int      `json:"rounds,omitempty"`
+	Gaps         []string `json:"gaps,omitempty"`
+	Unsupported  []string `json:"unsupported,omitempty"`
+	Unresolved   []string `json:"unresolved,omitempty"`
+	Reading      int      `json:"reading,omitempty"`
+	Evidence     int      `json:"evidence,omitempty"`
+	SubQuestions int      `json:"sub_questions,omitempty"`
+}
+
+func stopSentence(payload progressPayload) string {
+	if payload.SubQuestions == 0 && payload.Reading == 0 && payload.Evidence == 0 {
+		return "Research stopped. Press Resume research to try this question again, or change the plan first."
+	}
+	var b strings.Builder
+	b.WriteString("Research stopped.")
+	if payload.Reading > 0 || payload.Evidence > 0 {
+		fmt.Fprintf(&b, " What has been read is kept: %d of %d questions finished", payload.Reading, payload.SubQuestions)
+		if payload.Evidence > 0 {
+			fmt.Fprintf(&b, ", %d passages kept", payload.Evidence)
+		}
+		b.WriteString(".")
+	}
+	b.WriteString(" Resume this plan from here, or change the plan first.")
+	if payload.Rounds > 0 {
+		fmt.Fprintf(&b, " (%d review %s already used.)", payload.Rounds, plural(payload.Rounds, "round", "rounds"))
+	}
+	return b.String()
+}
+
+func (s *Service) stopTurn(ctx context.Context, job store.ResearchJob) {
+	if s.Conversations == nil {
+		return
+	}
+	conv, ok := s.Conversations.ResearchJobConversation(ctx, job.ID)
+	if !ok {
+		return
+	}
+	payload := progressPayload{
+		JobID: job.ID.String(), Stopped: true,
+		Rounds: job.ReviewRounds, Evidence: job.Evidence,
+	}
+	if len(job.Plan) > 0 {
+		var plan Plan
+		if err := json.Unmarshal(job.Plan, &plan); err == nil {
+			payload.SubQuestions = len(plan.SubQuestions)
+		}
+	}
+	if counter, ok := s.Harvest.Store.(interface {
+		FinishedHarvests(ctx context.Context, jobID uuid.UUID) (map[string]string, error)
+	}); ok {
+		if done, err := counter.FinishedHarvests(ctx, job.ID); err == nil {
+			payload.Reading = len(done)
+		}
+	}
+	_, _ = s.Conversations.AppendResearchTurn(ctx, store.ResearchTurn{
+		ConversationID: conv, Kind: store.MessageKindResearchProgress,
+		Content: stopSentence(payload), Payload: payload,
+	})
 }
 
 func (s *Service) progressTurn(ctx context.Context, job store.ResearchJob, line string) {

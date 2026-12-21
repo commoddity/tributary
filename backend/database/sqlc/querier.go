@@ -21,6 +21,7 @@ type Querier interface {
 	ClaimResearchJob(ctx context.Context, arg ClaimResearchJobParams) (ClaimResearchJobRow, error)
 	ClaimResearchJobByID(ctx context.Context, arg ClaimResearchJobByIDParams) (ClaimResearchJobByIDRow, error)
 	ClearActiveEmbeddingSets(ctx context.Context) error
+	ClearResearchCheckpoint(ctx context.Context, jobID pgtype.UUID) error
 	ClearResearchEvidence(ctx context.Context, jobID pgtype.UUID) error
 	// A stop discards what the harvest had read, because the plan it read for is about
 	// to be editable: keeping a finished sub-question would let a rewritten line be
@@ -163,7 +164,7 @@ type Querier interface {
 	ListDocumentsBrowse(ctx context.Context, arg ListDocumentsBrowseParams) ([]ListDocumentsBrowseRow, error)
 	ListExternalIDsByProvider(ctx context.Context, slug string) ([]ListExternalIDsByProviderRow, error)
 	ListFavourites(ctx context.Context, arg ListFavouritesParams) ([]ListFavouritesRow, error)
-	ListFinishedHarvests(ctx context.Context, jobID pgtype.UUID) ([]string, error)
+	ListFinishedHarvests(ctx context.Context, jobID pgtype.UUID) ([]ListFinishedHarvestsRow, error)
 	ListIngestRunItems(ctx context.Context, ingestRunID int64) ([]ListIngestRunItemsRow, error)
 	ListMessagesByConversation(ctx context.Context, conversationID pgtype.UUID) ([]Message, error)
 	ListProviderKeyMetas(ctx context.Context, subjects []string) ([]ListProviderKeyMetasRow, error)
@@ -266,8 +267,8 @@ type Querier interface {
 	SetResearchReportReviewVersion(ctx context.Context, arg SetResearchReportReviewVersionParams) error
 	SetResearchScope(ctx context.Context, arg SetResearchScopeParams) error
 	// A stop is the human's pause, not an ending: the plan goes back to review so the
-	// reader can change it and start again. Only a runnable job can be stopped, because
-	// awaiting_review is already stopped and a finished job has nothing to release.
+	// reader can change it and resume. Completed harvests, evidence, evidence count and
+	// review rounds are preserved so an unchanged plan picks up where it left off.
 	StopResearchJob(ctx context.Context, id pgtype.UUID) (int64, error)
 	SumMonthlySpend(ctx context.Context, arg SumMonthlySpendParams) (pgtype.Numeric, error)
 	// Reservations that may still belong to a request in flight.

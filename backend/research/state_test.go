@@ -9,7 +9,7 @@ func TestAllowed(t *testing.T) {
 	for _, from := range States {
 		for _, to := range States {
 			for _, followUp := range []bool{false, true} {
-				err := Allowed(from, to, 0, followUp)
+				err := AllowedWithCaps("literature-review", from, to, 0, followUp, ReviewCaps{GapRounds: 2, RewriteRounds: 3})
 				want := expected(from, to, followUp)
 				if want && err != nil {
 					t.Errorf("Allowed(%s, %s, followUp=%t) = %v, want nil", from, to, followUp, err)
@@ -53,11 +53,12 @@ func TestFollowUpMaySkipTheCheckpoint(t *testing.T) {
 }
 
 func TestReviewCap(t *testing.T) {
-	if err := Allowed(Reviewing, Harvesting, 1, false); err != nil {
-		t.Fatalf("round 2: %v", err)
+	caps := ReviewCaps{GapRounds: 1, RewriteRounds: 1}
+	if err := AllowedWithCaps("literature-review", Reviewing, Harvesting, 0, false, caps); err != nil {
+		t.Fatalf("round 1: %v", err)
 	}
-	if err := Allowed(Reviewing, Harvesting, 2, false); !errors.Is(err, ErrReviewCap) {
-		t.Fatalf("round 3: %v, want ErrReviewCap", err)
+	if err := AllowedWithCaps("literature-review", Reviewing, Harvesting, 1, false, caps); !errors.Is(err, ErrReviewCap) {
+		t.Fatalf("round 2: %v, want ErrReviewCap", err)
 	}
 }
 

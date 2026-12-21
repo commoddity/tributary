@@ -625,6 +625,16 @@ func (f *researchFake) Stop(_ context.Context, owner string, id uuid.UUID) (rese
 	return f.view, nil
 }
 
+func (f *researchFake) ClearCheckpoint(_ context.Context, owner string, id uuid.UUID) error {
+	if owner != "owner" || id != f.view.ID {
+		return research.ErrNotFound
+	}
+	if f.view.State != "awaiting_review" {
+		return store.ErrWrongState
+	}
+	return nil
+}
+
 func (f *researchFake) Get(_ context.Context, owner string, id uuid.UUID) (research.View, error) {
 	if owner != "owner" || id != f.view.ID {
 		return research.View{}, research.ErrNotFound

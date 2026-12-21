@@ -381,9 +381,6 @@ func (s *Service) simpleRetrievalStep(ctx context.Context, job store.ResearchJob
 			}
 		}
 	}
-	if err := s.reportTurn(ctx, job, rep); err != nil && s.Log != nil {
-		s.Log.Warn("research_conversation", "outcome", "failed", "operation", "report_turn", "job_id", job.ID.String())
-	}
 	if s.Hub != nil {
 		s.Hub.Publish(job.ID.String(), Event{Name: "progress", Detail: map[string]any{
 			"job_id": job.ID.String(), "state": string(Done), "sections": len(rep.Sections),

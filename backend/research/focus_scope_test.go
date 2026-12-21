@@ -73,9 +73,13 @@ type titledStore struct {
 
 func (titledStore) SaveEvidence(context.Context, uuid.UUID, store.Evidence) error { return nil }
 
-func (titledStore) FinishHarvest(context.Context, uuid.UUID, string, int, int) error { return nil }
+func (titledStore) FinishHarvest(context.Context, uuid.UUID, string, string, int, int) error {
+	return nil
+}
 
-func (titledStore) FinishedHarvests(context.Context, uuid.UUID) ([]string, error) { return nil, nil }
+func (titledStore) FinishedHarvests(context.Context, uuid.UUID) (map[string]string, error) {
+	return nil, nil
+}
 
 func (titledStore) CountEvidence(context.Context, uuid.UUID) (int, error) { return 0, nil }
 

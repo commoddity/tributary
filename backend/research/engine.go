@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -130,6 +131,16 @@ type Engine struct {
 	Log             *slog.Logger
 	Now             func() time.Time
 	OnFailed        func(ctx context.Context, job store.ResearchJob, reason string)
+	OnDone          func(ctx context.Context, job store.ResearchJob)
+	ReviewCaps      *ReviewCaps
+
+	mu     sync.Mutex
+	active map[uuid.UUID]*activeStep
+}
+
+type activeStep struct {
+	cancel  context.CancelFunc
+	aborted bool
 }
 
 // Create starts a first question. FocusWorks travel with it: a reader who pins a book
@@ -146,12 +157,21 @@ func (e *Engine) CreateFollowUp(ctx context.Context, owner, question, method str
 	return e.Backend.Create(ctx, owner, question, method, parent, focusWorks, e.BudgetUSD, e.now())
 }
 
-// Approve lets a human move awaiting_review to harvesting.
+// Approve lets a human move awaiting_review to harvesting. A job that was
+// stopped while planning goes back to planning to retry the planner.
 func (e *Engine) Approve(ctx context.Context, id uuid.UUID, actor string) error {
+	job, err := e.Backend.Get(ctx, id)
+	if err != nil {
+		return err
+	}
 	if err := e.Backend.Approve(ctx, id, actor); err != nil {
 		return err
 	}
-	e.transition(id, AwaitingReview, Harvesting, actor)
+	to := Harvesting
+	if len(job.Plan) == 0 {
+		to = Planning
+	}
+	e.transition(id, AwaitingReview, to, actor)
 	return nil
 }
 
@@ -164,6 +184,7 @@ func (e *Engine) Cancel(ctx context.Context, id uuid.UUID, actor string) error {
 	if err := e.Backend.Cancel(ctx, id, actor); err != nil {
 		return err
 	}
+	e.abort(id)
 	e.transition(id, State(job.State), Cancelled, actor)
 	return nil
 }
@@ -172,7 +193,8 @@ type jobStopper interface {
 	Stop(ctx context.Context, id uuid.UUID, actor string) error
 }
 
-// Stop returns an active job to review, keeping its plan editable.
+// Stop returns an active job to review, keeping its plan editable. An in-flight
+// step is cancelled immediately rather than waiting for its lease to expire.
 func (e *Engine) Stop(ctx context.Context, id uuid.UUID, actor string) error {
 	stopper, ok := e.Backend.(jobStopper)
 	if !ok {
@@ -185,6 +207,7 @@ func (e *Engine) Stop(ctx context.Context, id uuid.UUID, actor string) error {
 	if err := stopper.Stop(ctx, id, actor); err != nil {
 		return err
 	}
+	e.abort(id)
 	e.transition(id, State(job.State), AwaitingReview, actor)
 	return nil
 }
@@ -217,6 +240,8 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 		return false, nil
 	}
 	stepCtx, stopHeartbeat := e.keepLease(ctx, worker, job)
+	e.trackActive(job.ID, stopHeartbeat)
+	defer e.untrackActive(job.ID)
 	calls := &usage.Recorder{}
 	if !model.IsSubjectless(stepCtx) && !IsEvalOwner(job.Owner) {
 		stepCtx = model.WithSubject(stepCtx, job.Owner)
@@ -228,7 +253,7 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 		result.SpendDelta += e.costOf(calls.Records())
 	}
 	if err != nil {
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || e.aborted(job.ID) {
 			_ = e.Backend.Release(clean, worker, job.ID)
 			return false, err
 		}
@@ -262,7 +287,7 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 	if State(job.State) == Reviewing && (next == Harvesting || next == Writing) {
 		rounds = job.ReviewRounds + 1
 	}
-	if err := AllowedFor(job.Method, State(job.State), next, job.ReviewRounds, job.FollowUpOf != uuid.Nil); err != nil {
+	if err := AllowedWithCaps(job.Method, State(job.State), next, job.ReviewRounds, job.FollowUpOf != uuid.Nil, e.caps()); err != nil {
 		e.log().Error("research_job", "outcome", "illegal_transition", "job_id", job.ID.String(),
 			"from", job.State, "to", next, "error", err.Error())
 		return e.settleFailed(clean, worker, job, spend, evidence, rounds, result.SpendDelta, err)
@@ -281,6 +306,13 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 	e.transition(job.ID, State(job.State), next, worker)
 	if next == Failed && e.OnFailed != nil {
 		e.OnFailed(clean, job, reason)
+	}
+	if next == Done && e.OnDone != nil {
+		doneJob := job
+		doneJob.State = string(Done)
+		doneJob.ReviewRounds = rounds
+		doneJob.SpendUSD = spend
+		e.OnDone(clean, doneJob)
 	}
 	if err := e.Backend.ClearAttempts(clean, job.ID); err != nil {
 		e.log().Warn("research_job", "outcome", "attempts_not_cleared", "job_id", job.ID.String(), "error", err.Error())
@@ -303,6 +335,13 @@ func (e *Engine) settleFailed(ctx context.Context, worker string, job store.Rese
 		e.OnFailed(ctx, job, "illegal_transition")
 	}
 	return false, cause
+}
+
+func (e *Engine) caps() ReviewCaps {
+	if e.ReviewCaps != nil {
+		return *e.ReviewCaps
+	}
+	return DefaultReviewCaps()
 }
 
 func (e *Engine) maxAttempts() int {
@@ -348,6 +387,44 @@ func (e *Engine) recordFailure(ctx context.Context, job store.ResearchJob, attem
 		e.OnFailed(ctx, job, reason)
 	}
 	e.transition(job.ID, State(job.State), Failed, "worker")
+}
+
+func (e *Engine) trackActive(id uuid.UUID, cancel context.CancelFunc) {
+	if cancel == nil {
+		return
+	}
+	e.mu.Lock()
+	if e.active == nil {
+		e.active = make(map[uuid.UUID]*activeStep)
+	}
+	e.active[id] = &activeStep{cancel: cancel}
+	e.mu.Unlock()
+}
+
+func (e *Engine) untrackActive(id uuid.UUID) {
+	e.mu.Lock()
+	delete(e.active, id)
+	e.mu.Unlock()
+}
+
+func (e *Engine) abort(id uuid.UUID) {
+	e.mu.Lock()
+	step := e.active[id]
+	if step != nil {
+		step.aborted = true
+	}
+	e.mu.Unlock()
+	if step != nil && step.cancel != nil {
+		step.cancel()
+	}
+}
+
+func (e *Engine) aborted(id uuid.UUID) bool {
+	e.mu.Lock()
+	step := e.active[id]
+	aborted := step != nil && step.aborted
+	e.mu.Unlock()
+	return aborted
 }
 
 func (e *Engine) transition(id uuid.UUID, from, to State, actor string) {

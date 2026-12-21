@@ -52,6 +52,19 @@ var Transitions = []Transition{
 	{From: Planning, To: Done, DirectOnly: true},
 }
 
+// ReviewCaps bounds how many review rounds may send a job back to search or
+// back to the writer. A zero cap still runs the review as a final verdict but
+// never sends the job back.
+type ReviewCaps struct {
+	GapRounds     int
+	RewriteRounds int
+}
+
+// DefaultReviewCaps is the cap pair used when no configuration sets one.
+func DefaultReviewCaps() ReviewCaps {
+	return ReviewCaps{GapRounds: 0, RewriteRounds: 1}
+}
+
 // Allowed reports whether the machine permits from → to. A terminal state has no
 // exit, including to itself. It is the method-agnostic check; engine callers use
 // AllowedFor so a direct-only edge stays closed to every other method.
@@ -62,6 +75,11 @@ func Allowed(from, to State, reviewRounds int, followUp bool) error {
 // AllowedFor reports whether the method permits from → to. DirectOnly edges are
 // allowed only for simpleRetrievalMethod.
 func AllowedFor(method string, from, to State, reviewRounds int, followUp bool) error {
+	return AllowedWithCaps(method, from, to, reviewRounds, followUp, DefaultReviewCaps())
+}
+
+// AllowedWithCaps is AllowedFor with explicit review-loop caps.
+func AllowedWithCaps(method string, from, to State, reviewRounds int, followUp bool, caps ReviewCaps) error {
 	if from == to || Terminal(from) {
 		return fmt.Errorf("%w: %s to %s", ErrTransition, from, to)
 	}
@@ -79,9 +97,9 @@ func AllowedFor(method string, from, to State, reviewRounds int, followUp bool) 
 			continue
 		}
 		if t.OnReviewCap {
-			limit := 2
+			limit := caps.GapRounds
 			if t.RewriteCap {
-				limit = rewriteRoundCap
+				limit = caps.RewriteRounds
 			}
 			if reviewRounds >= limit {
 				return fmt.Errorf("%w: %d rounds already used", ErrReviewCap, reviewRounds)

@@ -218,6 +218,7 @@ type ResearchHarvest struct {
 	Kept          int32
 	Dropped       int32
 	FinishedAt    pgtype.Timestamptz
+	Signature     string
 }
 
 type ResearchJob struct {

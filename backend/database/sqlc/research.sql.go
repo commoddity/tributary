@@ -13,7 +13,8 @@ import (
 
 const approveResearchJob = `-- name: ApproveResearchJob :execrows
 UPDATE research_jobs
-SET state = 'harvesting', updated_at = now()
+SET state = CASE WHEN plan IS NULL OR plan::text = '' THEN 'planning' ELSE 'harvesting' END,
+    updated_at = now()
 WHERE id = $1 AND state = 'awaiting_review'
 `
 
@@ -203,6 +204,15 @@ func (q *Queries) ClaimResearchJobByID(ctx context.Context, arg ClaimResearchJob
 		&i.RangeStated,
 	)
 	return i, err
+}
+
+const clearResearchCheckpoint = `-- name: ClearResearchCheckpoint :exec
+DELETE FROM research_harvests WHERE job_id = $1
+`
+
+func (q *Queries) ClearResearchCheckpoint(ctx context.Context, jobID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, clearResearchCheckpoint, jobID)
+	return err
 }
 
 const clearResearchEvidence = `-- name: ClearResearchEvidence :exec
@@ -1050,15 +1060,14 @@ func (q *Queries) SetResearchScope(ctx context.Context, arg SetResearchScopePara
 const stopResearchJob = `-- name: StopResearchJob :execrows
 UPDATE research_jobs
 SET state = 'awaiting_review', lease_until = NULL, leased_by = '',
-    evidence_count = 0, error = '', review_rounds = 0,
-    attempts = 0, attempt_state = '', updated_at = now()
+    error = '', attempts = 0, attempt_state = '', updated_at = now()
 WHERE id = $1
   AND state IN ('planning', 'harvesting', 'writing', 'reviewing')
 `
 
 // A stop is the human's pause, not an ending: the plan goes back to review so the
-// reader can change it and start again. Only a runnable job can be stopped, because
-// awaiting_review is already stopped and a finished job has nothing to release.
+// reader can change it and resume. Completed harvests, evidence, evidence count and
+// review rounds are preserved so an unchanged plan picks up where it left off.
 func (q *Queries) StopResearchJob(ctx context.Context, id pgtype.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, stopResearchJob, id)
 	if err != nil {
