@@ -242,8 +242,12 @@ func TestResearchJobCountsAreOwnedAndWindowed(t *testing.T) {
 		yesterday.ID, dayStart.Add(-24*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if today.CreatedAt.Before(dayStart) {
-		t.Fatalf("today job created_at = %v, before dayStart %v", today.CreatedAt, dayStart)
+	var todayCreatedAt time.Time
+	if err := st.pool.QueryRow(ctx, "SELECT created_at FROM research_jobs WHERE id = $1", today.ID).Scan(&todayCreatedAt); err != nil {
+		t.Fatal(err)
+	}
+	if todayCreatedAt.Before(dayStart) {
+		t.Fatalf("today job created_at = %v, before dayStart %v", todayCreatedAt, dayStart)
 	}
 
 	since, err := st.CountOwnedResearchJobsSince(ctx, owner, dayStart)
