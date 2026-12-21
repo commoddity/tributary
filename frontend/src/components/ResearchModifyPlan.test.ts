@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import ResearchModifyPlan from './ResearchModifyPlan.vue'
 
-// The plan editor renders the skeleton graph, which is Vue Flow, which measures
-// itself with a ResizeObserver that jsdom does not implement.
+// The plan editor renders the skeleton graph, whose renderer observes its width with
+// a ResizeObserver that jsdom does not implement.
 class ResizeObserverStub {
   observe() { }
   unobserve() { }

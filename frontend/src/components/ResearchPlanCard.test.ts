@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import ResearchPlanCard from './ResearchPlanCard.vue'
 
-// The card renders the plan graph, which is Vue Flow, which measures itself with
-// a ResizeObserver that jsdom does not implement.
+// The card renders the plan diagram, whose renderer observes its width with a
+// ResizeObserver that jsdom does not implement.
 class ResizeObserverStub {
   observe() {}
   unobserve() {}
