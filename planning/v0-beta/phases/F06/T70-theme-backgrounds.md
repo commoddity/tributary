@@ -42,7 +42,8 @@ shadcn greys; first-paint hex and tests stay in sync. Remaining tokens are defer
 
 | S | Subject | SHA |
 | --- | --- | --- |
-| S1 | V0B F06 T70 S1 Convert tinted oklch background tokens to sRGB in the first-paint test. | — |
+| S1 | V0B F06 T70 S1 Convert tinted oklch background tokens to sRGB in the first-paint test. | 9c5d8cea |
+| S2 | V0B F06 T70 S2 Apply the product palette to the light and dark backgrounds. | — |
 
 ## Verification
 

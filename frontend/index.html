@@ -69,24 +69,24 @@
       browser's default scrollbar and canvas match instead of going light-then-dark.
 
       These are the two values of `--background` in src/style.css
-      (oklch(1 0 0) and oklch(0.145 0 0)), converted to sRGB: the token itself is
+      (oklch(0.9304 0.0027 106.45) and oklch(0.2282 0.0077 285.78)), converted to sRGB: the token itself is
       not available this early.
     -->
     <style>
       :root {
         color-scheme: light dark;
-        background-color: #ffffff;
+        background-color: #e8e8e6;
       }
       /* The theme script above sets `.dark` on <html> before this paints, so the two
          agree. The media query remains as the answer for a browser that runs no script
          at all: the app renders nothing then, but the canvas should still match the OS. */
       html.dark {
-        background-color: #0a0a0a;
+        background-color: #1c1c20;
         color-scheme: dark;
       }
       @media (prefers-color-scheme: dark) {
         html:not(.light) {
-          background-color: #0a0a0a;
+          background-color: #1c1c20;
         }
       }
       html,
