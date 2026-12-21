@@ -62,7 +62,13 @@ ELK plan diagram geometry/screenshots, and print readability.
 | S1 | V0B F06 T74 S1 Read the job timestamp from the database in the usage proof. | 497a8cbb |
 | S2 | V0B F06 T74 S2 Pass the shell props through the admin route. | b0b1eeb8 |
 | S3 | V0B F06 T74 S3 Document the ELK plan diagram and record its follow-up. | 7931d09b |
-| S4 | V0B F06 T74 S4 Record close-out for the F06 proof. | — |
+| S4 | V0B F06 T74 S4 Record close-out for the F06 proof. | ae775f20 |
+| S5 | V0B F06 T74 S5 Write the beta UI polish and branding study note. | 2216d919 |
+| S6 | V0B F06 T74 S6 Prove logo reloads revoke the previous object urls. | 7508d4f5 |
+| S7 | V0B F06 T74 S7 Drop the retired research route from the research docs. | 8a14ad0e |
+| S8 | V0B F06 T74 S8 Polish the admin modal, reader persistence and branding logo. | 420d3fcc |
+| S9 | V0B F06 T74 S9 Sync the admin, rule and CSP docs with the F06 proof. | 4d05e84f |
+| S10 | V0B F06 T74 S10 Record the audit close-out for the F06 proof. | — |
 
 ## Manual test
 
