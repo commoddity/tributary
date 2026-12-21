@@ -68,7 +68,8 @@ ELK plan diagram geometry/screenshots, and print readability.
 | S7 | V0B F06 T74 S7 Drop the retired research route from the research docs. | 8a14ad0e |
 | S8 | V0B F06 T74 S8 Polish the admin modal, reader persistence and branding logo. | 420d3fcc |
 | S9 | V0B F06 T74 S9 Sync the admin, rule and CSP docs with the F06 proof. | 4d05e84f |
-| S10 | V0B F06 T74 S10 Record the audit close-out for the F06 proof. | — |
+| S10 | V0B F06 T74 S10 Record the audit close-out for the F06 proof. | 2230a58d |
+| S11 | V0B F06 T74 S11 Gate every PR title before it is opened. | — |
 
 ## Manual test
 

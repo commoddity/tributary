@@ -12,6 +12,7 @@ needs no prose, and a bullet that only restates its check is deleted.
 | Rule | Refused by |
 | --- | --- |
 | Commit subject shape and `debug:`/`cleanup:` exceptions | `scripts/lint-commit-subject.sh` (commit-msg), `make lint-subject` |
+| PR title shape before `gh pr create`/`gh pr edit` | `scripts/lint-pr-title.sh`, `.cursor/hooks/guard-shell.sh`, `scripts/test-guard-shell.sh` (`make lint-subject`, `make lint-guard`) |
 | Tree-wide staging, amend, force-push, `--no-verify`, `sudo rm` | `.cursor/hooks/guard-shell.sh`, `scripts/test-guard-shell.sh` (`make lint-guard`) |
 | Banned comment written by an agent edit, refused before it lands | `.cursor/hooks/comment-guard.sh` (`preToolUse`, `postToolUse`), `scripts/test-comment-guard.py` (`make lint-guard`) |
 | Only secrets reach the process through the environment | `scripts/lint-config-channels.py` (`make lint-channels`) |

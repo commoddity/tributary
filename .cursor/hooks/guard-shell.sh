@@ -43,6 +43,21 @@ case "$command" in
 *"--no-verify"*)
 	deny "--no-verify is forbidden: fix the hook failure and commit again (general.mdc, Never)."
 	;;
+*"gh pr create"* | *"gh pr edit"*)
+	title=$(printf '%s' "$command" | sed -n 's/.*--title[^"]*"\([^"]*\)".*/\1/p')
+	if [ -z "$title" ]; then
+		title=$(printf '%s' "$command" | sed -n "s/.*--title[^']*'\([^']*\)'.*/\1/p")
+	fi
+	if [ -z "$title" ]; then
+		title=$(printf '%s' "$command" | sed -n 's/.*--title[= ]*\([^ ]*\).*/\1/p')
+	fi
+	if [ -z "$title" ]; then
+		deny "gh pr create/edit needs --title matching the CI pr-title rule (scripts/lint-pr-title.sh)."
+	fi
+	if ! sh scripts/lint-pr-title.sh --title "$title" >/dev/null 2>&1; then
+		deny "pr-title would fail CI: title must be '<type>(<scope>): <lowercase subject with no trailing period>'; run scripts/lint-pr-title.sh --title \"<title>\"."
+	fi
+	;;
 *"--force"* | *"git push -f"*)
 	deny "Force-push is forbidden: a rejected push is a conflict to resolve, not to overwrite (general.mdc, Never)."
 	;;
