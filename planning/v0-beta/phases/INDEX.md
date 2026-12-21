@@ -2,7 +2,7 @@
 
 **Product**: Tributary
 **Stage**: v0-beta (active, per `planning/ACTIVE`)
-**Features**: F01–F08
+**Features**: F01–F10
 **Slice shape**: per-feature slice shapes in the Features table below
 **Method**: `/grill-me` (confirms the intent) → `/setup-tasks` (appends stubs and assigns `Tnn` in feature order) → `/task-1-plan` → `/task-2-execute` → `/task-3-complete`, or `/build-entire-feature Fnn` for all of a feature's tasks
 **Rule**: Only one task `InProgress` unless the human approves more.
@@ -24,11 +24,13 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | F03 | Home-server corpus database and local Compose stack | vertical user paths (home Compose up → real corpus ingest → query/research/clarify proof) | [`v0-beta/intents/F03.md`](../intents/F03.md) (Confirmed) | T11–T13 |
 | F04 | Simple Retrieval method | vertical user paths (method exists and answers → judge and citations → UI setup and answer rendering → example pool → follow-up → proof) | [`v0-beta/intents/F04.md`](../intents/F04.md) (Confirmed) | T14–T19 |
 | F05 | North Star research quality | vertical user paths (run methods → review report → approve finding → fix with test) | [`v0-beta/intents/F05.md`](../intents/F05.md) (Confirmed) | T20–T30, T64, T68 |
-| F06 | Public VPS deployment | horizontal layers (public TLS host → persistent sessions → reverse tunnel → home ingest and backup/verify → proof on the VPS) | [`v0-beta/intents/F06.md`](../intents/F06.md) (Confirmed) | T50–T55, T63 |
-| F07 | Docs site | horizontal layers (track structure → diagrams/F15 → learnings curation → additions and runbooks → proof) | [`v0-beta/intents/F07.md`](../intents/F07.md) (Confirmed) | T31–T44 |
-| F08 | Research quality judged by people who asked the questions | vertical user paths (peer asks → report runs → peer grades → agreement published; tester rates report and citations → done freezes snapshot → survey and citation feedback submitted → admin exports JSONL → improvement skill critiques feedback → human-approved fix; automatic beta telemetry → experiments/assignment → paired A/B comparison) | [`v0-beta/intents/F08.md`](../intents/F08.md) (Confirmed) | T45–T62, T65–T67 |
+| F06 | Beta UI polish and instance branding | vertical user paths (floating chrome → theme backgrounds → admin panel and branding → ELK plan diagram → print readability → F06 proof) | [`v0-beta/intents/F06.md`](../intents/F06.md) (Confirmed) | T69–T74 |
+| F07 | Public VPS deployment | horizontal layers (public TLS host → persistent sessions → reverse tunnel → home ingest and backup/verify → proof on the VPS) | [`v0-beta/intents/F07.md`](../intents/F07.md) (Confirmed) | T50–T55, T63 |
+| F08 | Docs site | horizontal layers (track structure → diagrams/F15 → learnings curation → additions and runbooks → proof) | [`v0-beta/intents/F08.md`](../intents/F08.md) (Confirmed) | T31–T44 |
+| F09 | Research quality judged by people who asked the questions | vertical user paths (peer asks → report runs → peer grades → agreement published; tester rates report and citations → done freezes snapshot → survey and citation feedback submitted → admin exports JSONL → improvement skill critiques feedback → human-approved fix; automatic beta telemetry → experiments/assignment → paired A/B comparison) | [`v0-beta/intents/F09.md`](../intents/F09.md) (Confirmed) | T45–T62, T65–T67 |
+| F10 | Deferred reader and report workspace ideas | vertical user paths (save and browse passages → change method on a finished turn → configure/compile combined report → model synthesis + evals/export proof) | [`v0-beta/intents/F10.md`](../intents/F10.md) (Confirmed) | T75–T78 |
 
-**Parallel work**: F07 (Docs site) and F08 (peer-judged quality) are independent of each other and may be worked in parallel (switch between their task branches at will); neither depends on the other. F06 follows both.
+**Parallel work**: F06 (Beta UI polish) runs first. After F06, F07 (Public VPS deployment) follows F08 (Docs site) and F09 (peer-judged quality); F08 and F09 are independent of each other and may be worked in parallel (switch between their task branches at will). F10 (deferred reader/report ideas) may run in parallel with F07/F08/F09 after F06.
 
 ## Tasks
 
@@ -64,45 +66,56 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | T28 | F05 | [Create the research-quality skill and report template](./F05/T28-research-quality-skill.md) | ✅ | T27 | T29 | L6 | Three methods, review report, human approval gate |
 | T29 | F05 | [Add the beta-tester feedback intake template](./F05/T29-beta-feedback-intake.md) | ✅ | T28 | T30 | L6 | Free-form tester reports map to the finding list |
 | T30 | F05 | [F05 proof](./F05/T30-f05-proof.md) | ✅ | T29 | T31 | L8 | Full pass with cap; one approved finding fixed with a test |
-| T31 | F07 | [Reorganize the docs site into three audience tracks](./F07/T31-docs-audience-tracks.md) | Pending | T30 | T32 | L6 | Three tracks; Reference and Decisions under Technical |
-| T32 | F07 | [Pin the Archify renderer](./F07/T32-pin-archify.md) | Pending | T31 | T33 | L6 | Moved from old F15 T81; Archify v3.3.5 in a gitignored cache |
-| T33 | F07 | [Publish the runtime architecture diagram](./F07/T33-architecture-diagram.md) | Pending | T32 | T34 | L7 | Moved from old F15 T82; Architecture page iframe |
-| T34 | F07 | [Publish the research lifecycle diagram](./F07/T34-research-lifecycle-diagram.md) | Pending | T33 | T35 | L7 | Moved from old F15 T83; replaces Mermaid state diagram |
-| T35 | F07 | [Check the schema diagram against the migrations](./F07/T35-schema-erd-check.md) | Pending | T34 | T36 | L3 | Moved from old F15 T84; `make erd-check` structural check |
-| T36 | F07 | [Refresh diagrams at feature close-out](./F07/T36-diagram-closeout.md) | Pending | T35 | T37 | L1 | Moved from old F15 T85; close-out hook rules |
-| T37 | F07 | [Curate the MVP learnings into the Education track](./F07/T37-education-curriculum.md) | Pending | T36 | T38 | L6 | Ordered reading sequence and omissions list |
-| T38 | F07 | [Rewrite the landing page](./F07/T38-landing-page.md) | Pending | T37 | T39 | L7 | Value proposition and three entry points |
-| T39 | F07 | [Publish the plain-language "How it works" tour](./F07/T39-how-it-works-tour.md) | Pending | T38 | T40 | L7 | Non-technical product tour |
-| T40 | F07 | [Publish a shared glossary](./F07/T40-shared-glossary.md) | Pending | T39 | T41 | L7 | Shared definitions linked from every track |
-| T41 | F07 | [Publish annotated screenshots](./F07/T41-annotated-screenshots.md) | Pending | T40 | T42 | L7 | Chat, citations, source pane, report, admin screen |
-| T42 | F07 | [Publish the beta-tester feedback page](./F07/T42-beta-feedback-page.md) | Pending | T41 | T43 | L7 | Feedback channel and template |
-| T43 | F07 | [Split the self-hosting runbook into local-dev and deploy paths](./F07/T43-self-hosting-runbook.md) | Pending | T42 | T44 | L7 | Local-dev and home/public deploy paths |
-| T44 | F07 | [F07 proof](./F07/T44-f07-proof.md) | Pending | T43 | T45 | L8 | Moved from old F15 T86 plus the docs-site proof |
-| T45 | F08 | [Peer question intake](./F08/T45-peer-question-intake.md) | Pending | T30 | T46 | L4 | Moved from old F17 T90; peer's wording and author |
-| T46 | F08 | [Unanchored grading](./F08/T46-unanchored-grading.md) | Pending | T45 | T47 | L7 | Moved from old F17 T91; grade before verdict visible |
-| T47 | F08 | [Record report-preference pairs separately](./F08/T47-preference-pairs.md) | Pending | T46 | T48 | L7 | Preferences never pooled with rubric grades |
-| T48 | F08 | [Publish human-versus-judge agreement and inspect disagreements](./F08/T48-agreement-and-disagreements.md) | Pending | T47 | T49 | L7 | `CohenKappa`, calibrated docs page, rubric version |
-| T49 | F08 | [F08 proof](./F08/T49-f08-proof.md) | Pending | T48 | T63 | L8 | Moved from old F17 T92; 30 human grades, calibrated agreement |
-| T63 | F06 | [Tune the production Postgres container and RAG workload](./F06/T63-postgres-beta-tuning.md) | ✅ | T44, T49 | T50 | L1 | Memory/swap guardrails, query profiling, evidence-backed PG/BM25/vector tuning; read six tuning references |
-| T50 | F06 | [Deploy the VPS TLS host](./F06/T50-vps-tls-host.md) | Pending | T63 | T51 | L6 | Ingress nginx, HTTPS, env-file secrets |
-| T51 | F06 | [Persist sessions in Postgres](./F06/T51-postgres-sessions.md) | Pending | T50 | T52 | L4 | Opaque cookie; refresh-token-at-rest decision recorded |
-| T52 | F06 | [Run the reverse SSH tunnel as a Compose sidecar](./F06/T52-reverse-tunnel-sidecar.md) | Pending | T51 | T53 | L5 | Profile `tunnel`, restart, health check |
-| T53 | F06 | [Run the scheduled ingest on the home backend only](./F06/T53-home-scheduled-ingest.md) | Pending | T52 | T54 | L6 | Home-only schedule; `tributary serve` stays no-fetch |
-| T54 | F06 | [Back up and non-destructively verify the home database](./F06/T54-db-backup-verify.md) | Pending | T53 | T55 | L6 | Daily pg_dump, 7 daily + 4 weekly, throwaway restore verify |
-| T55 | F06 | [F06 proof](./F06/T55-f06-proof.md) | Pending | T54 | — | L8 | HTTPS sign-in, corpus calls over tunnel, restart, restore |
-| T56 | F08 | [Beta-feedback config flag and beta-tester permission](./F08/T56-beta-feedback-flag-permission.md) | Pending | T49 | T57 | L3 | File-only `beta.feedback`; new `beta:feedback` permission (auth change, explicit yes) |
-| T57 | F08 | [Beta-feedback schema and versioned bad-reason lookup](./F08/T57-feedback-schema-lookup.md) | Pending | T56 | T58 | L3 | Feedback root snapshot, typed survey rows, citation ratings, seeded category lookup |
-| T58 | F08 | [Done snapshot and feedback-submission API](./F08/T58-snapshot-submission-api.md) | Pending | T57 | T59 | L5 | Frozen full-conversation snapshot, unavailable flags, immutable submit guarded by flag+permission |
-| T59 | F08 | [Beta-feedback UI in the report dock and citation popover](./F08/T59-feedback-ui.md) | Pending | T58 | T60 | L7 | Red destructive controls, report survey dock, citation good/bad + category, Done flow |
-| T60 | F08 | [Admin feedback API and JSONL export](./F08/T60-admin-api-jsonl-export.md) | Pending | T59 | T61 | L6 | Admin-only read routes; `tributary-cli` self-contained JSONL export under gitignored path |
-| T61 | F08 | [Beta-feedback improvement skill](./F08/T61-improvement-skill.md) | Pending | T60 | T62 | L6 | Extends latest F05 skill; clusters patterns, critiques claims against evidence, approval gate |
-| T62 | F08 | [F08 beta-feedback proof](./F08/T62-f08-beta-feedback-proof.md) | Pending | T67 | T50 | L8 | Flag/permission gating, immutable snapshot with follow-ups and debug data, export, skill dry run; covers telemetry, experiments and paired A/B |
-| T65 | F08 | [Automatic beta research telemetry](./F08/T65-beta-telemetry.md) | Pending | T56 | T66 | L5 | File-only `beta.telemetry`; auto write at job completion; LLM-shaped JSONB + child rows; admin-only; JSONL export/backfill |
-| T66 | F08 | [Beta experiments and per-conversation variant assignment](./F08/T66-beta-experiments.md) | Pending | T65 | T67 | L5 | File-only `beta.experiments`; arm overrides for writer/reviewer thinking; random per-conversation assignment; explicit forced override; recorded on job/bundle/telemetry |
-| T67 | F08 | [Paired A/B mode in the research-quality skill and comparison report](./F08/T67-skill-ab-mode.md) | Pending | T66 | T62 | L6 | Explicit `--ab` arg; both arms same questions/judge; per-variant comparison keeping human preference separate; inconclusive on small/overlapping samples |
+| T31 | F08 | [Reorganize the docs site into three audience tracks](./F08/T31-docs-audience-tracks.md) | Pending | T30 | T32 | L6 | Three tracks; Reference and Decisions under Technical |
+| T32 | F08 | [Pin the Archify renderer](./F08/T32-pin-archify.md) | Pending | T31 | T33 | L6 | Moved from old F15 T81; Archify v3.3.5 in a gitignored cache |
+| T33 | F08 | [Publish the runtime architecture diagram](./F08/T33-architecture-diagram.md) | Pending | T32 | T34 | L7 | Moved from old F15 T82; Architecture page iframe |
+| T34 | F08 | [Publish the research lifecycle diagram](./F08/T34-research-lifecycle-diagram.md) | Pending | T33 | T35 | L7 | Moved from old F15 T83; replaces Mermaid state diagram |
+| T35 | F08 | [Check the schema diagram against the migrations](./F08/T35-schema-erd-check.md) | Pending | T34 | T36 | L3 | Moved from old F15 T84; `make erd-check` structural check |
+| T36 | F08 | [Refresh diagrams at feature close-out](./F08/T36-diagram-closeout.md) | Pending | T35 | T37 | L1 | Moved from old F15 T85; close-out hook rules |
+| T37 | F08 | [Curate the MVP learnings into the Education track](./F08/T37-education-curriculum.md) | Pending | T36 | T38 | L6 | Ordered reading sequence and omissions list |
+| T38 | F08 | [Rewrite the landing page](./F08/T38-landing-page.md) | Pending | T37 | T39 | L7 | Value proposition and three entry points |
+| T39 | F08 | [Publish the plain-language "How it works" tour](./F08/T39-how-it-works-tour.md) | Pending | T38 | T40 | L7 | Non-technical product tour |
+| T40 | F08 | [Publish a shared glossary](./F08/T40-shared-glossary.md) | Pending | T39 | T41 | L7 | Shared definitions linked from every track |
+| T41 | F08 | [Publish annotated screenshots](./F08/T41-annotated-screenshots.md) | Pending | T40 | T42 | L7 | Chat, citations, source pane, report, admin screen |
+| T42 | F08 | [Publish the beta-tester feedback page](./F08/T42-beta-feedback-page.md) | Pending | T41 | T43 | L7 | Feedback channel and template |
+| T43 | F08 | [Split the self-hosting runbook into local-dev and deploy paths](./F08/T43-self-hosting-runbook.md) | Pending | T42 | T44 | L7 | Local-dev and home/public deploy paths |
+| T44 | F08 | [F08 proof](./F08/T44-f08-proof.md) | Pending | T43 | T45 | L8 | Moved from old F15 T86 plus the docs-site proof |
+| T45 | F09 | [Peer question intake](./F09/T45-peer-question-intake.md) | Pending | T30 | T46 | L4 | Moved from old F17 T90; peer's wording and author |
+| T46 | F09 | [Unanchored grading](./F09/T46-unanchored-grading.md) | Pending | T45 | T47 | L7 | Moved from old F17 T91; grade before verdict visible |
+| T47 | F09 | [Record report-preference pairs separately](./F09/T47-preference-pairs.md) | Pending | T46 | T48 | L7 | Preferences never pooled with rubric grades |
+| T48 | F09 | [Publish human-versus-judge agreement and inspect disagreements](./F09/T48-agreement-and-disagreements.md) | Pending | T47 | T49 | L7 | `CohenKappa`, calibrated docs page, rubric version |
+| T49 | F09 | [F09 proof](./F09/T49-f09-proof.md) | Pending | T48 | T63 | L8 | Moved from old F17 T92; 30 human grades, calibrated agreement |
+| T63 | F07 | [Tune the production Postgres container and RAG workload](./F07/T63-postgres-beta-tuning.md) | ✅ | T44, T49 | T50 | L1 | Memory/swap guardrails, query profiling, evidence-backed PG/BM25/vector tuning; read six tuning references |
+| T50 | F07 | [Deploy the VPS TLS host](./F07/T50-vps-tls-host.md) | Pending | T63 | T51 | L6 | Ingress nginx, HTTPS, env-file secrets |
+| T51 | F07 | [Persist sessions in Postgres](./F07/T51-postgres-sessions.md) | Pending | T50 | T52 | L4 | Opaque cookie; refresh-token-at-rest decision recorded |
+| T52 | F07 | [Run the reverse SSH tunnel as a Compose sidecar](./F07/T52-reverse-tunnel-sidecar.md) | Pending | T51 | T53 | L5 | Profile `tunnel`, restart, health check |
+| T53 | F07 | [Run the scheduled ingest on the home backend only](./F07/T53-home-scheduled-ingest.md) | Pending | T52 | T54 | L6 | Home-only schedule; `tributary serve` stays no-fetch |
+| T54 | F07 | [Back up and non-destructively verify the home database](./F07/T54-db-backup-verify.md) | Pending | T53 | T55 | L6 | Daily pg_dump, 7 daily + 4 weekly, throwaway restore verify |
+| T55 | F07 | [F07 proof](./F07/T55-f07-proof.md) | Pending | T54 | — | L8 | HTTPS sign-in, corpus calls over tunnel, restart, restore |
+| T56 | F09 | [Beta-feedback config flag and beta-tester permission](./F09/T56-beta-feedback-flag-permission.md) | Pending | T49 | T57 | L3 | File-only `beta.feedback`; new `beta:feedback` permission (auth change, explicit yes) |
+| T57 | F09 | [Beta-feedback schema and versioned bad-reason lookup](./F09/T57-feedback-schema-lookup.md) | Pending | T56 | T58 | L3 | Feedback root snapshot, typed survey rows, citation ratings, seeded category lookup |
+| T58 | F09 | [Done snapshot and feedback-submission API](./F09/T58-snapshot-submission-api.md) | Pending | T57 | T59 | L5 | Frozen full-conversation snapshot, unavailable flags, immutable submit guarded by flag+permission |
+| T59 | F09 | [Beta-feedback UI in the report dock and citation popover](./F09/T59-feedback-ui.md) | Pending | T58 | T60 | L7 | Red destructive controls, report survey dock, citation good/bad + category, Done flow |
+| T60 | F09 | [Admin feedback API and JSONL export](./F09/T60-admin-api-jsonl-export.md) | Pending | T59 | T61 | L6 | Admin-only read routes; `tributary-cli` self-contained JSONL export under gitignored path |
+| T61 | F09 | [Beta-feedback improvement skill](./F09/T61-improvement-skill.md) | Pending | T60 | T62 | L6 | Extends latest F05 skill; clusters patterns, critiques claims against evidence, approval gate |
+| T62 | F09 | [F09 beta-feedback proof](./F09/T62-f09-beta-feedback-proof.md) | Pending | T67 | T50 | L8 | Flag/permission gating, immutable snapshot with follow-ups and debug data, export, skill dry run; covers telemetry, experiments and paired A/B |
+| T65 | F09 | [Automatic beta research telemetry](./F09/T65-beta-telemetry.md) | Pending | T56 | T66 | L5 | File-only `beta.telemetry`; auto write at job completion; LLM-shaped JSONB + child rows; admin-only; JSONL export/backfill |
+| T66 | F09 | [Beta experiments and per-conversation variant assignment](./F09/T66-beta-experiments.md) | Pending | T65 | T67 | L5 | File-only `beta.experiments`; arm overrides for writer/reviewer thinking; random per-conversation assignment; explicit forced override; recorded on job/bundle/telemetry |
+| T67 | F09 | [Paired A/B mode in the research-quality skill and comparison report](./F09/T67-skill-ab-mode.md) | Pending | T66 | T62 | L6 | Explicit `--ab` arg; both arms same questions/judge; per-variant comparison keeping human preference separate; inconclusive on small/overlapping samples |
 | T64 | F05 | [Apply a per-call reasoning-effort and temperature policy](./F05/T64-llm-reasoning-policy.md) | ✅ | T30 | T68 | L5 | Mechanical calls `NoThinking`; writer budget fix; policy recorded |
-| T68 | F05 | [Make writer and reviewer thinking toggles independent and code-overridable](./F05/T68-thinking-toggles.md) | ✅ | T64 | — | L5 | `research.writer_thinking`/`reviewer_thinking` YAML toggles with call-site overrides; recorded in debug bundle |
+| T68 | F05 | [Make writer and reviewer thinking toggles independent and code-overridable](./F05/T68-thinking-toggles.md) | ✅ | T64 | T69 | L5 | `research.writer_thinking`/`reviewer_thinking` YAML toggles with call-site overrides; recorded in debug bundle |
 
+
+| T69 | F06 | [Floating capsule chrome and user navigation cleanup](./F06/T69-floating-chrome.md) | Pending | T68 | T70 | L7 | Capsules replace top bar/rails; New chat icon; delete confirm; retire `/search`/`/research`; usage modal + `GET /v1/usage/me` |
+| T70 | F06 | [Theme background palette](./F06/T70-theme-backgrounds.md) | Pending | T69 | T71 | L7 | Light/dark background tokens sampled from live UI; first-paint hex/tests |
+| T71 | F06 | [Admin settings panel and instance branding](./F06/T71-admin-branding.md) | Pending | T69 | T72 | L7 | Styled `/admin` sections; DB logo upload/public serve/fallback; disabled Beta feedback placeholder |
+| T72 | F06 | [ELK layered research-plan diagram](./F06/T72-plan-diagram.md) | Pending | T69 | T73 | L7 | ELK layout + own renderer; hover/modal; remove Vue Flow; geometry + screenshot tests |
+| T73 | F06 | [Printable report readability](./F06/T73-print-readability.md) | Pending | T68 | T74 | L7 | Print/PDF CSS body size, line height, headings, margins, page breaks, endnotes/citations |
+| T74 | F06 | [F06 proof](./F06/T74-f06-proof.md) | Pending | T69, T70, T71, T72, T73 | T50 | L8 | E2E/component proof for chrome, theme, admin/branding, diagram geometry/screenshots, print readability |
+| T75 | F10 | [Saved passages and highlights in the reader](./F10/T75-saved-passages.md) | Pending | T69 | T76 | L4 | `saved_passages` schema/API/UI; selection offsets; counts; remove confirmation |
+| T76 | F10 | [Change the research method on a finished turn](./F10/T76-change-method-followup.md) | Pending | T69 | T77 | L7 | Method chooser on finished turns; carried works; continuation options; metadata |
+| T77 | F10 | [Combined-report configuration panel and model synthesis](./F10/T77-combined-report-synthesis.md) | Pending | T75, T76 | T78 | L5 | Right-side panel; deterministic compile vs model synthesis; metering; preview/export |
+| T78 | F10 | [Synthesis fidelity evals and read-view/export proof](./F10/T78-synthesis-fidelity-proof.md) | Pending | T77 | — | L8 | Fidelity evals under cost cap; read view/export proof; docs/OpenAPI |
 No moved stubs remain awaiting numbering.
 
 ## How to work
@@ -113,4 +126,4 @@ No moved stubs remain awaiting numbering.
 4. `/task-2-execute Tnn` commits local subjects `V0B Fnn Tnn S1`, `S2`, … on that branch. No push.
 5. `/task-3-complete Tnn` → lint and tests green, close-out commit, manual test; pushes only the feature proof branch (manual) or leaves push to `/build-entire-feature` in autonomous mode. `/build-entire-feature Fnn` opens a pull request into `main` when the feature is done. The next feature starts only after that pull request is merged.
 
-Confirmed intents: `planning/v0-beta/intents/F01.md` … `F08.md` (all Confirmed).
+Confirmed intents: `planning/v0-beta/intents/F01.md` … `F10.md` (all Confirmed).

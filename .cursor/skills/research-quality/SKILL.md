@@ -6,7 +6,7 @@ description: >
   from the example-question pool or a private set under an explicit cost cap,
   write a human-readable review report from the tracked template under a
   gitignored path, and stop for human approval. Also ingests exported beta-tester
-  feedback bundles (F08) into the same finding list, and profiles/tunes Go API
+  feedback bundles (F09) into the same finding list, and profiles/tunes Go API
   performance (pprof) and Postgres/ParadeDB RAG workload performance under load.
   Never fixes anything automatically. Manual only — /research-quality <methods>
   <questions-per-method> <cost-cap-usd>.
@@ -205,7 +205,7 @@ and apply fixes. For each approved finding:
 
 Rejected findings are recorded as `rejected` and are not worked on.
 
-### 9. Beta-tester feedback intake (F08)
+### 9. Beta-tester feedback intake (F09)
 
 When exported beta-feedback bundles exist under `backend/evals/out/beta-feedback/`
 (one self-contained JSONL line per submitted response: frozen conversation snapshot,
