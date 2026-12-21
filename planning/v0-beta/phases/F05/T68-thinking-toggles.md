@@ -1,6 +1,6 @@
 # T68 — Make writer and reviewer thinking toggles independent and code-overridable
 
-**Status**: InProgress
+**Status**: ✅
 **Feature**: F05
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T64
@@ -22,6 +22,7 @@ be varied without editing code. The assistant adds `research.writer_thinking` an
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-21 | created | — | Pending | stub from F05 intent decision 17 | |
 | 2026-12-21 | started | Pending | InProgress | implementation and tests | |
+| 2026-12-21 | completed | InProgress | ✅ | S1 committed; `make verify-fast` green | |
 
 ## Requirements
 
@@ -50,4 +51,4 @@ be varied without editing code. The assistant adds `research.writer_thinking` an
 
 | S | Subject | SHA |
 | --- | --- | --- |
-| 1 | `V0B F05 T68 S1 Add independent writer and reviewer thinking toggles.` | — |
+| 1 | `V0B F05 T68 S1 Add independent writer and reviewer thinking toggles.` | `cbb52fe2` |
