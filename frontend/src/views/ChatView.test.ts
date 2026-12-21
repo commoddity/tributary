@@ -885,6 +885,53 @@ describe('ChatView', () => {
     expect(deleteButton).toBeTruthy()
     await deleteButton?.trigger('click')
     await flushPromises()
+    expect(document.querySelector('[data-testid="chat-delete-confirm"]')).not.toBeNull()
+    ;(document.querySelector('[data-testid="chat-delete-confirm"]') as HTMLElement).click()
+    await flushPromises()
+    expect(calls.some((c) => c.method === 'DELETE' && c.url === '/v1/conversations/abc')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('asks before deleting an active chat and keeps it when cancelled', async () => {
+    stubStorage()
+    const calls: { method: string; url: string }[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const target = String(url)
+      const method = init?.method ?? 'GET'
+      if (target.startsWith('/v1/runtime')) {
+        return runtimeResponse()
+      }
+      if (target.startsWith('/v1/facets')) {
+        return facetsResponse()
+      }
+      if (target.startsWith('/v1/conversations') && method === 'DELETE') {
+        calls.push({ method, url: target })
+        return new Response(null, { status: 204 })
+      }
+      return new Response(JSON.stringify({
+        conversations: [
+          { id: 'abc', title: 'Active chat', created_at: '2026-01-01T00:00:00Z', updated_at: new Date().toISOString(), archived: false },
+        ],
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }))
+
+    const wrapper = await mountChat()
+    const deleteButton = wrapper.findAll('button').find((b) => b.attributes('title') === 'Delete')
+    expect(deleteButton).toBeTruthy()
+    await deleteButton?.trigger('click')
+    await flushPromises()
+    expect(document.body.textContent).toContain('Delete Active chat?')
+    expect(calls).toHaveLength(0)
+
+    ;(document.querySelector('[data-testid="chat-delete-cancel"]') as HTMLElement).click()
+    await flushPromises()
+    expect(calls).toHaveLength(0)
+    expect(wrapper.text()).toContain('Active chat')
+
+    await deleteButton?.trigger('click')
+    await flushPromises()
+    ;(document.querySelector('[data-testid="chat-delete-confirm"]') as HTMLElement).click()
+    await flushPromises()
     expect(calls.some((c) => c.method === 'DELETE' && c.url === '/v1/conversations/abc')).toBe(true)
     wrapper.unmount()
   })

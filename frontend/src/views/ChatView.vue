@@ -1658,6 +1658,7 @@ const conversationGroups = computed(() => {
 const archivedConversations = computed(() => conversations.value.filter((item) => item.archived))
 
 const archivedOpen = ref(false)
+const pendingDelete = ref<ConversationSummary | null>(null)
 
 function phaseWord(phase: string) {
   if (phase === 'searching') {
@@ -1702,6 +1703,7 @@ async function toggleArchive(id: string, archived: boolean) {
 async function removeChat(id: string) {
   try {
     await removeConversation(id)
+    pendingDelete.value = null
     if (conversationId.value === id) {
       void router.replace({ path: '/', query: {} })
     }
@@ -1912,7 +1914,7 @@ function answerError(message: string): string {
               class="hover:bg-destructive/10 text-destructive rounded p-1"
               :aria-label="`Delete ${conversationLabel(item)}`"
               title="Delete"
-              @click.stop="removeChat(item.id)"
+              @click.stop="pendingDelete = item"
             >
               <Trash2Icon class="size-4" />
             </button>
@@ -1950,7 +1952,7 @@ function answerError(message: string): string {
                   class="hover:bg-destructive/10 text-destructive rounded p-1"
                   :aria-label="`Delete ${conversationLabel(item)}`"
                   title="Delete"
-                  @click.stop="removeChat(item.id)"
+                  @click.stop="pendingDelete = item"
                 >
                   <Trash2Icon class="size-4" />
                 </button>
@@ -2498,6 +2500,20 @@ function answerError(message: string): string {
       @update:open="resolveExampleMethod($event)"
       @confirm="resolveExampleMethod(true)"
       @cancel="resolveExampleMethod(false)"
+    />
+    <ConfirmDialog
+      :open="pendingDelete !== null"
+      :title="pendingDelete ? `Delete ${conversationLabel(pendingDelete)}?` : 'Delete conversation?'"
+      description="The conversation and its messages will be removed permanently. This cannot be undone."
+      confirm-label="Delete"
+      cancel-label="Cancel"
+      destructive
+      testid="chat-delete-dialog"
+      confirm-testid="chat-delete-confirm"
+      cancel-testid="chat-delete-cancel"
+      @update:open="pendingDelete = $event ? pendingDelete : null"
+      @confirm="pendingDelete && removeChat(pendingDelete.id)"
+      @cancel="pendingDelete = null"
     />
     <!-- The thread's one source list, opened by the button under the pinned question. -->
     <SourcesModal
