@@ -4,6 +4,11 @@ FROM research_jobs
 WHERE owner_subject = sqlc.arg(owner_subject)
   AND created_at >= sqlc.arg(since)::timestamptz;
 
+-- name: CountOwnedResearchJobs :one
+SELECT count(*)::bigint AS n
+FROM research_jobs
+WHERE owner_subject = sqlc.arg(owner_subject);
+
 -- name: InsertResearchJob :one
 INSERT INTO research_jobs (
   id, owner_subject, question, state, method, budget_usd, request_id, follow_up_of, focus_works, focus_only

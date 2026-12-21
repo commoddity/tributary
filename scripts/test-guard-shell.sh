@@ -33,6 +33,10 @@ check "dot then commit" deny "git add . && git commit"
 check "amend" deny "git commit --amend"
 check "no-verify" deny "git commit --no-verify"
 check "force push" deny "git push --force"
+check "valid pr title" allow 'gh pr create --title "feat(v0b-f06): polish the beta UI"'
+check "invalid pr title" deny 'gh pr create --title "V0B F06 Beta UI polish."'
+check "invalid pr edit title" deny 'gh pr edit 1 --title "feat: Trailing period."'
+check "valid pr edit title" allow 'gh pr edit 1 --title "feat: polish the beta ui"'
 
 if [ "$failed" -ne 0 ]; then
 	echo "lint-guard: guard-shell.sh does not refuse what it must" >&2

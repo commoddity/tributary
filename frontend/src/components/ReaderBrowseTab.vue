@@ -5,7 +5,7 @@ import { SearchIcon } from '@lucide/vue'
 import DocumentCard from '@/components/DocumentCard.vue'
 import DocumentSortSelect from '@/components/DocumentSortSelect.vue'
 import FavouriteRemovePrompt from '@/components/FavouriteRemovePrompt.vue'
-import { useBrowseState, type BrowseKind } from '@/composables/useBrowseState'
+import { restoreBrowseState, useBrowseState, type BrowseKind } from '@/composables/useBrowseState'
 import { APIError, listDocuments, type BrowseDocument } from '@/lib/api'
 import { kindPillActiveClass } from '@/lib/kind-label'
 
@@ -29,6 +29,7 @@ const kindOptions: { key: KindFilter; label: string; activeClass: string }[] = [
   },
 ]
 
+restoreBrowseState()
 const state = useBrowseState()
 const browseKind = state.kind
 const browseQuery = state.query
@@ -47,14 +48,15 @@ let observer: IntersectionObserver | null = null
 const hasMore = computed(() => documents.value.length < total.value)
 
 const countLabel = computed(() => {
-  const n = total.value
+  const n = total.value ?? 0
+  const formatted = n.toLocaleString()
   if (browseKind.value === 'article') {
-    return `${n} ${n === 1 ? 'article' : 'articles'}`
+    return `${formatted} ${n === 1 ? 'article' : 'articles'}`
   }
   if (browseKind.value === 'book') {
-    return `${n} ${n === 1 ? 'book' : 'books'}`
+    return `${formatted} ${n === 1 ? 'book' : 'books'}`
   }
-  return `${n} ${n === 1 ? 'item' : 'items'}`
+  return `${formatted} ${n === 1 ? 'item' : 'items'}`
 })
 
 async function loadPage(reset: boolean) {

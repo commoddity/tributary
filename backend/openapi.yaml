@@ -269,6 +269,8 @@ components:
         daily_quick_used: {type: integer}
         daily_quick_limit: {type: integer}
         limit_is_override: {type: boolean}
+        daily_research_limit: {type: integer}
+        daily_research_override: {type: boolean}
         spend_usd: {type: number, description: Month-to-date settled spend for this user.}
         key:
           type: [object, "null"]
@@ -288,6 +290,22 @@ components:
         daily_quick: {type: integer}
         daily_research: {type: integer}
         monthly_cap_usd: {type: number}
+    UsageMe:
+      type: object
+      required:
+        - daily_quick_limit
+        - daily_quick_used
+        - daily_research_limit
+        - daily_research_used
+        - research_plans_today
+        - research_plans_all_time
+      properties:
+        daily_quick_limit: {type: integer}
+        daily_quick_used: {type: integer}
+        daily_research_limit: {type: integer}
+        daily_research_used: {type: integer}
+        research_plans_today: {type: integer}
+        research_plans_all_time: {type: integer}
     RankBranch:
       type: [object, "null"]
       properties:
@@ -881,6 +899,93 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+  /v1/branding/logo:
+    get:
+      security: []
+      summary: Serve the instance logo variant.
+      description: Public read. Returns 404 when no custom logo is set so the web app keeps its bundled logo.
+      parameters:
+        - {name: variant, in: query, required: false, schema: {type: string, enum: [full, icon], default: full}}
+      responses:
+        "200":
+          description: The stored logo bytes.
+          content:
+            image/png: {schema: {type: string, format: binary}}
+            image/webp: {schema: {type: string, format: binary}}
+            image/svg+xml: {schema: {type: string, format: binary}}
+        "400":
+          description: The variant is not full or icon.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: No custom logo is set.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "500":
+          description: Internal error.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/admin/branding/logo:
+    put:
+      summary: Upload the instance logo pair.
+      description: Requires admin:manage. Both a full-width and an icon-only variant are required; each must be PNG, WebP or SVG within 256 KiB, and SVG is sanitized.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [full_logo, icon_logo]
+              properties:
+                full_logo: {type: string, description: Data URL of the full-width logo.}
+                icon_logo: {type: string, description: Data URL of the icon-only logo.}
+      responses:
+        "204":
+          description: The logo pair was saved.
+        "400":
+          description: A logo is missing, too large, unsupported or unsafe.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "500":
+          description: Internal error.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+    delete:
+      summary: Clear the instance logo.
+      description: Requires admin:manage. Removes the uploaded logo so the bundled logo shows.
+      responses:
+        "204":
+          description: The custom logo was cleared.
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "500":
+          description: Internal error.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
   /mcp:
     post:
       summary: MCP streamable HTTP endpoint.
@@ -911,6 +1016,30 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
         "403":
           description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/usage/me:
+    get:
+      summary: Return the signed-in user's daily limits and usage counts.
+      responses:
+        "200":
+          description: Effective daily limits and today's counts for the caller.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/UsageMe"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "503":
+          description: Usage counts could not be read.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}

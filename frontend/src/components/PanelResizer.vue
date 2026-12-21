@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { ChevronLeftIcon } from '@lucide/vue'
 
 import { PANEL_BOUNDS, type PanelSide } from '@/composables/usePanelLayout'
 
@@ -74,5 +75,13 @@ function onPointerUp() {
     @pointerdown="onPointerDown"
   >
     <span class="bg-border group-hover:bg-muted-foreground absolute inset-y-0 left-1/2 w-px -translate-x-1/2 transition-colors" />
+    <span
+      v-if="side === 'right'"
+      class="bg-muted text-muted-foreground border-border pointer-events-none absolute top-1/2 left-1/2 inline-flex size-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border shadow-sm"
+      data-testid="source-resize-hint"
+      aria-hidden="true"
+    >
+      <ChevronLeftIcon class="size-3" />
+    </span>
   </div>
 </template>

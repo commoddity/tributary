@@ -213,6 +213,59 @@ func TestCreateResearchJobChecksOwnerSpend(t *testing.T) {
 }
 
 // allowUsage raises the limits so a test can create a job, and restores them.
+func TestResearchJobCountsAreOwnedAndWindowed(t *testing.T) {
+	st := testStore
+	ctx := context.Background()
+	restore := allowUsage(t, st)
+	defer restore()
+	owner := "usage-jobs-" + uuid.NewString()
+	other := "usage-jobs-other-" + uuid.NewString()
+	t.Cleanup(func() {
+		_, _ = st.ExecForTest(ctx, "DELETE FROM research_jobs WHERE owner_subject = ANY($1)", []string{owner, other})
+		_, _ = st.ExecForTest(ctx, "DELETE FROM usage_reservations WHERE subject = ANY($1)", []string{owner, other})
+	})
+
+	now := time.Now().UTC()
+	dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	today, err := st.CreateResearchJob(ctx, owner, "today", "literature-review", uuid.Nil, nil, 0.10, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	yesterday, err := st.CreateResearchJob(ctx, owner, "yesterday", "literature-review", uuid.Nil, nil, 0.10, now.Add(-48*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateResearchJob(ctx, other, "other", "literature-review", uuid.Nil, nil, 0.10, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.ExecForTest(ctx, "UPDATE research_jobs SET created_at = $2 WHERE id = $1",
+		yesterday.ID, dayStart.Add(-24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	var todayCreatedAt time.Time
+	if err := st.pool.QueryRow(ctx, "SELECT created_at FROM research_jobs WHERE id = $1", today.ID).Scan(&todayCreatedAt); err != nil {
+		t.Fatal(err)
+	}
+	if todayCreatedAt.Before(dayStart) {
+		t.Fatalf("today job created_at = %v, before dayStart %v", todayCreatedAt, dayStart)
+	}
+
+	since, err := st.CountOwnedResearchJobsSince(ctx, owner, dayStart)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if since != 1 {
+		t.Fatalf("today research jobs = %d, want 1", since)
+	}
+	all, err := st.CountOwnedResearchJobs(ctx, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if all != 2 {
+		t.Fatalf("all-time research jobs = %d, want 2", all)
+	}
+}
+
 func allowUsage(t *testing.T, st *Store) func() {
 	t.Helper()
 	prev, err := st.Settings(context.Background())

@@ -1,15 +1,18 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
+  ChartNoAxesColumnIcon,
   ChevronRightIcon,
+  CirclePlusIcon,
   CornerDownLeftIcon,
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
   PanelRightCloseIcon,
   PanelRightOpenIcon,
+  ShieldCheckIcon,
   Trash2Icon,
 } from '@lucide/vue'
 
@@ -18,7 +21,13 @@ import CitedAnswer from '@/components/CitedAnswer.vue'
 import ComposerGrip from '@/components/ComposerGrip.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import PinnedQuestion from '@/components/PinnedQuestion.vue'
+import DebugExportButton from '@/components/DebugExportButton.vue'
+import SettingsMenu from '@/components/SettingsMenu.vue'
 import SourcesModal from '@/components/SourcesModal.vue'
+import ThemeToggle from '@/components/ThemeToggle.vue'
+import UsageModal from '@/components/UsageModal.vue'
+import AdminModal from '@/components/AdminModal.vue'
+import { branding } from '@/lib/branding'
 import PanelResizer from '@/components/PanelResizer.vue'
 import ReaderPanel from '@/components/ReaderPanelTabs.vue'
 import { Button } from '@/components/ui/button'
@@ -90,6 +99,18 @@ import { dayOf, rangeProblem } from '@/lib/date-range'
 import { periodFor, spanOf } from '@/lib/period-years'
 import { sourceHref } from '@/lib/reader-url'
 
+const props = withDefaults(defineProps<{
+  subject?: string
+  permissions?: string[]
+  onSignOut?: () => void | Promise<void>
+  debugExportOn?: boolean
+}>(), {
+  subject: undefined,
+  permissions: () => [],
+  onSignOut: undefined,
+  debugExportOn: false,
+})
+
 const route = useRoute()
 const router = useRouter()
 const {
@@ -117,6 +138,32 @@ const {
 } = usePanelLayout()
 
 const sourceOpen = computed(() => !rightCollapsed.value)
+const usageOpen = ref(false)
+const adminOpen = ref(false)
+const isAdmin = computed(() => (props.permissions ?? []).includes('admin:manage'))
+const rightCapsule = ref<HTMLElement | null>(null)
+const rightCapsuleWidth = ref(0)
+let rightCapsuleObserver: ResizeObserver | null = null
+
+function measureRightCapsule() {
+  const rect = rightCapsule.value?.getBoundingClientRect()
+  if (rect && rect.width > 0) {
+    rightCapsuleWidth.value = rect.width
+  }
+}
+
+const debugRight = computed(() => {
+  const panel = sourceOpen.value ? `min(${sideWidth('right')}px, 100vw)` : '0px'
+  const width = rightCapsuleWidth.value > 0 ? rightCapsuleWidth.value : 152
+  return `calc(0.5rem + ${panel} + ${width}px + 0.25rem)`
+})
+const routeConversationId = computed(() =>
+  typeof conversationId.value === 'string' && conversationId.value !== ''
+    ? conversationId.value
+    : typeof route.query.conversation_id === 'string'
+      ? route.query.conversation_id
+      : '',
+)
 
 function toggleSourcePanel() {
   rightCollapsed.value = !rightCollapsed.value
@@ -309,6 +356,18 @@ onMounted(() => {
   void refreshConversations()
   void loadMethods()
   void startScreenSettled()
+  if (route.query.admin === '1' && isAdmin.value) {
+    adminOpen.value = true
+  }
+  measureRightCapsule()
+  if (typeof ResizeObserver !== 'undefined') {
+    rightCapsuleObserver = new ResizeObserver(() => measureRightCapsule())
+    if (rightCapsule.value) rightCapsuleObserver.observe(rightCapsule.value)
+  }
+})
+
+onBeforeUnmount(() => {
+  rightCapsuleObserver?.disconnect()
 })
 
 async function startScreenSettled() {
@@ -1658,6 +1717,7 @@ const conversationGroups = computed(() => {
 const archivedConversations = computed(() => conversations.value.filter((item) => item.archived))
 
 const archivedOpen = ref(false)
+const pendingDelete = ref<ConversationSummary | null>(null)
 
 function phaseWord(phase: string) {
   if (phase === 'searching') {
@@ -1702,6 +1762,7 @@ async function toggleArchive(id: string, archived: boolean) {
 async function removeChat(id: string) {
   try {
     await removeConversation(id)
+    pendingDelete.value = null
     if (conversationId.value === id) {
       void router.replace({ path: '/', query: {} })
     }
@@ -1854,32 +1915,189 @@ function answerError(message: string): string {
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1">
-    <!-- A rail: the toggle stays visible whether the panel is open or shut, so
-         there is always a way back. -->
-    <div class="flex w-9 shrink-0 flex-col items-center gap-1 border-r py-2">
-      <button
-        type="button"
-        class="hover:bg-muted rounded-md p-1.5"
-        :aria-label="leftCollapsed ? 'Show conversations' : 'Hide conversations'"
-        :aria-expanded="!leftCollapsed"
-        @click="leftCollapsed = !leftCollapsed"
-      >
-        <PanelLeftOpenIcon v-if="leftCollapsed" aria-hidden="true" class="size-4" />
-        <PanelLeftCloseIcon v-else aria-hidden="true" class="size-4" />
-      </button>
-    </div>
-
-    <aside
+  <div class="relative flex min-h-0 flex-1">
+    <router-link
       v-if="!leftCollapsed"
-      aria-label="Conversations"
-      class="bg-sidebar text-sidebar-foreground flex min-h-0 flex-col gap-3 border-r p-3"
-      :style="{ width: `${sideWidth('left')}px` }"
+      to="/"
+      class="fixed top-2 left-0 z-40 inline-flex h-10 items-center justify-center transition-[width] duration-300 ease-out motion-reduce:transition-none"
+      :style="{ width: `min(${sideWidth('left')}px, 100vw)` }"
+      aria-label="Tributary"
+      data-testid="brand-wide"
     >
-      <Button type="button" variant="secondary" class="w-full justify-start rounded-full" @click="startNew">
-        New chat
-      </Button>
-      <Loader v-if="listLoading" />
+      <img :src="branding.full" alt="" class="h-[1.875rem] w-auto max-w-full px-3 brightness-0 dark:invert" />
+    </router-link>
+    <button
+      v-else
+      type="button"
+      class="fixed top-2 left-2 z-40 inline-flex size-11 shrink-0 items-center justify-center rounded-full pl-1"
+      aria-label="Show conversations"
+      :aria-expanded="false"
+      data-testid="brand-icon"
+      @click="leftCollapsed = false"
+    >
+      <img
+        :src="branding.icon"
+        alt=""
+        class="size-[1.875rem] shrink-0 object-contain brightness-0 dark:invert"
+      />
+    </button>
+    <div
+      class="bg-background fixed top-2 z-40 flex items-center gap-1 rounded-full border px-1.5 py-1 shadow-sm transition-[left] duration-300 ease-out motion-reduce:transition-none"
+      :style="{ left: leftCollapsed ? 'calc(2.75rem + 1rem)' : `calc(${leftCollapsed ? '2.75rem' : `min(${sideWidth('left')}px, 100vw)`} + 0.5rem)` }"
+      data-testid="app-chrome-left"
+    >
+      <TooltipProvider :ignore-non-keyboard-focus="true">
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <button
+              type="button"
+              class="hover:bg-muted inline-flex size-8 items-center justify-center rounded-full"
+              aria-label="New chat"
+              data-testid="new-chat-capsule"
+              @click="startNew"
+            >
+              <CirclePlusIcon aria-hidden="true" class="size-4" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">New chat</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <button
+              type="button"
+              class="hover:bg-muted inline-flex size-8 items-center justify-center rounded-full"
+              :aria-label="leftCollapsed ? 'Show conversations' : 'Hide conversations'"
+              :aria-expanded="!leftCollapsed"
+              data-testid="sidebar-toggle"
+              @click="leftCollapsed = !leftCollapsed"
+            >
+              <PanelLeftOpenIcon v-if="leftCollapsed" aria-hidden="true" class="size-4" />
+              <PanelLeftCloseIcon v-else aria-hidden="true" class="size-4" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">
+            {{ leftCollapsed ? 'Show conversations' : 'Hide conversations' }}
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    </div>
+    <div
+      ref="rightCapsule"
+      class="bg-background fixed top-2 z-40 flex items-center gap-1 rounded-full border px-1.5 py-1 shadow-sm transition-[right] duration-300 ease-out motion-reduce:transition-none"
+      :style="{ right: `calc(0.5rem + ${sourceOpen ? `min(${sideWidth('right')}px, 100vw)` : '0px'})` }"
+      data-testid="app-chrome-right"
+    >
+      <TooltipProvider :ignore-non-keyboard-focus="true">
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <button
+              type="button"
+              class="hover:bg-muted inline-flex size-8 items-center justify-center rounded-full"
+              :aria-label="sourceOpen ? 'Hide source panel' : 'Show source panel'"
+              :aria-expanded="sourceOpen"
+              data-testid="source-toggle"
+              @click="toggleSourcePanel"
+            >
+              <PanelRightCloseIcon v-if="sourceOpen" aria-hidden="true" class="size-4" />
+              <PanelRightOpenIcon v-else aria-hidden="true" class="size-4" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">
+            {{ sourceOpen ? 'Hide source panel' : 'Show source panel' }}
+          </TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <span class="inline-flex">
+              <ThemeToggle />
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">Toggle light and dark theme</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <span class="inline-flex">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Usage"
+                data-testid="usage-open"
+                @click="usageOpen = true"
+              >
+                <ChartNoAxesColumnIcon aria-hidden="true" />
+              </Button>
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">Usage and limits</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <span class="inline-flex">
+              <SettingsMenu
+                v-if="subject"
+                :subject="subject"
+                :permissions="permissions"
+                :on-sign-out="onSignOut"
+                @open-admin="adminOpen = true"
+              />
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">Settings</TooltipContent>
+        </Tooltip>
+        <Tooltip v-if="isAdmin">
+          <TooltipTrigger as-child>
+            <button
+              type="button"
+              class="hover:bg-blue-500/25 inline-flex size-8 items-center justify-center rounded-full bg-blue-500/15 text-blue-600 dark:bg-blue-400/20 dark:text-blue-300"
+              aria-label="Admin"
+              data-testid="admin-open"
+              @click="adminOpen = true"
+            >
+              <ShieldCheckIcon aria-hidden="true" class="size-4" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">Admin</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    </div>
+    <div
+      v-if="debugExportOn"
+      class="bg-stop fixed top-2 z-40 flex h-[2.625rem] items-center rounded-full shadow-sm transition-[right] duration-300 ease-out motion-reduce:transition-none"
+      :style="{ right: debugRight }"
+      data-testid="app-chrome-debug"
+    >
+      <TooltipProvider :ignore-non-keyboard-focus="true">
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <span class="inline-flex h-full">
+              <DebugExportButton :conversation-id="routeConversationId" />
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">Export debug bundle</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    </div>
+    <div
+      class="relative min-h-0 shrink-0 overflow-hidden transition-[width] duration-300 ease-out motion-reduce:transition-none"
+      :class="leftCollapsed ? '' : 'border-r'"
+      :style="{ width: leftCollapsed ? '0px' : `${sideWidth('left')}px` }"
+      data-testid="sidebar-slot"
+    >
+      <aside
+        v-if="!leftCollapsed"
+        aria-label="Conversations"
+        class="bg-sidebar text-sidebar-foreground flex h-full min-h-0 flex-col gap-3 overflow-y-auto p-3"
+        :style="{ width: `${sideWidth('left')}px` }"
+        data-testid="sidebar-panel"
+      >
+        <div class="h-8 shrink-0" aria-hidden="true" />
+        <div class="mx-3 h-px shrink-0 bg-gradient-to-r from-transparent via-border to-transparent" aria-hidden="true" />
+        <Button type="button" variant="secondary" class="w-full justify-center rounded-full" @click="startNew">
+          <CirclePlusIcon aria-hidden="true" class="size-4" />
+          New chat
+        </Button>
+        <Loader v-if="listLoading" />
       <p v-if="listError" role="alert" class="text-destructive text-sm">
         {{ listError }}
       </p>
@@ -1889,14 +2107,22 @@ function answerError(message: string): string {
       <div v-for="group in conversationGroups" :key="group.label" class="flex flex-col gap-1">
         <p class="text-muted-foreground px-2 text-xs">{{ group.label }}</p>
         <div v-for="item in group.items" :key="item.id" class="group/row relative">
-          <button
-            type="button"
-            class="hover:bg-sidebar-accent w-full truncate rounded-md py-1.5 pr-16 pl-2 text-left text-sm"
-            :class="item.id === conversationId ? 'bg-sidebar-accent' : ''"
-            @click="chooseConversation(item.id)"
-          >
-            {{ conversationLabel(item) }}
-          </button>
+          <TooltipProvider :ignore-non-keyboard-focus="true">
+            <Tooltip>
+              <TooltipTrigger as-child>
+                <button
+                  type="button"
+                  class="hover:bg-sidebar-accent w-full truncate rounded-md py-1.5 pr-16 pl-2 text-left text-sm"
+                  :class="item.id === conversationId ? 'bg-sidebar-accent' : ''"
+                  :title="conversationLabel(item)"
+                  @click="chooseConversation(item.id)"
+                >
+                  {{ conversationLabel(item) }}
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="right" class="max-w-xs whitespace-normal">{{ conversationLabel(item) }}</TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
           <div class="absolute inset-y-0 right-1 flex items-center gap-0.5 opacity-0 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100">
             <button
               type="button"
@@ -1912,7 +2138,7 @@ function answerError(message: string): string {
               class="hover:bg-destructive/10 text-destructive rounded p-1"
               :aria-label="`Delete ${conversationLabel(item)}`"
               title="Delete"
-              @click.stop="removeChat(item.id)"
+              @click.stop="pendingDelete = item"
             >
               <Trash2Icon class="size-4" />
             </button>
@@ -1927,14 +2153,22 @@ function answerError(message: string): string {
         <CollapsibleContent>
           <div class="mt-1 flex flex-col gap-1">
             <div v-for="item in archivedConversations" :key="item.id" class="group/row relative">
-              <button
-                type="button"
-                class="hover:bg-sidebar-accent w-full truncate rounded-md py-1.5 pr-16 pl-2 text-left text-sm opacity-70"
-                :class="item.id === conversationId ? 'bg-sidebar-accent' : ''"
-                @click="chooseConversation(item.id)"
-              >
-                {{ conversationLabel(item) }}
-              </button>
+              <TooltipProvider :ignore-non-keyboard-focus="true">
+                <Tooltip>
+                  <TooltipTrigger as-child>
+                    <button
+                      type="button"
+                      class="hover:bg-sidebar-accent w-full truncate rounded-md py-1.5 pr-16 pl-2 text-left text-sm opacity-70"
+                      :class="item.id === conversationId ? 'bg-sidebar-accent' : ''"
+                      :title="conversationLabel(item)"
+                      @click="chooseConversation(item.id)"
+                    >
+                      {{ conversationLabel(item) }}
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="right" class="max-w-xs whitespace-normal">{{ conversationLabel(item) }}</TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
               <div class="absolute inset-y-0 right-1 flex items-center gap-0.5 opacity-0 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100">
                 <button
                   type="button"
@@ -1950,7 +2184,7 @@ function answerError(message: string): string {
                   class="hover:bg-destructive/10 text-destructive rounded p-1"
                   :aria-label="`Delete ${conversationLabel(item)}`"
                   title="Delete"
-                  @click.stop="removeChat(item.id)"
+                  @click.stop="pendingDelete = item"
                 >
                   <Trash2Icon class="size-4" />
                 </button>
@@ -1959,14 +2193,8 @@ function answerError(message: string): string {
           </div>
         </CollapsibleContent>
       </Collapsible>
-    </aside>
-    <PanelResizer
-      v-if="!leftCollapsed"
-      side="left"
-      :width="sideWidth('left')"
-      @resize="(w) => setWidth('left', w)"
-      @resize-end="(w) => setWidth('left', w)"
-    />
+      </aside>
+    </div>
     <!-- overflow-hidden is load-bearing: without it the transcript's scroll box
          can extend under the dock, and the source button then paints over the
          last line of the answer. -->
@@ -2019,7 +2247,7 @@ function answerError(message: string): string {
                composer and everything below it while the reader watched. -->
           <div
             v-if="messages.length === 0 && startReady"
-            class="mx-auto flex min-h-full w-full max-w-6xl items-center justify-center px-4 py-5"
+            class="mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-6xl items-center justify-center px-4 py-5"
           >
             <NewResearchSession
               :pools="suggestions"
@@ -2499,6 +2727,20 @@ function answerError(message: string): string {
       @confirm="resolveExampleMethod(true)"
       @cancel="resolveExampleMethod(false)"
     />
+    <ConfirmDialog
+      :open="pendingDelete !== null"
+      :title="pendingDelete ? `Delete ${conversationLabel(pendingDelete)}?` : 'Delete conversation?'"
+      description="The conversation and its messages will be removed permanently. This cannot be undone."
+      confirm-label="Delete"
+      cancel-label="Cancel"
+      destructive
+      testid="chat-delete-dialog"
+      confirm-testid="chat-delete-confirm"
+      cancel-testid="chat-delete-cancel"
+      @update:open="pendingDelete = $event ? pendingDelete : null"
+      @confirm="pendingDelete && removeChat(pendingDelete.id)"
+      @cancel="pendingDelete = null"
+    />
     <!-- The thread's one source list, opened by the button under the pinned question. -->
     <SourcesModal
       :citations="conversationSources"
@@ -2506,6 +2748,13 @@ function answerError(message: string): string {
       @update:open="sourcesOpen = $event"
       @open-source="openSource"
     />
+    <UsageModal
+      :open="usageOpen"
+      :subject="subject"
+      :on-sign-out="onSignOut"
+      @update:open="usageOpen = $event"
+    />
+    <AdminModal :open="adminOpen" @update:open="adminOpen = $event" />
     <PanelResizer
       v-if="sourceOpen"
       side="right"
@@ -2513,38 +2762,30 @@ function answerError(message: string): string {
       @resize="(w) => setWidth('right', w)"
       @resize-end="(w) => setWidth('right', w)"
     />
-    <aside
-      v-if="sourceOpen"
-      aria-label="Source"
-      class="bg-background fixed inset-y-0 right-0 z-40 flex w-full max-w-md min-h-0 flex-col border-l shadow-xl lg:static lg:inset-auto lg:z-auto lg:max-w-none lg:shrink-0 lg:shadow-none"
-      :style="{ width: `min(${sideWidth('right')}px, 100vw)` }"
+    <div
+      class="relative h-full min-h-0 shrink-0 overflow-hidden transition-[width] duration-300 ease-out motion-reduce:transition-none"
+      :style="{ width: sourceOpen ? `min(${sideWidth('right')}px, 100vw)` : '0px' }"
+      data-testid="source-slot"
     >
-      <div class="flex min-h-0 flex-1 flex-col">
-        <ReaderPanel
-          :document-id="location?.documentId ?? null"
-          :chunk-id="location?.chunkId ?? null"
-          :section-path="location?.sectionPath ?? []"
-          :char-start="location?.charStart"
-          :char-end="location?.charEnd"
-          :start-ms="location?.startMs"
-          @open-document="openBrowsedDocument"
-        />
-      </div>
-    </aside>
-    <!-- The rail sits at the window's outer edge, mirroring the conversations
-         rail on the left. The toggle is outside the pane, so it survives the
-         pane being closed. -->
-    <div class="flex w-9 shrink-0 flex-col items-center gap-1 border-l py-2">
-      <button
-        type="button"
-        class="hover:bg-muted rounded-md p-1.5"
-        :aria-label="sourceOpen ? 'Hide source panel' : 'Show source panel'"
-        :aria-expanded="sourceOpen"
-        @click="toggleSourcePanel"
+      <aside
+        v-if="sourceOpen"
+        aria-label="Source"
+        class="bg-background fixed inset-y-0 right-0 z-30 flex h-full w-full max-w-md min-h-0 flex-col border-l shadow-xl lg:static lg:inset-auto lg:z-auto lg:max-w-none lg:shrink-0 lg:shadow-none"
+        :style="{ width: `min(${sideWidth('right')}px, 100vw)` }"
+        data-testid="source-panel"
       >
-        <PanelRightOpenIcon v-if="!sourceOpen" aria-hidden="true" class="size-4" />
-        <PanelRightCloseIcon v-else aria-hidden="true" class="size-4" />
-      </button>
+        <div class="flex min-h-0 flex-1 flex-col">
+          <ReaderPanel
+            :document-id="location?.documentId ?? null"
+            :chunk-id="location?.chunkId ?? null"
+            :section-path="location?.sectionPath ?? []"
+            :char-start="location?.charStart"
+            :char-end="location?.charEnd"
+            :start-ms="location?.startMs"
+            @open-document="openBrowsedDocument"
+          />
+        </div>
+      </aside>
     </div>
   </div>
 </template>

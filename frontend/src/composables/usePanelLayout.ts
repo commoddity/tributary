@@ -10,7 +10,7 @@ export const PANEL_STORAGE_KEYS = {
 export type PanelSide = 'left' | 'right'
 
 export const PANEL_BOUNDS: Record<PanelSide, { min: number; max: number; defaultWidth: number }> = {
-  left: { min: 180, max: 480, defaultWidth: 256 },
+  left: { min: 180, max: 256, defaultWidth: 256 },
   right: { min: 280, max: 720, defaultWidth: 384 },
 }
 

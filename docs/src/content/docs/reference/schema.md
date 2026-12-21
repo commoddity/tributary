@@ -111,6 +111,14 @@ erDiagram
         string finished_at
         string status
     }
+    instance_branding {
+        int id PK
+        string full_logo
+        string full_content_type
+        string icon_logo
+        string icon_content_type
+        string updated_at
+    }
     message_citations {
         string message_id PK, FK
         int n PK

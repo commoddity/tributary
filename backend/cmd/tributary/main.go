@@ -16,6 +16,7 @@ import (
 	"github.com/commoddity/tributary/backend/admin"
 	"github.com/commoddity/tributary/backend/api"
 	"github.com/commoddity/tributary/backend/auth"
+	"github.com/commoddity/tributary/backend/branding"
 	"github.com/commoddity/tributary/backend/config"
 	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/identity"
@@ -353,6 +354,9 @@ func buildServer(
 			HeadModel: headChatModel(cfg),
 			Handler:   handler,
 		})
+		if st != nil {
+			routes.Usage = &api.UsageDeps{Store: st, Overrides: limiter.Overrides, Log: slog.New(handler)}
+		}
 	}
 
 	var chain *model.Chain
@@ -392,6 +396,7 @@ func buildServer(
 		Debug: api.DebugRuntime{ResearchExport: cfg.DebugResearchExport},
 	}
 	if st != nil {
+		routes.Branding = &branding.Deps{Store: branding.StoreAdapter{Store: st}, Log: slog.New(handler)}
 		svc, svcErr := stack.NewResearchService(cfg, st, retriever, chain, handler)
 		if svcErr != nil {
 			return nil, svcErr

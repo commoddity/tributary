@@ -130,12 +130,12 @@ function measureAnchor() {
   }
 }
 
-/** chromeBottom is the app header's lower edge: the panel hangs below it and never
- * over it, so the header stays crisp and its controls stay reachable. */
+/** chromeBottom is the floating right capsule's lower edge: the panel hangs below
+ * it and never over it, so the chrome stays crisp and its controls stay reachable. */
 function chromeBottom(): number {
-  const header = document.querySelector('[data-testid="app-header"]')
-  if (!(header instanceof HTMLElement)) return 0
-  return header.getBoundingClientRect().bottom
+  const capsule = document.querySelector('[data-testid="app-chrome-right"]')
+  if (!(capsule instanceof HTMLElement)) return 0
+  return capsule.getBoundingClientRect().bottom
 }
 
 function onViewportChange() {

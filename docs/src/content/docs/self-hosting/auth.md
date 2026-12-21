@@ -223,7 +223,7 @@ The guard needs `read:connections` on the Management API client, already on the 
 ## Onboarding policy and ticket handoff
 
 v0-beta is **admin-only onboarding**: there is no self-service sign-up. A person gets
-in because an operator with `admin:manage` invites them at `/admin` (or through
+in because an operator with `admin:manage` invites them from the admin panel (or through
 `POST /v1/admin/users`), then the invitee activates the account from the one-time
 ticket link.
 
@@ -246,12 +246,14 @@ stored key is refused with `400 key_missing` on metered operations (clarify send
 
 ## The admin screen
 
-An operator holding `admin:manage` gets a screen at `/admin`: users with their role,
-today's usage and month-to-date spend, an invite form with an optional DeepSeek API key
-and label, a key column showing metadata (`label` and `last4`), a replace-key action per
-user, a role select, per-user daily limits, and the per-subject monthly cap. Changing a
-role replaces the user's existing role assignment; changing a limit stores a per-user
-override that applies to quick chat questions and research runs. The raw key is never
+An operator holding `admin:manage` opens the admin panel as a centred modal from the
+shield button in the right capsule or the Settings menu (and `/admin` redirects to
+`/?admin=1`): users with their role, today's usage, daily quick and research limits
+and month-to-date spend, an invite form with an optional DeepSeek API key and label, a
+key column showing metadata (`label` and `last4`), a replace-key action per user, a
+role select, per-user daily limits, and the per-subject monthly cap. Changing a
+role replaces the user's existing role assignment; changing limits stores per-user
+overrides that apply to quick chat questions and research runs. The raw key is never
 shown again, logged, or returned by any read route.
 
 The backend calls the auth server's Management API, so it needs a machine-to-machine client

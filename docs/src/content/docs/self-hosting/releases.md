@@ -16,15 +16,18 @@ Commits](https://www.conventionalcommits.org/) titles with a lowercase
 imperative subject and no trailing period:
 
 ```text
-feat: Add the report export
-fix: Correct the citation link
-docs: Document first-run migration
+feat: add the report export
+fix: correct the citation link
+docs: document first-run migration
 ```
 
 The accepted types are `feat`, `fix`, `perf`, `docs`, `ci`, `chore`,
-`refactor`, `test`, `build`, and `revert`. Mark a breaking change with `!` after
-the type or scope (`feat!: Replace the chunk schema`) or with a
-`BREAKING CHANGE:` footer.
+`refactor`, `test`, `build`, and `revert`. The subject starts lowercase, is
+imperative, and has no trailing period. Mark a breaking change with `!` after
+the type or scope (`feat!: replace the chunk schema`) or with a
+`BREAKING CHANGE:` footer. Run `scripts/lint-pr-title.sh --title "<title>"`
+before opening or editing a pull request; the local shell guard refuses an
+invalid title.
 
 The version bump follows the title:
 

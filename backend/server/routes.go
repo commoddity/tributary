@@ -7,6 +7,7 @@ import (
 	"github.com/commoddity/tributary/backend/admin"
 	"github.com/commoddity/tributary/backend/api"
 	"github.com/commoddity/tributary/backend/auth"
+	"github.com/commoddity/tributary/backend/branding"
 	"github.com/commoddity/tributary/backend/config"
 	"github.com/commoddity/tributary/backend/ingest"
 	"github.com/commoddity/tributary/backend/mcp"
@@ -26,6 +27,8 @@ type Deps struct {
 	Chat       *api.ClarifyDeps
 	Research   *ResearchDeps
 	Admin      *AdminDeps
+	Usage      *api.UsageDeps
+	Branding   *branding.Deps
 }
 
 // ResearchDeps is the research family.
@@ -61,6 +64,15 @@ func Mount(srv *Server, d Deps) {
 	}
 	if d.Runtime != nil {
 		srv.Handle("GET /v1/runtime", auth.ChatUse, api.NewRuntime(*d.Runtime))
+	}
+	if d.Usage != nil {
+		srv.Handle("GET /v1/usage/me", auth.ChatUse, api.NewUsage(*d.Usage))
+	}
+	if d.Branding != nil {
+		h := branding.New(*d.Branding)
+		srv.HandlePublic("GET /v1/branding/logo", h.PublicLogo)
+		srv.Handle("PUT /v1/admin/branding/logo", auth.AdminManage, h.PutAdmin)
+		srv.Handle("DELETE /v1/admin/branding/logo", auth.AdminManage, h.DelAdmin)
 	}
 	if d.Retrieval != nil {
 		h := api.NewRetrieval(*d.Retrieval)

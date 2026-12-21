@@ -3,7 +3,7 @@ name: target-floor
 description: >
   Raise a measured floor for one or more of the four key evaluation dimensions
   (dialectic, sense, depth, citation) by a concrete target, using the controls
-  and floor machinery built in F08. Manual only — /target-floor dialectic+depth
+  and floor machinery built in F09. Manual only — /target-floor dialectic+depth
   0.90.
 disable-model-invocation: true
 allowed-tools: Bash, Read, Grep, Glob, Edit, Write
@@ -88,7 +88,7 @@ wrong is the most expensive mistake available here.
 | **The target is unanswerable** | Is the target a causal chain? Does the question ask for it? | Rewrite the target in the question's own vocabulary |
 | **The judge is inconsistent** | Kappa below 0.6, or the same item passing and failing across repeats | Not a floor problem: it is noise, and tightening will not help |
 
-Work in that order. In F08, three of four causes were in the first three rows
+Work in that order. In F09, three of four causes were in the first three rows
 and none was the judge being lenient.
 
 ### 4. Prefer a check a quote can settle

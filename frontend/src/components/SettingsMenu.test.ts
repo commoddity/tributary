@@ -35,4 +35,28 @@ describe('SettingsMenu', () => {
     document.body.innerHTML = ''
     vi.unstubAllGlobals()
   })
+
+  it('shows the admin link only when admin:manage is held', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(stats), { status: 200 })))
+    const wrapper = mount(SettingsMenu, {
+      props: { subject: 'auth0|abc', permissions: ['chat:use'], onSignOut: vi.fn() },
+      attachTo: document.body,
+    })
+    await wrapper.find('button[aria-label="Settings"]').trigger('click')
+    await flushPromises()
+    expect(document.body.querySelector('[data-testid="settings-admin"]')).toBeNull()
+    wrapper.unmount()
+    document.body.innerHTML = ''
+
+    const admin = mount(SettingsMenu, {
+      props: { subject: 'auth0|abc', permissions: ['chat:use', 'admin:manage'], onSignOut: vi.fn() },
+      attachTo: document.body,
+    })
+    await admin.find('button[aria-label="Settings"]').trigger('click')
+    await flushPromises()
+    expect(document.body.querySelector('[data-testid="settings-admin"]')).not.toBeNull()
+    admin.unmount()
+    document.body.innerHTML = ''
+    vi.unstubAllGlobals()
+  })
 })

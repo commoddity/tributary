@@ -885,6 +885,53 @@ describe('ChatView', () => {
     expect(deleteButton).toBeTruthy()
     await deleteButton?.trigger('click')
     await flushPromises()
+    expect(document.querySelector('[data-testid="chat-delete-confirm"]')).not.toBeNull()
+    ;(document.querySelector('[data-testid="chat-delete-confirm"]') as HTMLElement).click()
+    await flushPromises()
+    expect(calls.some((c) => c.method === 'DELETE' && c.url === '/v1/conversations/abc')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('asks before deleting an active chat and keeps it when cancelled', async () => {
+    stubStorage()
+    const calls: { method: string; url: string }[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const target = String(url)
+      const method = init?.method ?? 'GET'
+      if (target.startsWith('/v1/runtime')) {
+        return runtimeResponse()
+      }
+      if (target.startsWith('/v1/facets')) {
+        return facetsResponse()
+      }
+      if (target.startsWith('/v1/conversations') && method === 'DELETE') {
+        calls.push({ method, url: target })
+        return new Response(null, { status: 204 })
+      }
+      return new Response(JSON.stringify({
+        conversations: [
+          { id: 'abc', title: 'Active chat', created_at: '2026-01-01T00:00:00Z', updated_at: new Date().toISOString(), archived: false },
+        ],
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }))
+
+    const wrapper = await mountChat()
+    const deleteButton = wrapper.findAll('button').find((b) => b.attributes('title') === 'Delete')
+    expect(deleteButton).toBeTruthy()
+    await deleteButton?.trigger('click')
+    await flushPromises()
+    expect(document.body.textContent).toContain('Delete Active chat?')
+    expect(calls).toHaveLength(0)
+
+    ;(document.querySelector('[data-testid="chat-delete-cancel"]') as HTMLElement).click()
+    await flushPromises()
+    expect(calls).toHaveLength(0)
+    expect(wrapper.text()).toContain('Active chat')
+
+    await deleteButton?.trigger('click')
+    await flushPromises()
+    ;(document.querySelector('[data-testid="chat-delete-confirm"]') as HTMLElement).click()
+    await flushPromises()
     expect(calls.some((c) => c.method === 'DELETE' && c.url === '/v1/conversations/abc')).toBe(true)
     wrapper.unmount()
   })
@@ -961,12 +1008,12 @@ describe('ChatView', () => {
     }))
     const wrapper = await mountChat()
 
-    const toggle = wrapper.get('[aria-label="Hide source panel"]')
+    const toggle = wrapper.get('[data-testid="source-toggle"]')
     expect(toggle.attributes('disabled')).toBeUndefined()
-    await wrapper.get('[data-testid="reader-tab-read"]').trigger('click')
-    expect(wrapper.find('[data-testid="reader-empty"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="reader-tab-read"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="reader-tabpanel-browse"]').exists()).toBe(true)
     await toggle.trigger('click')
-    expect(wrapper.get('[aria-label="Show source panel"]').attributes('disabled')).toBeUndefined()
+    expect(wrapper.get('[data-testid="source-toggle"]').attributes('disabled')).toBeUndefined()
 
     wrapper.unmount()
   })
@@ -1066,6 +1113,84 @@ describe('ChatView', () => {
     const wrapper = await mountChat()
     expect(router.currentRoute.value.path).toBe('/')
     expect(wrapper.get('mark').text()).toBe('beta')
+    wrapper.unmount()
+  })
+
+  it('opens the usage modal from the right capsule', async () => {
+    stubStorage()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (String(url) === '/v1/usage/me') {
+        return new Response(JSON.stringify({
+          daily_quick_limit: 5,
+          daily_quick_used: 2,
+          daily_research_limit: 3,
+          daily_research_used: 1,
+          research_plans_today: 1,
+          research_plans_all_time: 4,
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (String(url).startsWith('/v1/runtime')) return runtimeResponse()
+      if (String(url).startsWith('/v1/facets')) return facetsResponse()
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    await wrapper.get('[data-testid="usage-open"]').trigger('click')
+    await flushPromises()
+    expect(document.body.querySelector('[data-testid="usage-modal"]')).not.toBeNull()
+    wrapper.unmount()
+  })
+
+  it('renders floating capsules with no side rails', async () => {
+    stubStorage()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (String(url).startsWith('/v1/runtime')) return runtimeResponse()
+      if (String(url).startsWith('/v1/facets')) return facetsResponse()
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    expect(wrapper.find('[data-testid="app-chrome-left"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="app-chrome-right"]').exists()).toBe(true)
+    expect(wrapper.findAll('.w-9')).toHaveLength(0)
+    expect(wrapper.get('[data-testid="app-chrome-left"]').classes()).toContain('fixed')
+    expect(wrapper.get('[data-testid="app-chrome-left"]').classes()).toContain('z-40')
+    expect(wrapper.get('[data-testid="app-chrome-left"]').classes()).toContain('bg-background')
+    expect(wrapper.get('[data-testid="app-chrome-right"]').classes()).toContain('fixed')
+    expect(wrapper.get('[data-testid="app-chrome-right"]').classes()).toContain('z-40')
+    expect(wrapper.get('[data-testid="app-chrome-right"]').classes()).toContain('bg-background')
+    expect(wrapper.get('[data-testid="new-chat-capsule"]').attributes('aria-label')).toBe('New chat')
+    wrapper.unmount()
+  })
+
+  it('collapses the left capsule to an icon-only brand mark and expands it again', async () => {
+    stubStorage()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (String(url).startsWith('/v1/runtime')) return runtimeResponse()
+      if (String(url).startsWith('/v1/facets')) return facetsResponse()
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    expect(wrapper.find('[data-testid="brand-wide"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="sidebar-toggle"]').trigger('click')
+    expect(wrapper.find('[data-testid="brand-wide"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="brand-icon"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="brand-icon"]').trigger('click')
+    expect(wrapper.find('[data-testid="brand-wide"]').exists()).toBe(true)
+    expect(wrapper.find('aside[aria-label="Conversations"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('starts a fresh conversation from the capsule New chat button', async () => {
+    stubStorage()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (String(url).startsWith('/v1/runtime')) return runtimeResponse()
+      if (String(url).startsWith('/v1/facets')) return facetsResponse()
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    await wrapper.get('[data-testid="new-chat-capsule"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/')
+    expect(wrapper.find('[data-testid="new-chat-capsule"]').attributes('aria-label')).toBe('New chat')
     wrapper.unmount()
   })
 

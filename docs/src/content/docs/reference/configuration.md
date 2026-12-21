@@ -220,7 +220,7 @@ The admin routes exist only when `identity.management_client_id` and
 
 | Route | Behaviour |
 | --- | --- |
-| `GET /v1/admin/users` | Every user with their role, today's answered questions, their effective daily limit, and `spend_usd` (their month-to-date settled spend). `limit_is_override` is true when the limit came from `app_metadata.tributary` rather than the instance default. Each user also carries `key` metadata (`provider`, `label`, `last4`) or `null`; the raw key, hash and ciphertext are never returned. |
+| `GET /v1/admin/users` | Every user with their role, today's answered questions, their effective daily quick and research limits (`daily_quick_limit`, `daily_research_limit`), and `spend_usd` (their month-to-date settled spend). `limit_is_override` and `daily_research_override` are true when the limit came from `app_metadata.tributary` rather than the instance default. Each user also carries `key` metadata (`provider`, `label`, `last4`) or `null`; the raw key, hash and ciphertext are never returned. |
 | `GET /v1/admin/settings` | The instance defaults: `daily_quick`, `daily_research`, `monthly_cap_usd`. |
 | `GET /v1/admin/spend` | `spend_usd` and `outstanding_usd` (instance totals), `cap_usd`, and `subjects` (per-subject `{spend_usd, outstanding_usd}`) for the current UTC month. |
 | `POST /v1/admin/users` | Invite: `{email, role, key?, label?}`. An optional DeepSeek API key (`sk-...`) is validated and stored encrypted for the new user; an invalid key returns 400 `invalid_key` before the user is created. Returns `{id, ticket}`; the ticket is a one-time password-change link. A duplicate email is 409 `user_exists`. |
@@ -228,6 +228,8 @@ The admin routes exist only when `identity.management_client_id` and
 | `PUT /v1/admin/users/{id}/roles` | `{role}`, one of `reader`, `researcher`, `admin`. Refuses to change the caller's own role: 403 `cannot_change_own_role`. |
 | `PUT /v1/admin/users/{id}/limits` | `{daily_quick, daily_research}`. Absent or zero means the instance default. Invalidates that user's cached limits, so the next request uses the new value. |
 | `PUT /v1/admin/settings` | `{daily_quick, daily_research, monthly_cap_usd}`. The limiter picks the change up without a restart. |
+| `PUT /v1/admin/branding/logo` | `{full_logo, icon_logo}`, each a data URL of a PNG, WebP or SVG up to 256 KiB. SVG is sanitized; both variants are required together. |
+| `DELETE /v1/admin/branding/logo` | Clears the uploaded logo pair so the bundled logos show. |
 
 An auth-server outage on a read answers 502 `identity_unavailable`; it never breaks chat,
 because the limiter falls back to the configured limits.
@@ -239,6 +241,8 @@ because the limiter falls back to the configured limits.
 | `GET /healthz` | 200 and `{"status":"ok"}` when the process is up. |
 | `GET /readyz` | A `checks` array with one check, `db`. Its status is `not_configured` when `TRIBUTARY_DB__URL` is empty, `ok` when the database answers and every migration is applied, `migrations_pending` when it answers but `tributary-cli migrate` has not run, and `unavailable` when it cannot be reached. The response is 200 only when the status is `ok`, otherwise 503. |
 | `GET /v1/whoami` | With a valid access token carrying `chat:use`, returns `subject` and `name`. A missing or invalid token is 401; a token without the permission is 403. |
+| `GET /v1/branding/logo` | Public read; `?variant=full` (default) or `?variant=icon` returns the stored logo bytes with `Content-Type`, `X-Content-Type-Options: nosniff`, and `Cache-Control: no-store`, or 404 when unset. |
+| `GET /v1/usage/me` | With a valid access token carrying `chat:use`, returns the caller's effective daily limits (`daily_quick_limit`, `daily_research_limit`), today's used counts (`daily_quick_used`, `daily_research_used`) and research plans made today and all time (`research_plans_today`, `research_plans_all_time`). No spend or cap figures are returned. |
 | `PUT /v1/documents` | Batch upsert. See [ingest API](/tributary/reference/ingest-api/). |
 | `DELETE /v1/documents` | Batch delete by provider and external id. |
 | `POST /v1/providers/{provider}/reconcile` | Delete documents missing from the provider id list. |
@@ -303,7 +307,7 @@ Two cheaper candidates were rejected: `mistralai/Mistral-Small-3.2-24B-Instruct-
 | --- | --- |
 | `debug.research_export` | `false` |
 
-`debug.research_export` is `true` or `false` and defaults to `false`. It turns on the [debug export](/tributary/reference/debug-export/): the research trace table, `GET /v1/conversations/{id}/debug.json` and the DEBUG button in the web header. Off, every trace call is a no-op and the route answers 404.
+`debug.research_export` is `true` or `false` and defaults to `false`. It turns on the [debug export](/tributary/reference/debug-export/): the research trace table, `GET /v1/conversations/{id}/debug.json` and the DEBUG button in the floating right capsule. Off, every trace call is a no-op and the route answers 404.
 
 This key has no environment override, like every other non-secret setting. Setting `TRIBUTARY_DEBUG__RESEARCH_EXPORT` fails startup with `config: TRIBUTARY_DEBUG__RESEARCH_EXPORT is not a secret: set debug.research_export in the config file`.
 

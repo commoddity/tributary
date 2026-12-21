@@ -93,3 +93,61 @@ describe('action colours', () => {
     expect(css).toContain('--color-start: var(--start)')
   })
 })
+
+function oklchHex(value: string): string {
+  const match = /oklch\(([\d.]+)\s+([\d.]+)\s+([\d.]+)/.exec(value)
+  if (!match) return ''
+  const [L, C, H] = [Number(match[1]), Number(match[2]), Number(match[3])]
+  const rad = (H * Math.PI) / 180
+  const a = C * Math.cos(rad)
+  const b = C * Math.sin(rad)
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3
+  const linear = [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ]
+  return `#${linear
+    .map((c) => {
+      const encoded = c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055
+      return Math.round(Math.min(1, Math.max(0, encoded)) * 255)
+        .toString(16)
+        .padStart(2, '0')
+    })
+    .join('')}`
+}
+
+function luminance(hex: string): number {
+  const channels = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16) / 255)
+  const linear = channels.map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+}
+
+function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+  return (hi + 0.05) / (lo + 0.05)
+}
+
+function token(block: string, name: string): string {
+  return new RegExp(`${name}:\\s*([^;]+);`).exec(block)?.[1]?.trim() ?? ''
+}
+
+describe('theme contrast', () => {
+  const root = css.slice(css.indexOf(':root {'), css.indexOf('}', css.indexOf(':root {')))
+  const darkStart = css.indexOf('.dark {')
+  const dark = css.slice(darkStart, css.indexOf('}', darkStart))
+
+  it('keeps body and muted text at AA on the light background', () => {
+    const bg = oklchHex(token(root, '--background'))
+    expect(contrast(oklchHex(token(root, '--foreground')), bg)).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(oklchHex(token(root, '--muted-foreground')), bg)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('keeps body and muted text at AA on the dark background', () => {
+    const bg = oklchHex(token(dark, '--background'))
+    expect(contrast(oklchHex(token(dark, '--foreground')), bg)).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(oklchHex(token(dark, '--muted-foreground')), bg)).toBeGreaterThanOrEqual(4.5)
+  })
+})

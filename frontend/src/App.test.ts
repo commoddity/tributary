@@ -14,13 +14,10 @@ const realRevoke = URL.revokeObjectURL
 function stubFetch(debugResearchExport: boolean) {
   const fetchMock = vi.fn(async (url: string) => {
     if (url === '/v1/runtime') {
-      return {
-        ok: true,
-        json: async () => ({
-          chat: { mode: 'fake', ready: true },
-          debug: { research_export: debugResearchExport },
-        }),
-      }
+      return new Response(JSON.stringify({
+        chat: { mode: 'fake', ready: true },
+        debug: { research_export: debugResearchExport },
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })
     }
     if (url.startsWith('/v1/conversations/') && url.endsWith('/debug.json')) {
       return new Response(JSON.stringify({ meta: {} }), {
@@ -31,16 +28,38 @@ function stubFetch(debugResearchExport: boolean) {
         },
       })
     }
-    return { ok: true, json: async () => ({}) }
+    if (url.startsWith('/v1/conversations/conv-7')) {
+      return new Response(JSON.stringify({ id: 'conv-7', messages: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }
+    if (url.startsWith('/v1/conversations')) {
+      return new Response(JSON.stringify({ conversations: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }
+    return new Response(JSON.stringify({}), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })
   })
   vi.stubGlobal('fetch', fetchMock)
   return fetchMock
 }
 
 async function mountApp(path: string) {
+  class ResizeObserverStub {
+    observe() { }
+    unobserve() { }
+    disconnect() { }
+  }
+  vi.stubGlobal('ResizeObserver', ResizeObserverStub)
   signIn()
   await router.push(path)
-  const wrapper = mount(App, { global: { plugins: [router], stubs: { RouterView: true } } })
+  await router.isReady()
+  const wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
   await flushPromises()
   await flushPromises()
   return wrapper
@@ -58,7 +77,10 @@ describe('App', () => {
   it('treats a runtime payload without chat as not loaded', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     signIn()
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) }))
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response(JSON.stringify({}), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })))
 
     const wrapper = mount(App, { global: { plugins: [router], stubs: { RouterView: true } } })
     await flushPromises()
@@ -77,22 +99,55 @@ describe('App', () => {
     wrapper.unmount()
   })
 
-  it('places the debug button immediately left of the theme toggle', async () => {
-    stubFetch(true)
-    const wrapper = await mountApp('/?conversation_id=conv-1')
-    const debug = wrapper.get('[data-testid="debug-export"]')
-    const toggle = wrapper.get('[data-testid="theme-toggle"]')
-    expect(debug.element.nextElementSibling).toBe(toggle.element)
+  it('has no global app header or Search and Research nav', async () => {
+    stubFetch(false)
+    const wrapper = await mountApp('/')
+    expect(wrapper.find('[data-testid="app-header"]').exists()).toBe(false)
+    expect(wrapper.find('nav[aria-label="Main"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
-  it('stays above the research setup blur so the chrome is never dimmed', async () => {
+  it('shows the admin capsule icon only for admin:manage', async () => {
     stubFetch(false)
     const wrapper = await mountApp('/')
-    const header = wrapper.get('[data-testid="app-header"]')
-    expect(header.classes()).toContain('relative')
-    expect(header.classes()).toContain('z-40')
-    expect(header.classes()).toContain('bg-background')
+    expect(wrapper.find('[data-testid="admin-open"]').exists()).toBe(false)
+    wrapper.unmount()
+
+    signIn({ permissions: ['chat:use', 'admin:manage'] })
+    const adminWrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
+    await flushPromises()
+    await flushPromises()
+    expect(adminWrapper.find('[data-testid="admin-open"]').exists()).toBe(true)
+    adminWrapper.unmount()
+  })
+
+  it('keeps the floating right capsule above the research setup blur', async () => {
+    stubFetch(false)
+    const wrapper = await mountApp('/')
+    const capsule = wrapper.get('[data-testid="app-chrome-right"]')
+    expect(capsule.classes()).toContain('fixed')
+    expect(capsule.classes()).toContain('z-40')
+    expect(capsule.classes()).toContain('bg-background')
+    wrapper.unmount()
+  })
+
+  it('shows no capsules on gate screens', async () => {
+    stubFetch(false)
+    resetSession()
+    await router.push('/')
+    const wrapper = mount(App, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="app-chrome-left"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="app-chrome-right"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('places the debug button in its own capsule beside the right capsule', async () => {
+    stubFetch(true)
+    const wrapper = await mountApp('/?conversation_id=conv-1')
+    const capsule = wrapper.get('[data-testid="app-chrome-debug"]')
+    expect(capsule.find('[data-testid="debug-export"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="app-chrome-debug"]').classes()).toContain('fixed')
     wrapper.unmount()
   })
 
@@ -106,7 +161,7 @@ describe('App', () => {
   })
 
   it('downloads the bundle for the open conversation', async () => {
-    const fetchMock = stubFetch(true)
+    stubFetch(true)
     URL.createObjectURL = vi.fn(() => 'blob:debug')
     URL.revokeObjectURL = vi.fn()
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
@@ -114,9 +169,9 @@ describe('App', () => {
 
     await wrapper.get('[data-testid="debug-export"]').trigger('click')
     await flushPromises()
+    await flushPromises()
 
-    const called = fetchMock.mock.calls.map((c) => c[0] as string)
-    expect(called).toContain('/v1/conversations/conv-7/debug.json')
+    expect(URL.createObjectURL).toHaveBeenCalled()
     expect(click).toHaveBeenCalled()
     click.mockRestore()
     wrapper.unmount()

@@ -86,6 +86,7 @@ lint-numerals:
 
 lint-subject:
 	@sh scripts/lint-commit-subject.sh --selftest
+	@sh scripts/lint-pr-title.sh --selftest
 
 lint-guard:
 	@sh scripts/test-guard-shell.sh

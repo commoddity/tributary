@@ -48,6 +48,8 @@ describe('usePanelLayout', () => {
 
   it('remembers each panel\'s width, clamped to its bounds', async () => {
     const first = usePanelLayout()
+    first.setWidth('left', 10)
+    await nextTick()
     first.setWidth('left', 9999)
     first.setWidth('right', 10)
     await nextTick()

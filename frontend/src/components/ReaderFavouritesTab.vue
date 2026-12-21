@@ -31,8 +31,8 @@ let observer: IntersectionObserver | null = null
 const hasMore = computed(() => documents.value.length < total.value)
 
 const countLabel = computed(() => {
-  const n = total.value
-  return `${n} ${n === 1 ? 'favourite' : 'favourites'}`
+  const n = total.value ?? 0
+  return `${n.toLocaleString()} ${n === 1 ? 'favourite' : 'favourites'}`
 })
 
 async function load(reset: boolean) {

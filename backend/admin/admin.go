@@ -125,9 +125,11 @@ type userRow struct {
 	DailyQuickLimit int    `json:"daily_quick_limit"`
 	// Override reports whether the limit came from app_metadata rather than the
 	// instance default, so the screen can show which is which.
-	Override bool         `json:"limit_is_override"`
-	Key      *keyMetaJSON `json:"key"`
-	SpendUSD float64      `json:"spend_usd"`
+	Override              bool         `json:"limit_is_override"`
+	DailyResearchLimit    int          `json:"daily_research_limit"`
+	DailyResearchOverride bool         `json:"daily_research_override"`
+	Key                   *keyMetaJSON `json:"key"`
+	SpendUSD              float64      `json:"spend_usd"`
 }
 
 func (h *handler) listUsers(w http.ResponseWriter, r *http.Request) {
@@ -196,18 +198,25 @@ func (h *handler) listUsers(w http.ResponseWriter, r *http.Request) {
 		if !override {
 			limit = settings.DailyQuick
 		}
+		researchLimit := u.Limits.DailyResearch
+		researchOverride := researchLimit > 0
+		if !researchOverride {
+			researchLimit = settings.DailyResearch
+		}
 		var key *keyMetaJSON
 		if meta, ok := keyMetas[u.ID]; ok {
 			key = &keyMetaJSON{Provider: meta.Provider, Label: meta.Label, Last4: meta.Last4}
 		}
 		rows = append(rows, userRow{
 			ID: u.ID, Email: u.Email, EmailVerified: u.EmailVerified, Blocked: u.Blocked,
-			Role:            subjectRole[u.ID],
-			DailyQuickUsed:  counts[u.ID],
-			DailyQuickLimit: limit,
-			Override:        override,
-			Key:             key,
-			SpendUSD:        spendBySubject[u.ID],
+			Role:                  subjectRole[u.ID],
+			DailyQuickUsed:        counts[u.ID],
+			DailyQuickLimit:       limit,
+			Override:              override,
+			DailyResearchLimit:    researchLimit,
+			DailyResearchOverride: researchOverride,
+			Key:                   key,
+			SpendUSD:              spendBySubject[u.ID],
 		})
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Email < rows[j].Email })

@@ -12,7 +12,7 @@ import { classify, pageCSP } from './spa-policy.mjs';
 import { start } from './static.mjs';
 
 const pagePolicy =
-  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; media-src 'self' https:; frame-src https://www.youtube-nocookie.com";
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; media-src 'self' https:; frame-src https://www.youtube-nocookie.com";
 
 describe('classify', () => {
   it('sends extensionless paths to the shell and dotted assets to files', () => {

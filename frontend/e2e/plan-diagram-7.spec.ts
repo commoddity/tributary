@@ -20,8 +20,8 @@ test('every relation in the plan is drawn', async ({ page }) => {
   await figure.evaluate((el) => el.scrollIntoView({ block: 'center' }))
   await page.waitForTimeout(1500)
 
-  const paths = await figure.locator('.vue-flow__edge-path').count()
-  const nodes = await figure.locator('.vue-flow__node').count()
+  const paths = await figure.locator('[data-diagram-edge]').count()
+  const nodes = await figure.locator('[data-diagram-node]').count()
   console.log(`NODES=${nodes} EDGE_PATHS=${paths}`)
   expect(paths).toBeGreaterThan(0)
 

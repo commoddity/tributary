@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setToken } from '@/lib/api'
 import ReaderPanelTabs from './ReaderPanelTabs.vue'
+import { BROWSE_STATE_STORAGE_KEY, useBrowseState } from '@/composables/useBrowseState'
 
 const documentJson = {
   id: 42,
@@ -84,6 +85,9 @@ describe('ReaderPanelTabs', () => {
       Element.prototype.scrollIntoView = () => {}
     }
     vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+    localStorage.setItem('tributary.reader.tab', 'read')
+    localStorage.setItem(`${BROWSE_STATE_STORAGE_KEY}.kind`, '')
+    localStorage.setItem(`${BROWSE_STATE_STORAGE_KEY}.query`, '')
     if (typeof IntersectionObserver === 'undefined') {
       vi.stubGlobal(
         'IntersectionObserver',
@@ -156,6 +160,44 @@ describe('ReaderPanelTabs', () => {
 
     resolveBrowse?.(jsonResponse(browsePage))
     await flushPromises()
+    wrapper.unmount()
+  })
+
+  it('restores the saved browse kind and query from storage', async () => {
+    localStorage.setItem('tributary.reader.tab', 'browse')
+    localStorage.setItem(`${BROWSE_STATE_STORAGE_KEY}.kind`, 'book')
+    localStorage.setItem(`${BROWSE_STATE_STORAGE_KEY}.query`, 'river')
+    stubFetch()
+    const wrapper = mount(ReaderPanelTabs, { props: { ...props, documentId: null } })
+    await flushPromises()
+    expect((wrapper.get('[data-testid="browse-search-input"]').element as HTMLInputElement).value).toBe('river')
+    expect(wrapper.get('[data-testid="browse-kind-book"]').attributes('aria-pressed')).toBe('true')
+    wrapper.unmount()
+  })
+
+  it('persists the selected tab and restores it on reload', async () => {
+    localStorage.setItem('tributary.reader.tab', 'read')
+    stubFetch()
+    const wrapper = mount(ReaderPanelTabs, { props })
+    await flushPromises()
+    await wrapper.get('[data-testid="reader-tab-favourites"]').trigger('click')
+    expect(localStorage.getItem('tributary.reader.tab')).toBe('favourites')
+    wrapper.unmount()
+    const reopened = mount(ReaderPanelTabs, { props })
+    await flushPromises()
+    expect(reopened.find('[data-testid="reader-tabpanel-favourites"]').exists()).toBe(true)
+    reopened.unmount()
+  })
+
+  it('formats a large result count with comma separators', async () => {
+    localStorage.setItem('tributary.reader.tab', 'browse')
+    const state = useBrowseState()
+    state.documents.value = []
+    state.total.value = 0
+    stubFetch({ browse: { ...browsePage, total: 12345 } })
+    const wrapper = mount(ReaderPanelTabs, { props: { ...props, documentId: null } })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="browse-count"]').text()).toBe('12,345 items')
     wrapper.unmount()
   })
 

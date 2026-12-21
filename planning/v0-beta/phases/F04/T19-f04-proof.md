@@ -56,8 +56,8 @@ example pool, with all checks green.
   hue; its post-report dock keeps only the prompt with the "Retrieval" submit and no
   Continue Report strip.
 - Parked scope: method switching on finished turns is in
-  `planning/v0-beta/ideas/change-method-on-follow-up.md`; paragraph-preserving reader
-  text is in `planning/v0-beta/ideas/paragraph-preservation.md`.
+  `planning/v0-beta/intents/F10.md` (change method); paragraph-preserving reader
+  text is already built.
 
 ## Learnings
 

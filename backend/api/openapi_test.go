@@ -11,6 +11,7 @@ import (
 	"github.com/commoddity/tributary/backend/admin"
 	"github.com/commoddity/tributary/backend/api"
 	"github.com/commoddity/tributary/backend/auth/authtest"
+	"github.com/commoddity/tributary/backend/branding"
 	"github.com/commoddity/tributary/backend/config"
 	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/identity"
@@ -91,8 +92,10 @@ func TestRoutesMatchSpec(t *testing.T) {
 		server.Mount(srv, server.Deps{
 			Ingest: &ingestDeps, Retrieval: &retrieval, Runtime: &runtime, Chat: &chat,
 			Research:   &server.ResearchDeps{},
+			Usage:      &api.UsageDeps{Store: &openapiUsageStore{}},
 			MCP:        &mcpOpts,
 			Admin:      &server.AdminDeps{Read: &adminRead, Write: &adminWrite},
+			Branding:   &branding.Deps{Store: openapiBrandingStore{}},
 			WebAuth:    &config.WebAuthConfig{},
 			WebSession: session,
 		})
@@ -146,9 +149,36 @@ func (adminFakeWriter) PasswordChangeTicket(context.Context, string, string) (st
 	return "", nil
 }
 
+type openapiBrandingStore struct{}
+
+func (openapiBrandingStore) GetInstanceBranding(context.Context) (store.InstanceBranding, error) {
+	return store.InstanceBranding{}, store.ErrBrandingNotFound
+}
+
+func (openapiBrandingStore) SaveInstanceBranding(context.Context, store.InstanceBranding) error {
+	return nil
+}
+
+func (openapiBrandingStore) ClearInstanceBranding(context.Context) error { return nil }
+
 type adminFakeSettings struct{}
 
 func (adminFakeSettings) Settings(context.Context) (admin.UsageSettings, error) {
 	return admin.UsageSettings{}, nil
 }
 func (adminFakeSettings) SaveSettings(context.Context, admin.UsageSettings) error { return nil }
+
+type openapiUsageStore struct{}
+
+func (openapiUsageStore) Settings(context.Context) (store.UsageSettings, error) {
+	return store.UsageSettings{}, nil
+}
+func (openapiUsageStore) DailyQuickRequests(context.Context, string, time.Time) (int, error) {
+	return 0, nil
+}
+func (openapiUsageStore) CountOwnedResearchJobsSince(context.Context, string, time.Time) (int, error) {
+	return 0, nil
+}
+func (openapiUsageStore) CountOwnedResearchJobs(context.Context, string) (int, error) {
+	return 0, nil
+}

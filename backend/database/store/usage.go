@@ -192,6 +192,20 @@ func (s *Store) DailyQuickRequests(ctx context.Context, subject string, dayStart
 	return int(count), err
 }
 
+// CountOwnedResearchJobsSince returns how many research jobs subject started since since.
+func (s *Store) CountOwnedResearchJobsSince(ctx context.Context, subject string, since time.Time) (int, error) {
+	count, err := db.New(s.pool).CountOwnedResearchJobsSince(ctx, db.CountOwnedResearchJobsSinceParams{
+		OwnerSubject: subject, Since: timestamptz(since),
+	})
+	return int(count), err
+}
+
+// CountOwnedResearchJobs returns every research job subject has ever started.
+func (s *Store) CountOwnedResearchJobs(ctx context.Context, subject string) (int, error) {
+	count, err := db.New(s.pool).CountOwnedResearchJobs(ctx, subject)
+	return int(count), err
+}
+
 // SaveSettings writes the single settings row. The limiter reads it through its
 // short cache, so a change applies without a restart.
 func (s *Store) SaveSettings(ctx context.Context, in UsageSettings) error {
