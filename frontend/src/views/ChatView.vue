@@ -9,7 +9,6 @@ import {
   CirclePlusIcon,
   CornerDownLeftIcon,
   PanelLeftCloseIcon,
-  PanelLeftOpenIcon,
   PanelRightCloseIcon,
   PanelRightOpenIcon,
   Trash2Icon,
@@ -98,7 +97,7 @@ import { dayOf, rangeProblem } from '@/lib/date-range'
 import { periodFor, spanOf } from '@/lib/period-years'
 import { sourceHref } from '@/lib/reader-url'
 
-const props = withDefaults(defineProps<{
+withDefaults(defineProps<{
   subject?: string
   permissions?: string[]
   onSignOut?: () => void | Promise<void>
