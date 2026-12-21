@@ -26,6 +26,7 @@ bundle exposes it.
 | 2026-12-20 | created | — | Pending | stub from F05 intent decision 16 (Phase 3 eval audit) | |
 | 2026-12-20 | started | Pending | InProgress | execution starting on current branch after T63 | |
 | 2026-12-20 | completed | InProgress | ✅ | 2 slices committed; `make verify` green | |
+| 2026-12-21 | updated | ✅ | ✅ | planner NoThinking shipped (S4), confirmation results recorded (S5), thinking-toggle intent recorded (S6) | |
 
 ## Requirements
 
@@ -94,6 +95,10 @@ bundle exposes it.
 | --- | --- | --- |
 | 1 | `V0B F05 T64 S1 Apply the extractive call policy to rewrite, shortlist and judge.` | `5c387750` |
 | 2 | `V0B F05 T64 S2 Record the per-call reasoning policy in the debug bundle.` | `99f6f655` |
+| 3 | `V0B F05 T64 S3 Record the reasoning policy close-out.` | `892f4431` |
+| 4 | `V0B F05 T64 S4 Turn thinking off for the planner calls.` | `455a9c53` |
+| 5 | `V0B F05 T64 S5 Record the planner thinking-off confirmation results.` | `a56e7dd0` |
+| 6 | `V0B F05 T64 S6 Record the thinking toggles and A/B testing intent.` | `dc3c20c0` |
 
 ## Completion notes
 
@@ -102,4 +107,5 @@ bundle exposes it.
 - The research writer budget fix (P3-2) landed in T63 S6: a `length` stop at the 32k ceiling retries with `ReasoningEffortLow`.
 - `DefaultPolicies()` in `debug.go` records each call's `ReasoningEffort`/`NoThinking`/`Temperature` under `knobs.policies` in both the conversation and job debug bundles.
 - Tests pin the request fields: `backend/research/llm_policy_test.go` and `backend/research/harvest_salvage_test.go`.
-- No paid eval round was run in this task (no cost cap confirmed); the rubric/token comparison remains for the next live eval round.
+- Paid eval rounds ran under the confirmed caps (results recorded in `planning/v0-beta/learnings/F05.md` §5/§5a): planner `NoThinking` scored 16/16 on the single-question trial and was neutral-to-better on the 3-question confirmation (0 planner reasoning tokens vs 34,812), so planner thinking stays off; the writer stays thinking-on for now (A/B pending off-peak). The reviewer no-thinking test was exploratory only and was reverted (no code kept).
+- Writer/reviewer thinking toggles (`research.writer_thinking`, `research.reviewer_thinking`) are recorded as F05 intent Decision §17 and remain to be built and tested.

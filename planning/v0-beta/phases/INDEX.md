@@ -104,10 +104,6 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 
 No moved stubs remain awaiting numbering.
 
-Top-priority new F05 stubs awaiting stage numbering:
-`phases/F05/stop-rewrite-loop.md` and `phases/F05/stop-empty-news-scope.md`
-(run `/setup-tasks F05` to number them before F05 execution).
-
 ## How to work
 
 1. `/grill-me` confirms the feature intent (or edit it after the round).
