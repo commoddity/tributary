@@ -223,3 +223,26 @@ export function wrapLines(text: string, max: number): string[] {
   if (line !== '') lines.push(line)
   return lines
 }
+
+export type GenericDiagramNode = {
+  id: string
+  title: string
+  gloss: string
+  detail: string
+  width: number
+  height: number
+}
+
+export type GenericDiagramEdge = {
+  id: string
+  source: string
+  target: string
+  label: string
+  detail: string
+}
+
+export type GenericDiagramInput = {
+  nodes: GenericDiagramNode[]
+  edges: GenericDiagramEdge[]
+  direction?: DiagramDirection
+}
