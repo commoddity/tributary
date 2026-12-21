@@ -105,10 +105,6 @@ async function signOut() {
         <router-link to="/" class="inline-flex items-center" aria-label="Tributary">
           <img :src="logoUrl" alt="" class="h-7 w-auto dark:invert" />
         </router-link>
-        <nav v-if="view === 'app'" class="flex items-center gap-3 text-sm" aria-label="Main">
-          <router-link to="/search" class="text-muted-foreground hover:text-foreground">Search</router-link>
-          <router-link to="/research" class="text-muted-foreground hover:text-foreground">Research</router-link>
-        </nav>
       </div>
       <div class="flex items-center gap-1">
         <DebugExportButton v-if="view === 'app' && debugExportOn" :conversation-id="conversationId" />
