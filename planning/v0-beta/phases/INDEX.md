@@ -106,7 +106,7 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | T68 | F05 | [Make writer and reviewer thinking toggles independent and code-overridable](./F05/T68-thinking-toggles.md) | ✅ | T64 | T69 | L5 | `research.writer_thinking`/`reviewer_thinking` YAML toggles with call-site overrides; recorded in debug bundle |
 
 
-| T69 | F06 | [Floating capsule chrome and user navigation cleanup](./F06/T69-floating-chrome.md) | Pending | T68 | T70 | L7 | Capsules replace top bar/rails; New chat icon; delete confirm; retire `/search`/`/research`; usage modal + `GET /v1/usage/me` |
+| T69 | F06 | [Floating capsule chrome and user navigation cleanup](./F06/T69-floating-chrome.md) | InProgress | T68 | T70 | L7 | Capsules replace top bar/rails; New chat icon; delete confirm; retire `/search`/`/research`; usage modal + `GET /v1/usage/me` |
 | T70 | F06 | [Theme background palette](./F06/T70-theme-backgrounds.md) | Pending | T69 | T71 | L7 | Light/dark background tokens sampled from live UI; first-paint hex/tests |
 | T71 | F06 | [Admin settings panel and instance branding](./F06/T71-admin-branding.md) | Pending | T69 | T72 | L7 | Styled `/admin` sections; DB logo upload/public serve/fallback; disabled Beta feedback placeholder |
 | T72 | F06 | [ELK layered research-plan diagram](./F06/T72-plan-diagram.md) | Pending | T69 | T73 | L7 | ELK layout + own renderer; hover/modal; remove Vue Flow; geometry + screenshot tests |

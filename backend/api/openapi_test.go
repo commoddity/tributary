@@ -91,6 +91,7 @@ func TestRoutesMatchSpec(t *testing.T) {
 		server.Mount(srv, server.Deps{
 			Ingest: &ingestDeps, Retrieval: &retrieval, Runtime: &runtime, Chat: &chat,
 			Research:   &server.ResearchDeps{},
+			Usage:      &api.UsageDeps{Store: &openapiUsageStore{}},
 			MCP:        &mcpOpts,
 			Admin:      &server.AdminDeps{Read: &adminRead, Write: &adminWrite},
 			WebAuth:    &config.WebAuthConfig{},
@@ -152,3 +153,18 @@ func (adminFakeSettings) Settings(context.Context) (admin.UsageSettings, error) 
 	return admin.UsageSettings{}, nil
 }
 func (adminFakeSettings) SaveSettings(context.Context, admin.UsageSettings) error { return nil }
+
+type openapiUsageStore struct{}
+
+func (openapiUsageStore) Settings(context.Context) (store.UsageSettings, error) {
+	return store.UsageSettings{}, nil
+}
+func (openapiUsageStore) DailyQuickRequests(context.Context, string, time.Time) (int, error) {
+	return 0, nil
+}
+func (openapiUsageStore) CountOwnedResearchJobsSince(context.Context, string, time.Time) (int, error) {
+	return 0, nil
+}
+func (openapiUsageStore) CountOwnedResearchJobs(context.Context, string) (int, error) {
+	return 0, nil
+}

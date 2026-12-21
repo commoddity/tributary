@@ -239,6 +239,19 @@ func (q *Queries) ClearResearchStepAttempts(ctx context.Context, id pgtype.UUID)
 	return err
 }
 
+const countOwnedResearchJobs = `-- name: CountOwnedResearchJobs :one
+SELECT count(*)::bigint AS n
+FROM research_jobs
+WHERE owner_subject = $1
+`
+
+func (q *Queries) CountOwnedResearchJobs(ctx context.Context, ownerSubject string) (int64, error) {
+	row := q.db.QueryRow(ctx, countOwnedResearchJobs, ownerSubject)
+	var n int64
+	err := row.Scan(&n)
+	return n, err
+}
+
 const countOwnedResearchJobsSince = `-- name: CountOwnedResearchJobsSince :one
 SELECT count(*)::bigint AS n
 FROM research_jobs

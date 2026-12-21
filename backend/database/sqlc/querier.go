@@ -45,6 +45,7 @@ type Querier interface {
 	CountEmbeddingsByDocument(ctx context.Context, documentID int64) (int64, error)
 	CountFavourites(ctx context.Context, ownerSubject string) (int64, error)
 	CountJournalismDocuments(ctx context.Context) (int64, error)
+	CountOwnedResearchJobs(ctx context.Context, ownerSubject string) (int64, error)
 	CountOwnedResearchJobsSince(ctx context.Context, arg CountOwnedResearchJobsSinceParams) (int64, error)
 	CountPendingEmbeddingDocuments(ctx context.Context) (int64, error)
 	CountProvidersBySlug(ctx context.Context, slug string) (int64, error)

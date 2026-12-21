@@ -353,6 +353,9 @@ func buildServer(
 			HeadModel: headChatModel(cfg),
 			Handler:   handler,
 		})
+		if st != nil {
+			routes.Usage = &api.UsageDeps{Store: st, Overrides: limiter.Overrides, Log: slog.New(handler)}
+		}
 	}
 
 	var chain *model.Chain

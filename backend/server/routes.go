@@ -26,6 +26,7 @@ type Deps struct {
 	Chat       *api.ClarifyDeps
 	Research   *ResearchDeps
 	Admin      *AdminDeps
+	Usage      *api.UsageDeps
 }
 
 // ResearchDeps is the research family.
@@ -61,6 +62,9 @@ func Mount(srv *Server, d Deps) {
 	}
 	if d.Runtime != nil {
 		srv.Handle("GET /v1/runtime", auth.ChatUse, api.NewRuntime(*d.Runtime))
+	}
+	if d.Usage != nil {
+		srv.Handle("GET /v1/usage/me", auth.ChatUse, api.NewUsage(*d.Usage))
 	}
 	if d.Retrieval != nil {
 		h := api.NewRetrieval(*d.Retrieval)
