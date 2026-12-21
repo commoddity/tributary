@@ -5,6 +5,7 @@ import {
   ArchiveIcon,
   ArchiveRestoreIcon,
   ChevronRightIcon,
+  CirclePlusIcon,
   CornerDownLeftIcon,
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
@@ -18,7 +19,12 @@ import CitedAnswer from '@/components/CitedAnswer.vue'
 import ComposerGrip from '@/components/ComposerGrip.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import PinnedQuestion from '@/components/PinnedQuestion.vue'
+import DebugExportButton from '@/components/DebugExportButton.vue'
+import SettingsMenu from '@/components/SettingsMenu.vue'
 import SourcesModal from '@/components/SourcesModal.vue'
+import ThemeToggle from '@/components/ThemeToggle.vue'
+import logoIconUrl from '@/assets/tributary-icon.svg'
+import logoUrl from '@/assets/tributary.svg'
 import PanelResizer from '@/components/PanelResizer.vue'
 import ReaderPanel from '@/components/ReaderPanelTabs.vue'
 import { Button } from '@/components/ui/button'
@@ -90,6 +96,18 @@ import { dayOf, rangeProblem } from '@/lib/date-range'
 import { periodFor, spanOf } from '@/lib/period-years'
 import { sourceHref } from '@/lib/reader-url'
 
+const props = withDefaults(defineProps<{
+  subject?: string
+  permissions?: string[]
+  onSignOut?: () => void | Promise<void>
+  debugExportOn?: boolean
+}>(), {
+  subject: undefined,
+  permissions: () => [],
+  onSignOut: undefined,
+  debugExportOn: false,
+})
+
 const route = useRoute()
 const router = useRouter()
 const {
@@ -117,6 +135,13 @@ const {
 } = usePanelLayout()
 
 const sourceOpen = computed(() => !rightCollapsed.value)
+const routeConversationId = computed(() =>
+  typeof conversationId.value === 'string' && conversationId.value !== ''
+    ? conversationId.value
+    : typeof route.query.conversation_id === 'string'
+      ? route.query.conversation_id
+      : '',
+)
 
 function toggleSourcePanel() {
   rightCollapsed.value = !rightCollapsed.value
@@ -1856,22 +1881,79 @@ function answerError(message: string): string {
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1">
-    <!-- A rail: the toggle stays visible whether the panel is open or shut, so
-         there is always a way back. -->
-    <div class="flex w-9 shrink-0 flex-col items-center gap-1 border-r py-2">
+  <div class="relative flex min-h-0 flex-1">
+    <div
+      class="bg-background fixed top-2 left-2 z-40 flex items-center gap-1 rounded-full border px-1.5 py-1 shadow-sm transition-[width] duration-200 ease-out motion-reduce:transition-none"
+      data-testid="app-chrome-left"
+    >
+      <router-link
+        v-if="!leftCollapsed"
+        to="/"
+        class="inline-flex items-center"
+        aria-label="Tributary"
+        data-testid="brand-wide"
+      >
+        <img :src="logoUrl" alt="" class="h-6 w-auto dark:invert" />
+      </router-link>
       <button
+        v-else
         type="button"
-        class="hover:bg-muted rounded-md p-1.5"
-        :aria-label="leftCollapsed ? 'Show conversations' : 'Hide conversations'"
+        class="inline-flex items-center rounded-full p-1"
+        aria-label="Show conversations"
         :aria-expanded="!leftCollapsed"
+        data-testid="brand-icon"
+        @click="leftCollapsed = false"
+      >
+        <img :src="logoIconUrl" alt="" class="h-6 w-6 dark:invert" />
+      </button>
+      <button
+        v-if="!leftCollapsed"
+        type="button"
+        class="hover:bg-muted rounded-full p-1.5"
+        aria-label="Hide conversations"
+        :aria-expanded="!leftCollapsed"
+        data-testid="sidebar-toggle"
         @click="leftCollapsed = !leftCollapsed"
       >
-        <PanelLeftOpenIcon v-if="leftCollapsed" aria-hidden="true" class="size-4" />
-        <PanelLeftCloseIcon v-else aria-hidden="true" class="size-4" />
+        <PanelLeftCloseIcon aria-hidden="true" class="size-4" />
       </button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        class="rounded-full"
+        aria-label="New chat"
+        data-testid="new-chat-capsule"
+        @click="startNew"
+      >
+        <CirclePlusIcon aria-hidden="true" class="size-4" />
+        <span v-if="!leftCollapsed">New chat</span>
+      </Button>
     </div>
-
+    <div
+      class="bg-background fixed top-2 right-2 z-40 flex items-center gap-1 rounded-full border px-1.5 py-1 shadow-sm motion-reduce:transition-none"
+      data-testid="app-chrome-right"
+    >
+      <button
+        type="button"
+        class="hover:bg-muted rounded-full p-1.5"
+        :aria-label="sourceOpen ? 'Hide source panel' : 'Show source panel'"
+        :aria-expanded="sourceOpen"
+        data-testid="source-toggle"
+        @click="toggleSourcePanel"
+      >
+        <PanelRightCloseIcon v-if="sourceOpen" aria-hidden="true" class="size-4" />
+        <PanelRightOpenIcon v-else aria-hidden="true" class="size-4" />
+      </button>
+      <DebugExportButton v-if="debugExportOn" :conversation-id="routeConversationId" />
+      <ThemeToggle />
+      <SettingsMenu
+        v-if="subject"
+        :subject="subject"
+        :permissions="permissions"
+        :on-sign-out="onSignOut"
+      />
+    </div>
     <aside
       v-if="!leftCollapsed"
       aria-label="Conversations"
@@ -1879,6 +1961,7 @@ function answerError(message: string): string {
       :style="{ width: `${sideWidth('left')}px` }"
     >
       <Button type="button" variant="secondary" class="w-full justify-start rounded-full" @click="startNew">
+        <CirclePlusIcon aria-hidden="true" class="size-4" />
         New chat
       </Button>
       <Loader v-if="listLoading" />
@@ -2547,20 +2630,5 @@ function answerError(message: string): string {
         />
       </div>
     </aside>
-    <!-- The rail sits at the window's outer edge, mirroring the conversations
-         rail on the left. The toggle is outside the pane, so it survives the
-         pane being closed. -->
-    <div class="flex w-9 shrink-0 flex-col items-center gap-1 border-l py-2">
-      <button
-        type="button"
-        class="hover:bg-muted rounded-md p-1.5"
-        :aria-label="sourceOpen ? 'Hide source panel' : 'Show source panel'"
-        :aria-expanded="sourceOpen"
-        @click="toggleSourcePanel"
-      >
-        <PanelRightOpenIcon v-if="!sourceOpen" aria-hidden="true" class="size-4" />
-        <PanelRightCloseIcon v-else aria-hidden="true" class="size-4" />
-      </button>
-    </div>
   </div>
 </template>

@@ -1,14 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
 
 import ChatRuntimeBanner from '@/components/ChatRuntimeBanner.vue'
-import DebugExportButton from '@/components/DebugExportButton.vue'
-import SettingsMenu from '@/components/SettingsMenu.vue'
-import ThemeToggle from '@/components/ThemeToggle.vue'
 import Toast from '@/components/ui/toast/Toast.vue'
 import SignInView from '@/components/SignInView.vue'
-import logoUrl from '@/assets/tributary.svg'
 import { authGate } from '@/lib/auth-gate'
 import { getRuntime, type ChatRuntime, type DebugRuntime } from '@/lib/api'
 import { noticeFor } from '@/lib/errors'
@@ -22,12 +17,6 @@ const auth = ref<Auth | null>(null)
 const configured = ref(false)
 const ready = ref(false)
 
-const route = useRoute()
-
-// The bundle is per conversation, so the button appears only on a thread.
-const conversationId = computed(() =>
-  typeof route.query.conversation_id === 'string' ? route.query.conversation_id : '',
-)
 const debugExportOn = computed(() => debugRuntime.value?.research_export === true)
 
 // Sign-in completes on the API, not here: the callback path belongs to the Go
@@ -40,6 +29,13 @@ const view = computed(() => {
 })
 
 const state = computed(() => auth.value?.state)
+
+const chromeProps = computed(() => ({
+  subject: state.value && 'subject' in state.value ? state.value.subject : undefined,
+  permissions: state.value && 'permissions' in state.value ? state.value.permissions : [],
+  onSignOut: signOut,
+  debugExportOn: debugExportOn.value,
+}))
 
 onMounted(() => {
   void (async () => {
@@ -94,29 +90,6 @@ async function signOut() {
 
 <template>
   <div class="flex h-dvh flex-col">
-    <!-- Above the research setup's blur overlay (z-30) and below dialogs and toasts
-         (z-50): opening the panel dims the page, not the chrome the reader needs to
-         leave it. A solid background, or the dim would show through the band. -->
-    <header
-      class="bg-background relative z-40 flex items-center justify-between gap-3 border-b px-3 py-2"
-      data-testid="app-header"
-    >
-      <div class="flex items-center gap-4">
-        <router-link to="/" class="inline-flex items-center" aria-label="Tributary">
-          <img :src="logoUrl" alt="" class="h-7 w-auto dark:invert" />
-        </router-link>
-      </div>
-      <div class="flex items-center gap-1">
-        <DebugExportButton v-if="view === 'app' && debugExportOn" :conversation-id="conversationId" />
-        <ThemeToggle />
-        <SettingsMenu
-          v-if="view === 'app' && state && 'subject' in state"
-          :subject="state.subject"
-          :on-sign-out="signOut"
-        />
-      </div>
-    </header>
-
     <p v-if="view === 'loading'" class="text-muted-foreground px-3 py-6 text-sm" role="status">Loading…</p>
 
     <main v-else-if="view === 'unconfigured'" class="mx-auto max-w-md px-4 py-16 text-sm" role="status">
@@ -155,7 +128,9 @@ async function signOut() {
 
     <template v-else>
       <ChatRuntimeBanner :runtime="chatRuntime" :load-error="runtimeError" />
-      <router-view class="min-h-0 flex-1" />
+      <router-view v-slot="{ Component }" class="min-h-0 flex-1">
+        <component :is="Component" v-bind="chromeProps" />
+      </router-view>
     </template>
     <!-- Mounted at the root rather than per view: a failure while signing in or
          loading the runtime has nowhere of its own to appear, and one mount point

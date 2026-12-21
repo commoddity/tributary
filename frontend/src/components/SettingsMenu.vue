@@ -16,8 +16,11 @@ import {
 
 const props = defineProps<{
   subject?: string
+  permissions?: string[]
   onSignOut?: () => void | Promise<void>
 }>()
+
+const admin = () => (props.permissions ?? []).includes('admin:manage')
 
 const statsOpen = ref(false)
 </script>
@@ -35,6 +38,9 @@ const statsOpen = ref(false)
       <SessionMenu v-if="props.subject" :subject="props.subject" :on-sign-out="props.onSignOut ?? (() => {})" />
       <p v-else class="text-muted-foreground px-1.5 py-1 text-xs">Not signed in.</p>
       <DropdownMenuSeparator />
+      <DropdownMenuItem v-if="admin()" as-child>
+        <router-link to="/admin" data-testid="settings-admin">Admin</router-link>
+      </DropdownMenuItem>
       <DropdownMenuItem data-testid="settings-corpus-stats" @select.prevent="statsOpen = true">
         <BarChart3Icon aria-hidden="true" />
         Corpus stats

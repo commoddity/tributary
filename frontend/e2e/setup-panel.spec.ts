@@ -116,7 +116,7 @@ test('opening the setup panel moves nothing behind it, and centres itself below 
 
   await expect.poll(async () => {
     const panel = await page.getByTestId('scope-panel-float').boundingBox()
-    const header = await page.getByTestId('app-header').boundingBox()
+    const header = await page.getByTestId('app-chrome-right').boundingBox()
     if (panel === null || header === null) return Number.POSITIVE_INFINITY
     const above = panel.y - (header.y + header.height)
     const below = 900 - (panel.y + panel.height)
