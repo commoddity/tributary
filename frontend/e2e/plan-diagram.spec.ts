@@ -28,8 +28,10 @@ test('the plan diagram routes its edges without covering a node', async ({ page 
     await figure.screenshot({ path: `/tmp/plan-diagram-${index + 1}.png` })
     await page.screenshot({ path: `/tmp/plan-page-${index + 1}.png` })
 
-    const bezierEdges = await page.locator('.vue-flow__edge-default').count()
-    expect(bezierEdges).toBe(0)
+    const nodes = await figure.locator('[data-diagram-node]').count()
+    const edges = await figure.locator('[data-diagram-edge]').count()
+    expect(nodes).toBeGreaterThan(1)
+    expect(edges).toBeGreaterThan(0)
     drawn++
   }
 

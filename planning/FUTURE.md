@@ -166,12 +166,11 @@ start.
 - **Why:** A single-work diagram answers "how does this argument hang together". A research question
   with reception usually has a second shape — who says what about whom — and that shape is invisible in
   a prose report.
-- **Depends on:** Secondary-source expansion (below) and the layered layout engine added in
-  F06 T72 (ELK-backed plan diagram; the earlier `plan-graph.ts` layout was not enough). Building it
-  first would draw one column of nodes and call it a diagram.
+- **Depends on:** Secondary-source expansion (below) and the ELK-backed plan diagram from F06 T72.
 - **How to start:** Do not start until the secondary path reports provenance per claim. Then extend
-  `buildGraph` with a node kind (`primary`, `secondary`, `web`) and render the kinds distinctly; the
-  relation vocabulary does not need to change.
+  `toPlanDiagramInputs` in `frontend/src/lib/plan-graph.ts` with a node kind (`primary`, `secondary`,
+  `web`) and render the kinds distinctly in `PlanDiagram.vue`; the relation vocabulary does not need
+  to change.
 
 ### Timeline tool
 
