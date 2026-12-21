@@ -113,10 +113,11 @@ type Config struct {
 	// ResearchRerank lets research harvest searches use the reranker. Off by
 	// default: ranking candidates through a remote model cost ten seconds a
 	// query and pushed the harvest past its lease.
-	ResearchRerank bool
-	// ResearchTemperature, when set, is sent on every model call a research job makes.
-	ResearchTemperature *float64
-	DebugResearchExport bool
+	ResearchRerank           bool
+	ResearchTemperature      *float64
+	ResearchWriterThinking   string
+	ResearchReviewerThinking string
+	DebugResearchExport      bool
 
 	WebAuth WebAuthConfig
 
@@ -148,7 +149,7 @@ var allowed = map[string][]string{
 	},
 	"reading":  {"transcript_pad"},
 	"chat":     {"context_budget_tokens", "min_passages"},
-	"research": {"method_dirs", "job_budget_usd", "lease_ttl", "rerank", "temperature"},
+	"research": {"method_dirs", "job_budget_usd", "lease_ttl", "rerank", "temperature", "writer_thinking", "reviewer_thinking"},
 	"debug":    {"research_export"},
 	"links":    {"deny_hosts"},
 	"display":  {"full_text", "quote_words"},
@@ -207,6 +208,8 @@ var defaults = map[string]string{
 	"research.lease_ttl":           "30s",
 	"research.rerank":              "false",
 	"research.temperature":         "",
+	"research.writer_thinking":     "on",
+	"research.reviewer_thinking":   "on",
 	"debug.research_export":        "false",
 	"reading.transcript_pad":       "120s",
 	"links.deny_hosts":             "",
@@ -765,12 +768,33 @@ func loadResearch(cfg *Config, values map[string]string) error {
 	if err != nil {
 		return fmt.Errorf("config: invalid research.temperature: %w", err)
 	}
+	writerThinking, err := optionalThinking(values["research.writer_thinking"])
+	if err != nil {
+		return fmt.Errorf("config: invalid research.writer_thinking: %w", err)
+	}
+	reviewerThinking, err := optionalThinking(values["research.reviewer_thinking"])
+	if err != nil {
+		return fmt.Errorf("config: invalid research.reviewer_thinking: %w", err)
+	}
 	cfg.ResearchMethodDirs = dirs
 	cfg.ResearchJobBudgetUSD = budget
 	cfg.ResearchLeaseTTL = lease
 	cfg.ResearchRerank = rerank
 	cfg.ResearchTemperature = temp
+	cfg.ResearchWriterThinking = writerThinking
+	cfg.ResearchReviewerThinking = reviewerThinking
 	return nil
+}
+
+func optionalThinking(raw string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", "on":
+		return "on", nil
+	case "off":
+		return "off", nil
+	default:
+		return "", fmt.Errorf("must be on or off")
+	}
 }
 
 // optionalTemperature parses a setting whose absence is meaningful.

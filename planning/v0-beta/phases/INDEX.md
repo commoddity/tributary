@@ -23,7 +23,7 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | F02 | Release pipeline and published container images | horizontal layers (PR-title gate and versioning → image builds and publish → release proof and self-hosting docs) | [`v0-beta/intents/F02.md`](../intents/F02.md) (Confirmed) | T08–T10 |
 | F03 | Home-server corpus database and local Compose stack | vertical user paths (home Compose up → real corpus ingest → query/research/clarify proof) | [`v0-beta/intents/F03.md`](../intents/F03.md) (Confirmed) | T11–T13 |
 | F04 | Simple Retrieval method | vertical user paths (method exists and answers → judge and citations → UI setup and answer rendering → example pool → follow-up → proof) | [`v0-beta/intents/F04.md`](../intents/F04.md) (Confirmed) | T14–T19 |
-| F05 | North Star research quality | vertical user paths (run methods → review report → approve finding → fix with test) | [`v0-beta/intents/F05.md`](../intents/F05.md) (Confirmed) | T20–T30, T64 |
+| F05 | North Star research quality | vertical user paths (run methods → review report → approve finding → fix with test) | [`v0-beta/intents/F05.md`](../intents/F05.md) (Confirmed) | T20–T30, T64, T68 |
 | F06 | Public VPS deployment | horizontal layers (public TLS host → persistent sessions → reverse tunnel → home ingest and backup/verify → proof on the VPS) | [`v0-beta/intents/F06.md`](../intents/F06.md) (Confirmed) | T50–T55, T63 |
 | F07 | Docs site | horizontal layers (track structure → diagrams/F15 → learnings curation → additions and runbooks → proof) | [`v0-beta/intents/F07.md`](../intents/F07.md) (Confirmed) | T31–T44 |
 | F08 | Research quality judged by people who asked the questions | vertical user paths (peer asks → report runs → peer grades → agreement published; tester rates report and citations → done freezes snapshot → survey and citation feedback submitted → admin exports JSONL → improvement skill critiques feedback → human-approved fix; automatic beta telemetry → experiments/assignment → paired A/B comparison) | [`v0-beta/intents/F08.md`](../intents/F08.md) (Confirmed) | T45–T62, T65–T67 |
@@ -100,7 +100,8 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | T65 | F08 | [Automatic beta research telemetry](./F08/T65-beta-telemetry.md) | Pending | T56 | T66 | L5 | File-only `beta.telemetry`; auto write at job completion; LLM-shaped JSONB + child rows; admin-only; JSONL export/backfill |
 | T66 | F08 | [Beta experiments and per-conversation variant assignment](./F08/T66-beta-experiments.md) | Pending | T65 | T67 | L5 | File-only `beta.experiments`; arm overrides for writer/reviewer thinking; random per-conversation assignment; explicit forced override; recorded on job/bundle/telemetry |
 | T67 | F08 | [Paired A/B mode in the research-quality skill and comparison report](./F08/T67-skill-ab-mode.md) | Pending | T66 | T62 | L6 | Explicit `--ab` arg; both arms same questions/judge; per-variant comparison keeping human preference separate; inconclusive on small/overlapping samples |
-| T64 | F05 | [Apply a per-call reasoning-effort and temperature policy](./F05/T64-llm-reasoning-policy.md) | ✅ | T30 | — | L5 | Mechanical calls `NoThinking`; writer budget fix; policy recorded |
+| T64 | F05 | [Apply a per-call reasoning-effort and temperature policy](./F05/T64-llm-reasoning-policy.md) | ✅ | T30 | T68 | L5 | Mechanical calls `NoThinking`; writer budget fix; policy recorded |
+| T68 | F05 | [Make writer and reviewer thinking toggles independent and code-overridable](./F05/T68-thinking-toggles.md) | InProgress | T64 | — | L5 | `research.writer_thinking`/`reviewer_thinking` YAML toggles with call-site overrides; recorded in debug bundle |
 
 No moved stubs remain awaiting numbering.
 

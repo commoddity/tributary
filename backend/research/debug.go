@@ -94,6 +94,13 @@ func DefaultPolicies() BundlePolicies {
 	}
 }
 
+func policiesFor(d WriteDeps) BundlePolicies {
+	p := DefaultPolicies()
+	p.Writer.NoThinking = d.WriterNoThinking
+	p.Reviewer.NoThinking = d.ReviewerNoThinking
+	return p
+}
+
 // BundleChat is the knobs a clarification answers under. They are reported
 // together because that is where they act, not because they share a config
 // section: SearchKeep is the search.keep setting the clarify engine borrows.
@@ -257,7 +264,7 @@ func (s *Service) DebugBundle(ctx context.Context, owner string, conversationID 
 				JobBudgetUSD: s.Engine.BudgetUSD, LeaseTTLSeconds: s.Engine.Lease.Seconds(),
 				Harvest: harvest, SkipRerank: s.Harvest.SkipRerank,
 				Temperature: s.Temperature, Methods: s.MethodNames, Chat: s.chatKnobs(),
-				Policies: DefaultPolicies(),
+				Policies: policiesFor(s.Writer),
 			},
 		},
 		Conversation: BundleConversation{
@@ -308,7 +315,7 @@ func (s *Service) DebugJobBundle(ctx context.Context, jobID uuid.UUID) (Bundle, 
 				JobBudgetUSD: s.Engine.BudgetUSD, LeaseTTLSeconds: s.Engine.Lease.Seconds(),
 				Harvest: harvest, SkipRerank: s.Harvest.SkipRerank,
 				Temperature: s.Temperature, Methods: s.MethodNames, Chat: s.chatKnobs(),
-				Policies: DefaultPolicies(),
+				Policies: policiesFor(s.Writer),
 			},
 		},
 		Prompts: promptCopies(),

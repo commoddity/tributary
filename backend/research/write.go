@@ -152,7 +152,9 @@ type WriteDeps struct {
 	Method     func(name string) (sections skills.Sections)
 	Scope      *SubQuestionScope
 	// PassageText resolves a cited chunk to the text the writer should read.
-	PassageText func(ctx context.Context, chunkID int64) (string, bool)
+	PassageText        func(ctx context.Context, chunkID int64) (string, bool)
+	WriterNoThinking   bool
+	ReviewerNoThinking bool
 }
 
 func evidenceProvenance(row store.EvidenceRow) string {
@@ -302,7 +304,7 @@ func acceptDraft(job store.ResearchJob, plan Plan, draft writeDraft, sources map
 func repairDraft(ctx context.Context, d WriteDeps, job store.ResearchJob, plan Plan, retry string, sources map[int64]report.Source, unread map[string]bool) (report.Report, error) {
 	resp, err := d.Model.Generate(ctx, model.GenerateRequest{
 		Messages: []model.Message{{Role: "user", Content: retry}}, MaxTokens: writeTokens(len(retry)),
-		Role: model.RoleChat, AllowShort: true,
+		Role: model.RoleChat, AllowShort: true, NoThinking: d.WriterNoThinking,
 	})
 	if err != nil {
 		return report.Report{}, err
@@ -429,7 +431,7 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 		Messages:   []model.Message{{Role: "user", Content: promptText}},
 		MaxTokens:  writeTokens(len(promptText)),
 		Role:       model.RoleChat,
-		AllowShort: true,
+		AllowShort: true, NoThinking: d.WriterNoThinking,
 	})
 	if err != nil {
 		return report.Report{}, err
@@ -444,7 +446,7 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 		if again, serr := d.Model.Generate(ctx, model.GenerateRequest{
 			Messages:  []model.Message{{Role: "user", Content: promptText}},
 			MaxTokens: bigger, Role: model.RoleChat, AllowShort: true,
-			ReasoningEffort: effort,
+			ReasoningEffort: effort, NoThinking: d.WriterNoThinking,
 		}); serr == nil && again.FinishReason != "length" {
 			if redraft, perr := parseDraft(again.Text); perr == nil {
 				draft, err = redraft, nil
@@ -548,6 +550,7 @@ func Review(ctx context.Context, job store.ResearchJob, plan Plan, rep report.Re
 		MaxTokens:       reviewTokens(len(reviewPrompt)),
 		Role:            model.RoleUtility,
 		ReasoningEffort: model.ReasoningEffortLow,
+		NoThinking:      d.ReviewerNoThinking,
 		AllowShort:      true,
 	})
 	if err != nil {

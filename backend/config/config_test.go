@@ -34,6 +34,7 @@ func TestLoad(t *testing.T) {
 		SearchKeep: 12, SearchMaxPerDocument: 3, SearchMaxPerSource: 4, SearchMaxQueryBytes: 2000,
 		ChatContextBudgetTokens: 16000, ChatMinPassages: 3,
 		ResearchJobBudgetUSD: 0.25, ResearchLeaseTTL: 30 * time.Second,
+		ResearchWriterThinking: "on", ResearchReviewerThinking: "on",
 		ReadingTranscriptPad: 120 * time.Second,
 		DisplayFullText:      policy.QuotesOnly, DisplayQuoteWords: policy.DefaultQuoteWords,
 		RerankProvider: rerank.ProviderNone, RerankModel: rerank.DefaultModel, RerankBaseURL: rerank.DefaultBaseURL,
@@ -246,6 +247,13 @@ func TestLoad(t *testing.T) {
 		},
 		{name: "research budget too small", yaml: "research:\n  job_budget_usd: 0.01\n", errHas: []string{"config: invalid research.job_budget_usd"}, errNot: "0.01"},
 		{name: "research lease too long", yaml: "research:\n  lease_ttl: 121s\n", errHas: []string{"config: invalid research.lease_ttl"}},
+		{
+			name: "research thinking toggles",
+			yaml: "research:\n  writer_thinking: off\n  reviewer_thinking: on\n",
+			want: with(func(c *Config) { c.ResearchWriterThinking = "off"; c.ResearchReviewerThinking = "on" }),
+		},
+		{name: "research writer thinking invalid", yaml: "research:\n  writer_thinking: maybe\n", errHas: []string{"config: invalid research.writer_thinking"}},
+		{name: "research reviewer thinking invalid", yaml: "research:\n  reviewer_thinking: maybe\n", errHas: []string{"config: invalid research.reviewer_thinking"}},
 		{
 			name: "display mode from file",
 			yaml: "display:\n  full_text: all\n",

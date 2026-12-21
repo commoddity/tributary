@@ -62,6 +62,8 @@ func NewResearchService(cfg config.Config, st *store.Store, retriever search.Ret
 	}
 	writer := research.WriteDeps{
 		Model: mdl, Loader: prompts.Loader{}, Store: st,
+		WriterNoThinking:   cfg.ResearchWriterThinking == "off",
+		ReviewerNoThinking: cfg.ResearchReviewerThinking == "off",
 		PassageText: func(ctx context.Context, chunkID int64) (string, bool) {
 			texts, err := st.ListChunkTexts(ctx, []int64{chunkID})
 			if err != nil || len(texts) == 0 {

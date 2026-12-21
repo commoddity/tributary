@@ -8,6 +8,7 @@ import (
 	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/model"
 	"github.com/commoddity/tributary/backend/prompts"
+	"github.com/commoddity/tributary/backend/report"
 	"github.com/commoddity/tributary/backend/search"
 )
 
@@ -121,5 +122,61 @@ func TestDebugBundleRecordsCallPolicy(t *testing.T) {
 	}
 	if _, ok := decoded["query_rewrite"]["no_thinking"]; !ok {
 		t.Fatalf("policy did not serialize no_thinking: %s", raw)
+	}
+}
+
+func TestWriterThinkingIsOverridableAtTheCallSite(t *testing.T) {
+	rows := []store.EvidenceRow{{ChunkID: 9001, Title: "River Notes", SourceName: "Example", Quote: "The river rose."}}
+	draft := `{"summary":"s","sections":[{"sub_question_id":"q1","title":"Early","paragraphs":["The river rose [9001]."],"evidence":[[9001]]}],"synthesis":null,"contradictions":[],"open_questions":[]}`
+	for _, tt := range []struct {
+		name       string
+		noThinking bool
+	}{
+		{name: "thinking on by default", noThinking: false},
+		{name: "thinking off override", noThinking: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			fake := &scriptModel{repeat: draft}
+			_, err := Write(context.Background(), store.ResearchJob{ID: uuidMust(t), Question: "q", Method: "literature-review"}, samplePlan(), 1, WriteDeps{
+				Model: fake, Loader: prompts.Loader{}, Store: &reportMem{rows: rows}, WriterNoThinking: tt.noThinking,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if fake.lastNoThinking != tt.noThinking {
+				t.Fatalf("writer NoThinking = %v, want %v", fake.lastNoThinking, tt.noThinking)
+			}
+		})
+	}
+}
+
+func TestReviewerThinkingIsOverridableAtTheCallSite(t *testing.T) {
+	rep := report.Report{Question: "q", Sections: []report.Section{{Title: "One", Blocks: []report.Block{{Text: "It slipped [1].", Footnotes: []int{1}}}}}}
+	for _, tt := range []struct {
+		name       string
+		noThinking bool
+	}{
+		{name: "thinking on by default", noThinking: false},
+		{name: "thinking off override", noThinking: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			fake := &scriptModel{repeat: `{"unsupported":[],"gaps":[]}`}
+			_, err := Review(context.Background(), store.ResearchJob{ID: uuidMust(t), Question: "q"}, samplePlan(), rep, WriteDeps{
+				Model: fake, Loader: prompts.Loader{}, ReviewerNoThinking: tt.noThinking,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if fake.lastNoThinking != tt.noThinking {
+				t.Fatalf("reviewer NoThinking = %v, want %v", fake.lastNoThinking, tt.noThinking)
+			}
+		})
+	}
+}
+
+func TestPoliciesForRecordsWriterAndReviewerToggles(t *testing.T) {
+	p := policiesFor(WriteDeps{WriterNoThinking: true, ReviewerNoThinking: false})
+	if !p.Writer.NoThinking || p.Reviewer.NoThinking {
+		t.Fatalf("policies = %+v, want writer off and reviewer on", p)
 	}
 }
