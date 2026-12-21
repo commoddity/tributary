@@ -120,6 +120,15 @@ type IngestRunItem struct {
 	Outcome      string
 }
 
+type InstanceBranding struct {
+	ID              int16
+	FullLogo        []byte
+	FullContentType string
+	IconLogo        []byte
+	IconContentType string
+	UpdatedAt       pgtype.Timestamptz
+}
+
 type Message struct {
 	ID                pgtype.UUID
 	ConversationID    pgtype.UUID

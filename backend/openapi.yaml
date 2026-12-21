@@ -897,6 +897,93 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+  /v1/branding/logo:
+    get:
+      security: []
+      summary: Serve the instance logo variant.
+      description: Public read. Returns 404 when no custom logo is set so the web app keeps its bundled logo.
+      parameters:
+        - {name: variant, in: query, required: false, schema: {type: string, enum: [full, icon], default: full}}
+      responses:
+        "200":
+          description: The stored logo bytes.
+          content:
+            image/png: {schema: {type: string, format: binary}}
+            image/webp: {schema: {type: string, format: binary}}
+            image/svg+xml: {schema: {type: string, format: binary}}
+        "400":
+          description: The variant is not full or icon.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: No custom logo is set.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "500":
+          description: Internal error.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/admin/branding/logo:
+    put:
+      summary: Upload the instance logo pair.
+      description: Requires admin:manage. Both a full-width and an icon-only variant are required; each must be PNG, WebP or SVG within 256 KiB, and SVG is sanitized.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [full_logo, icon_logo]
+              properties:
+                full_logo: {type: string, description: Data URL of the full-width logo.}
+                icon_logo: {type: string, description: Data URL of the icon-only logo.}
+      responses:
+        "204":
+          description: The logo pair was saved.
+        "400":
+          description: A logo is missing, too large, unsupported or unsafe.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "500":
+          description: Internal error.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+    delete:
+      summary: Clear the instance logo.
+      description: Requires admin:manage. Removes the uploaded logo so the bundled logo shows.
+      responses:
+        "204":
+          description: The custom logo was cleared.
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "500":
+          description: Internal error.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
   /mcp:
     post:
       summary: MCP streamable HTTP endpoint.

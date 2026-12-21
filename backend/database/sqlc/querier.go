@@ -71,6 +71,7 @@ type Querier interface {
 	DeleteDocument(ctx context.Context, id int64) error
 	DeleteDocumentTopicsByDocument(ctx context.Context, documentID int64) error
 	DeleteDocumentsByProvider(ctx context.Context, slug string) error
+	DeleteInstanceBranding(ctx context.Context) error
 	DeleteMessageCitations(ctx context.Context, messageID pgtype.UUID) error
 	DeleteProviderBySlug(ctx context.Context, slug string) error
 	DeleteProviderKey(ctx context.Context, arg DeleteProviderKeyParams) error
@@ -109,6 +110,7 @@ type Querier interface {
 	GetEmbeddingState(ctx context.Context, id int64) (string, error)
 	GetIngestItemDocumentID(ctx context.Context, id int64) (pgtype.Int8, error)
 	GetIngestRun(ctx context.Context, id int64) (GetIngestRunRow, error)
+	GetInstanceBranding(ctx context.Context) (InstanceBranding, error)
 	GetProviderKey(ctx context.Context, arg GetProviderKeyParams) (UserProviderKey, error)
 	GetProviderKeyMeta(ctx context.Context, arg GetProviderKeyMetaParams) (GetProviderKeyMetaRow, error)
 	GetReadingChunk(ctx context.Context, id int64) (GetReadingChunkRow, error)
@@ -324,6 +326,7 @@ type Querier interface {
 	UpdateSectionHeadingStarts(ctx context.Context, arg UpdateSectionHeadingStartsParams) (int64, error)
 	UpdateSectionParagraphStarts(ctx context.Context, arg UpdateSectionParagraphStartsParams) (int64, error)
 	UpdateUsageSettings(ctx context.Context, arg UpdateUsageSettingsParams) error
+	UpsertInstanceBranding(ctx context.Context, arg UpsertInstanceBrandingParams) error
 	UpsertProvider(ctx context.Context, slug string) (int64, error)
 	UpsertProviderKey(ctx context.Context, arg UpsertProviderKeyParams) error
 	UpsertResearchEvidence(ctx context.Context, arg UpsertResearchEvidenceParams) error

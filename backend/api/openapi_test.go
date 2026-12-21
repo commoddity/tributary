@@ -11,6 +11,7 @@ import (
 	"github.com/commoddity/tributary/backend/admin"
 	"github.com/commoddity/tributary/backend/api"
 	"github.com/commoddity/tributary/backend/auth/authtest"
+	"github.com/commoddity/tributary/backend/branding"
 	"github.com/commoddity/tributary/backend/config"
 	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/identity"
@@ -94,6 +95,7 @@ func TestRoutesMatchSpec(t *testing.T) {
 			Usage:      &api.UsageDeps{Store: &openapiUsageStore{}},
 			MCP:        &mcpOpts,
 			Admin:      &server.AdminDeps{Read: &adminRead, Write: &adminWrite},
+			Branding:   &branding.Deps{Store: openapiBrandingStore{}},
 			WebAuth:    &config.WebAuthConfig{},
 			WebSession: session,
 		})
@@ -146,6 +148,18 @@ func (adminFakeWriter) UpdateLimits(context.Context, string, identity.Limits) er
 func (adminFakeWriter) PasswordChangeTicket(context.Context, string, string) (string, error) {
 	return "", nil
 }
+
+type openapiBrandingStore struct{}
+
+func (openapiBrandingStore) GetInstanceBranding(context.Context) (store.InstanceBranding, error) {
+	return store.InstanceBranding{}, store.ErrBrandingNotFound
+}
+
+func (openapiBrandingStore) SaveInstanceBranding(context.Context, store.InstanceBranding) error {
+	return nil
+}
+
+func (openapiBrandingStore) ClearInstanceBranding(context.Context) error { return nil }
 
 type adminFakeSettings struct{}
 
