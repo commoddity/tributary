@@ -52,3 +52,11 @@ be varied without editing code. The assistant adds `research.writer_thinking` an
 | S | Subject | SHA |
 | --- | --- | --- |
 | 1 | `V0B F05 T68 S1 Add independent writer and reviewer thinking toggles.` | `cbb52fe2` |
+
+## Learnings
+
+- Toggles work end-to-end: the overlay is merged last, so a non-secret
+  experiment setting needs no code change.
+- Off-peak writer+reviewer-off A/B scored 38/48 (79%) vs 46/48 (96%) on the
+  same 3 questions, at $0.5255 vs $1.0915. Faithfulness, citation precision and
+  dialectical structure regress; both toggles stay default `on`.
