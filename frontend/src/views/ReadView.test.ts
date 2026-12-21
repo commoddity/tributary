@@ -149,7 +149,7 @@ describe('ReadView', () => {
     const wrapper = mount(App, { global: { plugins: [router] } })
     await flushPromises()
     expect(wrapper.text()).toContain('No document id in this URL.')
-    expect(fetchMock.mock.calls.map((c) => String(c[0]))).toEqual(['/v1/runtime'])
+    expect(fetchMock.mock.calls.map((c) => String(c[0])).filter((u) => !u.startsWith('/v1/branding/logo'))).toEqual(['/v1/runtime'])
     wrapper.unmount()
   })
 

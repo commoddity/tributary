@@ -24,8 +24,7 @@ import SettingsMenu from '@/components/SettingsMenu.vue'
 import SourcesModal from '@/components/SourcesModal.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import UsageModal from '@/components/UsageModal.vue'
-import logoIconUrl from '@/assets/tributary-icon.svg'
-import logoUrl from '@/assets/tributary.svg'
+import { branding } from '@/lib/branding'
 import PanelResizer from '@/components/PanelResizer.vue'
 import ReaderPanel from '@/components/ReaderPanelTabs.vue'
 import { Button } from '@/components/ui/button'
@@ -1895,7 +1894,7 @@ function answerError(message: string): string {
         aria-label="Tributary"
         data-testid="brand-wide"
       >
-        <img :src="logoUrl" alt="" class="h-6 w-auto dark:invert" />
+        <img :src="branding.full" alt="" class="h-6 w-auto" :class="{ 'dark:invert': branding.bundled }" />
       </router-link>
       <button
         v-if="!leftCollapsed"
@@ -1906,7 +1905,7 @@ function answerError(message: string): string {
         data-testid="brand-icon-narrow"
         @click="leftCollapsed = true"
       >
-        <img :src="logoIconUrl" alt="" class="h-6 w-6 dark:invert" />
+        <img :src="branding.icon" alt="" class="h-6 w-6" :class="{ 'dark:invert': branding.bundled }" />
       </button>
       <button
         v-else
@@ -1917,7 +1916,7 @@ function answerError(message: string): string {
         data-testid="brand-icon"
         @click="leftCollapsed = false"
       >
-        <img :src="logoIconUrl" alt="" class="h-6 w-6 dark:invert" />
+        <img :src="branding.icon" alt="" class="h-6 w-6" :class="{ 'dark:invert': branding.bundled }" />
       </button>
       <button
         v-if="!leftCollapsed"

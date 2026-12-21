@@ -77,7 +77,7 @@ describe('App', () => {
   it('treats a runtime payload without chat as not loaded', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     signIn()
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({}), {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response(JSON.stringify({}), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     })))

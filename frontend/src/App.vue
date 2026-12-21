@@ -5,6 +5,7 @@ import ChatRuntimeBanner from '@/components/ChatRuntimeBanner.vue'
 import Toast from '@/components/ui/toast/Toast.vue'
 import SignInView from '@/components/SignInView.vue'
 import { authGate } from '@/lib/auth-gate'
+import { loadBranding } from '@/lib/branding'
 import { getRuntime, type ChatRuntime, type DebugRuntime } from '@/lib/api'
 import { noticeFor } from '@/lib/errors'
 import { session } from '@/lib/session'
@@ -38,6 +39,7 @@ const chromeProps = computed(() => ({
 }))
 
 onMounted(() => {
+  void loadBranding()
   void (async () => {
     auth.value = await session()
     configured.value = auth.value !== null
