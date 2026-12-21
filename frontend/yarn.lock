@@ -2766,6 +2766,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"elkjs@npm:^0.12.2":
+  version: 0.12.2
+  resolution: "elkjs@npm:0.12.2"
+  checksum: 10c0/0b825f8c70a3a2248f11964cf7b680de8226d32732c5eb8932370e8faebcf37a4349a70d7de185d17e8054ca8e01ace35360eccac6e09eef9b37c34323313e0f
+  languageName: node
+  linkType: hard
+
 "embla-carousel-reactive-utils@npm:8.6.0":
   version: 8.6.0
   resolution: "embla-carousel-reactive-utils@npm:8.6.0"
@@ -5888,6 +5895,7 @@ __metadata:
     "@xyflow/vue": "npm:^2.1.0"
     class-variance-authority: "npm:^0.7.1"
     cn: "npm:^0.5.2"
+    elkjs: "npm:^0.12.2"
     embla-carousel-vue: "npm:^8.6.0"
     eslint: "npm:^10.17.0"
     eslint-plugin-vue: "npm:^10.13.0"
