@@ -88,23 +88,34 @@ func (r Report) PrintHTML() string {
 
 const printCSS = `
 :root { color-scheme: light; }
-body { font-family: Georgia, "Times New Roman", serif; line-height: 1.5; margin: 0; color: #111; }
+body { font-family: Georgia, "Times New Roman", serif; font-size: 12pt; line-height: 1.6; margin: 0; color: #111; }
 main { max-width: 42rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
-h1 { font-size: 1.6rem; line-height: 1.25; margin: 0 0 1rem; }
-h2 { font-size: 1.15rem; margin: 1.75rem 0 0.5rem; }
-p { margin: 0 0 0.9rem; }
+h1 { font-size: 1.8rem; line-height: 1.2; margin: 0 0 1.1rem; break-after: avoid; page-break-after: avoid; }
+h2 { font-size: 1.25rem; line-height: 1.3; margin: 1.9rem 0 0.65rem; break-after: avoid; page-break-after: avoid; }
+h3 { font-size: 1.05rem; line-height: 1.35; margin: 1.3rem 0 0.5rem; break-after: avoid; page-break-after: avoid; }
+p { margin: 0 0 1rem; orphans: 3; widows: 3; }
+li { orphans: 3; widows: 3; }
 a { color: inherit; }
-.mark { vertical-align: super; font-size: 0.7em; text-decoration: none; }
-.partial { border: 1px solid #b00; color: #b00; padding: 0.5rem 0.75rem; }
-.continues { border-left: 2px solid #999; padding-left: 0.75rem; font-style: italic; }
-.endnotes ol, .endnotes ul { padding-left: 1.25rem; font-size: 0.9rem; }
+.mark { vertical-align: super; font-size: 0.72em; line-height: 0; text-decoration: none; color: #111; break-after: avoid; }
+.partial { border: 1px solid #b00; color: #b00; padding: 0.5rem 0.75rem; break-inside: avoid; }
+.continues { border-left: 2px solid #999; padding-left: 0.75rem; font-style: italic; break-inside: avoid; }
+.summary { break-inside: avoid; }
+.endnotes { break-before: page; page-break-before: always; }
+.endnotes ol, .endnotes ul { padding-left: 1.5rem; font-size: 0.92rem; }
 .endnotes ul.numbered { list-style: none; padding-left: 0; }
 .endnotes .num { font-weight: 600; }
-.endnotes li { margin-bottom: 0.75rem; }
+.endnotes li { margin-bottom: 0.75rem; break-inside: avoid; page-break-inside: avoid; }
+@page {
+  margin: 2cm 2.2cm;
+}
+@page {
+  @bottom-center { content: counter(page); font-family: Georgia, "Times New Roman", serif; font-size: 9pt; color: #444; }
+}
 @media print {
   main { max-width: none; padding: 0; }
   a { text-decoration: none; }
   .partial { border-color: #000; color: #000; }
+  .endnotes a { overflow-wrap: anywhere; }
 }
 `
 

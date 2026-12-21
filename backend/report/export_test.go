@@ -29,6 +29,30 @@ func TestPrintHTMLEscapesAndLinks(t *testing.T) {
 	}
 }
 
+func TestPrintStylesheetReadability(t *testing.T) {
+	page := sample().PrintHTML()
+	for _, want := range []string{
+		"font-size: 12pt",
+		"line-height: 1.6",
+		"@page",
+		"break-after: avoid",
+		"orphans: 3",
+		"widows: 3",
+		"break-inside: avoid",
+		".endnotes",
+		".mark",
+	} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("print stylesheet lacks %q", want)
+		}
+	}
+	combined := sample()
+	combined.Partial = false
+	if !strings.Contains(combined.PrintHTML(), "@page") {
+		t.Fatal("combined report does not share the print stylesheet")
+	}
+}
+
 func TestReportNamesUnansweredSubQuestions(t *testing.T) {
 	r := sample()
 	r.Unanswered = []string{"What did independence change?"}
