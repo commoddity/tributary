@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
+  ChartNoAxesColumnIcon,
   ChevronRightIcon,
   CirclePlusIcon,
   CornerDownLeftIcon,
@@ -23,6 +24,7 @@ import DebugExportButton from '@/components/DebugExportButton.vue'
 import SettingsMenu from '@/components/SettingsMenu.vue'
 import SourcesModal from '@/components/SourcesModal.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
+import UsageModal from '@/components/UsageModal.vue'
 import logoIconUrl from '@/assets/tributary-icon.svg'
 import logoUrl from '@/assets/tributary.svg'
 import PanelResizer from '@/components/PanelResizer.vue'
@@ -135,6 +137,7 @@ const {
 } = usePanelLayout()
 
 const sourceOpen = computed(() => !rightCollapsed.value)
+const usageOpen = ref(false)
 const routeConversationId = computed(() =>
   typeof conversationId.value === 'string' && conversationId.value !== ''
     ? conversationId.value
@@ -1947,6 +1950,17 @@ function answerError(message: string): string {
       </button>
       <DebugExportButton v-if="debugExportOn" :conversation-id="routeConversationId" />
       <ThemeToggle />
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        aria-label="Usage"
+        title="Usage"
+        data-testid="usage-open"
+        @click="usageOpen = true"
+      >
+        <ChartNoAxesColumnIcon aria-hidden="true" />
+      </Button>
       <SettingsMenu
         v-if="subject"
         :subject="subject"
@@ -2604,6 +2618,12 @@ function answerError(message: string): string {
       :open="sourcesOpen"
       @update:open="sourcesOpen = $event"
       @open-source="openSource"
+    />
+    <UsageModal
+      :open="usageOpen"
+      :subject="subject"
+      :on-sign-out="onSignOut"
+      @update:open="usageOpen = $event"
     />
     <PanelResizer
       v-if="sourceOpen"

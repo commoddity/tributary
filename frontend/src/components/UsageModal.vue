@@ -1,0 +1,124 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { getUsageMe, type UsageMe } from '@/lib/usage'
+
+const props = withDefaults(defineProps<{
+  open: boolean
+  subject?: string
+  onSignOut?: () => void | Promise<void>
+}>(), {
+  subject: '',
+  onSignOut: undefined,
+})
+
+const emit = defineEmits<{
+  (e: 'update:open', value: boolean): void
+}>()
+
+const tab = ref<'settings' | 'usage'>('settings')
+const usage = ref<UsageMe | null>(null)
+const loading = ref(false)
+const error = ref('')
+
+const usageTabs = computed(() => [
+  { id: 'settings' as const, label: 'Settings' },
+  { id: 'usage' as const, label: 'Usage' },
+])
+
+async function loadUsage() {
+  loading.value = true
+  error.value = ''
+  try {
+    usage.value = await getUsageMe()
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : 'Usage could not be loaded.'
+  } finally {
+    loading.value = false
+  }
+}
+
+watch(
+  () => props.open,
+  (open) => {
+    if (open) {
+      void loadUsage()
+    }
+  },
+  { immediate: true },
+)
+</script>
+
+<template>
+  <Dialog :open="open" @update:open="emit('update:open', $event)">
+    <DialogContent class="sm:max-w-md" data-testid="usage-modal">
+      <DialogHeader>
+        <DialogTitle>Account</DialogTitle>
+        <DialogDescription>Your settings and usage today.</DialogDescription>
+      </DialogHeader>
+
+      <div class="flex gap-1 border-b" role="tablist">
+        <button
+          v-for="item in usageTabs"
+          :key="item.id"
+          type="button"
+          role="tab"
+          :aria-selected="tab === item.id"
+          :data-testid="`usage-tab-${item.id}`"
+          class="rounded-t-md px-3 py-2 text-sm"
+          :class="tab === item.id ? 'border-b-2 border-foreground font-medium' : 'text-muted-foreground'"
+          @click="tab = item.id"
+        >
+          {{ item.label }}
+        </button>
+      </div>
+
+      <div v-if="tab === 'settings'" data-testid="usage-settings-panel" class="flex flex-col gap-3">
+        <p class="text-muted-foreground text-xs">Signed in as</p>
+        <p class="truncate text-sm" data-testid="usage-subject">{{ subject || 'Not signed in.' }}</p>
+        <Button v-if="onSignOut" type="button" variant="outline" size="sm" data-testid="usage-sign-out" @click="onSignOut">
+          Sign out
+        </Button>
+      </div>
+
+      <div v-else data-testid="usage-usage-panel" class="flex flex-col gap-3">
+        <p v-if="loading" class="text-muted-foreground text-sm" role="status">Loading usage…</p>
+        <p v-else-if="error" class="text-destructive text-sm" role="alert">{{ error }}</p>
+        <dl v-else-if="usage" class="grid grid-cols-2 gap-3 text-sm">
+          <div class="bg-muted/50 rounded-lg p-3">
+            <dt class="text-muted-foreground text-xs">Quick answers today</dt>
+            <dd class="mt-1 text-lg font-medium tabular-nums" data-testid="usage-quick">
+              {{ usage.daily_quick_used }}/{{ usage.daily_quick_limit }}
+            </dd>
+          </div>
+          <div class="bg-muted/50 rounded-lg p-3">
+            <dt class="text-muted-foreground text-xs">Research turns today</dt>
+            <dd class="mt-1 text-lg font-medium tabular-nums" data-testid="usage-research">
+              {{ usage.daily_research_used }}/{{ usage.daily_research_limit }}
+            </dd>
+          </div>
+          <div class="bg-muted/50 rounded-lg p-3">
+            <dt class="text-muted-foreground text-xs">Research plans today</dt>
+            <dd class="mt-1 text-lg font-medium tabular-nums" data-testid="usage-plans-today">
+              {{ usage.research_plans_today }}
+            </dd>
+          </div>
+          <div class="bg-muted/50 rounded-lg p-3">
+            <dt class="text-muted-foreground text-xs">Research plans all time</dt>
+            <dd class="mt-1 text-lg font-medium tabular-nums" data-testid="usage-plans-all-time">
+              {{ usage.research_plans_all_time }}
+            </dd>
+          </div>
+        </dl>
+      </div>
+    </DialogContent>
+  </Dialog>
+</template>

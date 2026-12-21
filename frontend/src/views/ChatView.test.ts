@@ -1116,6 +1116,30 @@ describe('ChatView', () => {
     wrapper.unmount()
   })
 
+  it('opens the usage modal from the right capsule', async () => {
+    stubStorage()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (String(url) === '/v1/usage/me') {
+        return new Response(JSON.stringify({
+          daily_quick_limit: 5,
+          daily_quick_used: 2,
+          daily_research_limit: 3,
+          daily_research_used: 1,
+          research_plans_today: 1,
+          research_plans_all_time: 4,
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (String(url).startsWith('/v1/runtime')) return runtimeResponse()
+      if (String(url).startsWith('/v1/facets')) return facetsResponse()
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    await wrapper.get('[data-testid="usage-open"]').trigger('click')
+    await flushPromises()
+    expect(document.body.querySelector('[data-testid="usage-modal"]')).not.toBeNull()
+    wrapper.unmount()
+  })
+
   it('renders floating capsules with no side rails', async () => {
     stubStorage()
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
