@@ -1,6 +1,6 @@
 # T70 — Theme background palette
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F06
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T69
@@ -22,20 +22,21 @@ shadcn greys; first-paint hex and tests stay in sync. Remaining tokens are defer
 | 2026-12-21 | created | — | Pending | stub from the confirmed F06 intent | |
 | 2026-12-21 | planned | Pending | Planned | execution plan written; sampled palette values confirmed | |
 | 2026-12-21 | started | Planned | InProgress | executing the plan | |
+| 2026-12-21 | completed | InProgress | Done | slices S1–S3 committed; verify green; contrast test added | |
 
 ## Requirements
 
-- [ ] Replace light and dark `--background` token values with the product palette's
+- [x] Replace light and dark `--background` token values with the product palette's
       sampled colours as oklch tokens (only backgrounds in this task; other tokens
       wait).
-- [ ] Keep semantic invariants: stop vs start stay distinguishable from `destructive`
+- [x] Keep semantic invariants: stop vs start stay distinguishable from `destructive`
       and from each other; method identities remain distinct in both themes; body and
       muted contrast passes.
-- [ ] Update inline first-paint background hex in `frontend/index.html` to match the
+- [x] Update inline first-paint background hex in `frontend/index.html` to match the
       new `--background` values and its test (`frontend/src/index.test.ts`, `oklchHex`).
-- [ ] Check the logo's `dark:invert` treatment against the new backgrounds; check
+- [x] Check the logo's `dark:invert` treatment against the new backgrounds; check
       hard-coded colours outside tokens (print CSS stays print-only).
-- [ ] Existing `style.test.ts` and theme-toggle behaviour stay green; `make verify`
+- [x] Existing `style.test.ts` and theme-toggle behaviour stay green; `make verify`
       green.
 
 ## Commits
@@ -44,12 +45,17 @@ shadcn greys; first-paint hex and tests stay in sync. Remaining tokens are defer
 | --- | --- | --- |
 | S1 | V0B F06 T70 S1 Convert tinted oklch background tokens to sRGB in the first-paint test. | 9c5d8cea |
 | S2 | V0B F06 T70 S2 Apply the product palette to the light and dark backgrounds. | 87f1ccdf |
-| S3 | V0B F06 T70 S3 Hold muted text at AA contrast on the warm light canvas. | — |
+| S3 | V0B F06 T70 S3 Hold muted text at AA contrast on the warm light canvas. | 78e1915c |
+| S4 | V0B F06 T70 S4 Record close-out for the theme background palette. | — |
 
 ## Verification
 
-- `make verify` green; frontend/index tests and theme toggle pass.
-- Definition of done: `planning/checklists/definition-of-done.md`.
+- `make verify` green (client lint, web tests 84 files/899 tests, web build, Go build, fixture scan).
+- `yarn --cwd frontend vitest run src/index.test.ts src/style.test.ts src/components/ThemeToggle.test.ts` green (15 tests).
+- Contrast measured: light body 16.14:1, light muted 5.12:1 (muted bumped from `oklch(0.556 0 0)` to `oklch(0.49 0 0)` to clear AA 4.5:1 on `#e8e8e6`); dark body 16.27:1, dark muted 6.57:1.
+- Logo `dark:invert`: both `tributary.svg` and `tributary-icon.svg` are monochrome `rgb(0,0,0)` paths, so black on `#e8e8e6` (light) and white on `#1c1c20` (dark) remain high contrast.
+- Hard-coded colours outside tokens: only pre-existing dialog overlays, Shimmer and plan-graph fallbacks; no page background hex outside `index.html`.
+- Definition of done: `planning/checklists/definition-of-done.md` applied.
 
 ## Notes
 
@@ -161,6 +167,18 @@ Invariants:
   tokens in this task unless a check fails.)
 - Do not touch print CSS or method/start/stop tokens.
 - Use `yarn --cwd frontend` (not `-C`).
+
+## Manual test
+
+1. Run `make web-dev` and open the app at `http://127.0.0.1:5173/`.
+2. Confirm the light canvas is warm off-white (`#e8e8e6`) rather than pure white, including the floating capsule backgrounds.
+3. Toggle the theme: the dark canvas is cool charcoal (`#1c1c20`); reload to confirm no white flash before paint.
+4. Check muted helper text stays readable in both themes and the logo mark remains legible.
+
+## Learnings
+
+- Bumping the light `--muted-foreground` was required because the tinted canvas lowered muted contrast below AA; `style.test.ts` now enforces AA for body and muted text on both backgrounds so later token edits cannot regress it.
+- `oklchHex` must include the OKLCH→LMS→linear sRGB matrices for tinted tokens; the neutral `L**3` shortcut only holds at chroma 0.
 
 ### Pause points
 - none
