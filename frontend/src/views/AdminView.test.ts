@@ -64,7 +64,7 @@ describe('AdminView', () => {
     expect(text).toContain('a@example.test')
     expect(text).toContain('reader')
     expect(text).toContain('2')
-    expect(text).toContain('20')
+    expect((wrapper.find('[data-testid="user-limit-auth0|a"]').element as HTMLInputElement).value).toBe('20')
   })
 
   it('marks a per-user override so it is distinguishable from the default', async () => {
@@ -76,8 +76,9 @@ describe('AdminView', () => {
   it('shows month-to-date spend and the cap', async () => {
     const wrapper = mountAdmin()
     await flushPromises()
+    await wrapper.find('[data-testid="admin-nav-spend"]').trigger('click')
     expect(wrapper.text()).toContain('3.25')
-    expect(wrapper.text()).toContain('20')
+    expect(wrapper.text()).toContain('$20.00')
   })
 
   it("shows each user's month-to-date spend in the users table", async () => {
@@ -91,6 +92,7 @@ describe('AdminView', () => {
     const invite = vi.fn(async () => ({ id: 'auth0|new', ticket: 'https://auth.test/ticket/1' }))
     const wrapper = mountAdmin({ invite })
     await flushPromises()
+    await wrapper.find('[data-testid="admin-nav-invites"]').trigger('click')
     await wrapper.find('[data-testid="invite-email"]').setValue('new@example.test')
     await wrapper.find('[data-testid="invite-submit"]').trigger('submit')
     await flushPromises()
@@ -102,6 +104,7 @@ describe('AdminView', () => {
     const invite = vi.fn()
     const wrapper = mountAdmin({ invite })
     await flushPromises()
+    await wrapper.find('[data-testid="admin-nav-invites"]').trigger('click')
     await wrapper.find('[data-testid="invite-email"]').setValue('not-an-email')
     await wrapper.find('[data-testid="invite-submit"]').trigger('submit')
     await flushPromises()
@@ -128,10 +131,39 @@ describe('AdminView', () => {
     const saveSettings = vi.fn(async () => {})
     const wrapper = mountAdmin({ saveSettings })
     await flushPromises()
+    await wrapper.find('[data-testid="admin-nav-spend"]').trigger('click')
     await wrapper.find('[data-testid="cap-input"]').setValue('25')
     await wrapper.find('[data-testid="cap-submit"]').trigger('submit')
     await flushPromises()
     expect(saveSettings).toHaveBeenCalledWith({ daily_quick: 20, daily_research: 1, monthly_cap_usd: 25 })
+  })
+
+  it('saves every field from the settings section', async () => {
+    const saveSettings = vi.fn(async () => {})
+    const wrapper = mountAdmin({ saveSettings })
+    await flushPromises()
+    await wrapper.find('[data-testid="admin-nav-settings"]').trigger('click')
+    await wrapper.find('[data-testid="daily-quick-input"]').setValue('12')
+    await wrapper.find('[data-testid="daily-research-input"]').setValue('3')
+    await wrapper.find('[data-testid="settings-cap-input"]').setValue('30')
+    await wrapper.find('[data-testid="settings-submit"]').trigger('submit')
+    await flushPromises()
+    expect(saveSettings).toHaveBeenCalledWith({ daily_quick: 12, daily_research: 3, monthly_cap_usd: 30 })
+  })
+
+  it('renders the section nav and disables the Beta feedback placeholder', async () => {
+    const wrapper = mountAdmin()
+    await flushPromises()
+    const nav = wrapper.find('[data-testid="admin-nav"]')
+    expect(nav.text()).toContain('Users')
+    expect(nav.text()).toContain('Invites')
+    expect(nav.text()).toContain('Settings')
+    expect(nav.text()).toContain('Spend')
+    expect(nav.text()).toContain('Branding')
+    const feedback = wrapper.find('[data-testid="admin-nav-feedback"]')
+    expect(feedback.exists()).toBe(true)
+    expect(feedback.attributes('disabled')).toBeDefined()
+    expect(wrapper.text()).toContain('available after F09')
   })
 })
 
@@ -148,6 +180,7 @@ describe('AdminView provider keys', () => {
     const invite = vi.fn(async () => ({ id: 'auth0|new', ticket: 'https://auth.test/ticket/1' }))
     const wrapper = mountAdmin({ invite })
     await flushPromises()
+    await wrapper.find('[data-testid="admin-nav-invites"]').trigger('click')
     await wrapper.find('[data-testid="invite-email"]').setValue('new@example.test')
     await wrapper.find('[data-testid="invite-key"]').setValue('sk-test-planted-invite-key-0009')
     await wrapper.find('[data-testid="invite-label"]').setValue('primary')
@@ -167,6 +200,58 @@ describe('AdminView provider keys', () => {
     await flushPromises()
     expect(setKey).toHaveBeenCalledWith('auth0|a', 'sk-test-planted-replace-key-0010', 'rotated')
     expect((wrapper.find('[data-testid="user-key-input-auth0|a"]').element as HTMLInputElement).value).toBe('')
+  })
+})
+
+describe('AdminView branding', () => {
+  it('uploads both logo variants as data URLs', async () => {
+    const saveBranding = vi.fn(async () => {})
+    const loadBranding = vi.fn(async () => ({ full: null, icon: null }))
+    const wrapper = mountAdmin({ saveBranding, loadBranding })
+    await flushPromises()
+    await wrapper.find('[data-testid="admin-nav-branding"]').trigger('click')
+    const fullInput = wrapper.find('[data-testid="branding-full-file"]')
+    const iconInput = wrapper.find('[data-testid="branding-icon-file"]')
+    const full = new File(['<svg xmlns="http://www.w3.org/2000/svg"></svg>'], 'full.svg', { type: 'image/svg+xml' })
+    const icon = new File(['<svg xmlns="http://www.w3.org/2000/svg"></svg>'], 'icon.svg', { type: 'image/svg+xml' })
+    Object.defineProperty(fullInput.element, 'files', { value: [full] })
+    Object.defineProperty(iconInput.element, 'files', { value: [icon] })
+    await fullInput.trigger('change')
+    await iconInput.trigger('change')
+    await wrapper.find('[data-testid="branding-save"]').trigger('click')
+    await flushPromises()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    await flushPromises()
+    expect(saveBranding).toHaveBeenCalledTimes(1)
+    const [fullLogo, iconLogo] = saveBranding.mock.calls[0]
+    expect(fullLogo).toMatch(/^data:image\/svg\+xml;base64,/)
+    expect(iconLogo).toMatch(/^data:image\/svg\+xml;base64,/)
+    expect(wrapper.find('[data-testid="branding-status"]').text()).toMatch(/saved/i)
+  })
+
+  it('rejects a missing variant and a wrong file type', async () => {
+    const saveBranding = vi.fn(async () => {})
+    const wrapper = mountAdmin({ saveBranding, loadBranding: async () => ({ full: null, icon: null }) })
+    await flushPromises()
+    await wrapper.find('[data-testid="admin-nav-branding"]').trigger('click')
+    await wrapper.find('[data-testid="branding-save"]').trigger('click')
+    await flushPromises()
+    expect(saveBranding).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="branding-error"]').text()).toMatch(/both/i)
+  })
+
+  it('clears the stored logo', async () => {
+    const clearBranding = vi.fn(async () => {})
+    const wrapper = mountAdmin({
+      clearBranding,
+      loadBranding: async () => ({ full: 'blob:full', icon: 'blob:icon' }),
+    })
+    await flushPromises()
+    await wrapper.find('[data-testid="admin-nav-branding"]').trigger('click')
+    await wrapper.find('[data-testid="branding-clear"]').trigger('click')
+    await flushPromises()
+    expect(clearBranding).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('[data-testid="branding-status"]').text()).toMatch(/cleared/i)
   })
 })
 

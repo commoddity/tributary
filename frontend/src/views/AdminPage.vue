@@ -5,10 +5,13 @@ import { useRouter } from 'vue-router'
 import AdminView from '@/views/AdminView.vue'
 import { session } from '@/lib/session'
 import {
+  clearBrandingLogo,
   inviteUser,
+  loadBrandingPreviews,
   loadSettings,
   loadSpend,
   loadUsers,
+  saveBrandingLogo,
   saveSettings,
   setUserKey,
   setUserLimits,
@@ -47,6 +50,9 @@ function done() {
     :set-limits="setUserLimits"
     :set-key="setUserKey"
     :save-settings="saveSettings"
+    :load-branding="loadBrandingPreviews"
+    :save-branding="saveBrandingLogo"
+    :clear-branding="clearBrandingLogo"
   />
   <button type="button" class="text-muted-foreground mx-auto block px-4 pb-8 text-xs underline" @click="done">
     Back to chat

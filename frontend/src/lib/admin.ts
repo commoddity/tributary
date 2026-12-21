@@ -127,3 +127,54 @@ export async function saveSettings(settings: AdminSettings): Promise<void> {
   })
   if (!res.ok) await readJSON(res)
 }
+
+export type BrandingPreview = {
+  full: string | null
+  icon: string | null
+}
+
+let brandingObjectUrls: string[] = []
+
+export function revokeAdminBrandingPreviews(): void {
+  for (const url of brandingObjectUrls) {
+    URL.revokeObjectURL(url)
+  }
+  brandingObjectUrls = []
+}
+
+async function loadBrandingBlob(variant: 'full' | 'icon'): Promise<string | null> {
+  const res = await fetch(`/v1/branding/logo?variant=${variant}`)
+  if (!res.ok) {
+    return null
+  }
+  const blob = await res.blob()
+  const url = URL.createObjectURL(blob)
+  brandingObjectUrls.push(url)
+  return url
+}
+
+/** loadBrandingPreviews returns object URLs for the stored logo pair, or null variants when unset. */
+export async function loadBrandingPreviews(): Promise<BrandingPreview> {
+  revokeAdminBrandingPreviews()
+  const [full, icon] = await Promise.all([loadBrandingBlob('full'), loadBrandingBlob('icon')])
+  return { full, icon }
+}
+
+/** saveBrandingLogo uploads both logo variants together. */
+export async function saveBrandingLogo(fullLogo: string, iconLogo: string): Promise<void> {
+  const res = await fetch('/v1/admin/branding/logo', {
+    method: 'PUT',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ full_logo: fullLogo, icon_logo: iconLogo }),
+  })
+  if (!res.ok) await readJSON(res)
+}
+
+/** clearBrandingLogo removes the custom logo so the bundled assets show. */
+export async function clearBrandingLogo(): Promise<void> {
+  const res = await fetch('/v1/admin/branding/logo', {
+    method: 'DELETE',
+    headers: authHeaders(),
+  })
+  if (!res.ok) await readJSON(res)
+}
