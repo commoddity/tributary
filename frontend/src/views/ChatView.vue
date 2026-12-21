@@ -1892,12 +1892,23 @@ function answerError(message: string): string {
       <router-link
         v-if="!leftCollapsed"
         to="/"
-        class="inline-flex items-center"
+        class="hidden items-center sm:inline-flex"
         aria-label="Tributary"
         data-testid="brand-wide"
       >
         <img :src="logoUrl" alt="" class="h-6 w-auto dark:invert" />
       </router-link>
+      <button
+        v-if="!leftCollapsed"
+        type="button"
+        class="inline-flex items-center rounded-full p-1 sm:hidden"
+        aria-label="Hide conversations"
+        :aria-expanded="!leftCollapsed"
+        data-testid="brand-icon-narrow"
+        @click="leftCollapsed = true"
+      >
+        <img :src="logoIconUrl" alt="" class="h-6 w-6 dark:invert" />
+      </button>
       <button
         v-else
         type="button"
@@ -1912,7 +1923,7 @@ function answerError(message: string): string {
       <button
         v-if="!leftCollapsed"
         type="button"
-        class="hover:bg-muted rounded-full p-1.5"
+        class="hover:bg-muted hidden rounded-full p-1.5 sm:inline-flex"
         aria-label="Hide conversations"
         :aria-expanded="!leftCollapsed"
         data-testid="sidebar-toggle"
@@ -1930,7 +1941,7 @@ function answerError(message: string): string {
         @click="startNew"
       >
         <CirclePlusIcon aria-hidden="true" class="size-4" />
-        <span v-if="!leftCollapsed">New chat</span>
+        <span v-if="!leftCollapsed" class="hidden sm:inline">New chat</span>
       </Button>
     </div>
     <div
