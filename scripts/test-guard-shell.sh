@@ -38,4 +38,13 @@ if [ "$failed" -ne 0 ]; then
 	echo "lint-guard: guard-shell.sh does not refuse what it must" >&2
 	exit 1
 fi
+
+EXPLAIN_DB_URL="postgres://nobody@127.0.0.1:1/none" scripts/explain-readonly.sh "UPDATE documents SET title='x'" 2>/dev/null && {
+	echo "lint-guard: explain-readonly.sh accepted a write" >&2
+	exit 1
+} || true
+EXPLAIN_DB_URL="postgres://nobody@127.0.0.1:1/none" scripts/explain-readonly.sh "EXPLAIN (ANALYZE) DELETE FROM documents" 2>/dev/null && {
+	echo "lint-guard: explain-readonly.sh accepted EXPLAIN on a write" >&2
+	exit 1
+} || true
 echo "lint-guard: clean"

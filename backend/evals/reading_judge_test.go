@@ -1,11 +1,13 @@
 package evals_test
 
 import (
+	"context"
 	"strings"
 	"testing"
 
 	"github.com/commoddity/tributary/backend/evals"
 	"github.com/commoddity/tributary/backend/model"
+	"github.com/commoddity/tributary/backend/prompts"
 )
 
 // readingQuestion is a research-mode question whose three reading dimensions apply.
@@ -164,8 +166,52 @@ func TestJudgeReading_retriesAMissingCheck(t *testing.T) {
 	}
 }
 
-// TestParseJudgementFor_reportsAnUnknownCheck keeps a judge that invents a check from
-// being quietly believed: the id is not in the catalogue, so the reply is retried.
+type promptCapturingCaller struct {
+	requests []model.GenerateRequest
+	reply    func(model.GenerateRequest) string
+}
+
+func (c *promptCapturingCaller) Generate(ctx context.Context, _ string, req model.GenerateRequest) (model.GenerateResponse, error) {
+	c.requests = append(c.requests, req)
+	return model.GenerateResponse{Text: c.reply(req), Provider: "fake", Model: "m"}, nil
+}
+
+func (c *promptCapturingCaller) Stream(context.Context, string, model.GenerateRequest) (model.Stream, error) {
+	return nil, model.ErrNotConfigured
+}
+
+func TestJudgeReading_senseCallSeesOnlySenseTargets(t *testing.T) {
+	q := targetsQuestion()
+	caller := &promptCapturingCaller{reply: func(model.GenerateRequest) string {
+		return readingVerdictForTest(q, evals.DimSenseAccuracy)
+	}}
+	chain := &model.Chain{
+		Chat: []model.Hop{{Provider: "fake", Model: "m", Caller: caller}},
+	}
+	var loader prompts.Loader
+	r := evals.NewRunner(evals.Options{
+		Chain:     chain,
+		Prompts:   loader,
+		JudgeRole: model.RoleChat,
+	})
+	a := evals.Answer{QuestionID: q.ID, Text: answerText}
+	if _, _, err := r.JudgeReading(t.Context(), q, a, evals.DimSenseAccuracy); err != nil {
+		t.Fatalf("JudgeReading: %v", err)
+	}
+	if len(caller.requests) != 1 {
+		t.Fatalf("requests = %d, want 1", len(caller.requests))
+	}
+	body := caller.requests[0].Messages[0].Content
+	if !strings.Contains(body, "nation: a political machine; a colonial people; a spiritual discipline") {
+		t.Fatalf("sense call prompt is missing the sense target:\n%s", body)
+	}
+	for _, banned := range []string{"### Tensions", "### Mechanisms", "Tensions the sources leave open", "Mechanisms the sources give"} {
+		if strings.Contains(body, banned) {
+			t.Fatalf("sense call prompt leaked another dimension via %q:\n%s", banned, body)
+		}
+	}
+}
+
 func TestParseJudgementFor_reportsAnUnknownCheck(t *testing.T) {
 	q := readingQuestion()
 	complete := judgeJSONFor(q)
@@ -183,8 +229,6 @@ func TestParseJudgementFor_reportsAnUnknownCheck(t *testing.T) {
 	}
 }
 
-// TestParseJudgementFor_aPresentCheckNeedsAQuote is the rule that makes a quote worth
-// asking for: a fault asserted with no quote cannot be checked, so it is malformed.
 func TestParseJudgementFor_aPresentCheckNeedsAQuote(t *testing.T) {
 	q := readingQuestion()
 	broken := strings.Replace(judgeJSONFor(q),
@@ -199,9 +243,6 @@ func TestParseJudgementFor_aPresentCheckNeedsAQuote(t *testing.T) {
 	}
 }
 
-// TestScoreJudgement_ignoresTheJudgesPass is the core of the change: a reading
-// dimension's level comes from its checks, so a reply that also says `pass: true`
-// cannot lift a report that stacked its points.
 func TestScoreJudgement_ignoresTheJudgesPass(t *testing.T) {
 	q := readingQuestion()
 	raw := strings.Replace(judgeJSONFor(q),
@@ -242,8 +283,6 @@ func TestScoreJudgement_ignoresTheJudgesPass(t *testing.T) {
 	}
 }
 
-// TestScoreJudgement_carriesTheVerifiedChecks pins that the verdict keeps the
-// evidence, so a reader can see which quote decided the level.
 func TestScoreJudgement_carriesTheVerifiedChecks(t *testing.T) {
 	q := readingQuestion()
 	j, err := evals.ParseJudgementFor(judgeJSONFor(q), q)
@@ -275,9 +314,6 @@ func TestScoreJudgement_carriesTheVerifiedChecks(t *testing.T) {
 	t.Fatal("the analytic depth verdict is missing")
 }
 
-// TestPlainLLM_keepsAPassFailAnalyticDepth is the guard on the comparison arm: the
-// plain-model answer has no sources, so it keeps a holistic verdict and must not be
-// held to a quote-per-check contract it can never satisfy.
 func TestPlainLLM_keepsAPassFailAnalyticDepth(t *testing.T) {
 	q := evals.Question{
 		ID: "q1", Kind: evals.KindTheory, Class: evals.ClassGeneral,

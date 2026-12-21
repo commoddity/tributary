@@ -125,3 +125,26 @@ func TestDeepSeekStreamUsesSubjectKey(t *testing.T) {
 		t.Fatalf("authorization headers = %v, want the subject key", auth)
 	}
 }
+
+func TestWithoutSubjectOverridesAnAttachedSubject(t *testing.T) {
+	srv := NewOAIServer([]OAIReply{{Content: "an answer from the instance"}})
+	defer srv.Close()
+	chain := deepseekChain(srv.URL(), "instance-env-key")
+	resolver := &fakeResolver{key: "sk-test-planted-not-used-0004"}
+	chain.UseResolver(resolver)
+
+	req := GenerateRequest{Messages: []Message{{Role: "user", Content: "hi"}}, Role: RoleChat}
+	ctx := WithSubject(context.Background(), "eval-owner")
+	ctx = WithoutSubject(ctx)
+	ctx = WithSubject(ctx, "still-eval-owner")
+	if _, err := chain.Generate(ctx, req); err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	if resolver.calls != 0 {
+		t.Fatalf("resolver called %d times, want 0 for a subjectless request", resolver.calls)
+	}
+	auth := srv.Auth()
+	if len(auth) == 0 || !strings.Contains(auth[0], "instance-env-key") {
+		t.Fatalf("authorization headers = %v, want the env key", auth)
+	}
+}

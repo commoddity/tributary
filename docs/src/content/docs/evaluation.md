@@ -38,20 +38,19 @@ Run config: embedder `Qwen/Qwen3-Embedding-8B`, reranker `Qwen/Qwen3-Reranker-8B
 
 The interval spans zero, so the reranker's contribution to a judged report is not distinguishable from noise at this sample size, and it is not free. Retrieval itself is fused from BM25 and vector search, so the reranker is a second-pass refinement rather than the thing that makes retrieval work.
 
-**Why 9 of 11 rather than 11.** Both skipped questions are the ones whose correct answer is a refusal, and `Question.Answerable()` excludes both — for a reason that is right for retrieval and wrong for everything else:
+**Why that run was 9 of 11.** `absent-work-refusal` (`class: work_absent`) has no gold document — it names a work the library does not hold — so `Question.Answerable()` excludes it from retrieval metrics, where it would divide by a zero denominator. That run's research arm used the same predicate as its gate, so it skipped the question; judged arms now use a separate `Question.Scorable()` predicate (`q.Answerable() || q.Class == ClassWorkAbsent`), so the research arm admits `absent-work-refusal` and scores it on `work_absent_honesty` and `abstention_correctness` instead of skipping it:
 
 ```go
 func (q Question) Answerable() bool {
 	return q.Class != ClassWorkAbsent && q.Kind != KindUnanswerable
 }
+
+func (q Question) Scorable() bool {
+	return q.Answerable() || q.Class == ClassWorkAbsent
+}
 ```
 
-There is no gold document for either, so including them in recall would divide by a zero denominator. But the same predicate gates the answering paths, so:
-
-- `absent-work-refusal` (`class: work_absent`) — the criterion is recorded, the rubric exists, and no run asks it.
-- `absent-publisher-correspondence` (`kind: unanswerable`) — an abstention test that is never put to the system.
-
-Neither question reaches the failure table, so both "Absent-work honesty: 0 failed" and "Abstention correctness: 0 failed" are counting only the questions that ran. **A zero there means "never asked", not "passed".** That is the most misleading number on this page, and it is why the table above says 9 of 11 rather than a clean 91% of everything.
+`absent-publisher-correspondence` (`kind: unanswerable`, `class: general`) still has no gold and no `work_absent` class, so the research arm skips it and names it in the report; a rerun would score 10 of 11. **A zero on `abstention_correctness` for that question is a "never asked", not a "passed".**
 
 **What the number does not say.** No human has scored any of these answers, so the 91% is a model's verdict rather than a measurement of quality. See [Known limits](#known-limits).
 
@@ -87,9 +86,30 @@ A set inside `backend/evals/sample/` is the public set and may write anywhere yo
 
 Each question costs two model calls: one answer, one judgement. The cap is checked **before each question**, not only at the start, so a run cannot overshoot by a whole question. Questions skipped at the cap are named in the report rather than silently omitted, because a partial run must not be read as a complete one.
 
-**A research-arm question is not two calls, and its cost in the report is a bound rather than a bill.** One `research` question is a whole job — planning, harvesting, writing and reviewing, each of which may call a model several times — so its real cost is bounded by `research.job_budget_usd` rather than estimated per call. Two defects make the reported figure an over-estimate, both recorded in `planning/FUTURE.md` (F08 → *An eval report's cost is a bound, not a bill*): every call is priced at the peak sheet even when it ran in an off-peak window, and the arm adds each question's whole job budget as a stand-in because its research chain is built without a usage recorder. Measured on 2026-12-15, a day of runs reported about $5.14 against a provider bill of $2.72. Read `cost_usd` as an upper bound, and read the dimensions and rates as unaffected by it.
+**A research-arm question is not two calls: it is a whole job, and its cost in the report is what the job actually spent.** One `research` question is planning, harvesting, writing and reviewing, each of which may call a model several times, and the report bills the job's recorded spend (`research_jobs.spend_usd`) plus its judge calls rather than adding a per-job budget stand-in. Every call is also priced at the sheet in force when it ran, so a run across a peak window no longer over-reports at the peak rate. The cap stops on that billed spend.
 
 The command needs a database, an embedding provider and a chat provider. It runs the same search pipeline as `tributary serve`, constructed by the same code, so a run cannot measure a system nobody runs.
+
+## Scheduling a regression pass
+
+A regression pass is the same eval run composed for an operator who wants a repeatable check: it takes a question set, an explicit positive cost cap and one or more baselines, and reports the billed cost and whether the pass completed.
+
+```bash
+tributary-cli eval regression --set PATH --max-cost 2.00 --baselines research
+make eval-regression MAX_COST=2.00
+```
+
+| Flag | Meaning |
+| --- | --- |
+| `--set PATH` | Question set YAML. Required. |
+| `--max-cost USD` | Explicit cost cap. Required and must be positive. |
+| `--baselines LIST` | Comma-separated baselines to run (default `research`). |
+| `--judge-role R` | Model role used for judging: `utility` (default) or `chat`. |
+| `--dry-run` | Print the plan and exit without calling a model. |
+
+The pass prints `outcome: complete|partial|capped`, the billed cost and `completed: N/M`, and exits non-zero when the pass did not complete or stopped at the cap. A capped or partial pass is never reported as green.
+
+**A person starts a pass, and nothing starts it for them.** `make eval-run` and `make eval-regression` both refuse an unset `MAX_COST` and refuse the development database. The `.github/workflows/eval-regression.yml` workflow runs on `workflow_dispatch` only, with a required `max_cost` input; it never triggers on `pull_request`, `push` or a schedule and defines no provider key. It needs a self-hosted runner holding the operator's stack and config, and fails closed on a GitHub-hosted runner or when no config is present. Tests, lint and CI never call a paid API.
 
 ## The question set
 
@@ -228,12 +248,15 @@ Its most useful questions are about capability rather than quality — what the 
 | Baseline | What it does | What is scored |
 | --- | --- | --- |
 | `research` | Drives a real research job: plan, harvest, write. **The product's primary arm**, because every typed question becomes a research job. | The full research rubric |
-| `grounded` | One retrieval and one generation through the clarification answerer — the machinery a clarification uses. The cheap comparison arm. | The grounded rubric |
+| `clarification` | The report-scoped clarification path: a finished report's cited documents feed `Gather` and `AnswerFrom`, so a follow-up is answered only from that report's evidence. | The grounded (clarification) rubric |
+| `grounded` | One retrieval and one generation through the clarification answerer over the whole corpus — the machinery a clarification uses. The cheap comparison arm. | The grounded rubric |
 | `plain_llm` | The same model with no retrieval at all. | **Completeness, abstention and, for a research-shaped question, comprehensiveness, reflexivity and depth. No citation dimensions.** |
 
 Every baseline answers over **the corpus this instance holds**. There is no adapter for an outside search service, because the evaluation must be agnostic to whatever data is loaded: a user who imports nothing but books about frogs gets the same measurements as any other corpus.
 
 `plain_llm` is deliberately never scored on citations. It cannot fail to cite what it was never given, and a guaranteed zero would read as a retrieval fault when it is the design. In the report its retrieval columns are dashes, not zeroes.
+
+`clarification` is scored on the clarification rubric (`ModeGrounded`), even when its question declares the research mode: a report-scoped follow-up is answered from a finished report's cited evidence, so the dimensions are faithfulness, citation precision, attribution, completeness, abstention, scholarship and mechanics. Its retrieval columns are dashes, not zeroes, because it searches only the report's cited documents rather than a gold retrieval target. It reports its own cost — the clarification call, the judge call and any parent report job — and shares `--max-cost` with the other arms, stopping before the next question once the cap is reached.
 
 ```bash
 tributary-cli eval run --set backend/evals/sample/questions.yaml \
@@ -304,7 +327,7 @@ Two numbers are recorded for each, and they are not interchangeable.
 | **Instrument** | Can we trust the ruler? The share of deliberately broken reports the judge fails. | Analytic depth **1.00**, citation mechanics **1.00**, dialectical structure **1.00** (stability 0.55, unvalidated), sense accuracy **0.40** (unvalidated) |
 | **Product** | Is the app still good? The share of real reports that passed. | 8 of 14 analytic depth, 9 of 14 citation mechanics, 11 of 14 dialectical structure, 12 of 14 sense accuracy |
 
-Measured under `eval_judge` v10 and `eval_reading` v3, label `post-fix`, 3 repeats. Every figure above is a rate over small integers — 14 reports, 5 to 12 controls — so treat a one-report change as noise rather than a trend.
+Measured under `eval_judge` v10 and `eval_reading` v3, label `post-fix`, 3 repeats (the sense-accuracy reading prompt is now v4 with the construct-isolation rule; the recorded floor is still the v3 measurement until the operator re-runs the controls). Every figure above is a rate over small integers — 14 reports, 5 to 12 controls — so treat a one-report change as noise rather than a trend.
 
 `backend/evals/floor.yaml` is the tracked record: the figure, the floor, the stability kappa, the off-target rate, the target, and the note saying what closes the gap. It holds aggregate numbers only.
 
@@ -361,11 +384,19 @@ That names a check id you can edit, so the work is "tighten DS-F2" rather than "
 - **One judge, no calibration.** Judge reliability against human-labelled answers is not measured yet. Treat a single verdict as a signal, and re-read the answer it is about. Citation mechanics is the exception: it is a count, not a verdict the judge can reconsider.
 - **Analytic depth validates, and the product does not always pass it.** The instrument is at 1.00 confirmed sensitivity with kappa 0.82 on purpose-built bad cases. On the stored reports it passes 8 of 14; the six failures are reports that do not trace the mechanism their question names. That is a finding about the reports, not about the ruler — so "deep" is a measured claim with a mixed result, not a claim already met.
 - **Dialectical structure and sense accuracy have no valid floor today.** Dialectical structure catches every control (1.00) but its verdicts now vary across repeats (kappa 0.55), because the transform that carries the depth control also flattens relations between claims and the judge has to weigh both. Sense accuracy catches 0.40 of five confirmed controls; with five controls one miss moves the rate twenty points, so the figure needs more confirmed controls before it settles.
-- **The public-set numbers cannot be produced locally yet.** `eval run` scores the sample question set against whatever corpus the database holds. The local database holds the operator's own library, not the sample corpus, so a public-set run scores the questions against the wrong sources and fails on completeness for that reason. `make samples-push` needs an `ingest:write` token.
+- **A local public-set run warns when gold is absent.** `eval run` scores the sample question set against whatever corpus the database holds. When a question's gold documents are not in the local database, the run still completes and the report carries a **Warnings** block naming each absent gold document; a retrieval question with absent gold is excluded from the scored denominator (not counted as a zero). `make samples-push` needs an `ingest:write` token to load the sample corpus into the local database.
 - **A saturated instrument supports no claim.** Before the controls, all four dimensions passed 100% of stored reports. That figure looked like evidence and was evidence of nothing. A documented capability needs a dimension with a validated instrument behind it.
 - **Cost estimates are a bracket, not a figure.** `--dry-run` lists the calls a run will make and states the cap, but cannot price an answer before retrieval happens: prompt cost depends on the retrieved section length. A falsely precise number would be worse than an honest bracket.
 - **A run needs prices for every model it calls.** A model with no `models.prices` row is treated as free, which would make the cost cap meaningless, so `eval run` refuses to start and names the unpriced model.
 - **Citation scholarship is one judgment.** Keeping a commentary off the primary author is not checked in code. Author, title, section and kind are rendered from the passage record, so the judge is not asked to score that typography.
+
+## The research-quality skill
+
+`/research-quality` is the manual loop that runs real research sessions over the four methods, inspects the stored reports and debug bundles, and writes a human-readable review report under the gitignored `backend/evals/out/research-quality/<run-id>/review.md` from the tracked template [`.cursor/skills/research-quality/report-template.md`](https://github.com/commoddity/tributary/blob/main/.cursor/skills/research-quality/report-template.md). Questions come from the example-question pool (`GET /v1/research/suggestions` or the `research_suggestions` table) or a private set, and each question is recorded with its exact text, pool id and method so it can be re-run and compared before and after a harness change.
+
+The skill runs `tributary-cli eval run --baselines research` under an explicit, human-confirmed cost cap; it never calls a paid API from a test, lint or CI step. A research-set question may carry `method:` (`literature-review`, `compare-sources`, `build-a-timeline`, `simple-retrieval`; omitted means `literature-review`) and the research arm runs that question under the named method. The report lists failing checks, unsupported or uncited claims, inconsistencies between sections or methods, shape/coverage errors, unanswered sub-questions or works, and citation-support failures. **Human approval is the only gate between a finding and a fix**: the skill stops at the report, and only findings a person marks approved move to a fix slice with tests. It never fixes anything automatically.
+
+Beta testers send free-form reports through the same intake: the tracked template [`backend/evals/sample/beta-feedback.md`](https://github.com/commoddity/tributary/blob/main/backend/evals/sample/beta-feedback.md) maps a report into the same finding list the automated loop produces, with fields for the method/question, finding class, cited evidence and the tester's words. A filled report that quotes corpus text lives under the gitignored `backend/evals/out/` path, never in tracked files; the template and its filled example over the public-domain sample corpus stay neutral and generic.
 
 ## The ingest eval
 

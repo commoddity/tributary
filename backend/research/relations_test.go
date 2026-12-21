@@ -38,6 +38,9 @@ func TestARedescribedIdeaRedraftsTheArrows(t *testing.T) {
 	if len(got.Relations) != 1 || got.Relations[0].Relation != "determines" {
 		t.Fatalf("relations = %+v, want the redrafted arrow", got.Relations)
 	}
+	if !m.lastNoThinking || m.lastTemp == nil || *m.lastTemp != 0 {
+		t.Fatalf("the relation rewrite must disable thinking at temperature 0: no_thinking=%v temp=%v", m.lastNoThinking, m.lastTemp)
+	}
 }
 
 func TestNoQuestionEditRedraftsTheArrows(t *testing.T) {

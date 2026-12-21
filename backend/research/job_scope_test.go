@@ -87,6 +87,7 @@ func TestOmittingTheNewsFieldIncludesNews(t *testing.T) {
 
 func TestResolveJobScopeReadsTheThreeWayNewsChoice(t *testing.T) {
 	facets := heldKinds("article", "book")
+	facets.Counts.Journalism = 2
 	cases := []struct {
 		mode        string
 		wantMode    string
@@ -198,5 +199,54 @@ func TestDefaultScopeIncludesNewsAndStatesTheRange(t *testing.T) {
 	scope := store.DefaultScope()
 	if !scope.IncludeJournalism || !scope.RangeStated {
 		t.Fatalf("DefaultScope = %+v, want news included and the range stated", scope)
+	}
+}
+
+func TestResolveJobScopeRefusesNewsOnlyWithoutJournalism(t *testing.T) {
+	facets := heldKinds("article", "book")
+	_, err := ResolveJobScope(JobScopeRequest{
+		Kinds: []string{"article"}, NewsMode: store.NewsOnly, RangeStated: &yes,
+	}, facets)
+	if !errors.Is(err, ErrScopeNoJournalism) {
+		t.Fatalf("err = %v, want ErrScopeNoJournalism", err)
+	}
+}
+
+func TestResolveJobScopeAcceptsNewsOnlyWithJournalism(t *testing.T) {
+	facets := heldKinds("article", "book")
+	facets.Counts.Journalism = 2
+	got, err := ResolveJobScope(JobScopeRequest{
+		Kinds: []string{"article"}, NewsMode: store.NewsOnly, RangeStated: &yes,
+	}, facets)
+	if err != nil {
+		t.Fatalf("news only with journalism was refused: %v", err)
+	}
+	if got.NewsMode != store.NewsOnly {
+		t.Fatalf("news mode = %q, want only", got.NewsMode)
+	}
+}
+
+func TestResolveJobScopeRefusesExcludeWhenOnlyJournalismChosen(t *testing.T) {
+	facets := search.Facets{
+		Kinds:  []search.FacetKind{{Kind: "article", Count: 5}},
+		Counts: search.FacetCounts{Documents: 5, Journalism: 5},
+	}
+	_, err := ResolveJobScope(JobScopeRequest{
+		Kinds: []string{"article"}, NewsMode: store.NewsExclude, RangeStated: &yes,
+	}, facets)
+	if !errors.Is(err, ErrScopeOnlyJournalism) {
+		t.Fatalf("err = %v, want ErrScopeOnlyJournalism", err)
+	}
+}
+
+func TestResolveJobScopeAllowsExcludeWhenSomeNonJournalismRemains(t *testing.T) {
+	facets := search.Facets{
+		Kinds:  []search.FacetKind{{Kind: "article", Count: 8}},
+		Counts: search.FacetCounts{Documents: 8, Journalism: 5},
+	}
+	if _, err := ResolveJobScope(JobScopeRequest{
+		Kinds: []string{"article"}, NewsMode: store.NewsExclude, RangeStated: &yes,
+	}, facets); err != nil {
+		t.Fatalf("a mixed kind was refused for excluding news: %v", err)
 	}
 }

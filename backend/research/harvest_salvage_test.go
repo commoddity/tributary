@@ -92,6 +92,12 @@ func TestTheShortlistAsksForShallowReasoningWithinItsBudget(t *testing.T) {
 			"spent 6,420 thinking and had 50 left for the answer",
 			req.ReasoningEffort, req.MaxTokens)
 	}
+	if !req.NoThinking {
+		t.Fatal("the shortlist is an extractive call and must disable thinking")
+	}
+	if req.Temperature == nil || *req.Temperature != 0 {
+		t.Fatalf("the shortlist temperature = %v, want 0", req.Temperature)
+	}
 	if want := shortlistTokens(len(req.Messages[0].Content)); req.MaxTokens != want {
 		t.Fatalf("the shortlist used %d tokens, want the %d tokens its prompt sizes", req.MaxTokens, want)
 	}

@@ -88,9 +88,9 @@ WHERE conversation_id = sqlc.arg(conversation_id)::uuid
   AND payload->>'job_id' = sqlc.arg(job_id)::text;
 
 -- name: ResearchReportTurnForJob :one
--- How many citations the job's report turn currently holds. A revision that cites fewer is
--- dropped, so a later pass cannot replace a wider report with a narrower one.
-SELECT count(c.message_id)::int AS citations
+-- The report turn's current revision and how many citations it holds. A rewrite with a
+-- higher revision replaces it even when it cites fewer sources.
+SELECT m.payload->>'revision' AS revision, count(c.message_id)::int AS citations
 FROM messages m
 LEFT JOIN message_citations c ON c.message_id = m.id
 WHERE m.conversation_id = sqlc.arg(conversation_id)::uuid

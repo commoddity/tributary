@@ -160,11 +160,14 @@ func (s *Service) judgeSimpleCandidates(ctx context.Context, job store.ResearchJ
 		}
 	}
 	promptText := b.String()
+	zero := 0.0
 	resp, err := s.Model.Generate(ctx, model.GenerateRequest{
 		Messages:        []model.Message{{Role: "user", Content: promptText}},
 		MaxTokens:       simpleJudgeTokens(len(promptText)),
 		Role:            model.RoleUtility,
 		ReasoningEffort: model.ReasoningEffortLow,
+		NoThinking:      true,
+		Temperature:     &zero,
 		AllowShort:      true,
 	})
 	if err != nil {
@@ -255,11 +258,14 @@ func (s *Service) writeSimpleAnswer(ctx context.Context, job store.ResearchJob, 
 	b.WriteString("\n\nEvidence (cite the id):\n")
 	b.WriteString(evidenceBlock(ctx, rows, WriteDeps{}))
 	promptText := b.String()
+	zero := 0.0
 	resp, err := s.Model.Generate(ctx, model.GenerateRequest{
-		Messages:   []model.Message{{Role: "user", Content: promptText}},
-		MaxTokens:  writeTokens(len(promptText)),
-		Role:       model.RoleChat,
-		AllowShort: true,
+		Messages:        []model.Message{{Role: "user", Content: promptText}},
+		MaxTokens:       writeTokens(len(promptText)),
+		Role:            model.RoleChat,
+		ReasoningEffort: model.ReasoningEffortLow,
+		Temperature:     &zero,
+		AllowShort:      true,
 	})
 	if err != nil {
 		return report.Report{}, err

@@ -29,6 +29,10 @@ topology (no alternate home-API path).
       the real corpus over the tunnel.
 - [ ] Session state survives an API restart; backup/verify passes; a restore into a fresh
       volume produces a working instance.
+- [ ] The API profiling surface is flag-enabled and disabled by default, loopback-only
+      or bind-restricted (never through public ingress), verified with default-off
+      absence and enabled capture checks, and used under representative load to tune
+      the VPS API; profile logs contain no secrets or PII.
 - [ ] Only the home-server backend runs the scheduled ingest; the tunnel sidecar
       reconnects and its failure is visible.
 - [ ] Docs describe the VPS topology; no page documents the alternate home-API path; no
@@ -45,3 +49,15 @@ topology (no alternate home-API path).
 
 - Auth configuration changes pause for an explicit human yes.
 - Do not touch other projects' containers on the VPS or home server.
+- Proof covers the full beta path: HTTPS sign-in with an admin-created user, query,
+  research and clarification over the tunnel, session survival across an API restart,
+  tunnel reconnection after failure, unattended home-only scheduled ingest, backup and
+  non-destructive verify pass, and restore into a fresh volume. Record only sanitized
+  evidence; never paste secrets or corpus specifics into tracked files.
+- Required reading before starting F06 and especially database optimization:
+  1. [ParadeDB performance tuning overview](https://www.paradedb.com/docs/operate/performance-tuning/overview)
+  2. [ParadeDB relevance tuning](https://www.paradedb.com/docs/reference/full-text/relevance-tuning)
+  3. [ParadeDB configuration and tuning](https://deepwiki.com/paradedb/paradedb/7.5-configuration-and-tuning)
+  4. [ParadeDB faceted search and RAG](https://deepwiki.com/paradedb/sqlalchemy-paradedb/5.3-faceted-search-and-rag)
+  5. [ParadeDB indexing and data-modeling strategies](https://medium.com/@firmanbrilian/indexing-and-data-modeling-strategies-in-paradedb-for-scalable-query-performance-ee9cbf022df6)
+  6. [RAG parameter tuning](https://dev.to/wonderlab/rag-series-3-tuning-these-4-parameters-to-go-from-it-works-to-it-works-well-2kp6)

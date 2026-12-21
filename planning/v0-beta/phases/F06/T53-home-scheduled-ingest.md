@@ -39,3 +39,13 @@ property and no exec path to the importer.
 
 - Follow `local-stack.mdc` and `ingest.mdc`; never touch other projects' containers.
 - The CLI side has the cron/every support; this task is the stack-managed schedule.
+- Keep the schedule offline/egress-free except for the import source, hold a run lock
+  so overlapping runs cannot interleave, log each run's outcome, and leave the VPS
+  with no import schedule.
+- Required reading before starting F06 and especially database optimization:
+  1. [ParadeDB performance tuning overview](https://www.paradedb.com/docs/operate/performance-tuning/overview)
+  2. [ParadeDB relevance tuning](https://www.paradedb.com/docs/reference/full-text/relevance-tuning)
+  3. [ParadeDB configuration and tuning](https://deepwiki.com/paradedb/paradedb/7.5-configuration-and-tuning)
+  4. [ParadeDB faceted search and RAG](https://deepwiki.com/paradedb/sqlalchemy-paradedb/5.3-faceted-search-and-rag)
+  5. [ParadeDB indexing and data-modeling strategies](https://medium.com/@firmanbrilian/indexing-and-data-modeling-strategies-in-paradedb-for-scalable-query-performance-ee9cbf022df6)
+  6. [RAG parameter tuning](https://dev.to/wonderlab/rag-series-3-tuning-these-4-parameters-to-go-from-it-works-to-it-works-well-2kp6)

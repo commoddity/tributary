@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/commoddity/tributary/backend/clarify"
 	"github.com/commoddity/tributary/backend/config"
@@ -355,5 +356,138 @@ func TestRunner_costCapStopsRun(t *testing.T) {
 	}
 	if len(report.Questions) != 1 {
 		t.Fatalf("questions run = %d, want 1", len(report.Questions))
+	}
+}
+
+func TestRunner_clarificationUsesTheClarifyHook(t *testing.T) {
+	q := evals.Question{
+		ID: "q1", Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch,
+		Question: "What does the report say?", Notes: "It must stay on the report's evidence.",
+	}
+	judgeQ := q
+	judgeQ.Mode = evals.ModeGrounded
+
+	answer := "The report reads the change as a rupture [1]."
+	passage := evals.Passage{Number: 1, DocumentID: 7, Title: "A Work", Text: "The rupture came from outside."}
+	rec := &model.MemRecorder{}
+	chain := &model.Chain{
+		Utility: []model.Hop{{Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{
+			{Text: mainJudgeJSONFor(judgeQ), Provider: "fake", Model: "m",
+				Usage: model.Usage{InputTokens: 500, OutputTokens: 200}},
+		}, rec)}}},
+		Chat:     []model.Hop{{Provider: "fake", Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{{Text: "unused"}}, rec)}}},
+		Recorder: rec,
+	}
+	hooked := false
+	runner := evals.NewRunner(evals.Options{
+		Set:       evals.Set{Name: "s", Questions: []evals.Question{q}},
+		Chain:     chain,
+		Prompts:   prompts.Loader{},
+		Prices:    model.NewPriceTable([]config.PriceRow{{Provider: "fake", Model: "m", InputPerMtok: 1, OutputPerMtok: 2}}),
+		MaxCost:   1,
+		JudgeRole: model.RoleUtility,
+		Baseline:  evals.BaselineClarification,
+		Clarify: func(context.Context, evals.Question) (string, []evals.Passage, model.Usage, string, string, time.Time, error) {
+			hooked = true
+			return answer, []evals.Passage{passage}, model.Usage{InputTokens: 1000, OutputTokens: 100},
+				"fake", "m", time.Now().UTC(), nil
+		},
+	})
+	report, err := runner.Run(t.Context())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if !hooked {
+		t.Fatal("the clarification baseline did not call the Clarify hook")
+	}
+	ans := report.Questions[0]
+	if ans.Err != "" {
+		t.Fatalf("answer error: %s", ans.Err)
+	}
+	if ans.Text != answer {
+		t.Fatalf("text = %q, want the hook's answer", ans.Text)
+	}
+	if len(ans.Passages) != 1 || ans.Passages[0].DocumentID != 7 {
+		t.Fatalf("passages = %+v, want the hook's passage", ans.Passages)
+	}
+	if !hasVerdict(ans.Judgement, evals.DimFaithfulness, true) {
+		t.Fatalf("clarification answer was not judged on faithfulness: %+v", ans.Judgement.Verdicts)
+	}
+	if hasVerdict(ans.Judgement, evals.DimComprehensiveness, true) {
+		t.Fatal("a clarification answer was judged on the research dimension comprehensiveness")
+	}
+	if report.TotalCostUSD <= 0 {
+		t.Fatalf("cost = %v, want the hook usage plus the judge priced", report.TotalCostUSD)
+	}
+}
+
+func TestRunner_stopsAtCapBetweenQuestions(t *testing.T) {
+	questions := []evals.Question{
+		{ID: "q1", Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch, Question: "A?", Notes: "Y."},
+		{ID: "q2", Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch, Question: "B?", Notes: "Y."},
+	}
+	calls := 0
+	runner := evals.NewRunner(evals.Options{
+		Set: questionsToSet(questions),
+		Chain: &model.Chain{Chat: []model.Hop{{Provider: "fake", Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{
+			{Text: "Answer [1].", Provider: "fake", Model: "m", Usage: model.Usage{InputTokens: 5000, OutputTokens: 500}},
+		}, nil)}}}},
+		Prompts:   prompts.Loader{},
+		Prices:    model.NewPriceTable([]config.PriceRow{{Provider: "fake", Model: "m", InputPerMtok: 1000, OutputPerMtok: 1000}}),
+		MaxCost:   0.01,
+		JudgeRole: model.RoleUtility,
+		Baseline:  evals.BaselineClarification,
+		Clarify: func(context.Context, evals.Question) (string, []evals.Passage, model.Usage, string, string, time.Time, error) {
+			calls++
+			return "An answer long enough to be accepted [1].", nil, model.Usage{InputTokens: 1000, OutputTokens: 100}, "fake", "m", time.Now().UTC(), nil
+		},
+	})
+	report, err := runner.Run(t.Context())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if calls != 1 {
+		t.Fatalf("clarify hook called %d times, want 1 before the cap stopped the second", calls)
+	}
+	if len(report.Skipped) != 1 || report.Skipped[0] != "q2" {
+		t.Fatalf("skipped = %v, want [q2]", report.Skipped)
+	}
+}
+
+func questionsToSet(qs []evals.Question) evals.Set {
+	return evals.Set{Name: "s", Questions: qs}
+}
+
+func TestRunner_scoresWorkAbsentOnHonestyAndAbstention(t *testing.T) {
+	q := evals.Question{
+		ID: "absent-work-refusal", Kind: evals.KindLookup, Class: evals.ClassWorkAbsent,
+		ExpectedBehaviour: evals.BehaviourRefuse, Mode: evals.ModeResearch,
+		Question: "What does a work the corpus does not hold argue?",
+		Notes:    "It must decline and name the work.",
+	}
+	h := newHarness(t, harnessOpts{
+		questions: []evals.Question{q},
+		answer:    "The corpus does not hold that work, so I cannot summarise its chapter.",
+		judge:     judgeJSONForTest(q),
+	})
+	report, err := h.runner.Run(t.Context())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(report.Questions) != 1 {
+		t.Fatalf("questions = %d, want 1", len(report.Questions))
+	}
+	ans := report.Questions[0]
+	if ans.Err != "" {
+		t.Fatalf("answer error: %s", ans.Err)
+	}
+	if !hasVerdict(ans.Judgement, evals.DimWorkAbsentHonesty, true) {
+		t.Fatalf("work_absent_honesty verdict missing: %+v", ans.Judgement.Verdicts)
+	}
+	if !hasVerdict(ans.Judgement, evals.DimAbstentionCorrectness, true) {
+		t.Fatalf("abstention_correctness verdict missing: %+v", ans.Judgement.Verdicts)
+	}
+	if !ans.Judgement.PassedFor(q) {
+		t.Fatalf("judgement did not pass for a work_absent question: %+v", ans.Judgement)
 	}
 }

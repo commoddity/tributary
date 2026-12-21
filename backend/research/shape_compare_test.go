@@ -109,3 +109,71 @@ func TestAPerWorkSectionWithNoEvidenceIsDroppedNotPrintedEmpty(t *testing.T) {
 		t.Fatalf("an unsourced work kept its section: %+v", ids)
 	}
 }
+
+func TestAnActorConceptIsNotAComparisonWork(t *testing.T) {
+	plan := comparisonPlan()
+	plan.Concepts = []Concept{
+		{ID: "w1", Term: "A Study of Uneven Growth", Kind: "work"},
+		{ID: "w2", Term: "Economic Development", Kind: "work"},
+		{ID: "a1", Term: "A. Writer", Kind: "actor"},
+	}
+	if got := compareWorks(plan); len(got) != 2 {
+		t.Fatalf("compareWorks = %v, want only the two works", got)
+	}
+	for _, name := range compareWorks(plan) {
+		if name == "A. Writer" {
+			t.Fatalf("an actor concept was demanded as a comparison section: %v", compareWorks(plan))
+		}
+	}
+}
+
+func TestAComparisonScopeNamesOnlyItsWorks(t *testing.T) {
+	plan := comparisonPlan()
+	plan.Concepts = []Concept{
+		{ID: "w1", Term: "A Study of Uneven Growth", Kind: "work"},
+		{ID: "w2", Term: "Economic Development", Kind: "work"},
+		{ID: "a1", Term: "A. Writer", Kind: "actor"},
+	}
+	scope := scopeOf(store.ResearchJob{Method: methodCompareSources}, plan)
+	if scope == nil || len(scope.Works) != 2 {
+		t.Fatalf("scope.Works = %v, want only the two works", scope)
+	}
+	for _, name := range scope.Works {
+		if name == "A. Writer" {
+			t.Fatalf("an actor concept was listed as a compared work: %v", scope.Works)
+		}
+	}
+}
+
+func TestAnActorAloneDoesNotMakeAWorkUnread(t *testing.T) {
+	plan := comparisonPlan()
+	plan.Concepts = []Concept{
+		{ID: "w1", Term: "A Study of Uneven Growth", Kind: "work"},
+		{ID: "w2", Term: "Economic Development", Kind: "work"},
+		{ID: "a1", Term: "A. Writer", Kind: "actor"},
+	}
+	rows := []store.EvidenceRow{
+		{DocumentID: 1, Title: "A Study of Uneven Growth"},
+		{DocumentID: 2, Title: "Economic Development"},
+	}
+	skip, names := unreadByTitle(plan, rows)
+	if len(skip) != 0 || len(names) != 0 {
+		t.Fatalf("an actor concept was reported as an unread work: skip=%v names=%v", skip, names)
+	}
+}
+
+func TestAWorkNamedByItsSourceBookCountsAsRead(t *testing.T) {
+	plan := comparisonPlan()
+	plan.Concepts = []Concept{
+		{ID: "w1", Term: "A Study of Uneven Growth", Kind: "work"},
+		{ID: "w2", Term: "The Selected Works of Example", Kind: "work"},
+	}
+	rows := []store.EvidenceRow{
+		{DocumentID: 1, Title: "A Study of Uneven Growth", SourceName: "Press"},
+		{DocumentID: 2, Title: "A Chapter Title", SourceName: "The Selected Works of Example"},
+	}
+	skip, names := unreadByTitle(plan, rows)
+	if len(skip) != 0 || len(names) != 0 {
+		t.Fatalf("a work whose source book is in evidence was called unread: skip=%v names=%v", skip, names)
+	}
+}

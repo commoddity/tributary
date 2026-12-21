@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -35,6 +36,11 @@ import (
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "health" {
 		os.Exit(runHealthProbe(os.Args[2:], os.Stdout, os.Stderr))
+	}
+	pprofEnabled, pprofAddr, err := parseServeArgs(os.Args[1:])
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "tributary: %v\n", err)
+		os.Exit(2)
 	}
 	cfg, err := config.Open()
 	if err != nil {
@@ -90,10 +96,44 @@ func main() {
 		fmt.Fprintln(os.Stderr, "tributary: embed: invalid configuration")
 		os.Exit(1)
 	}
+	startPprof(ctx, pprofEnabled, pprofAddr, handler)
 
 	if err := srv.Run(ctx); err != nil {
 		os.Exit(1)
 	}
+}
+
+func startPprof(ctx context.Context, enabled bool, addr string, handler slog.Handler) {
+	if !enabled {
+		return
+	}
+	if err := server.StartPprof(ctx, addr, handler); err != nil {
+		logx.WithComponent(handler, "pprof").Error("listen", "outcome", "error", "operation", "listen", "error_class", fmt.Sprintf("%T", err), "error", err.Error())
+	}
+}
+
+func parseServeArgs(args []string) (bool, string, error) {
+	if len(args) == 0 {
+		return false, "127.0.0.1:6060", nil
+	}
+	if args[0] != "serve" {
+		return false, "127.0.0.1:6060", nil
+	}
+	args = args[1:]
+	fs := flag.NewFlagSet("tributary serve", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	pprofFlag := fs.Bool("pprof", false, "enable the opt-in pprof profiling listener")
+	pprofAddr := fs.String("pprof-addr", "127.0.0.1:6060", "loopback listen address for pprof")
+	if err := fs.Parse(args); err != nil {
+		if err == flag.ErrHelp {
+			return false, "", nil
+		}
+		return false, "", err
+	}
+	if fs.NArg() > 0 {
+		return false, "", fmt.Errorf("serve: unexpected arguments")
+	}
+	return *pprofFlag, *pprofAddr, nil
 }
 
 const jwksMinRefresh = 30 * time.Second
@@ -360,9 +400,10 @@ func buildServer(
 		// chat never waits for a model call.
 		pool := stack.NewSuggestionPool(st, retriever, chain, limiter, handler)
 		routes.Research = &server.ResearchDeps{
-			Runner:      svc,
-			Suggestions: &research.Suggester{Store: st},
-			Log:         slog.New(handler),
+			Runner:       svc,
+			Suggestions:  &research.Suggester{Store: st},
+			Log:          slog.New(handler),
+			EvalClientID: cfg.EvalClientID,
 		}
 		clarifyDeps := api.ClarifyDeps{
 			Runner: svc, Store: st,

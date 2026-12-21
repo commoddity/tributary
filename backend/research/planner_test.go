@@ -154,7 +154,9 @@ type scriptModel struct {
 	last     string
 	// lastReasoning is the reasoning effort of the most recent request, so a test can
 	// assert a call asked for deliberation to be dialled down.
-	lastReasoning model.ReasoningEffort
+	lastReasoning  model.ReasoningEffort
+	lastNoThinking bool
+	lastTemp       *float64
 	// keepAllPrompts records every prompt, so a test can assert that a turn
 	// which happens later still carries the same context.
 	keepAllPrompts bool
@@ -168,6 +170,8 @@ func (s *scriptModel) Generate(_ context.Context, req model.GenerateRequest) (mo
 		return model.GenerateResponse{}, s.err
 	}
 	s.lastReasoning = req.ReasoningEffort
+	s.lastNoThinking = req.NoThinking
+	s.lastTemp = req.Temperature
 	s.lastAllowShort = req.AllowShort
 	if len(req.Messages) > 0 {
 		s.last = req.Messages[0].Content

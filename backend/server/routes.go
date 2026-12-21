@@ -33,8 +33,9 @@ type ResearchDeps struct {
 	Runner api.ResearchRunner
 	// Suggestions answers the empty state's example questions. Nil leaves the route
 	// serving an empty list, so an instance with no suggester still opens a new chat.
-	Suggestions api.SuggestionReader
-	Log         *slog.Logger
+	Suggestions  api.SuggestionReader
+	Log          *slog.Logger
+	EvalClientID string
 }
 
 // AdminDeps is the admin family. Either side may be nil when tests mount one half.
@@ -85,7 +86,7 @@ func Mount(srv *Server, d Deps) {
 		srv.Handle("DELETE /v1/conversations/{id}", auth.ChatUse, h.Delete)
 	}
 	if d.Research != nil {
-		h := api.NewResearch(d.Research.Runner, d.Research.Log)
+		h := api.NewResearch(d.Research.Runner, d.Research.Log, api.ResearchOptions{EvalClientID: d.Research.EvalClientID})
 		srv.Handle("POST /v1/research", auth.ResearchRun, h.Post)
 		srv.Handle("GET /v1/research", auth.ResearchRun, h.List)
 		srv.Handle("GET /v1/research/suggestions", auth.ResearchRun,

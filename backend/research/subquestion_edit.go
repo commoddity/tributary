@@ -77,8 +77,10 @@ func regenerateQueries(ctx context.Context, m model.Model, loader prompts.Loader
 		"Answer with one JSON object and nothing else: {\"queries\": [\"...\", \"...\"], \"rationale\": \"one sentence\"}\n" +
 		"Give two or three queries that approach the line differently. Do not put the title of the work being studied in every query.\n\n" +
 		"Line: " + text
+	zero := 0.0
 	resp, err := m.Generate(ctx, model.GenerateRequest{
 		Messages: []model.Message{{Role: "user", Content: prompt}}, MaxTokens: 1_500, Role: model.RoleUtility,
+		NoThinking: true, Temperature: &zero,
 	})
 	if err != nil {
 		return nil, "", err

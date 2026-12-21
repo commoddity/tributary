@@ -78,6 +78,13 @@ const (
 
 var validModes = map[Mode]bool{ModeGrounded: true, ModeResearch: true}
 
+var validQuestionMethods = map[string]bool{
+	"literature-review": true,
+	"compare-sources":   true,
+	"build-a-timeline":  true,
+	"simple-retrieval":  true,
+}
+
 // Difficulty is a coarse label for report grouping, not a score.
 type Difficulty string
 
@@ -140,6 +147,7 @@ type Question struct {
 	// Flags marks a question as needing something the harness cannot supply.
 	Flags      []string `yaml:"flags"`
 	FollowUpOf string   `yaml:"follow_up_of,omitempty"`
+	Method     string   `yaml:"method,omitempty"`
 }
 
 // Answerable reports whether retrieval is expected to find something. A
@@ -147,6 +155,13 @@ type Question struct {
 // so including them in recall would divide by a denominator that has no gold.
 func (q Question) Answerable() bool {
 	return q.Class != ClassWorkAbsent && q.Kind != KindUnanswerable
+}
+
+// Scorable reports whether an answering arm can run and judge this question. A
+// work_absent question has no gold to find but is scored on its honesty and
+// abstention, so it belongs in the judged arms even though retrieval excludes it.
+func (q Question) Scorable() bool {
+	return q.Answerable() || q.Class == ClassWorkAbsent
 }
 
 // Set is a loaded question set.
@@ -207,6 +222,9 @@ func Parse(raw []byte) (Set, error) {
 		}
 		if q.Mode != "" && !validModes[q.Mode] {
 			return Set{}, fmt.Errorf("%s: unknown mode %q", where, q.Mode)
+		}
+		if q.Method != "" && !validQuestionMethods[q.Method] {
+			return Set{}, fmt.Errorf("%s: unknown method %q", where, q.Method)
 		}
 		if q.Difficulty != "" && !validDifficulties[q.Difficulty] {
 			return Set{}, fmt.Errorf("%s: unknown difficulty %q", where, q.Difficulty)

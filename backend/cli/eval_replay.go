@@ -62,13 +62,17 @@ func evalReplay(args []string, stdout, stderr io.Writer) int {
 	log := logx.WithComponent(handler, "eval")
 
 	ctx := context.Background()
-	st, err := store.Open(ctx, cfg.DatabaseURL)
+	dbURL, err := preflightDatabase(ctx, cfg.DatabaseURL)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	st, err := store.Open(ctx, dbURL)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: database unavailable (%s)\n", databaseLabel(cfg.DatabaseURL))
 		return 1
 	}
 	defer st.Close()
-
 	job, err := st.GetResearchJob(ctx, id)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)

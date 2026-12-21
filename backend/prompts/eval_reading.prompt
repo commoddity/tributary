@@ -1,6 +1,6 @@
 ---
 metadata:
-  version: v3
+  version: v4
 ---
 You are scoring ONE dimension of one research report: **{{dimension}}**.
 
@@ -9,6 +9,12 @@ dimension below, and you answer it one named check at a time. Do not comment on
 anything else, and do not give an overall verdict on the report.
 
 What this dimension asks: {{dimension_description}}
+
+Score **only** the checks listed under "Checks to answer". A defect that belongs to
+another dimension — a missing tension, an untraced mechanism, a missing relation between
+claims, a citation or attribution fault — is not a fault for this dimension. When scoring
+Sense accuracy, ignore the question's tensions and mechanisms even if the report leaves
+them unanswered: a defect that belongs to another dimension is not a sense-accuracy fault.
 
 ## The checks
 

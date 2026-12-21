@@ -359,6 +359,27 @@ describe('ResearchScopePanel', () => {
     wrapper.unmount()
   })
 
+  it('disables the news choice when the corpus has no journalism and resets it to all', async () => {
+    const wrapper = mountPanel({ method: 'literature-review', journalismCount: 0, newsMode: 'only' })
+    await openPanel(wrapper)
+    const select = body('scope-news-select') as HTMLSelectElement
+    expect(select.disabled).toBe(true)
+    expect(body('scope-news-hint')?.textContent).toContain('No documents in this library are marked as journalism')
+    ;(body('scope-save') as HTMLElement).click()
+    await flushPromises()
+    const emitted = wrapper.emitted('save') as [[{ newsMode: string }]]
+    expect(emitted[0][0].newsMode).toBe('all')
+    wrapper.unmount()
+  })
+
+  it('keeps the news choice available when the corpus has journalism', async () => {
+    const wrapper = mountPanel({ method: 'literature-review', journalismCount: 3, newsMode: 'all' })
+    await openPanel(wrapper)
+    const select = body('scope-news-select') as HTMLSelectElement
+    expect(select.disabled).toBe(false)
+    wrapper.unmount()
+  })
+
   it('disables the news choice when every selected kind is a book, and leaves it out', async () => {
     const wrapper = mountPanel({ method: 'literature-review', selectedKinds: ['book'] })
     await openPanel(wrapper)

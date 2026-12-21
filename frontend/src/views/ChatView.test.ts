@@ -45,7 +45,7 @@ function facetsResponse(status = 200, body: unknown = {
   sources: [{ id: 'pg-1', name: 'Public Domain Shelf', count: 1 }],
   kinds: [{ kind: 'book', count: 1 }],
   dates: [],
-  counts: { documents: 1 },
+  counts: { documents: 1, journalism: 0 },
 }) {
   return new Response(JSON.stringify(body), {
     status,
@@ -269,7 +269,7 @@ describe('ChatView', () => {
           sources: [],
           kinds: [{ kind: 'book', count: 3 }, { kind: 'article', count: 9 }, { kind: 'other', count: 1 }],
           dates: [],
-          counts: { documents: 13 },
+          counts: { documents: 13, journalism: 4 },
         })
       }
       if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {

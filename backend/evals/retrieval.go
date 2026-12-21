@@ -52,6 +52,8 @@ type RetrievalReport struct {
 	Scores *Scores `json:"scores"`
 	// NotScoredIDs names the questions excluded, so a partial run is visible.
 	NotScoredIDs []string `json:"not_scored_ids,omitempty"`
+	MissingGold  []string `json:"missing_gold,omitempty"`
+	Warnings     []string `json:"warnings,omitempty"`
 	// Questions holds each question's own result, in set order.
 	Questions []RetrievalQuestion `json:"questions"`
 }
@@ -104,6 +106,21 @@ func (r *RetrievalRunner) Run(ctx context.Context) (*RetrievalReport, error) {
 			report.Questions = append(report.Questions, rec)
 			continue
 		}
+		if missing := missingGoldKeys(q, refs); len(missing) > 0 {
+			report.MissingGold = append(report.MissingGold, missing...)
+			for _, key := range missing {
+				report.Warnings = append(report.Warnings,
+					fmt.Sprintf("gold document %s for question %s is absent from the local database; the question is excluded from scoring",
+						key, q.ID))
+			}
+			if items, retrErr := r.retrieve(ctx, q.Question, refs); retrErr == nil {
+				rec.Ranked = items
+			}
+			rec.Failure = "gold document(s) absent: " + strings.Join(missing, ", ")
+			report.NotScoredIDs = append(report.NotScoredIDs, q.ID)
+			report.Questions = append(report.Questions, rec)
+			continue
+		}
 		items, err := r.retrieve(ctx, q.Question, refs)
 		if err != nil {
 			rec.Failure = err.Error()
@@ -121,7 +138,6 @@ func (r *RetrievalRunner) Run(ctx context.Context) (*RetrievalReport, error) {
 	return report, nil
 }
 
-// resolve turns a question's gold keys into document ids.
 func (r *RetrievalRunner) resolve(ctx context.Context, q Question) (map[string]DocumentRef, error) {
 	if r.opts.Resolve == nil {
 		return nil, fmt.Errorf("evals: retrieval scoring needs a document resolver")
@@ -137,7 +153,6 @@ func (r *RetrievalRunner) resolve(ctx context.Context, q Question) (map[string]D
 	return refs, nil
 }
 
-// retrieve runs one query and maps the hits to the metric view.
 func (r *RetrievalRunner) retrieve(ctx context.Context, question string, refs map[string]DocumentRef) ([]Retrieved, error) {
 	req := r.opts.Filters
 	req.Query = question
@@ -176,6 +191,55 @@ func (r *RetrievalRunner) retrieve(ctx context.Context, question string, refs ma
 // DocumentKey is the lookup key for a gold item.
 func DocumentKey(provider, externalID string) string {
 	return strings.TrimSpace(provider) + "/" + strings.TrimSpace(externalID)
+}
+
+func missingGoldKeys(q Question, refs map[string]DocumentRef) []string {
+	var out []string
+	for _, g := range q.Gold {
+		key := DocumentKey(g.Provider, g.ExternalID)
+		if _, ok := refs[key]; !ok {
+			out = append(out, key)
+		}
+	}
+	return out
+}
+
+// GoldKeys lists every gold key a set names, in question and gold order.
+func GoldKeys(set Set) []string {
+	var out []string
+	seen := make(map[string]struct{})
+	for _, q := range set.Questions {
+		for _, g := range q.Gold {
+			key := DocumentKey(g.Provider, g.ExternalID)
+			if _, dup := seen[key]; dup {
+				continue
+			}
+			seen[key] = struct{}{}
+			out = append(out, key)
+		}
+	}
+	return out
+}
+
+// MissingGoldWarnings names each gold key absent from found, so a judged run
+// over the wrong corpus warns instead of silently scoring it.
+func MissingGoldWarnings(set Set, found map[string]DocumentRef) []string {
+	var out []string
+	seen := make(map[string]struct{})
+	for _, q := range set.Questions {
+		for _, g := range q.Gold {
+			key := DocumentKey(g.Provider, g.ExternalID)
+			if _, ok := found[key]; ok {
+				continue
+			}
+			if _, dup := seen[key]; dup {
+				continue
+			}
+			seen[key] = struct{}{}
+			out = append(out, fmt.Sprintf("gold document %s is absent from the local database", key))
+		}
+	}
+	return out
 }
 
 // DeepestCutoff is the deepest recall depth the report shows. A retrieval request

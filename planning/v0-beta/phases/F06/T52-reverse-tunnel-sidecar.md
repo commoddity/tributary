@@ -41,3 +41,13 @@ user HTTP does not cross the tunnel.
 
 - Follow `local-stack.mdc`; the tunnel belongs only to F03's home stack, never
   to the local Compose.
+- The tunnel must expose only the database port, stay loopback-only on the VPS, and
+  surface reconnect failures through its health check and logs. Do not touch other
+  projects' containers or the shared embedding/auth server.
+- Required reading before starting F06 and especially database optimization:
+  1. [ParadeDB performance tuning overview](https://www.paradedb.com/docs/operate/performance-tuning/overview)
+  2. [ParadeDB relevance tuning](https://www.paradedb.com/docs/reference/full-text/relevance-tuning)
+  3. [ParadeDB configuration and tuning](https://deepwiki.com/paradedb/paradedb/7.5-configuration-and-tuning)
+  4. [ParadeDB faceted search and RAG](https://deepwiki.com/paradedb/sqlalchemy-paradedb/5.3-faceted-search-and-rag)
+  5. [ParadeDB indexing and data-modeling strategies](https://medium.com/@firmanbrilian/indexing-and-data-modeling-strategies-in-paradedb-for-scalable-query-performance-ee9cbf022df6)
+  6. [RAG parameter tuning](https://dev.to/wonderlab/rag-series-3-tuning-these-4-parameters-to-go-from-it-works-to-it-works-well-2kp6)

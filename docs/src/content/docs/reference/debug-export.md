@@ -59,7 +59,7 @@ One JSON document, with the run in the order it happened:
 
 | Field | Contents |
 | --- | --- |
-| `meta` | the binary version stamped at build time (`dev` when nothing stamped it), the generation time, the conversation, and the knobs that shaped the run: job budget, lease, harvest window, tool calls, rerank, temperature, method names, and the `chat` object a clarification answers under — `context_budget_tokens`, `min_passages`, and `search_keep`, which is the `search.keep` setting the clarify engine borrows. |
+| `meta` | the binary version stamped at build time (`dev` when nothing stamped it), the generation time, the conversation, and the knobs that shaped the run: job budget, lease, harvest window, tool calls, rerank, temperature, method names, and the `chat` object a clarification answers under — `context_budget_tokens`, `min_passages`, and `search_keep`, which is the `search.keep` setting the clarify engine borrows. `policies` records the per-call reasoning policy (`query_rewrite`, `shortlist`, `read`, `plan`, `simple_judge`, `simple_write`, `writer`, `reviewer`) with `reasoning_effort`, `no_thinking`, and `temperature`, including the resolved writer/reviewer thinking toggles. |
 | `conversation` | every turn with its kind, payload, model, provider, prompt version, token counts and citation count. |
 | `jobs[]` | each research job in the thread, oldest first, with `follow_up_of` so the chain is visible. |
 | `jobs[].plan` | the accepted plan. |

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -12,6 +13,15 @@ import (
 	"github.com/commoddity/tributary/backend/model"
 	"github.com/commoddity/tributary/backend/usage"
 )
+
+// EvalOwnerPrefix marks a research job owned by an evaluation run rather than a person.
+// Evaluation jobs pay through the instance key, so their owner is never a subject.
+const EvalOwnerPrefix = "eval-"
+
+// IsEvalOwner reports whether owner names an evaluation run.
+func IsEvalOwner(owner string) bool {
+	return strings.HasPrefix(owner, EvalOwnerPrefix)
+}
 
 // Step runs one claimed state and returns the move to commit.
 // A non-nil error commits nothing. The lease is released.
@@ -208,7 +218,10 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 	}
 	stepCtx, stopHeartbeat := e.keepLease(ctx, worker, job)
 	calls := &usage.Recorder{}
-	result, err := step(usage.WithRecorder(model.WithSubject(stepCtx, job.Owner), calls), job)
+	if !model.IsSubjectless(stepCtx) && !IsEvalOwner(job.Owner) {
+		stepCtx = model.WithSubject(stepCtx, job.Owner)
+	}
+	result, err := step(usage.WithRecorder(stepCtx, calls), job)
 	stopHeartbeat()
 	clean := context.WithoutCancel(ctx)
 	if err == nil {
@@ -241,7 +254,7 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 	if spend > job.BudgetUSD {
 		directDone := next == Done && job.Method == simpleRetrievalMethod
 		if !directDone {
-			next = BudgetRoute(evidence)
+			next = BudgetRoute(State(job.State), evidence)
 			reason = "budget_exhausted"
 		}
 	}
@@ -250,8 +263,9 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 		rounds = job.ReviewRounds + 1
 	}
 	if err := AllowedFor(job.Method, State(job.State), next, job.ReviewRounds, job.FollowUpOf != uuid.Nil); err != nil {
-		_ = e.Backend.Release(clean, worker, job.ID)
-		return false, err
+		e.log().Error("research_job", "outcome", "illegal_transition", "job_id", job.ID.String(),
+			"from", job.State, "to", next, "error", err.Error())
+		return e.settleFailed(clean, worker, job, spend, evidence, rounds, result.SpendDelta, err)
 	}
 	errText := ""
 	if next == Failed {
@@ -272,6 +286,23 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 		e.log().Warn("research_job", "outcome", "attempts_not_cleared", "job_id", job.ID.String(), "error", err.Error())
 	}
 	return true, nil
+}
+
+// settleFailed commits a failed step after a post-step transition was refused, so
+// the observed spend is recorded and the job cannot be re-claimed in its old state.
+func (e *Engine) settleFailed(ctx context.Context, worker string, job store.ResearchJob, spend float64, evidence, rounds int, spendDelta float64, cause error) (bool, error) {
+	if err := e.Backend.Finish(ctx, worker, job.ID, job.State, store.ResearchFinish{
+		Next: string(Failed), SpendUSD: spend, Evidence: evidence, ReviewRounds: rounds,
+		Reason: "illegal_transition", Error: cause.Error(), Actor: worker, SpendDelta: spendDelta,
+	}); err != nil {
+		_ = e.Backend.Release(ctx, worker, job.ID)
+		return false, err
+	}
+	e.transition(job.ID, State(job.State), Failed, worker)
+	if e.OnFailed != nil {
+		e.OnFailed(ctx, job, "illegal_transition")
+	}
+	return false, cause
 }
 
 func (e *Engine) maxAttempts() int {
@@ -323,9 +354,6 @@ func (e *Engine) transition(id uuid.UUID, from, to State, actor string) {
 	e.log().Info("research_job", "outcome", "transition", "job_id", id.String(), "from", string(from), "to", string(to), "actor", actor)
 }
 
-// keepLease extends the lease while a step runs, at a third of its length. A
-// lost lease cancels the step, so a job that was cancelled or taken over stops
-// working instead of writing a result nobody owns.
 func (e *Engine) keepLease(ctx context.Context, worker string, job store.ResearchJob) (context.Context, func()) {
 	lease := e.Lease
 	if lease <= 0 {

@@ -326,7 +326,7 @@ func TestFacets(t *testing.T) {
 			t.Fatalf("%s %s", key, body[key])
 		}
 	}
-	if string(body["counts"]) != `{"documents":0}` {
+	if string(body["counts"]) != `{"documents":0,"journalism":0}` {
 		t.Fatalf("counts %s", body["counts"])
 	}
 }

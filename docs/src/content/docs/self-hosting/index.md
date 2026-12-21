@@ -26,6 +26,8 @@ Published ports are on loopback only. Inside the API container the service liste
 - Data lives in the named volume `tributary-db`, mounted at `/var/lib/postgresql`. The Postgres 18 image keeps its data directory under that path.
 - The server starts with `shared_preload_libraries=pg_search,pg_cron,pg_stat_statements`, the libraries the image expects.
 - `shm_size` is `1gb`.
+- The ParadeDB image's bootstrap auto-tuner (`PDB_TUNE`) sizes `shared_buffers` and worker processes from *host* RAM, ignoring the container's memory limit, so on a large host the server can size itself past its container and be killed. The Compose service sets `PDB_TUNE=false` and passes explicit `-c` GUCs instead (`shared_buffers=1GB`, `effective_cache_size=3GB`, `work_mem=32MB`, `maintenance_work_mem=256MB`, `temp_buffers=32MB`, `max_parallel_workers=8`, `max_worker_processes=16`, `max_parallel_workers_per_gather=2`, `max_parallel_maintenance_workers=2`, `huge_pages=off`, `jit=off`) under a 6 GB container memory and swap limit. Size `shared_buffers` and the worker counts to the memory limit you give the container, not the host. Verify after a recreate with `SHOW shared_buffers; SHOW work_mem; SHOW effective_cache_size;`.
+- Autovacuum runs more often on the high-churn tables: `documents` and `document_topics` set `autovacuum_vacuum_scale_factor` and `autovacuum_analyze_scale_factor` to `0.05` in migration `00033`, so dead tuples are reclaimed well before the 20% default.
 
 ### Starting clean
 

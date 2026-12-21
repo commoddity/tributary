@@ -40,7 +40,7 @@ func (c *Chain) hopCaller(ctx context.Context, hop Hop) (Caller, error) {
 		return hop.Caller, nil
 	}
 	subject := SubjectFromContext(ctx)
-	if subject == "" {
+	if subject == "" || IsSubjectless(ctx) {
 		if hop.envCaller != nil {
 			return hop.envCaller, nil
 		}

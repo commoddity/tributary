@@ -213,7 +213,7 @@ func (s *Service) planPayload(ctx context.Context, job store.ResearchJob, plan P
 	scope := s.planScope(ctx, plan)
 	payload.Scoped = scope != nil
 	payload.FocusOnly = plan.FocusOnly
-	payload.Expect = s.expectedSources(ctx, plan, scope)
+	payload.Expect = s.expectedSources(ctx, plan, scope, job.Scope)
 	payload.Scope = planScopeOf(job.Scope)
 	if len(plan.SubQuestions) > 0 {
 		payload.SubQuestions = make([]planSubQuestion, 0, len(plan.SubQuestions))
@@ -312,7 +312,17 @@ type reportContradiction struct {
 	EvidenceA int    `json:"evidence_a"`
 	ClaimB    string `json:"claim_b"`
 	EvidenceB int    `json:"evidence_b"`
+	ExtraA    []int  `json:"extra_a,omitempty"`
+	ExtraB    []int  `json:"extra_b,omitempty"`
 	Note      string `json:"note"`
+}
+
+func contradictionPayload(c report.Contradiction) reportContradiction {
+	return reportContradiction{
+		ClaimA: c.ClaimA, EvidenceA: c.EvidenceA,
+		ClaimB: c.ClaimB, EvidenceB: c.EvidenceB,
+		ExtraA: c.ExtraA, ExtraB: c.ExtraB, Note: c.Note,
+	}
 }
 
 // reportTurn writes the finished report into the conversation with the same
@@ -358,10 +368,7 @@ func (s *Service) reportTurn(ctx context.Context, job store.ResearchJob, rep rep
 		payload.Synthesis = append(payload.Synthesis, reportBlockPayload{Text: block.Text, Footnotes: block.Footnotes})
 	}
 	for _, c := range rep.Contradictions {
-		payload.Contradictions = append(payload.Contradictions, reportContradiction{
-			ClaimA: c.ClaimA, EvidenceA: c.EvidenceA,
-			ClaimB: c.ClaimB, EvidenceB: c.EvidenceB, Note: c.Note,
-		})
+		payload.Contradictions = append(payload.Contradictions, contradictionPayload(c))
 	}
 
 	offset := 0
@@ -457,7 +464,20 @@ func shiftReportFootnotes(payload reportPayload, offset int) reportPayload {
 	for _, contradiction := range payload.Contradictions {
 		contradiction.EvidenceA += offset
 		contradiction.EvidenceB += offset
+		contradiction.ExtraA = shiftNumbers(contradiction.ExtraA, offset)
+		contradiction.ExtraB = shiftNumbers(contradiction.ExtraB, offset)
 		out.Contradictions = append(out.Contradictions, contradiction)
+	}
+	return out
+}
+
+func shiftNumbers(ns []int, offset int) []int {
+	if len(ns) == 0 || offset <= 0 {
+		return ns
+	}
+	out := make([]int, len(ns))
+	for i, n := range ns {
+		out[i] = n + offset
 	}
 	return out
 }

@@ -187,7 +187,7 @@ backend/evals/readerreview.go 8
 backend/evals/readerreview_research_test.go 2
 backend/evals/readerreview_test.go 6
 backend/evals/reading.go 4
-backend/evals/reading_judge_test.go 10
+backend/evals/reading_judge_test.go 5
 backend/evals/reading_test.go 8
 backend/evals/readingcall.go 2
 backend/evals/reliability_test.go 5

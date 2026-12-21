@@ -34,7 +34,7 @@ type reviewVersionRecorder interface {
 // expectedSources previews the works a plan will draw on. A confined plan searches
 // only its named works, so the preview is confined too: listing the rest of the corpus
 // beside a card that promises "only these" is the contradiction readers reported.
-func (s *Service) expectedSources(ctx context.Context, plan Plan, scope *SubQuestionScope) []planWork {
+func (s *Service) expectedSources(ctx context.Context, plan Plan, scope *SubQuestionScope, jobScope store.JobScope) []planWork {
 	if s.Harvest.Retriever == nil || len(plan.Concepts) == 0 {
 		return nil
 	}
@@ -54,10 +54,15 @@ func (s *Service) expectedSources(ctx context.Context, plan Plan, scope *SubQues
 		terms = terms[:maxPreviewTerms]
 	}
 	req := search.SearchRequest{
-		Query:      strings.Join(terms, " "),
-		Limit:      previewCandidates,
-		SkipRerank: true,
-		ProseOnly:  true,
+		Query:           strings.Join(terms, " "),
+		Limit:           previewCandidates,
+		SkipRerank:      true,
+		ProseOnly:       true,
+		Kinds:           jobScope.Kinds,
+		NewsOnly:        newsOnly(jobScope),
+		ExcludeNews:     newsExcluded(jobScope),
+		PublishedAfter:  jobScope.PublishedAfter,
+		PublishedBefore: jobScope.PublishedBefore,
 	}
 	if scope != nil {
 		req.DocumentIDs = scope.DocumentIDs
@@ -361,9 +366,11 @@ type Service struct {
 	Log  *slog.Logger
 	once sync.Once
 	// nextGaps carries a self-review's gaps into the next harvest.
-	nextGaps       []string
-	lastGapText    map[string]string
-	nextDraftNotes []string
+	nextGaps        []string
+	lastGapText     map[string]string
+	nextDraftNotes  []string
+	priorDraftNotes []string
+	priorNotesJob   uuid.UUID
 	// lastUnanswered names the sub-questions the last harvest could not fill,
 	// so the writer can mark them in the report.
 	lastUnanswered    []string
@@ -519,12 +526,17 @@ func (s *Service) start(ctx context.Context, owner string, conversationID *uuid.
 			view.ConversationID = conv
 			return view, nil
 		}
-		view := viewOf(got)
-		view.ConversationID = conv
 		if errors.Is(err, model.ErrSubjectKeyMissing) {
 			_ = s.Engine.Cancel(context.WithoutCancel(ctx), job.ID, "start")
 			return View{}, err
 		}
+		_ = s.Engine.Cancel(context.WithoutCancel(ctx), job.ID, "start")
+		got, gerr = s.Engine.Backend.Get(context.WithoutCancel(ctx), job.ID)
+		if gerr != nil {
+			return View{}, fmt.Errorf("%w: %w", ErrPlanInvalid, err)
+		}
+		view := viewOf(got)
+		view.ConversationID = conv
 		return view, fmt.Errorf("%w: %w", ErrPlanInvalid, err)
 	}
 	got, err := s.Engine.Backend.Get(ctx, job.ID)
@@ -666,9 +678,15 @@ func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepRes
 		return StepResult{}, err
 	}
 	deps := s.Writer
-	deps.Partial = job.State == string(Writing) && job.Error == "budget_exhausted"
+	deps.Partial = job.SpendUSD >= job.BudgetUSD
 	deps.Unanswered = s.unansweredNames(job.ID, plan)
-	deps.DraftNotes = s.nextDraftNotes
+	if s.priorNotesJob != job.ID {
+		s.priorDraftNotes = nil
+		s.priorNotesJob = job.ID
+	}
+	notes := dedupeNotes(append(append([]string{}, s.priorDraftNotes...), s.nextDraftNotes...))
+	deps.DraftNotes = notes
+	s.priorDraftNotes = notes
 	s.nextDraftNotes = nil
 	if resolver, ok := s.Harvest.Store.(titleResolver); ok {
 		deps.Scope = s.resolveScope(ctx, resolver, plan)
@@ -771,6 +789,9 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 	if s.Writer.Model == nil || s.Writer.Store == nil {
 		return StepResult{Next: Done}, nil
 	}
+	if job.SpendUSD >= job.BudgetUSD {
+		return StepResult{Next: Done, Reason: "budget_exhausted"}, nil
+	}
 	rep, err := s.Writer.Store.LatestReport(ctx, job.ID)
 	if err != nil {
 		rep = report.Report{Question: job.Question}
@@ -804,13 +825,20 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 	}
 	step := StepResult{Next: Done}
 	switch {
-	case len(draft.Gaps) > 0 && job.ReviewRounds < 2 && job.SpendUSD < job.BudgetUSD:
+	case len(draft.Gaps) > 0 && job.ReviewRounds < gapRoundCap && job.SpendUSD < job.BudgetUSD:
 		step = StepResult{Next: Harvesting, Reason: reasonReviewGaps}
 		s.nextGaps = draft.Gaps
+		if len(draftNotes) > 0 {
+			s.nextDraftNotes = append(s.nextDraftNotes, draftNotes...)
+		}
 		s.noteReviewLoop(ctx, job, draft.Gaps)
-	case len(draftNotes) > 0 && job.ReviewRounds < 1:
+	case len(draftNotes) > 0 && job.ReviewRounds < 1 && job.SpendUSD < job.BudgetUSD:
 		step = StepResult{Next: Writing, Reason: reasonReviewRewrite}
-		s.nextDraftNotes = draftNotes
+		s.nextDraftNotes = append(s.nextDraftNotes, draftNotes...)
+		s.noteRewrite(ctx, job, draftNotes)
+	case len(draft.Unsupported) > 0 && job.ReviewRounds < rewriteRoundCap && job.SpendUSD < job.BudgetUSD:
+		step = StepResult{Next: Writing, Reason: reasonReviewRewrite}
+		s.nextDraftNotes = append(s.nextDraftNotes, draftNotes...)
 		s.noteRewrite(ctx, job, draftNotes)
 	case len(draft.Gaps)+len(draftNotes) > 0:
 		step.Reason = reasonReviewGapsUnresolved
@@ -838,6 +866,12 @@ const reasonFocusWorksUnavailable = "focus_works_unavailable"
 
 // reasonReviewGaps is the transition a review takes back to harvest with work left.
 const reasonReviewGaps = "review_gaps"
+
+// gapRoundCap is how many review rounds may send a job back to search.
+const gapRoundCap = 2
+
+// rewriteRoundCap is how many review rounds may send a job back to the writer.
+const rewriteRoundCap = 3
 
 const reasonReviewRewrite = "review_rewrite"
 
@@ -989,6 +1023,12 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 		return StepResult{}, err
 	}
 	if result.Empty() {
+		if job.Scope.NewsMode == store.NewsOnly {
+			return StepResult{Next: Failed, Reason: "no_evidence_news_scope"}, nil
+		}
+		if !job.Scope.IncludeJournalism {
+			return StepResult{Next: Failed, Reason: "no_evidence_exclude_news"}, nil
+		}
 		return StepResult{Next: Failed, Reason: "no_evidence"}, nil
 	}
 	s.lastUnanswered = result.Unanswered
@@ -1585,10 +1625,17 @@ func (s *Service) Report(ctx context.Context, owner string, id uuid.UUID) (Repor
 		out.Synthesis = append(out.Synthesis, map[string]any{"text": block.Text, "footnotes": block.Footnotes})
 	}
 	for _, c := range rep.Contradictions {
-		out.Contradictions = append(out.Contradictions, map[string]any{
+		entry := map[string]any{
 			"claim_a": c.ClaimA, "evidence_a": c.EvidenceA,
 			"claim_b": c.ClaimB, "evidence_b": c.EvidenceB, "note": c.Note,
-		})
+		}
+		if len(c.ExtraA) > 0 {
+			entry["extra_a"] = c.ExtraA
+		}
+		if len(c.ExtraB) > 0 {
+			entry["extra_b"] = c.ExtraB
+		}
+		out.Contradictions = append(out.Contradictions, entry)
 	}
 	for i, src := range rep.Sources {
 		entry := map[string]any{
@@ -1661,6 +1708,19 @@ func (s *Service) SearchSources(ctx context.Context, q SourceQuery) (SourceSearc
 		Sources: out, Total: found.Total, Matched: found.Matched,
 		Page: max(q.Page, 1), PerPage: SourcePageSize,
 	}, nil
+}
+
+func dedupeNotes(notes []string) []string {
+	seen := make(map[string]bool, len(notes))
+	out := make([]string, 0, len(notes))
+	for _, note := range notes {
+		if note == "" || seen[note] {
+			continue
+		}
+		seen[note] = true
+		out = append(out, note)
+	}
+	return out
 }
 
 // SourcePageSize is how many works one page of a picker shows.

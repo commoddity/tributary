@@ -93,7 +93,9 @@ var readingCatalogue = []ReadingCheck{
 	{
 		ID: "SA-F2", Dimension: DimSenseAccuracy, Kind: CheckHardFault,
 		Text: "Silent merge: one term carries two senses from different works within one argument, " +
-			"and the report does not say so.",
+			"and the report does not say so. This fault is about the term's senses only; it does " +
+			"not fire when a report breaks its argument or omits a relation between claims, which " +
+			"belongs to another dimension.",
 	},
 }
 
@@ -186,6 +188,21 @@ func TargetsBlock(q Question) string {
 	if b.Len() == 0 {
 		return "This question names no sense, tension or mechanism; score the faults and the " +
 			"untargeted requirements only."
+	}
+	return b.String()
+}
+
+// SenseTargetsBlock renders only the sense targets for the sense-accuracy reading
+// call. Tensions and mechanisms belong to other dimensions, so leaving them in
+// makes a missing relation read as a sense failure.
+func SenseTargetsBlock(q Question) string {
+	if q.Targets == nil || len(q.Targets.Senses) == 0 {
+		return "This question names no sense distinction; score the sense faults only."
+	}
+	var b strings.Builder
+	b.WriteString("### Senses that must stay apart\n\n")
+	for _, s := range q.Targets.Senses {
+		fmt.Fprintf(&b, "- %s: %s\n", s.Term, strings.Join(s.Senses, "; "))
 	}
 	return b.String()
 }

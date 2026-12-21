@@ -8,27 +8,68 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/commoddity/tributary/backend/auth"
+	"github.com/commoddity/tributary/backend/config"
+	"github.com/commoddity/tributary/backend/evals"
+	"github.com/commoddity/tributary/backend/model"
 	"github.com/commoddity/tributary/backend/research"
 )
 
 // fakeDriver scripts a research job's states so the drive loop can be tested without
 // a database. The loop's whole job is to stop in the right place, which is exactly
 // what a scripted sequence proves and a real service proves slowly.
+
 type fakeDriver struct {
-	states  []string
-	step    int
-	approve error
-	runErr  error
+	states        []string
+	step          int
+	approve       error
+	runErr        error
+	startedMethod string
+	seenCtx       context.Context
 	// ranNothingAt makes RunJob report "no work" at that step, which is what a stalled
 	// job looks like.
 	ranNothingAt int
 	// approvals counts how many times the loop waived the plan checkpoint, so a test can
 	// assert a retried plan was released rather than left waiting.
 	approvals int
+	// spend is the job's recorded spend, which a test sets to check the arm bills it.
+	spend float64
+	// spendErr makes spend lookup fail, so a test can check it is reported.
+	spendErr  error
+	stepErrAt int
+	stepErrs  int
 }
 
-func (f *fakeDriver) Start(context.Context, string, string) (researchJob, error) {
+func (f *fakeDriver) Start(ctx context.Context, _ string, _ string, method string) (researchJob, error) {
+	f.startedMethod = method
+	f.seenCtx = ctx
 	return researchJob{ID: uuid.New(), State: "planning"}, nil
+}
+
+func TestStartResearchJob_passesQuestionMethodToDriver(t *testing.T) {
+	d := &fakeDriver{}
+	_, err := startResearchJob(t.Context(), d, "owner", evals.Question{Question: "q", Method: "compare-sources"}, nil)
+	if err != nil {
+		t.Fatalf("startResearchJob: %v", err)
+	}
+	if d.startedMethod != "compare-sources" {
+		t.Fatalf("driver method = %q, want compare-sources", d.startedMethod)
+	}
+}
+
+func TestStartResearchJob_defaultsToLiteratureReview(t *testing.T) {
+	d := &fakeDriver{}
+	_, err := startResearchJob(t.Context(), d, "owner", evals.Question{Question: "q"}, nil)
+	if err != nil {
+		t.Fatalf("startResearchJob: %v", err)
+	}
+	if d.startedMethod != "literature-review" {
+		t.Fatalf("driver method = %q, want literature-review", d.startedMethod)
+	}
+}
+
+func (f *fakeDriver) Spend(context.Context, uuid.UUID) (float64, error) {
+	return f.spend, f.spendErr
 }
 
 func (f *fakeDriver) Bundle(context.Context, uuid.UUID) (research.Bundle, error) {
@@ -43,6 +84,10 @@ func (f *fakeDriver) Approve(context.Context, string, uuid.UUID) error {
 func (f *fakeDriver) RunJob(context.Context, string, uuid.UUID) (bool, error) {
 	if f.runErr != nil {
 		return false, f.runErr
+	}
+	if f.stepErrAt > 0 && f.step == f.stepErrAt-1 && f.stepErrs == 0 {
+		f.stepErrs++
+		return false, errors.New("report json: unexpected end of JSON input")
 	}
 	if f.ranNothingAt == f.step+1 {
 		return false, nil
@@ -90,6 +135,9 @@ func TestDriveResearchJob_reportsAFailedJobDistinctly(t *testing.T) {
 // original loop broke out of the bound and returned no error, so a job stuck in a
 // non-terminal state was counted as finished.
 func TestDriveResearchJob_stalledJobIsAnError(t *testing.T) {
+	prevWait, prevWaits := leaseHeldRetryWait, leaseHeldMaxWaits
+	leaseHeldRetryWait, leaseHeldMaxWaits = 0, 1
+	t.Cleanup(func() { leaseHeldRetryWait, leaseHeldMaxWaits = prevWait, prevWaits })
 	d := &fakeDriver{states: []string{"harvesting", "writing"}, ranNothingAt: 2}
 	_, err := driveResearchJob(t.Context(), d, "owner", researchJob{ID: uuid.New(), State: "planning"})
 	if err == nil {
@@ -142,8 +190,6 @@ func TestDriveResearchJob_approvesAgainAfterAPlanRetry(t *testing.T) {
 	}
 }
 
-// TestDriveResearchJob_propagatesAStepFailure checks that a failing step is reported
-// with its step number, so a retry loop is diagnosable from the report.
 func TestDriveResearchJob_propagatesAStepFailure(t *testing.T) {
 	d := &fakeDriver{states: []string{"harvesting"}, runErr: errors.New("model unavailable")}
 	_, err := driveResearchJob(t.Context(), d, "owner", researchJob{ID: uuid.New(), State: "planning"})
@@ -155,8 +201,20 @@ func TestDriveResearchJob_propagatesAStepFailure(t *testing.T) {
 	}
 }
 
-// TestTerminalJobState pins which states will not advance. A new state added to the
-// research machine must be classified deliberately rather than assumed runnable.
+func TestDriveResearchJob_retriesATransientStepFailure(t *testing.T) {
+	d := &fakeDriver{states: []string{"harvesting", "writing", "reviewing", "done"}, stepErrAt: 3}
+	state, err := driveResearchJob(t.Context(), d, "owner", researchJob{ID: uuid.New(), State: "planning"})
+	if err != nil {
+		t.Fatalf("drive: %v", err)
+	}
+	if state != "done" {
+		t.Fatalf("state = %q, want done", state)
+	}
+	if d.stepErrs != 1 {
+		t.Fatalf("step errors = %d, want 1", d.stepErrs)
+	}
+}
+
 func TestTerminalJobState(t *testing.T) {
 	terminal := []string{"done", "failed", "cancelled"}
 	for _, s := range terminal {
@@ -168,5 +226,27 @@ func TestTerminalJobState(t *testing.T) {
 		if terminalJobState(s) {
 			t.Errorf("%q must not be terminal", s)
 		}
+	}
+}
+
+func TestRunResearchBaseline_marksJobsSubjectlessAndLimitExempt(t *testing.T) {
+	d := &fakeDriver{states: []string{"failed"}}
+	_, err := runResearchBaseline(t.Context(), evalRetrievalDeps{
+		set:     researchBaselineSet(),
+		setPath: "subjectless.yaml",
+		cfg:     config.Config{},
+		prices:  researchBaselinePrices(),
+	}, nil, d, 1.00)
+	if err != nil {
+		t.Fatalf("runResearchBaseline: %v", err)
+	}
+	if d.seenCtx == nil {
+		t.Fatal("driver Start saw no context")
+	}
+	if !model.IsSubjectless(d.seenCtx) {
+		t.Fatal("eval research job context is not marked subjectless")
+	}
+	if !auth.LimitExempt(d.seenCtx) {
+		t.Fatal("eval research job context is not limit exempt")
 	}
 }

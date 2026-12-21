@@ -32,7 +32,8 @@ type FacetMonth struct {
 
 // FacetCounts is the corpus size.
 type FacetCounts struct {
-	Documents int64
+	Documents  int64
+	Journalism int64
 }
 
 // CorpusStats is the corpus verification panel's storage and embedding health.
@@ -114,6 +115,10 @@ func (s *Service) ListFacets(ctx context.Context) (Facets, error) {
 	if err != nil {
 		return Facets{}, err
 	}
+	journalism, err := s.store.CountJournalismDocuments(ctx)
+	if err != nil {
+		return Facets{}, err
+	}
 	var authors []store.AuthorFacet
 	var foundational []store.FoundationalFacet
 	if extra, ok := s.store.(suggestionFacets); ok {
@@ -149,7 +154,7 @@ func (s *Service) ListFacets(ctx context.Context) (Facets, error) {
 	return Facets{
 		Topics: outTopics, Sources: outSources, Kinds: outKinds, Dates: outMonths,
 		Authors: outAuthors, Foundational: outFoundational,
-		Counts: FacetCounts{Documents: n},
+		Counts: FacetCounts{Documents: n, Journalism: journalism},
 	}, nil
 }
 

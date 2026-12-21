@@ -403,7 +403,7 @@ func (q *Queries) ListMessagesByConversation(ctx context.Context, conversationID
 }
 
 const researchReportTurnForJob = `-- name: ResearchReportTurnForJob :one
-SELECT count(c.message_id)::int AS citations
+SELECT m.payload->>'revision' AS revision, count(c.message_id)::int AS citations
 FROM messages m
 LEFT JOIN message_citations c ON c.message_id = m.id
 WHERE m.conversation_id = $1::uuid
@@ -417,13 +417,18 @@ type ResearchReportTurnForJobParams struct {
 	JobID          string
 }
 
-// How many citations the job's report turn currently holds. A revision that cites fewer is
-// dropped, so a later pass cannot replace a wider report with a narrower one.
-func (q *Queries) ResearchReportTurnForJob(ctx context.Context, arg ResearchReportTurnForJobParams) (int32, error) {
+type ResearchReportTurnForJobRow struct {
+	Revision  interface{}
+	Citations int32
+}
+
+// The report turn's current revision and how many citations it holds. A rewrite with a
+// higher revision replaces it even when it cites fewer sources.
+func (q *Queries) ResearchReportTurnForJob(ctx context.Context, arg ResearchReportTurnForJobParams) (ResearchReportTurnForJobRow, error) {
 	row := q.db.QueryRow(ctx, researchReportTurnForJob, arg.ConversationID, arg.JobID)
-	var citations int32
-	err := row.Scan(&citations)
-	return citations, err
+	var i ResearchReportTurnForJobRow
+	err := row.Scan(&i.Revision, &i.Citations)
+	return i, err
 }
 
 const setConversationArchived = `-- name: SetConversationArchived :one

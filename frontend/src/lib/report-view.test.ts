@@ -232,6 +232,17 @@ describe('readDisagreements', () => {
     const [item] = readDisagreements([{ ...pair(1, 2), note: 'Both survive.' }], citations)
     expect(item?.note).toBe('Both survive.')
   })
+
+  it('carries every extra citation number on each side', () => {
+    const [item] = readDisagreements(
+      [{ ...pair(1, 2), extra_a: [3, 1], extra_b: [4] }],
+      citations,
+    )
+    expect(item?.evidenceNumbers).toEqual([1, 3])
+    expect(item?.otherEvidenceNumbers).toEqual([2, 4])
+    expect(item?.evidence).toBe(1)
+    expect(item?.otherEvidence).toBe(2)
+  })
 })
 
 describe('proseWithoutSections', () => {

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/url"
 	"os"
 	"os/signal"
@@ -16,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/commoddity/tributary/backend/auth"
 	"github.com/commoddity/tributary/backend/clarify"
 	"github.com/commoddity/tributary/backend/config"
 	"github.com/commoddity/tributary/backend/database/store"
@@ -28,7 +30,9 @@ import (
 	"github.com/commoddity/tributary/backend/research"
 	"github.com/commoddity/tributary/backend/search"
 	"github.com/commoddity/tributary/backend/stack"
+	usagepkg "github.com/commoddity/tributary/backend/usage"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -49,6 +53,7 @@ const evalUsage = `Usage: tributary eval run --set PATH [flags]
        tributary eval floor check --controls DIR --label NAME
        tributary eval floor gap   --controls DIR --label NAME --dimension D
        tributary eval floor set   --controls DIR --label NAME --yes [--target D=0.95]
+       tributary eval regression  --set PATH --max-cost USD [--baselines LIST]
 
 Scores a question set: retrieval metrics with --retrieval-only, or answers plus
 judged rubric scores.
@@ -62,6 +67,9 @@ judged rubric scores.
   --retrieval-only  score retrieval only: no answer and no judge call
   --only ID         run only the question with this id
   --dry-run         print the planned calls and estimated cost, then exit
+  --api-url URL     drive research jobs through a live API server (profiling)
+  --api-client-id   client id for API-mode eval (default identity.eval_client_id)
+  --api-client-secret  client secret for API-mode eval (default env)
 
 Baselines (--baselines) and model sweeps (--models) are not built yet and are
 rejected rather than ignored.
@@ -85,6 +93,9 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	baselines := fs.String("baselines", "", "baselines to compare against")
 	sweepModels := fs.String("models", "", "chat models to sweep, as provider/model pairs")
 	rerankers := fs.String("rerankers", "", "rerankers to sweep; empty uses the configured one")
+	apiURL := fs.String("api-url", "", "live API base URL for API-mode eval (profiling)")
+	apiClientID := fs.String("api-client-id", "", "client id for API-mode eval")
+	apiClientSecret := fs.String("api-client-secret", "", "client secret for API-mode eval")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			_, _ = fmt.Fprint(stdout, evalUsage)
@@ -156,7 +167,12 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "tributary: database url is not configured; set TRIBUTARY_DB__URL")
 		return 1
 	}
-	st, err := store.Open(ctx, cfg.DatabaseURL)
+	dbURL, err := preflightDatabase(ctx, cfg.DatabaseURL)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	st, err := store.Open(ctx, dbURL)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: database unavailable (%s)\n", databaseLabel(cfg.DatabaseURL))
 		return 1
@@ -177,12 +193,14 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 		return evalScoreRetrieval(ctx, evalRetrievalDeps{
 			set: set, setPath: *setPath, outDir: *outDir, cfg: cfg, st: st,
 			retriever: retriever, log: log, stdout: stdout, stderr: stderr,
+			apiOptions: evalAPIOptions{URL: *apiURL, ClientID: *apiClientID, ClientSecret: *apiClientSecret},
 		})
 	}
 	if len(baselineList) > 0 || len(modelSweep) > 0 {
 		return evalCompare(ctx, evalRetrievalDeps{
 			set: set, setPath: *setPath, outDir: *outDir, cfg: cfg, st: st,
 			retriever: retriever, log: log, stdout: stdout, stderr: stderr,
+			apiOptions: evalAPIOptions{URL: *apiURL, ClientID: *apiClientID, ClientSecret: *apiClientSecret},
 		}, baselineList, modelSweep, rerankerSweep, *maxCost)
 	}
 	chain, err := model.NewChainFromConfig(ctx, cfg.Models, cfg.ModelAPIKeys, &model.RefusalDetector{}, nil)
@@ -247,6 +265,12 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	report.Config.Keep = cfg.SearchKeep
 	report.Config.MaxPerDocument = cfg.SearchMaxPerDocument
 	report.Config.SetPathHash = evals.HashFilePath(*setPath)
+	report.Warnings = goldWarnings(ctx, st, set)
+	if len(report.Warnings) > 0 {
+		for _, w := range report.Warnings {
+			_, _ = fmt.Fprintf(stderr, "tributary: warning: %s\n", w)
+		}
+	}
 
 	if cal := calibrate(set, *setPath, report, stderr); cal != nil {
 		report.Calibration = cal
@@ -272,15 +296,24 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 // evalRetrievalDeps carries what a retrieval-only run needs, which is everything
 // except a model: no chain, no prompt and no judge.
 type evalRetrievalDeps struct {
-	set       evals.Set
-	setPath   string
-	outDir    string
-	cfg       config.Config
-	st        *store.Store
-	retriever search.Retriever
-	log       *slog.Logger
-	stdout    io.Writer
-	stderr    io.Writer
+	set        evals.Set
+	setPath    string
+	outDir     string
+	cfg        config.Config
+	st         *store.Store
+	retriever  search.Retriever
+	log        *slog.Logger
+	stdout     io.Writer
+	stderr     io.Writer
+	prices     *model.PriceTable
+	apiOptions evalAPIOptions
+}
+
+func (d evalRetrievalDeps) priceTable() model.PriceTable {
+	if d.prices != nil {
+		return *d.prices
+	}
+	return model.NewPricesFromConfig(d.cfg.Models)
 }
 
 func (d evalRetrievalDeps) writeBundle(questionID string, bundle research.Bundle) {
@@ -328,6 +361,12 @@ func evalScoreRetrieval(ctx context.Context, d evalRetrievalDeps) int {
 			SetQuestions:   len(d.set.Questions),
 		},
 		Retrieval: report,
+		Warnings:  report.Warnings,
+	}
+	if len(report.Warnings) > 0 {
+		for _, w := range report.Warnings {
+			_, _ = fmt.Fprintf(d.stderr, "tributary: warning: %s\n", w)
+		}
 	}
 	if err := doc.Write(d.outDir); err != nil {
 		_, _ = fmt.Fprintf(d.stderr, "tributary: %v\n", err)
@@ -390,11 +429,21 @@ func evalBaselines(ctx context.Context, d evalRetrievalDeps, baselines []evals.B
 			}
 			cmp.Baselines = append(cmp.Baselines, res)
 		case evals.BaselineResearch:
-			chain, cerr := model.NewChainFromConfig(ctx, d.cfg.Models, d.cfg.ModelAPIKeys, &model.RefusalDetector{}, nil)
+			chain, cerr := model.NewChainFromConfig(ctx, d.cfg.Models, d.cfg.ModelAPIKeys, &model.RefusalDetector{}, usagepkg.ChainRecorder{})
 			if cerr != nil {
 				return cmp, fmt.Errorf("evals: build chain for research: %w", cerr)
 			}
 			res, rerr := evalResearchBaseline(ctx, d, chain, maxCost)
+			if rerr != nil {
+				return cmp, rerr
+			}
+			cmp.Baselines = append(cmp.Baselines, res)
+		case evals.BaselineClarification:
+			chain, cerr := model.NewChainFromConfig(ctx, d.cfg.Models, d.cfg.ModelAPIKeys, &model.RefusalDetector{}, usagepkg.ChainRecorder{})
+			if cerr != nil {
+				return cmp, fmt.Errorf("evals: build chain for clarification: %w", cerr)
+			}
+			res, rerr := evalClarificationBaseline(ctx, d, chain, maxCost)
 			if rerr != nil {
 				return cmp, rerr
 			}
@@ -452,6 +501,7 @@ func evalAnswerBaseline(ctx context.Context, d evalRetrievalDeps, b evals.Baseli
 			out.Recall = recall
 			out.NDCG, out.MRR = 0, 0
 		}
+		out.Notes = append(out.Notes, goldWarnings(ctx, d.st, d.set)...)
 	}
 	return out, nil
 }
@@ -480,10 +530,11 @@ func dimensionRates(r evals.Report) map[evals.Dimension]*evals.DimensionAgreemen
 }
 
 type researchJobDriver interface {
-	Start(ctx context.Context, owner, question string) (researchJob, error)
+	Start(ctx context.Context, owner, question, method string) (researchJob, error)
 	Approve(ctx context.Context, owner string, id uuid.UUID) error
 	RunJob(ctx context.Context, worker string, id uuid.UUID) (bool, error)
 	State(ctx context.Context, id uuid.UUID) (string, error)
+	Spend(ctx context.Context, id uuid.UUID) (float64, error)
 	// Bundle returns the debug export for one job, so an eval run can keep the
 	// evidence, prompts and trace beside its score.
 	Bundle(ctx context.Context, id uuid.UUID) (research.Bundle, error)
@@ -502,8 +553,11 @@ type researchJob struct {
 // researchServiceDriver adapts research.Service to researchJobDriver.
 type researchServiceDriver struct{ svc *research.Service }
 
-func (d researchServiceDriver) Start(ctx context.Context, owner, question string) (researchJob, error) {
-	view, err := d.svc.Start(ctx, owner, nil, false, question, "literature-review")
+func (d researchServiceDriver) Start(ctx context.Context, owner, question, method string) (researchJob, error) {
+	if method == "" {
+		method = "literature-review"
+	}
+	view, err := d.svc.Start(ctx, owner, nil, false, question, method)
 	if err != nil {
 		return researchJob{}, err
 	}
@@ -534,11 +588,43 @@ func (d researchServiceDriver) State(ctx context.Context, id uuid.UUID) (string,
 	return job.State, nil
 }
 
+func (d researchServiceDriver) Spend(ctx context.Context, id uuid.UUID) (float64, error) {
+	job, err := d.svc.Engine.Backend.Get(ctx, id)
+	if err != nil {
+		return 0, err
+	}
+	return job.SpendUSD, nil
+}
+
 func (d researchServiceDriver) Bundle(ctx context.Context, id uuid.UUID) (research.Bundle, error) {
 	return d.svc.DebugJobBundle(ctx, id)
 }
 
 const maxResearchSteps = 40
+
+const maxRetryableStepErrors = 3
+
+// leaseHeldRetryWait is how long the eval driver waits when another worker holds
+// the job's lease, before retrying the step itself.
+var leaseHeldRetryWait = 2 * time.Second
+
+// leaseHeldMaxWaits bounds consecutive lease-held waits one step may take.
+var leaseHeldMaxWaits = 15
+
+func driveResearchJobTimed(ctx context.Context, driver researchJobDriver, owner string, job researchJob, timing *timingRecorder, q evals.Question) (string, error) {
+	if timing != nil {
+		method := strings.TrimSpace(q.Method)
+		if method == "" {
+			method = "literature-review"
+		}
+		timing.start(q.ID, method, job.ID)
+		timing.transition(job.ID, job.State)
+		state, err := drivePolledResearchJob(ctx, driver, owner, job)
+		timing.finish(job.ID, state)
+		return state, err
+	}
+	return driveResearchJob(ctx, driver, owner, job)
+}
 
 // terminalJobState reports whether a state will not advance on its own.
 func terminalJobState(state string) bool {
@@ -549,6 +635,17 @@ func terminalJobState(state string) bool {
 	return false
 }
 
+// researchJobSpend returns a job's recorded spend, or zero when it cannot be read.
+// A job that failed mid-run still spent money, so the caller counts whatever the
+// driver reports even when the state is not done.
+func researchJobSpend(ctx context.Context, driver researchJobDriver, id uuid.UUID) float64 {
+	spend, err := driver.Spend(ctx, id)
+	if err != nil {
+		return 0
+	}
+	return spend
+}
+
 // driveResearchJob advances one job to a terminal state and reports what stopped it.
 func driveResearchJob(ctx context.Context, driver researchJobDriver, owner string, job researchJob) (string, error) {
 	if err := driver.Approve(ctx, owner, job.ID); err != nil {
@@ -556,6 +653,8 @@ func driveResearchJob(ctx context.Context, driver researchJobDriver, owner strin
 	}
 	approved := make(map[string]bool, 4)
 	approved["start"] = true
+	stepErrors := 0
+	leaseWaits := 0
 	for step := 0; step < maxResearchSteps; step++ {
 		state, serr := driver.State(ctx, job.ID)
 		if serr != nil {
@@ -572,8 +671,20 @@ func driveResearchJob(ctx context.Context, driver researchJobDriver, owner strin
 		}
 		ran, err := driver.RunJob(ctx, "eval", job.ID)
 		if err != nil {
-			return "", fmt.Errorf("step %d: %w", step+1, err)
+			after, serr := driver.State(ctx, job.ID)
+			if serr != nil {
+				return "", fmt.Errorf("read state after step %d: %w", step+1, serr)
+			}
+			if terminalJobState(after) {
+				return after, nil
+			}
+			stepErrors++
+			if after != state || stepErrors > maxRetryableStepErrors {
+				return "", fmt.Errorf("step %d: %w", step+1, err)
+			}
+			continue
 		}
+		stepErrors = 0
 		if !ran {
 			state, serr = driver.State(ctx, job.ID)
 			if serr != nil {
@@ -582,8 +693,19 @@ func driveResearchJob(ctx context.Context, driver researchJobDriver, owner strin
 			if terminalJobState(state) {
 				return state, nil
 			}
+			if leaseWaits < leaseHeldMaxWaits {
+				leaseWaits++
+				select {
+				case <-ctx.Done():
+					return "", ctx.Err()
+				case <-time.After(leaseHeldRetryWait):
+				}
+				step--
+				continue
+			}
 			return "", fmt.Errorf("stalled in %q after step %d", state, step+1)
 		}
+		leaseWaits = 0
 	}
 	return "", fmt.Errorf("did not finish within %d steps", maxResearchSteps)
 }
@@ -611,7 +733,11 @@ func reportTitles(rep report.Report) []string {
 func startResearchJob(ctx context.Context, driver researchJobDriver, owner string, q evals.Question, finished map[string]finishedJob) (researchJob, error) {
 	parentID := strings.TrimSpace(q.FollowUpOf)
 	if parentID == "" {
-		return driver.Start(ctx, owner, q.Question)
+		method := strings.TrimSpace(q.Method)
+		if method == "" {
+			method = "literature-review"
+		}
+		return driver.Start(ctx, owner, q.Question, method)
 	}
 	parent, ok := finished[parentID]
 	if !ok {
@@ -624,29 +750,216 @@ func startResearchJob(ctx context.Context, driver researchJobDriver, owner strin
 	return follow.StartFollowUp(ctx, owner, parent.ID, q.Question)
 }
 
-func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model.Chain, maxCost float64) (evals.BaselineResult, error) {
-	out := evals.BaselineResult{Baseline: evals.BaselineResearch}
+func evalClarificationBaseline(ctx context.Context, d evalRetrievalDeps, chain *model.Chain, maxCost float64) (evals.BaselineResult, error) {
 	svc, err := stack.NewResearchService(d.cfg, d.st, d.retriever, chain, d.log.Handler())
 	if err != nil {
 		return evals.BaselineResult{}, err
 	}
-	driver := researchServiceDriver{svc: svc}
+	return runClarificationBaseline(ctx, d, chain, researchServiceDriver{svc: svc}, storeReportReader{st: d.st}, maxCost)
+}
 
+type reportReader interface {
+	LatestReport(ctx context.Context, jobID uuid.UUID) (report.Report, error)
+}
+
+type storeReportReader struct{ st *store.Store }
+
+func (r storeReportReader) LatestReport(ctx context.Context, jobID uuid.UUID) (report.Report, error) {
+	return r.st.LatestReport(ctx, jobID)
+}
+
+func runClarificationBaseline(
+	ctx context.Context,
+	d evalRetrievalDeps,
+	chain *model.Chain,
+	driver researchJobDriver,
+	reports reportReader,
+	maxCost float64,
+) (evals.BaselineResult, error) {
+	ctx = auth.WithLimitExempt(model.WithoutSubject(ctx))
+	out := evals.BaselineResult{Baseline: evals.BaselineClarification}
+	engine := clarify.NewEngine(d.retriever, chain, d.log, d.cfg.SearchKeep)
+	engine.Budget = reading.Budget{
+		Tokens:      d.cfg.ChatContextBudgetTokens,
+		MinPassages: d.cfg.ChatMinPassages,
+	}
+	if d.st != nil {
+		engine.ChunkTexts = d.st.ChunkTextsByID
+	}
 	judge := evals.NewRunner(evals.Options{
 		Set: d.set, Chain: chain, Prompts: internprompts.Loader{}, Log: d.log,
-		Prices:    model.NewPricesFromConfig(d.cfg.Models),
+		Prices:    d.priceTable(),
 		MaxCost:   evals.USD(maxCost),
 		JudgeRole: model.RoleUtility,
 	})
 
 	owner := "eval-" + evals.HashFilePath(d.setPath)
+	prices := d.priceTable()
 	spent := 0.0
 	finished := make(map[string]finishedJob, len(d.set.Questions))
 	for _, q := range d.set.Questions {
-		if !q.Answerable() || q.Mode != evals.ModeResearch {
+		if !q.Scorable() || q.Mode != evals.ModeResearch {
 			switch {
-			case !q.Answerable():
-				out.Notes = append(out.Notes, fmt.Sprintf("%s: skipped, class %q is not answerable", q.ID, q.Class))
+			case !q.Scorable():
+				out.Notes = append(out.Notes, fmt.Sprintf("%s: skipped, class %q cannot be scored", q.ID, q.Class))
+			default:
+				out.Notes = append(out.Notes, fmt.Sprintf("%s: skipped, mode is %q not %q", q.ID, q.Mode, evals.ModeResearch))
+			}
+			continue
+		}
+		if spent >= maxCost {
+			out.Notes = append(out.Notes, fmt.Sprintf("%s: not run, cost cap reached", q.ID))
+			break
+		}
+
+		rep, jobID, jobSpend, rerr := clarificationReport(ctx, driver, owner, q, finished, reports)
+		spent += jobSpend
+		if rerr != nil {
+			out.Notes = append(out.Notes, fmt.Sprintf("%s: %v", q.ID, rerr))
+			continue
+		}
+		finished[q.ID] = finishedJob{ID: jobID, Question: q.Question, Report: rep}
+		out.Questions++
+
+		documents := citedDocumentIDs(rep)
+		gathered, gerr := engine.Gather(ctx, q.Question, rep.Sources, documents)
+		if gerr != nil {
+			out.Notes = append(out.Notes, fmt.Sprintf("%s: gather: %v", q.ID, gerr))
+			continue
+		}
+
+		var captured []clarify.Passage
+		engine.OnPassages = func(ps []clarify.Passage) { captured = ps }
+		var renumber map[int]int
+		engine.OnRenumber = func(m map[int]int) { renumber = m }
+		var logUsage model.Usage
+		var provider, modelName string
+		var text strings.Builder
+		sink := func(ev clarify.Event) error {
+			switch ev.Type {
+			case clarify.EventToken:
+				text.WriteString(ev.Text)
+			case clarify.EventDone:
+				logUsage = ev.Usage
+				provider, modelName = ev.Provider, ev.Model
+			}
+			return nil
+		}
+		if err := engine.AnswerFrom(ctx, q.Question, gathered, 0, sink); err != nil {
+			out.Notes = append(out.Notes, fmt.Sprintf("%s: answer: %v", q.ID, err))
+			cost := evals.Cost(evals.Answer{
+				Usage: logUsage, Provider: provider, Model: modelName,
+			}, prices)
+			spent += cost
+			continue
+		}
+
+		passages := evals.RenumberPassages(evals.ToPassages(captured), renumber)
+		ans := evals.Answer{
+			QuestionID: q.ID, Kind: q.Kind, Question: q.Question,
+			Text: text.String(), Passages: passages,
+			Usage: logUsage, Provider: provider, Model: modelName,
+			AnswerAt: time.Now().UTC(),
+		}
+		judgedQ := q
+		judgedQ.Mode = evals.ModeGrounded
+		ans = judge.JudgeAnswer(ctx, judgedQ, ans, false)
+		if ans.Err != "" {
+			out.Notes = append(out.Notes, fmt.Sprintf("%s: judged with an error: %s", q.ID, ans.Err))
+		}
+		out.Answers = append(out.Answers, ans)
+		spent += evals.Cost(ans, prices)
+	}
+	out.CostUSD = spent
+	out.Dimensions = dimensionRatesOf(out.Answers)
+	return out, nil
+}
+
+func clarificationReport(
+	ctx context.Context,
+	driver researchJobDriver,
+	owner string,
+	q evals.Question,
+	finished map[string]finishedJob,
+	reports reportReader,
+) (report.Report, uuid.UUID, float64, error) {
+	parentID := strings.TrimSpace(q.FollowUpOf)
+	if parentID != "" {
+		if parent, ok := finished[parentID]; ok {
+			return parent.Report, parent.ID, 0, nil
+		}
+	}
+	job, err := startResearchJob(ctx, driver, owner, q, finished)
+	if err != nil {
+		return report.Report{}, uuid.Nil, 0, fmt.Errorf("start: %w", err)
+	}
+	state, derr := driveResearchJob(ctx, driver, owner, job)
+	jobSpend := researchJobSpend(ctx, driver, job.ID)
+	if derr != nil {
+		return report.Report{}, job.ID, jobSpend, derr
+	}
+	if state != "done" {
+		return report.Report{}, job.ID, jobSpend, fmt.Errorf("finished in %q, so its report was not scored", state)
+	}
+	rep, rerr := reports.LatestReport(ctx, job.ID)
+	if rerr != nil {
+		return report.Report{}, job.ID, jobSpend, fmt.Errorf("done but its report could not be read: %w", rerr)
+	}
+	return rep, job.ID, jobSpend, nil
+}
+
+func citedDocumentIDs(rep report.Report) []int64 {
+	var docs []int64
+	seen := map[int64]bool{}
+	for _, src := range rep.Sources {
+		if src.DocumentID != 0 && !seen[src.DocumentID] {
+			seen[src.DocumentID] = true
+			docs = append(docs, src.DocumentID)
+		}
+	}
+	return docs
+}
+
+func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model.Chain, maxCost float64) (evals.BaselineResult, error) {
+	svc, err := stack.NewResearchService(d.cfg, d.st, d.retriever, chain, d.log.Handler())
+	if err != nil {
+		return evals.BaselineResult{}, err
+	}
+	if d.apiOptions.enabled() {
+		drv, derr := newAPIResearchDriver(d.cfg, svc, d.apiOptions, nil)
+		if derr != nil {
+			return evals.BaselineResult{}, derr
+		}
+		return runResearchBaseline(ctx, d, chain, drv, maxCost)
+	}
+	return runResearchBaseline(ctx, d, chain, researchServiceDriver{svc: svc}, maxCost)
+}
+
+func runResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model.Chain, driver researchJobDriver, maxCost float64) (evals.BaselineResult, error) {
+	ctx = auth.WithLimitExempt(model.WithoutSubject(ctx))
+	var timing *timingRecorder
+	if api, isAPI := driver.(*apiResearchDriver); isAPI {
+		timing = newTimingRecorder()
+		api.timing = timing
+		defer func() { _ = timing.write(d.outDir) }()
+	}
+	out := evals.BaselineResult{Baseline: evals.BaselineResearch}
+	judge := evals.NewRunner(evals.Options{
+		Set: d.set, Chain: chain, Prompts: internprompts.Loader{}, Log: d.log,
+		Prices:    d.priceTable(),
+		MaxCost:   evals.USD(maxCost),
+		JudgeRole: model.RoleUtility,
+	})
+
+	owner := "eval-" + evals.HashFilePath(d.setPath)
+	prices := d.priceTable()
+	spent := 0.0
+	finished := make(map[string]finishedJob, len(d.set.Questions))
+	for _, q := range d.set.Questions {
+		if !q.Scorable() || q.Mode != evals.ModeResearch {
+			switch {
+			case !q.Scorable():
+				out.Notes = append(out.Notes, fmt.Sprintf("%s: skipped, class %q cannot be scored", q.ID, q.Class))
 			default:
 				out.Notes = append(out.Notes, fmt.Sprintf("%s: skipped, mode is %q not %q", q.ID, q.Mode, evals.ModeResearch))
 			}
@@ -661,11 +974,17 @@ func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model
 			out.Notes = append(out.Notes, fmt.Sprintf("%s: start: %v", q.ID, err))
 			continue
 		}
-		state, derr := driveResearchJob(ctx, driver, owner, job)
+		state, derr := driveResearchJobTimed(ctx, driver, owner, job, timing, q)
 		if derr != nil {
 			out.Notes = append(out.Notes, fmt.Sprintf("%s: %v", q.ID, derr))
+			spent += researchJobSpend(ctx, driver, job.ID)
 			continue
 		}
+		jobSpend, serr := driver.Spend(ctx, job.ID)
+		if serr != nil {
+			out.Notes = append(out.Notes, fmt.Sprintf("%s: spend could not be read: %v", q.ID, serr))
+		}
+		spent += jobSpend
 		if state != "done" {
 			out.Notes = append(out.Notes, fmt.Sprintf("%s: finished in %q, so its report was not scored", q.ID, state))
 			continue
@@ -723,12 +1042,8 @@ func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model
 			out.Notes = append(out.Notes, fmt.Sprintf("%s: its debug bundle could not be written: %v", q.ID, berr))
 		}
 
-		cost := evals.Cost(ans, model.NewPricesFromConfig(d.cfg.Models))
-		jobCost := d.cfg.ResearchJobBudgetUSD
-		if jobCost <= 0 {
-			jobCost = 0.25
-		}
-		spent += cost + jobCost
+		cost := evals.Cost(ans, prices)
+		spent += cost
 	}
 	out.CostUSD = spent
 	out.Dimensions = dimensionRatesOf(out.Answers)
@@ -775,7 +1090,10 @@ func resolveGold(ctx context.Context, st *store.Store, keys []string) (map[strin
 		}
 		id, err := st.FindDocument(ctx, provider, externalID)
 		if err != nil {
-			return nil, fmt.Errorf("gold %q is not in the corpus: %w", key, err)
+			if errors.Is(err, pgx.ErrNoRows) {
+				continue
+			}
+			return nil, fmt.Errorf("gold %q lookup failed: %w", key, err)
 		}
 		ref := evals.DocumentRef{DocumentID: id, Provider: provider, ExternalID: externalID}
 		if meta, merr := st.GetDocumentMeta(ctx, id); merr == nil {
@@ -785,6 +1103,18 @@ func resolveGold(ctx context.Context, st *store.Store, keys []string) (map[strin
 		out[key] = ref
 	}
 	return out, nil
+}
+
+func goldWarnings(ctx context.Context, st *store.Store, set evals.Set) []string {
+	keys := evals.GoldKeys(set)
+	if len(keys) == 0 {
+		return nil
+	}
+	found, err := resolveGold(ctx, st, keys)
+	if err != nil {
+		return []string{fmt.Sprintf("gold documents could not be checked: %v", err)}
+	}
+	return evals.MissingGoldWarnings(set, found)
 }
 
 func nameDocument(ctx context.Context, st *store.Store, id int64) (evals.DocumentRef, bool) {
@@ -1040,6 +1370,7 @@ func evalCompare(
 			SetQuestions:   len(d.set.Questions),
 		},
 		Comparison: cmp,
+		Warnings:   goldWarnings(ctx, d.st, d.set),
 	}
 	// A comparison builds its answers per arm, so there is no chain at the end to ask
 	// which judge scored them. Reading it off the answers is what lets the report name
@@ -1063,7 +1394,7 @@ func evalCompare(
 func comparableQuestions(set evals.Set) int {
 	n := 0
 	for _, q := range set.Questions {
-		if q.Answerable() {
+		if q.Scorable() {
 			n++
 		}
 	}
@@ -1199,6 +1530,54 @@ func databaseLabel(raw string) string {
 		db = "?"
 	}
 	return fmt.Sprintf("host %s, database %s", u.Host, db)
+}
+
+func databaseHint(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() != "db" {
+		return ""
+	}
+	port := u.Port()
+	if port == "" {
+		port = "5432"
+	}
+	return fmt.Sprintf(" (Compose service host \"db\" does not resolve on the host; point TRIBUTARY_DB__URL at 127.0.0.1:%s)", port)
+}
+
+func composeHostURL(raw string) (string, bool) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() != "db" {
+		return raw, false
+	}
+	port := u.Port()
+	if port == "" {
+		port = "5432"
+	}
+	u.Host = net.JoinHostPort("127.0.0.1", port)
+	return u.String(), true
+}
+
+func preflightDatabase(ctx context.Context, raw string) (string, error) {
+	pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := pingDatabase(pingCtx, raw); err == nil {
+		return raw, nil
+	}
+	if loopback, ok := composeHostURL(raw); ok {
+		if err := pingDatabase(pingCtx, loopback); err == nil {
+			return loopback, nil
+		}
+	}
+	return raw, fmt.Errorf("database unavailable (%s)%s", databaseLabel(raw), databaseHint(raw))
+}
+
+func pingDatabase(ctx context.Context, raw string) error {
+	st, err := store.Open(ctx, raw)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	return st.Ping(ctx)
 }
 
 // evalLabelSheet writes the two files a person needs to label answers.
@@ -1524,7 +1903,6 @@ func (g *groupFlag) Set(v string) error {
 	return nil
 }
 
-// evalCompareRuns reports ranges across several runs and says whether two groups differ.
 func evalCompareRuns(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("eval compare", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -1581,7 +1959,6 @@ func evalCompareRuns(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// readReports loads every report.json under dir, one tree deep.
 func readReports(dir string) ([]evals.RunSample, error) {
 	var out []evals.RunSample
 	entries, err := os.ReadDir(dir)

@@ -99,7 +99,7 @@ func DraftPlanScoped(ctx context.Context, m model.Model, loader prompts.Loader, 
 	if errors.Is(err, model.ErrSubjectKeyMissing) {
 		return Plan{}, err
 	}
-	retry := prompt + "\n\nThe previous draft was rejected: " + err.Error() + "\nReturn a corrected JSON object."
+	retry := prompt + "\n\n" + planRetryCorrection(err)
 	plan, err = completePlan(ctx, m, retry, methods)
 	if err != nil {
 		return Plan{}, err
@@ -111,12 +111,23 @@ func DraftPlanScoped(ctx context.Context, m model.Model, loader prompts.Loader, 
 	return plan, nil
 }
 
+func planRetryCorrection(err error) string {
+	correction := "The previous draft was rejected: " + err.Error() + "\nReturn a corrected JSON object."
+	if err != nil && strings.Contains(err.Error(), "at least two works") {
+		correction += "\nname the works you will compare, not only the person"
+	}
+	return correction
+}
+
 func completePlan(ctx context.Context, m model.Model, prompt string, methods []string) (Plan, error) {
+	zero := 0.0
 	resp, err := m.Generate(ctx, model.GenerateRequest{
-		Messages:   []model.Message{{Role: "user", Content: prompt}},
-		MaxTokens:  24_000,
-		Role:       model.RoleUtility,
-		AllowShort: true,
+		Messages:    []model.Message{{Role: "user", Content: prompt}},
+		MaxTokens:   24_000,
+		Role:        model.RoleUtility,
+		AllowShort:  true,
+		NoThinking:  true,
+		Temperature: &zero,
 	})
 	if err != nil {
 		return Plan{}, err
@@ -147,11 +158,14 @@ func RevisePlan(ctx context.Context, m model.Model, loader prompts.Loader, curre
 		return Plan{}, err
 	}
 	prompt := text + "\n\nCurrent plan:\n" + string(raw) + "\n\nWhat they want changed:\n" + instruction
+	zero := 0.0
 	resp, err := m.Generate(ctx, model.GenerateRequest{
-		Messages:   []model.Message{{Role: "user", Content: prompt}},
-		MaxTokens:  8_000,
-		Role:       model.RoleUtility,
-		AllowShort: true,
+		Messages:    []model.Message{{Role: "user", Content: prompt}},
+		MaxTokens:   8_000,
+		Role:        model.RoleUtility,
+		AllowShort:  true,
+		NoThinking:  true,
+		Temperature: &zero,
 	})
 	if err != nil {
 		return Plan{}, err

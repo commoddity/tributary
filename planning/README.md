@@ -16,10 +16,10 @@ The active stage is `v0-beta`, in [`v0-beta/`](v0-beta/):
 | F02 | Release pipeline and published container images | [`v0-beta/intents/F02.md`](v0-beta/intents/F02.md) | T08–T10 |
 | F03 | Home-server corpus database and local Compose stack | [`v0-beta/intents/F03.md`](v0-beta/intents/F03.md) | T11–T13 |
 | F04 | Simple Retrieval method | [`v0-beta/intents/F04.md`](v0-beta/intents/F04.md) | T14–T19 |
-| F05 | North Star research quality | [`v0-beta/intents/F05.md`](v0-beta/intents/F05.md) | T20–T30 |
+| F05 | North Star research quality | [`v0-beta/intents/F05.md`](v0-beta/intents/F05.md) | T20–T30, T64 |
 | F06 | Public VPS deployment | [`v0-beta/intents/F06.md`](v0-beta/intents/F06.md) | T50–T55 |
 | F07 | Docs site | [`v0-beta/intents/F07.md`](v0-beta/intents/F07.md) | T31–T44 |
-| F08 | Research quality judged by people who asked the questions | [`v0-beta/intents/F08.md`](v0-beta/intents/F08.md) | T45–T49 |
+| F08 | Research quality judged by people who asked the questions | [`v0-beta/intents/F08.md`](v0-beta/intents/F08.md) | T45–T62 |
 
 The sequence of record is [`v0-beta/phases/INDEX.md`](v0-beta/phases/INDEX.md). Each feature runs `/grill-me` (confirms the intent) → `/setup-tasks` (assigns the next T numbers in feature order) → `/build-entire-feature`.
 

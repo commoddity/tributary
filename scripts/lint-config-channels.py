@@ -31,6 +31,7 @@ SECRET = {
     "TRIBUTARY_EMBED__BULK_API_KEY": "an API key",
     "TRIBUTARY_RERANK__API_KEY": "an API key",
     "TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_SECRET": "a client secret",
+    "TRIBUTARY_IDENTITY__EVAL_CLIENT_SECRET": "a client secret",
     "TRIBUTARY_WEB_AUTH__CLIENT_SECRET": "a client secret",
     "TRIBUTARY_KEYS__ENCRYPTION_KEY": "a key-encryption secret",
 }
@@ -67,11 +68,12 @@ def find(env_keys: list[str], compose: list[tuple[str, str]]) -> list[str]:
 
 
 def read_env_keys(text: str) -> list[str]:
-    start = text.find("var envKeys = map[string]string{")
+    start = text.find("func applyEnvironment(")
     if start < 0:
         return []
-    end = text.find("\n}", start)
-    return ENV_ENTRY.findall(text[start:end])
+    end = text.find("\n\treturn nil\n}", start)
+    body = text[start:end] if end >= 0 else text[start:]
+    return sorted(set(re.findall(r'case "(TRIBUTARY_[A-Z0-9_]+)"', body)))
 
 
 def read_compose(directory: pathlib.Path) -> list[tuple[str, str]]:
@@ -104,6 +106,7 @@ def selftest() -> int:
         ("a compose secret", [], [("c.yaml", "TRIBUTARY_EMBED__API_KEY")], 0),
         ("a model API key", ["TRIBUTARY_MODELS__DEEPSEEK_API_KEY"], [], 0),
         ("the key encryption secret", ["TRIBUTARY_KEYS__ENCRYPTION_KEY"], [], 0),
+        ("the eval client secret", ["TRIBUTARY_IDENTITY__EVAL_CLIENT_SECRET"], [], 0),
         ("the config path", [], [("c.yaml", "TRIBUTARY_CONFIG")], 0),
         ("a novel non-secret key", ["TRIBUTARY_WHATEVER__THING"], [], 1),
     ]

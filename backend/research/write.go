@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/commoddity/tributary/backend/clarify"
 	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/model"
 	"github.com/commoddity/tributary/backend/prompts"
@@ -151,7 +152,9 @@ type WriteDeps struct {
 	Method     func(name string) (sections skills.Sections)
 	Scope      *SubQuestionScope
 	// PassageText resolves a cited chunk to the text the writer should read.
-	PassageText func(ctx context.Context, chunkID int64) (string, bool)
+	PassageText        func(ctx context.Context, chunkID int64) (string, bool)
+	WriterNoThinking   bool
+	ReviewerNoThinking bool
 }
 
 func evidenceProvenance(row store.EvidenceRow) string {
@@ -163,7 +166,7 @@ func evidenceProvenance(row store.EvidenceRow) string {
 		parts = append(parts, row.Kind)
 	}
 	if row.PublishedAt != nil {
-		parts = append(parts, row.PublishedAt.UTC().Format("2006"))
+		parts = append(parts, row.PublishedAt.UTC().Format("2006-01-02"))
 	}
 	if path := strings.Join(row.SectionPath, " > "); strings.TrimSpace(path) != "" {
 		parts = append(parts, path)
@@ -190,6 +193,12 @@ type ReportStore interface {
 
 func evidenceBlock(ctx context.Context, rows []store.EvidenceRow, d WriteDeps) string {
 	var b strings.Builder
+	firstByDoc := make(map[int64]int64, len(rows))
+	for _, row := range rows {
+		if _, seen := firstByDoc[row.DocumentID]; !seen && row.DocumentID != 0 {
+			firstByDoc[row.DocumentID] = row.ChunkID
+		}
+	}
 	for _, row := range rows {
 		text := row.Quote
 		if d.PassageText != nil {
@@ -200,6 +209,9 @@ func evidenceBlock(ctx context.Context, rows []store.EvidenceRow, d WriteDeps) s
 		fmt.Fprintf(&b, "\n[%d] %s · %s\n", row.ChunkID, row.SourceName, row.Title)
 		if prov := evidenceProvenance(row); prov != "" {
 			fmt.Fprintf(&b, "%s\n", prov)
+		}
+		if first, ok := firstByDoc[row.DocumentID]; ok && first != row.ChunkID {
+			fmt.Fprintf(&b, "Same document as [%d], a different passage: cite this id only for what this passage says.\n", first)
 		}
 		if len(text) > evidenceContextChars {
 			fmt.Fprintf(&b, "%s (clipped)\n", clip(text, evidenceContextChars))
@@ -292,7 +304,7 @@ func acceptDraft(job store.ResearchJob, plan Plan, draft writeDraft, sources map
 func repairDraft(ctx context.Context, d WriteDeps, job store.ResearchJob, plan Plan, retry string, sources map[int64]report.Source, unread map[string]bool) (report.Report, error) {
 	resp, err := d.Model.Generate(ctx, model.GenerateRequest{
 		Messages: []model.Message{{Role: "user", Content: retry}}, MaxTokens: writeTokens(len(retry)),
-		Role: model.RoleChat, AllowShort: true,
+		Role: model.RoleChat, AllowShort: true, NoThinking: d.WriterNoThinking,
 	})
 	if err != nil {
 		return report.Report{}, err
@@ -338,6 +350,9 @@ func unreadByTitle(plan Plan, rows []store.EvidenceRow) (map[string]bool, []stri
 	read := make(map[string]bool, len(rows))
 	for _, row := range rows {
 		read[strings.ToLower(strings.TrimSpace(row.Title))] = true
+		if source := strings.ToLower(strings.TrimSpace(row.SourceName)); source != "" {
+			read[source] = true
+		}
 	}
 	var skip map[string]bool
 	var names []string
@@ -416,7 +431,7 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 		Messages:   []model.Message{{Role: "user", Content: promptText}},
 		MaxTokens:  writeTokens(len(promptText)),
 		Role:       model.RoleChat,
-		AllowShort: true,
+		AllowShort: true, NoThinking: d.WriterNoThinking,
 	})
 	if err != nil {
 		return report.Report{}, err
@@ -427,14 +442,14 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 		if bigger > 32_000 {
 			bigger = 32_000
 		}
-		if bigger > writeTokens(len(promptText)) {
-			if again, serr := d.Model.Generate(ctx, model.GenerateRequest{
-				Messages:  []model.Message{{Role: "user", Content: promptText}},
-				MaxTokens: bigger, Role: model.RoleChat, AllowShort: true,
-			}); serr == nil && again.FinishReason != "length" {
-				if redraft, perr := parseDraft(again.Text); perr == nil {
-					draft, err = redraft, nil
-				}
+		effort := model.ReasoningEffortLow
+		if again, serr := d.Model.Generate(ctx, model.GenerateRequest{
+			Messages:  []model.Message{{Role: "user", Content: promptText}},
+			MaxTokens: bigger, Role: model.RoleChat, AllowShort: true,
+			ReasoningEffort: effort, NoThinking: d.WriterNoThinking,
+		}); serr == nil && again.FinishReason != "length" {
+			if redraft, perr := parseDraft(again.Text); perr == nil {
+				draft, err = redraft, nil
 			}
 		}
 	}
@@ -456,6 +471,11 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 			"\nReorganise the sections to match the method above."
 		if fixed, rerr := repairDraft(ctx, d, job, plan, retry, sources, unread); rerr == nil {
 			rep, err = fixed, nil
+		}
+	}
+	if err == nil {
+		if fixed, changed := repairGrounding(ctx, d, job, plan, b.String(), rep, rows, sources, unread); changed {
+			rep = fixed
 		}
 	}
 	if err != nil {
@@ -530,6 +550,7 @@ func Review(ctx context.Context, job store.ResearchJob, plan Plan, rep report.Re
 		MaxTokens:       reviewTokens(len(reviewPrompt)),
 		Role:            model.RoleUtility,
 		ReasoningEffort: model.ReasoningEffortLow,
+		NoThinking:      d.ReviewerNoThinking,
 		AllowShort:      true,
 	})
 	if err != nil {
@@ -569,7 +590,7 @@ func scopeOf(job store.ResearchJob, plan Plan) *report.Scope {
 	}
 	if job.Method == methodCompareSources {
 		for _, concept := range plan.Concepts {
-			if isSourceKind(concept.Kind) {
+			if isWorkKind(concept.Kind) {
 				scope.Works = append(scope.Works, concept.Term)
 			}
 		}
@@ -692,20 +713,27 @@ func assemble(job store.ResearchJob, plan Plan, draft writeDraft, rows map[int64
 		rep.Synthesis = append(rep.Synthesis, blocks...)
 	}
 	for _, contradiction := range draft.Contradictions {
-		idA, okA := firstEvidenceID(contradiction.EvidenceA, c)
-		idB, okB := firstEvidenceID(contradiction.EvidenceB, c)
-		if !okA || !okB || sameSourceWork(c.rows[canonicalID(idA, c)], c.rows[canonicalID(idB, c)]) {
+		idsA := validEvidenceIDs(contradiction.EvidenceA, c)
+		idsB := validEvidenceIDs(contradiction.EvidenceB, c)
+		if len(idsA) == 0 || len(idsB) == 0 || sameSourceWork(c.rows[idsA[0]], c.rows[idsB[0]]) {
 			continue
 		}
-		a, okA := c.number(idA)
-		b, okB := c.number(idB)
+		if clarify.SameEvidenceSides(idsA, idsB) || clarify.VagueContradictionSubject(contradiction.Note) {
+			continue
+		}
+		numbersA := c.numberIDs(idsA)
+		numbersB := c.numberIDs(idsB)
+		if len(numbersA) == 0 || len(numbersB) == 0 {
+			continue
+		}
 		claimA := tidyAfterDroppedMarker(strings.TrimSpace(rewriteIDs(contradiction.ClaimA, c)))
 		claimB := tidyAfterDroppedMarker(strings.TrimSpace(rewriteIDs(contradiction.ClaimB, c)))
-		if !okA || !okB || claimA == "" || claimB == "" {
+		if claimA == "" || claimB == "" {
 			continue
 		}
 		rep.Contradictions = append(rep.Contradictions, report.Contradiction{
-			ClaimA: claimA, EvidenceA: a, ClaimB: claimB, EvidenceB: b, Note: contradiction.Note,
+			ClaimA: claimA, EvidenceA: numbersA[0], ClaimB: claimB, EvidenceB: numbersB[0],
+			ExtraA: numbersA[1:], ExtraB: numbersB[1:], Note: contradiction.Note,
 		})
 	}
 	for _, question := range draft.OpenQuestions {
@@ -728,14 +756,32 @@ func sourceDedupeKey(src report.Source) string {
 	return q
 }
 
-func firstEvidenceID(ids []int64, c *citer) (int64, bool) {
+func validEvidenceIDs(ids []int64, c *citer) []int64 {
+	out := make([]int64, 0, len(ids))
+	seen := make(map[int64]bool, len(ids))
 	for _, id := range ids {
 		canon := canonicalID(id, c)
-		if _, exists := c.rows[canon]; exists {
-			return canon, true
+		if _, exists := c.rows[canon]; !exists || seen[canon] {
+			continue
 		}
+		seen[canon] = true
+		out = append(out, canon)
 	}
-	return 0, false
+	return out
+}
+
+func (c *citer) numberIDs(ids []int64) []int {
+	out := make([]int, 0, len(ids))
+	seen := make(map[int]bool, len(ids))
+	for _, id := range ids {
+		n, ok := c.number(id)
+		if !ok || seen[n] {
+			continue
+		}
+		seen[n] = true
+		out = append(out, n)
+	}
+	return out
 }
 
 func canonicalID(id int64, c *citer) int64 {

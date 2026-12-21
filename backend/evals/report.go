@@ -37,6 +37,7 @@ type Report struct {
 	// Skipped lists questions the cost cap prevented, so a partial run cannot be
 	// mistaken for a complete one.
 	Skipped      []string `json:"skipped,omitempty"`
+	Warnings     []string `json:"warnings,omitempty"`
 	TotalCostUSD float64  `json:"total_cost_usd"`
 	Failed       int      `json:"failed_questions"`
 	PassCount    int      `json:"passed_dimensions"`
@@ -220,6 +221,18 @@ func (r Report) Markdown() string {
 
 	if len(r.Skipped) > 0 {
 		fmt.Fprintf(&b, "**Skipped at the cost cap: %s.**\n\n", strings.Join(r.Skipped, ", "))
+	}
+
+	warnings := r.Warnings
+	if len(warnings) == 0 && r.Retrieval != nil {
+		warnings = r.Retrieval.Warnings
+	}
+	if len(warnings) > 0 {
+		b.WriteString("**Warnings.**\n\n")
+		for _, w := range warnings {
+			fmt.Fprintf(&b, "- %s\n", w)
+		}
+		b.WriteString("\n")
 	}
 
 	if r.Retrieval != nil && r.Retrieval.Scores != nil {
@@ -617,8 +630,6 @@ func writeTypeBreakdown(b *strings.Builder, m map[string]*Scores) {
 	writeBreakdown(b, "By content type", m)
 }
 
-// sortedCutoffs returns Cutoffs in ascending depth, independent of declaration
-// order, so the rendered tables never reorder.
 func sortedCutoffs() []int {
 	out := append([]int(nil), Cutoffs...)
 	sort.Ints(out)

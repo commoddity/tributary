@@ -11,7 +11,9 @@ requires:
 
 Name the works being compared and the claim each one is being asked about. Name either two
 or more works, or none to compare whatever the corpus holds: one named work cannot be
-compared with anything, so the plan is refused. Write the sub-questions so they ask how the
+compared with anything, so the plan is refused. When the question names a person or actor,
+still name at least two works to compare (or none); naming only the person is a single
+source and is refused. Write the sub-questions so they ask how the
 works compare, not what each one says in isolation. Where two formulations disagree, put
 both in the plan and leave the disagreement open rather than resolving it here.
 

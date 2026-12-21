@@ -424,8 +424,10 @@ export type ResearchReport = {
   contradictions: {
     claim_a: string
     evidence_a: number
+    extra_a?: number[]
     claim_b: string
     evidence_b: number
+    extra_b?: number[]
     note: string
   }[]
   open_questions: string[]

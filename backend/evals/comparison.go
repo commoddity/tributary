@@ -246,10 +246,12 @@ func baselineRank(b Baseline) int {
 	switch b {
 	case BaselineResearch:
 		return 0
-	case BaselineGrounded:
+	case BaselineClarification:
 		return 1
-	case BaselinePlainLLM:
+	case BaselineGrounded:
 		return 2
+	case BaselinePlainLLM:
+		return 3
 	}
 	return 9
 }

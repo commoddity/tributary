@@ -24,7 +24,7 @@ func TestEvidenceProvenance_namesWhatThePassageIs(t *testing.T) {
 			Authors: []string{"Karl Marx"}, Kind: "book", PublishedAt: &published,
 			SectionPath: []string{"Chapter 10: The Working Day"},
 		},
-		want: []string{"Karl Marx", "book", "1887", "Chapter 10: The Working Day"},
+		want: []string{"Karl Marx", "book", "1887-01-01", "Chapter 10: The Working Day"},
 	}, {
 		name: "a curriculum quoting a primary text still reads as curriculum",
 		row: store.EvidenceRow{

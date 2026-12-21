@@ -102,8 +102,18 @@ func TestAttributionIssues_vagueSubject(t *testing.T) {
 			want: 0,
 		},
 		{
+			name: "a limitation about what the passages do not examine is allowed",
+			in:   `One claim reports a defence of colonialism and the other a general account; the passages do not examine the same colonies.`,
+			want: 0,
+		},
+		{
 			name: "the closing limitation is allowed",
 			in:   `The corpus does not establish that any observed rise measures socialisation.`,
+			want: 0,
+		},
+		{
+			name: "a disagreement the corpus reports without adjudicating is a limitation",
+			in:   `Iqbal places Bourdieu on the side of the working class. The corpus reports this colonial-Algeria disagreement without adjudicating it.`,
 			want: 0,
 		},
 		{
@@ -115,6 +125,16 @@ func TestAttributionIssues_vagueSubject(t *testing.T) {
 			name: "a heading with no marker is still a label",
 			in:   "## Mechanisms named across the corpus\n\nKarl Marx establishes it [1].",
 			want: 0,
+		},
+		{
+			name: "an open question needs no citation and is not a vague subject",
+			in:   "## Open questions\n\n- How do the sources distinguish the two periods?\n\n## Findings\n\nThe passages establish the rate [1].",
+			want: 0,
+		},
+		{
+			name: "the next section after the open questions is checked again",
+			in:   "## Open questions\n\n- Which sources disagree?\n\n## Findings\n\nThe passages establish the rate.",
+			want: 1,
 		},
 	}
 	for _, tt := range tests {

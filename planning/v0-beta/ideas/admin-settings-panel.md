@@ -48,6 +48,17 @@ testers too). It should look like it belongs to the same app.
 - Loading, empty, error and busy states styled consistently with the app; no raw
   server errors shown (current rule).
 - Admin entry point visible only to `admin:manage` (e.g. in the settings menu).
+- **Future Beta feedback section** (planned in F08): a section listing collected beta
+  feedback responses (report survey summaries, citation ratings, unavailable-data flags)
+  with a detail view for one self-contained snapshot and an export action producing the
+  JSONL bundle. F08 delivers the admin API and CLI export only; this panel section is
+  not built in F08.
+
+## Ordering (decided 2026-12-18)
+
+Scheduled after F08 (whose admin API and CLI export it consumes for the Beta feedback
+section) and after [`styling-improvements.md`](styling-improvements.md), whose floating
+chrome and settings menu the panel is built in.
 
 ## Open questions
 

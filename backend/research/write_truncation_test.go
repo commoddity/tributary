@@ -15,6 +15,7 @@ import (
 type truncatingModel struct {
 	first, second string
 	budgets       []int
+	efforts       []model.ReasoningEffort
 	calls         int
 	// stopFirst makes the first answer a complete one, so a test can check that an
 	// answer which is not truncated is not retried.
@@ -23,6 +24,7 @@ type truncatingModel struct {
 
 func (m *truncatingModel) Generate(_ context.Context, req model.GenerateRequest) (model.GenerateResponse, error) {
 	m.budgets = append(m.budgets, req.MaxTokens)
+	m.efforts = append(m.efforts, req.ReasoningEffort)
 	m.calls++
 	if m.calls == 1 {
 		reason := "length"
@@ -68,6 +70,38 @@ func TestWrite_retriesWhenTheReportIsCutOff(t *testing.T) {
 	}
 	if !strings.Contains(rep.Markdown(), "A relation [1].") {
 		t.Fatalf("the retried report did not survive:\n%s", rep.Markdown())
+	}
+}
+
+func TestWrite_retriesAtTheCeilingWithLowReasoningEffort(t *testing.T) {
+	rows := make([]store.EvidenceRow, 0, 20)
+	for i := 0; i < 20; i++ {
+		rows = append(rows, store.EvidenceRow{
+			ChunkID: int64(200 + i), DocumentID: 42, Title: "River Notes", SourceName: "Example",
+			Quote: strings.Repeat("a passage of evidence about the river. ", 60), Kind: "article",
+		})
+	}
+	good := `{"summary":"It narrowed [200].","sections":[{"sub_question_id":"q1","title":"Early",` +
+		`"paragraphs":["A relation [200]."],"evidence":[[200]]}],"synthesis":null,` +
+		`"contradictions":[],"open_questions":[]}`
+	fake := &truncatingModel{first: good[:len(good)/2], second: good}
+
+	_, err := Write(context.Background(), store.ResearchJob{
+		ID: uuidMust(t), Question: "q", Method: "literature-review",
+	}, samplePlan(), 1, WriteDeps{
+		Model: fake, Loader: prompts.Loader{}, Store: &reportMem{rows: rows},
+	})
+	if err != nil {
+		t.Fatalf("a report cut off at the ceiling was not retried: %v", err)
+	}
+	if fake.calls != 2 {
+		t.Fatalf("calls = %d, want 2: a length stop at the ceiling is retried", fake.calls)
+	}
+	if fake.budgets[0] != 32_000 {
+		t.Fatalf("first budget = %d, want the 32000 ceiling so this tests the clamped retry", fake.budgets[0])
+	}
+	if fake.efforts[1] != model.ReasoningEffortLow {
+		t.Fatalf("retry reasoning effort = %q, want %q", fake.efforts[1], model.ReasoningEffortLow)
 	}
 }
 

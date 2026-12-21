@@ -110,8 +110,10 @@ export type ResearchTurnPayload = {
   contradictions?: {
     claim_a: string;
     evidence_a: number;
+    extra_a?: number[];
     claim_b: string;
     evidence_b: number;
+    extra_b?: number[];
     note: string;
   }[];
   open_questions?: string[];
@@ -285,7 +287,7 @@ export type FacetsResponse = {
   sources: { id: string; name: string; count: number }[];
   kinds: { kind: string; count: number }[];
   dates: { month: string; count: number }[];
-  counts: { documents: number };
+  counts: { documents: number; journalism: number };
 };
 
 export async function listFacets(): Promise<FacetsResponse> {

@@ -34,6 +34,7 @@ type Transition struct {
 	FollowUpOnly bool
 	// OnReviewCap marks the review edge, which a third round may not take.
 	OnReviewCap bool
+	RewriteCap  bool
 	DirectOnly  bool
 }
 
@@ -47,7 +48,7 @@ var Transitions = []Transition{
 	{From: Writing, To: Reviewing},
 	{From: Reviewing, To: Done},
 	{From: Reviewing, To: Harvesting, OnReviewCap: true},
-	{From: Reviewing, To: Writing, OnReviewCap: true},
+	{From: Reviewing, To: Writing, OnReviewCap: true, RewriteCap: true},
 	{From: Planning, To: Done, DirectOnly: true},
 }
 
@@ -77,21 +78,44 @@ func AllowedFor(method string, from, to State, reviewRounds int, followUp bool) 
 		if t.FollowUpOnly && !followUp {
 			continue
 		}
-		if t.OnReviewCap && reviewRounds >= 2 {
-			return fmt.Errorf("%w: %d rounds already used", ErrReviewCap, reviewRounds)
+		if t.OnReviewCap {
+			limit := 2
+			if t.RewriteCap {
+				limit = rewriteRoundCap
+			}
+			if reviewRounds >= limit {
+				return fmt.Errorf("%w: %d rounds already used", ErrReviewCap, reviewRounds)
+			}
 		}
 		return nil
 	}
 	return fmt.Errorf("%w: %s to %s", ErrTransition, from, to)
 }
 
-// BudgetRoute is where a job goes when spend passes its budget.
-// Evidence already gathered is written up. None means the job has failed.
-func BudgetRoute(evidenceCount int) State {
-	if evidenceCount > 0 {
-		return Writing
+// BudgetRoute is where a job goes when spend passes its budget. The route is
+// always legal from the current state: writing finishes in reviewing so its saved
+// report survives, reviewing finishes done, and harvesting writes only when it
+// already has evidence. Anything else fails.
+func BudgetRoute(from State, evidenceCount int) State {
+	switch from {
+	case Writing:
+		if evidenceCount > 0 {
+			return Reviewing
+		}
+		return Failed
+	case Reviewing:
+		if evidenceCount > 0 {
+			return Done
+		}
+		return Failed
+	case Harvesting:
+		if evidenceCount > 0 {
+			return Writing
+		}
+		return Failed
+	default:
+		return Failed
 	}
-	return Failed
 }
 
 // Terminal is a state with no exit.

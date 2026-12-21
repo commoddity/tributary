@@ -73,7 +73,11 @@ func migrateRun(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail("migrations", "migrations failed: "+err.Error())
 	}
-	s, err := store.Open(ctx, cfg.DatabaseURL)
+	dbURL, err := preflightDatabase(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return fail("unavailable", "database unavailable")
+	}
+	s, err := store.Open(ctx, dbURL)
 	if err != nil {
 		return fail("unavailable", "database unavailable")
 	}

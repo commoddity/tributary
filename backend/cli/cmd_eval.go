@@ -25,6 +25,9 @@ func (r *runtime) cmdEval() *cobra.Command {
 			c.Flags().String("baselines", "", "baselines to compare against")
 			c.Flags().String("models", "", "chat models to sweep")
 			c.Flags().String("rerankers", "", "rerankers to sweep")
+			c.Flags().String("api-url", "", "live API base URL for API-mode eval (profiling)")
+			c.Flags().String("api-client-id", "", "client id for API-mode eval")
+			c.Flags().String("api-client-secret", "", "client secret for API-mode eval")
 		}),
 		r.legacyCmd("labels", "Write a calibration skeleton for a set", evalLabels, func(c *cobra.Command) {
 			c.Flags().String("set", "", "question set YAML")
@@ -78,6 +81,18 @@ func (r *runtime) cmdEval() *cobra.Command {
 		r.legacyCmd("compare", "Compare metric ranges across labeled run groups", evalCompareRuns, func(c *cobra.Command) {
 			c.Flags().StringArray("group", nil, "LABEL=DIR (repeatable)")
 			c.Flags().String("metric", "recall@5", "metric to compare")
+		}),
+		r.legacyCmd("regression", "Run a cap-bounded regression pass", evalRegression, func(c *cobra.Command) {
+			c.Flags().String("config", "", "config file")
+			c.Flags().String("set", "", "question set YAML")
+			c.Flags().String("out", "", "output directory")
+			c.Flags().Float64("max-cost", 0, "maximum spend in USD")
+			c.Flags().String("baselines", string(evals.BaselineResearch), "baselines to run")
+			c.Flags().String("judge-role", string(model.RoleUtility), "model role used for judging")
+			c.Flags().Bool("dry-run", false, "print the plan and exit without calling a model")
+			c.Flags().String("api-url", "", "live API base URL for API-mode eval (profiling)")
+			c.Flags().String("api-client-id", "", "client id for API-mode eval")
+			c.Flags().String("api-client-secret", "", "client secret for API-mode eval")
 		}),
 		r.legacyCmd("ingest", "Score EPUB extraction shapes before an import", evalIngest, func(c *cobra.Command) {
 			c.Flags().String("manifest", "", "JSONL manifest of local file items")

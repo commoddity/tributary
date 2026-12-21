@@ -3,6 +3,7 @@ package research
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -339,13 +340,16 @@ func TestWriteKeepsTheMarkerAfterItsClaim(t *testing.T) {
 	}
 }
 
-func TestALengthStopAtTheCeilingIsNotRetriedIdentically(t *testing.T) {
+func TestALengthStopAtTheCeilingRetriesWithLowReasoningEffort(t *testing.T) {
 	fake := &lengthModel{}
 	deps := WriteDeps{Model: fake, Loader: prompts.Loader{}, Store: &bigEvidenceStore{}}
 	job := store.ResearchJob{ID: uuid.New(), Question: "Q"}
 	_, _ = Write(context.Background(), job, samplePlan(), 1, deps)
-	if fake.calls != 1 {
-		t.Fatalf("calls = %d, want 1: a retry at the ceiling resends the identical request, so it cannot differ", fake.calls)
+	if fake.calls != 2 {
+		t.Fatalf("calls = %d, want 2: a length stop at the ceiling is retried at a lower reasoning effort", fake.calls)
+	}
+	if fake.reasoning[1] != model.ReasoningEffortLow {
+		t.Fatalf("retry reasoning effort = %q, want %q", fake.reasoning[1], model.ReasoningEffortLow)
 	}
 }
 
@@ -362,10 +366,14 @@ func (bigEvidenceStore) EvidenceRows(context.Context, uuid.UUID) ([]store.Eviden
 	return rows, nil
 }
 
-type lengthModel struct{ calls int }
+type lengthModel struct {
+	calls     int
+	reasoning []model.ReasoningEffort
+}
 
-func (m *lengthModel) Generate(context.Context, model.GenerateRequest) (model.GenerateResponse, error) {
+func (m *lengthModel) Generate(_ context.Context, req model.GenerateRequest) (model.GenerateResponse, error) {
 	m.calls++
+	m.reasoning = append(m.reasoning, req.ReasoningEffort)
 	return model.GenerateResponse{Text: "", FinishReason: "length"}, nil
 }
 
@@ -386,5 +394,56 @@ func TestTheWriterBudgetGrowsWithItsPrompt(t *testing.T) {
 	}
 	if small < 8_000 {
 		t.Fatalf("a short prompt was starved: %d", small)
+	}
+}
+
+func TestContradictionKeepsEveryEvidenceIDOnEachSide(t *testing.T) {
+	rows := []store.EvidenceRow{
+		{ChunkID: 101, DocumentID: 1, Title: "First Work", Quote: "The proletariat leads."},
+		{ChunkID: 102, DocumentID: 1, Title: "First Work", Quote: "The peasantry is dispersed."},
+		{ChunkID: 201, DocumentID: 2, Title: "Second Work", Quote: "The peasantry leads."},
+		{ChunkID: 202, DocumentID: 2, Title: "Second Work", Quote: "The workers are scarce."},
+	}
+	draft, err := parseDraft(`{
+  "summary": "One claim [101] against another [201].",
+  "sections": [{"sub_question_id":"q1","title":"Argument","paragraphs":["They disagree [101]. [201]."],"evidence":[[101],[201]]}],
+  "synthesis": null,
+  "contradictions": [{
+    "claim_a": "The proletariat leads and the peasantry is dispersed.", "evidence_a": [101, 102],
+    "claim_b": "The peasantry leads and the workers are scarce.", "evidence_b": [201, 202],
+    "note": "Two works disagree."
+  }],
+  "open_questions": []
+}`)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	rep, err := assemble(store.ResearchJob{Question: "q", Method: "compare-sources"}, samplePlan(), draft, sourcesOf(rows))
+	if err != nil {
+		t.Fatalf("assemble: %v", err)
+	}
+	if len(rep.Contradictions) != 1 {
+		t.Fatalf("contradictions = %+v, want one", rep.Contradictions)
+	}
+	c := rep.Contradictions[0]
+	gotA := c.EvidenceNumbersA()
+	gotB := c.EvidenceNumbersB()
+	if len(gotA) != 2 || len(gotB) != 2 {
+		t.Fatalf("side evidence numbers = %v / %v, want two each: %+v", gotA, gotB, c)
+	}
+	if c.EvidenceA != gotA[0] || len(c.ExtraA) != 1 || c.ExtraA[0] != gotA[1] {
+		t.Fatalf("A side primary/extra = %d / %v, want %d / [%d]", c.EvidenceA, c.ExtraA, gotA[0], gotA[1])
+	}
+	if c.EvidenceB != gotB[0] || len(c.ExtraB) != 1 || c.ExtraB[0] != gotB[1] {
+		t.Fatalf("B side primary/extra = %d / %v, want %d / [%d]", c.EvidenceB, c.ExtraB, gotB[0], gotB[1])
+	}
+	md := rep.Markdown()
+	for _, want := range []string{
+		fmt.Sprintf("[%d][%d]", gotA[0], gotA[1]),
+		fmt.Sprintf("[%d][%d]", gotB[0], gotB[1]),
+	} {
+		if !strings.Contains(md, want) {
+			t.Fatalf("the Markdown dropped %q:\n%s", want, md)
+		}
 	}
 }

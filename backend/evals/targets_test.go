@@ -250,6 +250,27 @@ func TestTargetsBlock_rendersTheRequiredHeadings(t *testing.T) {
 	}
 }
 
+func TestSenseTargetsBlock_excludesTensionsAndMechanisms(t *testing.T) {
+	doc := evals.SenseTargetsBlock(targetsQuestion())
+	if !strings.Contains(doc, "nation: a political machine; a colonial people; a spiritual discipline") {
+		t.Fatalf("sense block does not contain the sense list:\n%s", doc)
+	}
+	for _, banned := range []string{
+		"Tensions", "Tension", "Mechanisms", "Mechanism",
+		"the change is an awakening against a surrender of judgement",
+		"the movement works through the loss of shame",
+	} {
+		if strings.Contains(doc, banned) {
+			t.Fatalf("sense block leaked other dimensions via %q:\n%s", banned, doc)
+		}
+	}
+
+	plain := evals.SenseTargetsBlock(evals.Question{})
+	if !strings.Contains(plain, "names no sense distinction") {
+		t.Fatalf("a question with no sense targets got %q", plain)
+	}
+}
+
 func idsOf(checks []evals.ReadingCheck) []string {
 	out := make([]string, 0, len(checks))
 	for _, c := range checks {

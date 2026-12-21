@@ -1,6 +1,6 @@
 # T20 — Stop the write-review rewrite loop
 
-**Status**: Pending
+**Status**: Done
 **Feature**: F05
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T19
@@ -8,6 +8,13 @@
 **Layer**: L4
 **Behavior change**: yes
 **Irreversible**: no
+
+## Status History
+
+| Timestamp | Event | From | To | Details | User |
+| --------- | ----- | ---- | -- | ------- | ---- |
+| 2026-12-19 | planned | Pending | Planned | Execution plan added | |
+| 2026-12-19 | completed | InProgress | Done | Budget route and rewrite loop fixed | |
 
 ## Description
 
@@ -67,7 +74,7 @@ Related defects found while tracing the run:
 
 ## Requirements
 
-- [ ] `BudgetRoute` is state-aware (or the engine selects a budget route with the
+- [x] `BudgetRoute` is state-aware (or the engine selects a budget route with the
   current state) and always returns a state `Allowed` permits from the current state.
   The transition table (`backend/research/state.go`) allows only
   `writing → reviewing` (or `failed`), so a budget stop while in `writing` must route
@@ -75,31 +82,52 @@ Related defects found while tracing the run:
   `writing → writing` or the illegal `writing → done`. From `reviewing`, a budget stop
   must route to `done` (or `failed` if no report exists), never back to `writing`.
   From `harvesting` with evidence, `writing` remains valid; with no evidence, `failed`.
-- [ ] A budget-exhausted step always commits its spend and transition through
+- [x] A budget-exhausted step always commits its spend and transition through
   `Backend.Finish` (or fails deterministically if the transition is impossible). The
   job can never be left runnable in its current state at the old spend.
-- [ ] An illegal transition on the post-step path is surfaced as a deterministic
+- [x] An illegal transition on the post-step path is surfaced as a deterministic
   failure via `FailStep`/failure logging, never a release-and-return that lets the
   worker re-claim and repeat the same paid step.
-- [ ] A report written before budget exhaustion remains the latest report and is not
+- [x] A report written before budget exhaustion remains the latest report and is not
   overwritten or lost; if the report should be shown partial, the partial flag is set
   on a path that can actually observe budget exhaustion (do not leave a dead
   `job.Error` check).
-- [ ] Review-driven rewrite remains bounded to one rewrite round and still honors the
+- [x] Review-driven rewrite remains bounded to one rewrite round and still honors the
   review caps; a regression test reproduces the observed sequence (review with gaps
   and unsupported claims, gap harvest, one rewrite, spend over budget) and proves
   exactly one rewrite write call and a legal terminal state.
-- [ ] Unit tests cover: budget route from `writing`/`reviewing`/`harvesting` with and
+- [x] Unit tests cover: budget route from `writing`/`reviewing`/`harvesting` with and
   without evidence; `Engine.run` committing spend and ending the job when a `writing`
   step exceeds budget; illegal-transition path not leaving the job runnable; existing
   budget and review-cap tests updated for the new `BudgetRoute` signature.
-- [ ] All tests use scripted fake models/steps; no paid API call in any test.
-- [ ] `make verify` green.
+- [x] All tests use scripted fake models/steps; no paid API call in any test.
+- [x] `make verify` green.
+
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S1 | V0B F05 T20 S1 Record the operating files and phase stubs. | 30b2b100 |
+| S2 | V0B F05 T20 S2 Route budget stops through legal states. | 0a3adc8a |
+| S3 | V0B F05 T20 S3 Stop paid review and rewriting past the budget. | 517cd6c9 |
+| S4 | V0B F05 T20 S4 Document the state-aware budget route. | 389a0ea0 |
 
 ## Verification
 
-- `make verify` green.
+- `make verify` green (golangci-lint clean, comments clean, tests, web lint/build, go build).
 - Definition of done: `planning/checklists/definition-of-done.md`.
+- Added tests: `TestBudgetRoute` table with `AllowedFor`, `TestEngineBudgetFromWritingFinishesInReviewing`, `TestEngineBudgetFromReviewingFinishesDone`, `TestEngineIllegalNextSettlesFailedWithSpend`, `TestService_reviewStep_spendsNothingAtBudget`, `TestService_reviewStep_neverRewritesOverBudget`, `TestService_writeStep_marksPartialFromSpend`; updated `TestEngineReviewCap` and zero-budget review fixture.
+- Security: not applicable (no untrusted input, auth, or secrets).
+- Observability: `research_job` error log line `illegal_transition` added on the refused post-step path.
+
+## Learnings
+
+A post-step transition refused by the state machine previously released the lease without committing spend, leaving the job claimable in the same state; routing budget stops by the current state and settling refused transitions as `failed` prevents repeated paid rewrites.
+
+## Manual test
+
+1. Start a research job on the local stack with `research.job_budget_usd` set low (e.g. `0.01` in `tributary.yaml`) and approve its plan.
+2. Success looks like: the job ends in `done` or `failed` within one write and one review rather than repeating `forbidden transition: writing to writing` in `docker compose logs api`; `GET /v1/research/{id}` shows `spend_usd` committed and no further claims.
 
 ## Relevant code and tests
 
@@ -182,6 +210,50 @@ Related defects found while tracing the run:
      does not release it runnable.
 6. Update any callers and tests of `BudgetRoute`/`Allowed` signatures and keep
    `make verify` (plus `make verify-fast` during iteration) green.
+
+## Execution plan (filled by /task-1-plan)
+**Date:** 2026-12-19
+**Codebase snapshot:** `main` at 564c10fe plus S1 operating-files commit
+**Stage:** v0-beta (`planning/ACTIVE`)
+**Feature:** F05 (stage-local id)
+**Task:** T20
+**Behavior change:** yes
+**Irreversible:** no
+
+### Context for executor
+- Goal: a budget-exhausted post-step path always routes to a state `AllowedFor` permits, commits spend through `Finish`, and an illegal transition settles the job as `failed` instead of releasing it runnable. `reviewStep` must not issue a paid call or take the rewrite edge when the job is already at/over budget; `writeStep` marks partial only from an observable budget state.
+- Files: `backend/research/state.go`, `backend/research/engine.go`, `backend/research/service.go`, `docs/src/content/docs/concepts/research.md`; tests in `state_test.go`, `engine_test.go`, `spend_test.go`, `service_review_test.go`, `review_loop_test.go`.
+- Invariants: no paid API in tests; scripted fakes only; default `BudgetRoute` routes are legal from the current state; an illegal post-step transition commits spend and ends `failed`.
+
+### Steps
+1. Add failing tests: update `TestBudgetRoute` to the state-aware signature with a table asserting `AllowedFor` accepts each route; add `engine_test.go` tests for (a) a `writing` step crossing budget finishes in `reviewing` with spend committed once, one step call, and not claimable again, (b) a `reviewing` step crossing budget finishes `done`, (c) an illegal `writing → writing` next settles the job `failed` with spend committed and an error returned; add `service_review_test.go` tests that `reviewStep` at/over budget returns `Done` without calling the model and never takes the rewrite edge; add a `writeStep` test that `deps.Partial` is true when `job.SpendUSD >= job.BudgetUSD` → verify: new tests fail for the intended reason.
+2. Implement `BudgetRoute(from State, evidenceCount int) State` (Writing→Reviewing, Reviewing→Done, Harvesting→Writing with evidence else Failed, otherwise Failed) and update `Engine.run` to call it, then on `AllowedFor` failure commit `Finish` to `Failed` with spend/evidence, log the outcome, call `OnFailed`, and return the error → verify: engine tests pass.
+3. Guard `reviewStep` (no paid call when already at/over budget; rewrite branch requires `job.SpendUSD < job.BudgetUSD`) and replace the dead `job.Error == "budget_exhausted"` partial check in `writeStep` with `deps.Partial = job.SpendUSD >= job.BudgetUSD` → verify: service tests pass.
+4. Update `docs/src/content/docs/concepts/research.md` Budget section to state the state-aware route and the failed settlement on an illegal transition → verify: docs statement matches code.
+
+### Tests to add
+- Table `TestBudgetRoute` covering all states × evidence with `AllowedFor`.
+- `TestEngineBudgetFromWriting`, `TestEngineBudgetFromReviewing`, `TestIllegalNextSettlesFailed`.
+- `TestReviewStepSpendsNothingAtBudget`, `TestReviewStepDoesNotRewriteOverBudget`.
+- `TestWriteStepMarksPartialFromSpend`.
+
+### Commit subjects
+1. `V0B F05 T20 S2 Route budget stops through legal states.`
+2. `V0B F05 T20 S3 Stop paid review and rewriting past the budget.`
+
+### Verify commands
+- `make verify`
+
+### Risks / pitfalls
+- Keep the simple-retrieval `directDone` guard ahead of `BudgetRoute`.
+- `memStore.Finish` returns nil when lease/state mismatches; tests must assert `job.State`.
+- Single `S1` already records the operating files and phase stubs.
+
+### Pause points
+- none
+
+### Out of scope
+- Extending review caps, changing prompt wording, or any paid eval run.
 
 ## Notes
 

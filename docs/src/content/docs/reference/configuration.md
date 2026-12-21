@@ -165,6 +165,7 @@ These values are environment variables. Putting the `db` or `auth` namespace in 
 | `TRIBUTARY_AUTH__PUSH_TOKEN` | Optional static bearer token `tributary-cli push`/`import` sends. When unset, the CLI mints `ingest:write` tokens from `identity.ingest_client_id` + `TRIBUTARY_AUTH__CLIENT_SECRET`. |
 | `TRIBUTARY_AUTH__CLIENT_SECRET` | Client secret paired with `identity.ingest_client_id` for client-credentials token minting. |
 | `TRIBUTARY_AUTH__EXPORT_TOKEN` | Bearer token `tributary-cli import export`/`sync` sends to the export feed. |
+| `TRIBUTARY_IDENTITY__EVAL_CLIENT_SECRET` | Client secret paired with `identity.eval_client_id` for API-mode evaluation token minting. |
 | `TRIBUTARY_EMBED__API_KEY` | Embedding endpoint key for ingest. An empty value sends no `Authorization` header on embedding requests. |
 | `TRIBUTARY_EMBED__LOCAL_API_KEY` | Key for the local side of `tributary-cli embed check` only. |
 | `TRIBUTARY_EMBED__BULK_API_KEY` | Key for the bulk side of `tributary-cli embed check` only. |
@@ -192,6 +193,7 @@ The `identity` section is non-secret. `issuer` and `audience` are set together o
 | `management_client_id` | empty | The Management API client that mounts the admin routes. Non-secret. Empty leaves the admin screen off. Its secret is env-only: `TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_SECRET`. |
 | `connection` | `Username-Password-Authentication` | The auth-server connection a new invited user is created on. |
 | `ingest_client_id` | empty | Non-secret client id `tributary-cli` uses to mint `ingest:write` tokens via client credentials. Its secret is env-only: `TRIBUTARY_AUTH__CLIENT_SECRET`. |
+| `eval_client_id` | empty | Non-secret client id for API-mode evaluation (`tributary-cli eval run --api-url`). Its secret is env-only: `TRIBUTARY_IDENTITY__EVAL_CLIENT_SECRET`. |
 
 Validation errors never echo the configured value. An invalid issuer reports `config: invalid identity.issuer`; a good issuer with no audience reports `config: invalid identity.audience`; a cache TTL or leeway outside its range reports `config: invalid identity.jwks_cache_ttl` or `config: invalid identity.leeway`.
 
@@ -287,10 +289,13 @@ Two cheaper candidates were rejected: `mistralai/Mistral-Small-3.2-24B-Instruct-
 | `research.job_budget_usd` | `0.25` |
 | `research.lease_ttl` | `30s` |
 | `research.rerank` | `false` |
+| `research.temperature` | empty |
+| `research.writer_thinking` | `on` |
+| `research.reviewer_thinking` | `on` |
 
 `research.method_dirs` is one comma-separated string of directories of extra [method documents](/tributary/reference/method-documents/). A YAML sequence is invalid. An empty string loads only the four methods shipped in the binary. Pieces are trimmed and empty pieces are dropped. A value that is only commas fails startup with `config: invalid research.method_dirs`, and the error does not include the value. A configured directory that does not exist fails `tributary serve` before it opens the database.
 
-`research.job_budget_usd` is from 0.05 to 2. It is reserved against the monthly cap when a job is created, and it is that job's spend ceiling. `research.lease_ttl` is a Go duration from `5s` to `120s`. It is how long a worker holds a claimed job, renewed every third of that while a step runs. `research.rerank` is `true` or `false` and defaults to `false`: research searches keep fused order instead of paying for the reranker, which cost about ten seconds per query on a real corpus. Any other value fails startup with `config: invalid <key>` and the error does not include the value. The [research](/tributary/concepts/research/) page describes the states and what happens when the budget is spent.
+`research.job_budget_usd` is from 0.05 to 2. It is reserved against the monthly cap when a job is created, and it is that job's spend ceiling. `research.lease_ttl` is a Go duration from `5s` to `120s`. It is how long a worker holds a claimed job, renewed every third of that while a step runs. `research.rerank` is `true` or `false` and defaults to `false`: research searches keep fused order instead of paying for the reranker, which cost about ten seconds per query on a real corpus. `research.temperature` is optional; empty leaves the model default, and a value must be between `0` and `2`. `research.writer_thinking` and `research.reviewer_thinking` are `on` or `off` (default `on`) and turn thinking off for the research writer and reviewer; a provider ignores `temperature` while thinking is on, so these toggles exist for isolated A/B runs. Any other value fails startup with `config: invalid <key>` and the error does not include the value. The [research](/tributary/concepts/research/) page describes the states and what happens when the budget is spent.
 
 ## Debug
 

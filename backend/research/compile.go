@@ -110,10 +110,7 @@ func (s *Service) compiledPayload(job store.ResearchJob, combined report.Report)
 		payload.Synthesis = append(payload.Synthesis, reportBlockPayload{Text: block.Text, Footnotes: block.Footnotes})
 	}
 	for _, c := range combined.Contradictions {
-		payload.Contradictions = append(payload.Contradictions, reportContradiction{
-			ClaimA: c.ClaimA, EvidenceA: c.EvidenceA,
-			ClaimB: c.ClaimB, EvidenceB: c.EvidenceB, Note: c.Note,
-		})
+		payload.Contradictions = append(payload.Contradictions, contradictionPayload(c))
 	}
 	return payload
 }
@@ -186,7 +183,8 @@ func turnOf(question string, payload reportPayload, citations []store.StoredCita
 	for _, c := range payload.Contradictions {
 		turn.Contradictions = append(turn.Contradictions, report.Contradiction{
 			ClaimA: c.ClaimA, EvidenceA: c.EvidenceA,
-			ClaimB: c.ClaimB, EvidenceB: c.EvidenceB, Note: c.Note,
+			ClaimB: c.ClaimB, EvidenceB: c.EvidenceB,
+			ExtraA: c.ExtraA, ExtraB: c.ExtraB, Note: c.Note,
 		})
 	}
 	for _, c := range citations {

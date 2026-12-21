@@ -98,3 +98,6 @@ SELECT count(*)::bigint FROM documents WHERE embedding_state = 'pending_embeddin
 
 -- name: DatabaseSizeBytes :one
 SELECT pg_database_size(current_database())::bigint;
+
+-- name: CountJournalismDocuments :one
+SELECT count(*)::bigint FROM documents WHERE is_journalism;

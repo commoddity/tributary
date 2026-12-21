@@ -240,3 +240,5 @@ func (f *fetchStore) FacetSources(context.Context) ([]store.SourceFacet, error) 
 func (f *fetchStore) FacetKinds(context.Context) ([]store.KindFacet, error) { return nil, nil }
 
 func (f *fetchStore) FacetMonths(context.Context) ([]store.MonthFacet, error) { return nil, nil }
+
+func (f *fetchStore) CountJournalismDocuments(context.Context) (int64, error) { return 0, nil }

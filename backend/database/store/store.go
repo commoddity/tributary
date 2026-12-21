@@ -53,6 +53,9 @@ func Open(ctx context.Context, databaseURL string) (*Store, error) {
 // Close closes the pool.
 func (s *Store) Close() { s.pool.Close() }
 
+// Ping reports whether the database answers within ctx.
+func (s *Store) Ping(ctx context.Context) error { return s.pool.Ping(ctx) }
+
 // Migrate applies every embedded migration that is not yet applied.
 func (s *Store) Migrate(ctx context.Context) error {
 	if err := s.pool.Ping(ctx); err != nil {

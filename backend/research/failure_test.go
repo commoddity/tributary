@@ -15,6 +15,8 @@ func TestFailureSentenceIsASentenceNotAnEngineError(t *testing.T) {
 		{"model: all providers failed: near-empty answer", "stopped responding"},
 		{"model: all providers failed: failed to create completion: context deadline exceeded", "stopped responding"},
 		{"research: no evidence", "nothing it could cite"},
+		{"research: no_evidence_news_scope", "limited to journalism"},
+		{"research: no_evidence_exclude_news", "excludes journalism"},
 		{"research: focus_works_unavailable", "holds none of them"},
 		{"research: unknown method \"astrology\"", "does not have loaded"},
 		{"research: plan has 9 ideas, the most a checkpoint shows is 8", "rejected"},
@@ -87,6 +89,7 @@ func TestFailureCodesAreStable(t *testing.T) {
 		"research: report json: unexpected end of JSON input": "report_unwritten",
 		"model: all providers failed: near-empty answer":      "model_unavailable",
 		"research: no evidence":                               "no_evidence",
+		"research: no_evidence_news_scope":                    "no_evidence",
 		"research: unknown method \"x\"":                      "unknown_method",
 		"a cause nobody predicted":                            "internal",
 	}

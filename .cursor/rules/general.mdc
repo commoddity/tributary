@@ -83,6 +83,15 @@ CI runs. `make verify` does not include them, and a pull request opened on
 comment warning about a failure mode is the bug, so the constraint it names is
 encoded as a constant, a name or a test before the comment is deleted.
 
+**Before writing code, ask: am I about to write a comment to justify a shortcut?**
+A comment is not a place to explain why code does less than the task needs,
+skip a case, or keep a workaround. If that is the only thing the comment would
+say, fix the code instead: do the missing work, extract a named function, name
+the constant, or add a test. The `.cursor/hooks/comment-guard.sh` hook refuses
+such an edit before it is written, so an attempt to talk your way past the rule
+cannot hide behind the comment: it will be rejected at the edit, and your
+reasoning has to change before the tool call succeeds.
+
 ## Stop and ask (irreversible)
 
 Pause for an explicit human yes before: auth/authorization changes, destructive
@@ -126,7 +135,8 @@ never waives this.
 `/task-2-execute` · `/task-3-complete` · `/dialectic-of-cognition` ·
 `/audit-rules` · `/grill-me` · `/setup-tasks` · `/target-floor` (raise a
 measured eval floor) · `/sweep-comments` (bring a package to the comment
-policy) · `/debug-research` (diagnose a run from its exported bundle). Done =
+policy) · `/debug-research` (diagnose a run from its exported bundle) ·
+`/research-quality` (run research-quality passes and report findings). Done =
 acceptance criteria + `planning/checklists/definition-of-done.md`.
 
 ## Spoke routing

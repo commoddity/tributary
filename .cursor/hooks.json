@@ -1,10 +1,31 @@
 {
   "version": 1,
   "hooks": {
+    "sessionStart": [
+      {
+        "command": ".cursor/hooks/comment-policy-context.sh",
+        "timeout": 10
+      }
+    ],
+    "preToolUse": [
+      {
+        "command": ".cursor/hooks/comment-guard.sh",
+        "matcher": "Write|StrReplace|Edit|MultiEdit",
+        "failClosed": true,
+        "timeout": 10
+      }
+    ],
     "beforeShellExecution": [
       {
         "command": ".cursor/hooks/guard-shell.sh",
         "failClosed": true,
+        "timeout": 10
+      }
+    ],
+    "postToolUse": [
+      {
+        "command": ".cursor/hooks/comment-guard.sh",
+        "matcher": "Write|StrReplace|Edit|MultiEdit",
         "timeout": 10
       }
     ]

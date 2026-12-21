@@ -18,7 +18,7 @@ const facetsBody = {
   sources: [{ id: 'pg-1', name: 'Public Domain Shelf', count: 1 }],
   kinds: [{ kind: 'book', count: 1 }],
   dates: [],
-  counts: { documents: 1 },
+  counts: { documents: 1, journalism: 0 },
 }
 
 function json(status: number, body: unknown) {

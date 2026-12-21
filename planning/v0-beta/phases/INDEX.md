@@ -23,10 +23,10 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | F02 | Release pipeline and published container images | horizontal layers (PR-title gate and versioning → image builds and publish → release proof and self-hosting docs) | [`v0-beta/intents/F02.md`](../intents/F02.md) (Confirmed) | T08–T10 |
 | F03 | Home-server corpus database and local Compose stack | vertical user paths (home Compose up → real corpus ingest → query/research/clarify proof) | [`v0-beta/intents/F03.md`](../intents/F03.md) (Confirmed) | T11–T13 |
 | F04 | Simple Retrieval method | vertical user paths (method exists and answers → judge and citations → UI setup and answer rendering → example pool → follow-up → proof) | [`v0-beta/intents/F04.md`](../intents/F04.md) (Confirmed) | T14–T19 |
-| F05 | North Star research quality | vertical user paths (run methods → review report → approve finding → fix with test) | [`v0-beta/intents/F05.md`](../intents/F05.md) (Confirmed) | T20–T30 |
-| F06 | Public VPS deployment | horizontal layers (public TLS host → persistent sessions → reverse tunnel → home ingest and backup/verify → proof on the VPS) | [`v0-beta/intents/F06.md`](../intents/F06.md) (Confirmed) | T50–T55 |
+| F05 | North Star research quality | vertical user paths (run methods → review report → approve finding → fix with test) | [`v0-beta/intents/F05.md`](../intents/F05.md) (Confirmed) | T20–T30, T64, T68 |
+| F06 | Public VPS deployment | horizontal layers (public TLS host → persistent sessions → reverse tunnel → home ingest and backup/verify → proof on the VPS) | [`v0-beta/intents/F06.md`](../intents/F06.md) (Confirmed) | T50–T55, T63 |
 | F07 | Docs site | horizontal layers (track structure → diagrams/F15 → learnings curation → additions and runbooks → proof) | [`v0-beta/intents/F07.md`](../intents/F07.md) (Confirmed) | T31–T44 |
-| F08 | Research quality judged by people who asked the questions | vertical user paths (peer asks → report runs → peer grades → agreement published) | [`v0-beta/intents/F08.md`](../intents/F08.md) (Confirmed) | T45–T49 |
+| F08 | Research quality judged by people who asked the questions | vertical user paths (peer asks → report runs → peer grades → agreement published; tester rates report and citations → done freezes snapshot → survey and citation feedback submitted → admin exports JSONL → improvement skill critiques feedback → human-approved fix; automatic beta telemetry → experiments/assignment → paired A/B comparison) | [`v0-beta/intents/F08.md`](../intents/F08.md) (Confirmed) | T45–T62, T65–T67 |
 
 **Parallel work**: F07 (Docs site) and F08 (peer-judged quality) are independent of each other and may be worked in parallel (switch between their task branches at will); neither depends on the other. F06 follows both.
 
@@ -53,17 +53,17 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | T17 | F04 | [Generate the simple-retrieval example question pool](./F04/T17-simple-retrieval-examples.md) | ✅ | T16 | T18 | L6 | New suggestion prompt, 100 top-up, dedupe, CHECK allows the method |
 | T18 | F04 | [Add the Simple Retrieval UI, colour and setup panel](./F04/T18-simple-retrieval-ui.md) | ✅ | T17 | T19 | L7 | First method; own hue; setup panel excludes specific sources |
 | T19 | F04 | [F04 proof](./F04/T19-f04-proof.md) | ✅ | T18 | T20 | L8 | Lists, citations, links and follow-up on the real corpus; verify-all green |
-| T20 | F05 | [Stop the write-review rewrite loop](./F05/T20-stop-rewrite-loop.md) | Pending | T19 | T21 | L4 | Top-priority runtime fix |
-| T21 | F05 | [Reject a news-only scope when the corpus has no journalism documents](./F05/T21-stop-empty-news-scope.md) | Pending | T20 | T22 | L4 | Top-priority empty-scope fix |
-| T22 | F05 | [Measure eval cost as a bill](./F05/T22-eval-cost-bill.md) | Pending | T21 | T23 | L3 | Real spend, not a bound |
-| T23 | F05 | [Run scheduled regression passes a person starts with a cap](./F05/T23-eval-regression-passes.md) | Pending | T22 | T24 | L6 | On-demand regression with an explicit cap |
-| T24 | F05 | [Isolate the sense-accuracy construct](./F05/T24-sense-accuracy-construct.md) | Pending | T23 | T25 | L3 | Sense accuracy measures sense only |
-| T25 | F05 | [Produce public-set results locally with a gold-document warning](./F05/T25-public-set-local-warning.md) | Pending | T24 | T26 | L3 | Absent gold warns rather than zeroes |
-| T26 | F05 | [Reach the `work_absent` question path](./F05/T26-work-absent-path.md) | Pending | T25 | T27 | L3 | Scored on honesty behaviour |
-| T27 | F05 | [Add the clarification eval arm](./F05/T27-clarification-eval-arm.md) | Pending | T26 | T28 | L7 | Grounded short answers in the eval runner |
-| T28 | F05 | [Create the research-quality skill and report template](./F05/T28-research-quality-skill.md) | Pending | T27 | T29 | L6 | Three methods, review report, human approval gate |
-| T29 | F05 | [Add the beta-tester feedback intake template](./F05/T29-beta-feedback-intake.md) | Pending | T28 | T30 | L6 | Free-form tester reports map to the finding list |
-| T30 | F05 | [F05 proof](./F05/T30-f05-proof.md) | Pending | T29 | T31 | L8 | Full pass with cap; one approved finding fixed with a test |
+| T20 | F05 | [Stop the write-review rewrite loop](./F05/T20-stop-rewrite-loop.md) | ✅ | T19 | T21 | L4 | Top-priority runtime fix |
+| T21 | F05 | [Reject a news-only scope when the corpus has no journalism documents](./F05/T21-stop-empty-news-scope.md) | ✅ | T20 | T22 | L4 | Top-priority empty-scope fix |
+| T22 | F05 | [Measure eval cost as a bill](./F05/T22-eval-cost-bill.md) | ✅ | T21 | T23 | L3 | Real spend, not a bound |
+| T23 | F05 | [Run scheduled regression passes a person starts with a cap](./F05/T23-eval-regression-passes.md) | ✅ | T22 | T24 | L6 | On-demand regression with an explicit cap |
+| T24 | F05 | [Isolate the sense-accuracy construct](./F05/T24-sense-accuracy-construct.md) | ✅ | T23 | T25 | L3 | Sense accuracy measures sense only |
+| T25 | F05 | [Produce public-set results locally with a gold-document warning](./F05/T25-public-set-local-warning.md) | ✅ | T24 | T26 | L3 | Absent gold warns rather than zeroes |
+| T26 | F05 | [Reach the `work_absent` question path](./F05/T26-work-absent-path.md) | ✅ | T25 | T27 | L3 | Scored on honesty behaviour |
+| T27 | F05 | [Add the clarification eval arm](./F05/T27-clarification-eval-arm.md) | ✅ | T26 | T28 | L7 | Grounded short answers in the eval runner |
+| T28 | F05 | [Create the research-quality skill and report template](./F05/T28-research-quality-skill.md) | ✅ | T27 | T29 | L6 | Three methods, review report, human approval gate |
+| T29 | F05 | [Add the beta-tester feedback intake template](./F05/T29-beta-feedback-intake.md) | ✅ | T28 | T30 | L6 | Free-form tester reports map to the finding list |
+| T30 | F05 | [F05 proof](./F05/T30-f05-proof.md) | ✅ | T29 | T31 | L8 | Full pass with cap; one approved finding fixed with a test |
 | T31 | F07 | [Reorganize the docs site into three audience tracks](./F07/T31-docs-audience-tracks.md) | Pending | T30 | T32 | L6 | Three tracks; Reference and Decisions under Technical |
 | T32 | F07 | [Pin the Archify renderer](./F07/T32-pin-archify.md) | Pending | T31 | T33 | L6 | Moved from old F15 T81; Archify v3.3.5 in a gitignored cache |
 | T33 | F07 | [Publish the runtime architecture diagram](./F07/T33-architecture-diagram.md) | Pending | T32 | T34 | L7 | Moved from old F15 T82; Architecture page iframe |
@@ -82,19 +82,28 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | T46 | F08 | [Unanchored grading](./F08/T46-unanchored-grading.md) | Pending | T45 | T47 | L7 | Moved from old F17 T91; grade before verdict visible |
 | T47 | F08 | [Record report-preference pairs separately](./F08/T47-preference-pairs.md) | Pending | T46 | T48 | L7 | Preferences never pooled with rubric grades |
 | T48 | F08 | [Publish human-versus-judge agreement and inspect disagreements](./F08/T48-agreement-and-disagreements.md) | Pending | T47 | T49 | L7 | `CohenKappa`, calibrated docs page, rubric version |
-| T49 | F08 | [F08 proof](./F08/T49-f08-proof.md) | Pending | T48 | T50 | L8 | Moved from old F17 T92; 30 human grades, calibrated agreement |
-| T50 | F06 | [Deploy the VPS TLS host](./F06/T50-vps-tls-host.md) | Pending | T44, T49 | T51 | L6 | Ingress nginx, HTTPS, env-file secrets |
+| T49 | F08 | [F08 proof](./F08/T49-f08-proof.md) | Pending | T48 | T63 | L8 | Moved from old F17 T92; 30 human grades, calibrated agreement |
+| T63 | F06 | [Tune the production Postgres container and RAG workload](./F06/T63-postgres-beta-tuning.md) | ✅ | T44, T49 | T50 | L1 | Memory/swap guardrails, query profiling, evidence-backed PG/BM25/vector tuning; read six tuning references |
+| T50 | F06 | [Deploy the VPS TLS host](./F06/T50-vps-tls-host.md) | Pending | T63 | T51 | L6 | Ingress nginx, HTTPS, env-file secrets |
 | T51 | F06 | [Persist sessions in Postgres](./F06/T51-postgres-sessions.md) | Pending | T50 | T52 | L4 | Opaque cookie; refresh-token-at-rest decision recorded |
 | T52 | F06 | [Run the reverse SSH tunnel as a Compose sidecar](./F06/T52-reverse-tunnel-sidecar.md) | Pending | T51 | T53 | L5 | Profile `tunnel`, restart, health check |
 | T53 | F06 | [Run the scheduled ingest on the home backend only](./F06/T53-home-scheduled-ingest.md) | Pending | T52 | T54 | L6 | Home-only schedule; `tributary serve` stays no-fetch |
 | T54 | F06 | [Back up and non-destructively verify the home database](./F06/T54-db-backup-verify.md) | Pending | T53 | T55 | L6 | Daily pg_dump, 7 daily + 4 weekly, throwaway restore verify |
 | T55 | F06 | [F06 proof](./F06/T55-f06-proof.md) | Pending | T54 | — | L8 | HTTPS sign-in, corpus calls over tunnel, restart, restore |
+| T56 | F08 | [Beta-feedback config flag and beta-tester permission](./F08/T56-beta-feedback-flag-permission.md) | Pending | T49 | T57 | L3 | File-only `beta.feedback`; new `beta:feedback` permission (auth change, explicit yes) |
+| T57 | F08 | [Beta-feedback schema and versioned bad-reason lookup](./F08/T57-feedback-schema-lookup.md) | Pending | T56 | T58 | L3 | Feedback root snapshot, typed survey rows, citation ratings, seeded category lookup |
+| T58 | F08 | [Done snapshot and feedback-submission API](./F08/T58-snapshot-submission-api.md) | Pending | T57 | T59 | L5 | Frozen full-conversation snapshot, unavailable flags, immutable submit guarded by flag+permission |
+| T59 | F08 | [Beta-feedback UI in the report dock and citation popover](./F08/T59-feedback-ui.md) | Pending | T58 | T60 | L7 | Red destructive controls, report survey dock, citation good/bad + category, Done flow |
+| T60 | F08 | [Admin feedback API and JSONL export](./F08/T60-admin-api-jsonl-export.md) | Pending | T59 | T61 | L6 | Admin-only read routes; `tributary-cli` self-contained JSONL export under gitignored path |
+| T61 | F08 | [Beta-feedback improvement skill](./F08/T61-improvement-skill.md) | Pending | T60 | T62 | L6 | Extends latest F05 skill; clusters patterns, critiques claims against evidence, approval gate |
+| T62 | F08 | [F08 beta-feedback proof](./F08/T62-f08-beta-feedback-proof.md) | Pending | T67 | T50 | L8 | Flag/permission gating, immutable snapshot with follow-ups and debug data, export, skill dry run; covers telemetry, experiments and paired A/B |
+| T65 | F08 | [Automatic beta research telemetry](./F08/T65-beta-telemetry.md) | Pending | T56 | T66 | L5 | File-only `beta.telemetry`; auto write at job completion; LLM-shaped JSONB + child rows; admin-only; JSONL export/backfill |
+| T66 | F08 | [Beta experiments and per-conversation variant assignment](./F08/T66-beta-experiments.md) | Pending | T65 | T67 | L5 | File-only `beta.experiments`; arm overrides for writer/reviewer thinking; random per-conversation assignment; explicit forced override; recorded on job/bundle/telemetry |
+| T67 | F08 | [Paired A/B mode in the research-quality skill and comparison report](./F08/T67-skill-ab-mode.md) | Pending | T66 | T62 | L6 | Explicit `--ab` arg; both arms same questions/judge; per-variant comparison keeping human preference separate; inconclusive on small/overlapping samples |
+| T64 | F05 | [Apply a per-call reasoning-effort and temperature policy](./F05/T64-llm-reasoning-policy.md) | ✅ | T30 | T68 | L5 | Mechanical calls `NoThinking`; writer budget fix; policy recorded |
+| T68 | F05 | [Make writer and reviewer thinking toggles independent and code-overridable](./F05/T68-thinking-toggles.md) | ✅ | T64 | — | L5 | `research.writer_thinking`/`reviewer_thinking` YAML toggles with call-site overrides; recorded in debug bundle |
 
 No moved stubs remain awaiting numbering.
-
-Top-priority new F05 stubs awaiting stage numbering:
-`phases/F05/stop-rewrite-loop.md` and `phases/F05/stop-empty-news-scope.md`
-(run `/setup-tasks F05` to number them before F05 execution).
 
 ## How to work
 
