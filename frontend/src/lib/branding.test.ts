@@ -36,4 +36,19 @@ describe('loadBranding', () => {
 		expect(fetchMock).toHaveBeenCalledWith('/v1/branding/logo?variant=full')
 		expect(fetchMock).toHaveBeenCalledWith('/v1/branding/logo?variant=icon')
 	})
+
+	it('revokes previous object URLs on reload so new logos are not cached', async () => {
+		let counter = 0
+		const createObjectURL = vi.fn(() => `blob:logo-${++counter}`)
+		const revokeObjectURL = vi.fn()
+		vi.stubGlobal('URL', { createObjectURL, revokeObjectURL })
+		const fetchMock = vi.fn().mockImplementation(
+			async () => new Response(new Blob(['x'], { type: 'image/png' }), { status: 200 }),
+		)
+		const first = await loadBranding(fetchMock)
+		expect(first.full).toBe('blob:logo-1')
+		await loadBranding(fetchMock)
+		expect(revokeObjectURL).toHaveBeenCalledWith('blob:logo-1')
+		expect(revokeObjectURL).toHaveBeenCalledWith('blob:logo-2')
+	})
 })
