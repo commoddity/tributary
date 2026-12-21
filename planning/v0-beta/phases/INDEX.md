@@ -111,7 +111,7 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | T71 | F06 | [Admin settings panel and instance branding](./F06/T71-admin-branding.md) | ✅ | T69 | T72 | L7 | Styled `/admin` sections; DB logo upload/public serve/fallback; disabled Beta feedback placeholder |
 | T72 | F06 | [ELK layered research-plan diagram](./F06/T72-plan-diagram.md) | ✅ | T69 | T73 | L7 | ELK layout + own renderer; hover/modal; remove Vue Flow; geometry + screenshot tests |
 | T73 | F06 | [Printable report readability](./F06/T73-print-readability.md) | ✅ | T68 | T74 | L7 | Print/PDF CSS body size, line height, headings, margins, page breaks, endnotes/citations |
-| T74 | F06 | [F06 proof](./F06/T74-f06-proof.md) | Pending | T69, T70, T71, T72, T73 | T50 | L8 | E2E/component proof for chrome, theme, admin/branding, diagram geometry/screenshots, print readability |
+| T74 | F06 | [F06 proof](./F06/T74-f06-proof.md) | ✅ | T69, T70, T71, T72, T73 | T50 | L8 | E2E/component proof for chrome, theme, admin/branding, diagram geometry/screenshots, print readability |
 | T75 | F10 | [Saved passages and highlights in the reader](./F10/T75-saved-passages.md) | Pending | T69 | T76 | L4 | `saved_passages` schema/API/UI; selection offsets; counts; remove confirmation |
 | T76 | F10 | [Change the research method on a finished turn](./F10/T76-change-method-followup.md) | Pending | T69 | T77 | L7 | Method chooser on finished turns; carried works; continuation options; metadata |
 | T77 | F10 | [Combined-report configuration panel and model synthesis](./F10/T77-combined-report-synthesis.md) | Pending | T75, T76 | T78 | L5 | Right-side panel; deterministic compile vs model synthesis; metering; preview/export |
