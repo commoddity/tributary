@@ -1,6 +1,6 @@
 # T72 — ELK layered research-plan diagram
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F06
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T69
@@ -22,28 +22,29 @@ or labels colliding.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-21 | created | — | Pending | stub from the confirmed F06 intent | |
 | 2026-12-21 | planned | Pending | Planned | execution plan written | |
+| 2026-12-21 | completed | Planned | Done | ELK layout + own renderer; Vue Flow removed; geometry + browser tests green | |
 
 ## Requirements
 
-- [ ] Lazy-import `elkjs` on first diagram; run ELK layered layout on the main thread;
+- [x] Lazy-import `elkjs` on first diagram; run ELK layered layout on the main thread;
       render the relation list immediately and fill the figure when layout resolves;
       generic layout-and-render module plus a thin plan adapter.
-- [ ] Static figure fits its card; no drag/pan/zoom; top-down by default, switching to
+- [x] Static figure fits its card; no drag/pan/zoom; top-down by default, switching to
       left-right only when top-down would exceed card width by a large margin and
       left-right is shorter; no rank wrapping (horizontal scroll/modal instead).
-- [ ] Hidden measurement layer reads real node and label sizes and passes exact sizes
+- [x] Hidden measurement layer reads real node and label sizes and passes exact sizes
       to ELK; edge labels measured as one line and placed by ELK (not nudged); parallel
       relations render separate routed arrows with own labels; cycles and self-loops
       drawn by ELK; boxes fit text, nothing clipped.
-- [ ] Hover dims unrelated elements and shows an HTML tooltip with concept `sense` or
+- [x] Hover dims unrelated elements and shows an HTML tooltip with concept `sense` or
       relation `why` in app tokens; expand icon opens a larger modal dialog with the
       same diagram (fit or horizontal scroll); inline minimum readable scale ~0.8 with
       horizontal scroll below it.
-- [ ] Remove `@xyflow/vue`, `ResearchPlanGraph.vue`, `PlanEdge.vue`; replace hand-rolled
+- [x] Remove `@xyflow/vue`, `ResearchPlanGraph.vue`, `PlanEdge.vue`; replace hand-rolled
       layout in `plan-graph.ts`; update `ResearchPlanCard.vue`; keep `relationWords`,
       `PlanConcept`/`PlanRelation` types and `hasResolvableEdges`; EPL-2.0 allowed for
       the unmodified layout library.
-- [ ] Vitest geometry tests with real ELK in Node over stored plan fixtures: no edge
+- [x] Vitest geometry tests with real ELK in Node over stored plan fixtures: no edge
       segment through a node box, no label overlaps a node or another label, boxes do
       not overlap, edge crossings bounded; replace Vue Flow selectors in
       `ResearchPlanGraph.test.ts` and the two e2e specs; browser screenshot checks;
@@ -215,3 +216,23 @@ Invariants:
 
 ### Out of scope
 - Printable report readability (T73), F06 proof task (T74), other UI work.
+
+## Learnings
+
+- ELK (`elkjs` 0.12, bundled `elk.bundled.js`) runs on the main thread and yields orthogonal routing with inline edge labels via `elk.edgeLabels.inline = 'true'` and `layered.edgeLabels.placement = 'CENTER'`; lazy dynamic import keeps the main chunk small.
+- JSDOM returns zero for `getBoundingClientRect`; the hidden measurement layer falls back to deterministic estimates in tests, while real browser layout uses actual measured boxes.
+
+## Commits
+
+| S | Subject | SHA |
+| --- | --- | --- |
+| S1 | V0B F06 T72 S1 Lay out diagrams with ELK in a generic module. | 811a6961 |
+| S2 | V0B F06 T72 S2 Map plan concepts and relations onto the ELK layout. | f5c112f0 |
+| S3 | V0B F06 T72 S3 Render plan diagrams with our own SVG and modal view. | cf925fb1 |
+| S4 | V0B F06 T72 S4 Prove the ELK plan diagram in browser tests. | 1f72ba9c |
+| S5 | V0B F06 T72 S5 Record close-out for the ELK plan diagram. | — |
+
+## Manual test
+
+- Run `yarn --cwd frontend playwright test e2e/plan-diagram-static.spec.ts` and inspect `/tmp/plan-diagram-static.png` and `/tmp/plan-diagram-modal.png`.
+- In the app, open a thread with a research plan; verify the diagram reads top-down, edge labels do not collide, hovering dims unrelated nodes and shows the sense/why tooltip, and the expand button opens the modal diagram.
