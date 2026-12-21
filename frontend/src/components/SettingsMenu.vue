@@ -22,6 +22,8 @@ const props = defineProps<{
 
 const admin = () => (props.permissions ?? []).includes('admin:manage')
 
+const emit = defineEmits<{ (e: 'open-admin'): void }>()
+
 const statsOpen = ref(false)
 </script>
 
@@ -38,8 +40,8 @@ const statsOpen = ref(false)
       <SessionMenu v-if="props.subject" :subject="props.subject" :on-sign-out="props.onSignOut ?? (() => {})" />
       <p v-else class="text-muted-foreground px-1.5 py-1 text-xs">Not signed in.</p>
       <DropdownMenuSeparator />
-      <DropdownMenuItem v-if="admin()" as-child>
-        <router-link to="/admin" data-testid="settings-admin">Admin</router-link>
+      <DropdownMenuItem v-if="admin()" data-testid="settings-admin" @select.prevent="emit('open-admin')">
+        Admin
       </DropdownMenuItem>
       <DropdownMenuItem data-testid="settings-corpus-stats" @select.prevent="statsOpen = true">
         <BarChart3Icon aria-hidden="true" />

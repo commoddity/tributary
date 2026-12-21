@@ -232,7 +232,7 @@ func sanitizeSVG(data []byte) ([]byte, bool) {
 	sawRoot := false
 	skipDepth := 0
 	for {
-		tok, err := dec.Token()
+		tok, err := dec.RawToken()
 		if errors.Is(err, io.EOF) {
 			break
 		}
@@ -255,6 +255,7 @@ func sanitizeSVG(data []byte) ([]byte, bool) {
 				skipDepth = 1
 				continue
 			}
+			t = normalizeElement(t)
 			t.Attr = filterAttrs(t.Attr)
 			if err := enc.EncodeToken(t); err != nil {
 				return nil, false
@@ -264,6 +265,7 @@ func sanitizeSVG(data []byte) ([]byte, bool) {
 				skipDepth--
 				continue
 			}
+			t = xml.EndElement{Name: xml.Name{Local: normalizeName(t.Name)}}
 			if err := enc.EncodeToken(t); err != nil {
 				return nil, false
 			}
@@ -283,6 +285,22 @@ func sanitizeSVG(data []byte) ([]byte, bool) {
 		return nil, false
 	}
 	return out.Bytes(), true
+}
+
+func normalizeName(n xml.Name) string {
+	if n.Space == "" {
+		return n.Local
+	}
+	return n.Space + ":" + n.Local
+}
+
+func normalizeElement(t xml.StartElement) xml.StartElement {
+	t.Name = xml.Name{Local: normalizeName(t.Name)}
+	for i, attr := range t.Attr {
+		attr.Name = xml.Name{Local: normalizeName(attr.Name)}
+		t.Attr[i] = attr
+	}
+	return t
 }
 
 func isDisallowedElement(name string) bool {

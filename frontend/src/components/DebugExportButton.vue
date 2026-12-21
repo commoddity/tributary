@@ -38,12 +38,13 @@ async function download() {
     type="button"
     variant="destructive"
     size="sm"
+    class="bg-stop text-stop-foreground hover:bg-stop/90 flex h-full w-full items-center justify-center gap-1.5 rounded-full border-transparent px-3"
     :disabled="conversationId === '' || busy"
     :title="disabledReason || 'Download every prompt, query and passage this thread saw'"
     data-testid="debug-export"
     @click="download"
   >
-    <BugIcon aria-hidden="true" />
+    <BugIcon aria-hidden="true" class="size-3.5" />
     DEBUG
   </Button>
 </template>

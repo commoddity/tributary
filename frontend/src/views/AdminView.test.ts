@@ -14,6 +14,8 @@ const users: AdminUser[] = [
     daily_quick_used: 2,
     daily_quick_limit: 20,
     limit_is_override: false,
+    daily_research_limit: 1,
+    daily_research_override: false,
     spend_usd: 1.5,
     blocked: false,
     email_verified: true,
@@ -26,6 +28,8 @@ const users: AdminUser[] = [
     daily_quick_used: 0,
     daily_quick_limit: 5,
     limit_is_override: true,
+    daily_research_limit: 2,
+    daily_research_override: true,
     spend_usd: 0,
     blocked: false,
     email_verified: false,
@@ -278,7 +282,7 @@ describe('AdminView role and limit controls', () => {
     await input.setValue('7')
     await wrapper.find('[data-testid="user-limit-submit-auth0|a"]').trigger('submit')
     await flushPromises()
-    expect(setLimits).toHaveBeenCalledWith('auth0|a', { daily_quick: 7 })
+    expect(setLimits).toHaveBeenCalledWith('auth0|a', { daily_quick: 7, daily_research: 1 })
   })
 
   it('hides role and limit controls when the callbacks are absent', async () => {

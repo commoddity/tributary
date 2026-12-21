@@ -178,6 +178,33 @@ func TestBrandingSanitizesSVG(t *testing.T) {
 	}
 }
 
+func TestBrandingSVGPreservesNamespaces(t *testing.T) {
+	svg := []byte(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" viewBox="0 0 10 10"><defs><linearGradient id="g"/></defs><g transform="translate(1 1)"><path d="M0 0" style="fill: red"/><use xlink:href="#g"/></g></svg>`)
+	_, out, err := branding.ValidateAndSanitize(svg)
+	if err != nil {
+		t.Fatalf("sanitize: %v", err)
+	}
+	got := string(out)
+	if strings.Contains(got, "xmlns:_xmlns=") || strings.Contains(got, "_xmlns:xlink=") {
+		t.Fatalf("namespace declaration corrupted: %s", got)
+	}
+	if !strings.Contains(got, `xmlns="http://www.w3.org/2000/svg"`) {
+		t.Fatalf("default SVG namespace missing: %s", got)
+	}
+	if !strings.Contains(got, `xmlns:xlink="http://www.w3.org/1999/xlink"`) {
+		t.Fatalf("xlink namespace missing: %s", got)
+	}
+	if !strings.Contains(got, `xlink:href="#g"`) {
+		t.Fatalf("xlink attribute missing: %s", got)
+	}
+	if !strings.Contains(got, `xml:space="preserve"`) {
+		t.Fatalf("xml:space attribute missing: %s", got)
+	}
+	if strings.Count(got, `xmlns="http://www.w3.org/2000/svg"`) != 1 {
+		t.Fatalf("repeated default namespace on child elements: %s", got)
+	}
+}
+
 func TestBrandingClearAndPermissions(t *testing.T) {
 	st := &fakeStore{}
 	srv := newServer(t, st)

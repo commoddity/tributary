@@ -3,6 +3,7 @@ import { ref } from 'vue'
 export type ReaderTab = 'read' | 'browse' | 'favourites'
 
 export const READER_TAB_STORAGE_KEY = 'tributary.reader.tab'
+export const READER_DOCUMENT_STORAGE_KEY = 'tributary.reader.document'
 
 /** First-open tab when the reader has no saved preference. */
 export const READER_DEFAULT_TAB: ReaderTab = 'browse'
@@ -28,8 +29,12 @@ function writeTab(tab: ReaderTab): void {
 }
 
 /** Saved tab preference, or the first-open default. */
-export function initialReaderTab(): ReaderTab {
-  return readTab() ?? READER_DEFAULT_TAB
+export function initialReaderTab(documentOpen = true): ReaderTab {
+  const saved = readTab()
+  if (saved) {
+    return documentOpen || saved !== 'read' ? saved : 'browse'
+  }
+  return documentOpen ? 'read' : READER_DEFAULT_TAB
 }
 
 /** Persist an explicit tab selection so the next visit opens on it. */
@@ -38,8 +43,8 @@ export function saveReaderTab(tab: ReaderTab): void {
 }
 
 /** Reactive shared tab state for a panel instance. */
-export function useReaderTab() {
-  const activeTab = ref<ReaderTab>(initialReaderTab())
+export function useReaderTab(documentOpen = true) {
+  const activeTab = ref<ReaderTab>(initialReaderTab(documentOpen))
 
   function selectTab(tab: ReaderTab) {
     activeTab.value = tab
@@ -47,4 +52,27 @@ export function useReaderTab() {
   }
 
   return { activeTab, selectTab }
+}
+
+/** Persisted document href for the reader, so a reload reopens it. */
+export function readSavedReaderHref(): string | null {
+  try {
+    const raw = localStorage.getItem(READER_DOCUMENT_STORAGE_KEY)
+    return raw && raw.startsWith('/read/') ? raw : null
+  } catch {
+    return null
+  }
+}
+
+/** Persist the open article/book href; null clears it. */
+export function saveReaderHref(href: string | null): void {
+  try {
+    if (href === null) {
+      localStorage.removeItem(READER_DOCUMENT_STORAGE_KEY)
+      return
+    }
+    localStorage.setItem(READER_DOCUMENT_STORAGE_KEY, href)
+  } catch {
+    // Storage can be unavailable; the selection still holds for this visit.
+  }
 }

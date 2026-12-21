@@ -31,7 +31,7 @@ const tabs: { key: ReaderTab; label: string }[] = [
   { key: 'favourites', label: 'Favourites' },
 ]
 
-const { activeTab, selectTab } = useReaderTab()
+const { activeTab, selectTab } = useReaderTab(props.documentId !== null)
 
 const { busy, error, isCurrentFavourite, toggle, forget } = useFavourites(
   () => props.documentId,
@@ -39,10 +39,14 @@ const { busy, error, isCurrentFavourite, toggle, forget } = useFavourites(
 
 /** A citation click with a passage loaded always lands on the Read tab. */
 watch(
-  () => [props.documentId, props.chunkId, props.charStart, props.charEnd] as const,
-  () => {
-    if (props.documentId !== null) {
-      activeTab.value = 'read'
+  () => props.documentId,
+  (id, previous) => {
+    if (previous === undefined) return
+    if (id !== null && previous !== id) {
+      selectTab('read')
+    }
+    if (id === null && activeTab.value === 'read') {
+      selectTab('browse')
     }
   },
   { immediate: true },
@@ -51,6 +55,11 @@ watch(
 function openDocument(doc: BrowseDocument) {
   emit('openDocument', doc)
   selectTab('read')
+}
+
+function onSelectTab(tab: ReaderTab) {
+  if (tab === 'read' && props.documentId === null) return
+  selectTab(tab)
 }
 
 function onRemoved(id: number) {
@@ -77,14 +86,15 @@ function onToggleRead() {
         type="button"
         role="tab"
         :aria-selected="activeTab === tab.key"
+        :disabled="tab.key === 'read' && documentId === null"
         :data-testid="`reader-tab-${tab.key}`"
-        class="relative px-2 py-1.5 text-xs font-medium transition-colors"
+        class="relative px-2 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40"
         :class="
           activeTab === tab.key
             ? 'text-foreground after:absolute after:inset-x-1 after:-bottom-px after:h-0.5 after:rounded-full after:bg-foreground'
             : 'text-muted-foreground hover:text-foreground'
         "
-        @click="selectTab(tab.key)"
+        @click="onSelectTab(tab.key)"
       >
         {{ tab.label }}
       </button>

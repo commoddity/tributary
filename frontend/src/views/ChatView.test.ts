@@ -1010,8 +1010,8 @@ describe('ChatView', () => {
 
     const toggle = wrapper.get('[data-testid="source-toggle"]')
     expect(toggle.attributes('disabled')).toBeUndefined()
-    await wrapper.get('[data-testid="reader-tab-read"]').trigger('click')
-    expect(wrapper.find('[data-testid="reader-empty"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="reader-tab-read"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="reader-tabpanel-browse"]').exists()).toBe(true)
     await toggle.trigger('click')
     expect(wrapper.get('[data-testid="source-toggle"]').attributes('disabled')).toBeUndefined()
 

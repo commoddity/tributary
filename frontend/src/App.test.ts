@@ -107,6 +107,20 @@ describe('App', () => {
     wrapper.unmount()
   })
 
+  it('shows the admin capsule icon only for admin:manage', async () => {
+    stubFetch(false)
+    const wrapper = await mountApp('/')
+    expect(wrapper.find('[data-testid="admin-open"]').exists()).toBe(false)
+    wrapper.unmount()
+
+    signIn({ permissions: ['chat:use', 'admin:manage'] })
+    const adminWrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
+    await flushPromises()
+    await flushPromises()
+    expect(adminWrapper.find('[data-testid="admin-open"]').exists()).toBe(true)
+    adminWrapper.unmount()
+  })
+
   it('keeps the floating right capsule above the research setup blur', async () => {
     stubFetch(false)
     const wrapper = await mountApp('/')
@@ -128,12 +142,12 @@ describe('App', () => {
     wrapper.unmount()
   })
 
-  it('places the debug button immediately left of the theme toggle', async () => {
+  it('places the debug button in its own capsule beside the right capsule', async () => {
     stubFetch(true)
     const wrapper = await mountApp('/?conversation_id=conv-1')
-    const debug = wrapper.get('[data-testid="debug-export"]')
-    const toggle = wrapper.get('[data-testid="theme-toggle"]')
-    expect(debug.element.nextElementSibling).toBe(toggle.element)
+    const capsule = wrapper.get('[data-testid="app-chrome-debug"]')
+    expect(capsule.find('[data-testid="debug-export"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="app-chrome-debug"]').classes()).toContain('fixed')
     wrapper.unmount()
   })
 

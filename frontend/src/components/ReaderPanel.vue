@@ -570,7 +570,7 @@ watch(
         </ol>
       </div>
     </header>
-    <div ref="readerBody" class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pt-3">
+    <div ref="readerBody" class="min-h-0 flex-1 overflow-y-auto pt-3"><div class="flex flex-col gap-2">
       <MediaElement
         v-if="playable"
         ref="player"
@@ -612,7 +612,7 @@ watch(
         :data-heading="parts[0].heading ? 'true' : undefined"
       >{{ parts[0].before }}<mark v-if="parts[0].mark !== ''" class="rounded bg-yellow-200/70 px-0.5 text-foreground dark:bg-yellow-500/30">{{ parts[0].mark }}</mark>{{ parts[0].after }}</p>
       <p v-if="page.truncated" class="text-muted-foreground text-xs">This passage was shortened.</p>      <button v-if="showPlayer" type="button" class="self-start text-sm underline" @click="playFromHere">Play from here</button>
-    </div>
+    </div></div>
     <!-- Sticky: the way out of the passage stays reachable however far the
          reader has scrolled. -->
     <footer

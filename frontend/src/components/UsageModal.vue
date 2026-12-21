@@ -59,7 +59,7 @@ watch(
 
 <template>
   <Dialog :open="open" @update:open="emit('update:open', $event)">
-    <DialogContent class="sm:max-w-md" data-testid="usage-modal">
+    <DialogContent class="flex h-[26rem] flex-col sm:max-w-md" data-testid="usage-modal">
       <DialogHeader>
         <DialogTitle>Account</DialogTitle>
         <DialogDescription>Your settings and usage today.</DialogDescription>
@@ -81,7 +81,7 @@ watch(
         </button>
       </div>
 
-      <div v-if="tab === 'settings'" data-testid="usage-settings-panel" class="flex flex-col gap-3">
+      <div v-if="tab === 'settings'" data-testid="usage-settings-panel" class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
         <p class="text-muted-foreground text-xs">Signed in as</p>
         <p class="truncate text-sm" data-testid="usage-subject">{{ subject || 'Not signed in.' }}</p>
         <Button v-if="onSignOut" type="button" variant="outline" size="sm" data-testid="usage-sign-out" @click="onSignOut">
@@ -89,7 +89,7 @@ watch(
         </Button>
       </div>
 
-      <div v-else data-testid="usage-usage-panel" class="flex flex-col gap-3">
+      <div v-else data-testid="usage-usage-panel" class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
         <p v-if="loading" class="text-muted-foreground text-sm" role="status">Loading usage…</p>
         <p v-else-if="error" class="text-destructive text-sm" role="alert">{{ error }}</p>
         <dl v-else-if="usage" class="grid grid-cols-2 gap-3 text-sm">

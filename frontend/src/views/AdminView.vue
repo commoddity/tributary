@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import type {
   AdminSettings,
   AdminSpend,
@@ -63,6 +64,7 @@ const settingsStatus = ref('')
 const keyInputs = ref<Record<string, string>>({})
 const keyLabels = ref<Record<string, string>>({})
 const limitInputs = ref<Record<string, string>>({})
+const researchLimitInputs = ref<Record<string, string>>({})
 const roleBusy = ref<Record<string, boolean>>({})
 const limitBusy = ref<Record<string, boolean>>({})
 const userStatus = ref<Record<string, string>>({})
@@ -95,6 +97,7 @@ async function load() {
     capInput.value = String(st.monthly_cap_usd)
     for (const row of u) {
       limitInputs.value[row.id] = String(row.daily_quick_limit)
+      researchLimitInputs.value[row.id] = String(row.daily_research_limit)
     }
   } catch {
     error.value = 'Could not load the admin data.'
@@ -194,20 +197,22 @@ async function submitLimits(id: string) {
   if (!props.setLimits) {
     return
   }
-  const raw = String(limitInputs.value[id] ?? '').trim()
-  const value = raw === '' ? 0 : Number(raw)
-  if (!Number.isFinite(value) || value < 0) {
-    userStatus.value[id] = 'Enter a non-negative number.'
+  const rawQuick = String(limitInputs.value[id] ?? '').trim()
+  const rawResearch = String(researchLimitInputs.value[id] ?? '').trim()
+  const dailyQuick = rawQuick === '' ? 0 : Number(rawQuick)
+  const dailyResearch = rawResearch === '' ? 0 : Number(rawResearch)
+  if (!Number.isFinite(dailyQuick) || dailyQuick < 0 || !Number.isFinite(dailyResearch) || dailyResearch < 0) {
+    userStatus.value[id] = 'Enter non-negative numbers.'
     return
   }
   limitBusy.value[id] = true
   userStatus.value[id] = ''
   try {
-    await props.setLimits(id, { daily_quick: value })
-    userStatus.value[id] = 'Limit saved.'
+    await props.setLimits(id, { daily_quick: dailyQuick, daily_research: dailyResearch })
+    userStatus.value[id] = 'Limits saved.'
     await load()
   } catch {
-    userStatus.value[id] = 'Could not save that limit.'
+    userStatus.value[id] = 'Could not save those limits.'
   } finally {
     limitBusy.value[id] = false
   }
@@ -305,12 +310,12 @@ async function submitBranding() {
       readFileAsDataURL(fullFile.value),
       readFileAsDataURL(iconFile.value),
     ])
-    fullPreview.value = full
-    iconPreview.value = icon
     await props.saveBranding(full, icon)
     brandingStatus.value = 'Branding saved.'
     fullFile.value = null
     iconFile.value = null
+    fullPreview.value = ''
+    iconPreview.value = ''
     await loadBrandingData()
   } catch {
     brandingError.value = 'Could not save the logo.'
@@ -353,83 +358,82 @@ onMounted(() => {
 </script>
 
 <template>
-  <main class="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8 sm:flex-row sm:items-start">
-    <h1 class="font-display text-xl tracking-[0.12em] sm:hidden">Admin</h1>
-
-    <nav
-      data-testid="admin-nav"
-      aria-label="Admin sections"
-      class="border-border bg-card flex flex-col gap-1 rounded-xl border p-2 sm:w-44 sm:shrink-0"
+  <div class="flex h-full min-h-0 w-full flex-1" data-testid="admin-panel">
+    <aside
+      class="bg-sidebar text-sidebar-foreground flex h-full w-48 shrink-0 flex-col gap-4 border-r p-3"
     >
-      <Button
-        v-for="section in sections"
-        :key="section.id"
-        type="button"
-        variant="ghost"
-        size="sm"
-        class="justify-start"
-        :class="{ 'bg-muted text-foreground': activeSection === section.id }"
-        :disabled="section.disabled"
-        :data-testid="`admin-nav-${section.id}`"
-        :title="section.note"
-        @click="selectSection(section.id, section.disabled)"
+      <div class="flex h-10 shrink-0 items-center px-2">
+        <h1 class="font-display text-base tracking-[0.12em]">Admin</h1>
+      </div>
+      <nav
+        data-testid="admin-nav"
+        aria-label="Admin sections"
+        class="flex flex-col gap-1"
       >
-        {{ section.label }}
-      </Button>
-      <p class="text-muted-foreground px-2 pt-1 text-xs">Beta feedback: available after F09</p>
-    </nav>
+        <Button
+          v-for="section in sections"
+          :key="section.id"
+          type="button"
+          variant="ghost"
+          size="sm"
+          class="justify-start rounded-md"
+          :class="{ 'bg-muted text-foreground': activeSection === section.id }"
+          :disabled="section.disabled"
+          :data-testid="`admin-nav-${section.id}`"
+          :title="section.note"
+          @click="selectSection(section.id, section.disabled)"
+        >
+          {{ section.label }}
+        </Button>
+      </nav>
+      <p class="text-muted-foreground mt-auto px-2 text-[11px] leading-snug">Beta feedback: available after F09</p>
+    </aside>
 
-    <section class="min-w-0 flex-1">
-      <h1 class="font-display hidden text-xl tracking-[0.12em] sm:block">Admin</h1>
-
-      <p v-if="loading" data-testid="admin-loading" class="text-muted-foreground mt-4 text-sm" role="status">
+    <section class="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto p-6 pr-12">
+      <p v-if="loading" data-testid="admin-loading" class="text-muted-foreground text-sm" role="status">
         Loading…
       </p>
-      <p v-else-if="error" data-testid="admin-error" class="text-destructive mt-4 text-sm" role="alert">
+      <p v-else-if="error" data-testid="admin-error" class="text-destructive text-sm" role="alert">
         {{ error }}
       </p>
 
       <template v-else>
-        <!-- Invites -->
-        <div v-if="activeSection === 'invites'" class="mt-4 flex flex-col gap-4">
+        <div v-if="activeSection === 'invites'" class="flex flex-col gap-4">
           <section class="border-border bg-card flex flex-col gap-3 rounded-xl border p-4">
             <h2 class="text-sm font-semibold">Invite a user</h2>
             <form class="flex flex-wrap items-end gap-3" @submit.prevent="submitInvite">
-              <label class="flex flex-col gap-1 text-xs">
+              <label class="flex min-w-48 flex-1 flex-col gap-1 text-xs">
                 Email
-                <input
+                <Input
                   v-model="inviteEmail"
                   data-testid="invite-email"
                   type="email"
                   autocomplete="off"
-                  class="border-input h-8 rounded-md border bg-transparent px-2 text-sm"
-                >
+                />
               </label>
-              <label class="flex flex-col gap-1 text-xs">
+              <label class="flex w-32 flex-col gap-1 text-xs">
                 Role
-                <select v-model="inviteRole" class="border-input h-8 rounded-md border bg-transparent px-2 text-sm">
+                <select v-model="inviteRole" class="border-input h-8 rounded-lg border bg-transparent px-2.5 text-sm">
                   <option v-for="r in roles" :key="r" :value="r">{{ r }}</option>
                 </select>
               </label>
-              <label class="flex flex-col gap-1 text-xs">
+              <label class="flex w-48 flex-col gap-1 text-xs">
                 DeepSeek key <span class="text-muted-foreground">(optional)</span>
-                <input
+                <Input
                   v-model="inviteKey"
                   data-testid="invite-key"
                   type="password"
                   autocomplete="off"
-                  class="border-input h-8 rounded-md border bg-transparent px-2 text-sm"
-                >
+                />
               </label>
-              <label class="flex flex-col gap-1 text-xs">
+              <label class="flex w-36 flex-col gap-1 text-xs">
                 Key label
-                <input
+                <Input
                   v-model="inviteLabel"
                   data-testid="invite-label"
                   type="text"
                   autocomplete="off"
-                  class="border-input h-8 rounded-md border bg-transparent px-2 text-sm"
-                >
+                />
               </label>
               <Button type="submit" size="sm" data-testid="invite-submit">Send invite</Button>
             </form>
@@ -450,150 +454,143 @@ onMounted(() => {
           </section>
         </div>
 
-        <!-- Users -->
-        <div v-else-if="activeSection === 'users'" class="mt-4 flex flex-col gap-4">
+        <div v-else-if="activeSection === 'users'" class="flex flex-col gap-4">
           <section class="border-border bg-card flex flex-col gap-3 rounded-xl border p-4">
             <h2 class="text-sm font-semibold">Users</h2>
-            <div class="overflow-x-auto">
-              <table class="w-full text-left text-xs">
-                <thead class="text-muted-foreground">
-                  <tr>
-                    <th class="py-1">Email</th>
-                    <th>Role</th>
-                    <th>Today</th>
-                    <th>Month spend</th>
-                    <th>Daily limit</th>
-                    <th>Key</th>
-                    <th>Replace key</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="u in users" :key="u.id" class="border-t">
-                    <td class="py-2">
-                      {{ u.email }}
-                      <p v-if="userStatus[u.id]" class="text-muted-foreground" role="status">{{ userStatus[u.id] }}</p>
-                    </td>
-                    <td>
-                      <select
-                        v-if="setRole"
-                        :data-testid="`user-role-${u.id}`"
-                        :value="u.role"
-                        :disabled="roleBusy[u.id]"
-                        class="border-input h-7 rounded-md border bg-transparent px-2 text-xs"
-                        @change="changeRole(u.id, ($event.target as HTMLSelectElement).value)"
-                      >
-                        <option v-for="r in roles" :key="r" :value="r">{{ r }}</option>
-                      </select>
-                      <template v-else>{{ u.role || '—' }}</template>
-                    </td>
-                    <td>{{ u.daily_quick_used }}</td>
-                    <td>${{ u.spend_usd.toFixed(2) }}</td>
-                    <td>
-                      <form
-                        v-if="setLimits"
-                        class="flex flex-wrap items-center gap-1"
-                        @submit.prevent="submitLimits(u.id)"
-                      >
-                        <input
+            <div class="flex flex-col gap-3">
+              <article
+                v-for="u in users"
+                :key="u.id"
+                class="border-border flex flex-col gap-3 rounded-lg border p-3"
+              >
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <p class="truncate text-sm font-medium">{{ u.email }}</p>
+                    <p class="text-muted-foreground text-xs">
+                      Today: {{ u.daily_quick_used }} · Month spend: ${{ u.spend_usd.toFixed(2) }}
+                      <template v-if="u.blocked"> · Blocked</template>
+                    </p>
+                  </div>
+                  <p v-if="userStatus[u.id]" class="text-muted-foreground text-xs" role="status">
+                    {{ userStatus[u.id] }}
+                  </p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
+                  <div class="flex items-center gap-2">
+                    <span class="text-muted-foreground text-xs">Role</span>
+                    <select
+                      v-if="setRole"
+                      :data-testid="`user-role-${u.id}`"
+                      :value="u.role"
+                      :disabled="roleBusy[u.id]"
+                      class="border-input h-8 w-32 rounded-lg border bg-transparent px-2.5 text-sm"
+                      @change="changeRole(u.id, ($event.target as HTMLSelectElement).value)"
+                    >
+                      <option v-for="r in roles" :key="r" :value="r">{{ r }}</option>
+                    </select>
+                    <span v-else class="text-sm">{{ u.role || '—' }}</span>
+                  </div>
+
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-muted-foreground text-xs">Daily limits</span>
+                    <form
+                      v-if="setLimits"
+                      class="flex flex-nowrap items-center gap-2"
+                      @submit.prevent="submitLimits(u.id)"
+                    >
+                      <label class="text-muted-foreground flex items-center gap-1 text-xs">
+                        Quick
+                        <Input
                           v-model="limitInputs[u.id]"
                           :data-testid="`user-limit-${u.id}`"
                           type="number"
                           min="0"
+                          max="1000"
                           step="1"
-                          class="border-input h-7 w-16 rounded-md border bg-transparent px-2 text-xs"
-                        >
-                        <Button
-                          type="submit"
-                          variant="outline"
-                          size="sm"
-                          :data-testid="`user-limit-submit-${u.id}`"
-                          :disabled="limitBusy[u.id]"
-                        >
-                          Save
-                        </Button>
-                        <span v-if="u.limit_is_override" class="text-muted-foreground">(custom)</span>
-                      </form>
-                      <template v-else>
-                        {{ u.daily_quick_limit }}
-                        <span v-if="u.limit_is_override" class="text-muted-foreground">(custom)</span>
-                      </template>
-                    </td>
-                    <td>
-                      <template v-if="u.key">
-                        {{ u.key.label ? `${u.key.label} ` : '' }}••••{{ u.key.last4 }}
-                      </template>
-                      <template v-else>—</template>
-                    </td>
-                    <td>
-                      <form
-                        v-if="setKey"
-                        class="flex flex-wrap items-center gap-1"
-                        @submit.prevent="submitKey(u.id)"
+                          class="h-8 w-20"
+                        />
+                      </label>
+                      <label class="text-muted-foreground flex items-center gap-1 text-xs">
+                        Research
+                        <Input
+                          v-model="researchLimitInputs[u.id]"
+                          :data-testid="`user-research-limit-${u.id}`"
+                          type="number"
+                          min="0"
+                          max="1000"
+                          step="1"
+                          class="h-8 w-20"
+                        />
+                      </label>
+                      <Button
+                        type="submit"
+                        variant="outline"
+                        size="sm"
+                        :data-testid="`user-limit-submit-${u.id}`"
+                        :disabled="limitBusy[u.id]"
                       >
-                        <input
-                          v-model="keyInputs[u.id]"
-                          :data-testid="`user-key-input-${u.id}`"
-                          type="password"
-                          autocomplete="off"
-                          placeholder="sk-..."
-                          class="border-input h-7 w-28 rounded-md border bg-transparent px-2 text-xs"
-                        >
-                        <input
-                          v-model="keyLabels[u.id]"
-                          :data-testid="`user-key-label-${u.id}`"
-                          type="text"
-                          placeholder="label"
-                          class="border-input h-7 w-20 rounded-md border bg-transparent px-2 text-xs"
-                        >
-                        <Button type="submit" variant="outline" size="sm" :data-testid="`user-key-submit-${u.id}`">
-                          Save
-                        </Button>
-                      </form>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+                        Save
+                      </Button>
+                    </form>
+                    <span v-else class="text-sm">{{ u.daily_quick_limit }} / {{ u.daily_research_limit }}</span>
+                    <span v-if="u.limit_is_override || u.daily_research_override" class="text-muted-foreground text-xs">(custom)</span>
+                  </div>
+
+                  <div class="flex min-w-0 flex-wrap items-center gap-2">
+                    <span class="text-muted-foreground text-xs">Key</span>
+                    <template v-if="u.key">
+                      <span class="text-sm">
+                        {{ u.key.label ? `${u.key.label} ` : '' }}••••{{ u.key.last4 }}
+                      </span>
+                    </template>
+                    <span v-else class="text-muted-foreground text-sm">—</span>
+                    <form
+                      v-if="setKey"
+                      class="flex flex-nowrap items-center gap-2"
+                      @submit.prevent="submitKey(u.id)"
+                    >
+                      <Input
+                        v-model="keyInputs[u.id]"
+                        :data-testid="`user-key-input-${u.id}`"
+                        type="password"
+                        autocomplete="off"
+                        placeholder="sk-..."
+                        class="h-8 w-40"
+                      />
+                      <Input
+                        v-model="keyLabels[u.id]"
+                        :data-testid="`user-key-label-${u.id}`"
+                        type="text"
+                        placeholder="label"
+                        class="h-8 w-24"
+                      />
+                      <Button type="submit" variant="outline" size="sm" :data-testid="`user-key-submit-${u.id}`">
+                        Save
+                      </Button>
+                    </form>
+                  </div>
+                </div>
+              </article>
             </div>
           </section>
         </div>
 
-        <!-- Settings -->
-        <div v-else-if="activeSection === 'settings'" class="mt-4 flex flex-col gap-4">
+        <div v-else-if="activeSection === 'settings'" class="flex flex-col gap-4">
           <section class="border-border bg-card flex flex-col gap-3 rounded-xl border p-4">
             <h2 class="text-sm font-semibold">Limits and cap</h2>
             <form class="flex flex-wrap items-end gap-3" @submit.prevent="submitSettings">
               <label class="flex flex-col gap-1 text-xs">
                 Daily quick chats
-                <input
-                  v-model="dailyQuickInput"
-                  data-testid="daily-quick-input"
-                  type="number"
-                  min="0"
-                  step="1"
-                  class="border-input h-8 w-28 rounded-md border bg-transparent px-2 text-sm"
-                >
+                <Input v-model="dailyQuickInput" data-testid="daily-quick-input" type="number" min="0" step="1" class="w-28" />
               </label>
               <label class="flex flex-col gap-1 text-xs">
                 Daily research
-                <input
-                  v-model="dailyResearchInput"
-                  data-testid="daily-research-input"
-                  type="number"
-                  min="0"
-                  step="1"
-                  class="border-input h-8 w-28 rounded-md border bg-transparent px-2 text-sm"
-                >
+                <Input v-model="dailyResearchInput" data-testid="daily-research-input" type="number" min="0" step="1" class="w-28" />
               </label>
               <label class="flex flex-col gap-1 text-xs">
                 Monthly cap (USD)
-                <input
-                  v-model="capInput"
-                  data-testid="settings-cap-input"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  class="border-input h-8 w-32 rounded-md border bg-transparent px-2 text-sm"
-                >
+                <Input v-model="capInput" data-testid="settings-cap-input" type="number" min="0" step="0.01" class="w-32" />
               </label>
               <Button type="submit" size="sm" data-testid="settings-submit">Save settings</Button>
             </form>
@@ -606,25 +603,17 @@ onMounted(() => {
           </section>
         </div>
 
-        <!-- Spend -->
-        <div v-else-if="activeSection === 'spend'" class="mt-4 flex flex-col gap-4">
+        <div v-else-if="activeSection === 'spend'" class="flex flex-col gap-4">
           <section v-if="spend" class="border-border bg-card flex flex-col gap-3 rounded-xl border p-4">
             <h2 class="text-sm font-semibold">Spend this month</h2>
-            <p class="text-xs">
+            <p class="text-sm">
               ${{ spend.spend_usd.toFixed(2) }} of ${{ spend.cap_usd.toFixed(2) }}
               <span class="text-muted-foreground">({{ spend.outstanding_usd.toFixed(2) }} in flight)</span>
             </p>
             <form class="flex items-end gap-2" @submit.prevent="submitCap">
               <label class="flex flex-col gap-1 text-xs">
                 Monthly cap (USD)
-                <input
-                  v-model="capInput"
-                  data-testid="cap-input"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  class="border-input h-8 w-32 rounded-md border bg-transparent px-2 text-sm"
-                >
+                <Input v-model="capInput" data-testid="cap-input" type="number" min="0" step="0.01" class="w-32" />
               </label>
               <Button type="submit" size="sm" data-testid="cap-submit">Save cap</Button>
             </form>
@@ -656,8 +645,7 @@ onMounted(() => {
           </section>
         </div>
 
-        <!-- Branding -->
-        <div v-else-if="activeSection === 'branding'" class="mt-4 flex flex-col gap-4">
+        <div v-else-if="activeSection === 'branding'" class="flex flex-col gap-4">
           <section class="border-border bg-card flex flex-col gap-3 rounded-xl border p-4">
             <h2 class="text-sm font-semibold">Instance branding</h2>
             <p class="text-muted-foreground text-xs">
@@ -672,7 +660,7 @@ onMounted(() => {
                     data-testid="branding-full-file"
                     type="file"
                     accept="image/png,image/webp,image/svg+xml"
-                    class="border-input rounded-md border bg-transparent p-1 text-xs"
+                    class="border-input rounded-lg border bg-transparent p-1 text-xs"
                     @change="selectFile('full', $event)"
                   >
                 </label>
@@ -681,7 +669,7 @@ onMounted(() => {
                   data-testid="branding-full-preview"
                   :src="fullPreview || branding?.full || ''"
                   alt="Full logo preview"
-                  class="h-12 w-auto max-w-48 object-contain"
+                  class="h-12 w-auto max-w-48 object-contain brightness-0 dark:invert"
                 >
                 <span v-else class="text-muted-foreground">Bundled logo in use.</span>
               </div>
@@ -692,7 +680,7 @@ onMounted(() => {
                     data-testid="branding-icon-file"
                     type="file"
                     accept="image/png,image/webp,image/svg+xml"
-                    class="border-input rounded-md border bg-transparent p-1 text-xs"
+                    class="border-input rounded-lg border bg-transparent p-1 text-xs"
                     @change="selectFile('icon', $event)"
                   >
                 </label>
@@ -701,7 +689,7 @@ onMounted(() => {
                   data-testid="branding-icon-preview"
                   :src="iconPreview || branding?.icon || ''"
                   alt="Icon logo preview"
-                  class="h-12 w-12 object-contain"
+                  class="h-12 w-12 object-contain brightness-0 dark:invert"
                 >
                 <span v-else class="text-muted-foreground">Bundled icon in use.</span>
               </div>
@@ -731,5 +719,5 @@ onMounted(() => {
         </div>
       </template>
     </section>
-  </main>
+  </div>
 </template>

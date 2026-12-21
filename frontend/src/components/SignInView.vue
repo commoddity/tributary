@@ -10,7 +10,7 @@ const props = defineProps<{
 <template>
   <main class="mx-auto flex max-w-md flex-col gap-4 px-4 py-16">
     <h1>
-      <img :src="branding.full" alt="Tributary" class="h-12 w-auto" :class="{ 'dark:invert': branding.bundled }" />
+      <img :src="branding.full" alt="Tributary" class="h-12 w-auto brightness-0 dark:invert" />
     </h1>
     <p class="text-muted-foreground text-sm leading-relaxed">
       Sign in to search the corpus and ask questions with cited answers.

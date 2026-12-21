@@ -123,18 +123,22 @@ function makeFulfill(options: Options) {
 
 test.use({ baseURL: 'http://127.0.0.1:4173', viewport: { width: 1280, height: 900 } })
 
-test('non-admin sees no permission on /admin', async ({ page }) => {
+test('non-admin sees no admin trigger in the chrome', async ({ page }) => {
   const { fulfill } = makeFulfill({ admin: false })
   await page.route('**/v1/**', fulfill)
-  await page.goto('/admin')
-  await expect(page.getByRole('alert')).toContainText('do not have permission', { timeout: 15_000 })
-  await expect(page.getByTestId('admin-nav')).toHaveCount(0)
+  await page.goto('/')
+  await expect(page.getByTestId('app-chrome-right')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByTestId('admin-open')).toHaveCount(0)
+  await expect(page.getByTestId('admin-modal')).toHaveCount(0)
 })
 
 test('admin switches sections, saves settings and uploads and clears branding', async ({ page }) => {
   const { fulfill, state } = makeFulfill({ admin: true })
   await page.route('**/v1/**', fulfill)
-  await page.goto('/admin')
+  await page.goto('/')
+  await expect(page.getByTestId('admin-open')).toBeVisible({ timeout: 15_000 })
+  await page.getByTestId('admin-open').click()
+  await expect(page.getByTestId('admin-modal')).toBeVisible({ timeout: 15_000 })
   await expect(page.getByTestId('admin-nav')).toBeVisible({ timeout: 15_000 })
 
   const nav = page.getByTestId('admin-nav')

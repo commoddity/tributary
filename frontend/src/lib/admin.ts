@@ -18,6 +18,8 @@ export type AdminUser = {
   daily_quick_used: number
   daily_quick_limit: number
   limit_is_override: boolean
+  daily_research_limit: number
+  daily_research_override: boolean
   spend_usd: number
   key: ProviderKeyMeta | null
 }
