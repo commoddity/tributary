@@ -62,21 +62,27 @@ func (s *Store) SaveEvidence(ctx context.Context, jobID uuid.UUID, e Evidence) e
 	})
 }
 
-// FinishHarvest marks one sub-question done, so a resumed harvest skips it.
-func (s *Store) FinishHarvest(ctx context.Context, jobID uuid.UUID, subQuestion string, kept, dropped int) error {
+// FinishHarvest marks one sub-question done under the text it answered, so a
+// resumed harvest skips it and an edited question is read again.
+func (s *Store) FinishHarvest(ctx context.Context, jobID uuid.UUID, subQuestion, signature string, kept, dropped int) error {
 	return db.New(s.pool).FinishResearchHarvest(ctx, db.FinishResearchHarvestParams{
-		JobID: pgUUID(jobID), SubQuestionID: subQuestion,
+		JobID: pgUUID(jobID), SubQuestionID: subQuestion, Signature: signature,
 		Kept: int32(kept), Dropped: int32(dropped),
 	})
 }
 
-// FinishedHarvests lists the sub-questions a previous run completed.
-func (s *Store) FinishedHarvests(ctx context.Context, jobID uuid.UUID) ([]string, error) {
+// FinishedHarvests lists the sub-questions a previous run completed, with the
+// text signature each answered.
+func (s *Store) FinishedHarvests(ctx context.Context, jobID uuid.UUID) (map[string]string, error) {
 	rows, err := db.New(s.pool).ListFinishedHarvests(ctx, pgUUID(jobID))
 	if err != nil {
 		return nil, err
 	}
-	return rows, nil
+	out := make(map[string]string, len(rows))
+	for _, row := range rows {
+		out[row.SubQuestionID] = row.Signature
+	}
+	return out, nil
 }
 
 // CountEvidence is how many rows this job has.

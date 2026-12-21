@@ -25,8 +25,8 @@ import (
 // EvidenceStore is the persistence a harvest needs.
 type EvidenceStore interface {
 	SaveEvidence(ctx context.Context, jobID uuid.UUID, e store.Evidence) error
-	FinishHarvest(ctx context.Context, jobID uuid.UUID, subQuestion string, kept, dropped int) error
-	FinishedHarvests(ctx context.Context, jobID uuid.UUID) ([]string, error)
+	FinishHarvest(ctx context.Context, jobID uuid.UUID, subQuestion, signature string, kept, dropped int) error
+	FinishedHarvests(ctx context.Context, jobID uuid.UUID) (map[string]string, error)
 	CountEvidence(ctx context.Context, jobID uuid.UUID) (int, error)
 	ListEvidence(ctx context.Context, jobID uuid.UUID) ([]store.EvidenceRow, error)
 }
@@ -106,9 +106,14 @@ func TargetedHarvest(ctx context.Context, job store.ResearchJob, plan Plan, gaps
 	return Harvest(ctx, job, plan, d)
 }
 
+func subQuestionSignature(sub SubQuestion) string {
+	return strings.TrimSpace(sub.Text)
+}
+
 // Harvest runs one bounded research pass per sub-question and stores what each
-// sub-agent kept. A sub-question a previous run finished is skipped, so a
-// restart resumes rather than repeating.
+// sub-agent kept. A sub-question a previous run finished for the same text is
+// skipped, so a restart or a resume after stop picks up where it left off and an
+// edited line is harvested again.
 func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDeps) (HarvestResult, error) {
 	if d.Retriever == nil || d.Model == nil || d.Store == nil {
 		return HarvestResult{}, errors.New("research: harvest is not configured")
@@ -120,13 +125,20 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 	if cfg.WallTime <= 0 {
 		cfg.WallTime = DefaultHarvest().WallTime
 	}
-	done := map[string]bool{}
 	harvests, err := d.Store.FinishedHarvests(ctx, job.ID)
 	if err != nil {
 		return HarvestResult{}, err
 	}
-	for _, id := range harvests {
-		done[id] = true
+	done := map[string]bool{}
+	for id, sig := range harvests {
+		if sig == "" {
+			done[id] = true
+			continue
+		}
+		done[id+"\x00"+sig] = true
+	}
+	alreadyDone := func(sub SubQuestion) bool {
+		return done[sub.ID] || done[sub.ID+"\x00"+subQuestionSignature(sub)]
 	}
 	methodBody, glossary := "", map[string]string{}
 	if d.Method != nil {
@@ -163,7 +175,7 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 		g.SetLimit(cfg.Concurrency)
 	}
 	for _, sub := range subs {
-		if done[sub.ID] {
+		if alreadyDone(sub) {
 			mu.Lock()
 			out.Answered = append(out.Answered, sub.ID)
 			mu.Unlock()
@@ -188,7 +200,7 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 				}
 				return nil
 			}
-			if err := d.Store.FinishHarvest(gctx, job.ID, sub.ID, kept, dropped); err != nil {
+			if err := d.Store.FinishHarvest(gctx, job.ID, sub.ID, subQuestionSignature(sub), kept, dropped); err != nil {
 				return err
 			}
 			d.logInfo("research_harvest", "outcome", "sub_question", "job_id", job.ID.String(),

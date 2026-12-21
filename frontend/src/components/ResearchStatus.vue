@@ -1,8 +1,15 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { Shimmer } from '@/components/ai-elements/shimmer'
+import {
+  researchDetail,
+  researchLabel,
+  type ResearchPlanShape,
+  type ResearchProgressFacts,
+} from '@/lib/research-narration'
+import { flavourKey, flavourLines } from '@/lib/research-flavour'
 
 const props = defineProps<{
   state: string
@@ -17,35 +24,42 @@ const props = defineProps<{
   revision?: number
   /** The reason a job stopped, when it did. */
   error?: string
+  /** The plan the job is following, mined for concepts, relations, and question text. */
+  plan?: ResearchPlanShape | null
+  /** Structured details from the latest streamed progress event. */
+  facts?: ResearchProgressFacts | null
 }>()
 
 /** rev is the revision being worked on, defaulting to the first draft. */
 const rev = computed(() => Math.max(props.revision ?? 1, 1))
 
+const input = computed(() => ({
+  state: props.state,
+  finished: props.finished ?? 0,
+  total: props.total ?? 0,
+  current: props.current ?? '',
+  questions: props.questions ?? [],
+  plan: props.plan,
+  facts: props.facts,
+  revision: rev.value,
+}))
+
 const label = computed(() => {
   switch (props.state) {
     case 'planning':
-      return 'Working out how to answer this…'
+      return researchLabel(input.value) || 'Working out how to answer this…'
     case 'awaiting_review':
       return 'The plan is ready to read.'
-    case 'harvesting': {
-      const total = props.total ?? 0
-      const finished = Math.min(props.finished ?? 0, total)
-      if (total > 0) {
-        return `Reading the corpus — ${finished} of ${total} questions done…`
-      }
-      return 'Reading the corpus…'
-    }
+    case 'harvesting':
+      return researchLabel(input.value) || 'Reading the corpus…'
     case 'writing':
-      return rev.value > 1
-        ? `Rewriting the report from what it read — version ${rev.value}…`
-        : 'Writing the report from what it read…'
+      return researchLabel(input.value) || 'Writing the report from what it read…'
     case 'reviewing':
-      return `Checking version ${rev.value} of the report for gaps and overreach…`
+      return researchLabel(input.value) || `Checking version ${rev.value} of the report…`
     case 'switching':
-      return 'Reworking the plan for the new method…'
+      return researchLabel(input.value) || 'Reworking the plan for the new method…'
     case 'editing':
-      return 'Applying your change to the plan…'
+      return researchLabel(input.value) || 'Applying your change to the plan…'
     case 'done':
       return 'Done.'
     case 'failed':
@@ -93,26 +107,42 @@ function questionFor(step: number): string {
   return `Question ${step} of ${steps.value}`
 }
 
-/** detail is the second line: the question being answered now, or what the stage is doing
- * when no single question names it. */
-const detail = computed(() => {
-  if (props.state === 'harvesting') {
-    const line = props.questions?.[Math.min(props.finished ?? 0, Math.max(steps.value - 1, 0))]
-    if (line !== undefined && line.trim() !== '') {
-      return line.trim()
-    }
-    return props.current ?? ''
-  }
-  if (props.state === 'reviewing') {
-    return 'Reading its own draft against the evidence it cited, looking for claims the sources do not carry.'
-  }
-  if (props.state === 'writing') {
-    return rev.value > 1
-      ? 'The earlier version is replaced when this one lands: same job, one report.'
-      : 'Every paragraph cites the evidence it came from.'
-  }
-  return props.current ?? ''
+/** detail is the second line: the live thing being done (query, passages, works), or what
+ * the stage is doing when no single action names it. */
+const detail = computed(() => researchDetail(input.value) || (props.current ?? '').trim())
+
+const flavourIndex = ref(0)
+let flavourTimer: ReturnType<typeof setInterval> | undefined
+const flavourPhase = computed(() =>
+  flavourKey(props.state, (props.facts?.phase ?? '').trim(), rev.value),
+)
+const flavourContext = computed(() => ({
+  plan: props.plan,
+  questions: props.questions ?? [],
+  finished: props.finished ?? 0,
+}))
+const flavour = computed(() => {
+  const lines = flavourLines(flavourPhase.value, flavourContext.value)
+  if (lines.length === 0 || !running.value) return ''
+  return lines[flavourIndex.value % lines.length] ?? ''
 })
+
+function restartFlavour() {
+  flavourIndex.value = 0
+  clearInterval(flavourTimer)
+  const lines = flavourLines(flavourPhase.value, flavourContext.value)
+  if (lines.length <= 1 || !running.value) return
+  flavourTimer = setInterval(() => {
+    flavourIndex.value = (flavourIndex.value + 1) % lines.length
+  }, 4800)
+}
+
+watch(
+  () => [props.state, flavourPhase.value, props.finished ?? 0] as const,
+  () => restartFlavour(),
+)
+onMounted(restartFlavour)
+onBeforeUnmount(() => clearInterval(flavourTimer))
 </script>
 
 <template>
@@ -214,6 +244,23 @@ const detail = computed(() => {
           data-testid="research-status-current"
         >
           {{ detail }}
+        </p>
+      </Transition>
+      <Transition
+        mode="out-in"
+        enter-active-class="transition-opacity duration-200"
+        enter-from-class="opacity-0"
+        leave-active-class="transition-opacity duration-150"
+        leave-to-class="opacity-0"
+      >
+        <p
+          v-if="flavour !== ''"
+          :key="flavour"
+          class="text-muted-foreground/80 line-clamp-1 text-[11px] italic leading-snug break-words"
+          :title="flavour"
+          data-testid="research-status-flavour"
+        >
+          {{ flavour }}
         </p>
       </Transition>
     </div>

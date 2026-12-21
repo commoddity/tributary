@@ -19,6 +19,7 @@ func reviewStepService(t *testing.T, reply string) (*Service, *fakeTurns) {
 	writer := &fakeTurns{conv: uuid.New(), attached: true}
 	svc := &Service{
 		Conversations: writer,
+		ReviewCaps:    &ReviewCaps{GapRounds: 2, RewriteRounds: 3},
 		Writer: WriteDeps{
 			Model:  &reviewModel{reply: reply},
 			Loader: prompts.Loader{},
@@ -193,16 +194,17 @@ func TestADraftingFindingRewritesUntilTheRewriteCap(t *testing.T) {
 }
 
 func TestTheRewriteEdgeCannotBeTakenTwice(t *testing.T) {
-	if err := Allowed(Reviewing, Writing, 0, false); err != nil {
+	caps := ReviewCaps{GapRounds: 2, RewriteRounds: 3}
+	if err := AllowedWithCaps("literature-review", Reviewing, Writing, 0, false, caps); err != nil {
 		t.Fatalf("the first rewrite was refused: %v", err)
 	}
-	if err := Allowed(Reviewing, Writing, 2, false); err != nil {
+	if err := AllowedWithCaps("literature-review", Reviewing, Writing, 2, false, caps); err != nil {
 		t.Fatalf("the final-round rewrite was refused: %v", err)
 	}
-	if err := Allowed(Reviewing, Writing, 3, false); err == nil {
+	if err := AllowedWithCaps("literature-review", Reviewing, Writing, 3, false, caps); err == nil {
 		t.Fatal("a rewrite was allowed past the review cap")
 	}
-	if err := Allowed(Reviewing, Harvesting, 2, false); err == nil {
+	if err := AllowedWithCaps("literature-review", Reviewing, Harvesting, 2, false, caps); err == nil {
 		t.Fatal("a harvest was allowed past the review cap")
 	}
 }

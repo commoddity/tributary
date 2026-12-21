@@ -48,6 +48,8 @@ research:
   job_budget_usd: 0.25
   rerank: false
   lease_ttl: 30s
+  gap_round_cap: 0
+  rewrite_round_cap: 1
   temperature: ""
   writer_thinking: "on"
   reviewer_thinking: "on"

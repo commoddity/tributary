@@ -2086,9 +2086,9 @@ paths:
       summary: Stop an active research job and return its plan to review.
       description: >
         A stop is the human's pause, not an ending. The job goes back to
-        `awaiting_review` with the plan it drafted, and the evidence its harvest
-        had read is discarded, because the plan it read for is about to be
-        editable. Use `cancel` to end the job instead.
+        `awaiting_review` with the plan it drafted. Completed harvests, kept
+        evidence and review rounds are preserved so a resumed, unchanged plan
+        picks up where it left off. Use `cancel` to end the job instead.
       parameters:
         - name: id
           in: path
@@ -2117,6 +2117,40 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
         "409":
           description: The job is already finished.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/research/{id}/clear-checkpoint:
+    post:
+      summary: Discard preserved reading for a stopped job.
+      description: >
+        Deletes the harvests, evidence and round counters a stopped job preserved
+        so the next start reads the current plan from the beginning.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "204":
+          description: The preserved reading is discarded.
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: No such job for this caller.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "409":
+          description: The job is not awaiting review.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}

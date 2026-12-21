@@ -376,12 +376,26 @@ func (s *Store) RecordPlanSpend(ctx context.Context, subject string, jobID uuid.
 	})
 }
 
-// ApproveResearchJob moves awaiting_review to harvesting.
+// ApproveResearchJob moves awaiting_review to harvesting, or back to planning
+// when the job was stopped before a plan was stored.
 func (s *Store) ApproveResearchJob(ctx context.Context, id uuid.UUID, actor string) error {
-	return moveResearch(ctx, s, id, func(q *db.Queries) (int64, string, string, error) {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		job, err := q.GetResearchJob(ctx, pgUUID(id))
+		if err != nil {
+			return err
+		}
 		n, err := q.ApproveResearchJob(ctx, pgUUID(id))
-		return n, "awaiting_review", "harvesting", err
-	}, actor, "")
+		if err != nil || n != 1 {
+			return err
+		}
+		to := "harvesting"
+		if len(job.Plan) == 0 {
+			to = "planning"
+		}
+		_, err = writeResearchEvent(ctx, q, id, job.State, to, actor, "")
+		return err
+	})
 }
 
 // CancelResearchJob cancels any active job and releases its reservation.
@@ -403,8 +417,8 @@ func (s *Store) CancelResearchJob(ctx context.Context, id uuid.UUID, actor strin
 	})
 }
 
-// StopResearchJob returns an active job to review and discards what its harvest had
-// read, because the plan it read for is about to be editable.
+// StopResearchJob returns an active job to review, preserving completed
+// harvests and evidence so an unchanged plan resumes where it left off.
 func (s *Store) StopResearchJob(ctx context.Context, id uuid.UUID, actor string) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
@@ -416,14 +430,15 @@ func (s *Store) StopResearchJob(ctx context.Context, id uuid.UUID, actor string)
 		if err != nil || n != 1 {
 			return err
 		}
-		if _, err := writeResearchEvent(ctx, q, id, job.State, "awaiting_review", actor, ""); err != nil {
-			return err
-		}
-		if err := q.ClearResearchHarvest(ctx, pgUUID(id)); err != nil {
-			return err
-		}
-		return q.ClearResearchEvidence(ctx, pgUUID(id))
+		_, err = writeResearchEvent(ctx, q, id, job.State, "awaiting_review", actor, "")
+		return err
 	})
+}
+
+// ClearResearchCheckpoint discards harvests, evidence and round counters for a
+// stopped job that the reader wants to start fresh.
+func (s *Store) ClearResearchCheckpoint(ctx context.Context, id uuid.UUID) error {
+	return db.New(s.pool).ClearResearchCheckpoint(ctx, pgUUID(id))
 }
 
 // ListResearchJobs returns the owner's jobs, newest first.
@@ -569,20 +584,6 @@ func (s *Store) GetResearchJob(ctx context.Context, id uuid.UUID) (ResearchJob, 
 	job.FocusOnly = row.FocusOnly
 	job.Scope = jobScopeOf(row.IncludeJournalism, row.NewsMode, row.Kinds, row.PublishedAfter, row.PublishedBefore, row.RangeStated)
 	return job, nil
-}
-
-type researchMover func(q *db.Queries) (int64, string, string, error)
-
-func moveResearch(ctx context.Context, s *Store, id uuid.UUID, move researchMover, actor, reason string) error {
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		q := db.New(tx)
-		n, from, to, err := move(q)
-		if err != nil || n != 1 {
-			return err
-		}
-		_, err = writeResearchEvent(ctx, q, id, from, to, actor, reason)
-		return err
-	})
 }
 
 // writeResearchEvent appends one transition and returns the sequence it used.

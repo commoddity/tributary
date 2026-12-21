@@ -48,6 +48,11 @@ import TranscriptEdges from '@/components/TranscriptEdges.vue'
 import ResearchPlanCard from '@/components/ResearchPlanCard.vue'
 import ResearchReportMessage from '@/components/ResearchReportMessage.vue'
 import ResearchStatus from '@/components/ResearchStatus.vue'
+import type {
+  ResearchPlanShape,
+  ResearchProgressFacts,
+} from '@/lib/research-narration'
+import { researchDetail } from '@/lib/research-narration'
 import { mergeRevisions } from '@/lib/report-view'
 import { newsModeOf, scopeSummary, type NewsMode } from '@/lib/scope-summary'
 import { useConversation } from '@/composables/useConversation'
@@ -78,6 +83,7 @@ import {
   savePlan,
   searchSources,
   stopResearch,
+  clearResearchCheckpoint,
   type ResearchJob,
   type ResearchMethod,
   type ResearchPlan,
@@ -140,6 +146,8 @@ const researchFinished = ref(0)
 const researchStatusError = ref('')
 /** The sub-question the job is on now, when the stream named one. */
 const researchCurrent = ref('')
+/** Latest structured facts from the progress stream: phase, query, counts, works. */
+const researchFacts = ref<ResearchProgressFacts | null>(null)
 
 /** The question last asked in this thread. */
 const researchQuestion = ref('')
@@ -723,16 +731,23 @@ async function askResearch(text: string, followUpOf = '', requestedMethod = '', 
   }
 }
 
-async function startResearch(jobId: string, total = 0) {
+async function startResearch(jobId: string, total = 0, checkpoint: 'resume' | 'fresh' = 'resume') {
   if (!jobId || streaming.value) {
     return
   }
   researchStatusError.value = ''
   streaming.value = true
-  researchState.value = 'harvesting'
+  const known = jobFacts.value[jobId]?.state ?? ''
+  const hasPlan = messages.value.some(
+    (message) => message.kind === 'research_plan' && message.payload?.job_id === jobId,
+  )
+  researchState.value = known === 'planning' || !hasPlan ? 'planning' : 'harvesting'
   researchFinished.value = 0
   researchTotal.value = total
   try {
+    if (checkpoint === 'fresh') {
+      await clearResearchCheckpoint(jobId)
+    }
     await approveResearch(jobId)
     researchJobId.value = jobId
     if (conversationId.value) {
@@ -747,6 +762,22 @@ async function startResearch(jobId: string, total = 0) {
   } finally {
     streaming.value = false
   }
+}
+
+async function submitPlanResearch(jobId: string, total = 0) {
+  if (streaming.value) return
+  const job = await getResearch(jobId).catch(() => null)
+  const stoppedWithReading =
+    job !== null &&
+    job.state === 'awaiting_review' &&
+    ((job.evidence_count ?? 0) > 0 || (job.review_rounds ?? 0) > 0)
+  if (!stoppedWithReading) {
+    return startResearch(jobId, total)
+  }
+  const choice = await openResumeChoice(jobId, job)
+  if (choice === null) return
+  researchTotal.value = job.plan?.sub_questions?.length ?? total
+  await startResearch(jobId, researchTotal.value, choice)
 }
 
 async function applyPlanChange(jobId: string, change: PlanModificationEvent) {
@@ -796,6 +827,23 @@ async function applyPlanChange(jobId: string, change: PlanModificationEvent) {
     // that had already started reading, so the standard progress takes over here.
     researchStatus.value = ''
     if (change.thenApprove) {
+      const stoppedWithReading =
+        current.state === 'awaiting_review' &&
+        ((current.evidence_count ?? 0) > 0 || (current.review_rounds ?? 0) > 0)
+      let resumeChoice: 'resume' | 'fresh' | null = 'resume'
+      if (stoppedWithReading) {
+        resumeChoice = await openResumeChoice(jobId, current)
+      }
+      if (resumeChoice === null) {
+        researchState.value = 'awaiting_review'
+        return
+      }
+      if (resumeChoice === 'fresh') {
+        await clearResearchCheckpoint(jobId)
+        if (conversationId.value) {
+          await loadConversation(conversationId.value, { force: true })
+        }
+      }
       await approveResearch(jobId)
       researchState.value = 'harvesting'
       if (conversationId.value) {
@@ -1351,7 +1399,18 @@ const showResearchStatus = computed(() => {
  * costs no height and cannot shift the transcript. */
 const stepNarration = computed(() => {
   if (researchStatus.value !== '' || !runningResearchState(openJobState.value)) return ''
-  return researchCurrent.value.trim()
+  const live = researchCurrent.value.trim()
+  if (live !== '') return live
+  return researchDetail({
+    state: researchState.value,
+    finished: researchFinished.value,
+    total: researchTotal.value,
+    current: '',
+    questions: runningQuestions.value,
+    plan: runningPlan.value,
+    facts: researchFacts.value,
+    revision: runningRevision.value,
+  }).trim()
 })
 
 /**
@@ -1408,6 +1467,20 @@ const runningQuestions = computed<string[]>(() => {
   return startedQuestions.value
 })
 
+/** runningPlan is the plan payload for the job on screen, mined for concepts and relations. */
+const runningPlan = computed<ResearchPlanShape | null>(() => {
+  const jobId = researchJobId.value
+  if (jobId === '') {
+    return null
+  }
+  for (const message of messages.value) {
+    if (message.kind === 'research_plan' && message.payload?.job_id === jobId) {
+      return message.payload as ResearchPlanShape
+    }
+  }
+  return null
+})
+
 /** runningRevision is which write of the report to name. Counting turns cannot work: a
  * revision replaces its turn, so the thread always holds exactly one. */
 const runningRevision = computed(() => {
@@ -1443,6 +1516,30 @@ function requestStop() {
   stop()
 }
 
+/** resumeChoicePending resolves the edit-on-stopped dialog once the reader answers. */
+const resumeChoiceOpen = ref(false)
+let resumeChoiceResolve: ((choice: 'resume' | 'fresh' | null) => void) | null = null
+
+function openResumeChoice(jobId: string, job: ResearchJob): Promise<'resume' | 'fresh' | null> {
+  resumeChoiceOpen.value = true
+  const kept = job.evidence_count ?? 0
+  resumeChoiceDescription.value =
+    kept > 0
+      ? `This plan has already read part of the corpus (${kept} passages kept). Keep that reading and skip finished questions, or start fresh and read everything again.`
+      : 'This plan was stopped partway through. Resume from the checkpoint and skip finished questions, or start fresh.'
+  return new Promise((resolve) => {
+    resumeChoiceResolve = resolve
+  })
+}
+
+const resumeChoiceDescription = ref('')
+
+function resolveResumeChoice(choice: 'resume' | 'fresh' | null) {
+  resumeChoiceOpen.value = false
+  resumeChoiceResolve?.(choice)
+  resumeChoiceResolve = null
+}
+
 async function cancelRunningResearch() {
   confirmCancelResearch.value = false
   const jobId = researchJobToCancel()
@@ -1462,6 +1559,7 @@ async function cancelRunningResearch() {
     researchFinished.value = 0
     researchTotal.value = 0
     researchCurrent.value = ''
+    researchFacts.value = null
     researchStatus.value = ''
     jobFacts.value = {
       ...jobFacts.value,
@@ -1478,6 +1576,29 @@ async function cancelRunningResearch() {
   } finally {
     stop()
   }
+}
+
+/** resumeStoppedResearch continues a stopped job from its preserved checkpoint. */
+async function resumeStoppedResearch(jobId: string) {
+  if (!jobId || streaming.value) return
+  researchJobId.value = jobId
+  dockOpen.value = false
+  const plan = messages.value
+    .slice()
+    .reverse()
+    .find((message) => message.kind === 'research_plan' && message.payload?.job_id === jobId)
+  await startResearch(jobId, plan?.payload?.sub_questions?.length ?? 0)
+}
+
+/** openPlanDockFor brings the plan editor forward for a stopped job. */
+function openPlanDockFor(jobId: string) {
+  const plan = messages.value
+    .slice()
+    .reverse()
+    .find((message) => message.kind === 'research_plan' && message.payload?.job_id === jobId)
+  if (!plan?.payload) return
+  jobFacts.value = { ...jobFacts.value, [jobId]: { state: 'awaiting_review', error: '' } }
+  dockOpen.value = true
 }
 
 async function followResearch(jobId: string) {
@@ -1504,6 +1625,7 @@ async function followResearch(jobId: string) {
     settled = true
     controller.abort()
     researchCurrent.value = ''
+    researchFacts.value = null
     await reload()
   }
 
@@ -1523,8 +1645,31 @@ async function followResearch(jobId: string) {
         return
       }
       if (ev.event === 'progress') {
-        researchState.value = 'harvesting'
+        if (typeof ev.data.state === 'string') {
+          researchState.value = ev.data.state
+        } else {
+          researchState.value = 'harvesting'
+        }
+        researchFacts.value = {
+          phase: typeof ev.data.phase === 'string' ? ev.data.phase : undefined,
+          text: typeof ev.data.text === 'string' ? ev.data.text : undefined,
+          query: typeof ev.data.query === 'string' ? ev.data.query : undefined,
+          reading: typeof ev.data.reading === 'number' ? ev.data.reading : undefined,
+          works: typeof ev.data.works === 'string' ? ev.data.works : undefined,
+          found: typeof ev.data.found === 'number' ? ev.data.found : undefined,
+          kept: typeof ev.data.kept === 'number' ? ev.data.kept : undefined,
+          dropped: typeof ev.data.dropped === 'number' ? ev.data.dropped : undefined,
+          sub_question: typeof ev.data.sub_question === 'string' ? ev.data.sub_question : undefined,
+          sections: typeof ev.data.sections === 'number' ? ev.data.sections : undefined,
+          state: typeof ev.data.state === 'string' ? ev.data.state : undefined,
+        }
         if (typeof ev.data.phase === 'string') {
+          if (typeof ev.data.text === 'string') {
+            researchCurrent.value = ev.data.text
+          }
+          return
+        }
+        if (typeof ev.data.state === 'string') {
           if (typeof ev.data.text === 'string') {
             researchCurrent.value = ev.data.text
           }
@@ -1725,11 +1870,12 @@ const composerLocked = computed(() => {
   }
   switch (openJobState.value) {
     case 'planning':
-    case 'awaiting_review':
     case 'harvesting':
     case 'writing':
     case 'reviewing':
       return true
+    case 'awaiting_review':
+      return activePlan.value !== null
     default:
       return false
   }
@@ -1814,6 +1960,14 @@ const comparing = computed(() => compareTitles.value.length === 2)
 
 const submitting = computed(() => streaming.value || clarifying.value)
 
+/** researchRunning is true while a research job is active in a state the STOP
+ * button covers: planning, harvesting, writing, or reviewing. */
+const researchRunning = computed(
+  () =>
+    streaming.value &&
+    (runningResearchState(researchState.value) || researchState.value === 'planning'),
+)
+
 /** submitTone is the submit button's colour: Stop is destructive, every other label
  * starts work, so the two differ by hue as well as by the word on them. */
 const submitTone = computed(() =>
@@ -1823,6 +1977,9 @@ const submitTone = computed(() =>
 )
 
 const submitLabel = computed(() => {
+  if (researchRunning.value) {
+    return 'STOP'
+  }
   if (submitting.value) {
     return 'Stop'
   }
@@ -2181,14 +2338,43 @@ function answerError(message: string): string {
                     v-else-if="
                       message.kind === 'research_progress' &&
                       (message.payload?.failed ||
+                        message.payload?.stopped ||
                         !hasReport(message.payload?.job_id) ||
                         !revisionsFor(message.payload?.job_id))
                     "
                     class="border-border text-muted-foreground border-l-2 pl-3 text-sm"
                     :class="message.payload?.failed ? 'text-destructive border-destructive/50' : ''"
-                    :data-testid="message.payload?.failed ? 'research-progress-failed' : 'research-progress'"
+                    :data-testid="
+                      message.payload?.failed
+                        ? 'research-progress-failed'
+                        : message.payload?.stopped
+                          ? 'research-progress-stopped'
+                          : 'research-progress'
+                    "
                   >
                     {{ message.content }}
+                    <span v-if="message.payload?.stopped" class="mt-2 flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        class="bg-start text-start-foreground hover:bg-start/90"
+                        :disabled="streaming"
+                        data-testid="research-resume"
+                        @click="resumeStoppedResearch(message.payload.job_id)"
+                      >
+                        Resume research
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        :disabled="streaming"
+                        data-testid="research-change-plan"
+                        @click="openPlanDockFor(message.payload.job_id)"
+                      >
+                        Change plan first
+                      </Button>
+                    </span>
                   </p>
                   <template v-else>
                     <AnswerWaiting
@@ -2274,6 +2460,8 @@ function answerError(message: string): string {
           :questions="runningQuestions"
           :revision="runningRevision"
           :error="researchStatusError"
+          :plan="runningPlan"
+          :facts="researchFacts"
           class="mb-2"
         />
         <!-- The plan checkpoint replaces the composer while a plan awaits review.
@@ -2297,7 +2485,7 @@ function answerError(message: string): string {
           :source-searching="sourceSearching"
           :source-total="sourceTotal"
           :source-matched="sourceMatched"
-          @start="startResearch(activePlan.payload!.job_id, (activePlan.payload?.sub_questions ?? []).length)"
+          @start="submitPlanResearch(activePlan.payload!.job_id, (activePlan.payload?.sub_questions ?? []).length)"
           @modify="(change) => applyPlanChange(activePlan!.payload!.job_id, change)"
           @search-sources="searchPlanSources"
           @update:staged-method="planStagedMethod = $event"
@@ -2463,18 +2651,21 @@ function answerError(message: string): string {
                 :status="streaming || clarifying ? 'streaming' : 'ready'"
                 :label="submitLabel"
                 :pin-label="!submitting"
-                size="sm"
+                :size="'sm'"
                 :class="[
                   submitTone,
-                  'disabled:opacity-50 inline-flex h-7 shrink-0 items-center justify-center gap-2 rounded-full pl-5 pr-4 text-sm',
+                  researchRunning
+                    ? 'h-11 min-w-28 shrink-0 justify-center gap-2 rounded-full bg-red-600 px-5 pr-4 text-base font-semibold text-white shadow-md hover:bg-red-700 disabled:opacity-50 inline-flex items-center'
+                    : 'disabled:opacity-50 inline-flex h-7 shrink-0 items-center justify-center gap-2 rounded-full pl-5 pr-4 text-sm',
                 ]"
+                :data-testid="researchRunning ? 'research-stop-button' : 'composer-submit'"
               /></PromptInputFooter>
           </PromptInput>
         </template>
         <ConfirmDialog
           :open="confirmCancelResearch"
           title="Stop this research?"
-          description="Reading and writing will stop. The plan will stay on screen so you can change it and start again."
+          description="Reading and writing will stop immediately. Whatever has been read is kept, and you can pick up where you left off or change the plan."
           confirm-label="Stop research"
           cancel-label="Keep going"
           destructive
@@ -2486,8 +2677,20 @@ function answerError(message: string): string {
         />
       </div>
     </section>
-    <ConfirmDialog
-      :open="confirmSwitchMethod"
+      <ConfirmDialog
+        :open="resumeChoiceOpen"
+        title="Resume saved reading or start fresh?"
+        :description="resumeChoiceDescription"
+        confirm-label="Resume saved reading"
+        cancel-label="Start fresh"
+        confirm-testid="research-resume-saved"
+        cancel-testid="research-resume-fresh"
+        @update:open="(open) => { if (!open) resolveResumeChoice(null) }"
+        @confirm="resolveResumeChoice('resume')"
+        @cancel="resolveResumeChoice('fresh')"
+      />
+      <ConfirmDialog
+        :open="confirmSwitchMethod"
       title="Switch research method?"
       description="Changing the method will reset the question you have drafted. This cannot be undone."
       confirm-label="Switch method"

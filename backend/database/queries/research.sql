@@ -160,7 +160,8 @@ SELECT count(*)::bigint AS n FROM research_events WHERE job_id = $1;
 
 -- name: ApproveResearchJob :execrows
 UPDATE research_jobs
-SET state = 'harvesting', updated_at = now()
+SET state = CASE WHEN plan IS NULL OR plan::text = '' THEN 'planning' ELSE 'harvesting' END,
+    updated_at = now()
 WHERE id = $1 AND state = 'awaiting_review';
 
 -- name: CancelResearchJob :execrows
@@ -170,12 +171,11 @@ WHERE id = $1 AND state NOT IN ('done', 'failed', 'cancelled');
 
 -- name: StopResearchJob :execrows
 -- A stop is the human's pause, not an ending: the plan goes back to review so the
--- reader can change it and start again. Only a runnable job can be stopped, because
--- awaiting_review is already stopped and a finished job has nothing to release.
+-- reader can change it and resume. Completed harvests, evidence, evidence count and
+-- review rounds are preserved so an unchanged plan picks up where it left off.
 UPDATE research_jobs
 SET state = 'awaiting_review', lease_until = NULL, leased_by = '',
-    evidence_count = 0, error = '', review_rounds = 0,
-    attempts = 0, attempt_state = '', updated_at = now()
+    error = '', attempts = 0, attempt_state = '', updated_at = now()
 WHERE id = sqlc.arg(id)
   AND state IN ('planning', 'harvesting', 'writing', 'reviewing');
 
@@ -187,6 +187,13 @@ DELETE FROM research_harvests WHERE job_id = sqlc.arg(job_id);
 
 -- name: ClearResearchEvidence :exec
 DELETE FROM research_evidence WHERE job_id = sqlc.arg(job_id);
+
+-- name: ClearResearchCheckpoint :exec
+DELETE FROM research_harvests WHERE job_id = sqlc.arg(job_id);
+DELETE FROM research_evidence WHERE job_id = sqlc.arg(job_id);
+UPDATE research_jobs
+SET evidence_count = 0, review_rounds = 0, updated_at = now()
+WHERE id = sqlc.arg(job_id);
 
 -- name: ResolveDocumentByTitle :one
 -- Turns a titled work the question names into the one document the corpus

@@ -473,7 +473,7 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 			rep, err = fixed, nil
 		}
 	}
-	if err == nil {
+	if err == nil && len(d.DraftNotes) == 0 {
 		if fixed, changed := repairGrounding(ctx, d, job, plan, b.String(), rep, rows, sources, unread); changed {
 			rep = fixed
 		}

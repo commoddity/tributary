@@ -54,10 +54,10 @@ func TestASecondReviewPassSearchesItsOwnGaps(t *testing.T) {
 			t.Fatalf("the second pass reported an id from another pass as unanswered: %q", id)
 		}
 	}
-	if !contains(mem.finished, "gap-r2-1") {
+	if _, ok := mem.finished["gap-r2-1"]; !ok {
 		t.Fatalf("finished harvests = %v, want the second pass's own ids", mem.finished)
 	}
-	if !contains(mem.finished, "gap-r1-1") {
+	if _, ok := mem.finished["gap-r1-1"]; !ok {
 		t.Fatalf("finished harvests = %v, want the first pass's ids kept", mem.finished)
 	}
 }

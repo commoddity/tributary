@@ -29,15 +29,16 @@ ON CONFLICT (job_id, sub_question_id, chunk_id) DO UPDATE SET
   reproduced_authors = EXCLUDED.reproduced_authors;
 
 -- name: FinishResearchHarvest :exec
-INSERT INTO research_harvests (job_id, sub_question_id, kept, dropped)
-VALUES ($1, $2, $3, $4)
+INSERT INTO research_harvests (job_id, sub_question_id, signature, kept, dropped)
+VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (job_id, sub_question_id) DO UPDATE SET
+  signature = EXCLUDED.signature,
   kept = EXCLUDED.kept,
   dropped = EXCLUDED.dropped,
   finished_at = now();
 
 -- name: ListFinishedHarvests :many
-SELECT sub_question_id FROM research_harvests WHERE job_id = $1 ORDER BY sub_question_id;
+SELECT sub_question_id, signature FROM research_harvests WHERE job_id = $1 ORDER BY sub_question_id;
 
 -- name: CountResearchEvidence :one
 SELECT count(*)::bigint AS n FROM research_evidence WHERE job_id = $1;

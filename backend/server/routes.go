@@ -99,6 +99,7 @@ func Mount(srv *Server, d Deps) {
 		srv.Handle("POST /v1/research/{id}/approve", auth.ResearchRun, h.Approve)
 		srv.Handle("POST /v1/research/{id}/cancel", auth.ResearchRun, h.Cancel)
 		srv.Handle("POST /v1/research/{id}/stop", auth.ResearchRun, h.Stop)
+		srv.Handle("POST /v1/research/{id}/clear-checkpoint", auth.ResearchRun, h.ClearCheckpoint)
 		srv.Handle("GET /v1/research/{id}/events", auth.ResearchRun, h.Events)
 		srv.Handle("GET /v1/research/{id}/report", auth.ResearchRun, h.Report)
 		srv.Handle("GET /v1/research/{id}/export.md", auth.ResearchRun, h.ExportMarkdown)

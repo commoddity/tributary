@@ -142,6 +142,12 @@ export type ResearchTurnPayload = {
   unsupported?: string[];
   /** The items the report finished with still open, which its card lists. */
   unresolved?: string[];
+  /** True on the progress turn that records a reader stopping the job. */
+  stopped?: boolean;
+  /** How many sub-questions finished before the stop. */
+  reading?: number;
+  /** How many passages were kept before the stop. */
+  evidence?: number;
 };
 
 export type ConversationDetail = {

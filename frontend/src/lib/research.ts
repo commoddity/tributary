@@ -50,6 +50,10 @@ export type ResearchJob = {
   plan_revision?: number
   /** What the job may read. Absent on a job whose scope was never resolved. */
   scope?: ScopePayload
+  /** Passages preserved on a stopped job, so the resume CTA can say what is kept. */
+  evidence_count?: number
+  /** Review rounds already used, preserved on a stopped job. */
+  review_rounds?: number
 }
 
 /** SourceOption is one corpus work a plan can add. */
@@ -224,6 +228,10 @@ export type ResearchEvent = {
     works?: string
     /** Which turn of the sub-question this is, counting from one. */
     turn?: number
+    /** The sub-question id a harvest event belongs to. */
+    sub_question?: string
+    /** How many sections the assembled report has. */
+    sections?: number
   }
 }
 
@@ -540,6 +548,17 @@ export async function stopResearch(id: string): Promise<ResearchJob> {
     throw await readError(res)
   }
   return (await res.json()) as ResearchJob
+}
+
+/** clearResearchCheckpoint discards preserved reading so the next start reads afresh. */
+export async function clearResearchCheckpoint(id: string): Promise<void> {
+  const res = await fetch(`/v1/research/${encodeURIComponent(id)}/clear-checkpoint`, {
+    method: 'POST',
+    headers: authHeaders(),
+  })
+  if (!res.ok) {
+    throw await readError(res)
+  }
 }
 /** moveSubQuestion reorders a list and returns a new one. */
 export function moveSubQuestion<T>(list: T[], from: number, to: number): T[] {

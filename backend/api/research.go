@@ -44,6 +44,8 @@ type ResearchRunner interface {
 	Cancel(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
 	// Stop pauses a running job and puts its plan back under review.
 	Stop(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
+	// ClearCheckpoint discards preserved reading for a stopped job.
+	ClearCheckpoint(ctx context.Context, owner string, id uuid.UUID) error
 	EditPlan(ctx context.Context, owner string, id uuid.UUID, instruction, method string) (research.View, string, error)
 	// SearchSources finds corpus works one page at a time, skipping the works the
 	// reader has already chosen, so a picker can show the true total.
@@ -80,6 +82,7 @@ type ResearchHandlers struct {
 	Approve         http.Handler
 	Cancel          http.Handler
 	Stop            http.Handler
+	ClearCheckpoint http.Handler
 	Events          http.Handler
 	Report          http.Handler
 	ExportMarkdown  http.Handler
@@ -116,6 +119,7 @@ func NewResearch(runner ResearchRunner, log *slog.Logger, opts ...ResearchOption
 		Approve:         http.HandlerFunc(h.approve),
 		Cancel:          http.HandlerFunc(h.cancel),
 		Stop:            http.HandlerFunc(h.stop),
+		ClearCheckpoint: http.HandlerFunc(h.clearCheckpoint),
 		Events:          http.HandlerFunc(h.events),
 		Report:          http.HandlerFunc(h.report),
 		ExportMarkdown:  http.HandlerFunc(h.exportMarkdown),
@@ -632,6 +636,34 @@ func (h *researchHandler) stop(w http.ResponseWriter, r *http.Request) {
 	h.move(w, r, "stopped", h.stopOne)
 }
 
+func (h *researchHandler) clearCheckpoint(w http.ResponseWriter, r *http.Request) {
+	if h.runner == nil {
+		h.fail(w, http.StatusServiceUnavailable, "not_configured", "research is not configured")
+		return
+	}
+	id, ok := auth.IdentityFromContext(r.Context())
+	if !ok {
+		h.fail(w, http.StatusUnauthorized, "unauthorized", "missing identity")
+		return
+	}
+	jobID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+		return
+	}
+	switch err := h.runner.ClearCheckpoint(r.Context(), h.owner(id), jobID); {
+	case errors.Is(err, research.ErrNotFound):
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+	case errors.Is(err, store.ErrWrongState):
+		h.fail(w, http.StatusConflict, "wrong_state", "only a plan awaiting review can clear its reading")
+	case err != nil:
+		h.failWithLog(w, http.StatusInternalServerError, "internal", "internal error", err, "checkpoint_clear_failed")
+	default:
+		h.log.Info("research", "outcome", "checkpoint_cleared", "job_id", jobID.String())
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
 func (h *researchHandler) approveOne(ctx context.Context, owner string, id uuid.UUID) (research.View, error) {
 	return h.runner.Approve(ctx, owner, id)
 }
@@ -860,6 +892,8 @@ func researchJSON(view research.View) map[string]any {
 		"error_message":   failureSentence(view),
 		"plan_revision":   view.PlanRevision,
 		"conversation_id": conversationID(view),
+		"evidence_count":  view.Evidence,
+		"review_rounds":   view.ReviewRounds,
 	}
 	if scope := scopeJSON(view.Scope); scope != nil {
 		out["scope"] = scope

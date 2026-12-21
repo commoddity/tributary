@@ -59,7 +59,7 @@ func TestHarvestKeepsOnlyQuotedEvidence(t *testing.T) {
 func TestHarvestSkipsFinishedSubQuestions(t *testing.T) {
 	retriever := &fakeRetriever{hits: []search.Hit{{ChunkIDs: []int64{7}, Passage: "The river rises."}}}
 	mem := newEvidenceMem()
-	mem.finished = []string{"q1", "q2"}
+	mem.finished = map[string]string{"q1": "", "q2": ""}
 	fake := &scriptModel{texts: []string{"[]", "[]"}}
 	_, err := Harvest(context.Background(), store.ResearchJob{ID: uuidMust(t), Question: "q"}, samplePlan(), HarvestDeps{
 		Retriever: retriever, Model: fake, Loader: prompts.Loader{}, Store: mem,
@@ -124,23 +124,26 @@ func (f *fakeRetriever) ListFacets(context.Context) (search.Facets, error) {
 }
 
 type evidenceMem struct {
-	saved    []store.Evidence
-	finished []string
-	dropped  int
+	saved     []store.Evidence
+	finished  map[string]string
+	signature map[string]string
+	dropped   int
 }
 
-func newEvidenceMem() *evidenceMem { return &evidenceMem{} }
+func newEvidenceMem() *evidenceMem {
+	return &evidenceMem{finished: map[string]string{}, signature: map[string]string{}}
+}
 
 func (m *evidenceMem) SaveEvidence(_ context.Context, _ uuid.UUID, e store.Evidence) error {
 	m.saved = append(m.saved, e)
 	return nil
 }
-func (m *evidenceMem) FinishHarvest(_ context.Context, _ uuid.UUID, sub string, _, dropped int) error {
-	m.finished = append(m.finished, sub)
+func (m *evidenceMem) FinishHarvest(_ context.Context, _ uuid.UUID, sub, signature string, _, dropped int) error {
+	m.finished[sub] = signature
 	m.dropped += dropped
 	return nil
 }
-func (m *evidenceMem) FinishedHarvests(context.Context, uuid.UUID) ([]string, error) {
+func (m *evidenceMem) FinishedHarvests(context.Context, uuid.UUID) (map[string]string, error) {
 	return m.finished, nil
 }
 func (m *evidenceMem) CountEvidence(context.Context, uuid.UUID) (int, error) {

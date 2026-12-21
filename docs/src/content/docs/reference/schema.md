@@ -193,6 +193,7 @@ erDiagram
         int kept
         int dropped
         string finished_at
+        string signature
     }
     research_jobs {
         string id PK
