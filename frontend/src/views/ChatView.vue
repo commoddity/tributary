@@ -1610,6 +1610,18 @@ function planKnown(jobId: string): string {
   return jobFacts.value[jobId]?.state ?? ''
 }
 
+/** planLocked reports whether this plan's job is the one running now, so the
+ * reader cannot edit a plan while the corpus is being read. */
+function planLocked(payload: ResearchTurnPayload): boolean {
+  const jobId = payload.job_id
+  if (!jobId) return false
+  if (researchStatus.value !== '') return true
+  if (researchJobId.value === jobId && runningResearchState(openJobState.value)) return true
+  const state = planKnown(jobId)
+  if (state !== '' && runningResearchState(state)) return true
+  return streaming.value && runningResearchState(researchState.value) && researchJobId.value === jobId
+}
+
 /** revisionsFor folds a job's own progress turns into the block its report card
  * draws; ungrouped they land below the prose they explain, because the report row
  * keeps its earlier created_at. */
@@ -2906,6 +2918,7 @@ function answerError(message: string): string {
                     :relations="message.payload.relations ?? []"
                     :spent="planSpent(message.payload)"
                     :failed="planStopped(message.payload)"
+                    :locked="planLocked(message.payload)"
                     :pending-added="isActivePlan(message.payload) ? planStagedPendingAdded : []"
                     :pending-removed="isActivePlan(message.payload) ? planStagedPendingRemoved : []"
                     :pending-excluded="isActivePlan(message.payload) ? [...(message.payload.excluded_works ?? []), ...planStagedExcluded] : []"

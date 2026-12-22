@@ -50,6 +50,10 @@ const isBook = computed(() => {
 })
 
 function onTitleClick(event: MouseEvent) {
+  if (props.disabled) {
+    event.preventDefault()
+    return
+  }
   if (isBook.value) {
     event.preventDefault()
     confirmDownload.value = true
@@ -81,8 +85,14 @@ function downloadFile(url: string) {
       <span aria-hidden="true" class="shrink-0">·</span>
       <span class="flex min-w-0 flex-col">
         <span class="min-w-0">
+          <span
+            v-if="outboundHref !== '' && !isBook && props.disabled"
+            class="font-semibold underline underline-offset-2"
+            :class="props.excluded ? 'line-through opacity-70' : 'opacity-70'"
+            data-testid="research-plan-work-title-disabled"
+          >{{ props.work.title }}</span>
           <a
-            v-if="outboundHref !== '' && !isBook"
+            v-else-if="outboundHref !== '' && !isBook"
             :href="outboundHref"
             target="_blank"
             rel="noopener noreferrer"
@@ -93,8 +103,9 @@ function downloadFile(url: string) {
           <button
             v-else-if="isBook && downloadUrl !== ''"
             type="button"
-            class="text-left font-semibold underline underline-offset-2 transition-opacity hover:opacity-75"
+            class="text-left font-semibold underline underline-offset-2 transition-opacity hover:opacity-75 disabled:pointer-events-none disabled:opacity-60"
             :class="props.excluded ? 'line-through opacity-70' : ''"
+            :disabled="props.disabled"
             data-testid="research-plan-work-title-download"
             @click="onTitleClick"
           >{{ props.work.title }}</button>

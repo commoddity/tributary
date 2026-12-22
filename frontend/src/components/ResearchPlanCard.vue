@@ -74,6 +74,8 @@ const props = defineProps<{
   reveal?: boolean
   /** stickyFocus pins the Focus Works panel under the question while planning is active. */
   stickyFocus?: boolean
+  /** locked disables every control on the card while the plan is running. */
+  locked?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -92,8 +94,10 @@ const PLAN_INTRO =
 const pendingRemoval = ref('')
 const rulesOpen = ref(true)
 
+const lock = computed(() => props.spent === true || props.failed === true || props.locked === true)
+
 function askRemove(title: string) {
-  if (props.spent || props.failed) return
+  if (lock.value) return
   pendingRemoval.value = title
 }
 
@@ -126,8 +130,23 @@ function isExcluded(title: string): boolean {
   return excludedKeys.value.has(title.trim().toLowerCase())
 }
 function toggleExclude(title: string) {
-  if (props.spent || props.failed) return
+  if (lock.value) return
   emit('excludeWork', title)
+}
+
+function onFocusOnly(value: boolean) {
+  if (lock.value) return
+  emit('update:focusOnly', value)
+}
+
+function onAddWork(title: string) {
+  if (lock.value) return
+  emit('addWork', title)
+}
+
+function onBrowseWorks() {
+  if (lock.value) return
+  emit('browseWorks')
 }
 const heldWorks = computed(() =>
   works.value.filter((work) => work.in_corpus && !pendingRemoved.value.includes(work.title)),
@@ -363,7 +382,12 @@ watch(
 </script>
 
 <template>
-  <section class="border-border rounded-lg border p-4" data-testid="research-plan">
+  <section
+    class="border-border rounded-lg border p-4"
+    data-testid="research-plan"
+    :inert="lock ? true : undefined"
+    :data-locked="lock ? 'true' : undefined"
+  >
     <div>
       <h2 class="font-display text-sm tracking-[0.18em] uppercase">Research Plan</h2>
       <p class="text-muted-foreground mt-1 text-xs italic">
@@ -472,9 +496,9 @@ watch(
                 <Switch
                   id="research-plan-focus-only"
                   :model-value="props.focusOnly === true"
-                  :disabled="spent || failed"
+                  :disabled="lock"
                   data-testid="research-plan-focus-only"
-                  @update:model-value="emit('update:focusOnly', $event === true)"
+                  @update:model-value="onFocusOnly($event === true)"
                 />
                 <label for="research-plan-focus-only" class="text-xs font-medium" data-testid="research-plan-focus-only-label">
                   {{ props.focusOnly ? 'Only include these works' : 'Include these works' }}
@@ -505,7 +529,8 @@ watch(
                 <button
                   v-if="!spent && !failed"
                   type="button"
-                  class="text-muted-foreground hover:text-destructive shrink-0"
+                  class="text-muted-foreground hover:text-destructive shrink-0 disabled:pointer-events-none disabled:opacity-50"
+                  :disabled="lock"
                   :aria-label="`Remove ${work.title}`"
                   data-testid="research-plan-card-remove-work"
                   @click="askRemove(work.title)"
@@ -521,7 +546,8 @@ watch(
                 <button
                   v-if="!spent && !failed"
                   type="button"
-                  class="text-muted-foreground hover:text-destructive shrink-0"
+                  class="text-muted-foreground hover:text-destructive shrink-0 disabled:pointer-events-none disabled:opacity-50"
+                  :disabled="lock"
                   :aria-label="`Remove ${title}`"
                   data-testid="research-plan-card-remove-added"
                   @click="askRemove(title)"
@@ -553,14 +579,17 @@ watch(
                   variant="outline"
                   size="sm"
                   class="h-6 shrink-0 px-2 text-xs"
+                  :disabled="lock"
                   data-testid="research-plan-card-browse-works"
-                  @click="emit('browseWorks')"
+                  @click="onBrowseWorks"
                 >+ Add works</Button>
               </div>
 
               <Collapsible
                 v-model:open="rulesOpen"
+                :disabled="lock"
                 class="rounded-md border border-blue-300/70 bg-blue-50/70 text-blue-950 dark:border-blue-800/60 dark:bg-blue-950/35 dark:text-blue-100"
+                :class="lock ? 'pointer-events-none opacity-70' : ''"
                 data-testid="research-plan-rules"
               >
                 <CollapsibleTrigger
@@ -641,8 +670,8 @@ watch(
                   :work="work"
                   :excluded="isExcluded(work.title)"
                   :pending="pendingFocus(work.title)"
-                  :disabled="spent || failed"
-                  @add="(title) => emit('addWork', title)"
+                  :disabled="lock"
+                  @add="onAddWork"
                   @exclude="toggleExclude"
                 />
               </ul>
@@ -660,8 +689,8 @@ watch(
                   :work="work"
                   :excluded="isExcluded(work.title)"
                   :pending="pendingFocus(work.title)"
-                  :disabled="spent || failed"
-                  @add="(title) => emit('addWork', title)"
+                  :disabled="lock"
+                  @add="onAddWork"
                   @exclude="toggleExclude"
                 />
               </ul>
@@ -679,8 +708,8 @@ watch(
                   :work="work"
                   :excluded="isExcluded(work.title)"
                   :pending="pendingFocus(work.title)"
-                  :disabled="spent || failed"
-                  @add="(title) => emit('addWork', title)"
+                  :disabled="lock"
+                  @add="onAddWork"
                   @exclude="toggleExclude"
                 />
               </ul>

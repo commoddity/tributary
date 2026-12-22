@@ -558,6 +558,64 @@ describe('ResearchPlanCard focused work highlight', () => {
   })
 })
 
+describe('ResearchPlanCard locked while research runs', () => {
+  it('marks the card inert and disables every control when locked', async () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: {
+        ...plan,
+        works: [{ title: 'A Held Work', in_corpus: true }],
+        scoped: false,
+        focusOnly: false,
+        expected: [{ title: 'The Darker Nations', in_corpus: true, kind: 'article', url: 'https://example.org/a' }],
+        focusSuggestions: {
+          books: [{ title: 'A Recommended Book', in_corpus: true, kind: 'book', url: 'https://example.org/b.epub' }],
+          articles: [],
+        },
+        locked: true,
+      },
+    })
+    const root = wrapper.get('[data-testid="research-plan"]')
+    expect(root.attributes('inert')).toBeDefined()
+    expect(root.attributes('data-locked')).toBe('true')
+    expect(wrapper.get('[data-testid="research-plan-focus-only"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="research-plan-card-remove-work"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="research-plan-card-browse-works"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="research-plan-expected-add"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="research-plan-expected-exclude"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="research-plan-rules-trigger"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="research-plan-work-title-link"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="research-plan-work-title-download"]').attributes('disabled')).toBeDefined()
+
+    await wrapper.get('[data-testid="research-plan-focus-only"]').trigger('click')
+    await wrapper.get('[data-testid="research-plan-card-remove-work"]').trigger('click')
+    await wrapper.get('[data-testid="research-plan-card-browse-works"]').trigger('click')
+    await wrapper.get('[data-testid="research-plan-expected-add"]').trigger('click')
+    await wrapper.get('[data-testid="research-plan-expected-exclude"]').trigger('click')
+    expect(wrapper.emitted('update:focusOnly')).toBeUndefined()
+    expect(wrapper.emitted('removeWork')).toBeUndefined()
+    expect(wrapper.emitted('browseWorks')).toBeUndefined()
+    expect(wrapper.emitted('addWork')).toBeUndefined()
+    expect(wrapper.emitted('excludeWork')).toBeUndefined()
+    expect(wrapper.find('[data-testid="research-plan-remove-confirm"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('leaves the same controls usable when not locked', async () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: {
+        ...plan,
+        works: [{ title: 'A Held Work', in_corpus: true }],
+        scoped: false,
+        locked: false,
+      },
+    })
+    expect(wrapper.get('[data-testid="research-plan"]').attributes('inert')).toBeUndefined()
+    expect(wrapper.get('[data-testid="research-plan-focus-only"]').attributes('disabled')).toBeUndefined()
+    expect(wrapper.get('[data-testid="research-plan-card-browse-works"]').attributes('disabled')).toBeUndefined()
+    wrapper.unmount()
+  })
+})
+
 describe('ResearchPlanCard suggestion links and downloads', () => {
   it('opens an article suggestion title in a new tab', () => {
     const wrapper = mount(ResearchPlanCard, {
