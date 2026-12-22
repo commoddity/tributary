@@ -1597,6 +1597,110 @@ describe('ChatView', () => {
       wrapper.unmount()
     })
 
+    it('shows a focus work staged from the card immediately in active focus works and persists it', async () => {
+      stubStorage()
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target.startsWith('/v1/facets')) return facetsResponse()
+        if (target === '/v1/research/job-1') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'awaiting_review',
+            method: 'literature-review', conversation_id: 'c1', plan_revision: 1,
+            plan: {
+              version: 'v1', method: 'literature-review', concepts: [], relations: [],
+              sub_questions: planPayload.sub_questions, focus_suggestions: {
+                books: [{ title: 'The Wretched of the Earth', author: 'Frantz Fanon', year: 1961, in_corpus: true }],
+                articles: [],
+              },
+            },
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/conversations/c1')) {
+          return researchThread({
+            ...planPayload,
+            works: [],
+            focus_suggestions: {
+              books: [{ title: 'The Wretched of the Earth', author: 'Frantz Fanon', year: 1961, in_corpus: true }],
+              articles: [],
+            },
+          })
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-plan"]').exists()).toBe(true)
+      })
+      const addBook = document.querySelector('[data-testid="research-plan-focus-card-add-book"]') as HTMLElement
+      addBook.click()
+      await flushPromises()
+
+      expect(wrapper.get('[data-testid="research-plan-works"]').text()).toContain('The Wretched of the Earth')
+      expect(wrapper.get('[data-testid="research-plan-works"]').text()).toContain('will be added')
+      expect(localStorage.getItem('tributary.plan_staged.job-1')).toContain('The Wretched of the Earth')
+      wrapper.unmount()
+
+      const second = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(second.find('[data-testid="research-plan"]').exists()).toBe(true)
+      })
+      expect(second.get('[data-testid="research-plan-works"]').text()).toContain('The Wretched of the Earth')
+      second.unmount()
+    })
+
+    it('stages a work added from the sidebar into the plan card and persists it', async () => {
+      stubStorage()
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target.startsWith('/v1/facets')) return facetsResponse()
+        if (target.startsWith('/v1/documents')) {
+          return new Response(JSON.stringify({
+            documents: [{ id: 7, title: 'Economic Development', kind: 'book' }],
+            total: 1,
+            page: 1,
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target === '/v1/research/job-1') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'awaiting_review',
+            method: 'literature-review', conversation_id: 'c1', plan_revision: 1,
+            plan: { version: 'v1', method: 'literature-review', concepts: [], relations: [], sub_questions: planPayload.sub_questions },
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/conversations/c1')) {
+          return researchThread({
+            ...planPayload,
+            works: [],
+            focus_suggestions: { books: [], articles: [], none_reason: 'No suggestions.' },
+          })
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-plan-card-browse-works"]').exists()).toBe(true)
+      })
+      await wrapper.get('[data-testid="research-plan-card-browse-works"]').trigger('click')
+      await flushPromises()
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="document-card-add"]').exists()).toBe(true)
+      })
+      await wrapper.get('[data-testid="document-card-add"]').trigger('click')
+      await flushPromises()
+
+      expect(wrapper.get('[data-testid="research-plan-works"]').text()).toContain('Economic Development')
+      expect(wrapper.get('[data-testid="research-plan-works"]').text()).toContain('will be added')
+      expect(localStorage.getItem('tributary.plan_staged.job-1')).toContain('Economic Development')
+      wrapper.unmount()
+    })
+
     it('does not offer Start on a job that has already stopped', async () => {      stubStorage()
       vi.stubGlobal('fetch', vi.fn(async (url: string) => {
         const target = String(url)

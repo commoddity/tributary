@@ -218,9 +218,18 @@ onBeforeUnmount(() => {
         data-testid="browse-add-hint"
       >
         Search results here are examples of what could be searched. Use the
-        <span class="font-semibold">+</span> tab on the left of a card to add it to the current
-        context.
+        <span class="font-semibold">ADD FOCUS</span> tab on the left of a card to add it to the
+        current context.
       </p>
+      <div
+        v-if="addTarget !== ''"
+        class="rounded-md border border-blue-200/60 bg-blue-50/40 px-2.5 py-2 text-[0.7rem] leading-snug text-blue-700/90 dark:border-blue-900/40 dark:bg-blue-950/30 dark:text-blue-200/80"
+        data-testid="browse-add-mode-banner"
+      >
+        <span class="font-medium">Add to focus mode is on.</span>
+        Blue <span class="font-semibold">ADD FOCUS</span> tabs on the left of cards stage works for
+        the active plan, follow-up, or setup; staged works turn green and appear immediately.
+      </div>
       <FavouriteRemovePrompt />
     </div>
 

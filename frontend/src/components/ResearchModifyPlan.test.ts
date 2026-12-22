@@ -631,6 +631,21 @@ describe('ResearchModifyPlan sources', () => {
     wrapper.unmount()
   })
 
+  it('restores a work staged for removal from a reloaded card and allows undoing it', async () => {
+    const wrapper = mountPlan({
+      ...plan,
+      works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
+      stagedRemovals: ['A Study of Uneven Growth'],
+    })
+    await openBlock('works')
+    expect(el('research-plan-removed-sources').textContent).toContain('A Study of Uneven Growth')
+    await click('research-plan-restore-source')
+    expect(has('research-plan-removed-sources')).toBe(false)
+    const emitted = wrapper.emitted('update:stagedRemovals')
+    expect(emitted?.[emitted.length - 1]).toEqual([[]])
+    wrapper.unmount()
+  })
+
   it('stages a work supplied from the right sidebar + and keeps it undoable', async () => {
     const wrapper = mountPlan({
       ...plan,

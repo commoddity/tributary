@@ -51,6 +51,8 @@ const props = withDefaults(defineProps<{
   } | null
   /** stagedSources are works staged for addition from outside the panel (right sidebar +). */
   stagedSources?: string[]
+  /** stagedRemovals are works staged for removal from the card, restored on reload. */
+  stagedRemovals?: string[]
   /** open mirrors the panel's state, so the view can disable the composer beside it. */
   open?: boolean
 }>(), {
@@ -62,6 +64,7 @@ const props = withDefaults(defineProps<{
   suggestions: () => [],
   focusSuggestions: null,
   stagedSources: () => [],
+  stagedRemovals: () => [],
   open: false,
 })
 
@@ -73,6 +76,8 @@ const emit = defineEmits<{
   browseWorks: []
   /** stagedAdditions changed, so the view can sync its sidebar + target. */
   'update:stagedSources': [titles: string[]]
+  /** stagedRemovals changed, so the view can persist removals across reloads. */
+  'update:stagedRemovals': [titles: string[]]
   /** The method the strip staged, or empty when the reader put it back. */
   'update:stagedMethod': [name: string]
   /** Whether this strip's panel is open, which the view needs to disable the composer. */
@@ -152,7 +157,7 @@ const stagedMethod = computed(() => {
 
 const instruction = ref('')
 const addedSources = ref<string[]>([...(props.stagedSources ?? [])])
-const removedStaged = ref<string[]>([])
+const removedStaged = ref<string[]>([...(props.stagedRemovals ?? [])])
 /** stagedFocusOnly is null until the reader touches the scope switch. */
 const stagedFocusOnly = ref<boolean | null>(null)
 
@@ -160,13 +165,15 @@ watch(
   () => props.stagedSources,
   (titles) => {
     if (!titles) return
-    const merged = [...addedSources.value]
-    for (const title of titles) {
-      if (!merged.some((t) => t.toLowerCase() === title.toLowerCase())) {
-        merged.push(title)
-      }
-    }
-    addedSources.value = merged
+    addedSources.value = titles.filter((title) => title.trim() !== '')
+  },
+)
+
+watch(
+  () => props.stagedRemovals,
+  (titles) => {
+    if (!titles) return
+    removedStaged.value = titles.filter((title) => title.trim() !== '')
   },
 )
 
@@ -213,6 +220,7 @@ watch(planFingerprint, () => {
   stagedConcepts.value = null
   stagedFocusOnly.value = null
   emit('update:stagedSources', [])
+  emit('update:stagedRemovals', [])
 })
 
 const focusOnlyEffective = computed(() => stagedFocusOnly.value ?? props.focusOnly)
@@ -351,6 +359,9 @@ const heldWorks = computed(() =>
 )
 
 /** planWorks are the works the plan came with: the ones a reader may now take back. */
+const removedWorks = computed(() =>
+  (props.works ?? []).filter((work) => removedStaged.value.includes(work.title)),
+)
 const planWorks = computed(() => heldWorks.value.filter((work) => !work.added_by_reader))
 const readerWorks = computed(() => heldWorks.value.filter((work) => work.added_by_reader))
 const missingWorks = computed(() =>
@@ -430,6 +441,11 @@ function undoAddition(title: string) {
   emit('update:stagedSources', [...addedSources.value])
 }
 
+function restoreRemoval(title: string) {
+  removedStaged.value = removedStaged.value.filter((t) => t !== title)
+  emit('update:stagedRemovals', [...removedStaged.value])
+}
+
 /** pendingRemoval is the work whose delete was pressed, awaiting a yes. */
 const pendingRemoval = ref('')
 
@@ -445,6 +461,7 @@ function confirmRemove() {
   if (!removedStaged.value.includes(title)) {
     removedStaged.value = [...removedStaged.value, title]
   }
+  emit('update:stagedRemovals', [...removedStaged.value])
 }
 
 /** line is the strip summary: the questions, the works, and whether edits are pending. */
@@ -510,6 +527,7 @@ function clearStaged() {
   stagedConcepts.value = null
   stagedFocusOnly.value = null
   emit('update:stagedSources', [])
+  emit('update:stagedRemovals', [])
 }
 
 /** askDiscard only asks when there is something to lose; a clean panel just shuts. */
@@ -795,6 +813,28 @@ function confirmStartDiscarding() {
               <span class="border-border flex-1 border-t" />
             </div>
             <div class="flex flex-col gap-1.5" data-testid="research-plan-source-list">
+            <ul v-if="removedWorks.length > 0" class="flex flex-col gap-1" data-testid="research-plan-removed-sources">
+              <li
+                v-for="work in removedWorks"
+                :key="'rm-' + work.title"
+                class="border-border bg-background flex items-baseline justify-between gap-2 rounded-md border px-2 py-1 text-sm"
+              >
+                <span class="text-muted-foreground min-w-0">
+                  <span class="italic line-through opacity-60">{{ work.title }}</span>
+                  <span class="ml-1 text-xs italic">will be removed</span>
+                </span>
+                <button
+                  type="button"
+                  class="text-muted-foreground hover:text-foreground shrink-0 text-xs"
+                  :aria-label="`Keep ${work.title}`"
+                  :disabled="busy"
+                  data-testid="research-plan-restore-source"
+                  @click="restoreRemoval(work.title)"
+                >
+                  Undo
+                </button>
+              </li>
+            </ul>
             <ul v-if="planWorks.length > 0 || readerWorks.length > 0" class="flex flex-col gap-1">
               <li
                 v-for="work in [...planWorks, ...readerWorks]"

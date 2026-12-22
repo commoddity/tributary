@@ -14,18 +14,21 @@ const doc: BrowseDocument = {
 }
 
 describe('DocumentCard add tab', () => {
-  it('renders a full-height left bordered blue tab when the doc is not yet added', () => {
+  it('renders a full-height left bordered faded-blue tab with rotated ADD FOCUS text and a tooltip', () => {
     const wrapper = mount(DocumentCard, {
       props: { document: doc, canAdd: true, added: false },
     })
     const tab = wrapper.get('[data-testid="document-card-add"]')
-    expect(tab.text()).toBe('+')
+    expect(tab.text()).toBe('ADD FOCUS')
+    expect(tab.attributes('title')).toBe(`Add ${doc.title} as a focus work`)
+    expect(tab.attributes('aria-label')).toBe(`Add ${doc.title} as a focus work`)
     expect(tab.classes()).toContain('absolute')
     expect(tab.classes()).toContain('top-0')
     expect(tab.classes()).toContain('bottom-0')
     expect(tab.classes()).toContain('left-0')
     expect(tab.classes()).toContain('border-r')
     expect(tab.classes().some((c) => c.startsWith('bg-blue'))).toBe(true)
+    expect(tab.find('span.rotate-90').exists()).toBe(true)
     expect(tab.attributes('aria-pressed')).toBe('false')
     expect(tab.attributes('disabled')).toBeUndefined()
   })

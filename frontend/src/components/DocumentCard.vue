@@ -62,19 +62,21 @@ function onStar() {
     <button
       v-if="canAdd"
       type="button"
-      class="absolute top-0 bottom-0 left-0 flex w-9 flex-col items-center justify-center rounded-l-lg border-r text-base font-semibold transition-colors focus-visible:ring-2 focus-visible:outline-none"
+      class="absolute top-0 bottom-0 left-0 flex w-9 items-center justify-center rounded-l-lg border-r text-[0.65rem] font-bold tracking-wider uppercase transition-colors focus-visible:ring-2 focus-visible:outline-none"
       :class="
         added
-          ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'
-          : 'border-blue-300 bg-blue-50 text-blue-800 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-200'
+          ? 'border-emerald-200/70 bg-emerald-50/60 text-emerald-700/80 dark:border-emerald-900/40 dark:bg-emerald-950/40 dark:text-emerald-300/80'
+          : 'border-blue-200/60 bg-blue-50/40 text-blue-600/80 hover:bg-blue-100/50 dark:border-blue-900/40 dark:bg-blue-950/30 dark:text-blue-300/80 dark:hover:bg-blue-950/50'
       "
-      :aria-label="added ? `${document.title} is already added` : `Add ${document.title}`"
+      :title="added ? `${document.title} is already added` : `Add ${document.title} as a focus work`"
+      :aria-label="added ? `${document.title} is already added` : `Add ${document.title} as a focus work`"
       :aria-pressed="added"
       :disabled="added"
       :data-testid="added ? 'document-card-added' : 'document-card-add'"
       @click="emit('add', document)"
     >
-      <span aria-hidden="true">{{ added ? '✓' : '+' }}</span>
+      <span v-if="added" aria-hidden="true">✓</span>
+      <span v-else aria-hidden="true" class="rotate-90 whitespace-nowrap select-none">ADD FOCUS</span>
     </button>
     <div class="flex items-start justify-between gap-2">
       <button

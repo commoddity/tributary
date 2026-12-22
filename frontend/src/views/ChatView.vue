@@ -879,6 +879,7 @@ async function applyPlanChange(jobId: string, change: PlanModificationEvent) {
     // a pending addition that had already been applied.
     stagedAdded.value = []
     stagedRemoved.value = []
+    clearPlanStage(jobId)
     // The edit is over once its writes return. Holding this label through the
     // approval and the harvest made "Applying your change" the status of a run
     // that had already started reading, so the standard progress takes over here.
@@ -1250,6 +1251,98 @@ const focusWorks = ref<string[]>([])
 
 /** planStagedSources are focus works staged for the active plan modification. */
 const planStagedSources = ref<string[]>([])
+const planStagedRemoved = ref<string[]>([])
+
+function planStageKey(jobId: string): string {
+  return `tributary.plan_staged.${jobId}`
+}
+
+function planTitleKey(title: string): string {
+  return title.trim().toLowerCase()
+}
+
+function planStageHas(titles: string[], title: string): boolean {
+  const key = planTitleKey(title)
+  return key !== '' && titles.some((item) => planTitleKey(item) === key)
+}
+
+const planStagedPendingAdded = computed(() => {
+  const merged: string[] = []
+  for (const title of [...planStagedSources.value, ...stagedAdded.value]) {
+    if (!planStageHas(merged, title)) merged.push(title)
+  }
+  return merged
+})
+
+const planStagedPendingRemoved = computed(() => {
+  const merged: string[] = []
+  for (const title of [...planStagedRemoved.value, ...stagedRemoved.value]) {
+    if (!planStageHas(merged, title)) merged.push(title)
+  }
+  return merged
+})
+
+function loadPlanStage(jobId: string): void {
+  planStagedSources.value = []
+  planStagedRemoved.value = []
+  if (jobId === '') return
+  try {
+    const raw = localStorage.getItem(planStageKey(jobId))
+    if (!raw) return
+    const parsed = JSON.parse(raw) as { added?: unknown; removed?: unknown }
+    planStagedSources.value = Array.isArray(parsed.added)
+      ? parsed.added.filter((item): item is string => typeof item === 'string' && item.trim() !== '')
+      : []
+    planStagedRemoved.value = Array.isArray(parsed.removed)
+      ? parsed.removed.filter((item): item is string => typeof item === 'string' && item.trim() !== '')
+      : []
+  } catch {
+    // Storage may be unavailable or malformed; the in-memory stage still works.
+  }
+}
+
+function persistPlanStage(jobId: string): void {
+  if (jobId === '') return
+  try {
+    const key = planStageKey(jobId)
+    const added = planStagedSources.value.filter((title) => planTitleKey(title) !== '')
+    const removed = planStagedRemoved.value.filter((title) => planTitleKey(title) !== '')
+    if (added.length === 0 && removed.length === 0) {
+      localStorage.removeItem(key)
+      return
+    }
+    localStorage.setItem(key, JSON.stringify({ added, removed }))
+  } catch {
+    // Storage may be unavailable or full; the stage still holds for this visit.
+  }
+}
+
+function clearPlanStage(jobId: string): void {
+  planStagedSources.value = []
+  planStagedRemoved.value = []
+  if (jobId === '') return
+  try {
+    localStorage.removeItem(planStageKey(jobId))
+  } catch {
+    // Storage may be unavailable; the in-memory stage is already cleared.
+  }
+}
+
+watch(
+  () => activePlan.value?.payload?.job_id ?? '',
+  (jobId) => {
+    loadPlanStage(jobId)
+  },
+  { immediate: true },
+)
+
+watch(
+  [planStagedSources, planStagedRemoved],
+  () => {
+    persistPlanStage(activePlan.value?.payload?.job_id ?? '')
+  },
+  { deep: true },
+)
 
 /** activeAddTarget names which context the right sidebar's + button stages a work into. */
 const activeAddTarget = ref<'setup' | 'plan' | 'continue' | ''>('')
@@ -1280,9 +1373,10 @@ function addWorkFromSidebar(title: string) {
 
 /** stagePlanAddition adds a title to the plan modification staged additions. */
 function stagePlanAddition(title: string) {
-  if (!planStagedSources.value.some((t) => t.toLowerCase() === title.toLowerCase())) {
-    planStagedSources.value = [...planStagedSources.value, title]
+  if (!planStageHas(planStagedSources.value, title.trim())) {
+    planStagedSources.value = [...planStagedSources.value, title.trim()]
   }
+  persistPlanStage(activePlan.value?.payload?.job_id ?? '')
 }
 
 /** addPlanWorkFromCard stages a suggested work for the active plan and opens its editor. */
@@ -1293,15 +1387,17 @@ function addPlanWorkFromCard(_jobId: string, title: string) {
 
 /** removePlanWorkFromCard un-stages a just-added work or stages removal of a held work. */
 function removePlanWorkFromCard(title: string) {
-  const key = title.toLowerCase()
-  const addedIdx = planStagedSources.value.findIndex((t) => t.toLowerCase() === key)
+  const key = planTitleKey(title)
+  const addedIdx = planStagedSources.value.findIndex((t) => planTitleKey(t) === key)
   if (addedIdx !== -1) {
     planStagedSources.value = planStagedSources.value.filter((_, i) => i !== addedIdx)
+    persistPlanStage(activePlan.value?.payload?.job_id ?? '')
     return
   }
-  if (!stagedRemoved.value.some((t) => t.toLowerCase() === key)) {
-    stagedRemoved.value = [...stagedRemoved.value, title]
+  if (!planStageHas(planStagedRemoved.value, title)) {
+    planStagedRemoved.value = [...planStagedRemoved.value, title]
   }
+  persistPlanStage(activePlan.value?.payload?.job_id ?? '')
   dockOpen.value = true
 }
 
@@ -2677,8 +2773,8 @@ function answerError(message: string): string {
                     :relations="message.payload.relations ?? []"
                     :spent="planSpent(message.payload)"
                     :failed="planStopped(message.payload)"
-                    :pending-added="isActivePlan(message.payload) ? stagedAdded : []"
-                    :pending-removed="isActivePlan(message.payload) ? stagedRemoved : []"
+                    :pending-added="isActivePlan(message.payload) ? planStagedPendingAdded : []"
+                    :pending-removed="isActivePlan(message.payload) ? planStagedPendingRemoved : []"
                     @add-work="(title) => addPlanWorkFromCard(message.payload!.job_id, title)"
                     @remove-work="removePlanWorkFromCard"
                     @browse-works="openRightBrowseFor('plan')"
@@ -2847,11 +2943,13 @@ function answerError(message: string): string {
           :suggestions="activePlan.payload?.expect ?? []"
           :focus-suggestions="activePlan.payload?.focus_suggestions ?? null"
           :staged-sources="planStagedSources"
+          :staged-removals="planStagedRemoved"
           :busy="streaming"
           @start="submitPlanResearch(activePlan.payload!.job_id, (activePlan.payload?.sub_questions ?? []).length)"
           @modify="(change) => applyPlanChange(activePlan!.payload!.job_id, change)"
           @browse-works="openRightBrowseFor('plan')"
           @update:staged-sources="planStagedSources = $event"
+          @update:staged-removals="planStagedRemoved = $event"
           @update:staged-method="planStagedMethod = $event"
         />
         <!-- The continue panel takes the row the plan editor uses, above the prompt, so
