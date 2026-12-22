@@ -41,35 +41,25 @@ function clean(value: string | undefined): string {
   return (value ?? '').replace(/\s+/g, ' ').trim()
 }
 
-function quote(value: string, max = 60): string {
+function quote(value: string): string {
   const text = clean(value)
   if (text === '') return ''
-  const clipped = text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text
-  return `“${clipped}”`
+  return `“${text}”`
 }
 
 function plural(count: number, one: string, many: string): string {
   return count === 1 ? one : many
 }
 
-function clipAtWord(value: string, max: number): string {
-  const text = clean(value)
-  if (text.length <= max) return text
-  const cut = text.slice(0, max - 1)
-  const space = cut.lastIndexOf(' ')
-  const head = (space > max * 0.5 ? cut.slice(0, space) : cut).replace(/[,;:.!?]+$/, '').trimEnd()
-  return `${head}…`
-}
-
-function questionPhrase(question: string, max = 44): string {
-  const text = clipAtWord(question, max)
+function questionPhrase(question: string): string {
+  const text = clean(question)
   if (text === '') return ''
   const stripped = text.replace(/^(what|why|how|who|when|where|which|whether)\b/i, '').trim()
   return stripped !== '' && stripped !== text ? stripped : text
 }
 
-function workList(titles: string[], maxTitles = 1, maxLen = 32): string {
-  const cleaned = titles.map((title) => clipAtWord(title, maxLen)).filter((title) => title !== '')
+function workList(titles: string[], maxTitles = 1): string {
+  const cleaned = titles.map((title) => clean(title)).filter((title) => title !== '')
   if (cleaned.length === 0) return ''
   if (cleaned.length <= maxTitles) return cleaned.join(' and ')
   const rest = cleaned.length - maxTitles
@@ -135,7 +125,7 @@ function liveHarvestAction(input: NarrationInput): string {
   const reading = typeof facts.reading === 'number' && facts.reading > 0 ? facts.reading : 0
   const works = clean(facts.works)
   if (phase === 'searching') {
-    const query = quote(facts.query || '', 54)
+    const query = quote(facts.query || '')
     if (query !== '') {
       return pick(
         [
@@ -183,9 +173,8 @@ function liveHarvestAction(input: NarrationInput): string {
 function shortWorkList(works: string): string {
   const titles = works.split(/\s+and\s+|,\s+/).map((title) => title.trim()).filter((title) => title !== '')
   if (titles.length === 0) return works
-  const clipped = titles.map((title) => clipAtWord(title, 28))
-  if (clipped.length <= 2) return clipped.join(' and ')
-  return `${clipped[0]} and ${clipped.length - 1} more`
+  if (titles.length <= 2) return titles.join(' and ')
+  return `${titles[0]} and ${titles.length - 1} more`
 }
 
 export function harvestLabel(input: NarrationInput): string {

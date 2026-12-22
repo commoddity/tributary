@@ -11,11 +11,11 @@ import {
 } from './useResearchNarration'
 
 describe('dwellFor', () => {
-  it('scales with length between 2s and 4s and floors the post-typing hold at 600ms', () => {
-    expect(dwellFor(0, 0)).toBe(2000)
-    expect(dwellFor(10, 0)).toBe(2180)
+  it('holds each line for at least 2.5s after typing, growing with length up to 6s', () => {
+    expect(dwellFor(0, 0)).toBe(2500)
+    expect(dwellFor(10, 0)).toBe(2650)
     expect(dwellFor(500, 0)).toBe(DWELL_MAX_MS)
-    expect(dwellFor(10, 2500)).toBe(DWELL_FLOOR_MS)
+    expect(dwellFor(10, 2500)).toBe(2650)
   })
 })
 

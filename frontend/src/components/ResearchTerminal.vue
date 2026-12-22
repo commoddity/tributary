@@ -31,8 +31,8 @@ watch(
     role="status"
     aria-live="polite"
     data-testid="research-terminal"
-    class="min-w-0 w-full flex-none overflow-y-auto px-3 py-2 font-mono text-xs leading-relaxed"
-    :style="{ height: `${height}px` }"
+    class="min-w-0 w-full flex-none px-3 py-2 font-mono text-xs leading-relaxed"
+    :style="{ minHeight: `${height}px` }"
   >
     <div class="flex items-start gap-2">
       <span aria-hidden="true" class="text-muted-foreground shrink-0 select-none">&gt;</span>

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import ResearchTerminal from './ResearchTerminal.vue'
 
 describe('ResearchTerminal', () => {
-  it('renders the detail and flavour inside a fixed-height terminal', () => {
+  it('renders the detail and flavour inside a terminal that grows to fit wrapped lines', () => {
     const wrapper = mount(ResearchTerminal, {
       props: {
         detail: 'reading 2 passages — land tenure',
@@ -15,7 +15,7 @@ describe('ResearchTerminal', () => {
         height: 64,
       },
     })
-    expect(wrapper.get('[data-testid="research-terminal"]').attributes('style')).toContain('height: 64px')
+    expect(wrapper.get('[data-testid="research-terminal"]').attributes('style')).toContain('min-height: 64px')
     expect(wrapper.get('[data-testid="research-status-current"]').text())
       .toContain('reading 2 passages — land tenure')
     expect(wrapper.get('[data-testid="research-status-flavour"]').text())

@@ -1,10 +1,10 @@
 import { getCurrentInstance, onBeforeUnmount, ref, watch, type Ref } from 'vue'
 
 export const TYPE_CHAR_MS = 28
-export const DWELL_BASE_MS = 2000
-export const DWELL_PER_CHAR_MS = 18
-export const DWELL_MAX_MS = 4000
-export const DWELL_FLOOR_MS = 600
+export const DWELL_BASE_MS = 2500
+export const DWELL_PER_CHAR_MS = 15
+export const DWELL_MAX_MS = 6000
+export const DWELL_FLOOR_MS = 2500
 
 export type NarrationMessage = {
   detail: string
@@ -13,9 +13,9 @@ export type NarrationMessage = {
   raw?: string
 }
 
-export function dwellFor(chars: number, typedDuration: number): number {
+export function dwellFor(chars: number, _typedDuration = 0): number {
   const target = Math.min(DWELL_MAX_MS, Math.max(DWELL_BASE_MS, DWELL_BASE_MS + DWELL_PER_CHAR_MS * chars))
-  return Math.max(DWELL_FLOOR_MS, target - typedDuration)
+  return Math.max(DWELL_FLOOR_MS, target)
 }
 
 export function useResearchNarration(running: Ref<boolean>) {
