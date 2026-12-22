@@ -82,11 +82,11 @@ describe('DocumentCard research row', () => {
     expect(wrapper.emitted('exclude')?.[0]).toEqual([doc])
   })
 
-  it('colours an excluded card amber and marks the pill', () => {
+  it('colours an excluded card red and marks the pill', () => {
     const wrapper = mount(DocumentCard, {
       props: { document: doc, canAdd: true, excluded: true },
     })
-    expect(wrapper.get('[data-testid="document-card"]').classes().some((c) => c.includes('amber'))).toBe(true)
+    expect(wrapper.get('[data-testid="document-card"]').classes().some((c) => c.includes('red'))).toBe(true)
     expect(wrapper.get('[data-testid="document-card-exclude"]').text()).toBe('✕ Excluded')
     expect(wrapper.get('[data-testid="document-card-exclude"]').attributes('aria-pressed')).toBe('true')
   })

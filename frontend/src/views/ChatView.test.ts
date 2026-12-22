@@ -1634,7 +1634,7 @@ describe('ChatView', () => {
       await vi.waitFor(() => {
         expect(wrapper.find('[data-testid="research-plan"]').exists()).toBe(true)
       })
-      const addBook = document.querySelector('[data-testid="research-plan-focus-card-add-book"]') as HTMLElement
+      const addBook = document.querySelector('[data-testid="research-plan-expected-add"]') as HTMLElement
       addBook.click()
       await flushPromises()
 

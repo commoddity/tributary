@@ -323,7 +323,7 @@ func (s *Service) focusRationale(ctx context.Context, job store.ResearchJob, sug
 			titles = append(titles, work.Title)
 		}
 		prompt := fmt.Sprintf(
-			"You are helping a reader choose focus works for a research plan.\n\nQuestion: %s\n\nThe library search found these works that relate to the plan but are not yet focus works:\n- %s\n\nWrite 2-3 sentences telling the reader why they may want to add these works as focus works for this research. Do not list the titles; explain their likely contribution to the question. Return only the sentences.",
+			"You are helping a reader choose focus works for a research plan.\n\nQuestion: %s\n\nThe library search found these works that relate to the plan but are not yet focus works:\n- %s\n\nWrite 2-3 short points on separate lines telling the reader why they may want to add these works as focus works for this research. Do not list the titles; explain their likely contribution to the question. Return only the points on separate lines.",
 			job.Question, strings.Join(titles, "\n- "),
 		)
 		zero := 0.0
@@ -336,7 +336,7 @@ func (s *Service) focusRationale(ctx context.Context, job store.ResearchJob, sug
 			Temperature: &zero,
 		})
 		if err == nil {
-			if text := strings.TrimSpace(resp.Text); text != "" {
+			if text := splitRationalePoints(resp.Text); text != "" {
 				return text
 			}
 		}
@@ -344,21 +344,93 @@ func (s *Service) focusRationale(ctx context.Context, job store.ResearchJob, sug
 	return deterministicFocusRationale(suggestions)
 }
 
+func splitRationalePoints(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	lines := make([]string, 0, 4)
+	for _, line := range strings.Split(trimmed, "\n") {
+		line = strings.TrimSpace(line)
+		line = strings.TrimLeft(line, "-*•· \t")
+		if line != "" {
+			lines = append(lines, line)
+		}
+	}
+	if len(lines) > 1 {
+		return strings.Join(lines, "\n")
+	}
+	points := splitSentences(trimmed)
+	if len(points) == 0 {
+		return trimmed
+	}
+	return strings.Join(points, "\n")
+}
+
+func splitSentences(paragraph string) []string {
+	runes := []rune(paragraph)
+	points := make([]string, 0, 4)
+	start := 0
+	flush := func(end int) {
+		if point := strings.TrimSpace(string(runes[start:end])); point != "" {
+			points = append(points, point)
+		}
+		start = end
+	}
+	for i := 0; i < len(runes); i++ {
+		r := runes[i]
+		if r != '.' && r != '!' && r != '?' {
+			continue
+		}
+		next := i + 1
+		for next < len(runes) && (runes[next] == '"' || runes[next] == '\'' || runes[next] == ')') {
+			next++
+		}
+		if next >= len(runes) {
+			flush(len(runes))
+			return points
+		}
+		if runes[next] != ' ' {
+			continue
+		}
+		after := next + 1
+		for after < len(runes) && runes[after] == ' ' {
+			after++
+		}
+		if after >= len(runes) {
+			flush(len(runes))
+			return points
+		}
+		if isSentenceOpen(runes[after]) {
+			flush(next)
+			i = after - 1
+		}
+	}
+	if start < len(runes) {
+		flush(len(runes))
+	}
+	return points
+}
+
+func isSentenceOpen(r rune) bool {
+	return (r >= 'A' && r <= 'Z') || r == '"' || r == '\'' || r == '('
+}
+
 func deterministicFocusRationale(suggestions *FocusSuggestions) string {
-	parts := make([]string, 0, 2)
+	points := make([]string, 0, 3)
 	if len(suggestions.Books) > 0 {
-		parts = append(parts, fmt.Sprintf("%d %s from the library touch on this plan's subject",
+		points = append(points, fmt.Sprintf("%d %s from the library touch on this plan's subject.",
 			len(suggestions.Books), pluralLabel(len(suggestions.Books), "book", "books")))
 	}
 	if len(suggestions.Articles) > 0 {
-		parts = append(parts, fmt.Sprintf("%d %s may supply closer analysis",
+		points = append(points, fmt.Sprintf("%d %s may supply closer analysis.",
 			len(suggestions.Articles), pluralLabel(len(suggestions.Articles), "article", "articles")))
 	}
-	if len(parts) == 0 {
+	if len(points) == 0 {
 		return "No suggested works were found."
 	}
-	return "These works " + strings.Join(parts, " and ") +
-		". Adding them as focus works lets the research read them directly alongside the rest of the corpus."
+	points = append(points, "Adding them as focus works lets the research read them directly alongside the rest of the corpus.")
+	return strings.Join(points, "\n")
 }
 
 func pluralLabel(n int, one, many string) string {

@@ -62,7 +62,7 @@ function onStar() {
     :class="[
       canAdd ? 'pl-11' : 'pl-3',
       excluded
-        ? 'border-amber-400/70 bg-amber-50/60 hover:bg-amber-50/80 dark:border-amber-500/40 dark:bg-amber-950/25'
+        ? 'border-red-400/70 bg-red-50/60 hover:bg-red-50/80 dark:border-red-500/50 dark:bg-red-950/30'
         : '',
     ]"
     data-testid="document-card"
@@ -125,13 +125,26 @@ function onStar() {
         </button>
       </span>
     </div>
-    <p
-      v-if="subheader"
-      class="text-muted-foreground truncate text-xs"
-      data-testid="document-card-subheader"
+    <div
+      v-if="subheader || canonicalHref"
+      class="flex items-center justify-between gap-2"
+      data-testid="document-card-author-row"
     >
-      {{ subheader }}
-    </p>
+      <p
+        v-if="subheader"
+        class="text-muted-foreground min-w-0 truncate text-xs"
+        data-testid="document-card-subheader"
+      >
+        {{ subheader }}
+      </p>
+      <span v-else class="min-w-0 flex-1" />
+      <ExternalLinkButton
+        v-if="canonicalHref"
+        :href="canonicalHref"
+        class="shrink-0"
+        testid="document-card-canonical"
+      />
+    </div>
     <div
       v-if="canAdd"
       class="mt-1 flex items-center gap-2 border-t border-border/50 pt-1.5 text-xs"
@@ -164,8 +177,8 @@ function onStar() {
         class="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[0.7rem] leading-none transition-colors focus-visible:ring-2 focus-visible:outline-none"
         :class="
           excluded
-            ? 'border-amber-400 bg-amber-100 font-medium text-amber-900 dark:border-amber-500/70 dark:bg-amber-900/50 dark:text-amber-100'
-            : 'border-amber-300/70 bg-amber-50/40 text-amber-700 hover:bg-amber-100/60 dark:border-amber-700/50 dark:bg-amber-950/20 dark:text-amber-300 dark:hover:bg-amber-950/40'
+            ? 'border-red-500 bg-red-100 font-medium text-red-900 dark:border-red-500/80 dark:bg-red-900/50 dark:text-red-100'
+            : 'border-red-300/70 bg-red-50/40 text-red-700 hover:bg-red-100/60 dark:border-red-700/50 dark:bg-red-950/20 dark:text-red-300 dark:hover:bg-red-950/40'
         "
         :title="excluded ? `${document.title} is excluded from this research` : `Exclude ${document.title} from this research`"
         :aria-label="excluded ? `${document.title} is excluded from this research` : `Exclude ${document.title} from this research`"
@@ -175,9 +188,6 @@ function onStar() {
       >
         {{ excluded ? '✕ Excluded' : '− Exclude' }}
       </button>
-    </div>
-    <div v-if="canonicalHref" class="mt-0.5 flex items-center gap-2">
-      <ExternalLinkButton :href="canonicalHref" testid="document-card-canonical" />
     </div>
   </article>
 </template>

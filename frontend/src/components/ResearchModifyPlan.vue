@@ -18,6 +18,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { methodLabel } from '@/lib/method-label'
+import { summaryPoints as splitSummaryPoints } from '@/lib/summary-points'
 import type { ResearchConcept, ResearchRelation } from '@/lib/research'
 
 type PlanSubQuestion = { id: string; text: string; rationale?: string }
@@ -431,14 +432,7 @@ const focusCount = computed(() => heldWorks.value.length + addedSources.value.le
 
 /** hasFocusPanelContent decides whether the merged Focus works area has anything to say. */
 
-const summaryPoints = computed(() => {
-  const raw = (props.focusSuggestions?.summary ?? '').trim()
-  if (raw === '') return []
-  return raw
-    .split(/\n+/)
-    .map((line) => line.replace(/^[-•*]\s*/, '').trim())
-    .filter((line) => line !== '')
-})
+const summaryPoints = computed(() => splitSummaryPoints(props.focusSuggestions?.summary))
 
 const hasFocusSuggestionsToClear = computed(
   () =>

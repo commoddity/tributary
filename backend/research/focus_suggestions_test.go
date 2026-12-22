@@ -167,3 +167,19 @@ func TestSuggestFocusWorksSaysWhenNothingIsFound(t *testing.T) {
 		t.Fatalf("summary = %q, want empty when nothing matched", suggestions.Summary)
 	}
 }
+
+func TestSplitRationalePointsBreaksOneParagraph(t *testing.T) {
+	got := splitRationalePoints("These works ground the argument. The second point adds context. A third follows.")
+	want := "These works ground the argument.\nThe second point adds context.\nA third follows."
+	if got != want {
+		t.Fatalf("splitRationalePoints = %q, want %q", got, want)
+	}
+}
+
+func TestSplitRationalePointsKeepsExplicitLines(t *testing.T) {
+	got := splitRationalePoints("- First point\n- Second point")
+	want := "First point\nSecond point"
+	if got != want {
+		t.Fatalf("splitRationalePoints = %q, want %q", got, want)
+	}
+}
