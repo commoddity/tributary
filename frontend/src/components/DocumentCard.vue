@@ -74,7 +74,7 @@ function onStar() {
       :class="
         added
           ? 'border-emerald-200/70 bg-emerald-50/60 text-emerald-700/80 dark:border-emerald-900/40 dark:bg-emerald-950/40 dark:text-emerald-300/80'
-          : 'border-blue-200/60 bg-blue-50/40 text-blue-600/80 hover:bg-blue-100/50 dark:border-blue-900/40 dark:bg-blue-950/30 dark:text-blue-300/80 dark:hover:bg-blue-950/50'
+          : 'border-emerald-300/70 bg-emerald-50/60 text-emerald-800 hover:bg-emerald-100/70 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-200 dark:hover:bg-emerald-950/60'
       "
       :title="added ? `${document.title} is already added` : `Add ${document.title} as a focus work`"
       :aria-label="added ? `${document.title} is already added` : `Add ${document.title} as a focus work`"
@@ -161,7 +161,7 @@ function onStar() {
         :class="
           added
             ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-700/60 dark:bg-emerald-950/40 dark:text-emerald-200'
-            : 'border-blue-300 bg-blue-50 text-blue-800 hover:bg-blue-100 dark:border-blue-800/60 dark:bg-blue-950/40 dark:text-blue-200 dark:hover:bg-blue-950/60'
+            : 'border-emerald-400 bg-emerald-100 text-emerald-900 hover:bg-emerald-200 dark:border-emerald-500/70 dark:bg-emerald-950/50 dark:text-emerald-100 dark:hover:bg-emerald-950/70'
         "
         :title="added ? `${document.title} is already a focus work` : `Add ${document.title} as a focus work`"
         :aria-label="added ? `${document.title} is already a focus work` : `Add ${document.title} as a focus work`"
@@ -177,8 +177,8 @@ function onStar() {
         class="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[0.7rem] leading-none transition-colors focus-visible:ring-2 focus-visible:outline-none"
         :class="
           excluded
-            ? 'border-red-500 bg-red-100 font-medium text-red-900 dark:border-red-500/80 dark:bg-red-900/50 dark:text-red-100'
-            : 'border-red-300/70 bg-red-50/40 text-red-700 hover:bg-red-100/60 dark:border-red-700/50 dark:bg-red-950/20 dark:text-red-300 dark:hover:bg-red-950/40'
+            ? 'border-red-600 bg-red-200 font-medium text-red-950 dark:border-red-500 dark:bg-red-900/70 dark:text-red-50'
+            : 'border-red-500/80 bg-red-100/80 text-red-900 hover:bg-red-200/80 dark:border-red-500/80 dark:bg-red-950/50 dark:text-red-100 dark:hover:bg-red-950/70'
         "
         :title="excluded ? `${document.title} is excluded from this research` : `Exclude ${document.title} from this research`"
         :aria-label="excluded ? `${document.title} is excluded from this research` : `Exclude ${document.title} from this research`"

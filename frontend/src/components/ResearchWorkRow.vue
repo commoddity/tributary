@@ -74,9 +74,9 @@ function downloadFile(url: string) {
     class="flex items-start justify-between gap-2 rounded-md border px-2 py-1.5 transition-colors"
     :class="
       props.excluded
-        ? 'border-red-300 bg-red-50/80 text-red-950 dark:border-red-600/50 dark:bg-red-950/35 dark:text-red-100'
+        ? 'border-red-500/70 bg-red-100/80 text-red-950 dark:border-red-500/60 dark:bg-red-950/50 dark:text-red-100'
         : props.pending
-          ? 'border-emerald-400 bg-emerald-50/80 text-emerald-900 dark:border-emerald-600/60 dark:bg-emerald-950/35 dark:text-emerald-100'
+          ? 'border-emerald-500/80 bg-emerald-100/80 text-emerald-950 dark:border-emerald-500/60 dark:bg-emerald-950/50 dark:text-emerald-100'
           : 'border-border/60 bg-muted/20 text-muted-foreground'
     "
     data-testid="research-plan-expected-item"
@@ -136,8 +136,8 @@ function downloadFile(url: string) {
         class="inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-[0.68rem] leading-none transition-colors disabled:cursor-default disabled:opacity-50"
         :class="
           props.pending
-            ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-700/60 dark:bg-emerald-950/40 dark:text-emerald-200'
-            : 'border-blue-300 bg-blue-50 text-blue-800 hover:bg-blue-100 dark:border-blue-800/60 dark:bg-blue-950/40 dark:text-blue-200'
+            ? 'border-emerald-500/80 bg-emerald-100 text-emerald-900 dark:border-emerald-500/60 dark:bg-emerald-950/50 dark:text-emerald-100'
+            : 'border-emerald-400 bg-emerald-100 text-emerald-900 hover:bg-emerald-200 dark:border-emerald-500/70 dark:bg-emerald-950/50 dark:text-emerald-100 dark:hover:bg-emerald-950/70'
         "
         :disabled="props.disabled || props.pending"
         :aria-pressed="props.pending"
@@ -152,8 +152,8 @@ function downloadFile(url: string) {
         class="inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-[0.68rem] leading-none transition-colors disabled:cursor-default disabled:opacity-50"
         :class="
           props.excluded
-            ? 'border-red-500 bg-red-100 font-medium text-red-900 dark:border-red-500/80 dark:bg-red-900/50 dark:text-red-100'
-            : 'border-red-300/70 bg-red-50/40 text-red-700 hover:bg-red-100/60 dark:border-red-700/50 dark:bg-red-950/20 dark:text-red-300'
+            ? 'border-red-600 bg-red-200 font-medium text-red-950 dark:border-red-500 dark:bg-red-900/70 dark:text-red-50'
+            : 'border-red-500/80 bg-red-100/80 text-red-900 hover:bg-red-200/80 dark:border-red-500/80 dark:bg-red-950/50 dark:text-red-100 dark:hover:bg-red-950/70'
         "
         :disabled="props.disabled"
         :aria-label="

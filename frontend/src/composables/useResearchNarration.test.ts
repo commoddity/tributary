@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref, nextTick } from 'vue'
 
 import {
-  DWELL_FLOOR_MS,
   DWELL_MAX_MS,
   TYPE_CHAR_MS,
   dwellFor,

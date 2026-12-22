@@ -216,7 +216,7 @@ describe('ReaderPanelTabs', () => {
     wrapper.unmount()
   })
 
-  it('shows a light blue add-to-focus banner in browse and favourites only when add mode is on', async () => {
+  it('shows a light green add-to-focus banner in browse and favourites only when add mode is on', async () => {
     localStorage.setItem('tributary.reader.tab', 'browse')
     stubFetch({ favourites: browsePage })
     const wrapper = mount(ReaderPanelTabs, { props: { ...props, documentId: null, addTarget: '', addedTitles: [] } })
@@ -230,7 +230,7 @@ describe('ReaderPanelTabs', () => {
     await flushPromises()
     const banner = adding.get('[data-testid="browse-add-mode-banner"]')
     expect(banner.text()).toContain('Add to focus mode is on')
-    expect(banner.classes().some((c) => c.startsWith('bg-blue'))).toBe(true)
+    expect(banner.classes().some((c) => c.startsWith('bg-emerald'))).toBe(true)
     await adding.get('[data-testid="reader-tab-favourites"]').trigger('click')
     await flushPromises()
     expect(adding.find('[data-testid="favourites-add-mode-banner"]').exists()).toBe(true)

@@ -36,6 +36,7 @@ export type ResearchPlan = {
   focus_only?: boolean
   /** Works the reader excluded from the research, by title. */
   excluded_works?: string[]
+  works?: { title: string; author?: string; year?: number; in_corpus: boolean; kind?: string; url?: string }[]
 }
 
 export type ResearchJob = {

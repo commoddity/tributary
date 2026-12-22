@@ -28,7 +28,7 @@ describe('DocumentCard add tab', () => {
     expect(tab.classes()).toContain('bottom-0')
     expect(tab.classes()).toContain('left-0')
     expect(tab.classes()).toContain('border-r')
-    expect(tab.classes().some((c) => c.startsWith('bg-blue'))).toBe(true)
+    expect(tab.classes().some((c) => c.startsWith('bg-emerald'))).toBe(true)
     expect(tab.find('span.rotate-90').exists()).toBe(true)
     expect(tab.attributes('aria-pressed')).toBe('false')
     expect(tab.attributes('disabled')).toBeUndefined()

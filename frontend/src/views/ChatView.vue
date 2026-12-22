@@ -1496,7 +1496,6 @@ function stagePlanExclusion(title: string) {
   planStagedSources.value = planStagedSources.value.filter((t) => planTitleKey(t) !== planTitleKey(trimmed))
   planStagedExcluded.value = [...planStagedExcluded.value, trimmed]
   persistPlanStage(activePlan.value?.payload?.job_id ?? '')
-  dockOpen.value = true
 }
 
 function addPlanWorkFromCard(_jobId: string, title: string) {

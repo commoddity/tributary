@@ -230,11 +230,11 @@ onBeforeUnmount(() => {
       </p>
       <div
         v-if="addTarget !== ''"
-        class="rounded-md border border-blue-200/60 bg-blue-50/40 px-2.5 py-2 text-[0.7rem] leading-snug text-blue-700/90 dark:border-blue-900/40 dark:bg-blue-950/30 dark:text-blue-200/80"
+        class="rounded-md border border-emerald-300/70 bg-emerald-50/60 px-2.5 py-2 text-[0.7rem] leading-snug text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-200"
         data-testid="browse-add-mode-banner"
       >
         <span class="font-medium">Add to focus mode is on.</span>
-        Blue <span class="font-semibold">ADD FOCUS</span> tabs on the left of cards stage works for
+        Green <span class="font-semibold">ADD FOCUS</span> tabs on the left of cards stage works for
         the active plan, follow-up, or setup; staged works turn green and appear immediately.
       </div>
       <FavouriteRemovePrompt />

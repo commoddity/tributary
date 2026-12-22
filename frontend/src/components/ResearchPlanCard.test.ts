@@ -418,11 +418,11 @@ describe('ResearchPlanCard exclusion controls and rules', () => {
     expect(callout.text()).toContain('Leaving a suggestion unadded')
     expect(callout.text()).toContain('not guaranteed')
     expect(callout.text()).toContain('Excluding a focus work or suggestion')
-    expect(callout.text()).toContain('left out of the research')
+    expect(callout.text()).toContain('strictly left out')
     expect(callout.classes().some((c) => c.includes('blue'))).toBe(true)
   })
 
-  it('offers add and exclude controls on each search result and emits them', async () => {
+  it('offers add and exclude controls on each search result with exclusion confirmation', async () => {
     const wrapper = mount(ResearchPlanCard, {
       props: { ...plan, works: [], scoped: false, expected },
     })
@@ -433,10 +433,18 @@ describe('ResearchPlanCard exclusion controls and rules', () => {
     await add.trigger('click')
     await exclude.trigger('click')
     expect(wrapper.emitted('addWork')?.[0]).toEqual(['The Darker Nations'])
+    expect(wrapper.emitted('excludeWork')).toBeUndefined()
+    expect(document.body.textContent).toContain('Exclude this work from the research?')
+    expect(document.body.textContent).toContain('will not be searched or cited')
+    const confirm = document.querySelector('[data-testid="research-plan-card-exclude-confirm"] [data-testid="confirm-dialog-confirm"]') as HTMLElement | null
+      ?? document.querySelector('[data-testid="research-plan-card-exclude-confirm"] button:last-of-type') as HTMLElement
+    confirm.click()
+    await wrapper.vm.$nextTick()
     expect(wrapper.emitted('excludeWork')?.[0]).toEqual(['The Darker Nations'])
+    wrapper.unmount()
   })
 
-  it('colours an excluded search result red and lets the reader unexclude it', async () => {
+  it('colours an excluded search result red and confirms removing the exclusion', async () => {
     const wrapper = mount(ResearchPlanCard, {
       props: { ...plan, works: [], scoped: false, expected, pendingExcluded: ['The Darker Nations'] },
     })
@@ -446,7 +454,14 @@ describe('ResearchPlanCard exclusion controls and rules', () => {
     const exclude = wrapper.get('[data-testid="research-plan-expected-exclude"]')
     expect(exclude.text()).toBe('✕ Excluded')
     await exclude.trigger('click')
+    expect(wrapper.emitted('excludeWork')).toBeUndefined()
+    expect(document.body.textContent).toContain('Remove this work from the exclusions?')
+    const confirm = document.querySelector('[data-testid="research-plan-card-unexclude-confirm"] [data-testid="confirm-dialog-confirm"]') as HTMLElement | null
+      ?? document.querySelector('[data-testid="research-plan-card-unexclude-confirm"] button:last-of-type') as HTMLElement
+    confirm.click()
+    await wrapper.vm.$nextTick()
     expect(wrapper.emitted('excludeWork')?.[0]).toEqual(['The Darker Nations'])
+    wrapper.unmount()
   })
 
   it('renders suggested works summary as bullet points in a bordered box without a Clear button', async () => {
@@ -467,6 +482,54 @@ describe('ResearchPlanCard exclusion controls and rules', () => {
     const items = box.findAll('li')
     expect(items.map((item) => item.text())).toEqual(['First point.', 'Second point.'])
     expect(wrapper.find('[data-testid="research-plan-clear-suggestions"]').exists()).toBe(false)
+  })
+})
+
+describe('ResearchPlanCard focus and excluded sections', () => {
+  it('shows focus works in deep green and excluded works in red below them only when present', () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: {
+        ...plan,
+        works: [{ title: 'A Held Work', in_corpus: true }],
+        scoped: false,
+        expected: [{ title: 'An Excluded Work', in_corpus: true }],
+        excludedWorks: ['An Excluded Work'],
+      },
+    })
+    const focus = wrapper.get('[data-testid="research-plan-focus-works-section"]')
+    const excluded = wrapper.get('[data-testid="research-plan-excluded-works-section"]')
+    expect(focus.classes().some((c) => c.includes('emerald'))).toBe(true)
+    expect(excluded.classes().some((c) => c.includes('red'))).toBe(true)
+    expect(focus.element.nextElementSibling).toBe(excluded.element)
+    expect(excluded.text()).toContain('An Excluded Work')
+    expect(wrapper.get('[data-testid="research-plan-excluded-remove"]').exists()).toBe(true)
+  })
+
+  it('renders neither section when there is nothing to show', () => {
+    const wrapper = mount(ResearchPlanCard, { props: { ...plan, works: [], scoped: false, expected: [] } })
+    expect(wrapper.find('[data-testid="research-plan-focus-works-section"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="research-plan-excluded-works-section"]').exists()).toBe(false)
+  })
+
+  it('confirms before removing an excluded work', async () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: {
+        ...plan,
+        works: [],
+        scoped: false,
+        expected: [{ title: 'An Excluded Work', in_corpus: true }],
+        excludedWorks: ['An Excluded Work'],
+      },
+    })
+    await wrapper.get('[data-testid="research-plan-excluded-remove"]').trigger('click')
+    expect(wrapper.emitted('excludeWork')).toBeUndefined()
+    expect(document.body.textContent).toContain('Remove this work from the exclusions?')
+    const confirm = document.querySelector('[data-testid="research-plan-card-unexclude-confirm"] [data-testid="confirm-dialog-confirm"]') as HTMLElement | null
+      ?? document.querySelector('[data-testid="research-plan-card-unexclude-confirm"] button:last-of-type') as HTMLElement
+    confirm.click()
+    await wrapper.vm.$nextTick()
+    expect(wrapper.emitted('excludeWork')?.[0]).toEqual(['An Excluded Work'])
+    wrapper.unmount()
   })
 })
 

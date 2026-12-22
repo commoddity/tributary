@@ -92,6 +92,8 @@ const PLAN_INTRO =
   'Read the plan below before anything is retrieved, and tell me if it points the wrong way.'
 
 const pendingRemoval = ref('')
+const pendingExclude = ref('')
+const pendingUnexclude = ref('')
 const rulesOpen = ref(true)
 
 const lock = computed(() => props.spent === true || props.failed === true || props.locked === true)
@@ -110,6 +112,38 @@ function confirmRemove() {
 
 function onRemoveDialogOpen(open: boolean) {
   if (!open) pendingRemoval.value = ''
+}
+
+function askExclude(title: string) {
+  if (lock.value) return
+  pendingExclude.value = title
+}
+
+function confirmExclude() {
+  const title = pendingExclude.value
+  pendingExclude.value = ''
+  if (title === '') return
+  emit('excludeWork', title)
+}
+
+function onExcludeDialogOpen(open: boolean) {
+  if (!open) pendingExclude.value = ''
+}
+
+function askUnexclude(title: string) {
+  if (lock.value) return
+  pendingUnexclude.value = title
+}
+
+function confirmUnexclude() {
+  const title = pendingUnexclude.value
+  pendingUnexclude.value = ''
+  if (title === '') return
+  emit('excludeWork', title)
+}
+
+function onUnexcludeDialogOpen(open: boolean) {
+  if (!open) pendingUnexclude.value = ''
 }
 
 const concepts = computed(() => props.concepts ?? [])
@@ -131,7 +165,11 @@ function isExcluded(title: string): boolean {
 }
 function toggleExclude(title: string) {
   if (lock.value) return
-  emit('excludeWork', title)
+  if (isExcluded(title)) {
+    askUnexclude(title)
+    return
+  }
+  askExclude(title)
 }
 
 function onFocusOnly(value: boolean) {
@@ -166,6 +204,23 @@ const addedWorks = computed(() => {
 })
 const backgroundWorks = computed(() => works.value.filter((work) => !work.in_corpus))
 
+/** excludedEntries are the excluded titles with whatever metadata the plan knows. */
+const excludedEntries = computed<PlanWork[]>(() => {
+  const byTitle = new Map<string, PlanWork>()
+  for (const work of works.value) byTitle.set(work.title.trim().toLowerCase(), work)
+  for (const work of props.expected ?? []) byTitle.set(work.title.trim().toLowerCase(), work)
+  const seen = new Set<string>()
+  const out: PlanWork[] = []
+  for (const title of [...excludedWorks.value, ...pendingExcluded.value]) {
+    const key = title.trim().toLowerCase()
+    if (key === '' || seen.has(key)) continue
+    seen.add(key)
+    const known = byTitle.get(key)
+    out.push(known ?? { title, in_corpus: true })
+  }
+  return out
+})
+
 /** expectedWorks excludes the reader's focus, and is empty under confinement: a
  * closed search cannot return anything the focus list does not already hold. */
 const expectedWorks = computed(() => {
@@ -184,14 +239,6 @@ const suggestedArticles = computed(() => {
   return (props.focusSuggestions?.articles ?? []).filter((work) => !named.has(work.title.trim().toLowerCase()))
 })
 
-
-const hasNamedWorks = computed(
-  () =>
-    heldWorks.value.length > 0 ||
-    removedWorks.value.length > 0 ||
-    addedWorks.value.length > 0 ||
-    backgroundWorks.value.length > 0,
-)
 
 const graphConcepts = computed(() => {
   const related = new Set<string>()
@@ -489,7 +536,7 @@ watch(
 
             <div
               v-if="heldWorks.length + addedWorks.length > 0 && !spent && !failed"
-              class="border-border flex flex-col gap-1 rounded-md border px-2 py-1.5"
+              class="flex flex-col gap-1 rounded-md border border-emerald-300/70 bg-emerald-50/50 px-2 py-1.5 text-emerald-950 dark:border-emerald-700/60 dark:bg-emerald-950/30 dark:text-emerald-100"
               data-testid="research-plan-focus-scope"
             >
               <div class="flex items-center gap-2">
@@ -513,7 +560,13 @@ watch(
               </p>
             </div>
 
-            <ul v-if="hasNamedWorks" class="flex flex-col gap-1.5 text-sm" data-testid="research-plan-works">
+            <div
+              v-if="heldWorks.length + addedWorks.length + removedWorks.length > 0"
+              class="flex flex-col gap-1.5 rounded-md border border-emerald-300/70 bg-emerald-50/50 p-2 text-emerald-950 dark:border-emerald-700/60 dark:bg-emerald-950/30 dark:text-emerald-100"
+              data-testid="research-plan-focus-works-section"
+            >
+              <span class="text-[0.62rem] font-medium tracking-[0.1em] uppercase">Focus</span>
+            <ul class="flex flex-col gap-1.5 text-sm" data-testid="research-plan-works">
               <li v-for="work in removedWorks" :key="'rm-' + work.title" class="flex items-center justify-between gap-2">
                 <span class="min-w-0">
                   <span class="font-medium italic line-through opacity-50">{{ work.title }}</span>
@@ -529,7 +582,7 @@ watch(
                 <button
                   v-if="!spent && !failed"
                   type="button"
-                  class="text-muted-foreground hover:text-destructive shrink-0 disabled:pointer-events-none disabled:opacity-50"
+                  class="text-emerald-800/80 hover:text-red-600 shrink-0 disabled:pointer-events-none disabled:opacity-50 dark:text-emerald-200/80 dark:hover:text-red-400"
                   :disabled="lock"
                   :aria-label="`Remove ${work.title}`"
                   data-testid="research-plan-card-remove-work"
@@ -546,7 +599,7 @@ watch(
                 <button
                   v-if="!spent && !failed"
                   type="button"
-                  class="text-muted-foreground hover:text-destructive shrink-0 disabled:pointer-events-none disabled:opacity-50"
+                  class="text-emerald-800/80 hover:text-red-600 shrink-0 disabled:pointer-events-none disabled:opacity-50 dark:text-emerald-200/80 dark:hover:text-red-400"
                   :disabled="lock"
                   :aria-label="`Remove ${title}`"
                   data-testid="research-plan-card-remove-added"
@@ -556,6 +609,34 @@ watch(
                 </button>
               </li>
             </ul>
+            </div>
+            <div
+              v-if="excludedEntries.length > 0"
+              class="flex flex-col gap-1.5 rounded-md border border-red-300/70 bg-red-50/50 p-2 text-red-950 dark:border-red-700/60 dark:bg-red-950/30 dark:text-red-100"
+              data-testid="research-plan-excluded-works-section"
+            >
+              <span class="text-[0.62rem] font-medium tracking-[0.1em] uppercase">Excluded works</span>
+              <ul class="flex flex-col gap-1.5 text-sm" data-testid="research-plan-excluded-works">
+                <li v-for="work in excludedEntries" :key="'ex-' + work.title" class="flex items-center justify-between gap-2">
+                  <span class="min-w-0">
+                    <span class="font-medium italic line-through opacity-80">{{ work.title }}</span>
+                    <span v-if="work.author" class="text-muted-foreground"> — {{ work.author }}</span>
+                    <span v-if="work.year" class="text-muted-foreground">, {{ work.year }}</span>
+                  </span>
+                  <button
+                    v-if="!spent && !failed"
+                    type="button"
+                    class="text-red-800/80 hover:text-foreground shrink-0 disabled:pointer-events-none disabled:opacity-50 dark:text-red-200/80"
+                    :disabled="lock"
+                    :aria-label="`Remove ${work.title} from exclusions`"
+                    data-testid="research-plan-excluded-remove"
+                    @click="askUnexclude(work.title)"
+                  >
+                    <Trash2Icon aria-hidden="true" class="size-3.5" />
+                  </button>
+                </li>
+              </ul>
+            </div>
             <p
               v-if="backgroundWorks.length > 0"
               class="text-muted-foreground text-xs italic"
@@ -627,7 +708,7 @@ watch(
                       </span>
                       <span>
                         • <span class="font-medium">Excluding a focus work or suggestion</span> guarantees it
-                        is left out of the research.
+                        is strictly left out: it is not searched, read, or cited in the research.
                       </span>
                     </div>
                   </div>
@@ -733,6 +814,27 @@ watch(
       testid="research-plan-card-remove-confirm"
       @update:open="onRemoveDialogOpen"
       @confirm="confirmRemove"
+    />
+    <ConfirmDialog
+      :open="pendingExclude !== ''"
+      title="Exclude this work from the research?"
+      :description="`${pendingExclude} will be excluded from this research: it will not be searched or cited, even if the wider corpus search finds it.`"
+      confirm-label="Exclude work"
+      cancel-label="Keep work"
+      destructive
+      testid="research-plan-card-exclude-confirm"
+      @update:open="onExcludeDialogOpen"
+      @confirm="confirmExclude"
+    />
+    <ConfirmDialog
+      :open="pendingUnexclude !== ''"
+      title="Remove this work from the exclusions?"
+      :description="`${pendingUnexclude} will no longer be excluded, so the corpus search may include and cite it again.`"
+      confirm-label="Remove exclusion"
+      cancel-label="Keep excluded"
+      testid="research-plan-card-unexclude-confirm"
+      @update:open="onUnexcludeDialogOpen"
+      @confirm="confirmUnexclude"
     />
 
     <p
