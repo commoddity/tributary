@@ -60,3 +60,34 @@ describe('DocumentCard add tab', () => {
     expect(wrapper.find('[data-testid="document-card-add"]').exists()).toBe(false)
   })
 })
+
+describe('DocumentCard research row', () => {
+  it('renders paired focus and exclude pills under the metadata', () => {
+    const wrapper = mount(DocumentCard, {
+      props: { document: doc, canAdd: true },
+    })
+    const row = wrapper.get('[data-testid="document-card-research-row"]')
+    expect(row.text()).toContain('Research')
+    expect(wrapper.get('[data-testid="document-card-focus"]').text()).toBe('+ Focus')
+    expect(wrapper.get('[data-testid="document-card-exclude"]').text()).toBe('− Exclude')
+  })
+
+  it('stages focus and exclude clicks', async () => {
+    const wrapper = mount(DocumentCard, {
+      props: { document: doc, canAdd: true },
+    })
+    await wrapper.get('[data-testid="document-card-focus"]').trigger('click')
+    await wrapper.get('[data-testid="document-card-exclude"]').trigger('click')
+    expect(wrapper.emitted('add')?.[0]).toEqual([doc])
+    expect(wrapper.emitted('exclude')?.[0]).toEqual([doc])
+  })
+
+  it('colours an excluded card amber and marks the pill', () => {
+    const wrapper = mount(DocumentCard, {
+      props: { document: doc, canAdd: true, excluded: true },
+    })
+    expect(wrapper.get('[data-testid="document-card"]').classes().some((c) => c.includes('amber'))).toBe(true)
+    expect(wrapper.get('[data-testid="document-card-exclude"]').text()).toBe('✕ Excluded')
+    expect(wrapper.get('[data-testid="document-card-exclude"]').attributes('aria-pressed')).toBe('true')
+  })
+})

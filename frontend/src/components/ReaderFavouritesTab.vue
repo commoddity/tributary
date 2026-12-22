@@ -11,19 +11,26 @@ const props = withDefaults(
   defineProps<{
     addTarget?: 'setup' | 'plan' | 'continue' | ''
     addedTitles?: string[]
+    excludedTitles?: string[]
   }>(),
-  { addTarget: '', addedTitles: () => [] },
+  { addTarget: '', addedTitles: () => [], excludedTitles: () => [] },
 )
 
 const emit = defineEmits<{
   openDocument: [document: BrowseDocument]
   removed: [documentId: number]
   addWork: [title: string]
+  excludeWork: [title: string]
 }>()
 
 function isAdded(title: string): boolean {
   const key = title.trim().toLowerCase()
   return (props.addedTitles ?? []).some((t) => t.trim().toLowerCase() === key)
+}
+
+function isExcluded(title: string): boolean {
+  const key = title.trim().toLowerCase()
+  return (props.excludedTitles ?? []).some((t) => t.trim().toLowerCase() === key)
 }
 
 const { ids, toggle, refresh, busy: favouriteBusy } = useFavourites()
@@ -159,9 +166,11 @@ onBeforeUnmount(() => {
           removable
           :can-add="addTarget !== ''"
           :added="isAdded(doc.title)"
+          :excluded="isExcluded(doc.title)"
           @open="open"
           @remove="askRemove"
           @add="(d) => emit('addWork', d.title)"
+          @exclude="(d) => emit('excludeWork', d.title)"
         />
       </div>
 

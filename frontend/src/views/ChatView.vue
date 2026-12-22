@@ -347,6 +347,7 @@ type PlanModificationEvent = {
   method: string
   addedSources: string[]
   removedSources?: string[]
+  excludedSources?: string[]
   instruction: string
   /** subQuestions is the reader's whole list — added, removed and rewritten — in plan
    * order, so the write carries exactly what the panel shows. */
@@ -848,6 +849,7 @@ async function applyPlanChange(jobId: string, change: PlanModificationEvent) {
   // "what is being applied" is accurate for exactly that window.
   stagedAdded.value = [...change.addedSources]
   stagedRemoved.value = [...(change.removedSources ?? [])]
+  planStagedExcluded.value = [...(change.excludedSources ?? [])]
   try {
     const current = await getResearch(jobId)
     // The plan's size is known before the edit lands, so the step bar shows the run's
@@ -925,6 +927,7 @@ function applyDiff(job: ResearchJob, change: PlanModificationEvent): ResearchPla
     version: job.plan.version,
     method: change.method !== '' ? change.method : job.plan.method,
     focus_only: focusOnly,
+    excluded_works: [...(change.excludedSources ?? job.plan.excluded_works ?? [])],
     sub_questions: (change.subQuestions ?? served).map((line) => {
       const known = served.find((item) => item.id === line.id)
       return known ? { ...known, text: line.text, rationale: line.rationale ?? known.rationale } : { ...line }
@@ -1252,6 +1255,8 @@ const focusWorks = ref<string[]>([])
 /** planStagedSources are focus works staged for the active plan modification. */
 const planStagedSources = ref<string[]>([])
 const planStagedRemoved = ref<string[]>([])
+const planStagedExcluded = ref<string[]>([])
+
 
 function planStageKey(jobId: string): string {
   return `tributary.plan_staged.${jobId}`
@@ -1285,16 +1290,20 @@ const planStagedPendingRemoved = computed(() => {
 function loadPlanStage(jobId: string): void {
   planStagedSources.value = []
   planStagedRemoved.value = []
+  planStagedExcluded.value = []
   if (jobId === '') return
   try {
     const raw = localStorage.getItem(planStageKey(jobId))
     if (!raw) return
-    const parsed = JSON.parse(raw) as { added?: unknown; removed?: unknown }
+    const parsed = JSON.parse(raw) as { added?: unknown; removed?: unknown; excluded?: unknown }
     planStagedSources.value = Array.isArray(parsed.added)
       ? parsed.added.filter((item): item is string => typeof item === 'string' && item.trim() !== '')
       : []
     planStagedRemoved.value = Array.isArray(parsed.removed)
       ? parsed.removed.filter((item): item is string => typeof item === 'string' && item.trim() !== '')
+      : []
+    planStagedExcluded.value = Array.isArray(parsed.excluded)
+      ? parsed.excluded.filter((item): item is string => typeof item === 'string' && item.trim() !== '')
       : []
   } catch {
     // Storage may be unavailable or malformed; the in-memory stage still works.
@@ -1307,11 +1316,12 @@ function persistPlanStage(jobId: string): void {
     const key = planStageKey(jobId)
     const added = planStagedSources.value.filter((title) => planTitleKey(title) !== '')
     const removed = planStagedRemoved.value.filter((title) => planTitleKey(title) !== '')
-    if (added.length === 0 && removed.length === 0) {
+    const excluded = planStagedExcluded.value.filter((title) => planTitleKey(title) !== '')
+    if (added.length === 0 && removed.length === 0 && excluded.length === 0) {
       localStorage.removeItem(key)
       return
     }
-    localStorage.setItem(key, JSON.stringify({ added, removed }))
+    localStorage.setItem(key, JSON.stringify({ added, removed, excluded }))
   } catch {
     // Storage may be unavailable or full; the stage still holds for this visit.
   }
@@ -1320,6 +1330,7 @@ function persistPlanStage(jobId: string): void {
 function clearPlanStage(jobId: string): void {
   planStagedSources.value = []
   planStagedRemoved.value = []
+  planStagedExcluded.value = []
   if (jobId === '') return
   try {
     localStorage.removeItem(planStageKey(jobId))
@@ -1337,7 +1348,7 @@ watch(
 )
 
 watch(
-  [planStagedSources, planStagedRemoved],
+  [planStagedSources, planStagedRemoved, planStagedExcluded],
   () => {
     persistPlanStage(activePlan.value?.payload?.job_id ?? '')
   },
@@ -1373,16 +1384,47 @@ function addWorkFromSidebar(title: string) {
 
 /** stagePlanAddition adds a title to the plan modification staged additions. */
 function stagePlanAddition(title: string) {
-  if (!planStageHas(planStagedSources.value, title.trim())) {
-    planStagedSources.value = [...planStagedSources.value, title.trim()]
+  const trimmed = title.trim()
+  if (planStageHas(planStagedExcluded.value, trimmed)) {
+    planStagedExcluded.value = planStagedExcluded.value.filter((t) => planTitleKey(t) !== planTitleKey(trimmed))
+  }
+  if (!planStageHas(planStagedSources.value, trimmed)) {
+    planStagedSources.value = [...planStagedSources.value, trimmed]
   }
   persistPlanStage(activePlan.value?.payload?.job_id ?? '')
+}
+
+/** stagePlanExclusion toggles a work's exclusion for the active plan. */
+function stagePlanExclusion(title: string) {
+  const trimmed = title.trim()
+  if (trimmed === '') return
+  if (planStageHas(planStagedExcluded.value, trimmed)) {
+    planStagedExcluded.value = planStagedExcluded.value.filter((t) => planTitleKey(t) !== planTitleKey(trimmed))
+    persistPlanStage(activePlan.value?.payload?.job_id ?? '')
+    return
+  }
+  planStagedSources.value = planStagedSources.value.filter((t) => planTitleKey(t) !== planTitleKey(trimmed))
+  planStagedExcluded.value = [...planStagedExcluded.value, trimmed]
+  persistPlanStage(activePlan.value?.payload?.job_id ?? '')
+  dockOpen.value = true
 }
 
 /** addPlanWorkFromCard stages a suggested work for the active plan and opens its editor. */
 function addPlanWorkFromCard(_jobId: string, title: string) {
   stagePlanAddition(title)
   dockOpen.value = true
+}
+
+function clearPlanSuggestions(jobId: string) {
+  const message = messages.value.find(
+    (item) => item.kind === 'research_plan' && item.payload?.job_id === jobId,
+  )
+  if (message?.payload) {
+    delete message.payload.focus_suggestions
+  }
+  if (activePlan.value?.payload?.job_id === jobId && activePlan.value.payload) {
+    delete activePlan.value.payload.focus_suggestions
+  }
 }
 
 /** removePlanWorkFromCard un-stages a just-added work or stages removal of a held work. */
@@ -1649,6 +1691,19 @@ const addedTitles = computed<string[]>(() => {
   if (addTarget.value === 'continue') return focusWorks.value
   if (addTarget.value === 'plan') return planStagedSources.value
   if (addTarget.value === 'setup') return scopeWorks.value
+  return []
+})
+
+/** excludedTitles are works excluded from the active research. */
+const excludedTitles = computed<string[]>(() => {
+  if (addTarget.value === 'plan') {
+    const current = activePlan.value?.payload?.excluded_works ?? []
+    const merged: string[] = []
+    for (const title of [...current, ...planStagedExcluded.value]) {
+      if (!planStageHas(merged, title)) merged.push(title)
+    }
+    return merged
+  }
   return []
 })
 
@@ -2775,8 +2830,12 @@ function answerError(message: string): string {
                     :failed="planStopped(message.payload)"
                     :pending-added="isActivePlan(message.payload) ? planStagedPendingAdded : []"
                     :pending-removed="isActivePlan(message.payload) ? planStagedPendingRemoved : []"
+                    :pending-excluded="isActivePlan(message.payload) ? [...(message.payload.excluded_works ?? []), ...planStagedExcluded] : []"
+                    :excluded-works="message.payload.excluded_works ?? []"
                     @add-work="(title) => addPlanWorkFromCard(message.payload!.job_id, title)"
                     @remove-work="removePlanWorkFromCard"
+                    @exclude-work="stagePlanExclusion"
+                    @clear-suggestions="clearPlanSuggestions(message.payload!.job_id)"
                     @browse-works="openRightBrowseFor('plan')"
                   />
                   <ResearchReportMessage
@@ -2944,12 +3003,14 @@ function answerError(message: string): string {
           :focus-suggestions="activePlan.payload?.focus_suggestions ?? null"
           :staged-sources="planStagedSources"
           :staged-removals="planStagedRemoved"
+          :staged-exclusions="planStagedExcluded"
           :busy="streaming"
           @start="submitPlanResearch(activePlan.payload!.job_id, (activePlan.payload?.sub_questions ?? []).length)"
           @modify="(change) => applyPlanChange(activePlan!.payload!.job_id, change)"
           @browse-works="openRightBrowseFor('plan')"
           @update:staged-sources="planStagedSources = $event"
           @update:staged-removals="planStagedRemoved = $event"
+          @update:staged-exclusions="planStagedExcluded = $event"
           @update:staged-method="planStagedMethod = $event"
         />
         <!-- The continue panel takes the row the plan editor uses, above the prompt, so
@@ -3210,8 +3271,10 @@ function answerError(message: string): string {
             :start-ms="location?.startMs"
             :add-target="addTarget"
             :added-titles="addedTitles"
+            :excluded-titles="excludedTitles"
             @open-document="openBrowsedDocument"
             @add-work="addWorkFromSidebar"
+            @exclude-work="stagePlanExclusion"
           />
         </div>
       </aside>

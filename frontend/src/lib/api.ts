@@ -122,6 +122,8 @@ export type ResearchTurnPayload = {
   scoped?: boolean;
   /** The reader's own choice to search only the named works, which scoped reports. */
   focus_only?: boolean;
+  /** Works the reader excluded from the research, by title. */
+  excluded_works?: string[];
   expect?: {
     title: string;
     author?: string;

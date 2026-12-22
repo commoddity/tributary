@@ -119,6 +119,8 @@ func TestValidate(t *testing.T) {
 		{name: "too many topics", req: SearchRequest{Query: "birds", Topics: topics}, max: 2000},
 		{name: "inverted dates", req: SearchRequest{Query: "birds", PublishedAfter: &after, PublishedBefore: &before}, max: 2000},
 		{name: "document id 0", req: SearchRequest{Query: "birds", DocumentIDs: []int64{0}}, max: 2000},
+		{name: "excluded document id 0", req: SearchRequest{Query: "birds", ExcludeDocumentIDs: []int64{0}}, max: 2000},
+		{name: "too many excluded document ids", req: SearchRequest{Query: "birds", ExcludeDocumentIDs: make([]int64, 101)}, max: 2000},
 		{name: "bad language", req: SearchRequest{Query: "birds", Language: "not-a-language"}, max: 2000},
 		{name: "empty source", req: SearchRequest{Query: "birds", Sources: []string{""}}, max: 2000},
 	}

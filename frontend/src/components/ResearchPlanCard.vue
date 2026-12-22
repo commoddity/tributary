@@ -59,6 +59,9 @@ const props = defineProps<{
   pendingAdded?: string[]
   /** pendingRemoved is listed with pendingAdded so the card shows staged removals too. */
   pendingRemoved?: string[]
+  /** pendingExcluded and excludedWorks are titles the reader excluded from this research. */
+  pendingExcluded?: string[]
+  excludedWorks?: string[]
   /** editable is whether the card offers add-search and remove controls for an active plan. */
   editable?: boolean
 }>()
@@ -66,6 +69,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   addWork: [title: string]
   removeWork: [title: string]
+  excludeWork: [title: string]
+  clearSuggestions: []
   browseWorks: []
 }>()
 
@@ -93,6 +98,21 @@ const ideas = computed(() => concepts.value.filter((concept) => !isSource(concep
 const works = computed(() => props.works ?? [])
 const pendingAdded = computed(() => props.pendingAdded ?? [])
 const pendingRemoved = computed(() => props.pendingRemoved ?? [])
+const pendingExcluded = computed(() => props.pendingExcluded ?? [])
+const excludedWorks = computed(() => props.excludedWorks ?? [])
+const excludedKeys = computed(
+  () =>
+    new Set(
+      [...excludedWorks.value, ...pendingExcluded.value].map((title) => title.trim().toLowerCase()),
+    ),
+)
+function isExcluded(title: string): boolean {
+  return excludedKeys.value.has(title.trim().toLowerCase())
+}
+function toggleExclude(title: string) {
+  if (props.spent || props.failed) return
+  emit('excludeWork', title)
+}
 const heldWorks = computed(() =>
   works.value.filter((work) => work.in_corpus && !pendingRemoved.value.includes(work.title)),
 )
@@ -183,6 +203,15 @@ const graphConcepts = computed(() => {
 })
 const relations = computed(() => props.relations ?? [])
 const subQuestions = computed(() => props.subQuestions ?? [])
+
+const summaryPoints = computed(() => {
+  const raw = (props.focusSuggestions?.summary ?? '').trim()
+  if (raw === '') return []
+  return raw
+    .split(/\n+/)
+    .map((line) => line.replace(/^[-•*]\s*/, '').trim())
+    .filter((line) => line !== '')
+})
 
 const terms = computed(() => {
   const byID = new Map<string, string>()
@@ -367,10 +396,23 @@ function conceptDetail(concept: PlanConcept): string {
       </p>
 
       <div v-if="hasFocusSuggestions" class="border-border mt-3 border-t pt-3" data-testid="research-plan-focus-suggestions">
-        <SectionHeading
-          title="Suggested focus works"
-          note="Books and articles the library offers for this plan, with why they may help."
-        />
+        <div class="flex items-start justify-between gap-2">
+          <SectionHeading
+            title="Suggested focus works"
+            note="Books and articles the library offers for this plan, with why they may help."
+          />
+          <Button
+            v-if="!spent && !failed"
+            type="button"
+            variant="outline"
+            size="sm"
+            class="mt-0.5 h-6 shrink-0 px-2 text-xs"
+            data-testid="research-plan-clear-suggestions"
+            @click="emit('clearSuggestions')"
+          >
+            Clear
+          </Button>
+        </div>
       <p
         v-if="focusSuggestions?.loading"
         class="text-muted-foreground mt-2 text-xs"
@@ -379,13 +421,15 @@ function conceptDetail(concept: PlanConcept): string {
         Searching the library for relevant books and articles…
       </p>
       <template v-else>
-        <p
+        <div
           v-if="focusSuggestions?.summary"
-          class="text-muted-foreground mt-2 text-xs"
+          class="border-border bg-muted/30 mt-2 rounded-md border p-2.5 text-xs"
           data-testid="research-plan-focus-card-summary"
         >
-          {{ focusSuggestions.summary }}
-        </p>
+          <ul class="text-muted-foreground flex list-disc flex-col gap-1 pl-4">
+            <li v-for="(point, index) in summaryPoints" :key="index">{{ point }}</li>
+          </ul>
+        </div>
         <p
           v-else-if="suggestedBooks.length === 0 && suggestedArticles.length === 0 && focusSuggestions?.none_reason"
           class="text-muted-foreground mt-2 text-xs italic"
@@ -449,16 +493,82 @@ function conceptDetail(concept: PlanConcept): string {
         v-if="expectedWorks.length > 0"
         class="border-border mt-3"
         title="Search results"
-        note="An example overview of what could be searched for the plan's ideas right now. Search results are not included automatically: add works as focus works above to have them read explicitly."
+        note="An example overview of what could be searched for the plan's ideas right now."
         data-testid="research-plan-expected"
       >
-        <ul class="text-muted-foreground mt-1.5 flex flex-col gap-1 text-xs">
-          <li v-for="work in expectedWorks" :key="work.title" class="flex gap-1.5">
-            <span aria-hidden="true">·</span>
-            <span class="min-w-0">
-              <span class="italic">{{ work.title }}</span>
-              <span v-if="work.author"> — {{ work.author }}</span>
-              <span v-if="work.year">, {{ work.year }}</span>
+        <div
+          class="mt-2 rounded-md border border-blue-300/70 bg-blue-50/70 px-3 py-2.5 text-[0.75rem] leading-relaxed text-blue-950 dark:border-blue-800/60 dark:bg-blue-950/35 dark:text-blue-100"
+          data-testid="research-plan-rules-callout"
+        >
+          <p class="font-semibold">How focus works, search results and exclusions work:</p>
+          <div class="mt-1 flex flex-col gap-0.5">
+            <span>
+              • <span class="font-medium">Adding a focus work or search result</span> forces it to be
+              included in the research.
+            </span>
+            <span>
+              • <span class="font-medium">Leaving a search result unadded</span> means it may be
+              included by the wider corpus search, but that is not guaranteed.
+            </span>
+            <span>
+              • <span class="font-medium">Excluding a focus work or search result</span> guarantees it
+              is left out of the research.
+            </span>
+          </div>
+        </div>
+        <ul class="mt-2.5 flex flex-col gap-1.5 text-xs" data-testid="research-plan-expected-list">
+          <li
+            v-for="work in expectedWorks"
+            :key="work.title"
+            class="flex items-start justify-between gap-2 rounded-md border px-2 py-1.5 transition-colors"
+            :class="
+              isExcluded(work.title)
+                ? 'border-amber-300 bg-amber-50/80 text-amber-950 dark:border-amber-600/50 dark:bg-amber-950/35 dark:text-amber-100'
+                : 'border-border/60 bg-muted/20 text-muted-foreground'
+            "
+          >
+            <span class="flex min-w-0 gap-1.5">
+              <span aria-hidden="true" class="shrink-0">·</span>
+              <span class="min-w-0">
+                <span class="italic" :class="isExcluded(work.title) ? 'line-through opacity-70' : ''">{{
+                  work.title
+                }}</span>
+                <span v-if="work.author"> — {{ work.author }}</span>
+                <span v-if="work.year">, {{ work.year }}</span>
+                <span
+                  v-if="isExcluded(work.title)"
+                  class="ml-1 rounded bg-amber-100 px-1 py-0.5 text-[0.65rem] font-medium text-amber-900 dark:bg-amber-900/60 dark:text-amber-100"
+                >
+                  Excluded
+                </span>
+              </span>
+            </span>
+            <span class="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                class="inline-flex items-center gap-0.5 rounded border border-blue-300 bg-blue-50 px-1.5 py-0.5 text-[0.68rem] leading-none text-blue-800 transition-colors hover:bg-blue-100 disabled:cursor-default disabled:opacity-50 dark:border-blue-800/60 dark:bg-blue-950/40 dark:text-blue-200"
+                :disabled="spent || failed || pendingAdded.some((t) => t.toLowerCase() === work.title.toLowerCase())"
+                :aria-label="`Add ${work.title} as a focus work`"
+                data-testid="research-plan-expected-add"
+                @click="emit('addWork', work.title)"
+              >
+                + Add
+              </button>
+              <button
+                type="button"
+                class="inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-[0.68rem] leading-none transition-colors disabled:cursor-default disabled:opacity-50"
+                :class="
+                  isExcluded(work.title)
+                    ? 'border-amber-400 bg-amber-100 font-medium text-amber-900 dark:border-amber-500/70 dark:bg-amber-900/50 dark:text-amber-100'
+                    : 'border-amber-300/70 bg-amber-50/40 text-amber-700 hover:bg-amber-100/60 dark:border-amber-700/50 dark:bg-amber-950/20 dark:text-amber-300'
+                "
+                :disabled="spent || failed"
+                :aria-label="isExcluded(work.title) ? `Unexclude ${work.title}` : `Exclude ${work.title} from the research`"
+                data-testid="research-plan-expected-exclude"
+                @click="toggleExclude(work.title)"
+              >
+                {{ isExcluded(work.title) ? '✕ Excluded' : '− Exclude' }}
+              </button>
             </span>
           </li>
         </ul>

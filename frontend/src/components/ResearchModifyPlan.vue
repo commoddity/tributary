@@ -53,6 +53,8 @@ const props = withDefaults(defineProps<{
   stagedSources?: string[]
   /** stagedRemovals are works staged for removal from the card, restored on reload. */
   stagedRemovals?: string[]
+  /** stagedExclusions are works the reader excluded from this research. */
+  stagedExclusions?: string[]
   /** open mirrors the panel's state, so the view can disable the composer beside it. */
   open?: boolean
 }>(), {
@@ -65,6 +67,7 @@ const props = withDefaults(defineProps<{
   focusSuggestions: null,
   stagedSources: () => [],
   stagedRemovals: () => [],
+  stagedExclusions: () => [],
   open: false,
 })
 
@@ -78,6 +81,7 @@ const emit = defineEmits<{
   'update:stagedSources': [titles: string[]]
   /** stagedRemovals changed, so the view can persist removals across reloads. */
   'update:stagedRemovals': [titles: string[]]
+  'update:stagedExclusions': [titles: string[]]
   /** The method the strip staged, or empty when the reader put it back. */
   'update:stagedMethod': [name: string]
   /** Whether this strip's panel is open, which the view needs to disable the composer. */
@@ -88,6 +92,7 @@ type PlanModification = {
   method: string
   addedSources: string[]
   removedSources: string[]
+  excludedSources?: string[]
   instruction: string
   /** subQuestions is every line with the reader's staged text applied, in plan order. */
   subQuestions: PlanSubQuestion[]
@@ -158,6 +163,7 @@ const stagedMethod = computed(() => {
 const instruction = ref('')
 const addedSources = ref<string[]>([...(props.stagedSources ?? [])])
 const removedStaged = ref<string[]>([...(props.stagedRemovals ?? [])])
+const excludedStaged = ref<string[]>([...(props.stagedExclusions ?? [])])
 /** stagedFocusOnly is null until the reader touches the scope switch. */
 const stagedFocusOnly = ref<boolean | null>(null)
 
@@ -174,6 +180,14 @@ watch(
   (titles) => {
     if (!titles) return
     removedStaged.value = titles.filter((title) => title.trim() !== '')
+  },
+)
+
+watch(
+  () => props.stagedExclusions,
+  (titles) => {
+    if (!titles) return
+    excludedStaged.value = titles.filter((title) => title.trim() !== '')
   },
 )
 
@@ -213,6 +227,7 @@ const planFingerprint = computed(() =>
 watch(planFingerprint, () => {
   addedSources.value = []
   removedStaged.value = []
+  excludedStaged.value = []
   instruction.value = ''
   stagedTexts.value = {}
   stagedAdded.value = []
@@ -221,6 +236,7 @@ watch(planFingerprint, () => {
   stagedFocusOnly.value = null
   emit('update:stagedSources', [])
   emit('update:stagedRemovals', [])
+  emit('update:stagedExclusions', [])
 })
 
 const focusOnlyEffective = computed(() => stagedFocusOnly.value ?? props.focusOnly)
@@ -344,6 +360,7 @@ const dirty = computed(
     stagedMethodChange.value !== '' ||
     addedSources.value.length > 0 ||
     removedStaged.value.length > 0 ||
+    excludedStaged.value.length > 0 ||
     instruction.value.trim() !== '' ||
     rewrittenLines.value.length > 0 ||
     questionsChanged.value ||
@@ -489,6 +506,7 @@ function modification(thenApprove = false): PlanModification {
     method: stagedMethodChange.value,
     addedSources: [...addedSources.value],
     removedSources: [...removedStaged.value],
+    excludedSources: [...excludedStaged.value],
     instruction: instruction.value.trim(),
     subQuestions: rows.value.map((line) => ({
       id: line.id,
@@ -520,6 +538,7 @@ function clearStaged() {
   emit('update:stagedMethod', '')
   addedSources.value = []
   removedStaged.value = []
+  excludedStaged.value = []
   instruction.value = ''
   stagedTexts.value = {}
   stagedAdded.value = []
@@ -528,6 +547,7 @@ function clearStaged() {
   stagedFocusOnly.value = null
   emit('update:stagedSources', [])
   emit('update:stagedRemovals', [])
+  emit('update:stagedExclusions', [])
 }
 
 /** askDiscard only asks when there is something to lose; a clean panel just shuts. */

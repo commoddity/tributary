@@ -34,6 +34,8 @@ export type ResearchPlan = {
   relations: ResearchRelation[]
   /** When true, harvest confines search to the plan's named works only. */
   focus_only?: boolean
+  /** Works the reader excluded from the research, by title. */
+  excluded_works?: string[]
 }
 
 export type ResearchJob = {

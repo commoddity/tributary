@@ -34,6 +34,7 @@ func (s *Service) suggestFocusWorks(ctx context.Context, job store.ResearchJob, 
 	queries := focusSuggestionQueries(plan, job.Question)
 	excluded := append([]string{}, namedPlanWorks(plan)...)
 	excluded = append(excluded, job.FocusWorks...)
+	excluded = append(excluded, plan.ExcludedWorks...)
 	suggestions := &FocusSuggestions{Books: []planWork{}, Articles: []planWork{}}
 	if len(queries) > 0 {
 		if s.Harvest.Retriever != nil {

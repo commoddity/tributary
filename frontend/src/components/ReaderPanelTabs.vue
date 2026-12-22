@@ -22,12 +22,14 @@ const props = defineProps<{
   addTarget?: 'setup' | 'plan' | 'continue' | ''
   /** addedTitles are titles already staged in the active context, shown as added. */
   addedTitles?: string[]
+  excludedTitles?: string[]
 }>()
 
 const emit = defineEmits<{
   navigate: [sectionPath: string[]]
   openDocument: [document: BrowseDocument]
   addWork: [title: string]
+  excludeWork: [title: string]
 }>()
 
 const tabs: { key: ReaderTab; label: string }[] = [
@@ -163,8 +165,10 @@ function onToggleRead() {
       data-testid="reader-tabpanel-browse"
       :add-target="addTarget"
       :added-titles="addedTitles"
+      :excluded-titles="excludedTitles"
       @open-document="openDocument"
       @add-work="emit('addWork', $event)"
+      @exclude-work="emit('excludeWork', $event)"
     />
 
     <!-- Tab 3: Favourites -->
@@ -175,8 +179,10 @@ function onToggleRead() {
       data-testid="reader-tabpanel-favourites"
       :add-target="addTarget"
       :added-titles="addedTitles"
+      :excluded-titles="excludedTitles"
       @open-document="openDocument"
       @add-work="emit('addWork', $event)"
+      @exclude-work="emit('excludeWork', $event)"
       @removed="onRemoved"
     />
   </div>

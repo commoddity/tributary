@@ -56,8 +56,9 @@ type planPayload struct {
 	// FocusOnly is the reader's own choice to confine the search to the named works.
 	// The card and the panel both show it, so the switch a reader set is visible on
 	// the plan it produced.
-	FocusOnly bool      `json:"focus_only,omitempty"`
-	Scope     planScope `json:"scope"`
+	FocusOnly     bool      `json:"focus_only,omitempty"`
+	Scope         planScope `json:"scope"`
+	ExcludedWorks []string  `json:"excluded_works,omitempty"`
 }
 
 type planScope struct {
@@ -228,6 +229,7 @@ func (s *Service) planPayload(ctx context.Context, job store.ResearchJob, plan P
 	payload.FocusOnly = plan.FocusOnly
 	payload.Expect = s.expectedSources(ctx, plan, scope, job.Scope)
 	payload.FocusSuggestions = plan.FocusSuggestions
+	payload.ExcludedWorks = plan.ExcludedWorks
 	payload.Scope = planScopeOf(job.Scope)
 	if len(plan.SubQuestions) > 0 {
 		payload.SubQuestions = make([]planSubQuestion, 0, len(plan.SubQuestions))

@@ -13,18 +13,25 @@ const props = withDefaults(
   defineProps<{
     addTarget?: 'setup' | 'plan' | 'continue' | ''
     addedTitles?: string[]
+    excludedTitles?: string[]
   }>(),
-  { addTarget: '', addedTitles: () => [] },
+  { addTarget: '', addedTitles: () => [], excludedTitles: () => [] },
 )
 
 const emit = defineEmits<{
   openDocument: [document: BrowseDocument]
   addWork: [title: string]
+  excludeWork: [title: string]
 }>()
 
 function isAdded(title: string): boolean {
   const key = title.trim().toLowerCase()
   return (props.addedTitles ?? []).some((t) => t.trim().toLowerCase() === key)
+}
+
+function isExcluded(title: string): boolean {
+  const key = title.trim().toLowerCase()
+  return (props.excludedTitles ?? []).some((t) => t.trim().toLowerCase() === key)
 }
 
 type KindFilter = BrowseKind
@@ -243,8 +250,10 @@ onBeforeUnmount(() => {
           :document="doc"
           :can-add="addTarget !== ''"
           :added="isAdded(doc.title)"
+          :excluded="isExcluded(doc.title)"
           @open="open"
           @add="(d) => emit('addWork', d.title)"
+          @exclude="(d) => emit('excludeWork', d.title)"
         />
       </div>
 

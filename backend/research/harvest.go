@@ -85,11 +85,12 @@ type HarvestDeps struct {
 	// for a self-review's gaps.
 	Gaps []string
 	// SkipRerank keeps harvest searches on fused order. See HarvestConfig.
-	SkipRerank bool
-	Scope      *SubQuestionScope
-	ExtraWorks []int64
-	Config     HarvestConfig
-	Log        *slog.Logger
+	SkipRerank         bool
+	Scope              *SubQuestionScope
+	ExtraWorks         []int64
+	ExcludeDocumentIDs []int64
+	Config             HarvestConfig
+	Log                *slog.Logger
 	// Emit receives progress for the SSE stream. Nil is fine.
 	Emit             func(event string, detail map[string]any)
 	StandingQuestion string
@@ -315,7 +316,8 @@ func (d HarvestDeps) selectedWorkHits(ctx context.Context, job store.ResearchJob
 		extra, err := d.Retriever.Search(ctx, search.SearchRequest{
 			Query: query, Limit: extraWorkCandidates, SkipRerank: d.SkipRerank,
 			DocumentIDs: []int64{docID}, ProseOnly: true, MaxPerDocument: search.MaxPerDocumentUnlimited,
-			Kinds: job.Scope.Kinds, ExcludeNews: newsExcluded(job.Scope), NewsOnly: newsOnly(job.Scope),
+			ExcludeDocumentIDs: d.ExcludeDocumentIDs,
+			Kinds:              job.Scope.Kinds, ExcludeNews: newsExcluded(job.Scope), NewsOnly: newsOnly(job.Scope),
 			PublishedAfter: job.Scope.PublishedAfter, PublishedBefore: job.Scope.PublishedBefore,
 		})
 		if err != nil {
@@ -435,9 +437,10 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 		perWork := shapeFor(plan.Method).everyWorkRead && len(scopeIDs) >= perWorkSearchMin
 		req := search.SearchRequest{
 			Query: query, Limit: candidates, SkipRerank: d.SkipRerank,
-			DocumentIDs: scopeIDs,
-			ProseOnly:   true,
-			Kinds:       job.Scope.Kinds, ExcludeNews: newsExcluded(job.Scope), NewsOnly: newsOnly(job.Scope),
+			DocumentIDs:        scopeIDs,
+			ExcludeDocumentIDs: d.ExcludeDocumentIDs,
+			ProseOnly:          true,
+			Kinds:              job.Scope.Kinds, ExcludeNews: newsExcluded(job.Scope), NewsOnly: newsOnly(job.Scope),
 			PublishedAfter: job.Scope.PublishedAfter, PublishedBefore: job.Scope.PublishedBefore,
 		}
 		if len(scopeIDs) > 0 {
@@ -479,8 +482,9 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 		if len(resp.Hits) == 0 && len(scopeIDs) > 0 && !strictScope {
 			resp, gerr = d.Retriever.Search(ctx, search.SearchRequest{
 				Query: query, Limit: candidates, SkipRerank: d.SkipRerank,
-				ProseOnly: true,
-				Kinds:     job.Scope.Kinds, ExcludeNews: newsExcluded(job.Scope), NewsOnly: newsOnly(job.Scope),
+				ProseOnly:          true,
+				ExcludeDocumentIDs: d.ExcludeDocumentIDs,
+				Kinds:              job.Scope.Kinds, ExcludeNews: newsExcluded(job.Scope), NewsOnly: newsOnly(job.Scope),
 				PublishedAfter: job.Scope.PublishedAfter, PublishedBefore: job.Scope.PublishedBefore,
 			})
 			if gerr != nil {

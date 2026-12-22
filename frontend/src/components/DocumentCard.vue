@@ -17,14 +17,17 @@ const props = withDefaults(
     canAdd?: boolean
     /** added marks a work already staged in the active context. */
     added?: boolean
+    /** excluded marks a work the reader excluded from the active research. */
+    excluded?: boolean
   }>(),
-  { removable: false, canAdd: false, added: false },
+  { removable: false, canAdd: false, added: false, excluded: false },
 )
 
 const emit = defineEmits<{
   open: [document: BrowseDocument]
   remove: [document: BrowseDocument]
   add: [document: BrowseDocument]
+  exclude: [document: BrowseDocument]
 }>()
 
 const { isFavourite, toggle } = useFavourites()
@@ -56,7 +59,12 @@ function onStar() {
 <template>
   <article
     class="border-border bg-card hover:bg-muted/40 relative flex flex-col gap-1 rounded-lg border py-2 pr-3 transition-colors"
-    :class="canAdd ? 'pl-11' : 'pl-3'"
+    :class="[
+      canAdd ? 'pl-11' : 'pl-3',
+      excluded
+        ? 'border-amber-400/70 bg-amber-50/60 hover:bg-amber-50/80 dark:border-amber-500/40 dark:bg-amber-950/25'
+        : '',
+    ]"
     data-testid="document-card"
   >
     <button
@@ -124,6 +132,50 @@ function onStar() {
     >
       {{ subheader }}
     </p>
+    <div
+      v-if="canAdd"
+      class="mt-1 flex items-center gap-2 border-t border-border/50 pt-1.5 text-xs"
+      data-testid="document-card-research-row"
+    >
+      <span
+        class="text-muted-foreground text-[0.65rem] font-medium tracking-wider uppercase"
+      >
+        Research
+      </span>
+      <button
+        type="button"
+        class="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[0.7rem] leading-none transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-default"
+        :class="
+          added
+            ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-700/60 dark:bg-emerald-950/40 dark:text-emerald-200'
+            : 'border-blue-300 bg-blue-50 text-blue-800 hover:bg-blue-100 dark:border-blue-800/60 dark:bg-blue-950/40 dark:text-blue-200 dark:hover:bg-blue-950/60'
+        "
+        :title="added ? `${document.title} is already a focus work` : `Add ${document.title} as a focus work`"
+        :aria-label="added ? `${document.title} is already a focus work` : `Add ${document.title} as a focus work`"
+        :aria-pressed="added"
+        :disabled="added"
+        data-testid="document-card-focus"
+        @click="emit('add', document)"
+      >
+        {{ added ? '✓ Focus' : '+ Focus' }}
+      </button>
+      <button
+        type="button"
+        class="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[0.7rem] leading-none transition-colors focus-visible:ring-2 focus-visible:outline-none"
+        :class="
+          excluded
+            ? 'border-amber-400 bg-amber-100 font-medium text-amber-900 dark:border-amber-500/70 dark:bg-amber-900/50 dark:text-amber-100'
+            : 'border-amber-300/70 bg-amber-50/40 text-amber-700 hover:bg-amber-100/60 dark:border-amber-700/50 dark:bg-amber-950/20 dark:text-amber-300 dark:hover:bg-amber-950/40'
+        "
+        :title="excluded ? `${document.title} is excluded from this research` : `Exclude ${document.title} from this research`"
+        :aria-label="excluded ? `${document.title} is excluded from this research` : `Exclude ${document.title} from this research`"
+        :aria-pressed="excluded"
+        data-testid="document-card-exclude"
+        @click="emit('exclude', document)"
+      >
+        {{ excluded ? '✕ Excluded' : '− Exclude' }}
+      </button>
+    </div>
     <div v-if="canonicalHref" class="mt-0.5 flex items-center gap-2">
       <ExternalLinkButton :href="canonicalHref" testid="document-card-canonical" />
     </div>

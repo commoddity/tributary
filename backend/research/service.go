@@ -34,6 +34,53 @@ type reviewVersionRecorder interface {
 // expectedSources previews the works a plan will draw on. A confined plan searches
 // only its named works, so the preview is confined too: listing the rest of the corpus
 // beside a card that promises "only these" is the contradiction readers reported.
+func (s *Service) excludedDocuments(ctx context.Context, plan Plan) []int64 {
+	if len(plan.ExcludedWorks) == 0 {
+		return nil
+	}
+	resolver, ok := s.Harvest.Store.(titleResolver)
+	if !ok {
+		return nil
+	}
+	found, err := resolver.ResolveDocumentTitles(ctx, plan.ExcludedWorks)
+	if err != nil || len(found) == 0 {
+		return nil
+	}
+	seen := make(map[int64]bool, len(found))
+	out := make([]int64, 0, len(found))
+	for _, title := range plan.ExcludedWorks {
+		doc, ok := found[title]
+		if !ok || seen[doc.ID] {
+			continue
+		}
+		seen[doc.ID] = true
+		out = append(out, doc.ID)
+	}
+	return out
+}
+
+func excludedTitleSet(plan Plan) map[string]bool {
+	return lowerSet(plan.ExcludedWorks)
+}
+
+func normalizeExcludedWorks(titles []string) []string {
+	seen := make(map[string]bool, len(titles))
+	out := make([]string, 0, len(titles))
+	for _, title := range titles {
+		clean := strings.Join(strings.Fields(strings.TrimSpace(title)), " ")
+		if clean == "" {
+			continue
+		}
+		key := strings.ToLower(clean)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, clean)
+	}
+	return out
+}
+
 func (s *Service) expectedSources(ctx context.Context, plan Plan, scope *SubQuestionScope, jobScope store.JobScope) []planWork {
 	if s.Harvest.Retriever == nil || len(plan.Concepts) == 0 {
 		return nil
@@ -54,15 +101,16 @@ func (s *Service) expectedSources(ctx context.Context, plan Plan, scope *SubQues
 		terms = terms[:maxPreviewTerms]
 	}
 	req := search.SearchRequest{
-		Query:           strings.Join(terms, " "),
-		Limit:           previewCandidates,
-		SkipRerank:      true,
-		ProseOnly:       true,
-		Kinds:           jobScope.Kinds,
-		NewsOnly:        newsOnly(jobScope),
-		ExcludeNews:     newsExcluded(jobScope),
-		PublishedAfter:  jobScope.PublishedAfter,
-		PublishedBefore: jobScope.PublishedBefore,
+		Query:              strings.Join(terms, " "),
+		Limit:              previewCandidates,
+		SkipRerank:         true,
+		ProseOnly:          true,
+		Kinds:              jobScope.Kinds,
+		NewsOnly:           newsOnly(jobScope),
+		ExcludeNews:        newsExcluded(jobScope),
+		PublishedAfter:     jobScope.PublishedAfter,
+		PublishedBefore:    jobScope.PublishedBefore,
+		ExcludeDocumentIDs: s.excludedDocuments(ctx, plan),
 	}
 	if scope != nil {
 		req.DocumentIDs = scope.DocumentIDs
@@ -74,8 +122,12 @@ func (s *Service) expectedSources(ctx context.Context, plan Plan, scope *SubQues
 	seen := make(map[int64]bool, len(resp.Hits))
 	seenWork := make(map[string]bool, len(resp.Hits))
 	out := make([]planWork, 0, previewCandidates)
+	excludedTitles := excludedTitleSet(plan)
 	for _, hit := range resp.Hits {
 		if hit.DocumentID == 0 || seen[hit.DocumentID] {
+			continue
+		}
+		if excludedTitles[strings.ToLower(strings.TrimSpace(hit.Title))] {
 			continue
 		}
 		seen[hit.DocumentID] = true
@@ -157,9 +209,14 @@ func (s *Service) resolveScope(ctx context.Context, resolver titleResolver, plan
 		return nil
 	}
 	scope := &SubQuestionScope{OnlyNamedWorks: true}
+	excluded := s.excludedDocuments(ctx, plan)
+	excludedSet := make(map[int64]bool, len(excluded))
+	for _, id := range excluded {
+		excludedSet[id] = true
+	}
 	for _, title := range named {
 		doc, ok := found[title]
-		if !ok {
+		if !ok || excludedSet[doc.ID] {
 			continue
 		}
 		scope.Titles = append(scope.Titles, title)
@@ -196,8 +253,12 @@ func (s *Service) extraWorks(ctx context.Context, plan Plan) []int64 {
 		return nil
 	}
 	seen := make(map[int64]bool, len(found))
+	excludedSet := excludedTitleSet(plan)
 	out := make([]int64, 0, len(found))
 	for _, title := range named {
+		if excludedSet[strings.ToLower(strings.TrimSpace(title))] {
+			continue
+		}
 		doc, ok := found[title]
 		if !ok || seen[doc.ID] {
 			continue
@@ -1036,6 +1097,7 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 		return StepResult{Next: Failed, Reason: reason}, nil
 	}
 	deps.ExtraWorks = s.extraWorks(ctx, plan)
+	deps.ExcludeDocumentIDs = s.excludedDocuments(ctx, plan)
 	if parent := s.parentReport(ctx, job); parent != nil {
 		deps.StandingQuestion = parent.Question
 	}
@@ -1327,6 +1389,10 @@ func (s *Service) UpdatePlan(ctx context.Context, owner string, id uuid.UUID, re
 	if err != nil {
 		return View{}, fmt.Errorf("%w: %w", ErrPlanInvalid, err)
 	}
+	if len(plan.ExcludedWorks) == 0 && len(stored.ExcludedWorks) > 0 {
+		plan.ExcludedWorks = stored.ExcludedWorks
+	}
+	plan.ExcludedWorks = normalizeExcludedWorks(plan.ExcludedWorks)
 	plan = markReaderAdditionsFromStored(stored, plan)
 	plan, err = Normalize(plan, s.MethodNames)
 	if err != nil {
@@ -1433,6 +1499,7 @@ func (s *Service) EditPlan(ctx context.Context, owner string, id uuid.UUID, inst
 	if switched {
 		revised.Method = method
 	}
+	revised.ExcludedWorks = normalizeExcludedWorks(append(append([]string{}, current.ExcludedWorks...), revised.ExcludedWorks...))
 	if !contains(s.MethodNames, revised.Method) {
 		return View{}, "", fmt.Errorf("research: unknown method %q", revised.Method)
 	}

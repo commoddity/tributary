@@ -381,7 +381,7 @@ describe('ResearchPlanCard expected sources', () => {
     const text = block.text()
     expect(text).toContain('The Darker Nations')
     expect(text).toContain('A Hood Communist article')
-    expect(block.findAll('li')).toHaveLength(2)
+    expect(block.findAll('[data-testid="research-plan-expected-list"] li')).toHaveLength(2)
   })
 
   it('shows the section for a survey plan that names no works', () => {
@@ -436,5 +436,71 @@ describe('ResearchPlanCard search results heading', () => {
     expect(heading.text()).toBe('Search results')
     expect(heading.classes()).toContain('font-display')
     expect(heading.classes()).toContain('uppercase')
+  })
+})
+
+describe('ResearchPlanCard exclusion controls and rules', () => {
+  const expected = [{ title: 'The Darker Nations', author: 'Vijay Prashad', year: 2007, in_corpus: true }]
+
+  it('explains all three rules in a highlighted blue callout', () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: { ...plan, works: [], scoped: false, expected },
+    })
+    const callout = wrapper.get('[data-testid="research-plan-rules-callout"]')
+    expect(callout.text()).toContain('Adding a focus work or search result')
+    expect(callout.text()).toContain('forces it to be included')
+    expect(callout.text()).toContain('Leaving a search result unadded')
+    expect(callout.text()).toContain('not guaranteed')
+    expect(callout.text()).toContain('Excluding a focus work or search result')
+    expect(callout.text()).toContain('left out of the research')
+    expect(callout.classes().some((c) => c.includes('blue'))).toBe(true)
+  })
+
+  it('offers add and exclude controls on each search result and emits them', async () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: { ...plan, works: [], scoped: false, expected },
+    })
+    const add = wrapper.get('[data-testid="research-plan-expected-add"]')
+    const exclude = wrapper.get('[data-testid="research-plan-expected-exclude"]')
+    expect(add.text()).toBe('+ Add')
+    expect(exclude.text()).toBe('− Exclude')
+    await add.trigger('click')
+    await exclude.trigger('click')
+    expect(wrapper.emitted('addWork')?.[0]).toEqual(['The Darker Nations'])
+    expect(wrapper.emitted('excludeWork')?.[0]).toEqual(['The Darker Nations'])
+  })
+
+  it('colours an excluded search result yellow and lets the reader unexclude it', async () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: { ...plan, works: [], scoped: false, expected, pendingExcluded: ['The Darker Nations'] },
+    })
+    const item = wrapper.get('[data-testid="research-plan-expected-list"] li')
+    expect(item.classes().some((c) => c.includes('amber'))).toBe(true)
+    expect(item.text()).toContain('Excluded')
+    const exclude = wrapper.get('[data-testid="research-plan-expected-exclude"]')
+    expect(exclude.text()).toBe('✕ Excluded')
+    await exclude.trigger('click')
+    expect(wrapper.emitted('excludeWork')?.[0]).toEqual(['The Darker Nations'])
+  })
+
+  it('renders suggested works summary as bullet points in a bordered box and offers Clear', async () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: {
+        ...plan,
+        works: [],
+        scoped: false,
+        focusSuggestions: {
+          books: [{ title: 'A Book', in_corpus: true }],
+          articles: [],
+          summary: 'First point.\nSecond point.',
+        },
+      },
+    })
+    const box = wrapper.get('[data-testid="research-plan-focus-card-summary"]')
+    expect(box.classes()).toContain('border')
+    const items = box.findAll('li')
+    expect(items.map((item) => item.text())).toEqual(['First point.', 'Second point.'])
+    await wrapper.get('[data-testid="research-plan-clear-suggestions"]').trigger('click')
+    expect(wrapper.emitted('clearSuggestions')).toHaveLength(1)
   })
 })

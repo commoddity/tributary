@@ -58,17 +58,18 @@ func (e *Error) Error() string {
 
 // SearchRequest is one retrieval query and its filters.
 type SearchRequest struct {
-	Query           string
-	Kinds           []string
-	PublishedAfter  *time.Time
-	PublishedBefore *time.Time
-	Topics          []string
-	Sources         []string
-	Language        string
-	Provider        string
-	DocumentIDs     []int64
-	Limit           int
-	SkipRerank      bool
+	Query              string
+	Kinds              []string
+	PublishedAfter     *time.Time
+	PublishedBefore    *time.Time
+	Topics             []string
+	Sources            []string
+	Language           string
+	Provider           string
+	DocumentIDs        []int64
+	ExcludeDocumentIDs []int64
+	Limit              int
+	SkipRerank         bool
 	// ProseOnly excludes index, contents, bibliography and similar apparatus.
 	ProseOnly   bool
 	ExcludeNews bool
@@ -156,6 +157,14 @@ func Validate(req SearchRequest, maxQueryBytes int) (SearchRequest, error) {
 		return req, &Error{Code: CodeInvalidDocumentID}
 	}
 	for _, id := range req.DocumentIDs {
+		if id <= 0 {
+			return req, &Error{Code: CodeInvalidDocumentID}
+		}
+	}
+	if len(req.ExcludeDocumentIDs) > maxDocumentIDs {
+		return req, &Error{Code: CodeInvalidDocumentID}
+	}
+	for _, id := range req.ExcludeDocumentIDs {
 		if id <= 0 {
 			return req, &Error{Code: CodeInvalidDocumentID}
 		}
