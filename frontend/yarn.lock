@@ -476,12 +476,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@lucide/vue@npm:^1.91.0":
-  version: 1.91.0
-  resolution: "@lucide/vue@npm:1.91.0"
+"@lucide/vue@npm:^1.94.0":
+  version: 1.94.0
+  resolution: "@lucide/vue@npm:1.94.0"
   peerDependencies:
     vue: ">=3.0.1"
-  checksum: 10c0/dcf77bebafce3f2da16a2eb0585ff5985aa6743fb7db67fba48be88ac1b6b53f06fffd5145838c2dca5e37c9bcd0551086a5ce5b30ee9c2d7d18395e20181f7b
+  checksum: 10c0/594bd25d890f3cb2bec0f53f52a6fb67c9e9df4b69d7bad0010dc392a343c5f01b941a2bfb0bce8a823da8cb0bdde0bc92fd4a4b3c5c05d96f625a5e43d66f29
   languageName: node
   linkType: hard
 
@@ -5731,7 +5731,7 @@ __metadata:
     "@fontsource-variable/chivo": "npm:^5.3.1"
     "@fontsource/aboreto": "npm:^5.3.1"
     "@internationalized/date": "npm:^3.12.4"
-    "@lucide/vue": "npm:^1.91.0"
+    "@lucide/vue": "npm:^1.94.0"
     "@playwright/test": "npm:1.66.0"
     "@stream-markdown/code": "npm:2.2.0"
     "@tailwindcss/vite": "npm:4.3.5"
