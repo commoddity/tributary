@@ -52,6 +52,30 @@ function plural(count: number, one: string, many: string): string {
   return count === 1 ? one : many
 }
 
+function clipAtWord(value: string, max: number): string {
+  const text = clean(value)
+  if (text.length <= max) return text
+  const cut = text.slice(0, max - 1)
+  const space = cut.lastIndexOf(' ')
+  const head = (space > max * 0.5 ? cut.slice(0, space) : cut).replace(/[,;:.!?]+$/, '').trimEnd()
+  return `${head}…`
+}
+
+function questionPhrase(question: string, max = 44): string {
+  const text = clipAtWord(question, max)
+  if (text === '') return ''
+  const stripped = text.replace(/^(what|why|how|who|when|where|which|whether)\b/i, '').trim()
+  return stripped !== '' && stripped !== text ? stripped : text
+}
+
+function workList(titles: string[], maxTitles = 1, maxLen = 32): string {
+  const cleaned = titles.map((title) => clipAtWord(title, maxLen)).filter((title) => title !== '')
+  if (cleaned.length === 0) return ''
+  if (cleaned.length <= maxTitles) return cleaned.join(' and ')
+  const rest = cleaned.length - maxTitles
+  return `${cleaned.slice(0, maxTitles).join(', ')} and ${rest} more`
+}
+
 /** pick picks one phrasing deterministically from real plan/step data, so two jobs
  *  with different evidence read differently without inventing anything. */
 function pick<T>(variants: T[], seed: string): T {
@@ -141,12 +165,12 @@ function liveHarvestAction(input: NarrationInput): string {
   if (phase === 'reading') {
     if (reading > 0) {
       const noun = plural(reading, 'passage', 'passages')
-      const from = works !== '' ? ` from ${works}` : ''
+      const from = works !== '' ? ` from ${shortWorkList(works)}` : ''
       return pick(
         [
-          `reading ${reading} ${noun}${from} in full`,
-          `requisitioning ${reading} ${noun}${from} for close reading`,
-          `marshalling ${reading} ${noun}${from} into the evidence base`,
+          `reading ${reading} ${noun}${from}`,
+          `checking ${reading} ${noun}${from}`,
+          `drawing on ${reading} ${noun}${from}`,
         ],
         `${reading}:${works}`,
       )
@@ -156,17 +180,21 @@ function liveHarvestAction(input: NarrationInput): string {
   return clean(facts.text) || clean(input.current)
 }
 
+function shortWorkList(works: string): string {
+  const titles = works.split(/\s+and\s+|,\s+/).map((title) => title.trim()).filter((title) => title !== '')
+  if (titles.length === 0) return works
+  const clipped = titles.map((title) => clipAtWord(title, 28))
+  if (clipped.length <= 2) return clipped.join(' and ')
+  return `${clipped[0]} and ${clipped.length - 1} more`
+}
+
 export function harvestLabel(input: NarrationInput): string {
   const total = Math.max(input.total, input.questions.length)
   const finished = Math.min(input.finished, total)
-  const live = liveHarvestAction(input)
   const base =
     total > 0
       ? `Reading the corpus — ${finished} of ${total} questions done`
       : 'Reading the corpus'
-  if (live !== '' && !base.toLowerCase().includes(live.toLowerCase())) {
-    return `${base} — ${live}`
-  }
   return base
 }
 
@@ -174,16 +202,28 @@ export function harvestDetail(input: NarrationInput): string {
   const total = Math.max(input.total, input.questions.length)
   const finished = Math.min(input.finished, total)
   const index = Math.min(finished, Math.max(total - 1, 0))
-  const question = clean(input.questions[index])
-  const live = liveHarvestAction(input)
-  const terms = ideaTerms(input.plan, 2)
-  if (question !== '') {
-    if (live !== '' && terms.length > 0) {
-      return `Working sub-question: “${question}” — ${live}`
-    }
-    return question
+  const question = questionPhrase(clean(input.questions[index]))
+  const facts = input.facts ?? {}
+  const phase = clean(facts.phase)
+  if (phase === 'searching' || phase === 'shortlisting') {
+    const live = liveHarvestAction(input)
+    return question !== '' ? `${live} — ${question}` : live
   }
-  if (live !== '') return live
+  if (phase === 'reading') {
+    const reading = typeof facts.reading === 'number' && facts.reading > 0 ? facts.reading : 0
+    const works = clean(facts.works)
+    if (reading > 0) {
+      const noun = plural(reading, 'passage', 'passages')
+      const from = works !== '' ? ` from ${shortWorkList(works)}` : ''
+      const chunk = `reading ${reading} ${noun}${from}`
+      return question !== '' ? `${chunk} — ${question}` : chunk
+    }
+    return liveHarvestAction(input)
+  }
+  if (question !== '') return question
+  const fallback = questionPhrase(clean(facts.text) || clean(input.current))
+  if (fallback !== '') return fallback
+  const terms = ideaTerms(input.plan, 2)
   if (terms.length > 0) return `Combing the corpus for ${terms.join(', ')}`
   return ''
 }
@@ -192,22 +232,7 @@ export function planningLabel(input: NarrationInput): string {
   const phase = clean(input.facts?.phase)
   if (phase === 'planning_focus') {
     const text = clean(input.facts?.text)
-    return text !== '' ? text : 'Searching the library for focus works…'
-  }
-  const relations = relationLine(input.plan)
-  const terms = ideaTerms(input.plan, 4)
-  const works = workTitles(input.plan, 2)
-  if (terms.length > 0 && works.length > 0) {
-    return `Working out how to answer this — ${terms.join(', ')} against ${works.join(' and ')}`
-  }
-  if (terms.length > 0) {
-    return `Working out how to answer this — turning ${terms.join(', ')} into sub-questions`
-  }
-  if (works.length > 0) {
-    return `Working out how to answer this — weighing ${works.join(' and ')}`
-  }
-  if (relations !== '') {
-    return `Working out how to answer this — testing “${relations}”`
+    return text !== '' ? text : 'Working out how to answer this'
   }
   return 'Working out how to answer this'
 }
@@ -236,8 +261,8 @@ export function planningDetail(input: NarrationInput): string {
   if (terms.length > 0 && works.length > 0) {
     return pick(
       [
-        `Setting the concepts for ${terms.join(', ')} alongside ${works.join(' and ')}`,
-        `Aligning the sub-questions on ${terms.join(', ')} with the works ${works.join(' and ')}`,
+        `Setting the concepts for ${terms.join(', ')} alongside ${workList(works, 1)}`,
+        `Aligning the sub-questions on ${terms.join(', ')} with ${workList(works, 1)}`,
       ],
       seed,
     )
@@ -273,43 +298,43 @@ export function writingDetail(input: NarrationInput, rev: number): string {
   const facts = input.facts ?? {}
   const sections = typeof facts.sections === 'number' && facts.sections > 0 ? facts.sections : 0
   const total = Math.max(input.total, input.questions.length)
-  const terms = ideaTerms(input.plan, 3)
+  const terms = ideaTerms(input.plan, 2)
   const works = workTitles(input.plan, 2)
   const subject =
     terms.length > 0
       ? terms.join(', ')
       : works.length > 0
-        ? works.join(' and ')
+        ? workList(works, 1)
         : ''
   const sectionNote =
-    sections > 0 ? ` — ${sections} ${plural(sections, 'section', 'sections')} on the page` : ''
+    sections > 0 ? ` — ${sections} ${plural(sections, 'section', 'sections')}` : ''
   const seed = `${rev}:${total}:${subject}:${sections}`
   if (rev > 1) {
     const lead =
       subject !== ''
         ? pick(
             [
-              `Tightening ${subject} against the cited evidence`,
-              `Revising ${subject} so every claim matches its passage`,
-              `Bringing ${subject} back in line with the evidence`,
+              `Tightening ${subject} against the evidence`,
+              `Revising ${subject} to match its passages`,
+              `Bringing ${subject} in line with its sources`,
             ],
             seed,
           )
         : pick(
             [
-              'Tightening the argument against the cited evidence',
+              'Tightening the argument against the evidence',
               'Correcting the draft where the sources do not carry it',
             ],
             seed,
           )
-    return `${lead}${sectionNote}. The earlier version is replaced when this one lands: same job, one report.`
+    return `${lead}${sectionNote}`
   }
   const lead =
     total > 0
       ? pick(
           [
-            `Drafting ${total} ${plural(total, 'sub-question', 'sub-questions')} of evidence into one report`,
-            `Assembling the report from ${total} ${plural(total, 'sub-question', 'sub-questions')} of collected evidence`,
+            `Drafting ${total} ${plural(total, 'sub-question', 'sub-questions')} into one report`,
+            `Assembling the report from ${total} ${plural(total, 'sub-question', 'sub-questions')} of evidence`,
             `Building the report on ${total} ${plural(total, 'sub-question', 'sub-questions')} of evidence`,
           ],
           seed,
@@ -322,7 +347,7 @@ export function writingDetail(input: NarrationInput, rev: number): string {
           seed,
         )
   const focus = subject !== '' ? ` — covering ${subject}` : ''
-  return `${lead}${focus}${sectionNote}. Every paragraph cites the evidence it came from.`
+  return `${lead}${focus}${sectionNote}`
 }
 
 export function reviewingLabel(rev: number): string {
@@ -338,19 +363,19 @@ export function reviewingDetail(input: NarrationInput, rev: number): string {
     relations > 0
       ? `${relations} claimed ${plural(relations, 'relation', 'relations')}`
       : works.length > 0
-        ? `every claim about ${works.join(' and ')}`
+        ? `every claim about ${workList(works, 1)}`
         : terms.length > 0
           ? `claims on ${terms.join(' and ')}`
           : `version ${rev}`
   const lead = pick(
     [
-      'Reading its own draft against the evidence it cited, looking for claims the sources do not carry',
-      'Auditing each paragraph against the passages it cites, looking for claims the sources do not carry',
-      'Testing the draft against its own citations, looking for claims the sources do not carry',
+      'Testing the draft against its citations',
+      'Auditing paragraphs against the passages they cite',
+      'Checking the draft for claims the sources do not carry',
     ],
     seed,
   )
-  return `${lead} — testing ${target}.`
+  return `${lead} — testing ${target}`
 }
 
 export function researchLabel(input: NarrationInput): string {

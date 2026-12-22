@@ -1370,17 +1370,18 @@ describe('ChatView', () => {
 
       narrate!()
       await vi.waitFor(() => {
-        expect(wrapper.get('[data-testid="composer-step-narration"]').text())
-          .toContain('Searching for')
+        expect(wrapper.get('[data-testid="research-status-current"]').text())
+          .toContain('catalogue')
       })
-      const narration = wrapper.get('[data-testid="composer-step-narration"]')
+      const terminal = wrapper.get('[data-testid="research-terminal"]')
       expect(
-        wrapper.get('[data-testid="composer-dock"]').element.contains(narration.element),
-        'the step detail sits in the composer, in a row the footer already had',
+        wrapper.get('[data-testid="composer-dock"]').element.contains(terminal.element),
+        'the live narration sits inside the composer prompt area',
       ).toBe(true)
+      const current = wrapper.get('[data-testid="research-status-current"]')
       expect(
-        narration.attributes('title'),
-        'the whole sentence is in the title, so the row stays one line',
+        current.attributes('title'),
+        'the whole sentence is in the title, so the line stays readable',
       ).toBe('Searching for “land tenure 1867”')
       wrapper.unmount()
     })

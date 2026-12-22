@@ -396,46 +396,6 @@ body {
   }
 }
 
-/* A status line swap fades and nudges rather than popping, while the wrapper
-   animates its height to the incoming text so a two-line question does not jump
-   the composer. Reduced motion drops both. */
-@keyframes swap-line-in {
-  from {
-    opacity: 0;
-    transform: translateY(0.2rem);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes swap-line-out {
-  from {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  to {
-    opacity: 0;
-    transform: translateY(-0.2rem);
-  }
-}
-
-.swap-line-enter {
-  animation: swap-line-in 220ms ease-out both;
-}
-
-.swap-line-leave {
-  animation: swap-line-out 140ms ease-in both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .swap-line-enter,
-  .swap-line-leave {
-    animation: none;
-  }
-}
-
 /* A page or chapter change fades in place rather than flashing a blank state.
    One rule for every reader transition. */
 @keyframes reader-fade-in {

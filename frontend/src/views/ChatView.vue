@@ -57,11 +57,14 @@ import TranscriptEdges from '@/components/TranscriptEdges.vue'
 import ResearchPlanCard from '@/components/ResearchPlanCard.vue'
 import ResearchReportMessage from '@/components/ResearchReportMessage.vue'
 import ResearchStatus from '@/components/ResearchStatus.vue'
+import ResearchTerminal from '@/components/ResearchTerminal.vue'
 import type {
   ResearchPlanShape,
   ResearchProgressFacts,
 } from '@/lib/research-narration'
 import { researchDetail } from '@/lib/research-narration'
+import { flavourKey, flavourLines } from '@/lib/research-flavour'
+import { useResearchNarration } from '@/composables/useResearchNarration'
 import { mergeRevisions } from '@/lib/report-view'
 import { newsModeOf, scopeSummary, type NewsMode } from '@/lib/scope-summary'
 import { useConversation } from '@/composables/useConversation'
@@ -1472,35 +1475,17 @@ const showResearchStatus = computed(() => {
   return researchState.value !== 'done'
 })
 
-/** stepNarration is what the job is doing now: the search it ran, the passages it found or
- * is reading. It goes in the composer's footer, whose row already exists, so the detail
- * costs no height and cannot shift the transcript. */
-const stepNarration = computed(() => {
-  if (researchStatus.value !== '' || !runningResearchState(openJobState.value)) return ''
-  const live = researchCurrent.value.trim()
-  if (live !== '') return live
-  return researchDetail({
-    state: researchState.value,
-    finished: researchFinished.value,
-    total: researchTotal.value,
-    current: '',
-    questions: runningQuestions.value,
-    plan: runningPlan.value,
-    facts: researchFacts.value,
-    revision: runningRevision.value,
-  }).trim()
-})
+const researchTerminalRunning = computed(
+  () => researchStatus.value !== '' || runningResearchState(openJobState.value),
+)
 
 /**
  * hideScopeStrip is true while a turn is running: the setup belongs to a question
  * that has not been asked yet, and the status line is the only band worth reading.
  */
-const hideScopeStrip = computed(
-  () => researchStatus.value !== '' || runningResearchState(openJobState.value),
-)
+const hideScopeStrip = researchTerminalRunning
 
 /** dockContext names the one strip the thread's dock shows.
- *
  * `running` is not a context: no strip shows while a turn runs. `plan` wins over `continue`. */
 const dockContext = computed<'none' | 'setup' | 'plan' | 'continue'>(() => {
   if (hideScopeStrip.value) return 'none'
@@ -1621,6 +1606,77 @@ const runningRevision = computed(() => {
   }
   return stored + 1
 })
+
+const narration = useResearchNarration(researchTerminalRunning)
+
+let lastNarrationStage = ''
+let lastNarrationDetail = ''
+
+const narrationJobState = computed(() => (researchStatus.value !== '' ? researchStatus.value : researchState.value))
+
+const narrationStage = computed(() =>
+  `${narrationJobState.value}:${(researchFacts.value?.phase ?? '').trim()}:${runningRevision.value}`,
+)
+
+const narrationInput = computed(() => ({
+  state: narrationJobState.value,
+  finished: researchFinished.value,
+  total: researchTotal.value,
+  current: '',
+  questions: runningQuestions.value,
+  plan: runningPlan.value,
+  facts: researchFacts.value,
+  revision: runningRevision.value,
+}))
+
+const narrationDetailRaw = computed(() => {
+  if (!researchTerminalRunning.value) return ''
+  const summarized = researchDetail(narrationInput.value).trim()
+  if (summarized !== '') return summarized
+  return researchCurrent.value.trim()
+})
+
+const narrationFlavour = computed(() => {
+  if (!researchTerminalRunning.value) return ''
+  const key = flavourKey(
+    narrationJobState.value,
+    (researchFacts.value?.phase ?? '').trim(),
+    runningRevision.value,
+  )
+  const lines = flavourLines(key, {
+    plan: runningPlan.value,
+    questions: runningQuestions.value,
+    finished: researchFinished.value,
+  })
+  if (lines.length === 0) return ''
+  const index = Math.abs(
+    [...narrationDetailRaw.value].reduce((hash, ch) => (hash * 31 + ch.charCodeAt(0)) | 0, 0),
+  ) % lines.length
+  return lines[index] ?? ''
+})
+
+watch(
+  [researchTerminalRunning, narrationDetailRaw, narrationFlavour, narrationStage] as const,
+  ([running, detail, flavour, stage]) => {
+    if (!running) {
+      lastNarrationStage = ''
+      lastNarrationDetail = ''
+      narration.reset()
+      return
+    }
+    if (detail === '' && flavour === '') return
+    if (stage === lastNarrationStage && detail === lastNarrationDetail) return
+    lastNarrationStage = stage
+    lastNarrationDetail = detail
+    narration.feed({
+      detail,
+      flavour,
+      stage,
+      raw: researchCurrent.value.trim() || detail,
+    })
+  },
+  { immediate: true },
+)
 
 /** requestStop runs from the composer while streaming. A running research job asks
  * before it cancels; everything else just drops the in-flight call. */
@@ -2811,15 +2867,19 @@ function answerError(message: string): string {
           />
           <PromptInput
             :draft="composerDraft"
-            :group-class="dockContext === 'none' ? '' : 'rounded-t-none border-t-0'"
+            :group-class="[dockContext === 'none' ? '' : 'rounded-t-none border-t-0', researchTerminalRunning ? 'h-auto' : '']"
             @submit="onSubmit"
           >
-            <!-- min-h-12 rather than the component's min-h-16: the action row no longer
-                 carries a hint line under the buttons, so the panel is shorter overall
-                 instead of that space reappearing as an empty band in the prompt.
-                 The height is a ref so the grip can change it, and `flex-none` is what
-                 lets an explicit height win over the base `flex-1`. -->
+            <ResearchTerminal
+              v-if="researchTerminalRunning"
+              :detail="narration.detail.value"
+              :flavour="narration.flavour.value"
+              :raw="narration.raw.value"
+              :typing="narration.typing.value"
+              :height="dockPromptHeight"
+            />
             <PromptInputTextarea
+              v-else
               :disabled="composerLocked"
               :placeholder="composerHint"
               class="field-sizing-fixed max-h-none flex-none resize-none"
@@ -2828,22 +2888,7 @@ function answerError(message: string): string {
             <!-- justify-between until there is an action row to sit opposite the button; with
                  one child it would leave the submit at the composer's left edge. -->
             <PromptInputFooter :class="['relative', latestReportJobId === '' ? 'justify-end' : '']">
-              <!-- What the job is doing right now, in the row the footer already reserves:
-                   the search it ran, the passages it found, the ones it is reading. This is
-                   detail the page never showed before, and it belongs beside the Stop it
-                   explains — no extra height, and the transcript above cannot move. -->
-              <p
-                v-if="stepNarration !== ''"
-                class="text-muted-foreground mr-auto min-w-0 truncate text-xs"
-                :title="stepNarration"
-                data-testid="composer-step-narration"
-              >
-                {{ stepNarration }}
-              </p>
-              <!-- The grip sits in the field's bottom-right corner, the same place it holds
-                   on the start screen: `bottom-full` pins its lower edge to this row's top,
-                   which is the field's bottom border. -->
-              <span class="absolute bottom-full -right-2 -mb-[5px]">
+              <span v-if="!researchTerminalRunning" class="absolute bottom-full -right-2 -mb-[5px]">
                 <ComposerGrip v-model:height="dockPromptHeight" />
               </span>
               <!-- After a report, the action is chosen before typing: a clarification

@@ -13,13 +13,6 @@ describe('ResearchStatus', () => {
     expect(bar.attributes('aria-valuemax')).toBe('6')
   })
 
-  it('names the question it is working on', () => {
-    const wrapper = mount(ResearchStatus, {
-      props: { state: 'harvesting', finished: 1, total: 5, current: 'What independence changed' },
-    })
-    expect(wrapper.get('[data-testid="research-status-current"]').text()).toContain('What independence changed')
-  })
-
   it('names the real error instead of a generic failure', () => {
     const wrapper = mount(ResearchStatus, { props: { state: 'failed', error: 'no_evidence' } })
     expect(wrapper.text()).toContain('no_evidence')
@@ -45,14 +38,12 @@ describe('ResearchStatus', () => {
     const text = wrapper.text()
     expect(text).toContain('Rewriting the report')
     expect(text).toContain('version 2')
-    expect(text).toContain('one report')
   })
 
   it('says what the review is actually doing, and on which version', () => {
     const wrapper = mount(ResearchStatus, { props: { state: 'reviewing', revision: 2 } })
     const text = wrapper.text()
     expect(text).toContain('Checking version 2 of the report')
-    expect(text).toContain('claims the sources do not carry')
   })
 
   it('names the question a progress node stands for', () => {
@@ -68,46 +59,6 @@ describe('ResearchStatus', () => {
     const wrapper = mount(ResearchStatus, { props: { state: 'harvesting', finished: 0, total: 2 } })
     const node = wrapper.get('[data-testid="research-progress-node-1"]')
     expect(node.attributes('aria-label')).toBe('Question 1 of 2')
-  })
-
-  it('shows the question being answered, not the search string', () => {
-    const questions = ['What changed in 1867', 'Who held the land']
-    const wrapper = mount(ResearchStatus, {
-      props: {
-        state: 'harvesting',
-        finished: 1,
-        total: 2,
-        current: 'Searching for "land tenure 1867"',
-        questions,
-      },
-    })
-    const shown = wrapper.get('[data-testid="research-status-current"]')
-    expect(shown.text()).toBe('Who held the land')
-    expect(shown.text()).not.toContain('Searching for')
-  })
-
-  it('shows the whole question without clamping it', () => {
-    const question = 'What does the record show about party congresses and purges as instruments of internal discipline?'
-    const wrapper = mount(ResearchStatus, {
-      props: {
-        state: 'harvesting',
-        finished: 0,
-        total: 1,
-        current: question,
-        questions: [question],
-      },
-    })
-    const line = wrapper.get('[data-testid="research-status-current"]')
-    expect(line.classes()).not.toContain('line-clamp-1')
-    expect(line.text()).toBe(question)
-    expect(line.attributes('title')).toBe(question)
-  })
-
-  it('left-aligns the detail with the bar rather than indenting it', () => {
-    const wrapper = mount(ResearchStatus, { props: { state: 'reviewing' } })
-    const line = wrapper.get('[data-testid="research-status-current"]')
-    expect(line.classes()).not.toContain('pl-5')
-    expect(line.classes()).not.toContain('text-center')
   })
 
   it('shows a moving mark only while work is happening', () => {
@@ -141,23 +92,16 @@ describe('ResearchStatus', () => {
     expect(label).toContain('Working out how to answer this')
   })
 
-  it('holds the same rows with and without a current question, so nothing shifts', () => {
-    const withQuestion = mount(ResearchStatus, {
-      props: { state: 'harvesting', finished: 1, total: 4, current: 'What independence changed' },
-    })
-    const withoutQuestion = mount(ResearchStatus, { props: { state: 'harvesting', finished: 1, total: 4 } })
-    expect(withoutQuestion.find('[data-testid="research-status-current"]').exists()).toBe(false)
-    for (const wrapper of [withQuestion, withoutQuestion]) {
-      expect(wrapper.get('[data-testid="research-status"] p').classes()).not.toContain('min-h-[2.5rem]')
-      expect(wrapper.get('[data-testid="research-status-current-box"]').classes()).not.toContain('min-h-[2.5rem]')
-    }
+  it('shows the label with nothing else shifting when the job runs', () => {
+    const wrapper = mount(ResearchStatus, { props: { state: 'harvesting', finished: 1, total: 4 } })
+    expect(wrapper.find('[data-testid="research-status-current"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="research-status-flavour"]').exists()).toBe(false)
   })
 
   it('reserves nothing once the job has stopped, so a failure sits where it happened', () => {
     const wrapper = mount(ResearchStatus, { props: { state: 'failed', error: 'no_evidence' } })
     const root = wrapper.get('[data-testid="research-status"]')
     expect(root.classes()).not.toContain('justify-end')
-    expect(wrapper.find('[data-testid="research-status-current-box"]').exists()).toBe(false)
   })
 
   it('shows a moving bar while the plan size is unknown', () => {
