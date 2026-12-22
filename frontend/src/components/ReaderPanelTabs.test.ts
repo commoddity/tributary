@@ -115,6 +115,21 @@ describe('ReaderPanelTabs', () => {
     expect(wrapper.get('[data-testid="reader-kind-badge"]').text()).toBe('Book')
   })
 
+  it('opens the passage full screen with a close button and backdrop blur', async () => {
+    stubFetch()
+    const wrapper = mount(ReaderPanelTabs, { props, attachTo: document.body })
+    await flushPromises()
+    await wrapper.get('[data-testid="reader-fullscreen-toggle"]').trigger('click')
+    await flushPromises()
+    const dialog = document.body.querySelector('[data-testid="reader-fullscreen-dialog"]')
+    expect(dialog).not.toBeNull()
+    expect(dialog?.textContent).toContain('River Notes')
+    expect(document.body.querySelector('[data-testid="reader-fullscreen-close"]')).not.toBeNull()
+    const body = document.body.querySelector('[data-testid="reader-fullscreen-body"]')
+    expect(body?.className).toContain('max-w-3xl')
+    wrapper.unmount()
+  })
+
   it('loads Browse cards and opens a chosen document', async () => {
     stubFetch()
     const wrapper = mount(ReaderPanelTabs, { props })

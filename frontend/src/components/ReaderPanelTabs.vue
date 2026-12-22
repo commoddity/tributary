@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { watch } from 'vue'
-import { BookOpenIcon } from '@lucide/vue'
+import { ref, watch } from 'vue'
+import { BookOpenIcon, Maximize2Icon } from '@lucide/vue'
 
 import ReaderPanel from '@/components/ReaderPanel.vue'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import ReaderBrowseTab from '@/components/ReaderBrowseTab.vue'
 import ReaderFavouritesTab from '@/components/ReaderFavouritesTab.vue'
 import FavouriteStar from '@/components/FavouriteStar.vue'
@@ -77,6 +78,13 @@ function onToggleRead() {
   if (props.documentId === null || busy.value) return
   void toggle(props.documentId)
 }
+
+const fullscreenOpen = ref(false)
+
+function openFullscreen() {
+  if (props.documentId === null) return
+  fullscreenOpen.value = true
+}
 </script>
 
 <template>
@@ -144,12 +152,24 @@ function onToggleRead() {
           @navigate="emit('navigate', $event)"
         >
           <template #header-action>
-            <FavouriteStar
-              :active="isCurrentFavourite"
-              :label="isCurrentFavourite ? 'Remove from favourites' : 'Save to favourites'"
-              testid="reader-favourite-toggle"
-              @click="onToggleRead"
-            />
+            <span class="flex items-center gap-1">
+              <FavouriteStar
+                :active="isCurrentFavourite"
+                :label="isCurrentFavourite ? 'Remove from favourites' : 'Save to favourites'"
+                testid="reader-favourite-toggle"
+                @click="onToggleRead"
+              />
+              <button
+                type="button"
+                class="hover:bg-muted inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium"
+                aria-label="Open passage full screen"
+                title="Open passage full screen"
+                data-testid="reader-fullscreen-toggle"
+                @click="openFullscreen"
+              >
+                <Maximize2Icon aria-hidden="true" class="size-3.5" />
+              </button>
+            </span>
           </template>
         </ReaderPanel>
       </template>
@@ -186,4 +206,50 @@ function onToggleRead() {
       @removed="onRemoved"
     />
   </div>
+
+  <Dialog :open="fullscreenOpen" @update:open="fullscreenOpen = $event">
+    <DialogContent
+      class="flex h-dvh max-h-dvh w-screen max-w-none flex-col gap-0 rounded-none p-0 sm:max-w-none"
+      overlay-class="bg-background/80 backdrop-blur-md"
+      data-testid="reader-fullscreen-dialog"
+    >
+      <DialogTitle class="sr-only">Read passage full screen</DialogTitle>
+      <div
+        class="mx-auto flex h-full min-h-0 w-full max-w-3xl flex-col overflow-y-auto px-4 py-4 sm:px-6"
+        data-testid="reader-fullscreen-body"
+      >
+        <div class="mb-2 flex shrink-0 items-center justify-between gap-2">
+          <p class="text-muted-foreground text-xs tracking-[0.12em] uppercase">Read</p>
+          <button
+            type="button"
+            class="hover:bg-muted inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium"
+            aria-label="Close full screen reader"
+            data-testid="reader-fullscreen-close"
+            @click="fullscreenOpen = false"
+          >
+            Close
+          </button>
+        </div>
+        <ReaderPanel
+          :document-id="documentId"
+          :chunk-id="chunkId"
+          :section-path="sectionPath"
+          :char-start="charStart"
+          :char-end="charEnd"
+          :start-ms="startMs"
+          :navigation="navigation"
+          @navigate="emit('navigate', $event)"
+        >
+          <template #header-action>
+            <FavouriteStar
+              :active="isCurrentFavourite"
+              :label="isCurrentFavourite ? 'Remove from favourites' : 'Save to favourites'"
+              testid="reader-fullscreen-favourite-toggle"
+              @click="onToggleRead"
+            />
+          </template>
+        </ReaderPanel>
+      </div>
+    </DialogContent>
+  </Dialog>
 </template>
