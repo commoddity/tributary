@@ -475,10 +475,11 @@ watch(
       <div data-testid="research-plan-focus-combined">
         <div
           class="border-border bg-card flex flex-col rounded-lg border"
+          :class="stickyFocus ? 'max-h-[70vh]' : ''"
           data-testid="research-plan-suggestions"
         >
           <div
-            class="border-border bg-card flex flex-col gap-3 rounded-t-lg p-3"
+            class="border-border bg-card flex shrink-0 flex-col gap-3 rounded-t-lg p-3"
             :class="stickyFocus ? 'sticky top-0 z-20' : ''"
             data-testid="research-plan-focus-header"
           >
@@ -566,8 +567,13 @@ watch(
                 {{ work.title }}<span v-if="index < backgroundWorks.length - 1">, </span>
               </span>.
             </p>
+          </div>
 
-            <div class="border-border flex flex-col gap-2 border-t pt-3" data-testid="research-plan-suggestions-header">
+          <div
+            class="border-border flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain border-t px-3 pt-3 pb-3 [scrollbar-color:var(--muted-foreground)_transparent] [scrollbar-width:thin]"
+            data-testid="research-plan-suggestions-scroll"
+          >
+            <div class="flex flex-col gap-2" data-testid="research-plan-suggestions-header">
               <div class="flex items-start justify-between gap-2">
                 <div class="flex flex-col gap-0.5">
                   <span class="text-muted-foreground text-[0.65rem] tracking-[0.12em] uppercase" data-testid="research-plan-suggestions-heading">Suggestions</span>
@@ -639,9 +645,8 @@ watch(
                 </ul>
               </div>
             </div>
-          </div>
 
-          <div class="border-border flex flex-col gap-2 border-t px-3 pt-3 pb-3" data-testid="research-plan-suggestions-list">
+            <div class="flex flex-col gap-2" data-testid="research-plan-suggestions-list">
             <p
               v-if="focusSuggestions?.loading"
               class="text-muted-foreground text-xs"
@@ -714,6 +719,7 @@ watch(
                 />
               </ul>
             </div>
+          </div>
           </div>
         </div>
       </div>
