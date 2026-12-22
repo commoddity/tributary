@@ -81,18 +81,25 @@ describe('ResearchStatus', () => {
         questions,
       },
     })
-    const shown = wrapper.get('[data-testid="research-status-current"]').text()
-    expect(shown).toBe('Who held the land')
-    expect(shown).not.toContain('Searching for')
+    const shown = wrapper.get('[data-testid="research-status-current"]')
+    expect(shown.text()).toBe('Who held the land')
+    expect(shown.text()).not.toContain('Searching for')
   })
 
-  it('holds the detail to one clamped line, with the whole question in its title', () => {
+  it('shows the whole question without clamping it', () => {
     const question = 'What does the record show about party congresses and purges as instruments of internal discipline?'
     const wrapper = mount(ResearchStatus, {
-      props: { state: 'harvesting', finished: 1, total: 4, current: question },
+      props: {
+        state: 'harvesting',
+        finished: 0,
+        total: 1,
+        current: question,
+        questions: [question],
+      },
     })
     const line = wrapper.get('[data-testid="research-status-current"]')
-    expect(line.classes()).toContain('line-clamp-1')
+    expect(line.classes()).not.toContain('line-clamp-1')
+    expect(line.text()).toBe(question)
     expect(line.attributes('title')).toBe(question)
   })
 
@@ -125,14 +132,13 @@ describe('ResearchStatus', () => {
     expect(wrapper.text()).not.toContain('then reading the corpus')
   })
 
-  it('holds every row to one line, so the block cannot change height', () => {
+  it('shows every status row in full, so nothing is cut off', () => {
     const wrapper = mount(ResearchStatus, { props: { state: 'planning' } })
     const root = wrapper.get('[data-testid="research-status"]')
     expect(root.classes()).toContain('justify-end')
     expect(wrapper.get('[data-testid="research-status"] p').classes()).not.toContain('min-h-[2.5rem]')
-    const label = wrapper.find('[data-testid="research-status"] p .line-clamp-1')
-    expect(label.exists()).toBe(true)
-    expect(wrapper.get('[data-testid="research-status-current-box"]').classes()).not.toContain('min-h-[2.5rem]')
+    const label = wrapper.get('[data-testid="research-status"] p').text()
+    expect(label).toContain('Working out how to answer this')
   })
 
   it('holds the same rows with and without a current question, so nothing shifts', () => {

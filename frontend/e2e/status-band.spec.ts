@@ -103,28 +103,25 @@ async function startResearch(page: Page) {
 
 test.use({ baseURL: 'http://127.0.0.1:4173', viewport: { width: 1280, height: 900 } })
 
-test('the status block keeps its height when the named question changes', async ({ page }) => {
+test('the whole question stays visible and the block does not overlap the prompt', async ({ page }) => {
   await startResearch(page)
 
-  const block = page.getByTestId('research-status')
-  const box = page.getByTestId('research-status-current-box')
-  const short = await block.boundingBox()
-  const shortBox = await box.boundingBox()
-  expect(short).not.toBeNull()
+  const question = page.getByTestId('research-status-current')
+  const input = page.locator('textarea[name="message"]')
+  const box = await question.boundingBox()
+  const inputBox = await input.boundingBox()
+  expect(box).not.toBeNull()
+  expect(inputBox).not.toBeNull()
 
-  await page.evaluate((text) => {
-    const el = document.querySelector('[data-testid="research-status-current"]')
-    if (el) el.textContent = text
-  }, questions[0])
-  const long = await block.boundingBox()
-  const longBox = await box.boundingBox()
-  expect(long?.height).toBeCloseTo(short!.height, 0)
-  expect(longBox?.height).toBeCloseTo(shortBox!.height, 0)
+  const fullText = await question.innerText()
+  expect(fullText.length).toBeGreaterThan(0)
+  expect(await question.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true)
+  expect(box!.y + box!.height).toBeLessThanOrEqual(inputBox!.y)
 })
 
-/** MAX_TIGHT_STATUS_HEIGHT is three tight rows: one clamped label line, the bar, one
- * clamped detail line. A reserved two-line box on each text row measured 112px. */
-const MAX_TIGHT_STATUS_HEIGHT = 80
+/** MAX_TIGHT_STATUS_HEIGHT bounds a three-tight-row block (label, bar, detail) grown
+ * by one wrapped question line. A reserved two-line box on each row measured 112px. */
+const MAX_TIGHT_STATUS_HEIGHT = 110
 
 test('the block holds no reserved empty space', async ({ page }) => {
   await startResearch(page)

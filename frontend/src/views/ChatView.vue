@@ -2883,7 +2883,7 @@ function answerError(message: string): string {
                 :class="[
                   submitTone,
                   researchRunning
-                    ? 'h-11 min-w-28 shrink-0 justify-center gap-2 rounded-full bg-red-600 px-5 pr-4 text-base font-semibold text-white shadow-md hover:bg-red-700 disabled:opacity-50 inline-flex items-center'
+                    ? 'bg-stop text-stop-foreground h-11 min-w-28 shrink-0 justify-center gap-2 rounded-full px-5 pr-4 text-base font-semibold shadow-md hover:bg-stop/90 disabled:opacity-50 inline-flex items-center'
                     : 'disabled:opacity-50 inline-flex h-7 shrink-0 items-center justify-center gap-2 rounded-full pl-5 pr-4 text-sm',
                 ]"
                 :data-testid="researchRunning ? 'research-stop-button' : 'composer-submit'"

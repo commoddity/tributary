@@ -10,6 +10,7 @@ import {
   type ResearchProgressFacts,
 } from '@/lib/research-narration'
 import { flavourKey, flavourLines } from '@/lib/research-flavour'
+import SwapLine from '@/components/SwapLine.vue'
 
 const props = defineProps<{
   state: string
@@ -146,11 +147,10 @@ onBeforeUnmount(() => clearInterval(flavourTimer))
 </script>
 
 <template>
-  <!-- While a job runs, every row is one line, so the block's height is fixed by its
-       content rather than by a reserved box. A fixed minimum on each row was 44px of empty
-       space in the common case (measured: a 40px label row holding one 20px line), and the
-       detail it guarded is available in full as a tooltip. A finished or failed job is
-       not clamped: that sentence is the one line a reader must be able to read to the end. -->
+    <!-- While a job runs, the block is bottom-aligned in the dock so height changes
+         collect above the status rows instead of moving the composer. Every row shows
+         its whole text; SwapLine animates the row height as the line changes. A
+         finished or failed job is not clamped either. -->
   <div
     class="flex flex-col gap-0.5 text-sm"
     :class="[
@@ -171,9 +171,8 @@ onBeforeUnmount(() => clearInterval(flavourTimer))
       <!-- The label shimmers while the job is working, which is the same treatment
            a streaming answer uses: motion says "this is live" without needing a
            word for it. It stops the moment the job stops being live, so a finished
-           or failed job is still text. Only the running label is clamped: a failure
-           sentence is the one line a reader must be able to read to the end. -->
-      <Shimmer v-if="running" :duration="2.4" class="line-clamp-1 min-w-0" :title="label">{{ label }}</Shimmer>
+           or failed job is still text. -->
+      <Shimmer v-if="running" :duration="2.4" class="min-w-0" :title="label">{{ label }}</Shimmer>
       <span v-else>{{ label }}</span>
     </p>
     <TooltipProvider :ignore-non-keyboard-focus="true">
@@ -224,45 +223,22 @@ onBeforeUnmount(() => clearInterval(flavourTimer))
         </template>
       </div>
     </TooltipProvider>
-    <!-- What the researcher is doing right now, replaced as it moves. The transition is
-         keyed on the text: without it each step snapped into place, which read as a glitch
-         rather than as progress. One clamped line with the whole text in its title: a
-         reserved two-line box held 26px of empty space under a single-line question. -->
-    <div v-if="running" class="mt-1" data-testid="research-status-current-box">
-      <Transition
-        mode="out-in"
-        enter-active-class="transition-opacity duration-200"
-        enter-from-class="opacity-0"
-        leave-active-class="transition-opacity duration-150"
-        leave-to-class="opacity-0"
-      >
-        <p
-          v-if="detail !== ''"
-          :key="detail"
-          class="text-muted-foreground line-clamp-1 text-xs leading-snug break-words"
-          :title="detail"
-          data-testid="research-status-current"
-        >
-          {{ detail }}
-        </p>
-      </Transition>
-      <Transition
-        mode="out-in"
-        enter-active-class="transition-opacity duration-200"
-        enter-from-class="opacity-0"
-        leave-active-class="transition-opacity duration-150"
-        leave-to-class="opacity-0"
-      >
-        <p
-          v-if="flavour !== ''"
-          :key="flavour"
-          class="text-muted-foreground/80 line-clamp-1 text-[11px] italic leading-snug break-words"
-          :title="flavour"
-          data-testid="research-status-flavour"
-        >
-          {{ flavour }}
-        </p>
-      </Transition>
+    <!-- What the researcher is doing right now, replaced as it moves. Each line shows
+         its full text; SwapLine animates the row height between a one-line and a
+         two-line question so the composer eases instead of jumping. -->
+    <div v-if="running" class="mt-1 flex flex-col gap-0.5" data-testid="research-status-current-box">
+      <SwapLine
+        :text="detail"
+        class="text-muted-foreground text-xs leading-snug"
+        :title="detail"
+        test-id="research-status-current"
+      />
+      <SwapLine
+        :text="flavour"
+        class="text-muted-foreground/80 text-[11px] italic leading-snug"
+        :title="flavour"
+        test-id="research-status-flavour"
+      />
     </div>
   </div>
 </template>
