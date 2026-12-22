@@ -35,6 +35,8 @@ export type NarrationInput = {
   plan?: ResearchPlanShape | null
   facts?: ResearchProgressFacts | null
   revision: number
+  cycle?: number
+  question?: string
 }
 
 function clean(value: string | undefined): string {
@@ -228,17 +230,33 @@ export function planningLabel(input: NarrationInput): string {
 
 export function planningDetail(input: NarrationInput): string {
   const phase = clean(input.facts?.phase)
+  const cycle = typeof input.cycle === 'number' && input.cycle > 0 ? input.cycle : 0
   if (phase === 'planning_focus' || phase === 'planning_draft') {
     const text = clean(input.facts?.text)
-    if (text !== '') return text
-    if (phase === 'planning_draft') return 'Drafting concepts, relations, and sub-questions'
-    return 'Finding books and articles in the library that match this plan'
+    if (text !== '' && cycle === 0) return text
+    const lines =
+      phase === 'planning_draft'
+        ? [
+            'Drafting concepts, relations, and sub-questions',
+            'Deciding which terms carry more than one sense',
+            'Asking which historical moment each concept belongs to',
+            'Mapping the relations the sub-questions will test',
+            'Breaking the question into sub-questions the corpus can answer',
+          ]
+        : [
+            'Finding books and articles in the library that match this plan',
+            'Searching the library for books and articles',
+            'Weighing which works bear on the plan',
+            'Choosing the works that ground the plan',
+            'Writing why these works may help',
+          ]
+    return lines[cycle % lines.length]!
   }
   const relations = relationLine(input.plan)
   const terms = ideaTerms(input.plan, 3)
   const works = workTitles(input.plan, 2)
   const method = clean(input.plan?.method)
-  const seed = `${method}:${relations}:${terms.join('|')}`
+  const seed = `${method}:${relations}:${terms.join('|')}:${cycle}`
   if (relations !== '') {
     return pick(
       [
@@ -271,14 +289,27 @@ export function planningDetail(input: NarrationInput): string {
   if (works.length > 0) {
     return `Appointing the works ${works.join(' and ')} to the plan`
   }
-  return pick(
-    [
-      'Setting the concepts, relations, and sub-questions',
-      'Fixing the plan before the harvest begins',
-      'Defining the sub-questions against the corpus',
-    ],
-    seed,
-  )
+  const asked = questionPhrase(clean(input.question))
+  const fallback = [
+    'Setting the concepts, relations, and sub-questions',
+    'Fixing the plan before the harvest begins',
+    'Defining the sub-questions against the corpus',
+    'Drafting concepts, relations, and sub-questions',
+    'Deciding which terms carry more than one sense',
+    'Asking which historical moment each concept belongs to',
+    'Mapping the relations that the sub-questions will test',
+    'Breaking the question into sub-questions the corpus can answer',
+    'Choosing the works that ground the plan',
+    'Tracing the concepts back to the works that argue them',
+  ]
+  if (asked !== '') {
+    fallback.push(
+      `Turning the question about ${asked} into sub-questions`,
+      `Choosing the concepts and relations for ${asked}`,
+      `Fixing the terms of inquiry around ${asked}`,
+    )
+  }
+  return fallback[cycle % fallback.length]!
 }
 
 export function writingLabel(input: NarrationInput, rev: number): string {

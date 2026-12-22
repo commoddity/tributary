@@ -402,11 +402,11 @@ watch(
       </p>
     </div>
 
-    <div v-show="blockVisible('questions')" class="mt-4">
+    <div v-if="blockVisible('questions')" class="plan-reveal-block mt-4">
       <SectionHeading title="What I will investigate" />
       <ol
-        v-show="!reveal || questionsUnveiled"
-        class="mt-2 flex list-decimal flex-col gap-3 pl-5 text-sm"
+        v-if="!reveal || questionsUnveiled"
+        class="plan-reveal-block mt-2 flex list-decimal flex-col gap-3 pl-5 text-sm"
         data-testid="research-plan-questions"
       >
         <li v-for="(sub, index) in subQuestions" :key="sub.id">
@@ -423,7 +423,7 @@ watch(
       </ol>
     </div>
 
-    <div v-if="ideas.length > 0" v-show="blockVisible('ideas')" class="mt-6">
+    <div v-if="ideas.length > 0 && blockVisible('ideas')" class="plan-reveal-block mt-6">
       <SectionHeading title="The ideas in play" note="Each term is what the plan means by it here." />
       <ul class="mt-2 flex list-disc flex-col gap-1.5 pl-5 text-sm" data-testid="research-plan-concepts">
         <li v-for="concept in ideas" :key="concept.term + (concept.sense ?? '')">
@@ -436,7 +436,7 @@ watch(
       </ul>
     </div>
 
-    <div v-if="graphConcepts.length > 0 || relations.length > 0" v-show="blockVisible('relations')" class="mt-6">
+    <div v-if="(graphConcepts.length > 0 || relations.length > 0) && blockVisible('relations')" class="plan-reveal-block mt-6">
       <SectionHeading
         title="How the ideas connect"
         note="The diagram is the shape of the argument; the list below says what each arrow claims."
@@ -468,9 +468,8 @@ watch(
     </div>
 
     <div
-      v-if="hasSourcesSection"
-      v-show="blockVisible('sources')"
-      class="mt-6"
+      v-if="hasSourcesSection && blockVisible('sources')"
+      class="plan-reveal-block mt-6"
     >
       <div data-testid="research-plan-focus-combined">
         <div

@@ -177,7 +177,7 @@ watch(
 
 <template>
   <article class="flex min-w-0 flex-col gap-4" data-testid="research-report">
-    <div v-show="blockVisible('preamble')" class="flex flex-col gap-4">
+    <div v-if="blockVisible('preamble')" class="plan-reveal-block flex flex-col gap-4">
     <!-- A continuation says so before it says anything else. Two reports in one
          thread otherwise open the same way, and a reader who scrolls back cannot
          tell that the second answers a narrower question than the first. -->
@@ -255,7 +255,7 @@ watch(
     </Collapsible>
     </div>
 
-    <div v-show="blockVisible('result')" class="flex flex-col gap-4">
+    <div v-if="blockVisible('result')" class="plan-reveal-block flex flex-col gap-4">
     <!-- The report itself needs a heading of its own: the cited-works block sits
          directly above the prose, so without one the first thing under the plan
          card looks like a source list rather than the start of an answer. -->
@@ -312,7 +312,7 @@ watch(
     </p>
     </div>
 
-    <div v-show="blockVisible('tail')" class="flex flex-col gap-4">
+    <div v-if="blockVisible('tail')" class="plan-reveal-block flex flex-col gap-4">
     <SectionHeading
       v-if="contradictions.length > 0 && view !== 'comparison'"
       title="Where the sources disagree"

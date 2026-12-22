@@ -318,11 +318,19 @@ function turnRevealKey(message: { id?: string; kind?: string }): string {
   return `${message.id ?? ''}:${message.kind ?? ''}`
 }
 
-function suppressExistingTurnReveals() {
+function turnRevealKeys(): Set<string> {
+  const keys = new Set<string>()
   for (const message of messages.value) {
     if (message.kind === 'research_plan' || message.kind === 'research_report') {
-      revealedTurnKeys.value.add(turnRevealKey(message))
+      keys.add(turnRevealKey(message))
     }
+  }
+  return keys
+}
+
+function suppressExistingTurnReveals(only?: Set<string>) {
+  for (const key of only ?? turnRevealKeys()) {
+    revealedTurnKeys.value.add(key)
   }
 }
 
@@ -768,6 +776,7 @@ function chosenMethodFor(firstQuestion: boolean, method: string): string {
 }
 
 async function askResearch(text: string, followUpOf = '', requestedMethod = '', works: string[] = [], focusOnly = false) {
+  const turnsBeforeAsk = turnRevealKeys()
   const question = text.trim()
   if (question === '' || streaming.value) {
     return
@@ -842,7 +851,7 @@ async function askResearch(text: string, followUpOf = '', requestedMethod = '', 
       void router.replace({ path: '/', query: { conversation_id: conversationId.value } })
     }
     await refreshConversations()
-    await followResearch(job.id)
+    await followResearch(job.id, turnsBeforeAsk)
   } catch (err) {
     raise(err, 'The research job could not be started.')
     messages.value = messages.value.filter((message) => !message.pending)
@@ -1861,6 +1870,7 @@ const narration = useResearchNarration(researchTerminalRunning)
 
 let lastNarrationStage = ''
 let lastNarrationDetail = ''
+const narrationCycle = ref(0)
 
 const narrationJobState = computed(() => (researchStatus.value !== '' ? researchStatus.value : researchState.value))
 
@@ -1877,6 +1887,8 @@ const narrationInput = computed(() => ({
   plan: runningPlan.value,
   facts: researchFacts.value,
   revision: runningRevision.value,
+  cycle: narrationCycle.value,
+  question: researchQuestion.value,
 }))
 
 const narrationDetailRaw = computed(() => {
@@ -1924,6 +1936,22 @@ watch(
       stage,
       raw: researchCurrent.value.trim() || detail,
     })
+  },
+  { immediate: true },
+)
+
+watch(
+  () => (researchTerminalRunning.value && narrationJobState.value === 'planning' ? 'planning' : ''),
+  (planning, _old, onCleanup) => {
+    if (planning === '') {
+      narrationCycle.value = 0
+      return
+    }
+    narrationCycle.value = 0
+    const timer = setInterval(() => {
+      narrationCycle.value += 1
+    }, 5000)
+    onCleanup(() => clearInterval(timer))
   },
   { immediate: true },
 )
@@ -2029,7 +2057,7 @@ function openPlanDockFor(jobId: string) {
   dockOpen.value = true
 }
 
-async function followResearch(jobId: string) {
+async function followResearch(jobId: string, preExistingTurnKeys?: Set<string>) {
   const controller = new AbortController()
   researchFollowAbort = controller
   const deadline = Date.now() + 15 * 60 * 1000
@@ -2045,7 +2073,7 @@ async function followResearch(jobId: string) {
   // already has something to show. Waiting for the first state change would
   // leave the page empty for as long as the planner took.
   await reload()
-  suppressExistingTurnReveals()
+  suppressExistingTurnReveals(preExistingTurnKeys)
 
   async function finish() {
     if (settled) {

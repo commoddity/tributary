@@ -386,11 +386,27 @@ body {
   animation: example-swap 220ms ease-out;
 }
 
+@keyframes plan-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.plan-reveal-block {
+  animation: plan-reveal 420ms ease-out both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .action-label-fade,
   .action-select-pop,
   .start-pulse,
   .example-swap,
+  .plan-reveal-block,
   .reader-fade {
     animation: none;
   }

@@ -68,6 +68,24 @@ describe('research-narration summarization', () => {
     expect(label).toBe('Working out how to answer this')
   })
 
+  it('cycles the planning detail as the planning cycle advances', () => {
+    const base = input({ state: 'planning', question: 'How did the republic form?' })
+    const details = [0, 1, 2, 3].map((cycle) => planningDetail({ ...base, cycle }))
+    expect(new Set(details).size).toBeGreaterThanOrEqual(3)
+    expect(details.every((detail) => detail.length > 0)).toBe(true)
+  })
+
+  it('cycles live planning progress text rather than freezing on one line', () => {
+    const base = input({
+      state: 'planning',
+      facts: { phase: 'planning_draft', text: 'Drafting concepts, relations, and sub-questions…' },
+    })
+    const first = planningDetail({ ...base, cycle: 0 })
+    const second = planningDetail({ ...base, cycle: 1 })
+    expect(first).toBe('Drafting concepts, relations, and sub-questions…')
+    expect(second).not.toBe(first)
+  })
+
   it('keeps write and review details short and free of restatements', () => {
     const write = writingDetail(input({ state: 'writing', revision: 2 }), 2)
     expect(write).not.toContain('one report')
