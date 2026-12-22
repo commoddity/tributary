@@ -372,8 +372,8 @@ func TestSimpleRetrievalDoesNotRunForOtherMathods(t *testing.T) {
 	if view.State != string(AwaitingReview) {
 		t.Fatalf("state = %s, want awaiting_review", view.State)
 	}
-	if mdl.calls != 1 {
-		t.Fatalf("planner called %d times, want only the plan call", mdl.calls)
+	if mdl.calls != 2 {
+		t.Fatalf("planner called %d times, want the plan call and one focus rationale call", mdl.calls)
 	}
 	if len(turns.turns) != 1 || turns.turns[0].Kind != store.MessageKindResearchPlan {
 		t.Fatalf("turns = %+v, want a plan turn and no report", turns.turns)

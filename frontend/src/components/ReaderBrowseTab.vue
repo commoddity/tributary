@@ -212,6 +212,15 @@ onBeforeUnmount(() => {
       </div>
 
       <p class="text-muted-foreground text-xs" data-testid="browse-count">{{ countLabel }}</p>
+      <p
+        v-if="addTarget !== ''"
+        class="text-muted-foreground text-[0.7rem] leading-snug"
+        data-testid="browse-add-hint"
+      >
+        Search results here are examples of what could be searched. Use the
+        <span class="font-semibold">+</span> tab on the left of a card to add it to the current
+        context.
+      </p>
       <FavouriteRemovePrompt />
     </div>
 

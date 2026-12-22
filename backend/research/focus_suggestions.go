@@ -3,16 +3,24 @@ package research
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/model"
+	"github.com/commoddity/tributary/backend/search"
 )
 
 const (
 	maxSuggestedBooks    = 3
 	maxSuggestedArticles = 3
+	// focusSearchCandidates is how many passages one focus query pulls before
+	// grouping them into distinct works.
+	focusSearchCandidates = 20
+	// maxFocusQueries bounds how many separate searches planning runs, so the
+	// suggestion step stays a quick part of the plan rather than a second harvest.
+	maxFocusQueries = 6
 )
 
 func (s *Service) suggestFocusWorks(ctx context.Context, job store.ResearchJob, plan Plan) *FocusSuggestions {
@@ -23,19 +31,24 @@ func (s *Service) suggestFocusWorks(ctx context.Context, job store.ResearchJob, 
 			"text": "Searching the library for books and articles…",
 		}})
 	}
-	query := focusSuggestionQuery(plan)
+	queries := focusSuggestionQueries(plan, job.Question)
+	excluded := append([]string{}, namedPlanWorks(plan)...)
+	excluded = append(excluded, job.FocusWorks...)
 	suggestions := &FocusSuggestions{Books: []planWork{}, Articles: []planWork{}}
-	searcher := s.focusSearcher()
-	if searcher != nil && strings.TrimSpace(query) != "" {
-		excluded := append([]string{}, namedPlanWorks(plan)...)
-		excluded = append(excluded, job.FocusWorks...)
-		suggestions.Books = s.searchSuggestedWorks(ctx, searcher, query, []string{"book"}, excluded)
-		suggestions.Articles = s.searchSuggestedWorks(ctx, searcher, query, []string{"article"}, excluded)
+	if len(queries) > 0 {
+		if s.Harvest.Retriever != nil {
+			suggestions.Books = s.retrieverSuggestedWorks(ctx, s.Harvest.Retriever, queries, "book", job.Scope, excluded)
+			suggestions.Articles = s.retrieverSuggestedWorks(ctx, s.Harvest.Retriever, queries, "article", job.Scope, excluded)
+		}
+		if searcher := s.focusSearcher(); searcher != nil && len(suggestions.Books) == 0 && len(suggestions.Articles) == 0 {
+			suggestions.Books = s.catalogueSuggestedWorks(ctx, searcher, queries, []string{"book"}, excluded)
+			suggestions.Articles = s.catalogueSuggestedWorks(ctx, searcher, queries, []string{"article"}, excluded)
+		}
 	}
 	s.Trace.recordSpan(ctx, s.Log, job.ID, TraceEvent{
 		Stage: string(Planning), Kind: "focus_search",
 		Payload: map[string]any{
-			"query": query, "books": len(suggestions.Books), "articles": len(suggestions.Articles),
+			"queries": queries, "books": len(suggestions.Books), "articles": len(suggestions.Articles),
 		},
 	}, started)
 	if len(suggestions.Books) == 0 && len(suggestions.Articles) == 0 {
@@ -68,63 +81,225 @@ func (s *Service) focusSearcher() sourceSearcher {
 	return nil
 }
 
-func (s *Service) searchSuggestedWorks(
-	ctx context.Context, searcher sourceSearcher, query string, kinds, excluded []string,
+type focusCandidate struct {
+	work    planWork
+	hits    int
+	queries int
+}
+
+func (s *Service) retrieverSuggestedWorks(
+	ctx context.Context, retriever search.Retriever, queries []string, kind string,
+	jobScope store.JobScope, excluded []string,
 ) []planWork {
-	found, err := searcher.SearchDocuments(ctx, store.SourceQuery{
-		Text: query, Kinds: kinds, Excluded: excluded,
-		Page: 1, PerPage: maxSuggestedBooks,
-	})
-	if err != nil {
+	if len(jobScope.Kinds) > 0 && !containsString(jobScope.Kinds, kind) {
 		return []planWork{}
 	}
-	out := make([]planWork, 0, maxSuggestedBooks)
-	seen := map[string]bool{}
-	for _, doc := range found.Works {
-		if len(out) >= maxSuggestedBooks {
-			break
-		}
-		key := strings.ToLower(strings.TrimSpace(doc.Title))
-		if key == "" || seen[key] {
+	limit := maxSuggestedBooks
+	if kind == "article" {
+		limit = maxSuggestedArticles
+	}
+	excludedSet := lowerSet(excluded)
+	seenQueries := map[string]bool{}
+	byDoc := map[int64]*focusCandidate{}
+	byTitle := map[string]*focusCandidate{}
+	for _, query := range queries {
+		if query == "" || seenQueries[query] {
 			continue
 		}
-		seen[key] = true
-		out = append(out, planWork{
-			Title: doc.Title, Author: strings.Join(doc.Author, ", "),
-			Year: doc.Year, InCorpus: true,
+		seenQueries[query] = true
+		resp, err := retriever.Search(ctx, search.SearchRequest{
+			Query:           query,
+			Kinds:           []string{kind},
+			Limit:           focusSearchCandidates,
+			SkipRerank:      true,
+			ProseOnly:       true,
+			NewsOnly:        newsOnly(jobScope),
+			ExcludeNews:     newsExcluded(jobScope),
+			PublishedAfter:  jobScope.PublishedAfter,
+			PublishedBefore: jobScope.PublishedBefore,
 		})
+		if err != nil {
+			continue
+		}
+		seenInQuery := map[int64]bool{}
+		for _, hit := range resp.Hits {
+			if hit.DocumentID == 0 || hit.Title == "" {
+				continue
+			}
+			if hit.Kind != "" && string(hit.Kind) != kind {
+				continue
+			}
+			key := strings.ToLower(strings.TrimSpace(hit.Title))
+			if excludedSet[key] {
+				continue
+			}
+			candidate := byDoc[hit.DocumentID]
+			if candidate == nil {
+				candidate = byTitle[key]
+			}
+			if candidate == nil {
+				work := planWork{Title: hit.Title, InCorpus: true}
+				if len(hit.Authors) > 0 {
+					work.Author = strings.Join(hit.Authors, ", ")
+				}
+				if hit.PublishedAt != nil && !hit.PublishedAt.IsZero() {
+					work.Year = hit.PublishedAt.Year()
+				}
+				candidate = &focusCandidate{work: work}
+				byTitle[key] = candidate
+			}
+			byDoc[hit.DocumentID] = candidate
+			if !seenInQuery[hit.DocumentID] {
+				seenInQuery[hit.DocumentID] = true
+				candidate.hits++
+				candidate.queries++
+			}
+		}
+	}
+	return rankFocusCandidates(byTitle, limit)
+}
+
+func rankFocusCandidates(byTitle map[string]*focusCandidate, limit int) []planWork {
+	candidates := make([]*focusCandidate, 0, len(byTitle))
+	for _, candidate := range byTitle {
+		candidates = append(candidates, candidate)
+	}
+	sort.SliceStable(candidates, func(i, j int) bool {
+		if candidates[i].hits != candidates[j].hits {
+			return candidates[i].hits > candidates[j].hits
+		}
+		return candidates[i].work.Title < candidates[j].work.Title
+	})
+	out := make([]planWork, 0, limit)
+	for _, candidate := range candidates {
+		if len(out) >= limit {
+			break
+		}
+		out = append(out, candidate.work)
 	}
 	return out
 }
 
-func focusSuggestionQuery(plan Plan) string {
-	terms := make([]string, 0, maxPreviewTerms)
-	seen := map[string]bool{}
-	add := func(raw string) bool {
-		clean := strings.ToLower(strings.Trim(raw, "?,.;:!\"'()"))
-		if clean == "" || queryStop[clean] || seen[clean] {
-			return false
-		}
-		seen[clean] = true
-		terms = append(terms, clean)
-		return len(terms) >= maxPreviewTerms
+func (s *Service) catalogueSuggestedWorks(
+	ctx context.Context, searcher sourceSearcher, queries []string, kinds, excluded []string,
+) []planWork {
+	limit := maxSuggestedBooks
+	if len(kinds) > 0 && kinds[0] == "article" {
+		limit = maxSuggestedArticles
 	}
-	for _, sub := range plan.SubQuestions {
-		for _, field := range strings.Fields(sub.Text) {
-			if add(field) {
-				return strings.Join(terms, " ")
+	excludedSet := lowerSet(excluded)
+	byTitle := map[string]*focusCandidate{}
+	for _, query := range queries {
+		for _, term := range focusSearchTerms(query) {
+			found, err := searcher.SearchDocuments(ctx, store.SourceQuery{
+				Text: term, Kinds: kinds, Excluded: excluded, Page: 1, PerPage: maxSuggestedBooks,
+			})
+			if err != nil {
+				continue
+			}
+			for _, doc := range found.Works {
+				key := strings.ToLower(strings.TrimSpace(doc.Title))
+				if key == "" || excludedSet[key] {
+					continue
+				}
+				candidate := byTitle[key]
+				if candidate == nil {
+					candidate = &focusCandidate{work: planWork{
+						Title: doc.Title, Author: strings.Join(doc.Author, ", "), Year: doc.Year, InCorpus: true,
+					}}
+					byTitle[key] = candidate
+				}
+				candidate.hits++
 			}
 		}
 	}
-	for _, concept := range plan.Concepts {
-		if isWorkKind(concept.Kind) || strings.EqualFold(strings.TrimSpace(concept.Kind), "actor") {
-			continue
-		}
-		if add(concept.Term) {
-			break
+	return rankFocusCandidates(byTitle, limit)
+}
+
+func containsString(values []string, want string) bool {
+	for _, value := range values {
+		if strings.EqualFold(strings.TrimSpace(value), want) {
+			return true
 		}
 	}
-	return strings.Join(terms, " ")
+	return false
+}
+
+func lowerSet(values []string) map[string]bool {
+	out := make(map[string]bool, len(values))
+	for _, value := range values {
+		key := strings.ToLower(strings.TrimSpace(value))
+		if key != "" {
+			out[key] = true
+		}
+	}
+	return out
+}
+
+func focusSuggestionQueries(plan Plan, question string) []string {
+	out := make([]string, 0, maxFocusQueries)
+	seen := map[string]bool{}
+	add := func(raw string) {
+		clean := strings.Join(strings.Fields(strings.TrimSpace(raw)), " ")
+		if clean == "" {
+			return
+		}
+		key := strings.ToLower(clean)
+		if seen[key] || len(out) >= maxFocusQueries {
+			return
+		}
+		seen[key] = true
+		out = append(out, clean)
+	}
+	for _, sub := range plan.SubQuestions {
+		for _, query := range sub.Queries {
+			add(query)
+		}
+	}
+	for _, sub := range plan.SubQuestions {
+		add(keywords(sub.Text))
+	}
+	var conceptTerms []string
+	for _, concept := range plan.Concepts {
+		kind := strings.ToLower(strings.TrimSpace(concept.Kind))
+		if isWorkKind(concept.Kind) || kind == "actor" {
+			continue
+		}
+		if term := strings.TrimSpace(concept.Term); term != "" {
+			conceptTerms = append(conceptTerms, term)
+		}
+	}
+	if len(conceptTerms) > 0 {
+		add(strings.Join(conceptTerms, " "))
+	}
+	if len(out) == 0 {
+		add(keywords(question))
+	}
+	return out
+}
+
+func focusSearchTerms(query string) []string {
+	terms := make([]string, 0, 4)
+	seen := map[string]bool{}
+	add := func(raw string) {
+		clean := strings.Trim(strings.ToLower(strings.TrimSpace(raw)), "?,.;:!\"'()")
+		if clean == "" || queryStop[clean] || seen[clean] {
+			return
+		}
+		seen[clean] = true
+		terms = append(terms, clean)
+	}
+	add(query)
+	for _, word := range strings.Fields(query) {
+		if len(word) >= 4 {
+			add(word)
+		}
+	}
+	trimmed := strings.Trim(query, "?,.;:!\"'()")
+	if trimmed != "" {
+		return append([]string{trimmed}, terms...)
+	}
+	return terms
 }
 
 func namedPlanWorks(plan Plan) []string {

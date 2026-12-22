@@ -281,12 +281,13 @@ describe('ResearchPlanCard', () => {
     expect(wrapper.findAll('[data-testid="research-plan-works"] li')).toHaveLength(1)
   })
 
-  it('lists a source as prose, not as a control', () => {
+  it('lists a source as prose, not as a control once the plan is spent', () => {
     const wrapper = mount(ResearchPlanCard, {
       props: {
         subQuestions: plan.subQuestions,
         concepts: plan.concepts,
         relations: plan.relations,
+        spent: true,
         works: [
           { title: 'A Study of Uneven Growth', author: 'A. Writer', year: 1972, in_corpus: true },
           { title: 'Economic Development', year: 2022, in_corpus: true },
@@ -297,6 +298,29 @@ describe('ResearchPlanCard', () => {
       expect(item.classes().some((c) => c.startsWith('border'))).toBe(false)
     }
     expect(wrapper.find('[data-testid="research-plan-works"] button').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="research-plan-card-browse-works"]').exists()).toBe(false)
+  })
+
+  it('offers add-works and removal controls on an active plan, with confirmation', async () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: {
+        subQuestions: plan.subQuestions,
+        concepts: plan.concepts,
+        relations: plan.relations,
+        works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
+      },
+    })
+    expect(wrapper.find('[data-testid="research-plan-card-browse-works"]').exists()).toBe(true)
+    const remove = wrapper.get('[data-testid="research-plan-card-remove-work"]')
+    await remove.trigger('click')
+    await wrapper.vm.$nextTick()
+    expect(document.body.textContent).toContain('Remove this work from the plan?')
+    expect(wrapper.emitted('removeWork')).toBeUndefined()
+    const confirm = document.querySelector('[data-testid="research-plan-card-remove-confirm"] [data-testid="confirm-dialog-confirm"]') as HTMLElement | null
+      ?? document.querySelector('[data-testid="research-plan-card-remove-confirm"] button:last-of-type') as HTMLElement
+    confirm.click()
+    await wrapper.vm.$nextTick()
+    expect(wrapper.emitted('removeWork')?.[0]).toEqual(['A Study of Uneven Growth'])
   })
 
 // The reader's report: a survey question showed one book under "Sources it will

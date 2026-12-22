@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
 import ResearchPlanGraph from '@/components/ResearchPlanGraph.vue'
 import SectionHeading from '@/components/SectionHeading.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { Button } from '@/components/ui/button'
+import { Trash2Icon } from '@lucide/vue'
 import { relationWords } from '@/lib/plan-graph'
 
 type PlanSubQuestion = { id: string; text: string; rationale?: string }
@@ -55,12 +57,35 @@ const props = defineProps<{
   spent?: boolean
   failed?: boolean
   pendingAdded?: string[]
+  /** pendingRemoved is listed with pendingAdded so the card shows staged removals too. */
   pendingRemoved?: string[]
+  /** editable is whether the card offers add-search and remove controls for an active plan. */
+  editable?: boolean
 }>()
 
 const emit = defineEmits<{
   addWork: [title: string]
+  removeWork: [title: string]
+  browseWorks: []
 }>()
+
+const pendingRemoval = ref('')
+
+function askRemove(title: string) {
+  if (props.spent || props.failed) return
+  pendingRemoval.value = title
+}
+
+function confirmRemove() {
+  const title = pendingRemoval.value
+  pendingRemoval.value = ''
+  if (title === '') return
+  emit('removeWork', title)
+}
+
+function onRemoveDialogOpen(open: boolean) {
+  if (!open) pendingRemoval.value = ''
+}
 
 const concepts = computed(() => props.concepts ?? [])
 /** ideas are what the research is about; sources are what it reads. */
@@ -134,7 +159,7 @@ const namedWorksNote = computed(() => {
 
 /** namedWorksEmptyNote is the case a survey question produces. */
 const namedWorksEmptyNote =
-  'This plan is about a topic rather than particular texts, so the search ranges over the whole library and cites whatever it finds.'
+  'This plan is about a topic rather than particular texts, so the search ranges over the whole library and cites whatever it finds. Add focus works from the Modify plan panel to have specific works read explicitly.'
 
 const hasSourcesSection = computed(
   () =>
@@ -257,84 +282,82 @@ function conceptDetail(concept: PlanConcept): string {
       </ul>
     </div>
 
-    <div v-if="hasSourcesSection" class="mt-6">
-      <!-- Three different things were all called "sources", which confused even
-           the person who built this. They are now named for what they are:
-
-             Named works      the works the plan chose, by title
-             Search results   what the corpus returns for this plan's ideas
-             Cited            what the report actually quoted
-
-           "Source" is reserved for the third. The heading says what the list IS
-           rather than what it will do, because a plan naming several works the
-           library lacks does not confine the search to them — it stops confining
-           it at all — so "sources it will read" was a promise the harvest could
-           not keep. -->
+    <div v-if="hasSourcesSection || hasFocusSuggestions" class="mt-6">
       <SectionHeading
         :title="hasNamedWorks ? 'Focus works' : 'No focus works'"
         :note="hasNamedWorks ? namedWorksNote : namedWorksEmptyNote"
       />
-      <!-- Read-only, like every other section here. Every control lives in the
-           Modify plan panel docked above the composer, so "what the plan says"
-           and "what I can change" are never mixed on the page. Pending changes
-           are shown here anyway, because a reader who scrolled back to the plan
-           should see them in the section they affect. -->
+      <div
+        class="border-border mt-2 flex flex-col gap-2 rounded-lg border p-3"
+        data-testid="research-plan-focus-combined"
+      >
+        <div class="flex items-start justify-between gap-2">
+          <span class="text-muted-foreground text-[0.65rem] tracking-[0.12em] uppercase">
+            Active focus works
+          </span>
+          <Button
+            v-if="!spent && !failed"
+            type="button"
+            variant="outline"
+            size="sm"
+            class="h-6 shrink-0 px-2 text-xs"
+            data-testid="research-plan-card-browse-works"
+            @click="emit('browseWorks')"
+          >
+            + Add works
+          </Button>
+        </div>
       <ul
         v-if="hasNamedWorks"
-        class="mt-2 flex flex-col gap-1.5 text-sm"
+        class="flex flex-col gap-1.5 text-sm"
         data-testid="research-plan-works"
       >
-        <li v-for="work in removedWorks" :key="'rm-' + work.title" class="flex items-baseline gap-2">
-          <span class="font-medium italic line-through opacity-50">{{ work.title }}</span>
-          <span class="text-muted-foreground/70 text-xs italic">will be removed</span>
+        <li v-for="work in removedWorks" :key="'rm-' + work.title" class="flex items-center justify-between gap-2">
+          <span class="min-w-0">
+            <span class="font-medium italic line-through opacity-50">{{ work.title }}</span>
+            <span class="text-muted-foreground/70 ml-1 text-xs italic">will be removed</span>
+          </span>
         </li>
-        <li v-for="work in heldWorks" :key="work.title">
-          <span class="font-medium italic">{{ work.title }}</span>
-          <span v-if="work.author" class="text-muted-foreground"> — {{ work.author }}</span>
-          <span v-if="work.year" class="text-muted-foreground">, {{ work.year }}</span>
+        <li v-for="work in heldWorks" :key="work.title" class="flex items-center justify-between gap-2">
+          <span class="min-w-0">
+            <span class="font-medium italic">{{ work.title }}</span>
+            <span v-if="work.author" class="text-muted-foreground"> — {{ work.author }}</span>
+            <span v-if="work.year" class="text-muted-foreground">, {{ work.year }}</span>
+          </span>
+          <button
+            v-if="!spent && !failed"
+            type="button"
+            class="text-muted-foreground hover:text-destructive shrink-0"
+            :aria-label="`Remove ${work.title}`"
+            data-testid="research-plan-card-remove-work"
+            @click="askRemove(work.title)"
+          >
+            <Trash2Icon aria-hidden="true" class="size-3.5" />
+          </button>
         </li>
-        <li v-for="title in addedWorks" :key="'add-' + title">
-          <span class="font-medium italic">{{ title }}</span>
-          <span class="text-muted-foreground/70 ml-1 text-xs italic">(will be added)</span>
+        <li v-for="title in addedWorks" :key="'add-' + title" class="flex items-center justify-between gap-2">
+          <span class="min-w-0">
+            <span class="font-medium italic">{{ title }}</span>
+            <span class="text-muted-foreground/70 ml-1 text-xs italic">(will be added)</span>
+          </span>
+          <button
+            v-if="!spent && !failed"
+            type="button"
+            class="text-muted-foreground hover:text-destructive shrink-0"
+            :aria-label="`Remove ${title}`"
+            data-testid="research-plan-card-remove-added"
+            @click="askRemove(title)"
+          >
+            <Trash2Icon aria-hidden="true" class="size-3.5" />
+          </button>
         </li>
       </ul>
-      <!-- Works the library lacks are a note, not a section.
-           They were a heading of their own, which made "a book we hold" and "a
-           book we do not" look like two categories of source. They are not: one
-           is a source and one is a gap, and a gap in the middle of the sources
-           is better said in one line than given a title that implies it belongs
-           among them. It also stopped appearing whenever the planner named
-           something the corpus merely lacked a row for, which was usually a
-           defect rather than a fact about the question. -->
-      <!-- The corpus's own answer, under the plan's stated sources.
-           The list above is what the plan named; this is what a search on the
-           plan's ideas actually returns. For a survey question the first is nearly
-           empty and this is the useful one, so it is labelled as the expectation
-           rather than presented as another promise. -->
-      <!-- Same heading component as every other section. It was a plain paragraph
-           here, so the one block that explains where citations come from was the
-           only part of the card without a heading a reader could scan to. -->
-      <SectionHeading
-        v-if="expectedWorks.length > 0"
-        class="border-border mt-3"
-        title="Search results"
-        note="What this library returns for the plan's ideas right now. The report cites from the evidence these lead to, so this is the shape of what will be cited rather than a complete list."
-        data-testid="research-plan-expected"
-      >
-        <ul class="text-muted-foreground mt-1.5 flex flex-col gap-1 text-xs">
-          <li v-for="work in expectedWorks" :key="work.title" class="flex gap-1.5">
-            <span aria-hidden="true">·</span>
-            <span class="min-w-0">
-              <span class="italic">{{ work.title }}</span>
-              <span v-if="work.author"> — {{ work.author }}</span>
-              <span v-if="work.year">, {{ work.year }}</span>
-            </span>
-          </li>
-        </ul>
-      </SectionHeading>
+      <p v-if="!hasNamedWorks" class="text-muted-foreground text-xs italic" data-testid="research-plan-card-no-works">
+        No focus works yet. The plan's ideas are searched across the whole library.
+      </p>
       <p
         v-if="backgroundWorks.length > 0"
-        class="text-muted-foreground mt-2 text-xs italic"
+        class="text-muted-foreground text-xs italic"
         data-testid="research-plan-missing-works"
       >
         {{ scoped ? 'Not in this library, so they cannot be read:' : 'Not in this library, so they are not read directly:' }}
@@ -342,13 +365,12 @@ function conceptDetail(concept: PlanConcept): string {
           {{ work.title }}<span v-if="index < backgroundWorks.length - 1">, </span>
         </span>.
       </p>
-    </div>
 
-    <div v-if="hasFocusSuggestions" class="mt-6" data-testid="research-plan-focus-suggestions">
-      <SectionHeading
-        title="Suggested focus works"
-        note="Books and articles the library offers for this plan, with why they may help."
-      />
+      <div v-if="hasFocusSuggestions" class="border-border mt-3 border-t pt-3" data-testid="research-plan-focus-suggestions">
+        <SectionHeading
+          title="Suggested focus works"
+          note="Books and articles the library offers for this plan, with why they may help."
+        />
       <p
         v-if="focusSuggestions?.loading"
         class="text-muted-foreground mt-2 text-xs"
@@ -420,7 +442,40 @@ function conceptDetail(concept: PlanConcept): string {
           </ul>
         </div>
       </template>
+      </div>
+      </div>
+
+      <SectionHeading
+        v-if="expectedWorks.length > 0"
+        class="border-border mt-3"
+        title="Search results"
+        note="An example overview of what could be searched for the plan's ideas right now. Search results are not included automatically: add works as focus works above to have them read explicitly."
+        data-testid="research-plan-expected"
+      >
+        <ul class="text-muted-foreground mt-1.5 flex flex-col gap-1 text-xs">
+          <li v-for="work in expectedWorks" :key="work.title" class="flex gap-1.5">
+            <span aria-hidden="true">·</span>
+            <span class="min-w-0">
+              <span class="italic">{{ work.title }}</span>
+              <span v-if="work.author"> — {{ work.author }}</span>
+              <span v-if="work.year">, {{ work.year }}</span>
+            </span>
+          </li>
+        </ul>
+      </SectionHeading>
     </div>
+
+    <ConfirmDialog
+      :open="pendingRemoval !== ''"
+      title="Remove this work from the plan?"
+      :description="`${pendingRemoval} will be removed from the focus works for this research.`"
+      confirm-label="Remove work"
+      cancel-label="Keep work"
+      destructive
+      testid="research-plan-card-remove-confirm"
+      @update:open="onRemoveDialogOpen"
+      @confirm="confirmRemove"
+    />
 
     <p
       v-if="failed"

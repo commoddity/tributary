@@ -1291,6 +1291,20 @@ function addPlanWorkFromCard(_jobId: string, title: string) {
   dockOpen.value = true
 }
 
+/** removePlanWorkFromCard un-stages a just-added work or stages removal of a held work. */
+function removePlanWorkFromCard(title: string) {
+  const key = title.toLowerCase()
+  const addedIdx = planStagedSources.value.findIndex((t) => t.toLowerCase() === key)
+  if (addedIdx !== -1) {
+    planStagedSources.value = planStagedSources.value.filter((_, i) => i !== addedIdx)
+    return
+  }
+  if (!stagedRemoved.value.some((t) => t.toLowerCase() === key)) {
+    stagedRemoved.value = [...stagedRemoved.value, title]
+  }
+  dockOpen.value = true
+}
+
 /**
  * focusOnly is the panel's scope switch: on, only the listed works are searched; off,
  * they are read as well as the corpus.
@@ -2666,6 +2680,8 @@ function answerError(message: string): string {
                     :pending-added="isActivePlan(message.payload) ? stagedAdded : []"
                     :pending-removed="isActivePlan(message.payload) ? stagedRemoved : []"
                     @add-work="(title) => addPlanWorkFromCard(message.payload!.job_id, title)"
+                    @remove-work="removePlanWorkFromCard"
+                    @browse-works="openRightBrowseFor('plan')"
                   />
                   <ResearchReportMessage
                     v-else-if="message.kind === 'research_report' && message.payload"

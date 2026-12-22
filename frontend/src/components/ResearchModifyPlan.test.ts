@@ -747,6 +747,53 @@ describe('ResearchModifyPlan suggestions', () => {
     expect(has('research-plan-focus-loading')).toBe(true)
     wrapper.unmount()
   })
+
+  it('combines active works and suggested works inside one focus works area', async () => {
+    const wrapper = mountPlan({
+      ...plan,
+      works: [{ title: 'A Named Work', author: 'A. Writer', year: 1990, in_corpus: true }],
+      focusSuggestions: {
+        books: [{ title: 'The Wretched of the Earth', author: 'Frantz Fanon', year: 1961, in_corpus: true }],
+        articles: [],
+        summary: 'These works speak directly to the plan.',
+      },
+    })
+    await openBlock('works')
+    const combined = el('research-plan-focus-combined')
+    expect(combined.textContent).toContain('Active focus works')
+    expect(combined.textContent).toContain('A Named Work')
+    const sources = el('research-plan-sources')
+    expect(sources.contains(el('research-plan-suggestions'))).toBe(true)
+    expect(sources.contains(el('research-plan-focus-books'))).toBe(true)
+    expect(el('research-plan-suggestions').textContent).toContain('The Wretched of the Earth')
+    wrapper.unmount()
+  })
+
+  it('offers a button in the combined focus works area to open the right search panel', async () => {
+    const wrapper = mountPlan({ ...plan, works: [] })
+    await openBlock('works')
+    const combined = el('research-plan-focus-combined')
+    const button = combined.parentElement?.querySelector('[data-testid="research-plan-choose-works"]') as HTMLElement
+    expect(button).not.toBeNull()
+    await click('research-plan-choose-works')
+    expect(wrapper.emitted('browseWorks')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('asks for confirmation before removing an active focus work from the combined area', async () => {
+    const wrapper = mountPlan({
+      ...plan,
+      works: [{ title: 'A Named Work', author: 'A. Writer', year: 1990, in_corpus: true }],
+    })
+    await openBlock('works')
+    const combined = el('research-plan-focus-combined')
+    const remove = combined.querySelector('[data-testid="research-plan-remove-source"]') as HTMLElement
+    expect(remove).not.toBeNull()
+    remove.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await flushPromises()
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('A Named Work')
+    wrapper.unmount()
+  })
 })
 
 describe('ResearchModifyPlan actions', () => {

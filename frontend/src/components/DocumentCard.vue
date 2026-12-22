@@ -55,9 +55,27 @@ function onStar() {
 
 <template>
   <article
-    class="border-border bg-card hover:bg-muted/40 flex flex-col gap-1 rounded-lg border px-3 py-2 transition-colors"
+    class="border-border bg-card hover:bg-muted/40 relative flex flex-col gap-1 rounded-lg border py-2 pr-3 transition-colors"
+    :class="canAdd ? 'pl-11' : 'pl-3'"
     data-testid="document-card"
   >
+    <button
+      v-if="canAdd"
+      type="button"
+      class="absolute top-0 bottom-0 left-0 flex w-9 flex-col items-center justify-center rounded-l-lg border-r text-base font-semibold transition-colors focus-visible:ring-2 focus-visible:outline-none"
+      :class="
+        added
+          ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'
+          : 'border-blue-300 bg-blue-50 text-blue-800 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-200'
+      "
+      :aria-label="added ? `${document.title} is already added` : `Add ${document.title}`"
+      :aria-pressed="added"
+      :disabled="added"
+      :data-testid="added ? 'document-card-added' : 'document-card-add'"
+      @click="emit('add', document)"
+    >
+      <span aria-hidden="true">{{ added ? '✓' : '+' }}</span>
+    </button>
     <div class="flex items-start justify-between gap-2">
       <button
         type="button"
@@ -68,23 +86,6 @@ function onStar() {
         {{ document.title }}
       </button>
       <span class="flex shrink-0 items-center gap-1">
-        <button
-          v-if="canAdd"
-          type="button"
-          class="inline-flex size-6 items-center justify-center rounded-full border text-xs font-medium focus-visible:ring-2 focus-visible:outline-none"
-          :class="
-            added
-              ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'
-              : 'border-border hover:bg-muted'
-          "
-          :aria-label="added ? `${document.title} is already added` : `Add ${document.title}`"
-          :aria-pressed="added"
-          :disabled="added"
-          :data-testid="added ? 'document-card-added' : 'document-card-add'"
-          @click="emit('add', document)"
-        >
-          {{ added ? '✓' : '+' }}
-        </button>
         <span
           v-if="date"
           class="border-border bg-muted text-muted-foreground inline-flex items-center rounded-full border px-2 py-0.5 text-[0.7rem] leading-none font-medium tabular-nums"

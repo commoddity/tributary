@@ -379,11 +379,7 @@ const suggestedWorks = computed(() => {
   )
 })
 
-function addSuggested(work: PlanWork) {
-  stageAddition(work.title)
-}
-
-/** focusSuggestedBooks are suggested corpus books not already on the plan. */
+/** focusSuggestedBooks and focusSuggestedArticles are suggested corpus works not already on the plan. */
 const focusSuggestedBooks = computed(() => {
   const already = new Set(
     [...heldWorks.value.map((work) => work.title), ...addedSources.value].map((title) => title.toLowerCase()),
@@ -392,8 +388,6 @@ const focusSuggestedBooks = computed(() => {
     (work) => !already.has(work.title.trim().toLowerCase()),
   )
 })
-
-/** focusSuggestedArticles are suggested corpus articles not already on the plan. */
 const focusSuggestedArticles = computed(() => {
   const already = new Set(
     [...heldWorks.value.map((work) => work.title), ...addedSources.value].map((title) => title.toLowerCase()),
@@ -402,6 +396,25 @@ const focusSuggestedArticles = computed(() => {
     (work) => !already.has(work.title.trim().toLowerCase()),
   )
 })
+
+/** focusCount is the active plus staged focus works, shown on the section badge. */
+const focusCount = computed(() => heldWorks.value.length + addedSources.value.length)
+
+/** hasFocusPanelContent decides whether the merged Focus works area has anything to say. */
+const hasFocusPanelContent = computed(
+  () =>
+    suggestedWorks.value.length > 0 ||
+    focusSuggestedBooks.value.length > 0 ||
+    focusSuggestedArticles.value.length > 0 ||
+    Boolean(props.focusSuggestions?.summary) ||
+    Boolean(props.focusSuggestions?.none_reason) ||
+    Boolean(props.focusSuggestions?.loading),
+)
+
+/** addFocusWorkByTitle stages any work by title, from a suggestion or the sidebar. */
+function addFocusWorkByTitle(work: { title: string; author?: string; year?: number }) {
+  stageAddition(work.title)
+}
 
 function stageAddition(title: string) {
   const trimmed = title.trim()
@@ -711,21 +724,34 @@ function confirmStartDiscarding() {
       <PlanSection
         name="works"
         title="Focus works"
-        note="What the research reads."
-        :count="heldWorks.length + addedSources.length"
+        note="The works the research reads, with suggestions the library offers."
+        :count="focusCount"
         :open="openSection === 'works'"
         @open="chooseSection"
       >
         <div class="flex flex-col gap-2" data-testid="research-plan-sources">
-          <p class="text-muted-foreground text-xs">
-            {{
-              focusOnlyEffective
-                ? 'Searches these works and nothing else. Every claim cites one of them.'
-                : 'Searches the whole library, and reads these works as well, so the report may also cite what else it finds.'
-            }}
-          </p>
+          <div class="flex items-start justify-between gap-2">
+            <p class="text-muted-foreground text-xs">
+              {{
+                focusOnlyEffective
+                  ? 'Searches these works and nothing else. Every claim cites one of them.'
+                  : 'Searches the whole library, and reads these works as well, so the report may also cite what else it finds.'
+              }}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              class="shrink-0"
+              :disabled="busy"
+              data-testid="research-plan-choose-works"
+              @click="emit('browseWorks')"
+            >
+              <PlusIcon class="size-3.5" aria-hidden="true" /> Add works
+            </Button>
+          </div>
           <div
-            v-if="heldWorks.length + addedSources.length > 0"
+            v-if="focusCount > 0"
             class="border-border flex flex-col gap-1 rounded-md border px-2 py-1.5"
             data-testid="research-plan-focus-scope"
           >
@@ -761,13 +787,14 @@ function confirmStartDiscarding() {
             below to add a work it does have, or import the missing one first.
           </p>
 
-          <div class="flex flex-col gap-1.5" data-testid="research-plan-source-list">
+          <div class="border-border flex flex-col gap-1.5 rounded-md border p-2" data-testid="research-plan-focus-combined">
             <div class="flex items-center gap-2">
               <span class="text-muted-foreground shrink-0 text-[0.65rem] tracking-[0.12em] uppercase">
-                From the plan
+                Active focus works
               </span>
               <span class="border-border flex-1 border-t" />
             </div>
+            <div class="flex flex-col gap-1.5" data-testid="research-plan-source-list">
             <ul v-if="planWorks.length > 0 || readerWorks.length > 0" class="flex flex-col gap-1">
               <li
                 v-for="work in [...planWorks, ...readerWorks]"
@@ -791,18 +818,48 @@ function confirmStartDiscarding() {
               </li>
             </ul>
             <p v-else class="text-muted-foreground text-xs italic" data-testid="research-plan-no-sources">
-              The plan names no works. The search ranges over the whole library.
+              No focus works yet. The search ranges over the whole library.
             </p>
+
+            <div
+              v-if="addedSources.length > 0"
+              class="border-border flex flex-col gap-1.5 border-t pt-2"
+              data-testid="research-plan-added-sources"
+            >
+              <span class="text-muted-foreground text-[0.65rem] tracking-[0.12em] uppercase">
+                Will be added
+              </span>
+              <ul class="flex flex-wrap gap-1">
+                <li
+                  v-for="title in addedSources"
+                  :key="'added-' + title"
+                  class="border-border bg-background flex items-center gap-1 rounded-full border border-dashed px-2 py-0.5 text-xs"
+                  data-testid="research-plan-added-source"
+                >
+                  <span class="italic">{{ title }}</span>
+                  <button
+                    type="button"
+                    :aria-label="`Undo adding ${title}`"
+                    :disabled="busy"
+                    data-testid="research-plan-undo-add"
+                    @click="undoAddition(title)"
+                  >
+                    ×
+                  </button>
+                </li>
+              </ul>
+            </div>
+            </div>
           </div>
 
           <div
-            v-if="suggestedWorks.length > 0 || (focusSuggestions?.books?.length ?? 0) > 0 || (focusSuggestions?.articles?.length ?? 0) > 0 || focusSuggestions?.none_reason || focusSuggestions?.loading"
-            class="flex flex-col gap-1.5"
+            v-if="hasFocusPanelContent"
+            class="border-border flex flex-col gap-1.5 rounded-md border p-2"
             data-testid="research-plan-suggestions"
           >
             <div class="flex items-center gap-2">
               <span class="text-muted-foreground shrink-0 text-[0.65rem] tracking-[0.12em] uppercase">
-                Suggested focus works
+                Suggested from the library
               </span>
               <span class="border-border flex-1 border-t" />
             </div>
@@ -838,7 +895,7 @@ function confirmStartDiscarding() {
                     :aria-label="`Add ${work.title} as a focus work`"
                     :disabled="busy"
                     data-testid="research-plan-focus-add-book"
-                    @click="stageAddition(work.title)"
+                    @click="addFocusWorkByTitle(work)"
                   >
                     +
                   </button>
@@ -860,7 +917,7 @@ function confirmStartDiscarding() {
                     :aria-label="`Add ${work.title} as a focus work`"
                     :disabled="busy"
                     data-testid="research-plan-focus-add-article"
-                    @click="stageAddition(work.title)"
+                    @click="addFocusWorkByTitle(work)"
                   >
                     +
                   </button>
@@ -874,61 +931,12 @@ function confirmStartDiscarding() {
                   class="border-border hover:bg-muted rounded-full border px-2 py-0.5 text-xs"
                   :title="work.author ? `${work.title} — ${work.author}` : work.title"
                   :disabled="busy"
-                  @click="addSuggested(work)"
+                  @click="addFocusWorkByTitle(work)"
                 >
                   + {{ work.title }}
                 </button>
               </li>
             </ul>
-          </div>
-
-          <div
-            v-if="addedSources.length > 0"
-            class="border-border flex flex-col gap-1.5 border-t pt-2"
-            data-testid="research-plan-added-sources"
-          >
-            <span class="text-muted-foreground text-[0.65rem] tracking-[0.12em] uppercase">
-              Will be added
-            </span>
-            <ul class="flex flex-wrap gap-1">
-              <li
-                v-for="title in addedSources"
-                :key="'added-' + title"
-                class="border-border bg-background flex items-center gap-1 rounded-full border border-dashed px-2 py-0.5 text-xs"
-                data-testid="research-plan-added-source"
-              >
-                <span class="italic">{{ title }}</span>
-                <button
-                  type="button"
-                  :aria-label="`Undo adding ${title}`"
-                  :disabled="busy"
-                  data-testid="research-plan-undo-add"
-                  @click="undoAddition(title)"
-                >
-                  ×
-                </button>
-              </li>
-            </ul>
-          </div>
-
-          <div class="flex flex-col gap-1.5">
-            <div class="flex items-center gap-2">
-              <span class="text-muted-foreground shrink-0 text-[0.65rem] tracking-[0.12em] uppercase">
-                Search the library
-              </span>
-              <span class="border-border flex-1 border-t" />
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              class="self-start"
-              :disabled="busy"
-              data-testid="research-plan-choose-works"
-              @click="emit('browseWorks')"
-            >
-              Search works in right panel
-            </Button>
           </div>
         </div>
       </PlanSection>
