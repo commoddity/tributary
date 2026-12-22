@@ -19,7 +19,8 @@ describe('DocumentCard add tab', () => {
       props: { document: doc, canAdd: true, added: false },
     })
     const tab = wrapper.get('[data-testid="document-card-add"]')
-    expect(tab.text()).toBe('ADD FOCUS')
+    expect(tab.text()).toBe('+ ADD FOCUS')
+    expect(tab.find('span.rotate-90 span').text()).toBe('+')
     expect(tab.attributes('title')).toBe(`Add ${doc.title} as a focus work`)
     expect(tab.attributes('aria-label')).toBe(`Add ${doc.title} as a focus work`)
     expect(tab.classes()).toContain('absolute')

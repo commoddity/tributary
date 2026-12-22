@@ -76,7 +76,10 @@ function onStar() {
       @click="emit('add', document)"
     >
       <span v-if="added" aria-hidden="true">✓</span>
-      <span v-else aria-hidden="true" class="rotate-90 whitespace-nowrap select-none">ADD FOCUS</span>
+      <span v-else aria-hidden="true" class="flex rotate-90 items-center gap-0.5 whitespace-nowrap select-none">
+        <span aria-hidden="true" class="text-[0.8rem] leading-none">+</span>
+        ADD FOCUS
+      </span>
     </button>
     <div class="flex items-start justify-between gap-2">
       <button
