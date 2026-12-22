@@ -50,7 +50,8 @@ type Plan struct {
 	Concepts     []Concept     `json:"concepts"`
 	Relations    []Relation    `json:"relations"`
 	// FocusOnly confines every search to the plan's named works.
-	FocusOnly bool `json:"focus_only,omitempty"`
+	FocusOnly        bool              `json:"focus_only,omitempty"`
+	FocusSuggestions *FocusSuggestions `json:"focus_suggestions,omitempty"`
 }
 
 // SubQuestion is one line of inquiry and the queries harvest will run later.

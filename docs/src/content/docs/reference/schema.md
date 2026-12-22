@@ -264,6 +264,9 @@ erDiagram
         string writing
         string kind
         string payload
+        string started_at
+        string finished_at
+        int duration_ms
     }
     sections {
         int id PK

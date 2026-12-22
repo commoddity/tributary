@@ -290,6 +290,9 @@ type ResearchTrace struct {
 	Turn          int32
 	Kind          string
 	Payload       []byte
+	StartedAt     pgtype.Timestamptz
+	FinishedAt    pgtype.Timestamptz
+	DurationMs    int64
 }
 
 type Section struct {

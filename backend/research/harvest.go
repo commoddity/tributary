@@ -446,6 +446,7 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 		d.step(job, sub, "searching", fmt.Sprintf("Searching for “%s”", clip(query, 70)), map[string]any{
 			"query": query, "turn": call + 1,
 		})
+		queryStarted := time.Now().UTC()
 		var resp search.SearchResponse
 		var gerr error
 		if perWork {
@@ -453,10 +454,12 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 		} else {
 			resp, gerr = d.Retriever.Search(ctx, req)
 		}
+		queryFinished := time.Now().UTC()
 		if gerr != nil {
 			d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
 				Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: call + 1, Kind: "query",
-				Payload: map[string]any{"query": query, "limit": candidates, "document_ids": scopeIDs, "error": gerr.Error()},
+				Payload:   map[string]any{"query": query, "limit": candidates, "document_ids": scopeIDs, "error": gerr.Error()},
+				StartedAt: queryStarted, FinishedAt: queryFinished,
 			})
 			return kept, dropped, gerr
 		}
@@ -466,17 +469,12 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 				"query": query, "limit": candidates, "document_ids": scopeIDs,
 				"returned": len(resp.Hits),
 			},
+			StartedAt: queryStarted, FinishedAt: queryFinished,
 		})
 		extra := d.selectedWorkHits(ctx, job, query, extraWorks, resp.Hits)
 		resp.Hits = interleavedHits(resp.Hits, extra)
 		if len(extraWorks) > 0 {
-			d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
-				Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: call + 1, Kind: "query",
-				Payload: map[string]any{
-					"query": query, "extra_document_ids": extraWorks,
-					"returned": len(extra), "shown": traceHits(extra),
-				},
-			})
+			recordExtraWorksTrace(ctx, d.Trace, d.Log, job, sub, call+1, query, extraWorks, extra)
 		}
 		if len(resp.Hits) == 0 && len(scopeIDs) > 0 && !strictScope {
 			resp, gerr = d.Retriever.Search(ctx, search.SearchRequest{
@@ -513,6 +511,7 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 		shortlist := shortlistPrompt(prompt, job, sub, method, glossary, query, resp.Hits, d.StandingQuestion, shapeFor(plan.Method).everyWorkRead)
 		budget := shortlistTokens(len(shortlist))
 		zero := 0.0
+		shortlistStarted := time.Now().UTC()
 		choice, gerr := d.Model.Generate(ctx, model.GenerateRequest{
 			Messages:        []model.Message{{Role: "user", Content: shortlist}},
 			MaxTokens:       budget,
@@ -525,7 +524,8 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 		if gerr != nil {
 			d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
 				Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: call + 1, Kind: "shortlist",
-				Payload: map[string]any{"prompt": shortlist, "error": gerr.Error()},
+				Payload:   map[string]any{"prompt": shortlist, "error": gerr.Error()},
+				StartedAt: shortlistStarted, FinishedAt: time.Now().UTC(),
 			})
 			return kept, dropped, gerr
 		}
@@ -546,7 +546,8 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 			if gerr != nil {
 				d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
 					Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: call + 1, Kind: "shortlist",
-					Payload: map[string]any{"prompt": shortlist, "retry": true, "error": gerr.Error()},
+					Payload:   map[string]any{"prompt": shortlist, "retry": true, "error": gerr.Error()},
+					StartedAt: shortlistStarted, FinishedAt: time.Now().UTC(),
 				})
 				return kept, dropped, gerr
 			}
@@ -563,6 +564,7 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 					"prompt": shortlist, "answer": choice.Text, "finish": choice.FinishReason,
 					"usage": choice.Usage, "fallback": traceHits(fallback),
 				},
+				StartedAt: shortlistStarted, FinishedAt: time.Now().UTC(),
 			})
 			if len(fallback) > 0 {
 				readKept, readDropped, readErr := readAndStore(ctx, d, prompt, job, sub, method, glossary, fallback, call+1)
@@ -584,6 +586,7 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 				"prompt": shortlist, "answer": choice.Text, "finish": choice.FinishReason,
 				"usage": choice.Usage, "chosen": traceHits(wanted),
 			},
+			StartedAt: shortlistStarted, FinishedAt: time.Now().UTC(),
 		})
 		if choice.FinishReason == "length" && len(wanted) > 0 {
 			d.logInfo("research_harvest", "outcome", "shortlist_salvaged", "job_id", job.ID.String(),
@@ -643,6 +646,7 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 		map[string]any{"reading": len(chosen), "works": titlesOf(chosen)})
 	texts := d.chunkTexts(ctx, chosen)
 	prompt := readPrompt(base, job, sub, method, glossary, chosen, d.StandingQuestion, texts)
+	readStarted := time.Now().UTC()
 	answer, err := d.Model.Generate(ctx, model.GenerateRequest{
 		Messages:   []model.Message{{Role: "user", Content: prompt}},
 		MaxTokens:  readTokens(len(prompt)),
@@ -652,7 +656,8 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 	if err != nil {
 		d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
 			Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: turn, Kind: "read",
-			Payload: map[string]any{"prompt": prompt, "chosen": traceHits(chosen), "error": err.Error()},
+			Payload:   map[string]any{"prompt": prompt, "chosen": traceHits(chosen), "error": err.Error()},
+			StartedAt: readStarted, FinishedAt: time.Now().UTC(),
 		})
 		return 0, 0, err
 	}
@@ -670,7 +675,8 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 		if err != nil {
 			d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
 				Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: turn, Kind: "read",
-				Payload: map[string]any{"prompt": prompt, "chosen": traceHits(chosen), "retry": true, "error": err.Error()},
+				Payload:   map[string]any{"prompt": prompt, "chosen": traceHits(chosen), "retry": true, "error": err.Error()},
+				StartedAt: readStarted, FinishedAt: time.Now().UTC(),
 			})
 			return 0, 0, err
 		}
@@ -682,6 +688,7 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 					"usage": answer.Usage, "chosen": traceHits(chosen), "retry": true,
 					"error": "the evidence answer was cut off at the output budget",
 				},
+				StartedAt: readStarted, FinishedAt: time.Now().UTC(),
 			})
 			return 0, 0, fmt.Errorf("research: the evidence answer was cut off at the output budget; raise it")
 		}
@@ -693,6 +700,7 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 			"prompt": prompt, "answer": answer.Text, "finish": answer.FinishReason,
 			"usage": answer.Usage, "chosen": traceHits(chosen), "parse_error": perr != nil,
 		},
+		StartedAt: readStarted, FinishedAt: time.Now().UTC(),
 	})
 	if perr != nil {
 		return 0, 1, nil
@@ -1183,4 +1191,14 @@ func clip(s string, n int) string {
 		return s
 	}
 	return s[:n] + "…"
+}
+
+func recordExtraWorksTrace(ctx context.Context, trace TraceFunc, log *slog.Logger, job store.ResearchJob, sub SubQuestion, turn int, query string, extraWorks []int64, extra []search.Hit) {
+	trace.record(ctx, log, job.ID, TraceEvent{
+		Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: turn, Kind: "query",
+		Payload: map[string]any{
+			"query": query, "extra_document_ids": extraWorks,
+			"returned": len(extra), "shown": traceHits(extra),
+		},
+	})
 }

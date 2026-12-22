@@ -12,13 +12,20 @@ import (
 )
 
 const insertResearchTrace = `-- name: InsertResearchTrace :exec
-INSERT INTO research_trace (job_id, stage, sub_question_id, turn, kind, payload)
-VALUES ($1, $2, $3,
-  $4, $5, $6::jsonb)
+INSERT INTO research_trace (
+  job_id, started_at, finished_at, duration_ms, stage, sub_question_id, turn, kind, payload
+)
+VALUES (
+  $1, $2, $3, $4,
+  $5, $6, $7, $8, $9::jsonb
+)
 `
 
 type InsertResearchTraceParams struct {
 	JobID         pgtype.UUID
+	StartedAt     pgtype.Timestamptz
+	FinishedAt    pgtype.Timestamptz
+	DurationMs    int64
 	Stage         string
 	SubQuestionID string
 	Turn          int32
@@ -29,6 +36,9 @@ type InsertResearchTraceParams struct {
 func (q *Queries) InsertResearchTrace(ctx context.Context, arg InsertResearchTraceParams) error {
 	_, err := q.db.Exec(ctx, insertResearchTrace,
 		arg.JobID,
+		arg.StartedAt,
+		arg.FinishedAt,
+		arg.DurationMs,
 		arg.Stage,
 		arg.SubQuestionID,
 		arg.Turn,
@@ -39,7 +49,7 @@ func (q *Queries) InsertResearchTrace(ctx context.Context, arg InsertResearchTra
 }
 
 const listResearchTrace = `-- name: ListResearchTrace :many
-SELECT id, at, stage, sub_question_id, turn, kind, payload
+SELECT id, at, started_at, finished_at, duration_ms, stage, sub_question_id, turn, kind, payload
 FROM research_trace
 WHERE job_id = $1
 ORDER BY id
@@ -48,6 +58,9 @@ ORDER BY id
 type ListResearchTraceRow struct {
 	ID            int64
 	At            pgtype.Timestamptz
+	StartedAt     pgtype.Timestamptz
+	FinishedAt    pgtype.Timestamptz
+	DurationMs    int64
 	Stage         string
 	SubQuestionID string
 	Turn          int32
@@ -67,6 +80,9 @@ func (q *Queries) ListResearchTrace(ctx context.Context, jobID pgtype.UUID) ([]L
 		if err := rows.Scan(
 			&i.ID,
 			&i.At,
+			&i.StartedAt,
+			&i.FinishedAt,
+			&i.DurationMs,
 			&i.Stage,
 			&i.SubQuestionID,
 			&i.Turn,

@@ -23,6 +23,16 @@ type ConversationWriter interface {
 	ResearchJobConversation(ctx context.Context, jobID uuid.UUID) (uuid.UUID, bool)
 }
 
+// FocusSuggestions are candidate focus works the corpus search found for a plan,
+// split into books and articles so the reader can decide which to add.
+type FocusSuggestions struct {
+	Books      []planWork `json:"books"`
+	Articles   []planWork `json:"articles"`
+	Summary    string     `json:"summary,omitempty"`
+	Loading    bool       `json:"loading,omitempty"`
+	NoneReason string     `json:"none_reason,omitempty"`
+}
+
 // planPayload is what the chat view renders for a plan turn.
 type planPayload struct {
 	JobID        string              `json:"job_id"`
@@ -38,6 +48,9 @@ type planPayload struct {
 	// investigate.
 	Works  []planWork `json:"works,omitempty"`
 	Expect []planWork `json:"expect,omitempty"`
+	// FocusSuggestions are corpus works not already named in the plan, with a
+	// generated rationale for adding them.
+	FocusSuggestions *FocusSuggestions `json:"focus_suggestions,omitempty"`
 	// Scoped is whether the harvest will read only these works.
 	Scoped bool `json:"scoped,omitempty"`
 	// FocusOnly is the reader's own choice to confine the search to the named works.
@@ -214,6 +227,7 @@ func (s *Service) planPayload(ctx context.Context, job store.ResearchJob, plan P
 	payload.Scoped = scope != nil
 	payload.FocusOnly = plan.FocusOnly
 	payload.Expect = s.expectedSources(ctx, plan, scope, job.Scope)
+	payload.FocusSuggestions = plan.FocusSuggestions
 	payload.Scope = planScopeOf(job.Scope)
 	if len(plan.SubQuestions) > 0 {
 		payload.SubQuestions = make([]planSubQuestion, 0, len(plan.SubQuestions))

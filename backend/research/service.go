@@ -1117,6 +1117,7 @@ func (s *Service) planStep(ctx context.Context, job store.ResearchJob) (StepResu
 	}
 	plan = mergeFocusWorks(plan, job.FocusWorks)
 	plan.FocusOnly = job.FocusOnly
+	plan.FocusSuggestions = s.suggestFocusWorks(ctx, job, plan)
 	s.Trace.record(ctx, s.Log, job.ID, TraceEvent{Stage: string(Planning), Kind: "plan_accepted", Payload: plan})
 	raw, err := json.Marshal(plan)
 	if err != nil {
@@ -1129,6 +1130,20 @@ func (s *Service) planStep(ctx context.Context, job store.ResearchJob) (StepResu
 		s.Log.Warn("research_conversation", "outcome", "failed", "operation", "plan_turn", "job_id", job.ID.String())
 	}
 	return StepResult{Next: AwaitingReview, Plan: raw}, nil
+}
+
+func focusChanged(before, after Plan) bool {
+	left := append([]string{}, namedPlanWorks(before)...)
+	right := append([]string{}, namedPlanWorks(after)...)
+	if len(left) != len(right) {
+		return true
+	}
+	for i := range left {
+		if !strings.EqualFold(strings.TrimSpace(left[i]), strings.TrimSpace(right[i])) {
+			return true
+		}
+	}
+	return false
 }
 
 // mergeFocusWorks adds the works the reader pinned to a plan the model drafted.
@@ -1321,6 +1336,11 @@ func (s *Service) UpdatePlan(ctx context.Context, owner string, id uuid.UUID, re
 	if err != nil {
 		return View{}, err
 	}
+	if focusChanged(stored, plan) {
+		plan.FocusSuggestions = s.suggestFocusWorks(ctx, job, plan)
+	} else {
+		plan.FocusSuggestions = stored.FocusSuggestions
+	}
 	raw, err := json.Marshal(plan)
 	if err != nil {
 		return View{}, err
@@ -1416,6 +1436,7 @@ func (s *Service) EditPlan(ctx context.Context, owner string, id uuid.UUID, inst
 	if !contains(s.MethodNames, revised.Method) {
 		return View{}, "", fmt.Errorf("research: unknown method %q", revised.Method)
 	}
+	revised.FocusSuggestions = s.suggestFocusWorks(ctx, job, revised)
 	raw, err := json.Marshal(revised)
 	if err != nil {
 		return View{}, "", err

@@ -38,11 +38,12 @@ type Bundle struct {
 }
 
 type BundleMeta struct {
-	Version      string      `json:"version"`
-	GeneratedAt  time.Time   `json:"generated_at"`
-	Conversation string      `json:"conversation_id"`
-	Owner        string      `json:"owner_subject"`
-	Knobs        BundleKnobs `json:"knobs"`
+	Version      string        `json:"version"`
+	GeneratedAt  time.Time     `json:"generated_at"`
+	Conversation string        `json:"conversation_id"`
+	Owner        string        `json:"owner_subject"`
+	Knobs        BundleKnobs   `json:"knobs"`
+	Timing       *BundleTiming `json:"timing,omitempty"`
 }
 
 // BundleKnobs restates the settings that shaped the run. They are read from the
@@ -152,6 +153,7 @@ type BundleJob struct {
 	Reports        []BundleReport    `json:"reports"`
 	Events         []BundleEvent     `json:"events"`
 	Trace          []BundleTrace     `json:"trace"`
+	Timing         *BundleTiming     `json:"timing,omitempty"`
 	PromptVersions map[string]string `json:"prompt_versions,omitempty"`
 }
 
@@ -159,11 +161,74 @@ type BundleJob struct {
 type BundleTrace struct {
 	ID            int64           `json:"id"`
 	At            time.Time       `json:"at"`
+	StartedAt     time.Time       `json:"started_at"`
+	FinishedAt    time.Time       `json:"finished_at"`
+	DurationMS    int64           `json:"duration_ms"`
 	Stage         string          `json:"stage"`
 	SubQuestionID string          `json:"sub_question_id,omitempty"`
 	Turn          int             `json:"turn,omitempty"`
 	Kind          string          `json:"kind"`
 	Payload       json.RawMessage `json:"payload"`
+}
+
+// BundleTiming is the wall-clock breakdown of a job's trace, so a slow turn can
+// be attributed to a stage, a call kind, or a gap between events without hand
+// scanning the trace.
+type BundleTiming struct {
+	TotalMS        int64               `json:"total_ms"`
+	SpanMS         int64               `json:"span_ms"`
+	IdleMS         int64               `json:"idle_ms"`
+	WallMS         int64               `json:"wall_ms"`
+	Stages         []BundleStageTiming `json:"stages"`
+	Kinds          []BundleKindTiming  `json:"kinds"`
+	Slowest        []BundleTraceTiming `json:"slowest"`
+	Gaps           []BundleGap         `json:"gaps"`
+	CriticalPathMS int64               `json:"critical_path_ms"`
+}
+
+// BundleStageTiming is one stage's total and slowest span.
+type BundleStageTiming struct {
+	Stage   string `json:"stage"`
+	Count   int    `json:"count"`
+	TotalMS int64  `json:"total_ms"`
+	MaxMS   int64  `json:"max_ms"`
+	AvgMS   int64  `json:"avg_ms"`
+}
+
+// BundleKindTiming is one call kind's total and slowest span.
+type BundleKindTiming struct {
+	Stage   string `json:"stage"`
+	Kind    string `json:"kind"`
+	Count   int    `json:"count"`
+	TotalMS int64  `json:"total_ms"`
+	MaxMS   int64  `json:"max_ms"`
+	AvgMS   int64  `json:"avg_ms"`
+}
+
+// BundleTraceTiming is one slow span, clipped for a summary list.
+type BundleTraceTiming struct {
+	ID            int64     `json:"id"`
+	Stage         string    `json:"stage"`
+	Kind          string    `json:"kind"`
+	SubQuestionID string    `json:"sub_question_id,omitempty"`
+	Turn          int       `json:"turn,omitempty"`
+	DurationMS    int64     `json:"duration_ms"`
+	StartedAt     time.Time `json:"started_at"`
+	FinishedAt    time.Time `json:"finished_at"`
+}
+
+// BundleGap is the quiet time between two consecutive trace spans. A large gap
+// names work that a span did not cover (or queueing between steps).
+type BundleGap struct {
+	FromID       int64     `json:"from_id"`
+	ToID         int64     `json:"to_id"`
+	FromStage    string    `json:"from_stage"`
+	ToStage      string    `json:"to_stage"`
+	FromKind     string    `json:"from_kind"`
+	ToKind       string    `json:"to_kind"`
+	FromFinished time.Time `json:"from_finished_at"`
+	ToStarted    time.Time `json:"to_started_at"`
+	DurationMS   int64     `json:"duration_ms"`
 }
 
 // BundleEvidence is one kept passage as the bundle carries it, with the whole
@@ -288,6 +353,7 @@ func (s *Service) DebugBundle(ctx context.Context, owner string, conversationID 
 		}
 		out.Jobs = append(out.Jobs, bundled)
 	}
+	out.Meta.Timing = combineTiming(out.Jobs)
 	return out, nil
 }
 
@@ -325,6 +391,7 @@ func (s *Service) DebugJobBundle(ctx context.Context, jobID uuid.UUID) (Bundle, 
 		return Bundle{}, err
 	}
 	out.Jobs = append(out.Jobs, bundled)
+	out.Meta.Timing = combineTiming(out.Jobs)
 	return out, nil
 }
 
@@ -410,10 +477,12 @@ func bundleJob(ctx context.Context, db DebugStore, job store.ResearchJob) (Bundl
 	}
 	for _, ev := range trace {
 		out.Trace = append(out.Trace, BundleTrace{
-			ID: ev.ID, At: ev.At, Stage: ev.Stage, SubQuestionID: ev.SubQuestionID,
+			ID: ev.ID, At: ev.At, StartedAt: ev.StartedAt, FinishedAt: ev.FinishedAt,
+			DurationMS: ev.DurationMS, Stage: ev.Stage, SubQuestionID: ev.SubQuestionID,
 			Turn: ev.Turn, Kind: ev.Kind, Payload: ev.Payload,
 		})
 	}
+	out.Timing = summarizeTrace(out.Trace)
 	return out, nil
 }
 
