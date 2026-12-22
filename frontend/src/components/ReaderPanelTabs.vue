@@ -18,11 +18,16 @@ const props = defineProps<{
   charEnd?: number
   startMs?: number
   navigation?: 'external' | 'local'
+  /** addTarget names the active context the + button on cards adds a work to. */
+  addTarget?: 'setup' | 'plan' | 'continue' | ''
+  /** addedTitles are titles already staged in the active context, shown as added. */
+  addedTitles?: string[]
 }>()
 
 const emit = defineEmits<{
   navigate: [sectionPath: string[]]
   openDocument: [document: BrowseDocument]
+  addWork: [title: string]
 }>()
 
 const tabs: { key: ReaderTab; label: string }[] = [
@@ -156,7 +161,10 @@ function onToggleRead() {
       role="tabpanel"
       aria-label="Search and browse"
       data-testid="reader-tabpanel-browse"
+      :add-target="addTarget"
+      :added-titles="addedTitles"
       @open-document="openDocument"
+      @add-work="emit('addWork', $event)"
     />
 
     <!-- Tab 3: Favourites -->
@@ -165,7 +173,10 @@ function onToggleRead() {
       role="tabpanel"
       aria-label="Favourites"
       data-testid="reader-tabpanel-favourites"
+      :add-target="addTarget"
+      :added-titles="addedTitles"
       @open-document="openDocument"
+      @add-work="emit('addWork', $event)"
       @removed="onRemoved"
     />
   </div>

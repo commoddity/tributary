@@ -128,6 +128,14 @@ export type ResearchTurnPayload = {
     year?: number;
     in_corpus: boolean;
   }[];
+  /** Suggested focus works the corpus search found, split into books and articles. */
+  focus_suggestions?: {
+    books?: { title: string; author?: string; year?: number; in_corpus?: boolean }[];
+    articles?: { title: string; author?: string; year?: number; in_corpus?: boolean }[];
+    summary?: string;
+    loading?: boolean;
+    none_reason?: string;
+  };
   continues?: string;
   /** True on a report that merges every earlier report in the thread. */
   compiled?: boolean;

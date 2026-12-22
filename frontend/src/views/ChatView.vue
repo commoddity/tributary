@@ -65,6 +65,7 @@ import { researchDetail } from '@/lib/research-narration'
 import { mergeRevisions } from '@/lib/report-view'
 import { newsModeOf, scopeSummary, type NewsMode } from '@/lib/scope-summary'
 import { useConversation } from '@/composables/useConversation'
+import { setReaderTab } from '@/composables/useReaderTab'
 import { usePanelLayout, type PanelSide } from '@/composables/usePanelLayout'
 import { useSourcePane } from '@/composables/useSourcePane'
 import { useToast } from '@/composables/useToast'
@@ -233,12 +234,6 @@ const scopeSourceSearching = ref(false)
 const suggestions = ref<SuggestionPools>({})
 
 const startReady = ref(false)
-
-/** Matches for the Modify plan panel's Sources control. */
-const sourceResults = ref<SourceOption[]>([])
-const sourceTotal = ref(0)
-const sourceMatched = ref(0)
-const sourceSearching = ref(false)
 
 const { show: showToast } = useToast()
 
@@ -1007,16 +1002,6 @@ async function findWorks(
   }
 }
 
-async function searchPlanSources(query: string, page: number) {
-  sourceSearching.value = true
-  const held = (activePlan.value?.payload?.works ?? []).map((work) => work.title)
-  const found = await findWorks(query, [], page, [...held, ...stagedAdded.value])
-  sourceResults.value = found.sources
-  sourceTotal.value = found.total
-  sourceMatched.value = found.matched
-  sourceSearching.value = false
-}
-
 async function searchScopeSources(query: string, kinds: string[], page: number) {
   scopeSourceSearching.value = true
   const found = await findWorks(query, kinds, page, [...scopeWorks.value])
@@ -1260,6 +1245,49 @@ const inheritedMethod = ref('')
 /** focusWorks are works the reader added to this follow-up, by title. */
 const focusWorks = ref<string[]>([])
 
+/** planStagedSources are focus works staged for the active plan modification. */
+const planStagedSources = ref<string[]>([])
+
+/** activeAddTarget names which context the right sidebar's + button stages a work into. */
+const activeAddTarget = ref<'setup' | 'plan' | 'continue' | ''>('')
+
+/** openRightBrowseFor opens the right sidebar on the Search/Browse tab for a context. */
+function openRightBrowseFor(target: 'setup' | 'plan' | 'continue') {
+  activeAddTarget.value = target
+  rightCollapsed.value = false
+  setReaderTab('browse')
+}
+
+/** addWorkFromSidebar stages a work title into the active context. */
+function addWorkFromSidebar(title: string) {
+  const trimmed = title.trim()
+  if (trimmed === '') return
+  if (activeAddTarget.value === 'continue') {
+    addFocusWork(trimmed)
+    return
+  }
+  if (activeAddTarget.value === 'plan') {
+    stagePlanAddition(trimmed)
+    return
+  }
+  if (activeAddTarget.value === 'setup' && !scopeWorks.value.includes(trimmed)) {
+    scopeWorks.value = [...scopeWorks.value, trimmed]
+  }
+}
+
+/** stagePlanAddition adds a title to the plan modification staged additions. */
+function stagePlanAddition(title: string) {
+  if (!planStagedSources.value.some((t) => t.toLowerCase() === title.toLowerCase())) {
+    planStagedSources.value = [...planStagedSources.value, title]
+  }
+}
+
+/** addPlanWorkFromCard stages a suggested work for the active plan and opens its editor. */
+function addPlanWorkFromCard(_jobId: string, title: string) {
+  stagePlanAddition(title)
+  dockOpen.value = true
+}
+
 /**
  * focusOnly is the panel's scope switch: on, only the listed works are searched; off,
  * they are read as well as the corpus.
@@ -1292,15 +1320,6 @@ function addFocusWork(title: string) {
 
 function removeFocusWork(title: string) {
   focusWorks.value = focusWorks.value.filter((work) => work !== title)
-}
-
-/** followUpSources is the work search behind the panel's picker, which lists the first
- * page only: it is a short "add one" list, not the full browser the dialog offers. */
-const followUpSources = ref<SourceOption[]>([])
-
-async function searchFollowUpSources(query: string) {
-  const found = await findWorks(query, [], 1, [...focusWorks.value])
-  followUpSources.value = found.sources
 }
 
 const actionPill = 'inline-flex shrink-0 items-center whitespace-nowrap px-3 text-sm transition-colors'
@@ -1492,6 +1511,50 @@ const dockContext = computed<'none' | 'setup' | 'plan' | 'continue'>(() => {
 
 watch(hideScopeStrip, (hidden) => {
   if (hidden) dockOpen.value = false
+})
+
+/** continueDockDisabled locks the Continue report strip in Clarify mode. */
+const continueDockDisabled = computed(
+  () => dockContext.value === 'continue' && followUpAction.value === 'clarify',
+)
+
+/** savedContinueOpen remembers whether the continue panel was open before Clarify hid it. */
+const savedContinueOpen = ref(false)
+
+watch(continueDockDisabled, (disabled) => {
+  if (disabled) {
+    savedContinueOpen.value = dockOpen.value
+    if (dockOpen.value) dockOpen.value = false
+    return
+  }
+  if (savedContinueOpen.value) {
+    dockOpen.value = true
+    savedContinueOpen.value = false
+  }
+})
+
+/** addTarget derives which context the right sidebar's + button stages into. */
+const addTarget = computed<'setup' | 'plan' | 'continue' | ''>(() => {
+  if (dockContext.value === 'continue' && followUpAction.value === 'further') return 'continue'
+  if (dockContext.value === 'plan') return 'plan'
+  if (dockContext.value === 'setup') return 'setup'
+  return ''
+})
+
+watch(
+  addTarget,
+  (target) => {
+    activeAddTarget.value = target
+  },
+  { immediate: true },
+)
+
+/** addedTitles are works already staged in the active add context. */
+const addedTitles = computed<string[]>(() => {
+  if (addTarget.value === 'continue') return focusWorks.value
+  if (addTarget.value === 'plan') return planStagedSources.value
+  if (addTarget.value === 'setup') return scopeWorks.value
+  return []
 })
 
 // The setup strip is one of the two actions the tip names, so opening it has been acted on.
@@ -2540,11 +2603,13 @@ function answerError(message: string): string {
                     :scoped="message.payload.scoped ?? false"
                     :focus-only="message.payload.focus_only ?? false"
                     :expected="message.payload.expect ?? []"
+                    :focus-suggestions="message.payload.focus_suggestions ?? null"
                     :relations="message.payload.relations ?? []"
                     :spent="planSpent(message.payload)"
                     :failed="planStopped(message.payload)"
                     :pending-added="isActivePlan(message.payload) ? stagedAdded : []"
                     :pending-removed="isActivePlan(message.payload) ? stagedRemoved : []"
+                    @add-work="(title) => addPlanWorkFromCard(message.payload!.job_id, title)"
                   />
                   <ResearchReportMessage
                     v-else-if="message.kind === 'research_report' && message.payload"
@@ -2708,14 +2773,13 @@ function answerError(message: string): string {
           :works="activePlan.payload?.works ?? []"
           :focus-only="activePlan.payload?.focus_only ?? false"
           :suggestions="activePlan.payload?.expect ?? []"
+          :focus-suggestions="activePlan.payload?.focus_suggestions ?? null"
+          :staged-sources="planStagedSources"
           :busy="streaming"
-          :source-results="sourceResults"
-          :source-searching="sourceSearching"
-          :source-total="sourceTotal"
-          :source-matched="sourceMatched"
           @start="submitPlanResearch(activePlan.payload!.job_id, (activePlan.payload?.sub_questions ?? []).length)"
           @modify="(change) => applyPlanChange(activePlan!.payload!.job_id, change)"
-          @search-sources="searchPlanSources"
+          @browse-works="openRightBrowseFor('plan')"
+          @update:staged-sources="planStagedSources = $event"
           @update:staged-method="planStagedMethod = $event"
         />
         <!-- The continue panel takes the row the plan editor uses, above the prompt, so
@@ -2735,13 +2799,13 @@ function answerError(message: string): string {
             :focus-works="focusWorks"
             :focus-only="focusOnly"
             :compare-ids="comparePair"
-            :source-results="followUpSources"
             :busy="clarifying || streaming"
             :aim-limit="followUpAction === 'clarify' ? tickCapClarify : 99"
+            :disabled="continueDockDisabled"
+            disabled-tip="Clarify only asks a question about the report; switch to Research more to choose aims, focus works, or comparisons"
             @update:aims="aims = $event"
-            @add-work="addFocusWork"
             @remove-work="removeFocusWork"
-            @search-works="searchFollowUpSources"
+            @browse-works="openRightBrowseFor('continue')"
             @update:compare="comparePair = $event"
             @update:focus-only="focusOnly = $event"
           />
@@ -2985,7 +3049,10 @@ function answerError(message: string): string {
             :char-start="location?.charStart"
             :char-end="location?.charEnd"
             :start-ms="location?.startMs"
+            :add-target="addTarget"
+            :added-titles="addedTitles"
             @open-document="openBrowsedDocument"
+            @add-work="addWorkFromSidebar"
           />
         </div>
       </aside>

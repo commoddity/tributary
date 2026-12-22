@@ -7,7 +7,6 @@ import PlanSkeletonEditor from '@/components/PlanSkeletonEditor.vue'
 import MethodBadge from '@/components/MethodBadge.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import ResearchDock from '@/components/ResearchDock.vue'
-import WorksSearchDialog from '@/components/WorksSearchDialog.vue'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import {
@@ -19,7 +18,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { methodLabel } from '@/lib/method-label'
-import type { SourceOption, ResearchConcept, ResearchRelation } from '@/lib/research'
+import type { ResearchConcept, ResearchRelation } from '@/lib/research'
 
 type PlanSubQuestion = { id: string; text: string; rationale?: string }
 type PlanWork = {
@@ -41,14 +40,17 @@ const props = withDefaults(defineProps<{
   busy?: boolean
   /** focusOnly is whether named works are the whole shelf rather than an addition. */
   focusOnly?: boolean
-  /** Results of a source search, supplied by the parent. */
-  sourceResults?: SourceOption[]
   suggestions?: PlanWork[]
-  sourceSearching?: boolean
-  /** sourceTotal is every match excluding the works already on the plan. */
-  sourceTotal?: number
-  /** sourceMatched counts every match, including works the plan already reads. */
-  sourceMatched?: number
+  /** Suggested focus works found by the corpus during planning, split by kind. */
+  focusSuggestions?: {
+    books?: { title: string; author?: string; year?: number; in_corpus?: boolean }[]
+    articles?: { title: string; author?: string; year?: number; in_corpus?: boolean }[]
+    summary?: string
+    loading?: boolean
+    none_reason?: string
+  } | null
+  /** stagedSources are works staged for addition from outside the panel (right sidebar +). */
+  stagedSources?: string[]
   /** open mirrors the panel's state, so the view can disable the composer beside it. */
   open?: boolean
 }>(), {
@@ -57,11 +59,9 @@ const props = withDefaults(defineProps<{
   works: () => [],
   busy: false,
   focusOnly: false,
-  sourceResults: () => [],
   suggestions: () => [],
-  sourceSearching: false,
-  sourceTotal: 0,
-  sourceMatched: 0,
+  focusSuggestions: null,
+  stagedSources: () => [],
   open: false,
 })
 
@@ -69,8 +69,10 @@ const emit = defineEmits<{
   start: []
   /** The staged plan, ready to write. */
   modify: [change: PlanModification]
-  /** A source search, when the reader asks for one, for the page they asked for. */
-  searchSources: [query: string, page: number]
+  /** The view opens the right sidebar's Search/Browse tab to add focus works. */
+  browseWorks: []
+  /** stagedAdditions changed, so the view can sync its sidebar + target. */
+  'update:stagedSources': [titles: string[]]
   /** The method the strip staged, or empty when the reader put it back. */
   'update:stagedMethod': [name: string]
   /** Whether this strip's panel is open, which the view needs to disable the composer. */
@@ -149,11 +151,24 @@ const stagedMethod = computed(() => {
 })
 
 const instruction = ref('')
-const addedSources = ref<string[]>([])
+const addedSources = ref<string[]>([...(props.stagedSources ?? [])])
 const removedStaged = ref<string[]>([])
-const worksDialogOpen = ref(false)
 /** stagedFocusOnly is null until the reader touches the scope switch. */
 const stagedFocusOnly = ref<boolean | null>(null)
+
+watch(
+  () => props.stagedSources,
+  (titles) => {
+    if (!titles) return
+    const merged = [...addedSources.value]
+    for (const title of titles) {
+      if (!merged.some((t) => t.toLowerCase() === title.toLowerCase())) {
+        merged.push(title)
+      }
+    }
+    addedSources.value = merged
+  },
+)
 
 /** stagedTexts holds a rewritten line keyed by sub-question id, so a sibling
  * keeps the text it had rather than being resent from a stale copy. */
@@ -197,6 +212,7 @@ watch(planFingerprint, () => {
   stagedRemoved.value = []
   stagedConcepts.value = null
   stagedFocusOnly.value = null
+  emit('update:stagedSources', [])
 })
 
 const focusOnlyEffective = computed(() => stagedFocusOnly.value ?? props.focusOnly)
@@ -367,25 +383,38 @@ function addSuggested(work: PlanWork) {
   stageAddition(work.title)
 }
 
-/** selectableResults are what the parent returned. The server already excludes the
- * works the plan reads, so the page and its totals describe the same list. */
-const selectableResults = computed(() => props.sourceResults ?? [])
+/** focusSuggestedBooks are suggested corpus books not already on the plan. */
+const focusSuggestedBooks = computed(() => {
+  const already = new Set(
+    [...heldWorks.value.map((work) => work.title), ...addedSources.value].map((title) => title.toLowerCase()),
+  )
+  return (props.focusSuggestions?.books ?? []).filter(
+    (work) => !already.has(work.title.trim().toLowerCase()),
+  )
+})
+
+/** focusSuggestedArticles are suggested corpus articles not already on the plan. */
+const focusSuggestedArticles = computed(() => {
+  const already = new Set(
+    [...heldWorks.value.map((work) => work.title), ...addedSources.value].map((title) => title.toLowerCase()),
+  )
+  return (props.focusSuggestions?.articles ?? []).filter(
+    (work) => !already.has(work.title.trim().toLowerCase()),
+  )
+})
 
 function stageAddition(title: string) {
   const trimmed = title.trim()
   if (trimmed === '') return
   if (!addedSources.value.some((t) => t.toLowerCase() === trimmed.toLowerCase())) {
     addedSources.value.push(trimmed)
+    emit('update:stagedSources', [...addedSources.value])
   }
-  worksDialogOpen.value = false
-}
-
-function addSource(option: SourceOption) {
-  stageAddition(option.title)
 }
 
 function undoAddition(title: string) {
   addedSources.value = addedSources.value.filter((t) => t !== title)
+  emit('update:stagedSources', [...addedSources.value])
 }
 
 /** pendingRemoval is the work whose delete was pressed, awaiting a yes. */
@@ -467,6 +496,7 @@ function clearStaged() {
   stagedRemoved.value = []
   stagedConcepts.value = null
   stagedFocusOnly.value = null
+  emit('update:stagedSources', [])
 }
 
 /** askDiscard only asks when there is something to lose; a clean panel just shuts. */
@@ -765,15 +795,79 @@ function confirmStartDiscarding() {
             </p>
           </div>
 
-          <div v-if="suggestedWorks.length > 0" class="flex flex-col gap-1.5" data-testid="research-plan-suggestions">
+          <div
+            v-if="suggestedWorks.length > 0 || (focusSuggestions?.books?.length ?? 0) > 0 || (focusSuggestions?.articles?.length ?? 0) > 0 || focusSuggestions?.none_reason || focusSuggestions?.loading"
+            class="flex flex-col gap-1.5"
+            data-testid="research-plan-suggestions"
+          >
             <div class="flex items-center gap-2">
               <span class="text-muted-foreground shrink-0 text-[0.65rem] tracking-[0.12em] uppercase">
-                Add focus works
+                Suggested focus works
               </span>
               <span class="border-border flex-1 border-t" />
             </div>
-            <p class="text-muted-foreground text-xs">Found in this library for this plan.</p>
-            <ul class="flex flex-wrap gap-1">
+            <p v-if="focusSuggestions?.loading" class="text-muted-foreground text-xs" data-testid="research-plan-focus-loading">
+              Searching the library for relevant books and articles…
+            </p>
+            <p
+              v-else-if="focusSuggestions?.summary"
+              class="text-muted-foreground text-xs"
+              data-testid="research-plan-focus-summary"
+            >
+              {{ focusSuggestions.summary }}
+            </p>
+            <p
+              v-else-if="(focusSuggestions?.books?.length ?? 0) === 0 && (focusSuggestions?.articles?.length ?? 0) === 0 && suggestedWorks.length === 0 && focusSuggestions?.none_reason"
+              class="text-muted-foreground text-xs italic"
+              data-testid="research-plan-focus-none"
+            >
+              {{ focusSuggestions.none_reason }}
+            </p>
+            <div v-if="focusSuggestedBooks.length > 0" class="flex flex-col gap-1" data-testid="research-plan-focus-books">
+              <span class="text-muted-foreground text-[0.65rem] tracking-[0.12em] uppercase">Books</span>
+              <ul class="flex flex-col gap-1">
+                <li v-for="work in focusSuggestedBooks" :key="'fb-' + work.title" class="flex items-start justify-between gap-2 text-xs">
+                  <span class="min-w-0">
+                    <span class="italic">{{ work.title }}</span>
+                    <span v-if="work.author" class="text-muted-foreground"> — {{ work.author }}</span>
+                    <span v-if="work.year" class="text-muted-foreground">, {{ work.year }}</span>
+                  </span>
+                  <button
+                    type="button"
+                    class="border-border hover:bg-muted shrink-0 rounded-full border px-2 py-0.5 text-xs"
+                    :aria-label="`Add ${work.title} as a focus work`"
+                    :disabled="busy"
+                    data-testid="research-plan-focus-add-book"
+                    @click="stageAddition(work.title)"
+                  >
+                    +
+                  </button>
+                </li>
+              </ul>
+            </div>
+            <div v-if="focusSuggestedArticles.length > 0" class="flex flex-col gap-1" data-testid="research-plan-focus-articles">
+              <span class="text-muted-foreground text-[0.65rem] tracking-[0.12em] uppercase">Articles</span>
+              <ul class="flex flex-col gap-1">
+                <li v-for="work in focusSuggestedArticles" :key="'fa-' + work.title" class="flex items-start justify-between gap-2 text-xs">
+                  <span class="min-w-0">
+                    <span class="italic">{{ work.title }}</span>
+                    <span v-if="work.author" class="text-muted-foreground"> — {{ work.author }}</span>
+                    <span v-if="work.year" class="text-muted-foreground">, {{ work.year }}</span>
+                  </span>
+                  <button
+                    type="button"
+                    class="border-border hover:bg-muted shrink-0 rounded-full border px-2 py-0.5 text-xs"
+                    :aria-label="`Add ${work.title} as a focus work`"
+                    :disabled="busy"
+                    data-testid="research-plan-focus-add-article"
+                    @click="stageAddition(work.title)"
+                  >
+                    +
+                  </button>
+                </li>
+              </ul>
+            </div>
+            <ul v-if="suggestedWorks.length > 0" class="flex flex-wrap gap-1">
               <li v-for="work in suggestedWorks" :key="'sug-' + work.title">
                 <button
                   type="button"
@@ -831,9 +925,9 @@ function confirmStartDiscarding() {
               class="self-start"
               :disabled="busy"
               data-testid="research-plan-choose-works"
-              @click="worksDialogOpen = true"
+              @click="emit('browseWorks')"
             >
-              Search works
+              Search works in right panel
             </Button>
           </div>
         </div>
@@ -930,26 +1024,6 @@ function confirmStartDiscarding() {
       @update:open="pendingQuestion = $event ? pendingQuestion : null"
       @confirm="confirmRemoveQuestion"
       @cancel="pendingQuestion = null"
-    />
-
-    <!-- The same picker the setup panel uses, so a work is searched for one way in
-         both places rather than two lists that drift apart. The media-type filter is
-         hidden here: the plan's scope is already fixed, so pills would offer a choice
-         the harvest cannot honour. -->
-    <WorksSearchDialog
-      v-model:open="worksDialogOpen"
-      :kinds="[]"
-      :selected-kinds="[]"
-      :works="heldWorks.map((work) => work.title)"
-      :source-results="selectableResults"
-      :searching="sourceSearching"
-      :source-total="sourceTotal"
-      :source-matched="sourceMatched"
-      label="Focus works"
-      :filterable="false"
-      @add-work="addSource"
-      @remove-work="askRemove"
-      @search="(query, page) => emit('searchSources', query, page)"
     />
   </ResearchDock>
 </template>

@@ -3,6 +3,7 @@ import { computed } from 'vue'
 
 import ResearchPlanGraph from '@/components/ResearchPlanGraph.vue'
 import SectionHeading from '@/components/SectionHeading.vue'
+import { Button } from '@/components/ui/button'
 import { relationWords } from '@/lib/plan-graph'
 
 type PlanSubQuestion = { id: string; text: string; rationale?: string }
@@ -42,11 +43,23 @@ const props = defineProps<{
   /** focusOnly is the reader's own choice, which reports when it could not be honoured. */
   focusOnly?: boolean
   expected?: PlanWork[]
+  /** focusSuggestions are corpus works found during planning, split by kind. */
+  focusSuggestions?: {
+    books?: { title: string; author?: string; year?: number; in_corpus?: boolean }[]
+    articles?: { title: string; author?: string; year?: number; in_corpus?: boolean }[]
+    summary?: string
+    loading?: boolean
+    none_reason?: string
+  } | null
   /** True once the plan has been approved, so the card says so. */
   spent?: boolean
   failed?: boolean
   pendingAdded?: string[]
   pendingRemoved?: string[]
+}>()
+
+const emit = defineEmits<{
+  addWork: [title: string]
 }>()
 
 const concepts = computed(() => props.concepts ?? [])
@@ -80,6 +93,24 @@ const expectedWorks = computed(() => {
   const named = new Set(works.value.map((work) => work.title.toLowerCase()))
   return (props.expected ?? []).filter((work) => !named.has(work.title.toLowerCase()))
 })
+
+/** suggestedBooks and suggestedArticles exclude works already named in the plan. */
+const suggestedBooks = computed(() => {
+  const named = new Set(works.value.map((work) => work.title.trim().toLowerCase()))
+  return (props.focusSuggestions?.books ?? []).filter((work) => !named.has(work.title.trim().toLowerCase()))
+})
+const suggestedArticles = computed(() => {
+  const named = new Set(works.value.map((work) => work.title.trim().toLowerCase()))
+  return (props.focusSuggestions?.articles ?? []).filter((work) => !named.has(work.title.trim().toLowerCase()))
+})
+const hasFocusSuggestions = computed(
+  () =>
+    suggestedBooks.value.length > 0 ||
+    suggestedArticles.value.length > 0 ||
+    Boolean(props.focusSuggestions?.summary) ||
+    Boolean(props.focusSuggestions?.none_reason) ||
+    Boolean(props.focusSuggestions?.loading),
+)
 
 const hasNamedWorks = computed(
   () =>
@@ -311,6 +342,84 @@ function conceptDetail(concept: PlanConcept): string {
           {{ work.title }}<span v-if="index < backgroundWorks.length - 1">, </span>
         </span>.
       </p>
+    </div>
+
+    <div v-if="hasFocusSuggestions" class="mt-6" data-testid="research-plan-focus-suggestions">
+      <SectionHeading
+        title="Suggested focus works"
+        note="Books and articles the library offers for this plan, with why they may help."
+      />
+      <p
+        v-if="focusSuggestions?.loading"
+        class="text-muted-foreground mt-2 text-xs"
+        data-testid="research-plan-focus-card-loading"
+      >
+        Searching the library for relevant books and articles…
+      </p>
+      <template v-else>
+        <p
+          v-if="focusSuggestions?.summary"
+          class="text-muted-foreground mt-2 text-xs"
+          data-testid="research-plan-focus-card-summary"
+        >
+          {{ focusSuggestions.summary }}
+        </p>
+        <p
+          v-else-if="suggestedBooks.length === 0 && suggestedArticles.length === 0 && focusSuggestions?.none_reason"
+          class="text-muted-foreground mt-2 text-xs italic"
+          data-testid="research-plan-focus-card-none"
+        >
+          {{ focusSuggestions.none_reason }}
+        </p>
+        <div v-if="suggestedBooks.length > 0" class="mt-2 flex flex-col gap-1" data-testid="research-plan-focus-card-books">
+          <span class="text-muted-foreground text-[0.65rem] tracking-[0.12em] uppercase">Books</span>
+          <ul class="flex flex-col gap-1.5 text-sm">
+            <li v-for="work in suggestedBooks" :key="'cb-' + work.title" class="flex items-start justify-between gap-2">
+              <span class="min-w-0">
+                <span class="font-medium italic">{{ work.title }}</span>
+                <span v-if="work.author" class="text-muted-foreground"> — {{ work.author }}</span>
+                <span v-if="work.year" class="text-muted-foreground">, {{ work.year }}</span>
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                class="h-6 shrink-0 px-2 text-xs"
+                :aria-label="`Add ${work.title} as a focus work`"
+                :disabled="spent || failed"
+                data-testid="research-plan-focus-card-add-book"
+                @click="emit('addWork', work.title)"
+              >
+                +
+              </Button>
+            </li>
+          </ul>
+        </div>
+        <div v-if="suggestedArticles.length > 0" class="mt-2 flex flex-col gap-1" data-testid="research-plan-focus-card-articles">
+          <span class="text-muted-foreground text-[0.65rem] tracking-[0.12em] uppercase">Articles</span>
+          <ul class="flex flex-col gap-1.5 text-sm">
+            <li v-for="work in suggestedArticles" :key="'ca-' + work.title" class="flex items-start justify-between gap-2">
+              <span class="min-w-0">
+                <span class="font-medium italic">{{ work.title }}</span>
+                <span v-if="work.author" class="text-muted-foreground"> — {{ work.author }}</span>
+                <span v-if="work.year" class="text-muted-foreground">, {{ work.year }}</span>
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                class="h-6 shrink-0 px-2 text-xs"
+                :aria-label="`Add ${work.title} as a focus work`"
+                :disabled="spent || failed"
+                data-testid="research-plan-focus-card-add-article"
+                @click="emit('addWork', work.title)"
+              >
+                +
+              </Button>
+            </li>
+          </ul>
+        </div>
+      </template>
     </div>
 
     <p

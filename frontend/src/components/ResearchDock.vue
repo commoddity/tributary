@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { SlidersHorizontalIcon, XIcon } from '@lucide/vue'
 
 import InfoTip from '@/components/InfoTip.vue'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 
 /**
  * ResearchDock is the one strip above the composer, in whatever context the thread is
@@ -21,6 +22,10 @@ const props = withDefaults(defineProps<{
   open?: boolean
   /** busy disables the band and every control inside it. */
   busy?: boolean
+  /** disabled locks the strip shut with a tooltip saying why. */
+  disabled?: boolean
+  /** disabledTip is the tooltip shown when disabled is true. */
+  disabledTip?: string
   /** closable adds an X to the panel's own header row. */
   closable?: boolean
   /** keepMounted leaves the body in the tree while closed, so a typed draft survives. */
@@ -40,6 +45,8 @@ const props = withDefaults(defineProps<{
   line: '',
   open: false,
   busy: false,
+  disabled: false,
+  disabledTip: '',
   closable: true,
   keepMounted: false,
   attached: true,
@@ -76,10 +83,10 @@ function askClose() {
   emit('close')
 }
 
-/** toggle refuses on `busy` itself: a control that only looks disabled still fires when
+/** toggle refuses on `busy` or `disabled` itself: a control that only looks disabled still fires when
  * the reader reaches it, and this one opens a panel over a running job. */
 function toggle() {
-  if (props.busy) return
+  if (props.busy || props.disabled) return
   if (expanded.value) {
     askClose()
     return
@@ -89,7 +96,7 @@ function toggle() {
 
 /** openPanel is for the owner that wants to open this dock from elsewhere. */
 function openPanel() {
-  if (props.busy) return
+  if (props.busy || props.disabled) return
   if (!expanded.value) setOpen(true)
 }
 
@@ -228,10 +235,33 @@ const panelMaxHeight = computed(() => {
       :class="['border-border bg-muted/60 hover:bg-muted flex flex-col gap-1 border px-3 py-2 transition-colors',
                attached ? 'rounded-t-lg border-b' : 'rounded-lg',
                raised && expanded ? 'z-40' : '',
-               busy ? 'opacity-50' : '']"
+               busy || disabled ? 'opacity-50' : '',
+               disabled ? 'cursor-not-allowed' : '']"
       :data-testid="`${testid}-strip`"
     >
+      <TooltipProvider v-if="disabled" :ignore-non-keyboard-focus="true">
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <span class="absolute inset-0 flex">
+              <button
+                type="button"
+                class="focus-visible:ring-ring/50 h-full w-full cursor-not-allowed focus-visible:ring-2 focus-visible:outline-none"
+                :class="attached ? 'rounded-t-lg' : 'rounded-lg'"
+                :aria-disabled="true"
+                :aria-expanded="false"
+                :aria-label="title"
+                :data-testid="`${testid}-toggle`"
+                @click="toggle"
+              />
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="top" class="max-w-64" :data-testid="`${testid}-disabled-tip`">
+            {{ disabledTip }}
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
       <button
+        v-else
         type="button"
         class="focus-visible:ring-ring/50 absolute inset-0 focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed"
         :class="attached ? 'rounded-t-lg' : 'rounded-lg'"

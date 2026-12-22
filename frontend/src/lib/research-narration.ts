@@ -3,6 +3,13 @@ export type ResearchPlanShape = {
   sub_questions?: { id?: string; text?: string }[]
   concepts?: { term?: string; kind?: string }[]
   relations?: { from?: string; to?: string; relation?: string; sentence?: string }[]
+  focus_suggestions?: {
+    books?: { title?: string; author?: string; year?: number }[]
+    articles?: { title?: string; author?: string; year?: number }[]
+    summary?: string
+    loading?: boolean
+    none_reason?: string
+  }
 }
 
 export type ResearchProgressFacts = {
@@ -182,6 +189,11 @@ export function harvestDetail(input: NarrationInput): string {
 }
 
 export function planningLabel(input: NarrationInput): string {
+  const phase = clean(input.facts?.phase)
+  if (phase === 'planning_focus') {
+    const text = clean(input.facts?.text)
+    return text !== '' ? text : 'Searching the library for focus works…'
+  }
   const relations = relationLine(input.plan)
   const terms = ideaTerms(input.plan, 4)
   const works = workTitles(input.plan, 2)
@@ -201,6 +213,11 @@ export function planningLabel(input: NarrationInput): string {
 }
 
 export function planningDetail(input: NarrationInput): string {
+  const phase = clean(input.facts?.phase)
+  if (phase === 'planning_focus') {
+    const text = clean(input.facts?.text)
+    return text !== '' ? text : 'Finding books and articles in the library that match this plan'
+  }
   const relations = relationLine(input.plan)
   const terms = ideaTerms(input.plan, 3)
   const works = workTitles(input.plan, 2)

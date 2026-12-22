@@ -9,9 +9,23 @@ import { restoreBrowseState, useBrowseState, type BrowseKind } from '@/composabl
 import { APIError, listDocuments, type BrowseDocument } from '@/lib/api'
 import { kindPillActiveClass } from '@/lib/kind-label'
 
+const props = withDefaults(
+  defineProps<{
+    addTarget?: 'setup' | 'plan' | 'continue' | ''
+    addedTitles?: string[]
+  }>(),
+  { addTarget: '', addedTitles: () => [] },
+)
+
 const emit = defineEmits<{
   openDocument: [document: BrowseDocument]
+  addWork: [title: string]
 }>()
+
+function isAdded(title: string): boolean {
+  const key = title.trim().toLowerCase()
+  return (props.addedTitles ?? []).some((t) => t.trim().toLowerCase() === key)
+}
 
 type KindFilter = BrowseKind
 
@@ -205,7 +219,15 @@ onBeforeUnmount(() => {
       <p v-if="error" role="alert" class="text-xs text-red-600">{{ error }}</p>
 
       <div class="flex flex-col gap-1.5" data-testid="browse-list">
-        <DocumentCard v-for="doc in documents" :key="doc.id" :document="doc" @open="open" />
+        <DocumentCard
+          v-for="doc in documents"
+          :key="doc.id"
+          :document="doc"
+          :can-add="addTarget !== ''"
+          :added="isAdded(doc.title)"
+          @open="open"
+          @add="(d) => emit('addWork', d.title)"
+        />
       </div>
 
       <p

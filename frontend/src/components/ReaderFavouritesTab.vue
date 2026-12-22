@@ -7,10 +7,24 @@ import FavouriteRemovePrompt from '@/components/FavouriteRemovePrompt.vue'
 import { APIError, listFavourites, type BrowseDocument, type BrowseSort } from '@/lib/api'
 import { useFavourites } from '@/composables/useFavourites'
 
+const props = withDefaults(
+  defineProps<{
+    addTarget?: 'setup' | 'plan' | 'continue' | ''
+    addedTitles?: string[]
+  }>(),
+  { addTarget: '', addedTitles: () => [] },
+)
+
 const emit = defineEmits<{
   openDocument: [document: BrowseDocument]
   removed: [documentId: number]
+  addWork: [title: string]
 }>()
+
+function isAdded(title: string): boolean {
+  const key = title.trim().toLowerCase()
+  return (props.addedTitles ?? []).some((t) => t.trim().toLowerCase() === key)
+}
 
 const { ids, toggle, refresh, busy: favouriteBusy } = useFavourites()
 
@@ -134,8 +148,11 @@ onBeforeUnmount(() => {
           :key="doc.id"
           :document="doc"
           removable
+          :can-add="addTarget !== ''"
+          :added="isAdded(doc.title)"
           @open="open"
           @remove="askRemove"
+          @add="(d) => emit('addWork', d.title)"
         />
       </div>
 

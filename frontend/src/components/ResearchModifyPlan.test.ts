@@ -623,62 +623,21 @@ describe('ResearchModifyPlan sources', () => {
     wrapper.unmount()
   })
 
-  it('opens the search dialog without a media-type filter, which the plan already fixed', async () => {
+  it('opens the right sidebar to search works instead of a modal', async () => {
     const wrapper = mountPlan(plan)
     await openBlock('works')
     await click('research-plan-choose-works')
-    expect(has('works-dialog')).toBe(true)
-    expect(has('works-dialog-kinds')).toBe(false)
+    expect(wrapper.emitted('browseWorks')).toHaveLength(1)
     wrapper.unmount()
   })
 
-  it('searches only when the dialog Search button is pressed, and stages the pick', async () => {
-    const wrapper = mountPlan({
-      ...plan,
-      sourceResults: [{ id: 7, title: 'Economic Development', authors: ['A. Writer'], year: 2022 }],
-    })
-    await openBlock('works')
-    await click('research-plan-choose-works')
-
-    const search = el('works-dialog-search') as HTMLInputElement
-    search.value = 'development'
-    search.dispatchEvent(new Event('input'))
-    await flushPromises()
-    ;(el('works-dialog-search-button') as HTMLElement).click()
-    await vi.waitFor(() => {
-      expect(wrapper.emitted('searchSources')).toEqual([['development', 1]])
-    })
-
-    await vi.waitFor(() => {
-      expect(has('works-dialog-result')).toBe(true)
-    })
-    await click('works-dialog-result')
-    expect(has('works-dialog')).toBe(false)
-
-    await click('research-plan-modify-apply')
-    const emitted = wrapper.emitted('modify') as [[{ addedSources: string[] }]]
-    expect(emitted[0][0].addedSources).toEqual(['Economic Development'])
-    wrapper.unmount()
-  })
-
-  it('shows each staged addition as its own chip, and lets the reader take it back', async () => {
+  it('stages a work supplied from the right sidebar + and keeps it undoable', async () => {
     const wrapper = mountPlan({
       ...plan,
       works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
-      sourceResults: [{ id: 7, title: 'Economic Development', year: 2022 }],
+      stagedSources: ['Economic Development'],
     })
     await openBlock('works')
-    await click('research-plan-choose-works')
-    const search = el('works-dialog-search') as HTMLInputElement
-    search.value = 'development'
-    search.dispatchEvent(new Event('input'))
-    await flushPromises()
-    ;(el('works-dialog-search-button') as HTMLElement).click()
-    await vi.waitFor(() => {
-      expect(has('works-dialog-result')).toBe(true)
-    })
-    await click('works-dialog-result')
-
     expect(el('research-plan-added-source').textContent).toContain('Economic Development')
 
     await click('research-plan-undo-add')
@@ -738,6 +697,54 @@ describe('ResearchModifyPlan suggestions', () => {
     })
     await openBlock('works')
     expect(has('research-plan-suggestions')).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('shows suggested focus books and articles with the generated summary and adds with one click', async () => {
+    const wrapper = mountPlan({
+      ...plan,
+      works: [],
+      focusSuggestions: {
+        books: [{ title: 'The Wretched of the Earth', author: 'Frantz Fanon', year: 1961, in_corpus: true }],
+        articles: [{ title: 'On the Question of Violence', author: 'A. Writer', year: 1999, in_corpus: true }],
+        summary: 'These books and articles speak directly to the plan.',
+      },
+    })
+    await openBlock('works')
+    expect(el('research-plan-focus-summary').textContent).toContain('speak directly')
+    expect(el('research-plan-focus-books').textContent).toContain('The Wretched of the Earth')
+    expect(el('research-plan-focus-articles').textContent).toContain('On the Question of Violence')
+
+    await click('research-plan-focus-add-article')
+    await click('research-plan-modify-apply')
+    const emitted = wrapper.emitted('modify') as [[{ addedSources: string[] }]]
+    expect(emitted[0][0].addedSources).toEqual(['On the Question of Violence'])
+    wrapper.unmount()
+  })
+
+  it('says so explicitly when no focus works were found', async () => {
+    const wrapper = mountPlan({
+      ...plan,
+      works: [],
+      focusSuggestions: {
+        books: [],
+        articles: [],
+        none_reason: 'No books or articles in the library match this plan closely enough.',
+      },
+    })
+    await openBlock('works')
+    expect(el('research-plan-focus-none').textContent).toContain('No books or articles')
+    wrapper.unmount()
+  })
+
+  it('shows a loading line while focus suggestions are searched', async () => {
+    const wrapper = mountPlan({
+      ...plan,
+      works: [],
+      focusSuggestions: { books: [], articles: [], loading: true },
+    })
+    await openBlock('works')
+    expect(has('research-plan-focus-loading')).toBe(true)
     wrapper.unmount()
   })
 })

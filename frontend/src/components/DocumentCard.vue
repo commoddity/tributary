@@ -13,13 +13,18 @@ const props = withDefaults(
     document: BrowseDocument
     /** removable shows the delete control, used by the favourites tab. */
     removable?: boolean
+    /** canAdd shows the + control that stages this work into the active context. */
+    canAdd?: boolean
+    /** added marks a work already staged in the active context. */
+    added?: boolean
   }>(),
-  { removable: false },
+  { removable: false, canAdd: false, added: false },
 )
 
 const emit = defineEmits<{
   open: [document: BrowseDocument]
   remove: [document: BrowseDocument]
+  add: [document: BrowseDocument]
 }>()
 
 const { isFavourite, toggle } = useFavourites()
@@ -63,6 +68,23 @@ function onStar() {
         {{ document.title }}
       </button>
       <span class="flex shrink-0 items-center gap-1">
+        <button
+          v-if="canAdd"
+          type="button"
+          class="inline-flex size-6 items-center justify-center rounded-full border text-xs font-medium focus-visible:ring-2 focus-visible:outline-none"
+          :class="
+            added
+              ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'
+              : 'border-border hover:bg-muted'
+          "
+          :aria-label="added ? `${document.title} is already added` : `Add ${document.title}`"
+          :aria-pressed="added"
+          :disabled="added"
+          :data-testid="added ? 'document-card-added' : 'document-card-add'"
+          @click="emit('add', document)"
+        >
+          {{ added ? '✓' : '+' }}
+        </button>
         <span
           v-if="date"
           class="border-border bg-muted text-muted-foreground inline-flex items-center rounded-full border px-2 py-0.5 text-[0.7rem] leading-none font-medium tabular-nums"
