@@ -94,7 +94,25 @@ const PLAN_INTRO =
 const pendingRemoval = ref('')
 const pendingExclude = ref('')
 const pendingUnexclude = ref('')
-const rulesOpen = ref(true)
+const RULES_OPEN_KEY = 'tributary.plan.rules_open'
+
+function readRulesOpen(): boolean {
+  try {
+    return localStorage.getItem(RULES_OPEN_KEY) !== 'false'
+  } catch {
+    return true
+  }
+}
+
+const rulesOpen = ref(readRulesOpen())
+
+watch(rulesOpen, (value) => {
+  try {
+    localStorage.setItem(RULES_OPEN_KEY, String(value))
+  } catch {
+    return
+  }
+})
 
 const lock = computed(() => props.spent === true || props.failed === true || props.locked === true)
 

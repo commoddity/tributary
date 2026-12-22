@@ -14,6 +14,7 @@ class ResizeObserverStub {
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+  localStorage.clear()
 })
 
 afterEach(() => {
@@ -543,6 +544,21 @@ describe('ResearchPlanCard rules callout', () => {
     expect(wrapper.find('[data-testid="research-plan-rules-body"]').exists()).toBe(true)
     await trigger.trigger('click')
     expect(trigger.attributes('aria-expanded')).toBe('false')
+  })
+
+  it('remembers a collapsed rules callout across mounts', async () => {
+    const first = mount(ResearchPlanCard, {
+      props: { ...plan, works: [], scoped: false, expected: [{ title: 'The Darker Nations', in_corpus: true }] },
+    })
+    await first.get('[data-testid="research-plan-rules-trigger"]').trigger('click')
+    expect(localStorage.getItem('tributary.plan.rules_open')).toBe('false')
+    first.unmount()
+
+    const second = mount(ResearchPlanCard, {
+      props: { ...plan, works: [], scoped: false, expected: [{ title: 'The Darker Nations', in_corpus: true }] },
+    })
+    expect(second.get('[data-testid="research-plan-rules-trigger"]').attributes('aria-expanded')).toBe('false')
+    second.unmount()
   })
 })
 

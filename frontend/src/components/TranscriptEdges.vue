@@ -33,13 +33,19 @@ function scrollToTurnHead(behavior: 'smooth' | 'instant' | 'auto' = 'smooth') {
   if (!scroller) return
   const head = scroller.querySelector('[data-turn-head]') as HTMLElement | null
   const top = head === null ? 0 : theHeadScrollTop(head)
-  scroller.scrollTo({ top, behavior })
+  scroller.scrollTo?.({ top, behavior })
+  if (typeof scroller.scrollTo !== 'function') {
+    scroller.scrollTop = top
+  }
 }
 
 function scrollToBottom(behavior: 'smooth' | 'instant' | 'auto' = 'smooth') {
   const scroller = scrollRef.value
   if (!scroller) return
-  scroller.scrollTo({ top: scroller.scrollHeight, behavior })
+  scroller.scrollTo?.({ top: scroller.scrollHeight, behavior })
+  if (typeof scroller.scrollTo !== 'function') {
+    scroller.scrollTop = scroller.scrollHeight
+  }
 }
 
 defineExpose({ revealTurn, scrollToTurnHead, scrollToBottom, scrollRef })

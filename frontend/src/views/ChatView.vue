@@ -313,6 +313,7 @@ const transcriptAtBottom = ref(true)
 
 const revealedTurnKeys = ref(new Set<string>())
 const revealLandingReady = ref(false)
+const loadScrollPending = ref(false)
 
 function turnRevealKey(message: { id?: string; kind?: string }): string {
   return `${message.id ?? ''}:${message.kind ?? ''}`
@@ -406,10 +407,16 @@ const turnSignature = computed(() => {
 })
 
 /** A turn's first line becomes the top of the transcript, so a plan or a report opens at
- * its beginning rather than at whatever happens to be the newest line. */
+ * its beginning rather than at whatever happens to be the newest line. A thread opened
+ * from the list or a refresh lands at the bottom instead. */
 watch(turnSignature, () => {
   if (messages.value.length === 0) return
   revealLandingReady.value = false
+  if (loadScrollPending.value) {
+    loadScrollPending.value = false
+    void nextTick(() => transcriptRef.value?.scrollToBottom('auto'))
+    return
+  }
   void nextTick(() => transcriptRef.value?.revealTurn())
 })
 
@@ -2190,7 +2197,15 @@ watch(
   () => route.query.conversation_id,
   (id) => {
     if (typeof id === 'string' && id !== '' && id !== conversationId.value && !streaming.value) {
-      void loadConversation(id).then(() => suppressExistingTurnReveals())
+      loadScrollPending.value = true
+      void loadConversation(id).then(async () => {
+        suppressExistingTurnReveals()
+        await nextTick()
+        if (loadScrollPending.value) {
+          loadScrollPending.value = false
+          transcriptRef.value?.scrollToBottom('auto')
+        }
+      })
     }
   },
   { immediate: true },
