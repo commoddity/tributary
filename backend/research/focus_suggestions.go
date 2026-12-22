@@ -139,7 +139,8 @@ func (s *Service) retrieverSuggestedWorks(
 				candidate = byTitle[key]
 			}
 			if candidate == nil {
-				work := planWork{Title: hit.Title, InCorpus: true}
+				work := planWork{Title: hit.Title, InCorpus: true, Kind: string(hit.Kind)}
+				work.URL = workURL(string(hit.Kind), hit.CanonicalURL, hit.SourceLink)
 				if len(hit.Authors) > 0 {
 					work.Author = strings.Join(hit.Authors, ", ")
 				}
@@ -206,7 +207,8 @@ func (s *Service) catalogueSuggestedWorks(
 				candidate := byTitle[key]
 				if candidate == nil {
 					candidate = &focusCandidate{work: planWork{
-						Title: doc.Title, Author: strings.Join(doc.Author, ", "), Year: doc.Year, InCorpus: true,
+						Title: doc.Title, Author: strings.Join(doc.Author, ", "), Year: doc.Year, InCorpus: true, Kind: doc.Kind,
+						URL: workURL(doc.Kind, doc.CanonicalURL, doc.MediaURL),
 					}}
 					byTitle[key] = candidate
 				}

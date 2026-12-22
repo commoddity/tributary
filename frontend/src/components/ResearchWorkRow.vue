@@ -1,0 +1,168 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+
+import DownloadDialog from '@/components/DownloadDialog.vue'
+import { isFileLink } from '@/lib/citation-display'
+
+export type ResearchWorkItem = {
+  title: string
+  author?: string
+  year?: number
+  kind?: string
+  url?: string
+}
+
+const props = defineProps<{
+  work: ResearchWorkItem
+  excluded: boolean
+  pending: boolean
+  disabled: boolean
+}>()
+
+const emit = defineEmits<{
+  add: [title: string]
+  exclude: [title: string]
+}>()
+
+const confirmDownload = ref(false)
+
+/** outboundHref is the web URL for a work that links to a page (e.g. an article). */
+const outboundHref = computed(() => {
+  const url = (props.work.url ?? '').trim()
+  if (url === '' || isFileLink(url)) return ''
+  return url
+})
+
+/** downloadUrl is the file URL for a book, when the corpus records one. */
+const downloadUrl = computed(() => {
+  const url = (props.work.url ?? '').trim()
+  if (url === '') return ''
+  if (isFileLink(url)) return url
+  return (props.work.kind ?? '').toLowerCase() === 'book' ? url : ''
+})
+
+/** isBook decides which affordance the title offers: a book downloads, an article opens. */
+const isBook = computed(() => {
+  const kind = (props.work.kind ?? '').toLowerCase()
+  if (kind === 'book') return true
+  if (kind !== '') return false
+  return downloadUrl.value !== ''
+})
+
+function onTitleClick(event: MouseEvent) {
+  if (isBook.value) {
+    event.preventDefault()
+    confirmDownload.value = true
+  }
+}
+
+function downloadFile(url: string) {
+  const a = document.createElement('a')
+  a.href = url
+  a.rel = 'noopener noreferrer'
+  a.download = ''
+  a.click()
+}
+</script>
+
+<template>
+  <li
+    class="flex items-start justify-between gap-2 rounded-md border px-2 py-1.5 transition-colors"
+    :class="
+      props.excluded
+        ? 'border-red-300 bg-red-50/80 text-red-950 dark:border-red-600/50 dark:bg-red-950/35 dark:text-red-100'
+        : props.pending
+          ? 'border-emerald-400 bg-emerald-50/80 text-emerald-900 dark:border-emerald-600/60 dark:bg-emerald-950/35 dark:text-emerald-100'
+          : 'border-border/60 bg-muted/20 text-muted-foreground'
+    "
+    data-testid="research-plan-expected-item"
+  >
+    <span class="flex min-w-0 gap-1.5">
+      <span aria-hidden="true" class="shrink-0">·</span>
+      <span class="flex min-w-0 flex-col">
+        <span class="min-w-0">
+          <a
+            v-if="outboundHref !== '' && !isBook"
+            :href="outboundHref"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="font-semibold underline underline-offset-2 transition-opacity hover:opacity-75"
+            :class="props.excluded ? 'line-through opacity-70' : ''"
+            data-testid="research-plan-work-title-link"
+          >{{ props.work.title }}</a>
+          <button
+            v-else-if="isBook && downloadUrl !== ''"
+            type="button"
+            class="text-left font-semibold underline underline-offset-2 transition-opacity hover:opacity-75"
+            :class="props.excluded ? 'line-through opacity-70' : ''"
+            data-testid="research-plan-work-title-download"
+            @click="onTitleClick"
+          >{{ props.work.title }}</button>
+          <span v-else class="italic" :class="props.excluded ? 'line-through opacity-70' : ''">{{
+            props.work.title
+          }}</span>
+          <span
+            v-if="props.excluded"
+            class="ml-1 rounded bg-red-100 px-1 py-0.5 text-[0.65rem] font-medium text-red-900 dark:bg-red-900/60 dark:text-red-100"
+          >
+            Excluded
+          </span>
+        </span>
+        <span
+          v-if="props.work.author || props.work.year"
+          class="text-muted-foreground mt-0.5 text-[0.68rem]"
+          data-testid="research-plan-expected-meta"
+        >
+          <span v-if="props.work.author">{{ props.work.author }}</span>
+          <span v-if="props.work.author && props.work.year">, </span>
+          <span v-if="props.work.year">{{ props.work.year }}</span>
+        </span>
+      </span>
+    </span>
+    <span class="flex shrink-0 items-center gap-1">
+      <button
+        type="button"
+        class="inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-[0.68rem] leading-none transition-colors disabled:cursor-default disabled:opacity-50"
+        :class="
+          props.pending
+            ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-700/60 dark:bg-emerald-950/40 dark:text-emerald-200'
+            : 'border-blue-300 bg-blue-50 text-blue-800 hover:bg-blue-100 dark:border-blue-800/60 dark:bg-blue-950/40 dark:text-blue-200'
+        "
+        :disabled="props.disabled || props.pending"
+        :aria-pressed="props.pending"
+        :aria-label="`Add ${props.work.title} as a focus work`"
+        data-testid="research-plan-expected-add"
+        @click="emit('add', props.work.title)"
+      >
+        {{ props.pending ? '✓ Focus' : '+ Focus' }}
+      </button>
+      <button
+        type="button"
+        class="inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-[0.68rem] leading-none transition-colors disabled:cursor-default disabled:opacity-50"
+        :class="
+          props.excluded
+            ? 'border-red-500 bg-red-100 font-medium text-red-900 dark:border-red-500/80 dark:bg-red-900/50 dark:text-red-100'
+            : 'border-red-300/70 bg-red-50/40 text-red-700 hover:bg-red-100/60 dark:border-red-700/50 dark:bg-red-950/20 dark:text-red-300'
+        "
+        :disabled="props.disabled"
+        :aria-label="
+          props.excluded
+            ? `Unexclude ${props.work.title}`
+            : `Exclude ${props.work.title} from the research`
+        "
+        data-testid="research-plan-expected-exclude"
+        @click="emit('exclude', props.work.title)"
+      >
+        {{ props.excluded ? '✕ Excluded' : '− Exclude' }}
+      </button>
+    </span>
+    <DownloadDialog
+      :open="confirmDownload"
+      :title="props.work.title"
+      :authors="props.work.author"
+      :url="downloadUrl"
+      @update:open="confirmDownload = $event"
+      @confirm="confirmDownload = false; downloadFile(downloadUrl)"
+    />
+  </li>
+</template>

@@ -142,12 +142,14 @@ describe('App', () => {
     wrapper.unmount()
   })
 
-  it('places the debug button in its own capsule beside the right capsule', async () => {
+  it('places the debug button in its own capsule beside the left capsule', async () => {
     stubFetch(true)
     const wrapper = await mountApp('/?conversation_id=conv-1')
     const capsule = wrapper.get('[data-testid="app-chrome-debug"]')
     expect(capsule.find('[data-testid="debug-export"]').exists()).toBe(true)
-    expect(wrapper.get('[data-testid="app-chrome-debug"]').classes()).toContain('fixed')
+    expect(capsule.classes()).toContain('fixed')
+    expect(capsule.classes().some((c) => c.startsWith('bg-stop/'))).toBe(true)
+    expect(capsule.attributes('style')).toContain('left:')
     wrapper.unmount()
   })
 

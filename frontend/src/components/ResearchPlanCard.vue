@@ -5,7 +5,9 @@ import ResearchPlanGraph from '@/components/ResearchPlanGraph.vue'
 import SectionHeading from '@/components/SectionHeading.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import TypewriterText from '@/components/TypewriterText.vue'
+import ResearchWorkRow from '@/components/ResearchWorkRow.vue'
 import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { ChevronDownIcon, Trash2Icon } from '@lucide/vue'
 import { useSequentialReveal } from '@/composables/useSequentialReveal'
@@ -30,7 +32,7 @@ type PlanRelation = {
   /** One sentence on what the relation means, shown under the bullet. */
   why?: string
 }
-type PlanWork = { title: string; author?: string; year?: number; in_corpus: boolean }
+type PlanWork = { title: string; author?: string; year?: number; in_corpus: boolean; kind?: string; url?: string }
 
 /** isSource reports whether a concept names a work or a person, not an idea. */
 function isSource(concept: PlanConcept): boolean {
@@ -51,8 +53,8 @@ const props = defineProps<{
   expected?: PlanWork[]
   /** focusSuggestions are corpus works found during planning, split by kind. */
   focusSuggestions?: {
-    books?: { title: string; author?: string; year?: number; in_corpus?: boolean }[]
-    articles?: { title: string; author?: string; year?: number; in_corpus?: boolean }[]
+    books?: { title: string; author?: string; year?: number; in_corpus?: boolean; kind?: string; url?: string }[]
+    articles?: { title: string; author?: string; year?: number; in_corpus?: boolean; kind?: string; url?: string }[]
     summary?: string
     loading?: boolean
     none_reason?: string
@@ -70,13 +72,15 @@ const props = defineProps<{
   editable?: boolean
   /** reveal steps through the plan the first time it lands in the transcript. */
   reveal?: boolean
+  /** stickyFocus pins the Focus Works panel under the question while planning is active. */
+  stickyFocus?: boolean
 }>()
 
 const emit = defineEmits<{
   addWork: [title: string]
   removeWork: [title: string]
+  'update:focusOnly': [value: boolean]
   excludeWork: [title: string]
-  clearSuggestions: []
   browseWorks: []
   'reveal-tick': []
   'reveal-done': []
@@ -160,14 +164,7 @@ const suggestedArticles = computed(() => {
   const named = new Set(works.value.map((work) => work.title.trim().toLowerCase()))
   return (props.focusSuggestions?.articles ?? []).filter((work) => !named.has(work.title.trim().toLowerCase()))
 })
-const hasFocusSuggestions = computed(
-  () =>
-    suggestedBooks.value.length > 0 ||
-    suggestedArticles.value.length > 0 ||
-    Boolean(props.focusSuggestions?.summary) ||
-    Boolean(props.focusSuggestions?.none_reason) ||
-    Boolean(props.focusSuggestions?.loading),
-)
+
 
 const hasNamedWorks = computed(
   () =>
@@ -175,18 +172,6 @@ const hasNamedWorks = computed(
     removedWorks.value.length > 0 ||
     addedWorks.value.length > 0 ||
     backgroundWorks.value.length > 0,
-)
-
-const hasSourcesSection = computed(
-  () =>
-    heldWorks.value.length > 0 ||
-    removedWorks.value.length > 0 ||
-    addedWorks.value.length > 0 ||
-    backgroundWorks.value.length > 0 ||
-    // The preview alone is reason enough to show the section. A survey plan names
-    // no works at all, so without this the card hid the only list that told the
-    // reader what would be read.
-    expectedWorks.value.length > 0,
 )
 
 const graphConcepts = computed(() => {
@@ -202,25 +187,67 @@ const subQuestions = computed(() => props.subQuestions ?? [])
 
 const summaryPointsList = computed(() => summaryPoints(props.focusSuggestions?.summary))
 
-const researchWorks = computed(() => {
-  const named = new Set(works.value.map((work) => work.title.trim().toLowerCase()))
-  return [
-    ...suggestedBooks.value.map((work) => ({ title: work.title, author: work.author, year: work.year })),
-    ...suggestedArticles.value.map((work) => ({ title: work.title, author: work.author, year: work.year })),
-    ...expectedWorks.value.filter((work) => !named.has(work.title.trim().toLowerCase())).map((work) => ({
-      title: work.title,
-      author: work.author,
-      year: work.year,
-    })),
-  ]
-})
+type ResearchWork = { title: string; author?: string; year?: number; kind?: string; url?: string }
 
-const hasResearchWorks = computed(
+function toResearchWork(work: {
+  title: string
+  author?: string
+  year?: number
+  kind?: string
+  url?: string
+}): ResearchWork {
+  return { title: work.title, author: work.author, year: work.year, kind: work.kind, url: work.url }
+}
+
+function dedupeWorks(works: ResearchWork[]): ResearchWork[] {
+  const seen = new Set<string>()
+  const out: ResearchWork[] = []
+  for (const work of works) {
+    const key = work.title.trim().toLowerCase()
+    if (key === '' || seen.has(key)) continue
+    seen.add(key)
+    out.push(work)
+  }
+  return out
+}
+
+const suggestionDefaults = computed<ResearchWork[]>(() => [
+  ...suggestedBooks.value.map((work) => ({ ...toResearchWork(work), kind: work.kind ?? 'book' })),
+  ...suggestedArticles.value.map((work) => ({ ...toResearchWork(work), kind: work.kind ?? 'article' })),
+])
+const suggestionSearchHits = computed<ResearchWork[]>(() =>
+  expectedWorks.value.map((work) => ({ ...toResearchWork(work), kind: work.kind ?? 'book' })),
+)
+const suggestionWorks = computed<ResearchWork[]>(() =>
+  dedupeWorks([...suggestionDefaults.value, ...suggestionSearchHits.value]),
+)
+const suggestionBooks = computed<ResearchWork[]>(() =>
+  suggestionWorks.value.filter((work) => (work.kind ?? 'book') === 'book'),
+)
+const suggestionArticles = computed<ResearchWork[]>(() =>
+  suggestionWorks.value.filter((work) => work.kind === 'article'),
+)
+const suggestionOther = computed<ResearchWork[]>(() =>
+  suggestionWorks.value.filter((work) => {
+    const kind = work.kind ?? 'book'
+    return kind !== 'book' && kind !== 'article'
+  }),
+)
+
+const hasSuggestionsSection = computed(
   () =>
-    researchWorks.value.length > 0 ||
+    suggestionWorks.value.length > 0 ||
     Boolean(props.focusSuggestions?.loading) ||
     Boolean(props.focusSuggestions?.none_reason) ||
     Boolean(props.focusSuggestions?.summary),
+)
+const hasSourcesSection = computed(
+  () =>
+    heldWorks.value.length > 0 ||
+    removedWorks.value.length > 0 ||
+    addedWorks.value.length > 0 ||
+    backgroundWorks.value.length > 0 ||
+    hasSuggestionsSection.value,
 )
 
 function pendingFocus(title: string): boolean {
@@ -259,7 +286,7 @@ const revealBlocks = computed(() => {
   const keys: ('questions' | 'ideas' | 'relations' | 'sources')[] = ['questions']
   if (ideas.value.length > 0) keys.push('ideas')
   if (graphConcepts.value.length > 0 || relations.value.length > 0) keys.push('relations')
-  if (hasSourcesSection.value || hasFocusSuggestions.value) keys.push('sources')
+  if (hasSourcesSection.value) keys.push('sources')
   return keys
 })
 
@@ -417,230 +444,251 @@ watch(
     </div>
 
     <div
-      v-if="hasNamedWorks || hasResearchWorks"
+      v-if="hasSourcesSection"
       v-show="blockVisible('sources')"
       class="mt-6"
     >
-      <SectionHeading
-        title="Focus works and search results"
-        note="Works already in this plan, suggestions from the library, and what the corpus search would offer right now."
-      />
-      <div class="border-border mt-2 flex flex-col gap-3 rounded-lg border p-3" data-testid="research-plan-focus-combined">
-        <div class="flex items-start justify-between gap-2">
-          <span class="text-muted-foreground text-[0.65rem] tracking-[0.12em] uppercase">Active focus works</span>
-          <Button
-            v-if="!spent && !failed"
-            type="button"
-            variant="outline"
-            size="sm"
-            class="h-6 shrink-0 px-2 text-xs"
-            data-testid="research-plan-card-browse-works"
-            @click="emit('browseWorks')"
-          >
-            + Add works
-          </Button>
-        </div>
-        <ul v-if="hasNamedWorks" class="flex flex-col gap-1.5 text-sm" data-testid="research-plan-works">
-          <li v-for="work in removedWorks" :key="'rm-' + work.title" class="flex items-center justify-between gap-2">
-            <span class="min-w-0">
-              <span class="font-medium italic line-through opacity-50">{{ work.title }}</span>
-              <span class="text-muted-foreground/70 ml-1 text-xs italic">will be removed</span>
-            </span>
-          </li>
-          <li v-for="work in heldWorks" :key="work.title" class="flex items-center justify-between gap-2">
-            <span class="min-w-0">
-              <span class="font-medium italic">{{ work.title }}</span>
-              <span v-if="work.author" class="text-muted-foreground"> — {{ work.author }}</span>
-              <span v-if="work.year" class="text-muted-foreground">, {{ work.year }}</span>
-            </span>
-            <button
-              v-if="!spent && !failed"
-              type="button"
-              class="text-muted-foreground hover:text-destructive shrink-0"
-              :aria-label="`Remove ${work.title}`"
-              data-testid="research-plan-card-remove-work"
-              @click="askRemove(work.title)"
-            >
-              <Trash2Icon aria-hidden="true" class="size-3.5" />
-            </button>
-          </li>
-          <li v-for="title in addedWorks" :key="'add-' + title" class="flex items-center justify-between gap-2">
-            <span class="min-w-0">
-              <span class="font-medium italic">{{ title }}</span>
-              <span class="text-muted-foreground/70 ml-1 text-xs italic">(will be added)</span>
-            </span>
-            <button
-              v-if="!spent && !failed"
-              type="button"
-              class="text-muted-foreground hover:text-destructive shrink-0"
-              :aria-label="`Remove ${title}`"
-              data-testid="research-plan-card-remove-added"
-              @click="askRemove(title)"
-            >
-              <Trash2Icon aria-hidden="true" class="size-3.5" />
-            </button>
-          </li>
-        </ul>
-        <p
-          v-if="backgroundWorks.length > 0"
-          class="text-muted-foreground text-xs italic"
-          data-testid="research-plan-missing-works"
+      <div data-testid="research-plan-focus-combined">
+        <div
+          class="border-border bg-card flex flex-col rounded-lg border"
+          data-testid="research-plan-suggestions"
         >
-          {{ scoped ? 'Not in this library, so they cannot be read:' : 'Not in this library, so they are not read directly:' }}
-          <span v-for="(work, index) in backgroundWorks" :key="work.title">
-            {{ work.title }}<span v-if="index < backgroundWorks.length - 1">, </span>
-          </span>.
-        </p>
-
-        <div v-if="hasResearchWorks" class="border-border border-t pt-3" data-testid="research-plan-research-block">
-          <div class="flex items-center justify-between gap-2">
-            <span v-if="!spent && !failed" class="flex shrink-0 items-center gap-1">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                class="h-6 shrink-0 px-2 text-xs"
-                data-testid="research-plan-clear-suggestions"
-                @click="emit('clearSuggestions')"
-              >
-                Clear
-              </Button>
-            </span>
-            <Collapsible v-model:open="rulesOpen" class="min-w-0 flex-1">
-              <CollapsibleTrigger
-                class="group flex w-full items-center gap-2 text-left"
-                data-testid="research-plan-rules-trigger"
-              >
-                <div
-                  class="min-w-0 flex-1 rounded-md border border-blue-300/70 bg-blue-50/70 px-3 py-2.5 text-[0.75rem] leading-relaxed text-blue-950 dark:border-blue-800/60 dark:bg-blue-950/35 dark:text-blue-100"
-                  data-testid="research-plan-rules-callout"
-                >
-                  <span class="flex items-center justify-between gap-2 font-semibold">
-                    How focus works, search results and exclusions work:
-                    <ChevronDownIcon
-                      aria-hidden="true"
-                      class="size-3.5 shrink-0 transition-transform duration-200 group-data-[state=open]:rotate-180 motion-reduce:transition-none"
-                    />
-                  </span>
-                </div>
-              </CollapsibleTrigger>
-              <CollapsibleContent class="data-[state=open]:animate-collapsible-down data-[state=closed]:animate-collapsible-up overflow-hidden motion-reduce:animate-none">
-                <div
-                  class="mt-2 rounded-md border border-blue-300/70 bg-blue-50/70 px-3 py-2.5 text-[0.75rem] leading-relaxed text-blue-950 dark:border-blue-800/60 dark:bg-blue-950/35 dark:text-blue-100"
-                  data-testid="research-plan-rules-body"
-                >
-                  <div class="flex flex-col gap-0.5">
-                    <span>
-                      • <span class="font-medium">Adding a focus work or search result</span> forces it to be
-                      included in the research.
-                    </span>
-                    <span>
-                      • <span class="font-medium">Leaving a search result unadded</span> means it may be
-                      included by the wider corpus search, but that is not guaranteed.
-                    </span>
-                    <span>
-                      • <span class="font-medium">Excluding a focus work or search result</span> guarantees it
-                      is left out of the research.
-                    </span>
-                  </div>
-                </div>
-              </CollapsibleContent>
-            </Collapsible>
-          </div>
           <div
-            v-if="summaryPointsList.length > 0"
-            class="border-border bg-muted/30 mt-2 rounded-md border p-2.5 text-xs"
-            data-testid="research-plan-focus-card-summary"
+            class="border-border bg-card flex flex-col gap-3 rounded-t-lg p-3"
+            :class="stickyFocus ? 'sticky top-0 z-20' : ''"
+            data-testid="research-plan-focus-header"
           >
-            <ul class="text-muted-foreground flex list-disc flex-col gap-1 pl-4">
-              <li v-for="(point, index) in summaryPointsList" :key="index">{{ point }}</li>
-            </ul>
-          </div>
-          <p
-            v-if="focusSuggestions?.loading"
-            class="text-muted-foreground mt-2 text-xs"
-            data-testid="research-plan-focus-card-loading"
-          >
-            Searching the library for relevant books and articles…
-          </p>
-          <p
-            v-else-if="researchWorks.length === 0 && focusSuggestions?.none_reason"
-            class="text-muted-foreground mt-2 text-xs italic"
-            data-testid="research-plan-focus-card-none"
-          >
-            {{ focusSuggestions.none_reason }}
-          </p>
-          <ul
-            v-if="researchWorks.length > 0"
-            class="mt-2.5 flex flex-col gap-1.5 text-xs"
-            data-testid="research-plan-expected-list"
-          >
-            <li
-              v-for="work in researchWorks"
-              :key="work.title"
-              class="flex items-start justify-between gap-2 rounded-md border px-2 py-1.5 transition-colors"
-              :class="
-                isExcluded(work.title)
-                  ? 'border-red-300 bg-red-50/80 text-red-950 dark:border-red-600/50 dark:bg-red-950/35 dark:text-red-100'
-                  : 'border-border/60 bg-muted/20 text-muted-foreground'
-              "
+            <div class="flex flex-col gap-0.5">
+              <h3 class="font-display text-xs tracking-[0.14em] uppercase">Focus Works</h3>
+              <p class="text-muted-foreground text-xs italic">Works selected for this plan, and suggestions from the library.</p>
+            </div>
+
+            <div
+              v-if="heldWorks.length + addedWorks.length > 0 && !spent && !failed"
+              class="border-border flex flex-col gap-1 rounded-md border px-2 py-1.5"
+              data-testid="research-plan-focus-scope"
             >
-              <span class="flex min-w-0 gap-1.5">
-                <span aria-hidden="true" class="shrink-0">·</span>
-                <span class="flex min-w-0 flex-col">
-                  <span class="min-w-0">
-                    <span class="italic" :class="isExcluded(work.title) ? 'line-through opacity-70' : ''">{{ work.title }}</span>
-                    <span
-                      v-if="isExcluded(work.title)"
-                      class="ml-1 rounded bg-red-100 px-1 py-0.5 text-[0.65rem] font-medium text-red-900 dark:bg-red-900/60 dark:text-red-100"
-                    >
-                      Excluded
-                    </span>
-                  </span>
-                  <span
-                    v-if="work.author || work.year"
-                    class="text-muted-foreground mt-0.5 text-[0.68rem]"
-                    data-testid="research-plan-expected-meta"
-                  >
-                    <span v-if="work.author">{{ work.author }}</span>
-                    <span v-if="work.author && work.year">, </span>
-                    <span v-if="work.year">{{ work.year }}</span>
-                  </span>
-                </span>
-              </span>
-              <span class="flex shrink-0 items-center gap-1">
-                <button
-                  type="button"
-                  class="inline-flex items-center gap-0.5 rounded border border-blue-300 bg-blue-50 px-1.5 py-0.5 text-[0.68rem] leading-none text-blue-800 transition-colors hover:bg-blue-100 disabled:cursor-default disabled:opacity-50 dark:border-blue-800/60 dark:bg-blue-950/40 dark:text-blue-200"
-                  :disabled="spent || failed || pendingFocus(work.title)"
-                  :aria-label="`Add ${work.title} as a focus work`"
-                  data-testid="research-plan-expected-add"
-                  @click="emit('addWork', work.title)"
-                >
-                  {{ pendingFocus(work.title) ? '✓ Focus' : '+ Focus' }}
-                </button>
-                <button
-                  type="button"
-                  class="inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-[0.68rem] leading-none transition-colors disabled:cursor-default disabled:opacity-50"
-                  :class="
-                    isExcluded(work.title)
-                      ? 'border-red-500 bg-red-100 font-medium text-red-900 dark:border-red-500/80 dark:bg-red-900/50 dark:text-red-100'
-                      : 'border-red-300/70 bg-red-50/40 text-red-700 hover:bg-red-100/60 dark:border-red-700/50 dark:bg-red-950/20 dark:text-red-300'
-                  "
+              <div class="flex items-center gap-2">
+                <Switch
+                  id="research-plan-focus-only"
+                  :model-value="props.focusOnly === true"
                   :disabled="spent || failed"
-                  :aria-label="isExcluded(work.title) ? `Unexclude ${work.title}` : `Exclude ${work.title} from the research`"
-                  data-testid="research-plan-expected-exclude"
-                  @click="toggleExclude(work.title)"
+                  data-testid="research-plan-focus-only"
+                  @update:model-value="emit('update:focusOnly', $event === true)"
+                />
+                <label for="research-plan-focus-only" class="text-xs font-medium" data-testid="research-plan-focus-only-label">
+                  {{ props.focusOnly ? 'Only include these works' : 'Include these works' }}
+                </label>
+              </div>
+              <p class="text-muted-foreground text-xs" data-testid="research-plan-focus-only-hint">
+                {{
+                  props.focusOnly
+                    ? 'Searches these works and nothing else. Every claim cites one of them, so a question they do not answer goes unanswered.'
+                    : 'Searches the whole library, and reads these works as well, so the report may also cite what else it finds.'
+                }}
+              </p>
+            </div>
+
+            <ul v-if="hasNamedWorks" class="flex flex-col gap-1.5 text-sm" data-testid="research-plan-works">
+              <li v-for="work in removedWorks" :key="'rm-' + work.title" class="flex items-center justify-between gap-2">
+                <span class="min-w-0">
+                  <span class="font-medium italic line-through opacity-50">{{ work.title }}</span>
+                  <span class="text-muted-foreground/70 ml-1 text-xs italic">will be removed</span>
+                </span>
+              </li>
+              <li v-for="work in heldWorks" :key="work.title" class="flex items-center justify-between gap-2">
+                <span class="min-w-0">
+                  <span class="font-medium italic">{{ work.title }}</span>
+                  <span v-if="work.author" class="text-muted-foreground"> — {{ work.author }}</span>
+                  <span v-if="work.year" class="text-muted-foreground">, {{ work.year }}</span>
+                </span>
+                <button
+                  v-if="!spent && !failed"
+                  type="button"
+                  class="text-muted-foreground hover:text-destructive shrink-0"
+                  :aria-label="`Remove ${work.title}`"
+                  data-testid="research-plan-card-remove-work"
+                  @click="askRemove(work.title)"
                 >
-                  {{ isExcluded(work.title) ? '✕ Excluded' : '− Exclude' }}
+                  <Trash2Icon aria-hidden="true" class="size-3.5" />
                 </button>
-              </span>
-            </li>
-          </ul>
+              </li>
+              <li v-for="title in addedWorks" :key="'add-' + title" class="flex items-center justify-between gap-2">
+                <span class="min-w-0">
+                  <span class="font-medium italic">{{ title }}</span>
+                  <span class="text-muted-foreground/70 ml-1 text-xs italic">(will be added)</span>
+                </span>
+                <button
+                  v-if="!spent && !failed"
+                  type="button"
+                  class="text-muted-foreground hover:text-destructive shrink-0"
+                  :aria-label="`Remove ${title}`"
+                  data-testid="research-plan-card-remove-added"
+                  @click="askRemove(title)"
+                >
+                  <Trash2Icon aria-hidden="true" class="size-3.5" />
+                </button>
+              </li>
+            </ul>
+            <p
+              v-if="backgroundWorks.length > 0"
+              class="text-muted-foreground text-xs italic"
+              data-testid="research-plan-missing-works"
+            >
+              {{ scoped ? 'Not in this library, so they cannot be read:' : 'Not in this library, so they are not read directly:' }}
+              <span v-for="(work, index) in backgroundWorks" :key="work.title">
+                {{ work.title }}<span v-if="index < backgroundWorks.length - 1">, </span>
+              </span>.
+            </p>
+
+            <div class="border-border flex flex-col gap-2 border-t pt-3" data-testid="research-plan-suggestions-header">
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex flex-col gap-0.5">
+                  <span class="text-muted-foreground text-[0.65rem] tracking-[0.12em] uppercase" data-testid="research-plan-suggestions-heading">Suggestions</span>
+                  <p class="text-muted-foreground text-xs" data-testid="research-plan-suggestions-subtitle">To search the entire corpus for focus works</p>
+                </div>
+                <Button
+                  v-if="!spent && !failed"
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  class="h-6 shrink-0 px-2 text-xs"
+                  data-testid="research-plan-card-browse-works"
+                  @click="emit('browseWorks')"
+                >+ Add works</Button>
+              </div>
+
+              <Collapsible
+                v-model:open="rulesOpen"
+                class="rounded-md border border-blue-300/70 bg-blue-50/70 text-blue-950 dark:border-blue-800/60 dark:bg-blue-950/35 dark:text-blue-100"
+                data-testid="research-plan-rules"
+              >
+                <CollapsibleTrigger
+                  class="group flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-[0.75rem] leading-relaxed"
+                  data-testid="research-plan-rules-trigger"
+                >
+                  <span class="font-semibold" data-testid="research-plan-rules-callout">
+                    How focus works, suggestions and exclusions work:
+                  </span>
+                  <ChevronDownIcon
+                    aria-hidden="true"
+                    class="size-3.5 shrink-0 transition-transform duration-200 group-data-[state=open]:rotate-180 motion-reduce:transition-none"
+                  />
+                </CollapsibleTrigger>
+                <CollapsibleContent
+                  class="data-[state=open]:animate-collapsible-down data-[state=closed]:animate-collapsible-up overflow-hidden motion-reduce:animate-none"
+                >
+                  <div
+                    class="border-t border-blue-300/70 px-3 py-2.5 text-[0.75rem] leading-relaxed dark:border-blue-800/60"
+                    data-testid="research-plan-rules-body"
+                  >
+                    <div class="flex flex-col gap-0.5">
+                      <span>
+                        • <span class="font-medium">Adding a focus work or suggestion</span> forces it to be
+                        included in the research.
+                      </span>
+                      <span>
+                        • <span class="font-medium">Leaving a suggestion unadded</span> means it may be
+                        included by the wider corpus search, but that is not guaranteed.
+                      </span>
+                      <span>
+                        • <span class="font-medium">Excluding a focus work or suggestion</span> guarantees it
+                        is left out of the research.
+                      </span>
+                    </div>
+                  </div>
+                </CollapsibleContent>
+              </Collapsible>
+
+              <div
+                v-if="summaryPointsList.length > 0"
+                class="border-border bg-muted/30 rounded-md border p-2.5 text-xs"
+                data-testid="research-plan-focus-card-summary"
+              >
+                <ul class="text-muted-foreground flex list-disc flex-col gap-1 pl-4">
+                  <li v-for="(point, index) in summaryPointsList" :key="index">{{ point }}</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <div class="border-border flex flex-col gap-2 border-t px-3 pt-3 pb-3" data-testid="research-plan-suggestions-list">
+            <p
+              v-if="focusSuggestions?.loading"
+              class="text-muted-foreground text-xs"
+              data-testid="research-plan-focus-card-loading"
+            >
+              Searching the library for relevant books and articles…
+            </p>
+            <p
+              v-else-if="suggestionWorks.length === 0 && focusSuggestions?.none_reason"
+              class="text-muted-foreground text-xs italic"
+              data-testid="research-plan-focus-card-none"
+            >
+              {{ focusSuggestions.none_reason }}
+            </p>
+
+            <div
+              v-if="suggestionBooks.length > 0"
+              class="flex flex-col gap-1"
+              data-testid="research-plan-suggestion-books"
+            >
+              <span class="text-muted-foreground text-[0.62rem] tracking-[0.1em] uppercase">Books</span>
+              <ul class="flex flex-col gap-1.5 text-xs" data-testid="research-plan-expected-list">
+                <ResearchWorkRow
+                  v-for="work in suggestionBooks"
+                  :key="'sb-' + work.title"
+                  :work="work"
+                  :excluded="isExcluded(work.title)"
+                  :pending="pendingFocus(work.title)"
+                  :disabled="spent || failed"
+                  @add="(title) => emit('addWork', title)"
+                  @exclude="toggleExclude"
+                />
+              </ul>
+            </div>
+            <div
+              v-if="suggestionArticles.length > 0"
+              class="flex flex-col gap-1"
+              data-testid="research-plan-suggestion-articles"
+            >
+              <span class="text-muted-foreground text-[0.62rem] tracking-[0.1em] uppercase">Articles</span>
+              <ul class="flex flex-col gap-1.5 text-xs" data-testid="research-plan-expected-list">
+                <ResearchWorkRow
+                  v-for="work in suggestionArticles"
+                  :key="'sa-' + work.title"
+                  :work="work"
+                  :excluded="isExcluded(work.title)"
+                  :pending="pendingFocus(work.title)"
+                  :disabled="spent || failed"
+                  @add="(title) => emit('addWork', title)"
+                  @exclude="toggleExclude"
+                />
+              </ul>
+            </div>
+            <div
+              v-if="suggestionOther.length > 0"
+              class="flex flex-col gap-1"
+              data-testid="research-plan-suggestion-other"
+            >
+              <span class="text-muted-foreground text-[0.62rem] tracking-[0.1em] uppercase">Other</span>
+              <ul class="flex flex-col gap-1.5 text-xs" data-testid="research-plan-expected-list">
+                <ResearchWorkRow
+                  v-for="work in suggestionOther"
+                  :key="'so-' + work.title"
+                  :work="work"
+                  :excluded="isExcluded(work.title)"
+                  :pending="pendingFocus(work.title)"
+                  :disabled="spent || failed"
+                  @add="(title) => emit('addWork', title)"
+                  @exclude="toggleExclude"
+                />
+              </ul>
+            </div>
+          </div>
         </div>
       </div>
     </div>
-
     <ConfirmDialog
       :open="pendingRemoval !== ''"
       title="Remove this work from the plan?"

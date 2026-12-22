@@ -211,7 +211,10 @@ WHERE id = sqlc.arg(job_id);
 -- names the sources a job is grounded in, and the corpus record is the only
 -- place that knows when a work was published. The model's own guess at a year
 -- is not a citation.
-SELECT d.id, d.title, d.authors, EXTRACT(YEAR FROM d.published_at)::int AS published_year
+SELECT d.id, d.title, d.authors, EXTRACT(YEAR FROM d.published_at)::int AS published_year,
+  d.kind,
+  COALESCE(d.canonical_url, '')::text AS canonical_url,
+  COALESCE(d.media_url, '')::text AS media_url
 FROM documents d
 WHERE lower(d.title) = lower(sqlc.arg(title))
 ORDER BY d.id
@@ -230,7 +233,10 @@ LIMIT 1;
 -- decide. A substring can match several works, and picking one here would be the
 -- silent wrong scope that ResolveDocumentByTitle deliberately avoids; the store
 -- accepts the match only when exactly one document matches.
-SELECT d.id, d.title, d.authors, EXTRACT(YEAR FROM d.published_at)::int AS published_year
+SELECT d.id, d.title, d.authors, EXTRACT(YEAR FROM d.published_at)::int AS published_year,
+  d.kind,
+  COALESCE(d.canonical_url, '')::text AS canonical_url,
+  COALESCE(d.media_url, '')::text AS media_url
 FROM documents d
 WHERE d.title ILIKE '%' || sqlc.arg(title)::text || '%'
 ORDER BY d.id
@@ -306,7 +312,9 @@ SELECT d.id,
   d.authors,
   EXTRACT(YEAR FROM d.published_at)::int AS published_year,
   d.kind,
-  COALESCE(s.name, '')::text AS source_name
+  COALESCE(s.name, '')::text AS source_name,
+  COALESCE(d.canonical_url, '')::text AS canonical_url,
+  COALESCE(d.media_url, '')::text AS media_url
 FROM documents d
 LEFT JOIN sources s ON s.id = d.source_id
 WHERE (

@@ -155,6 +155,9 @@ const isAdmin = computed(() => (props.permissions ?? []).includes('admin:manage'
 const rightCapsule = ref<HTMLElement | null>(null)
 const rightCapsuleWidth = ref(0)
 let rightCapsuleObserver: ResizeObserver | null = null
+const leftCapsule = ref<HTMLElement | null>(null)
+const leftCapsuleWidth = ref(0)
+let leftCapsuleObserver: ResizeObserver | null = null
 
 function measureRightCapsule() {
   const rect = rightCapsule.value?.getBoundingClientRect()
@@ -163,10 +166,19 @@ function measureRightCapsule() {
   }
 }
 
-const debugRight = computed(() => {
-  const panel = sourceOpen.value ? `min(${sideWidth('right')}px, 100vw)` : '0px'
-  const width = rightCapsuleWidth.value > 0 ? rightCapsuleWidth.value : 152
-  return `calc(0.5rem + ${panel} + ${width}px + 0.25rem)`
+function measureLeftCapsule() {
+  const rect = leftCapsule.value?.getBoundingClientRect()
+  if (rect && rect.width > 0) {
+    leftCapsuleWidth.value = rect.width
+  }
+}
+
+const debugLeft = computed(() => {
+  const base = leftCollapsed.value
+    ? 'calc(2.75rem + 1rem)'
+    : `calc(${leftCollapsed.value ? '2.75rem' : `min(${sideWidth('left')}px, 100vw)`} + 0.5rem)`
+  const width = leftCapsuleWidth.value > 0 ? leftCapsuleWidth.value : 84
+  return `calc(${base} + ${width}px + 0.25rem)`
 })
 const routeConversationId = computed(() =>
   typeof conversationId.value === 'string' && conversationId.value !== ''
@@ -306,6 +318,14 @@ function turnRevealKey(message: { id?: string; kind?: string }): string {
   return `${message.id ?? ''}:${message.kind ?? ''}`
 }
 
+function suppressExistingTurnReveals() {
+  for (const message of messages.value) {
+    if (message.kind === 'research_plan' || message.kind === 'research_report') {
+      revealedTurnKeys.value.add(turnRevealKey(message))
+    }
+  }
+}
+
 function shouldRevealTurn(message: { id?: string; kind?: string; payload?: ResearchTurnPayload }): boolean {
   if (import.meta.env.MODE === 'test') return false
   if (message.kind !== 'research_plan' && message.kind !== 'research_report') return false
@@ -414,14 +434,18 @@ onMounted(() => {
     adminOpen.value = true
   }
   measureRightCapsule()
+  measureLeftCapsule()
   if (typeof ResizeObserver !== 'undefined') {
     rightCapsuleObserver = new ResizeObserver(() => measureRightCapsule())
     if (rightCapsule.value) rightCapsuleObserver.observe(rightCapsule.value)
+    leftCapsuleObserver = new ResizeObserver(() => measureLeftCapsule())
+    if (leftCapsule.value) leftCapsuleObserver.observe(leftCapsule.value)
   }
 })
 
 onBeforeUnmount(() => {
   rightCapsuleObserver?.disconnect()
+  leftCapsuleObserver?.disconnect()
 })
 
 async function startScreenSettled() {
@@ -1303,6 +1327,7 @@ const focusWorks = ref<string[]>([])
 const planStagedSources = ref<string[]>([])
 const planStagedRemoved = ref<string[]>([])
 const planStagedExcluded = ref<string[]>([])
+const planStagedFocusOnly = ref<boolean | null>(null)
 
 
 function planStageKey(jobId: string): string {
@@ -1338,11 +1363,17 @@ function loadPlanStage(jobId: string): void {
   planStagedSources.value = []
   planStagedRemoved.value = []
   planStagedExcluded.value = []
+  planStagedFocusOnly.value = null
   if (jobId === '') return
   try {
     const raw = localStorage.getItem(planStageKey(jobId))
     if (!raw) return
-    const parsed = JSON.parse(raw) as { added?: unknown; removed?: unknown; excluded?: unknown }
+    const parsed = JSON.parse(raw) as {
+      added?: unknown
+      removed?: unknown
+      excluded?: unknown
+      focusOnly?: unknown
+    }
     planStagedSources.value = Array.isArray(parsed.added)
       ? parsed.added.filter((item): item is string => typeof item === 'string' && item.trim() !== '')
       : []
@@ -1352,6 +1383,7 @@ function loadPlanStage(jobId: string): void {
     planStagedExcluded.value = Array.isArray(parsed.excluded)
       ? parsed.excluded.filter((item): item is string => typeof item === 'string' && item.trim() !== '')
       : []
+    planStagedFocusOnly.value = typeof parsed.focusOnly === 'boolean' ? parsed.focusOnly : null
   } catch {
     // Storage may be unavailable or malformed; the in-memory stage still works.
   }
@@ -1364,11 +1396,12 @@ function persistPlanStage(jobId: string): void {
     const added = planStagedSources.value.filter((title) => planTitleKey(title) !== '')
     const removed = planStagedRemoved.value.filter((title) => planTitleKey(title) !== '')
     const excluded = planStagedExcluded.value.filter((title) => planTitleKey(title) !== '')
-    if (added.length === 0 && removed.length === 0 && excluded.length === 0) {
+    const focusOnly = planStagedFocusOnly.value
+    if (added.length === 0 && removed.length === 0 && excluded.length === 0 && focusOnly === null) {
       localStorage.removeItem(key)
       return
     }
-    localStorage.setItem(key, JSON.stringify({ added, removed, excluded }))
+    localStorage.setItem(key, JSON.stringify({ added, removed, excluded, focusOnly }))
   } catch {
     // Storage may be unavailable or full; the stage still holds for this visit.
   }
@@ -1378,6 +1411,7 @@ function clearPlanStage(jobId: string): void {
   planStagedSources.value = []
   planStagedRemoved.value = []
   planStagedExcluded.value = []
+  planStagedFocusOnly.value = null
   if (jobId === '') return
   try {
     localStorage.removeItem(planStageKey(jobId))
@@ -1395,7 +1429,7 @@ watch(
 )
 
 watch(
-  [planStagedSources, planStagedRemoved, planStagedExcluded],
+  [planStagedSources, planStagedRemoved, planStagedExcluded, planStagedFocusOnly],
   () => {
     persistPlanStage(activePlan.value?.payload?.job_id ?? '')
   },
@@ -1456,22 +1490,14 @@ function stagePlanExclusion(title: string) {
   dockOpen.value = true
 }
 
-/** addPlanWorkFromCard stages a suggested work for the active plan and opens its editor. */
 function addPlanWorkFromCard(_jobId: string, title: string) {
   stagePlanAddition(title)
-  dockOpen.value = true
+  dockOpen.value = false
 }
 
-function clearPlanSuggestions(jobId: string) {
-  const message = messages.value.find(
-    (item) => item.kind === 'research_plan' && item.payload?.job_id === jobId,
-  )
-  if (message?.payload) {
-    delete message.payload.focus_suggestions
-  }
-  if (activePlan.value?.payload?.job_id === jobId && activePlan.value.payload) {
-    delete activePlan.value.payload.focus_suggestions
-  }
+function stagePlanFocusOnly(value: boolean) {
+  planStagedFocusOnly.value = value
+  persistPlanStage(activePlan.value?.payload?.job_id ?? '')
 }
 
 /** removePlanWorkFromCard un-stages a just-added work or stages removal of a held work. */
@@ -2007,6 +2033,7 @@ async function followResearch(jobId: string) {
   // already has something to show. Waiting for the first state change would
   // leave the page empty for as long as the planner took.
   await reload()
+  suppressExistingTurnReveals()
 
   async function finish() {
     if (settled) {
@@ -2124,7 +2151,7 @@ watch(
   () => route.query.conversation_id,
   (id) => {
     if (typeof id === 'string' && id !== '' && id !== conversationId.value && !streaming.value) {
-      void loadConversation(id)
+      void loadConversation(id).then(() => suppressExistingTurnReveals())
     }
   },
   { immediate: true },
@@ -2430,6 +2457,7 @@ function answerError(message: string): string {
       />
     </button>
     <div
+      ref="leftCapsule"
       class="bg-background fixed top-2 z-40 flex items-center gap-1 rounded-full border px-1.5 py-1 shadow-sm transition-[left] duration-300 ease-out motion-reduce:transition-none"
       :style="{ left: leftCollapsed ? 'calc(2.75rem + 1rem)' : `calc(${leftCollapsed ? '2.75rem' : `min(${sideWidth('left')}px, 100vw)`} + 0.5rem)` }"
       data-testid="app-chrome-left"
@@ -2551,8 +2579,8 @@ function answerError(message: string): string {
     </div>
     <div
       v-if="debugExportOn"
-      class="bg-stop fixed top-2 z-40 flex h-[2.625rem] items-center rounded-full shadow-sm transition-[right] duration-300 ease-out motion-reduce:transition-none"
-      :style="{ right: debugRight }"
+      class="bg-stop/80 fixed top-2 z-40 flex h-[2.625rem] items-center rounded-full shadow-sm backdrop-blur-sm transition-[left] duration-300 ease-out motion-reduce:transition-none"
+      :style="{ left: debugLeft }"
       data-testid="app-chrome-debug"
     >
       <TooltipProvider :ignore-non-keyboard-focus="true">
@@ -2867,11 +2895,12 @@ function answerError(message: string): string {
                   <ResearchPlanCard
                     v-if="message.kind === 'research_plan' && message.payload"
                     :reveal="shouldRevealTurn(message)"
+                    :sticky-focus="isActivePlan(message.payload)"
                     :sub-questions="message.payload.sub_questions ?? []"
                     :concepts="message.payload.concepts ?? []"
                     :works="message.payload.works ?? []"
                     :scoped="message.payload.scoped ?? false"
-                    :focus-only="message.payload.focus_only ?? false"
+                    :focus-only="isActivePlan(message.payload) ? (planStagedFocusOnly ?? message.payload.focus_only ?? false) : (message.payload.focus_only ?? false)"
                     :expected="message.payload.expect ?? []"
                     :focus-suggestions="message.payload.focus_suggestions ?? null"
                     :relations="message.payload.relations ?? []"
@@ -2882,9 +2911,9 @@ function answerError(message: string): string {
                     :pending-excluded="isActivePlan(message.payload) ? [...(message.payload.excluded_works ?? []), ...planStagedExcluded] : []"
                     :excluded-works="message.payload.excluded_works ?? []"
                     @add-work="(title) => addPlanWorkFromCard(message.payload!.job_id, title)"
+                    @update:focus-only="stagePlanFocusOnly"
                     @remove-work="removePlanWorkFromCard"
                     @exclude-work="stagePlanExclusion"
-                    @clear-suggestions="clearPlanSuggestions(message.payload!.job_id)"
                     @reveal-tick="onRevealTick"
                     @reveal-done="onRevealDone(message)"
                     @browse-works="openRightBrowseFor('plan')"
@@ -3058,6 +3087,7 @@ function answerError(message: string): string {
           :staged-sources="planStagedSources"
           :staged-removals="planStagedRemoved"
           :staged-exclusions="planStagedExcluded"
+          :staged-focus-only="planStagedFocusOnly"
           :busy="streaming"
           @start="submitPlanResearch(activePlan.payload!.job_id, (activePlan.payload?.sub_questions ?? []).length)"
           @modify="(change) => applyPlanChange(activePlan!.payload!.job_id, change)"
@@ -3065,8 +3095,8 @@ function answerError(message: string): string {
           @update:staged-sources="planStagedSources = $event"
           @update:staged-removals="planStagedRemoved = $event"
           @update:staged-exclusions="planStagedExcluded = $event"
+          @update:staged-focus-only="planStagedFocusOnly = $event"
           @update:staged-method="planStagedMethod = $event"
-          @clear-suggestions="clearPlanSuggestions(activePlan.payload!.job_id)"
         />
         <!-- The continue panel takes the row the plan editor uses, above the prompt, so
              the composer area has the same shape in both modes: the decision the reader

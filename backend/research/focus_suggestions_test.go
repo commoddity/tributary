@@ -183,3 +183,39 @@ func TestSplitRationalePointsKeepsExplicitLines(t *testing.T) {
 		t.Fatalf("splitRationalePoints = %q, want %q", got, want)
 	}
 }
+
+func TestSuggestFocusWorksCarriesOutboundLinks(t *testing.T) {
+	retriever := &queryRetriever{
+		byKind: map[string][][]search.Hit{
+			"book": {{
+				{DocumentID: 2, Title: "A Linked Book", Kind: "book", CanonicalURL: "https://example.org/page", SourceLink: "https://example.org/book.epub"},
+			}},
+			"article": {{
+				{DocumentID: 3, Title: "A Linked Article", Kind: "article", CanonicalURL: "https://example.org/article"},
+			}},
+		},
+	}
+	svc := &Service{Harvest: HarvestDeps{Retriever: retriever}}
+	suggestions := svc.suggestFocusWorks(context.Background(), store.ResearchJob{ID: uuid.New(), Question: "q"}, focusPlan())
+	if len(suggestions.Books) != 1 || suggestions.Books[0].URL != "https://example.org/book.epub" {
+		t.Fatalf("books = %+v, want media link", suggestions.Books)
+	}
+	if len(suggestions.Articles) != 1 || suggestions.Articles[0].URL != "https://example.org/article" {
+		t.Fatalf("articles = %+v, want canonical link", suggestions.Articles)
+	}
+}
+
+func TestWorkURLPrefersMediaForBooksAndCanonicalForArticles(t *testing.T) {
+	if got := workURL("book", "https://example.org/page", "https://example.org/book.epub"); got != "https://example.org/book.epub" {
+		t.Fatalf("book url = %q", got)
+	}
+	if got := workURL("book", "https://example.org/book.epub", ""); got != "https://example.org/book.epub" {
+		t.Fatalf("book fallback url = %q", got)
+	}
+	if got := workURL("article", "https://example.org/article", "https://example.org/other"); got != "https://example.org/article" {
+		t.Fatalf("article url = %q", got)
+	}
+	if got := workURL("article", "", "https://example.org/other"); got != "https://example.org/other" {
+		t.Fatalf("article fallback url = %q", got)
+	}
+}

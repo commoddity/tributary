@@ -688,7 +688,10 @@ func (q *Queries) ListResearchJobs(ctx context.Context, arg ListResearchJobsPara
 }
 
 const matchDocumentByTitleSubstring = `-- name: MatchDocumentByTitleSubstring :many
-SELECT d.id, d.title, d.authors, EXTRACT(YEAR FROM d.published_at)::int AS published_year
+SELECT d.id, d.title, d.authors, EXTRACT(YEAR FROM d.published_at)::int AS published_year,
+  d.kind,
+  COALESCE(d.canonical_url, '')::text AS canonical_url,
+  COALESCE(d.media_url, '')::text AS media_url
 FROM documents d
 WHERE d.title ILIKE '%' || $1::text || '%'
 ORDER BY d.id
@@ -705,6 +708,9 @@ type MatchDocumentByTitleSubstringRow struct {
 	Title         string
 	Authors       []string
 	PublishedYear int32
+	Kind          string
+	CanonicalUrl  string
+	MediaUrl      string
 }
 
 // Candidate documents for a title the plan named loosely.
@@ -733,6 +739,9 @@ func (q *Queries) MatchDocumentByTitleSubstring(ctx context.Context, arg MatchDo
 			&i.Title,
 			&i.Authors,
 			&i.PublishedYear,
+			&i.Kind,
+			&i.CanonicalUrl,
+			&i.MediaUrl,
 		); err != nil {
 			return nil, err
 		}
@@ -865,7 +874,10 @@ func (q *Queries) RenewResearchLease(ctx context.Context, arg RenewResearchLease
 }
 
 const resolveDocumentByTitle = `-- name: ResolveDocumentByTitle :one
-SELECT d.id, d.title, d.authors, EXTRACT(YEAR FROM d.published_at)::int AS published_year
+SELECT d.id, d.title, d.authors, EXTRACT(YEAR FROM d.published_at)::int AS published_year,
+  d.kind,
+  COALESCE(d.canonical_url, '')::text AS canonical_url,
+  COALESCE(d.media_url, '')::text AS media_url
 FROM documents d
 WHERE lower(d.title) = lower($1)
 ORDER BY d.id
@@ -877,6 +889,9 @@ type ResolveDocumentByTitleRow struct {
 	Title         string
 	Authors       []string
 	PublishedYear int32
+	Kind          string
+	CanonicalUrl  string
+	MediaUrl      string
 }
 
 // Turns a titled work the question names into the one document the corpus
@@ -897,6 +912,9 @@ func (q *Queries) ResolveDocumentByTitle(ctx context.Context, title string) (Res
 		&i.Title,
 		&i.Authors,
 		&i.PublishedYear,
+		&i.Kind,
+		&i.CanonicalUrl,
+		&i.MediaUrl,
 	)
 	return i, err
 }
@@ -907,7 +925,9 @@ SELECT d.id,
   d.authors,
   EXTRACT(YEAR FROM d.published_at)::int AS published_year,
   d.kind,
-  COALESCE(s.name, '')::text AS source_name
+  COALESCE(s.name, '')::text AS source_name,
+  COALESCE(d.canonical_url, '')::text AS canonical_url,
+  COALESCE(d.media_url, '')::text AS media_url
 FROM documents d
 LEFT JOIN sources s ON s.id = d.source_id
 WHERE (
@@ -947,6 +967,8 @@ type SearchDocumentsRow struct {
 	PublishedYear int32
 	Kind          string
 	SourceName    string
+	CanonicalUrl  string
+	MediaUrl      string
 }
 
 // Finds works for the plan checkpoint's Sources control.
@@ -995,6 +1017,8 @@ func (q *Queries) SearchDocuments(ctx context.Context, arg SearchDocumentsParams
 			&i.PublishedYear,
 			&i.Kind,
 			&i.SourceName,
+			&i.CanonicalUrl,
+			&i.MediaUrl,
 		); err != nil {
 			return nil, err
 		}

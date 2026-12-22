@@ -1641,6 +1641,7 @@ describe('ChatView', () => {
       expect(wrapper.get('[data-testid="research-plan-works"]').text()).toContain('The Wretched of the Earth')
       expect(wrapper.get('[data-testid="research-plan-works"]').text()).toContain('will be added')
       expect(localStorage.getItem('tributary.plan_staged.job-1')).toContain('The Wretched of the Earth')
+      expect(document.querySelector('[data-testid="research-plan-modify-overlay"]')).toBeNull()
       wrapper.unmount()
 
       const second = await mountChat()
@@ -1650,6 +1651,60 @@ describe('ChatView', () => {
       })
       expect(second.get('[data-testid="research-plan-works"]').text()).toContain('The Wretched of the Earth')
       second.unmount()
+    })
+
+    it('stages the focus-only switch from the plan card and saves it with the plan', async () => {
+      stubStorage()
+      const bodies: Record<string, unknown>[] = []
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target.startsWith('/v1/facets')) return facetsResponse()
+        if (target === '/v1/research/job-1/plan' && (init?.method ?? 'GET') === 'PATCH') {
+          bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'awaiting_review',
+            method: 'literature-review', conversation_id: 'c1', plan: {}, plan_revision: 2,
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target === '/v1/research/job-1') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'awaiting_review',
+            method: 'literature-review', conversation_id: 'c1', plan_revision: 1,
+            plan: {
+              version: 'v1', method: 'literature-review', concepts: [], relations: [],
+              sub_questions: planPayload.sub_questions, focus_only: false,
+              works: [{ title: 'The Wretched of the Earth', in_corpus: true }],
+            },
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/conversations/c1')) {
+          return researchThread({
+            ...planPayload,
+            focus_only: false,
+            works: [{ title: 'The Wretched of the Earth', in_corpus: true }],
+          })
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-plan-focus-only"]').exists()).toBe(true)
+      })
+      await wrapper.get('[data-testid="research-plan-focus-only"]').trigger('click')
+      await flushPromises()
+      expect(localStorage.getItem('tributary.plan_staged.job-1')).toContain('"focusOnly":true')
+
+      await wrapper.get('[data-testid="research-plan-modify-toggle"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="research-plan-modify-apply"]').trigger('click')
+      await vi.waitFor(() => {
+        expect(bodies).toHaveLength(1)
+      })
+      expect((bodies[0]!.plan as { focus_only?: boolean }).focus_only).toBe(true)
+      wrapper.unmount()
     })
 
     it('stages a work added from the sidebar into the plan card and persists it', async () => {

@@ -128,8 +128,10 @@ type planWork struct {
 	// InCorpus is false when the plan named a work the corpus does not hold.
 	// The view still shows it, because a reader deciding whether the plan points
 	// the right way needs to know a source is outside the library.
-	InCorpus      bool `json:"in_corpus"`
-	AddedByReader bool `json:"added_by_reader,omitempty"`
+	InCorpus      bool   `json:"in_corpus"`
+	AddedByReader bool   `json:"added_by_reader,omitempty"`
+	Kind          string `json:"kind,omitempty"`
+	URL           string `json:"url,omitempty"`
 }
 
 // planWorks resolves the titled works a plan reads, in plan order.
@@ -169,6 +171,8 @@ func (s *Service) planWorks(ctx context.Context, plan Plan) []planWork {
 		}
 		out[i].InCorpus = true
 		out[i].Year = doc.Year
+		out[i].Kind = doc.Kind
+		out[i].URL = workURL(doc.Kind, doc.CanonicalURL, doc.MediaURL)
 		if len(doc.Author) > 0 {
 			out[i].Author = strings.Join(doc.Author, ", ")
 		}
@@ -705,4 +709,17 @@ func (s *Service) noteFailure(ctx context.Context, job store.ResearchJob, reason
 		Content: FailureSentence(job.Method, reason),
 		Payload: progressPayload{JobID: job.ID.String(), Failed: true},
 	})
+}
+
+func workURL(kind, canonicalURL, mediaURL string) string {
+	if kind == "book" {
+		if mediaURL != "" {
+			return mediaURL
+		}
+		return canonicalURL
+	}
+	if canonicalURL != "" {
+		return canonicalURL
+	}
+	return mediaURL
 }

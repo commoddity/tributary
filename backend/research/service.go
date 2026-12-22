@@ -138,7 +138,8 @@ func (s *Service) expectedSources(ctx context.Context, plan Plan, scope *SubQues
 		if key != "" {
 			seenWork[key] = true
 		}
-		work := planWork{Title: hit.Title, InCorpus: true}
+		work := planWork{Title: hit.Title, InCorpus: true, Kind: string(hit.Kind)}
+		work.URL = workURL(string(hit.Kind), hit.CanonicalURL, hit.SourceLink)
 		if len(hit.Authors) > 0 {
 			work.Author = strings.Join(hit.Authors, ", ")
 		}

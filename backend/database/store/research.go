@@ -683,6 +683,7 @@ func (s *Store) SearchDocuments(ctx context.Context, q SourceQuery) (SourcePage,
 		out = append(out, DocumentTitle{
 			ID: row.ID, Title: row.Title, Author: row.Authors,
 			Year: int(row.PublishedYear), Kind: row.Kind, SourceName: row.SourceName,
+			CanonicalURL: row.CanonicalUrl, MediaURL: row.MediaUrl,
 		})
 	}
 	return SourcePage{Works: out, Total: int(total.Total), Matched: int(total.Matched)}, nil
@@ -701,8 +702,10 @@ type DocumentTitle struct {
 	Year int
 	// Kind and SourceName disambiguate two works sharing a title, which a bare
 	// title list cannot.
-	Kind       string
-	SourceName string
+	Kind         string
+	SourceName   string
+	CanonicalURL string
+	MediaURL     string
 }
 
 // ResolveDocumentTitles maps each title the plan named to the document that is that work.
@@ -719,6 +722,7 @@ func (s *Store) ResolveDocumentTitles(ctx context.Context, titles []string) (map
 		case err == nil:
 			out[title] = DocumentTitle{
 				ID: row.ID, Title: row.Title, Author: row.Authors, Year: int(row.PublishedYear),
+				Kind: row.Kind, CanonicalURL: row.CanonicalUrl, MediaURL: row.MediaUrl,
 			}
 			continue
 		case !errors.Is(err, pgx.ErrNoRows):
@@ -736,6 +740,7 @@ func (s *Store) ResolveDocumentTitles(ctx context.Context, titles []string) (map
 		out[title] = DocumentTitle{
 			ID: candidates[0].ID, Title: candidates[0].Title,
 			Author: candidates[0].Authors, Year: int(candidates[0].PublishedYear),
+			Kind: candidates[0].Kind, CanonicalURL: candidates[0].CanonicalUrl, MediaURL: candidates[0].MediaUrl,
 		}
 	}
 	return out, nil

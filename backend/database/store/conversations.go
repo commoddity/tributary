@@ -355,9 +355,13 @@ func (s *Store) GetConversation(ctx context.Context, owner string, id uuid.UUID)
 		Messages: make([]ConversationMessage, len(msgs)),
 	}
 	for i, m := range msgs {
+		payload := m.Payload
+		if m.Kind == MessageKindResearchPlan && len(payload) > 0 {
+			payload = s.hydratePlanPayload(ctx, payload)
+		}
 		cm := ConversationMessage{
 			ID: uuidFromPg(m.ID), Role: m.Role, Content: m.Content,
-			Kind: m.Kind, Payload: m.Payload,
+			Kind: m.Kind, Payload: payload,
 			CreatedAt: m.CreatedAt.Time.UTC(),
 			Usage: model.Usage{
 				InputTokens: int(m.InputTokens), OutputTokens: int(m.OutputTokens),
@@ -387,6 +391,116 @@ func (s *Store) GetConversation(ctx context.Context, owner string, id uuid.UUID)
 		detail.Messages[i] = cm
 	}
 	return detail, nil
+}
+
+// hydratePlanPayload fills in outbound links for plan turns saved before the plan
+// payload carried URLs. It walks focus_suggestions and expect, looks up each work by
+// title, and sets url when the corpus holds one. A title that no longer resolves
+// leaves the payload untouched.
+func (s *Store) hydratePlanPayload(ctx context.Context, raw json.RawMessage) json.RawMessage {
+	if len(raw) == 0 {
+		return raw
+	}
+	var payload map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		return raw
+	}
+	var titles []string
+	collect := func(arrName string) []map[string]json.RawMessage {
+		var arr []map[string]json.RawMessage
+		if rawArr, ok := payload[arrName]; ok {
+			_ = json.Unmarshal(rawArr, &arr)
+		}
+		return arr
+	}
+	expect := collect("expect")
+	suggestionsRaw := payload["focus_suggestions"]
+	var suggestions map[string]json.RawMessage
+	if len(suggestionsRaw) > 0 {
+		_ = json.Unmarshal(suggestionsRaw, &suggestions)
+	}
+	var books, articles []map[string]json.RawMessage
+	if suggestions != nil {
+		if rawBooks, ok := suggestions["books"]; ok {
+			_ = json.Unmarshal(rawBooks, &books)
+		}
+		if rawArticles, ok := suggestions["articles"]; ok {
+			_ = json.Unmarshal(rawArticles, &articles)
+		}
+	}
+	lists := []*[]map[string]json.RawMessage{&expect, &books, &articles}
+	seen := map[string]bool{}
+	for _, list := range lists {
+		for _, m := range *list {
+			var title string
+			if rawTitle, ok := m["title"]; ok {
+				_ = json.Unmarshal(rawTitle, &title)
+			}
+			if title == "" || seen[title] {
+				continue
+			}
+			seen[title] = true
+			titles = append(titles, title)
+		}
+	}
+	if len(titles) == 0 {
+		return raw
+	}
+	resolved, err := s.ResolveDocumentTitles(ctx, titles)
+	if err != nil || len(resolved) == 0 {
+		return raw
+	}
+	apply := func(list []map[string]json.RawMessage) []map[string]json.RawMessage {
+		for _, m := range list {
+			if rawURL, ok := m["url"]; ok && len(rawURL) > 0 && string(rawURL) != `""` && string(rawURL) != "null" {
+				continue
+			}
+			var title string
+			if rawTitle, ok := m["title"]; ok {
+				_ = json.Unmarshal(rawTitle, &title)
+			}
+			doc, ok := resolved[title]
+			if !ok {
+				continue
+			}
+			link := doc.CanonicalURL
+			if link == "" {
+				link = doc.MediaURL
+			}
+			if link == "" {
+				continue
+			}
+			encoded, err := json.Marshal(link)
+			if err != nil {
+				continue
+			}
+			m["url"] = encoded
+		}
+		return list
+	}
+	expect = apply(expect)
+	books = apply(books)
+	articles = apply(articles)
+	marshalList := func(list []map[string]json.RawMessage) json.RawMessage {
+		out, err := json.Marshal(list)
+		if err != nil {
+			return raw
+		}
+		return out
+	}
+	payload["expect"] = marshalList(expect)
+	if suggestions != nil {
+		suggestions["books"] = marshalList(books)
+		suggestions["articles"] = marshalList(articles)
+		if ok, _ := json.Marshal(suggestions); ok != nil {
+			payload["focus_suggestions"] = ok
+		}
+	}
+	out, err := json.Marshal(payload)
+	if err != nil {
+		return raw
+	}
+	return out
 }
 
 // dedupeCitations keeps the first citation per passage number.
@@ -425,7 +539,6 @@ func pgUUID(id uuid.UUID) pgtype.UUID {
 	return pgtype.UUID{Bytes: id, Valid: true}
 }
 
-// nonNilStrings turns a nil slice into an empty one.
 func nonNilStrings(v []string) []string {
 	if v == nil {
 		return []string{}

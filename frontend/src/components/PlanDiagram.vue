@@ -275,7 +275,7 @@ watch(
                 v-for="edge in layout?.edges ?? []"
                 :key="`el-${edge.id}`"
                 v-show="edge.label !== '' && edge.labelRect"
-                class="border-border bg-background text-muted-foreground pointer-events-auto absolute flex items-center justify-center rounded border px-1 text-[10px] leading-[14px] italic whitespace-nowrap"
+                class="border-border bg-background text-muted-foreground pointer-events-auto absolute flex cursor-default items-center justify-center rounded border px-1 text-[10px] leading-[14px] italic select-none whitespace-nowrap transition-[box-shadow,border-color] hover:border-blue-400 hover:shadow-[0_0_0_2px_rgba(59,130,246,0.25)]"
                 :style="{
                   left: `${edge.labelRect?.x ?? 0}px`,
                   top: `${edge.labelRect?.y ?? 0}px`,
@@ -293,7 +293,7 @@ watch(
               <div
                 v-for="node in layout?.nodes ?? []"
                 :key="`n-${node.id}`"
-                class="border-border bg-background absolute flex flex-col items-center justify-center rounded-md border px-2 py-1.5 text-center"
+                class="border-border bg-background absolute flex cursor-default flex-col items-center justify-center rounded-md border px-2 py-1.5 text-center select-none transition-[box-shadow,border-color] hover:border-blue-400 hover:shadow-[0_0_0_2px_rgba(59,130,246,0.25)]"
                 :style="{
                   left: `${node.x}px`,
                   top: `${node.y}px`,
@@ -387,7 +387,7 @@ watch(
               v-for="node in layout?.nodes ?? []"
               :key="`mn-${node.id}`"
               :data-diagram-node="`modal-${node.id}`"
-              class="border-border bg-background absolute flex flex-col items-center justify-center rounded-md border px-2 py-1.5 text-center"
+              class="border-border bg-background absolute flex cursor-default flex-col items-center justify-center rounded-md border px-2 py-1.5 text-center select-none transition-[box-shadow,border-color] hover:border-blue-400 hover:shadow-[0_0_0_2px_rgba(59,130,246,0.25)]"
               :style="{
                 left: `${node.x}px`,
                 top: `${node.y}px`,

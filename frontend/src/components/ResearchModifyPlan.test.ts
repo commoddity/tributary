@@ -179,13 +179,12 @@ describe('ResearchModifyPlan layout', () => {
     wrapper.unmount()
   })
 
-  it('opens with the prompt open and the four changeable blocks shut', () => {
+  it('opens with the prompt open and the changeable blocks shut', () => {
     const wrapper = mountPlan(plan)
     expect(has('research-plan-subquestion-sq1')).toBe(false)
-    expect(has('research-plan-sources')).toBe(false)
     expect(el('plan-section-change-trigger').getAttribute('data-state')).toBe('open')
     expect(has('research-plan-instruction')).toBe(true)
-    for (const name of ['questions', 'works', 'ideas']) {
+    for (const name of ['questions', 'ideas']) {
       expect(el(`plan-section-${name}-trigger`).getAttribute('data-state')).toBe('closed')
     }
     wrapper.unmount()
@@ -209,12 +208,12 @@ describe('ResearchModifyPlan layout', () => {
     await openBlock('questions')
     expect(has('research-plan-subquestion-sq1')).toBe(true)
 
-    await openBlock('works')
+    await openBlock('ideas')
     expect(has('research-plan-subquestion-sq1')).toBe(false)
-    expect(has('research-plan-sources')).toBe(true)
+    expect(has('plan-skeleton-concept')).toBe(true)
 
     await openBlock('questions')
-    expect(has('research-plan-sources')).toBe(false)
+    expect(has('plan-skeleton-concept')).toBe(false)
     expect(has('research-plan-subquestion-sq1')).toBe(true)
     wrapper.unmount()
   })
@@ -237,7 +236,7 @@ describe('ResearchModifyPlan layout', () => {
 
   it('gives every block an uppercase heading and a sentence saying what it is', () => {
     const wrapper = mountPlan(plan)
-    for (const name of ['change', 'questions', 'works', 'ideas']) {
+    for (const name of ['change', 'questions', 'ideas']) {
       const trigger = el(`plan-section-${name}-trigger`)
       expect(trigger.textContent).toMatch(/\S/)
       const heading = trigger.querySelector('span > span')
@@ -513,14 +512,8 @@ describe('ResearchModifyPlan edits', () => {
     wrapper.unmount()
   })
 
-  it('sends no skeleton when the reader changed only a source', async () => {
-    const wrapper = mountPlan({
-      ...plan,
-      works: [{ title: 'A Study of Uneven Growth', in_corpus: true, added_by_reader: true }],
-    })
-    await openBlock('works')
-    await click('research-plan-remove-source')
-    await click('research-plan-remove-confirm')
+  it('sends no skeleton when the reader changed only a source from the sidebar', async () => {
+    const wrapper = mountPlan({ ...plan, stagedSources: ['A Study of Uneven Growth'] })
     await click('research-plan-modify-apply')
 
     const emitted = wrapper.emitted('modify') as [[{ skeleton: unknown }]]
@@ -561,252 +554,52 @@ describe('ResearchModifyPlan connections', () => {
   })
 })
 
-describe('ResearchModifyPlan sources', () => {
-  it('lists the works the plan came with above the works the reader added', async () => {
-    const wrapper = mountPlan({
-      ...plan,
-      works: [
-        { title: 'A Study of Uneven Growth', author: 'A. Writer', year: 1972, in_corpus: true },
-        { title: 'Economic Development', in_corpus: true, added_by_reader: true },
-      ],
-    })
-    await openBlock('works')
-    const rows = Array.from(document.querySelectorAll('[data-testid="research-plan-remove-source"]'))
-      .map((button) => button.getAttribute('aria-label'))
-    expect(rows).toEqual(['Remove A Study of Uneven Growth', 'Remove Economic Development'])
-    wrapper.unmount()
-  })
-
-  it('lets the reader take back a work the plan came with, after a confirmation', async () => {
-    const wrapper = mountPlan({
-      ...plan,
-      works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
-    })
-    await openBlock('works')
-    await click('research-plan-remove-source')
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('A Study of Uneven Growth')
-
-    await click('research-plan-remove-confirm')
-    await click('research-plan-modify-apply')
-    const emitted = wrapper.emitted('modify') as [[{ removedSources: string[] }]]
-    expect(emitted[0][0].removedSources).toEqual(['A Study of Uneven Growth'])
-    wrapper.unmount()
-  })
-
-  it('writes nothing when the reader keeps the work they asked to remove', async () => {
-    const wrapper = mountPlan({
-      ...plan,
-      works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
-    })
-    await openBlock('works')
-    await click('research-plan-remove-source')
-    const keep = Array.from(document.querySelectorAll('[role="dialog"] button'))
-      .find((button) => button.textContent?.trim() === 'Keep it') as HTMLElement
-    keep.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    await flushPromises()
-
-    expect(el('research-plan-modify-apply').hasAttribute('disabled')).toBe(true)
-    wrapper.unmount()
-  })
-
-  it('stages a focus-only scope change and sends it with the plan write', async () => {
+describe('ResearchModifyPlan staged sources and focus scope', () => {
+  it('stages a focus-only scope change from the plan card and sends it with the plan write', async () => {
     const wrapper = mountPlan({
       ...plan,
       focusOnly: false,
       works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
+      stagedFocusOnly: true,
     })
-    await openBlock('works')
-    await click('research-plan-focus-only')
+    expect(el('research-plan-unsaved').textContent).toContain('unsaved')
     await click('research-plan-modify-apply')
-    const emitted = wrapper.emitted('modify') as [[{ focusOnly: boolean }]]
+    const emitted = wrapper.emitted('modify') as [[{ focusOnly?: boolean }]]
     expect(emitted[0][0].focusOnly).toBe(true)
     wrapper.unmount()
   })
 
-  it('opens the right sidebar to search works instead of a modal', async () => {
-    const wrapper = mountPlan(plan)
-    await openBlock('works')
-    await click('research-plan-choose-works')
-    expect(wrapper.emitted('browseWorks')).toHaveLength(1)
-    wrapper.unmount()
-  })
-
-  it('restores a work staged for removal from a reloaded card and allows undoing it', async () => {
-    const wrapper = mountPlan({
-      ...plan,
-      works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
-      stagedRemovals: ['A Study of Uneven Growth'],
-    })
-    await openBlock('works')
-    expect(el('research-plan-removed-sources').textContent).toContain('A Study of Uneven Growth')
-    await click('research-plan-restore-source')
-    expect(has('research-plan-removed-sources')).toBe(false)
-    const emitted = wrapper.emitted('update:stagedRemovals')
-    expect(emitted?.[emitted.length - 1]).toEqual([[]])
-    wrapper.unmount()
-  })
-
-  it('stages a work supplied from the right sidebar + and keeps it undoable', async () => {
-    const wrapper = mountPlan({
-      ...plan,
-      works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
-      stagedSources: ['Economic Development'],
-    })
-    await openBlock('works')
-    expect(el('research-plan-added-source').textContent).toContain('Economic Development')
-
-    await click('research-plan-undo-add')
-    expect(has('research-plan-added-sources')).toBe(false)
+  it('treats an untouched staged focus scope as clean', () => {
+    const wrapper = mountPlan({ ...plan, focusOnly: false, stagedFocusOnly: null })
+    expect(has('research-plan-unchanged')).toBe(true)
     expect(el('research-plan-modify-apply').hasAttribute('disabled')).toBe(true)
     wrapper.unmount()
   })
 
-  it('says a work the plan names is missing from the library', async () => {
+  it('sends staged focus-only scope from the card with the plan write', async () => {
     const wrapper = mountPlan({
       ...plan,
-      works: [
-        { title: 'A Study of Uneven Growth', in_corpus: true },
-        { title: 'A Book We Do Not Hold', in_corpus: false },
-      ],
+      focusOnly: true,
+      stagedFocusOnly: false,
     })
-    await openBlock('works')
-    expect(el('research-plan-missing-hint').textContent).toContain('A Book We Do Not Hold')
-    wrapper.unmount()
-  })
-
-  it('says the search is corpus-wide when the plan names nothing', async () => {
-    const wrapper = mountPlan({ ...plan, works: [] })
-    await openBlock('works')
-    expect(el('research-plan-no-sources').textContent).toContain('whole library')
-    wrapper.unmount()
-  })
-})
-
-describe('ResearchModifyPlan suggestions', () => {
-  const works = [{ title: 'The Wretched of the Earth', author: 'Frantz Fanon', year: 1961, in_corpus: true }]
-
-  it('offers corpus works the plan does not already read', async () => {
-    const wrapper = mountPlan({ ...plan, works: [], suggestions: works })
-    await openBlock('works')
-    expect(el('research-plan-suggestions').textContent).toContain('The Wretched of the Earth')
-    wrapper.unmount()
-  })
-
-  it('stages a suggested work with one click', async () => {
-    const wrapper = mountPlan({ ...plan, works: [], suggestions: works })
-    await openBlock('works')
-    const suggestion = el('research-plan-suggestions').querySelector('button') as HTMLElement
-    suggestion.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    await flushPromises()
     await click('research-plan-modify-apply')
-    const emitted = wrapper.emitted('modify') as [[{ addedSources: string[] }]]
-    expect(emitted[0][0].addedSources).toEqual(['The Wretched of the Earth'])
+    const emitted = wrapper.emitted('modify') as [[{ focusOnly?: boolean }]]
+    expect(emitted[0][0].focusOnly).toBe(false)
     wrapper.unmount()
   })
 
-  it('does not offer a work the plan already reads', async () => {
+  it('has no focus works section at all, because the card owns active works', () => {
     const wrapper = mountPlan({
       ...plan,
-      works: [{ title: 'The Wretched of the Earth', in_corpus: true }],
-      suggestions: works,
-    })
-    await openBlock('works')
-    expect(has('research-plan-suggestions')).toBe(false)
-    wrapper.unmount()
-  })
-
-  it('shows suggested focus books and articles with the generated summary and adds with one click', async () => {
-    const wrapper = mountPlan({
-      ...plan,
-      works: [],
+      works: [{ title: 'A Named Work', in_corpus: true }],
       focusSuggestions: {
-        books: [{ title: 'The Wretched of the Earth', author: 'Frantz Fanon', year: 1961, in_corpus: true }],
-        articles: [{ title: 'On the Question of Violence', author: 'A. Writer', year: 1999, in_corpus: true }],
-        summary: 'These books and articles speak directly to the plan.',
-      },
-    })
-    await openBlock('works')
-    expect(el('research-plan-focus-summary').textContent).toContain('speak directly')
-    expect(el('research-plan-focus-books').textContent).toContain('The Wretched of the Earth')
-    expect(el('research-plan-focus-articles').textContent).toContain('On the Question of Violence')
-
-    await click('research-plan-focus-add-article')
-    await click('research-plan-modify-apply')
-    const emitted = wrapper.emitted('modify') as [[{ addedSources: string[] }]]
-    expect(emitted[0][0].addedSources).toEqual(['On the Question of Violence'])
-    wrapper.unmount()
-  })
-
-  it('says so explicitly when no focus works were found', async () => {
-    const wrapper = mountPlan({
-      ...plan,
-      works: [],
-      focusSuggestions: {
-        books: [],
+        books: [{ title: 'The Wretched of the Earth', in_corpus: true }],
         articles: [],
-        none_reason: 'No books or articles in the library match this plan closely enough.',
       },
     })
-    await openBlock('works')
-    expect(el('research-plan-focus-none').textContent).toContain('No books or articles')
-    wrapper.unmount()
-  })
-
-  it('shows a loading line while focus suggestions are searched', async () => {
-    const wrapper = mountPlan({
-      ...plan,
-      works: [],
-      focusSuggestions: { books: [], articles: [], loading: true },
-    })
-    await openBlock('works')
-    expect(has('research-plan-focus-loading')).toBe(true)
-    wrapper.unmount()
-  })
-
-  it('combines active works and suggested works inside one focus works area', async () => {
-    const wrapper = mountPlan({
-      ...plan,
-      works: [{ title: 'A Named Work', author: 'A. Writer', year: 1990, in_corpus: true }],
-      focusSuggestions: {
-        books: [{ title: 'The Wretched of the Earth', author: 'Frantz Fanon', year: 1961, in_corpus: true }],
-        articles: [],
-        summary: 'These works speak directly to the plan.',
-      },
-    })
-    await openBlock('works')
-    const combined = el('research-plan-focus-combined')
-    expect(combined.textContent).toContain('Active focus works')
-    expect(combined.textContent).toContain('A Named Work')
-    const sources = el('research-plan-sources')
-    expect(sources.contains(el('research-plan-suggestions'))).toBe(true)
-    expect(sources.contains(el('research-plan-focus-books'))).toBe(true)
-    expect(el('research-plan-suggestions').textContent).toContain('The Wretched of the Earth')
-    wrapper.unmount()
-  })
-
-  it('offers a button in the combined focus works area to open the right search panel', async () => {
-    const wrapper = mountPlan({ ...plan, works: [] })
-    await openBlock('works')
-    const combined = el('research-plan-focus-combined')
-    const button = combined.parentElement?.querySelector('[data-testid="research-plan-choose-works"]') as HTMLElement
-    expect(button).not.toBeNull()
-    await click('research-plan-choose-works')
-    expect(wrapper.emitted('browseWorks')).toHaveLength(1)
-    wrapper.unmount()
-  })
-
-  it('asks for confirmation before removing an active focus work from the combined area', async () => {
-    const wrapper = mountPlan({
-      ...plan,
-      works: [{ title: 'A Named Work', author: 'A. Writer', year: 1990, in_corpus: true }],
-    })
-    await openBlock('works')
-    const combined = el('research-plan-focus-combined')
-    const remove = combined.querySelector('[data-testid="research-plan-remove-source"]') as HTMLElement
-    expect(remove).not.toBeNull()
-    remove.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    await flushPromises()
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('A Named Work')
+    expect(has('plan-section-works')).toBe(false)
+    expect(has('research-plan-sources')).toBe(false)
+    expect(has('research-plan-focus-only')).toBe(false)
     wrapper.unmount()
   })
 })
@@ -854,24 +647,4 @@ describe('ResearchModifyPlan actions', () => {
     expect(wrapper.emitted('modify')).toBeUndefined()
     wrapper.unmount()
   })
-  it('renders suggested focus rationale as bullets and clears suggestions', async () => {
-    const wrapper = mountPlan({
-      ...plan,
-      works: [],
-      focusSuggestions: {
-        books: [{ title: 'A Book', in_corpus: true }],
-        articles: [],
-        summary: 'First reason.\nSecond reason.',
-      },
-    })
-    await openBlock('works')
-    const box = el('research-plan-focus-summary')
-    expect(box.className).toContain('border')
-    expect(box.textContent).toContain('First reason')
-    expect(box.textContent).toContain('Second reason')
-    await click('research-plan-modify-clear-suggestions')
-    expect(wrapper.emitted('clearSuggestions')).toHaveLength(1)
-    wrapper.unmount()
-  })
-
 })
