@@ -161,7 +161,26 @@ six classes below. For each question, inspect:
 - `report.Report.Unanswered` entries where harvest found no evidence
   (`unanswered_subquestion_or_work`);
 - whether the cited passage actually supports its sentence
-  (`citation_support_failure`).
+  (`citation_support_failure`);
+- timing: whether any stage, kind, idle gap, or write turn is disproportionately
+  slow (`slow_stage`), measured from the trace timestamps and the timing
+  rollup in the debug bundle.
+
+### 5b. Profile turn duration
+
+Each debug bundle includes explicit trace `started_at`, `finished_at` and
+`duration_ms` spans plus a `meta.timing` / `jobs[].timing` rollup with stage
+totals, kind totals, slowest spans, idle gaps and critical-path duration.
+
+```bash
+python3 .cursor/skills/research-quality/scripts/timing_report.py \
+  backend/evals/out/research-quality/<run-id>/bundles/<job-id>.json
+```
+
+Explain the gap between wall-clock time and useful work. Classify each
+disproportionate span, idle gap, or repeated expensive phase as `slow_stage`
+with the measured milliseconds and the stage/kind that owned it. Do not
+propose a fix here; record the finding for the approval gate.
 
 ### 6. Fill the tracked template and write the report
 
