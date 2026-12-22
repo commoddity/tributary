@@ -28,7 +28,21 @@ async function revealTurn() {
   scroller.scrollTop = head === null ? 0 : theHeadScrollTop(head)
 }
 
-defineExpose({ revealTurn })
+function scrollToTurnHead(behavior: 'smooth' | 'instant' | 'auto' = 'smooth') {
+  const scroller = scrollRef.value
+  if (!scroller) return
+  const head = scroller.querySelector('[data-turn-head]') as HTMLElement | null
+  const top = head === null ? 0 : theHeadScrollTop(head)
+  scroller.scrollTo({ top, behavior })
+}
+
+function scrollToBottom(behavior: 'smooth' | 'instant' | 'auto' = 'smooth') {
+  const scroller = scrollRef.value
+  if (!scroller) return
+  scroller.scrollTo({ top: scroller.scrollHeight, behavior })
+}
+
+defineExpose({ revealTurn, scrollToTurnHead, scrollToBottom, scrollRef })
 
 let removeScroll: (() => void) | undefined
 let resize: ResizeObserver | undefined

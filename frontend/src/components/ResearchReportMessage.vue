@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, provide, ref, watch } from 'vue'
+import { computed, provide, ref, toRef, watch } from 'vue'
+import { useSequentialReveal } from '@/composables/useSequentialReveal'
 import { ChevronDownIcon } from '@lucide/vue'
 
 import CitedAnswer from '@/components/CitedAnswer.vue'
@@ -23,6 +24,8 @@ const props = withDefaults(
     revisions?: Revisions | null
     /** revisionOpen keeps the history unfolded, which a running job wants. */
     revisionOpen?: boolean
+    /** reveal steps through the report the first time it lands in the transcript. */
+    reveal?: boolean
   }>(),
   { revisions: null, revisionOpen: false },
 )
@@ -31,6 +34,8 @@ const emit = defineEmits<{
   open: [citation: CitationPayload]
   copy: []
   export: [format: 'markdown' | 'html' | 'epub']
+  'reveal-tick': []
+  'reveal-done': []
 }>()
 
 // The contradiction lines cite too, and a citation is a chip everywhere else in
@@ -99,10 +104,80 @@ watch(
     revisionShown.value = open
   },
 )
+
+const hasPreamble = computed(
+  () =>
+    Boolean(props.payload.continues) ||
+    revisedNote.value !== '' ||
+    Boolean(props.payload.partial) ||
+    (props.payload.unanswered?.length ?? 0) > 0,
+)
+
+const revealBlocks = computed(() => {
+  const keys: ('preamble' | 'result' | 'tail')[] = []
+  if (hasPreamble.value || revisionHead.value !== '') keys.push('preamble')
+  keys.push('result')
+  if (
+    (contradictions.value.length > 0 && view.value !== 'comparison') ||
+    questions.value.length > 0 ||
+    exportFormats.value.length > 0
+  ) {
+    keys.push('tail')
+  }
+  return keys
+})
+
+const revealEnabled = toRef(() => props.reveal === true)
+const sectionCount = computed(() => revealBlocks.value.length)
+const sequential = useSequentialReveal(revealEnabled, sectionCount)
+
+function blockIndex(key: (typeof revealBlocks.value)[number]): number {
+  return revealBlocks.value.indexOf(key)
+}
+
+function blockVisible(key: (typeof revealBlocks.value)[number]): boolean {
+  const index = blockIndex(key)
+  return index === -1 || sequential.visible(index)
+}
+
+function finishBlock(key: (typeof revealBlocks.value)[number]) {
+  const index = blockIndex(key)
+  if (index === -1) return
+  sequential.completeSection(index)
+  emit('reveal-tick')
+}
+
+watch(
+  () => sequential.step.value,
+  (step) => {
+    if (!props.reveal) return
+    const key = revealBlocks.value[step]
+    if (key === 'preamble') {
+      window.setTimeout(() => finishBlock('preamble'), 500)
+      return
+    }
+    if (key === 'result') {
+      window.setTimeout(() => finishBlock('result'), 900)
+      return
+    }
+    if (key === 'tail') {
+      window.setTimeout(() => finishBlock('tail'), 500)
+    }
+  },
+  { immediate: true },
+)
+
+watch(
+  () => sequential.done.value,
+  (complete) => {
+    if (complete && props.reveal) emit('reveal-done')
+  },
+)
 </script>
 
 <template>
   <article class="flex min-w-0 flex-col gap-4" data-testid="research-report">
+    <div v-show="blockVisible('preamble')" class="flex flex-col gap-4">
     <!-- A continuation says so before it says anything else. Two reports in one
          thread otherwise open the same way, and a reader who scrolls back cannot
          tell that the second answers a narrower question than the first. -->
@@ -178,7 +253,9 @@ watch(
         </ul>
       </CollapsibleContent>
     </Collapsible>
+    </div>
 
+    <div v-show="blockVisible('result')" class="flex flex-col gap-4">
     <!-- The report itself needs a heading of its own: the cited-works block sits
          directly above the prose, so without one the first thing under the plan
          card looks like a source list rather than the start of an answer. -->
@@ -230,6 +307,12 @@ watch(
       />
     </template>
 
+    <p v-if="sections.length === 0" class="text-muted-foreground text-sm">
+      The report has no sections yet.
+    </p>
+    </div>
+
+    <div v-show="blockVisible('tail')" class="flex flex-col gap-4">
     <SectionHeading
       v-if="contradictions.length > 0 && view !== 'comparison'"
       title="Where the sources disagree"
@@ -277,8 +360,6 @@ watch(
         </button>
       </div>
     </div>
-    <p v-if="sections.length === 0" class="text-muted-foreground text-sm">
-      The report has no sections yet.
-    </p>
+    </div>
   </article>
 </template>

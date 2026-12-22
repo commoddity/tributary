@@ -1168,6 +1168,12 @@ func (s *Service) planStep(ctx context.Context, job store.ResearchJob) (StepResu
 			facets = got
 		}
 	}
+	if s.Hub != nil {
+		s.Hub.Publish(job.ID.String(), Event{Name: "progress", Detail: map[string]any{
+			"job_id": job.ID.String(), "state": string(Planning), "phase": "planning_draft",
+			"text": "Drafting concepts, relations, and sub-questions…",
+		}})
+	}
 	plan, err := DraftPlanScoped(ctx, s.Trace.traced(ctx, s.Log, job.ID, TraceEvent{Stage: string(Planning), Kind: "plan"}, s.Model),
 		s.Loader, facets, job.Question, job.Method, s.MethodNames, job.FocusWorks, s.parentReport(ctx, job), job.Scope,
 		s.sectionsOf(job.Method))

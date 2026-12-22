@@ -854,4 +854,24 @@ describe('ResearchModifyPlan actions', () => {
     expect(wrapper.emitted('modify')).toBeUndefined()
     wrapper.unmount()
   })
+  it('renders suggested focus rationale as bullets and clears suggestions', async () => {
+    const wrapper = mountPlan({
+      ...plan,
+      works: [],
+      focusSuggestions: {
+        books: [{ title: 'A Book', in_corpus: true }],
+        articles: [],
+        summary: 'First reason.\nSecond reason.',
+      },
+    })
+    await openBlock('works')
+    const box = el('research-plan-focus-summary')
+    expect(box.className).toContain('border')
+    expect(box.textContent).toContain('First reason')
+    expect(box.textContent).toContain('Second reason')
+    await click('research-plan-modify-clear-suggestions')
+    expect(wrapper.emitted('clearSuggestions')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
 })

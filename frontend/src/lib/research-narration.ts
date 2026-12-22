@@ -230,7 +230,7 @@ export function harvestDetail(input: NarrationInput): string {
 
 export function planningLabel(input: NarrationInput): string {
   const phase = clean(input.facts?.phase)
-  if (phase === 'planning_focus') {
+  if (phase === 'planning_focus' || phase === 'planning_draft') {
     const text = clean(input.facts?.text)
     return text !== '' ? text : 'Working out how to answer this'
   }
@@ -239,9 +239,11 @@ export function planningLabel(input: NarrationInput): string {
 
 export function planningDetail(input: NarrationInput): string {
   const phase = clean(input.facts?.phase)
-  if (phase === 'planning_focus') {
+  if (phase === 'planning_focus' || phase === 'planning_draft') {
     const text = clean(input.facts?.text)
-    return text !== '' ? text : 'Finding books and articles in the library that match this plan'
+    if (text !== '') return text
+    if (phase === 'planning_draft') return 'Drafting concepts, relations, and sub-questions'
+    return 'Finding books and articles in the library that match this plan'
   }
   const relations = relationLine(input.plan)
   const terms = ideaTerms(input.plan, 3)

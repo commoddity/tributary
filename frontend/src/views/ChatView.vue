@@ -54,6 +54,7 @@ import ResearchScopePanel from '@/components/ResearchScopePanel.vue'
 import ResearchModifyPlan from '@/components/ResearchModifyPlan.vue'
 import { comparisonQuestion } from '@/components/follow-up'
 import TranscriptEdges from '@/components/TranscriptEdges.vue'
+import ReadFromTopBubble from '@/components/ReadFromTopBubble.vue'
 import ResearchPlanCard from '@/components/ResearchPlanCard.vue'
 import ResearchReportMessage from '@/components/ResearchReportMessage.vue'
 import ResearchStatus from '@/components/ResearchStatus.vue'
@@ -298,6 +299,51 @@ const pinnedQuestionMethod = computed(() => {
 const transcriptAtTop = ref(true)
 const transcriptAtBottom = ref(true)
 
+const revealedTurnKeys = ref(new Set<string>())
+const revealLandingReady = ref(false)
+
+function turnRevealKey(message: { id?: string; kind?: string }): string {
+  return `${message.id ?? ''}:${message.kind ?? ''}`
+}
+
+function shouldRevealTurn(message: { id?: string; kind?: string; payload?: ResearchTurnPayload }): boolean {
+  if (import.meta.env.MODE === 'test') return false
+  if (message.kind !== 'research_plan' && message.kind !== 'research_report') return false
+  const key = turnRevealKey(message)
+  if (revealedTurnKeys.value.has(key)) return false
+  if (message.kind === 'research_plan' && message.payload) {
+    if (planSpent(message.payload) || planStopped(message.payload)) return false
+  }
+  if (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  ) {
+    return false
+  }
+  return true
+}
+
+function onRevealTick() {
+  void nextTick(() => transcriptRef.value?.scrollToBottom('smooth'))
+}
+
+function onRevealDone(message: { id?: string; kind?: string }) {
+  revealedTurnKeys.value.add(turnRevealKey(message))
+  revealLandingReady.value = true
+  void nextTick(() => transcriptRef.value?.scrollToBottom('smooth'))
+}
+
+function readTurnFromTop() {
+  transcriptRef.value?.scrollToTurnHead('smooth')
+  revealLandingReady.value = false
+}
+
+const readFromTopVisible = computed(
+  () => messages.value.length > 0 && revealLandingReady.value && transcriptAtBottom.value && !transcriptAtTop.value,
+)
+
+
 function onTranscriptEdge(edge: { atTop: boolean; atBottom: boolean }) {
   transcriptAtTop.value = edge.atTop
   transcriptAtBottom.value = edge.atBottom
@@ -335,6 +381,7 @@ const turnSignature = computed(() => {
  * its beginning rather than at whatever happens to be the newest line. */
 watch(turnSignature, () => {
   if (messages.value.length === 0) return
+  revealLandingReady.value = false
   void nextTick(() => transcriptRef.value?.revealTurn())
 })
 
@@ -2655,6 +2702,7 @@ function answerError(message: string): string {
         @update:collapsed="questionCollapsed = $event"
         @show-sources="sourcesOpen = true"
       />
+      <ReadFromTopBubble :visible="readFromTopVisible" @read="readTurnFromTop" />
       <div class="relative min-h-0 flex-1">
         <!-- Text sliding up out of the scroll box softens into the page rather than
              being cut off by a hard line at the header's edge. Inside this box, so it
@@ -2818,6 +2866,7 @@ function answerError(message: string): string {
                        read like the rest of the conversation. -->
                   <ResearchPlanCard
                     v-if="message.kind === 'research_plan' && message.payload"
+                    :reveal="shouldRevealTurn(message)"
                     :sub-questions="message.payload.sub_questions ?? []"
                     :concepts="message.payload.concepts ?? []"
                     :works="message.payload.works ?? []"
@@ -2836,10 +2885,13 @@ function answerError(message: string): string {
                     @remove-work="removePlanWorkFromCard"
                     @exclude-work="stagePlanExclusion"
                     @clear-suggestions="clearPlanSuggestions(message.payload!.job_id)"
+                    @reveal-tick="onRevealTick"
+                    @reveal-done="onRevealDone(message)"
                     @browse-works="openRightBrowseFor('plan')"
                   />
                   <ResearchReportMessage
                     v-else-if="message.kind === 'research_report' && message.payload"
+                    :reveal="shouldRevealTurn(message)"
                     :payload="message.payload"
                     :citations="message.citations"
                     :content="message.content"
@@ -2848,6 +2900,8 @@ function answerError(message: string): string {
                     @open="openSource"
                     @copy="copyAnswer(message.content, message.citations)"
                     @export="(kind) => runExport(message.payload!, kind)"
+                    @reveal-tick="onRevealTick"
+                    @reveal-done="onRevealDone(message)"
                   />
                   <!-- A progress line is what the job said while it worked: the review
                        found more to read, or it rewrote the report. A turn that opened a
@@ -3012,6 +3066,7 @@ function answerError(message: string): string {
           @update:staged-removals="planStagedRemoved = $event"
           @update:staged-exclusions="planStagedExcluded = $event"
           @update:staged-method="planStagedMethod = $event"
+          @clear-suggestions="clearPlanSuggestions(activePlan.payload!.job_id)"
         />
         <!-- The continue panel takes the row the plan editor uses, above the prompt, so
              the composer area has the same shape in both modes: the decision the reader

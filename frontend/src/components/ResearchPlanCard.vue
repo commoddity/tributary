@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, toRef, watch } from 'vue'
 
 import ResearchPlanGraph from '@/components/ResearchPlanGraph.vue'
 import SectionHeading from '@/components/SectionHeading.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import TypewriterText from '@/components/TypewriterText.vue'
 import { Button } from '@/components/ui/button'
 import { Trash2Icon } from '@lucide/vue'
+import { useSequentialReveal } from '@/composables/useSequentialReveal'
 import { relationWords } from '@/lib/plan-graph'
 
 type PlanSubQuestion = { id: string; text: string; rationale?: string }
@@ -64,6 +66,8 @@ const props = defineProps<{
   excludedWorks?: string[]
   /** editable is whether the card offers add-search and remove controls for an active plan. */
   editable?: boolean
+  /** reveal steps through the plan the first time it lands in the transcript. */
+  reveal?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -72,7 +76,12 @@ const emit = defineEmits<{
   excludeWork: [title: string]
   clearSuggestions: []
   browseWorks: []
+  'reveal-tick': []
+  'reveal-done': []
 }>()
+
+const PLAN_INTRO =
+  'Read the plan below before anything is retrieved, and tell me if it points the wrong way.'
 
 const pendingRemoval = ref('')
 
@@ -240,6 +249,85 @@ function conceptDetail(concept: PlanConcept): string {
   if (concept.period && concept.period.trim() !== '') parts.push(concept.period.trim())
   return parts.join(' · ')
 }
+
+const revealBlocks = computed(() => {
+  const keys: ('questions' | 'ideas' | 'relations' | 'sources')[] = ['questions']
+  if (ideas.value.length > 0) keys.push('ideas')
+  if (graphConcepts.value.length > 0 || relations.value.length > 0) keys.push('relations')
+  if (hasSourcesSection.value || hasFocusSuggestions.value) keys.push('sources')
+  return keys
+})
+
+const revealEnabled = toRef(() => props.reveal === true)
+const sectionCount = computed(() => revealBlocks.value.length)
+const sequential = useSequentialReveal(revealEnabled, sectionCount)
+
+const questionsUnveiled = ref(false)
+const graphUnveiled = ref(false)
+
+function blockIndex(key: (typeof revealBlocks.value)[number]): number {
+  return revealBlocks.value.indexOf(key)
+}
+
+function blockVisible(key: (typeof revealBlocks.value)[number]): boolean {
+  const index = blockIndex(key)
+  return index === -1 || sequential.visible(index)
+}
+
+function blockActive(key: (typeof revealBlocks.value)[number]): boolean {
+  const index = blockIndex(key)
+  return index !== -1 && sequential.sectionActive(index)
+}
+
+function finishBlock(key: (typeof revealBlocks.value)[number]) {
+  const index = blockIndex(key)
+  if (index === -1) return
+  sequential.completeSection(index)
+  emit('reveal-tick')
+}
+
+function onIntroTyped() {
+  questionsUnveiled.value = true
+  void nextTick(() => finishBlock('questions'))
+}
+
+watch(
+  () => props.reveal,
+  (on) => {
+    if (!on) {
+      questionsUnveiled.value = true
+      graphUnveiled.value = true
+    }
+  },
+  { immediate: true },
+)
+
+watch(
+  () => sequential.step.value,
+  (step) => {
+    if (!revealEnabled.value) return
+    const key = revealBlocks.value[step]
+    if (key === 'relations') {
+      graphUnveiled.value = false
+      window.setTimeout(() => {
+        graphUnveiled.value = true
+      }, 400)
+      window.setTimeout(() => finishBlock('relations'), 1200)
+      return
+    }
+    if (key === 'ideas' || key === 'sources') {
+      window.setTimeout(() => finishBlock(key), 600)
+    }
+  },
+  { immediate: true },
+)
+
+watch(
+  () => sequential.done.value,
+  (complete) => {
+    if (complete && props.reveal) emit('reveal-done')
+  },
+)
 </script>
 
 <template>
@@ -247,13 +335,24 @@ function conceptDetail(concept: PlanConcept): string {
     <div>
       <h2 class="font-display text-sm tracking-[0.18em] uppercase">Research Plan</h2>
       <p class="text-muted-foreground mt-1 text-xs italic">
-        Read the plan below before anything is retrieved, and tell me if it points the wrong way.
+        <TypewriterText
+          v-if="reveal"
+          :text="PLAN_INTRO"
+          :active="blockActive('questions')"
+          data-testid="research-plan-intro-typewriter"
+          @done="onIntroTyped"
+        />
+        <template v-else>{{ PLAN_INTRO }}</template>
       </p>
     </div>
 
-    <div class="mt-4">
+    <div v-show="blockVisible('questions')" class="mt-4">
       <SectionHeading title="What I will investigate" />
-      <ol class="mt-2 flex list-decimal flex-col gap-3 pl-5 text-sm" data-testid="research-plan-questions">
+      <ol
+        v-show="!reveal || questionsUnveiled"
+        class="mt-2 flex list-decimal flex-col gap-3 pl-5 text-sm"
+        data-testid="research-plan-questions"
+      >
         <li v-for="(sub, index) in subQuestions" :key="sub.id">
           <span>{{ sub.text }}</span>
           <span
@@ -268,7 +367,7 @@ function conceptDetail(concept: PlanConcept): string {
       </ol>
     </div>
 
-    <div v-if="ideas.length > 0" class="mt-6">
+    <div v-if="ideas.length > 0" v-show="blockVisible('ideas')" class="mt-6">
       <SectionHeading title="The ideas in play" note="Each term is what the plan means by it here." />
       <ul class="mt-2 flex list-disc flex-col gap-1.5 pl-5 text-sm" data-testid="research-plan-concepts">
         <li v-for="concept in ideas" :key="concept.term + (concept.sense ?? '')">
@@ -281,7 +380,7 @@ function conceptDetail(concept: PlanConcept): string {
       </ul>
     </div>
 
-    <div v-if="graphConcepts.length > 0 || relations.length > 0" class="mt-6">
+    <div v-if="graphConcepts.length > 0 || relations.length > 0" v-show="blockVisible('relations')" class="mt-6">
       <SectionHeading
         title="How the ideas connect"
         note="The diagram is the shape of the argument; the list below says what each arrow claims."
@@ -290,7 +389,8 @@ function conceptDetail(concept: PlanConcept): string {
         v-if="graphConcepts.length > 0"
         :concepts="graphConcepts"
         :relations="relations"
-        class="mt-3"
+        class="mt-3 transition-opacity duration-700 motion-reduce:transition-none"
+        :class="reveal && !graphUnveiled ? 'opacity-0' : 'opacity-100'"
       />
       <ul v-if="relations.length > 0" class="mt-3 flex flex-col gap-2 text-sm" data-testid="research-plan-relations">
         <li v-for="relation in readableRelations" :key="relation.fallback">
@@ -311,7 +411,7 @@ function conceptDetail(concept: PlanConcept): string {
       </ul>
     </div>
 
-    <div v-if="hasSourcesSection || hasFocusSuggestions" class="mt-6">
+    <div v-if="hasSourcesSection || hasFocusSuggestions" v-show="blockVisible('sources')" class="mt-6">
       <SectionHeading
         :title="hasNamedWorks ? 'Focus works' : 'No focus works'"
         :note="hasNamedWorks ? namedWorksNote : namedWorksEmptyNote"

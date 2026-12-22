@@ -86,6 +86,7 @@ const emit = defineEmits<{
   'update:stagedMethod': [name: string]
   /** Whether this strip's panel is open, which the view needs to disable the composer. */
   'update:open': [value: boolean]
+  clearSuggestions: []
 }>()
 
 type PlanModification = {
@@ -429,6 +430,25 @@ const focusSuggestedArticles = computed(() => {
 const focusCount = computed(() => heldWorks.value.length + addedSources.value.length)
 
 /** hasFocusPanelContent decides whether the merged Focus works area has anything to say. */
+
+const summaryPoints = computed(() => {
+  const raw = (props.focusSuggestions?.summary ?? '').trim()
+  if (raw === '') return []
+  return raw
+    .split(/\n+/)
+    .map((line) => line.replace(/^[-•*]\s*/, '').trim())
+    .filter((line) => line !== '')
+})
+
+const hasFocusSuggestionsToClear = computed(
+  () =>
+    Boolean(props.focusSuggestions?.loading) ||
+    Boolean(props.focusSuggestions?.summary) ||
+    Boolean(props.focusSuggestions?.none_reason) ||
+    (props.focusSuggestions?.books?.length ?? 0) > 0 ||
+    (props.focusSuggestions?.articles?.length ?? 0) > 0,
+)
+
 const hasFocusPanelContent = computed(
   () =>
     suggestedWorks.value.length > 0 ||
@@ -917,22 +937,35 @@ function confirmStartDiscarding() {
             class="border-border flex flex-col gap-1.5 rounded-md border p-2"
             data-testid="research-plan-suggestions"
           >
-            <div class="flex items-center gap-2">
+            <div class="flex items-start justify-between gap-2">
               <span class="text-muted-foreground shrink-0 text-[0.65rem] tracking-[0.12em] uppercase">
                 Suggested from the library
               </span>
-              <span class="border-border flex-1 border-t" />
+              <Button
+                v-if="hasFocusSuggestionsToClear"
+                type="button"
+                variant="outline"
+                size="sm"
+                class="h-6 shrink-0 px-2 text-xs"
+                :disabled="busy"
+                data-testid="research-plan-modify-clear-suggestions"
+                @click="emit('clearSuggestions')"
+              >
+                Clear
+              </Button>
             </div>
             <p v-if="focusSuggestions?.loading" class="text-muted-foreground text-xs" data-testid="research-plan-focus-loading">
               Searching the library for relevant books and articles…
             </p>
-            <p
+            <div
               v-else-if="focusSuggestions?.summary"
-              class="text-muted-foreground text-xs"
+              class="border-border bg-muted/30 rounded-md border p-2.5 text-xs"
               data-testid="research-plan-focus-summary"
             >
-              {{ focusSuggestions.summary }}
-            </p>
+              <ul class="text-muted-foreground flex list-disc flex-col gap-1 pl-4">
+                <li v-for="(point, index) in summaryPoints" :key="index">{{ point }}</li>
+              </ul>
+            </div>
             <p
               v-else-if="(focusSuggestions?.books?.length ?? 0) === 0 && (focusSuggestions?.articles?.length ?? 0) === 0 && suggestedWorks.length === 0 && focusSuggestions?.none_reason"
               class="text-muted-foreground text-xs italic"

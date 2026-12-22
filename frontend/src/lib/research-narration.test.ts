@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   harvestDetail,
   harvestLabel,
+  planningDetail,
   planningLabel,
   reviewingDetail,
   writingDetail,
@@ -50,6 +51,16 @@ describe('research-narration summarization', () => {
     expect(detail).toContain('4 passages')
     expect(detail).toContain('The Wretched of the Earth and 3 more')
     expect(detail).not.toContain('Capita…')
+  })
+
+  it('uses live planning progress text when the backend sends it', () => {
+    const detail = planningDetail(
+      input({
+        state: 'planning',
+        facts: { phase: 'planning_draft', text: 'Drafting concepts, relations, and sub-questions…' },
+      }),
+    )
+    expect(detail).toContain('Drafting concepts')
   })
 
   it('keeps the planning label short while the plan is being worked out', () => {
