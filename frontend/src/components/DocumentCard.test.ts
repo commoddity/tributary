@@ -14,27 +14,16 @@ const doc: BrowseDocument = {
 }
 
 describe('DocumentCard add tab', () => {
-  it('renders a full-height left bordered faded-blue tab with rotated ADD FOCUS text and a tooltip', () => {
+  it('omits the left add-focus tab when the work is not a focus work yet', () => {
     const wrapper = mount(DocumentCard, {
       props: { document: doc, canAdd: true, added: false },
     })
-    const tab = wrapper.get('[data-testid="document-card-add"]')
-    expect(tab.text()).toBe('+ ADD FOCUS')
-    expect(tab.find('span.rotate-90 span').text()).toBe('+')
-    expect(tab.attributes('title')).toBe(`Add ${doc.title} as a focus work`)
-    expect(tab.attributes('aria-label')).toBe(`Add ${doc.title} as a focus work`)
-    expect(tab.classes()).toContain('absolute')
-    expect(tab.classes()).toContain('top-0')
-    expect(tab.classes()).toContain('bottom-0')
-    expect(tab.classes()).toContain('left-0')
-    expect(tab.classes()).toContain('border-r')
-    expect(tab.classes().some((c) => c.startsWith('bg-emerald'))).toBe(true)
-    expect(tab.find('span.rotate-90').exists()).toBe(true)
-    expect(tab.attributes('aria-pressed')).toBe('false')
-    expect(tab.attributes('disabled')).toBeUndefined()
+    expect(wrapper.find('[data-testid="document-card-add"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="document-card-added"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="document-card"]').classes()).toContain('pl-3')
   })
 
-  it('renders a green left tab with a check when the doc is already added', () => {
+  it('renders a green checkmark tab when the doc is already added', () => {
     const wrapper = mount(DocumentCard, {
       props: { document: doc, canAdd: true, added: true },
     })
@@ -43,14 +32,11 @@ describe('DocumentCard add tab', () => {
     expect(tab.classes().some((c) => c.startsWith('bg-emerald'))).toBe(true)
     expect(tab.attributes('aria-pressed')).toBe('true')
     expect(tab.attributes('disabled')).toBeDefined()
-  })
-
-  it('emits add when the tab is clicked', async () => {
-    const wrapper = mount(DocumentCard, {
-      props: { document: doc, canAdd: true, added: false },
-    })
-    await wrapper.get('[data-testid="document-card-add"]').trigger('click')
-    expect(wrapper.emitted('add')?.[0]).toEqual([doc])
+    expect(tab.classes()).toContain('absolute')
+    expect(tab.classes()).toContain('top-0')
+    expect(tab.classes()).toContain('bottom-0')
+    expect(tab.classes()).toContain('left-0')
+    expect(wrapper.get('[data-testid="document-card"]').classes()).toContain('pl-11')
   })
 
   it('hides the add tab when the active context does not accept works', () => {
@@ -58,6 +44,7 @@ describe('DocumentCard add tab', () => {
       props: { document: doc, canAdd: false },
     })
     expect(wrapper.find('[data-testid="document-card-add"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="document-card-added"]').exists()).toBe(false)
   })
 })
 

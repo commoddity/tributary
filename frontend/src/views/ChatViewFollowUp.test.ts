@@ -1118,9 +1118,9 @@ describe('ChatView follow-up', () => {
       await flushPromises()
 
       await vi.waitFor(() => {
-        expect(wrapper.find('[data-testid="document-card-add"]').exists()).toBe(true)
+        expect(wrapper.find('[data-testid="document-card-focus"]').exists()).toBe(true)
       })
-      await wrapper.get('[data-testid="document-card-add"]').trigger('click')
+      await wrapper.get('[data-testid="document-card-focus"]').trigger('click')
       await flushPromises()
 
       expect(wrapper.get('[data-testid="follow-up-panel"]').text()).toContain('A Pinned Work')

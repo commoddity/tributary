@@ -150,7 +150,7 @@ onBeforeUnmount(() => {
         data-testid="favourites-add-mode-banner"
       >
         <span class="font-medium">Add to focus mode is on.</span>
-        Green <span class="font-semibold">ADD FOCUS</span> tabs on the left of cards stage works for
+        Use the <span class="font-semibold">+ Focus</span> button on a card to stage works for
         the active plan, follow-up, or setup; staged works turn green and appear immediately.
       </div>
     </div>

@@ -225,7 +225,7 @@ onBeforeUnmount(() => {
         data-testid="browse-add-hint"
       >
         Search results here are examples of what could be searched. Use the
-        <span class="font-semibold">ADD FOCUS</span> tab on the left of a card to add it to the
+        <span class="font-semibold">+ Focus</span> button on a card to add it to the
         current context.
       </p>
       <div
@@ -234,7 +234,7 @@ onBeforeUnmount(() => {
         data-testid="browse-add-mode-banner"
       >
         <span class="font-medium">Add to focus mode is on.</span>
-        Green <span class="font-semibold">ADD FOCUS</span> tabs on the left of cards stage works for
+        Use the <span class="font-semibold">+ Focus</span> button on a card to stage works for
         the active plan, follow-up, or setup; staged works turn green and appear immediately.
       </div>
       <FavouriteRemovePrompt />

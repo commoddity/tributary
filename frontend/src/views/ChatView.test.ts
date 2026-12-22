@@ -1745,9 +1745,9 @@ describe('ChatView', () => {
       await wrapper.get('[data-testid="research-plan-card-browse-works"]').trigger('click')
       await flushPromises()
       await vi.waitFor(() => {
-        expect(wrapper.find('[data-testid="document-card-add"]').exists()).toBe(true)
+        expect(wrapper.find('[data-testid="document-card-focus"]').exists()).toBe(true)
       })
-      await wrapper.get('[data-testid="document-card-add"]').trigger('click')
+      await wrapper.get('[data-testid="document-card-focus"]').trigger('click')
       await flushPromises()
 
       expect(wrapper.get('[data-testid="research-plan-works"]').text()).toContain('Economic Development')

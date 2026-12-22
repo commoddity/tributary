@@ -60,7 +60,7 @@ function onStar() {
   <article
     class="border-border bg-card hover:bg-muted/40 relative flex flex-col gap-1 rounded-lg border py-2 pr-3 transition-colors"
     :class="[
-      canAdd ? 'pl-11' : 'pl-3',
+      canAdd && added ? 'pl-11' : 'pl-3',
       excluded
         ? 'border-red-400/70 bg-red-50/60 hover:bg-red-50/80 dark:border-red-500/50 dark:bg-red-950/30'
         : '',
@@ -68,26 +68,17 @@ function onStar() {
     data-testid="document-card"
   >
     <button
-      v-if="canAdd"
+      v-if="canAdd && added"
       type="button"
-      class="absolute top-0 bottom-0 left-0 flex w-9 items-center justify-center rounded-l-lg border-r text-[0.65rem] font-bold tracking-wider uppercase transition-colors focus-visible:ring-2 focus-visible:outline-none"
-      :class="
-        added
-          ? 'border-emerald-200/70 bg-emerald-50/60 text-emerald-700/80 dark:border-emerald-900/40 dark:bg-emerald-950/40 dark:text-emerald-300/80'
-          : 'border-emerald-300/70 bg-emerald-50/60 text-emerald-800 hover:bg-emerald-100/70 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-200 dark:hover:bg-emerald-950/60'
-      "
-      :title="added ? `${document.title} is already added` : `Add ${document.title} as a focus work`"
-      :aria-label="added ? `${document.title} is already added` : `Add ${document.title} as a focus work`"
+      class="absolute top-0 bottom-0 left-0 flex w-9 items-center justify-center rounded-l-lg border-r border-emerald-200/70 bg-emerald-50/60 text-emerald-700/80 transition-colors focus-visible:ring-2 focus-visible:outline-none dark:border-emerald-900/40 dark:bg-emerald-950/40 dark:text-emerald-300/80"
+      :title="`${document.title} is already added`"
+      :aria-label="`${document.title} is already added`"
       :aria-pressed="added"
       :disabled="added"
-      :data-testid="added ? 'document-card-added' : 'document-card-add'"
+      data-testid="document-card-added"
       @click="emit('add', document)"
     >
-      <span v-if="added" aria-hidden="true">✓</span>
-      <span v-else aria-hidden="true" class="flex rotate-90 items-center gap-0.5 whitespace-nowrap select-none">
-        <span aria-hidden="true" class="text-[0.8rem] leading-none">+</span>
-        ADD FOCUS
-      </span>
+      <span aria-hidden="true">✓</span>
     </button>
     <div class="flex items-start justify-between gap-2">
       <button
