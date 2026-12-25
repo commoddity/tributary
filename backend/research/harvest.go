@@ -98,6 +98,7 @@ type HarvestDeps struct {
 	// leaves a joined hit's quote dropped rather than blamed on its first chunk.
 	ChunkTexts func(ctx context.Context, ids []int64) (map[int64]string, error)
 	Trace      TraceFunc
+	Ledger     *passageLedger
 }
 
 // TargetedHarvest runs only the gaps a self-review listed. It reuses the
@@ -179,6 +180,9 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 	for i := range subs {
 		subs[i].Index = i + 1
 		subs[i].Total = totalQuestions
+	}
+	if d.Ledger == nil {
+		d.Ledger = newPassageLedger()
 	}
 	for _, sub := range subs {
 		if alreadyDone(sub) {
@@ -277,11 +281,124 @@ func truncateAtSentence(body string, maxRunes int) string {
 	return string(runes[:maxRunes])
 }
 
-// readingPassages is the short preview a live reading card shows: the work's
-// title and authors and the opening of each passage, capped so a status event
-// stays small on the wire.
+type passageLedger struct {
+	mu      sync.Mutex
+	emitted map[int64]bool
+	pending []search.Hit
+}
+
+func newPassageLedger() *passageLedger {
+	return &passageLedger{emitted: map[int64]bool{}}
+}
+
+func (l *passageLedger) offer(hits []search.Hit, texts map[int64]string, max int) []map[string]any {
+	if l == nil {
+		return readingPassages(hits, texts)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	queued := make(map[int64]bool, len(l.pending))
+	for _, hit := range l.pending {
+		if len(hit.ChunkIDs) > 0 {
+			queued[hit.ChunkIDs[0]] = true
+		}
+	}
+	fresh := make([]search.Hit, 0, len(hits)+len(l.pending))
+	for _, hit := range hits {
+		if len(hit.ChunkIDs) == 0 || l.emitted[hit.ChunkIDs[0]] || queued[hit.ChunkIDs[0]] {
+			continue
+		}
+		queued[hit.ChunkIDs[0]] = true
+		fresh = append(fresh, hit)
+	}
+	l.pending = append(fresh, l.pending...)
+	return l.takeLocked(texts, max)
+}
+
+func (l *passageLedger) takeLocked(texts map[int64]string, max int) []map[string]any {
+	if len(l.pending) == 0 {
+		return nil
+	}
+	unseen := make([]search.Hit, 0, len(l.pending))
+	for _, hit := range l.pending {
+		if len(hit.ChunkIDs) == 0 || l.emitted[hit.ChunkIDs[0]] {
+			continue
+		}
+		unseen = append(unseen, hit)
+	}
+	l.pending = unseen
+	if len(unseen) == 0 {
+		return nil
+	}
+	previews, picked := readingPassagesFor(unseen, texts, max)
+	for _, hit := range picked {
+		if len(hit.ChunkIDs) > 0 {
+			l.emitted[hit.ChunkIDs[0]] = true
+		}
+	}
+	if len(picked) > 0 {
+		l.pending = removeChunks(unseen, picked)
+	}
+	return previews
+}
+
+func removeChunks(hits, picked []search.Hit) []search.Hit {
+	used := make(map[int64]bool, len(picked))
+	for _, hit := range picked {
+		if len(hit.ChunkIDs) > 0 {
+			used[hit.ChunkIDs[0]] = true
+		}
+	}
+	out := make([]search.Hit, 0, len(hits))
+	for _, hit := range hits {
+		if len(hit.ChunkIDs) > 0 && used[hit.ChunkIDs[0]] {
+			continue
+		}
+		out = append(out, hit)
+	}
+	return out
+}
+
+func (l *passageLedger) next(texts map[int64]string, max int) []map[string]any {
+	if l == nil {
+		return nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.takeLocked(texts, max)
+}
+
+func (d HarvestDeps) previewShortlist(ctx context.Context, job store.ResearchJob, sub SubQuestion, hits []search.Hit, query string) map[int64]string {
+	texts := d.chunkTexts(ctx, hits)
+	extra := map[string]any{"found": len(hits), "query": query}
+	if previews := d.Ledger.offer(hits, texts, maxReadingPassages); len(previews) > 0 {
+		extra["passages"] = previews
+	}
+	d.step(job, sub, "shortlisting", fmt.Sprintf(
+		"Found %d passages; choosing which are worth reading in full", len(hits),
+	), extra)
+	return texts
+}
+
+func (d HarvestDeps) previewPending(job store.ResearchJob, sub SubQuestion, texts map[int64]string) {
+	if d.Emit == nil || d.Ledger == nil {
+		return
+	}
+	if previews := d.Ledger.next(texts, maxReadingPassages); len(previews) > 0 {
+		d.step(job, sub, "shortlisting", fmt.Sprintf("Considering %d more passages", len(previews)), map[string]any{
+			"found": len(previews), "passages": previews,
+		})
+	}
+}
+
 func readingPassages(chosen []search.Hit, texts map[int64]string) []map[string]any {
-	const maxPassages = 3
+	out, _ := readingPassagesFor(chosen, texts, maxReadingPassages)
+	return out
+}
+
+const maxReadingPassages = 3
+
+func readingPassagesFor(chosen []search.Hit, texts map[int64]string, maxPassages int) ([]map[string]any, []search.Hit) {
 	const maxChars = 1200
 	out := make([]map[string]any, 0, maxPassages)
 	seenChunk := map[int64]bool{}
@@ -317,6 +434,7 @@ func readingPassages(chosen []search.Hit, texts map[int64]string) []map[string]a
 			break
 		}
 	}
+	kept := make([]search.Hit, 0, len(picked))
 	for _, hit := range picked {
 		body := hit.Passage
 		if len(hit.ChunkIDs) > 0 {
@@ -330,12 +448,16 @@ func readingPassages(chosen []search.Hit, texts map[int64]string) []map[string]a
 		}
 		body = truncateAtSentence(body, maxChars)
 		entry := map[string]any{"title": strings.TrimSpace(hit.Title), "text": body}
+		if len(hit.ChunkIDs) > 0 {
+			entry["chunk_id"] = hit.ChunkIDs[0]
+		}
 		if authors := hit.Authors; len(authors) > 0 {
 			entry["authors"] = authors
 		}
 		out = append(out, entry)
+		kept = append(kept, hit)
 	}
-	return out
+	return out, kept
 }
 
 // titlesOf names the distinct works a set of passages came from, for a status
@@ -585,9 +707,7 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 			}
 		}
 
-		d.step(job, sub, "shortlisting", fmt.Sprintf(
-			"Found %d passages; choosing which are worth reading in full", len(resp.Hits),
-		), map[string]any{"found": len(resp.Hits), "query": query})
+		shortlistTexts := d.previewShortlist(ctx, job, sub, resp.Hits, query)
 
 		d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
 			Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: call + 1, Kind: "candidates",
@@ -677,6 +797,9 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 			},
 			StartedAt: shortlistStarted, FinishedAt: time.Now().UTC(),
 		})
+		if len(wanted) == 0 {
+			d.previewPending(job, sub, shortlistTexts)
+		}
 		if choice.FinishReason == "length" && len(wanted) > 0 {
 			d.logInfo("research_harvest", "outcome", "shortlist_salvaged", "job_id", job.ID.String(),
 				"sub_question", sub.ID, "prompt_chars", len(shortlist), "max_tokens", budget,
@@ -731,12 +854,14 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 		return 0, 0, nil
 	}
 	texts := d.chunkTexts(ctx, chosen)
+	readExtra := map[string]any{
+		"reading": len(chosen), "works": titlesOf(chosen),
+	}
+	if previews := d.Ledger.offer(chosen, texts, maxReadingPassages); len(previews) > 0 {
+		readExtra["passages"] = previews
+	}
 	d.step(job, sub, "reading", fmt.Sprintf("Reading %d %s: %s",
-		len(chosen), plural(len(chosen), "passage", "passages"), titlesOf(chosen)),
-		map[string]any{
-			"reading": len(chosen), "works": titlesOf(chosen),
-			"passages": readingPassages(chosen, texts),
-		})
+		len(chosen), plural(len(chosen), "passage", "passages"), titlesOf(chosen)), readExtra)
 	prompt := readPrompt(base, job, sub, method, glossary, chosen, d.StandingQuestion, texts)
 	readStarted := time.Now().UTC()
 	answer, err := d.Model.Generate(ctx, model.GenerateRequest{

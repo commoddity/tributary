@@ -441,42 +441,29 @@ type Service struct {
 	// so the writer can mark them in the report.
 	lastUnanswered    []string
 	lastUnansweredJob uuid.UUID
-	// readingMu guards readingPassages, the last passages each sub-question read
-	// during harvest, so writing can replay them as its synthetic section ticks.
-	readingMu       sync.Mutex
-	readingPassages map[uuid.UUID]map[string][]map[string]any
-	statusCache     statusCache
+	// passageMu guards passageLedgers, the chunks each job has already
+	// previewed, so neither harvest nor writing re-emits a seen passage.
+	passageMu      sync.Mutex
+	passageLedgers map[uuid.UUID]*passageLedger
+	statusCache    statusCache
 }
 
-func (s *Service) rememberReading(jobID uuid.UUID, subID string, passages []map[string]any) {
-	if jobID == uuid.Nil || subID == "" || len(passages) == 0 {
-		return
+func (s *Service) ledgerFor(jobID uuid.UUID) *passageLedger {
+	s.passageMu.Lock()
+	defer s.passageMu.Unlock()
+	if s.passageLedgers == nil {
+		s.passageLedgers = make(map[uuid.UUID]*passageLedger)
 	}
-	s.readingMu.Lock()
-	defer s.readingMu.Unlock()
-	if s.readingPassages == nil {
-		s.readingPassages = make(map[uuid.UUID]map[string][]map[string]any)
+	if ledger := s.passageLedgers[jobID]; ledger != nil {
+		return ledger
 	}
-	if s.readingPassages[jobID] == nil {
-		s.readingPassages[jobID] = make(map[string][]map[string]any)
-	}
-	s.readingPassages[jobID][subID] = passages
+	ledger := newPassageLedger()
+	s.passageLedgers[jobID] = ledger
+	return ledger
 }
 
-func (s *Service) readingFor(jobID uuid.UUID, subID string) []map[string]any {
-	s.readingMu.Lock()
-	defer s.readingMu.Unlock()
-	if bySub := s.readingPassages[jobID]; bySub != nil {
-		if passages := bySub[subID]; len(passages) > 0 {
-			return passages
-		}
-	}
-	for _, passages := range s.readingPassages[jobID] {
-		if len(passages) > 0 {
-			return passages
-		}
-	}
-	return nil
+func (s *Service) nextPassages(jobID uuid.UUID, texts map[int64]string, max int) []map[string]any {
+	return s.ledgerFor(jobID).next(texts, max)
 }
 
 func (s *Service) methodSections() func(string) skills.Sections {
@@ -900,7 +887,7 @@ func (s *Service) startWriteTicks(ctx context.Context, job store.ResearchJob, pl
 				"text": sub.Text,
 			}
 			s.attachStatusLines(job.ID, writingStatusPhase(revision), detail)
-			if passages := s.readingFor(job.ID, sub.ID); len(passages) > 0 {
+			if passages := s.nextPassages(job.ID, nil, maxReadingPassages); len(passages) > 0 {
 				detail["passages"] = passages
 			}
 			s.Hub.Publish(job.ID.String(), Event{Name: "progress", Detail: detail})
@@ -1184,6 +1171,7 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 		return StepResult{}, err
 	}
 	deps := s.Harvest
+	deps.Ledger = s.ledgerFor(job.ID)
 	if s.Hub != nil {
 		s.prepareStatus(ctx, job, &plan, "harvesting")
 		deps.Emit = func(event string, detail map[string]any) {
@@ -1191,11 +1179,6 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 				detail = map[string]any{}
 			}
 			detail["job_id"] = job.ID.String()
-			if subID, _ := detail["sub_question"].(string); subID != "" {
-				if passages, ok := detail["passages"].([]map[string]any); ok {
-					s.rememberReading(job.ID, subID, passages)
-				}
-			}
 			if phase, _ := detail["phase"].(string); phase != "" {
 				s.prepareStatus(ctx, job, &plan, phase)
 				s.attachStatusLines(job.ID, phase, detail)

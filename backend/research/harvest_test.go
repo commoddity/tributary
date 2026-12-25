@@ -274,3 +274,58 @@ func TestReadingPassagesDedupesSameChunk(t *testing.T) {
 		t.Fatalf("got %d passages, want 2 distinct chunks", len(got))
 	}
 }
+
+func TestPassageLedgerNeverRepeatsChunksAcrossBatches(t *testing.T) {
+	ledger := newPassageLedger()
+	first := ledger.offer([]search.Hit{
+		{Title: "Work A", Passage: "a1.", ChunkIDs: []int64{1}},
+		{Title: "Work B", Passage: "b1.", ChunkIDs: []int64{2}},
+	}, map[int64]string{}, 3)
+	if len(first) != 2 {
+		t.Fatalf("first offer returned %d passages, want 2", len(first))
+	}
+	replay := ledger.offer([]search.Hit{
+		{Title: "Work A", Passage: "a1.", ChunkIDs: []int64{1}},
+		{Title: "Work A", Passage: "a2.", ChunkIDs: []int64{3}},
+	}, map[int64]string{}, 3)
+	if len(replay) != 1 || replay[0]["chunk_id"] != int64(3) {
+		t.Fatalf("replay = %+v, want only chunk 3", replay)
+	}
+	if chunkID := first[0]["chunk_id"]; chunkID != int64(1) {
+		t.Fatalf("preview should carry chunk_id, got %+v", first[0])
+	}
+}
+
+func TestPassageLedgerEmitsAtMostMaxPerCallAndRemembersTheRest(t *testing.T) {
+	ledger := newPassageLedger()
+	hits := []search.Hit{
+		{Title: "Work A", Passage: "a1.", ChunkIDs: []int64{1}},
+		{Title: "Work A", Passage: "a2.", ChunkIDs: []int64{2}},
+		{Title: "Work B", Passage: "b1.", ChunkIDs: []int64{3}},
+		{Title: "Work C", Passage: "c1.", ChunkIDs: []int64{4}},
+	}
+	got := ledger.offer(hits, map[int64]string{}, 3)
+	if len(got) != 3 {
+		t.Fatalf("got %d previews, want 3", len(got))
+	}
+	next := ledger.next(map[int64]string{}, 3)
+	if len(next) != 1 || next[0]["chunk_id"] != int64(2) {
+		t.Fatalf("next = %+v, want the trailing chunk 2", next)
+	}
+	if len(ledger.next(map[int64]string{}, 3)) != 0 {
+		t.Fatal("expected no previews once every chunk was emitted")
+	}
+}
+
+func TestPassageLedgerPrefersFreshHitsOverOlderPendingOnes(t *testing.T) {
+	ledger := newPassageLedger()
+	ledger.pending = []search.Hit{{Title: "Old", Passage: "old.", ChunkIDs: []int64{1}}}
+	got := ledger.offer([]search.Hit{{Title: "Fresh", Passage: "fresh.", ChunkIDs: []int64{2}}}, map[int64]string{}, 1)
+	if len(got) != 1 || got[0]["title"] != "Fresh" {
+		t.Fatalf("got %+v, want the fresh passage first", got)
+	}
+	next := ledger.next(map[int64]string{}, 1)
+	if len(next) != 1 || next[0]["title"] != "Old" {
+		t.Fatalf("next = %+v, want the older pending passage held for later", next)
+	}
+}
