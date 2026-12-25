@@ -352,8 +352,10 @@ watch(
     if (state === 'harvesting') {
       const totalChanged = prevTotal !== total
       if (!primedForRun || (totalChanged && phase.value.completedCount >= total)) {
+        const enteringHarvesting = prevState === 'planning' || prevState === 'awaiting_review'
         seedHarvesting(total)
         lastAdvanceAt.value = nowMs()
+        if (enteringHarvesting) emit('phase-settled')
       }
       queuedCompletedSubs.value = Math.max(queuedCompletedSubs.value, completedSubsHigh.value)
       advanceQueue()

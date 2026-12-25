@@ -240,9 +240,18 @@ describe('useResearchActions', () => {
     const { actions, deps, run } = makeDeps({ conversationId: ref('') })
     await actions.askResearch('What happened?')
     expect(createResearchMock).toHaveBeenCalled()
+    expect(deps.collapseSidePanels).toHaveBeenCalled()
     expect(deps.followResearch).toHaveBeenCalled()
     expect(run.researchState.value).toBe('planning')
     expect(deps.router.replace).toHaveBeenCalled()
+  })
+
+  it('keeps the side panels open when asking a follow-up question', async () => {
+    planningStatusMock.mockResolvedValue(['Planning line'])
+    createResearchMock.mockResolvedValue(job({ id: 'job-9', state: 'planning' }))
+    const { actions, deps } = makeDeps()
+    await actions.askResearch('What changed?', 'job-1', 'literature-review', [], false)
+    expect(deps.collapseSidePanels).not.toHaveBeenCalled()
   })
 
   it('restores the composer when starting research fails', async () => {

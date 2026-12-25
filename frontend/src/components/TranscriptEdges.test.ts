@@ -82,7 +82,7 @@ describe('TranscriptEdges scroll helpers', () => {
     vi.unstubAllGlobals()
   })
 
-  it('scrolls only as far as needed to fit the working panel and leaves it alone when it fits', () => {
+  it('scrolls the working panel above the bottom fade and leaves it alone when it fits', () => {
     vi.stubGlobal('ResizeObserver', ResizeObserverStub)
     const { phase } = flowPanel(300, 700)
     setScroll(100)
@@ -90,24 +90,23 @@ describe('TranscriptEdges scroll helpers', () => {
     const wrapper = mount(TranscriptEdges)
     const api = wrapper.vm as unknown as FlowApi
     api.ensureFlowPanelInView()
-    expect(scroller.scrollTop).toBe(200)
+    expect(scroller.scrollTop).toBe(264)
 
     phase.getBoundingClientRect = () => rect(200, 500)
     api.ensureFlowPanelInView()
-    expect(scroller.scrollTop).toBe(200)
+    expect(scroller.scrollTop).toBe(264)
     wrapper.unmount()
   })
 
-  it('stays at the top when the working panel settles on a fresh turn', () => {
+  it('scrolls a new working panel that extends below the bottom into view from the top', () => {
     vi.stubGlobal('ResizeObserver', ResizeObserverStub)
-    const { phase } = flowPanel(0, 700)
+    flowPanel(0, 700)
     setScroll(0)
 
     const wrapper = mount(TranscriptEdges)
     const api = wrapper.vm as unknown as FlowApi
     api.ensureFlowPanelInView()
-    expect(scroller.scrollTop).toBe(0)
-    expect(phase.getBoundingClientRect().bottom).toBe(700)
+    expect(scroller.scrollTop).toBe(164)
     wrapper.unmount()
   })
 

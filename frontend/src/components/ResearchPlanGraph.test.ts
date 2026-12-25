@@ -107,6 +107,28 @@ describe('ResearchPlanGraph', () => {
     wrapper.unmount()
   })
 
+  it('shares hover state between the arrow and its relation box', async () => {
+    const wrapper = await mountGraph()
+    const label = wrapper.find('[data-diagram-label]').element as HTMLElement
+    expect(label.className).not.toContain('border-blue-400')
+
+    await wrapper.findAll('[data-diagram-edge-area]')[0]!.trigger('mouseenter')
+    expect(label.className).toContain('border-blue-400')
+    wrapper.unmount()
+  })
+
+  it('gives the expanded diagram modal a frosted-glass overlay and panel', async () => {
+    const wrapper = await mountGraph()
+    await wrapper.find('[data-testid="research-plan-graph-expand"]').trigger('click')
+    await flushPromises()
+    const modal = document.body.querySelector('[data-testid="research-plan-graph-modal"]') as HTMLElement
+    expect(modal.className).toContain('backdrop-blur-2xl')
+    expect(modal.className).toContain('bg-popover/85')
+    const overlay = modal.parentElement?.querySelector('[data-slot="dialog-overlay"]') as HTMLElement | null
+    expect(overlay?.className).toContain('backdrop-blur-md')
+    wrapper.unmount()
+  })
+
   it('shows the relation why in the tooltip on hovering an edge label', async () => {
     const wrapper = await mountGraph()
     const label = wrapper.find('[data-diagram-label]')

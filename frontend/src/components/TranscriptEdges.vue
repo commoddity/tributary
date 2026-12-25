@@ -78,15 +78,17 @@ function scrollToFlowTop() {
   scroller.scrollTop = flow === null ? 0 : theHeadScrollTop(flow)
 }
 
+const BOTTOM_FADE_CLEARANCE_PX = 64
+
 /** ensureInView scrolls the scroller down by the smallest amount that brings
- * `target` fully inside its viewport, and leaves it alone when it already fits. */
-function ensureInView(target: HTMLElement | null) {
+ * `target` fully inside its viewport above the bottom fade, and leaves it alone when it already fits. */
+function ensureInView(target: HTMLElement | null, bottomClearance = 0) {
   const scroller = scrollRef.value
   if (!scroller || target === null) return
   const scrollerRect = scroller.getBoundingClientRect()
   const targetRect = target.getBoundingClientRect()
   if (targetRect.height <= 0 || scrollerRect.height <= 0) return
-  const overflowBottom = targetRect.bottom - scrollerRect.bottom
+  const overflowBottom = targetRect.bottom - (scrollerRect.bottom - bottomClearance)
   if (overflowBottom <= 0) return
   const max = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
   const top = Math.min(max, scroller.scrollTop + overflowBottom)
@@ -98,8 +100,7 @@ function ensureInView(target: HTMLElement | null) {
 function ensureFlowPanelInView() {
   const scroller = scrollRef.value
   if (!scroller) return
-  if (scroller.scrollTop <= 2) return
-  ensureInView(scroller.querySelector('.phase-wrap') as HTMLElement | null)
+  ensureInView(scroller.querySelector('.phase-wrap') as HTMLElement | null, BOTTOM_FADE_CLEARANCE_PX)
 }
 
 function pauseAutoScroll() {

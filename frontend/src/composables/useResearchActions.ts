@@ -253,10 +253,14 @@ export function useResearchActions(deps: ResearchActionsDeps) {
       return
     }
     researchStatusError.value = ''
+    const firstQuestion = followUpOf === ''
+    if (firstQuestion) {
+      collapseSidePanels()
+    }
     streaming.value = true
     researchQuestion.value = question
-    const firstQuestion = followUpOf === ''
     const method = chosenMethodFor(firstQuestion, requestedMethod)
+    submittedMethod.value = method
     submittedMethod.value = method
     const wantsRange = researchMethods.value.find((item) => item.name === method)?.needs_range === true
     const scope = firstQuestion

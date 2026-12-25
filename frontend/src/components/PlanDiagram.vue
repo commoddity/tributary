@@ -300,7 +300,7 @@ watch(
                     <path d="M 0 0 L 10 5 L 0 10 z" fill="#60a5fa" />
                   </marker>
                 </defs>
-                <g v-for="edge in layout?.edges ?? []" :key="`e-${edge.id}`" :opacity="edgeDimmed(edge) ? 0.2 : 0.9">
+                <g v-for="edge in layout?.edges ?? []" :key="`e-${edge.id}`" :opacity="edgeDimmed(edge) ? 0.2 : 1">
                   <path
                     :d="pathFor(edge.points)"
                     fill="none"
@@ -343,7 +343,7 @@ watch(
                 v-for="edge in layout?.edges ?? []"
                 v-show="edge.label !== '' && edge.labelRect"
                 :key="`el-${edge.id}`"
-                class="border-border bg-background text-muted-foreground pointer-events-auto absolute flex cursor-default items-center justify-center rounded border px-1 text-[10px] leading-[14px] italic select-none whitespace-nowrap transition-[box-shadow,border-color] hover:border-blue-400 hover:shadow-[0_0_0_2px_rgba(59,130,246,0.25)]"
+                class="border-border bg-background text-muted-foreground pointer-events-auto absolute flex cursor-default items-center justify-center rounded border px-1 text-[10px] leading-[14px] italic select-none whitespace-nowrap transition-[box-shadow,border-color]"
                 :class="hoveredId === edge.id ? 'border-blue-400 shadow-[0_0_0_2px_rgba(59,130,246,0.25)]' : ''"
                 :style="{
                   left: `${edge.labelRect?.x ?? 0}px`,
@@ -401,7 +401,11 @@ watch(
     </div>
 
     <Dialog :open="modalOpen" @update:open="modalOpen = $event">
-      <DialogContent class="sm:max-w-4xl" :data-testid="`${testid}-modal`">
+      <DialogContent
+        class="sm:max-w-4xl bg-popover/85 backdrop-blur-2xl"
+        overlay-class="bg-background/60 backdrop-blur-md"
+        :data-testid="`${testid}-modal`"
+      >
         <DialogHeader>
           <DialogTitle>Research plan diagram</DialogTitle>
         </DialogHeader>
@@ -438,7 +442,7 @@ watch(
                   <path d="M 0 0 L 10 5 L 0 10 z" fill="#60a5fa" />
                 </marker>
               </defs>
-              <g v-for="edge in layout?.edges ?? []" :key="`me-${edge.id}`" :opacity="edgeDimmed(edge) ? 0.2 : 0.9">
+              <g v-for="edge in layout?.edges ?? []" :key="`me-${edge.id}`" :opacity="edgeDimmed(edge) ? 0.2 : 1">
                 <path
                   :d="pathFor(edge.points)"
                   fill="none"
@@ -524,6 +528,6 @@ watch(
 <style scoped>
 [data-testid='plan-diagram'],
 [data-testid='research-plan-graph'] {
-  --plan-edge: var(--color-border, #64748b);
+  --plan-edge: var(--muted-foreground);
 }
 </style>

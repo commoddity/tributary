@@ -101,6 +101,45 @@ describe('ChatView', () => {
     vi.unstubAllGlobals()
   })
 
+  it('collapses both side panels when research starts from the new-session composer', async () => {
+    stubStorage()
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const target = String(url)
+      if (target.startsWith('/v1/runtime')) return runtimeResponse()
+      if (target.startsWith('/v1/facets')) return facetsResponse()
+      if (target.startsWith('/v1/research/methods')) {
+        return new Response(JSON.stringify({
+          methods: [{ name: 'literature-review', description: 'Survey.', works_mode: 'add' }],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+        return new Response(JSON.stringify({
+          id: 'job-1', question: 'What happened?', state: 'planning',
+          method: 'literature-review', conversation_id: 'c1', plan: {},
+        }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.includes('/v1/research/job-1/events')) return sse([])
+      return listResponse()
+    }))
+
+    const wrapper = await mountChat()
+    if (!wrapper.find('[data-testid="source-panel"]').exists()) {
+      await wrapper.get('[data-testid="source-toggle"]').trigger('click')
+      await flushPromises()
+    }
+    expect(wrapper.find('[data-testid="sidebar-panel"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="source-panel"]').exists()).toBe(true)
+
+    const textarea = wrapper.get('textarea[name="message"]')
+    await textarea.setValue('What happened?')
+    await wrapper.get('[data-testid="start-research"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="sidebar-panel"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="source-panel"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('stages a chosen example without asking it, then sends it on Start', async () => {
     stubStorage()
     const bodies: unknown[] = []

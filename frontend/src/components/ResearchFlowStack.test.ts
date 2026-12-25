@@ -589,6 +589,23 @@ describe('ResearchFlowStack', () => {
         wrapper.unmount()
   })
 
+  it('announces the first working panel when harvesting begins from planning', async () => {
+    const wrapper = mount(ResearchFlowStack, {
+      props: {
+        state: 'planning',
+        question: 'What changed in 1867?',
+      },
+    })
+    await wrapper.setProps({
+      state: 'harvesting',
+      total: 2,
+      questions: ['A?', 'B?'],
+      plan,
+    })
+    expect(wrapper.emitted('phase-settled')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
   it('never leaves the status line empty above the substatus', () => {
     const wrapper = mount(ResearchFlowStack, {
       props: { state: 'planning', question: 'What changed in 1867?', statusDetail: '', statusFlavour: 'Working out how to answer this' },
