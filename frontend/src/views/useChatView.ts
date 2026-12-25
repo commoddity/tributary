@@ -1,10 +1,10 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { planningStatusText } from '@/lib/research-narration'
-import { applyPlanDiff as applyDiff, runningResearchState } from '@/lib/plan-diff'
+import { runningResearchState } from '@/lib/plan-diff'
 import { resetFlavourHistory } from '@/lib/research-flavour'
 import { useResearchFlow } from '@/composables/useResearchFlow'
 import { useResearchLifecycle } from '@/composables/useResearchLifecycle'
+import { useResearchActions } from '@/composables/useResearchActions'
 import { useResearchRun } from '@/composables/useResearchRun'
 import { useFollowUpContinue } from '@/composables/useFollowUpContinue'
 import { useResearchScope } from '@/composables/useResearchScope'
@@ -30,28 +30,13 @@ import { useToast } from '@/composables/useToast'
 import { noticeFor } from '@/lib/errors'
 import { orderMethods } from '@/lib/method-label'
 
+import { type CitationPayload, type ResearchTurnPayload, listFacets } from '@/lib/api'
 import {
-  APIError,
-  type CitationPayload,
-  type ResearchTurnPayload,
-  listFacets,
-} from '@/lib/api'
-import {
-  approveResearch,
-  clarifyResearch,
-  compileResearch,
-  createResearch,
-  editResearch,
   getResearch,
   listMethods,
   listSuggestions,
-  planningStatus,
-  savePlan,
-  clearResearchCheckpoint,
-  type ResearchPlan,
   type SuggestionPools,
 } from '@/lib/research'
-import { downloadExport, exportURL, type ExportKind } from '@/lib/export'
 import { dayOf, rangeProblem } from '@/lib/date-range'
 import { sourceHref } from '@/lib/reader-url'
 import { readChatScroll, saveChatScroll } from '@/lib/chat-scroll'
@@ -375,21 +360,6 @@ export function useChatView(props: ChatViewProps) {
     return activePlan.value?.payload?.job_id === payload.job_id
   }
 
-  type PlanModificationEvent = {
-    method: string
-    addedSources: string[]
-    removedSources?: string[]
-    excludedSources?: string[]
-    instruction: string
-    /** subQuestions is the reader's whole list — added, removed and rewritten — in plan
-     * order, so the write carries exactly what the panel shows. */
-    subQuestions?: { id: string; text: string; rationale?: string }[]
-    /** skeleton is the concepts and relations the reader shaped, or null when untouched. */
-    skeleton?: { concepts: ResearchPlan['concepts']; relations: ResearchPlan['relations'] } | null
-    /** focusOnly is the reader's scope choice when it differs from the plan's. */
-    focusOnly?: boolean
-  }
-
   onMounted(() => {
     void refreshConversations()
     void loadMethods()
@@ -558,384 +528,6 @@ export function useChatView(props: ChatViewProps) {
 
   const sourcesOpen = ref(false)
 
-  const exporting = ref(false)
-
-  async function runExport(payload: ResearchTurnPayload, kind: ExportKind) {
-    const key = kind === 'markdown' ? 'markdown' : kind
-    const url = payload.exports?.[key] ?? exportURL(payload.job_id, kind)
-    exporting.value = true
-    try {
-      await downloadExport(url, kind)
-    } catch (err) {
-      raise(err, 'The report could not be downloaded.')
-    } finally {
-      exporting.value = false
-    }
-  }
-
-  /** compiling is true while the thread's reports are being merged into one. */
-  const compiling = ref(false)
-
-  async function compileThread() {
-    const job = latestReportJobId.value
-    if (job === '' || compiling.value || streaming.value) {
-      return
-    }
-    compiling.value = true
-    try {
-      await compileResearch(job)
-      if (conversationId.value) {
-        await loadConversation(conversationId.value, { force: true })
-      }
-    } catch (err) {
-      raise(err, 'The thread could not be compiled.')
-    } finally {
-      compiling.value = false
-    }
-  }
-
-  async function askClarification(reportJobId: string, text: string) {
-    const question = text.trim()
-    if (question === '' || clarifying.value) {
-      return
-    }
-    clarifying.value = true
-    researchStatusError.value = ''
-    const controller = new AbortController()
-    clarifyAbort = controller
-    const askedId = `pending-${Date.now()}`
-    const answerId = `${askedId}-answer`
-    messages.value.push(
-      { id: askedId, role: 'user', content: question, citations: [], warning: '', error: '', phase: '', streaming: false, pending: true },
-      { id: answerId, role: 'assistant', content: '', citations: [], warning: '', error: '', phase: '', streaming: true, pending: true },
-    )
-    let refusal: unknown = null
-    // meta is sent after BeginChatTurn has written the question, so its arrival is the
-    // one signal that the reader's words are stored and must not be re-sent.
-    let stored = false
-    try {
-      await clarifyResearch(
-        reportJobId,
-        question,
-        (ev) => {
-          const answer = messages.value.find((message) => message.id === answerId)
-          switch (ev.event) {
-            case 'error':
-              refusal = new APIError(502, ev.data.code ?? 'answer_failed', ev.data.message ?? 'answer failed')
-              break
-            case 'meta':
-              stored = true
-              break
-            case 'status':
-              if (answer && ev.data.phase) answer.phase = ev.data.phase
-              break
-            case 'token':
-              if (answer) answer.content += ev.data.text ?? ''
-              break
-            case 'done':
-              if (answer) answer.streaming = false
-              break
-          }
-        },
-        controller.signal,
-      )
-    } catch (err) {
-      refusal = err
-    }
-    clarifying.value = false
-    clarifyAbort = null
-    if (conversationId.value) {
-      loadingThread = true
-      await loadConversation(conversationId.value, { force: true })
-      suppressExistingTurnReveals()
-      await nextTick()
-      loadingThread = false
-    }
-    if (!stored) {
-      // The server wrote neither turn, so both placeholders go and the words return to
-      // the composer. They are the one thing a reader cannot recover, and a refusal that
-      // also ate the question is the bug this fixes.
-      messages.value = messages.value.filter((message) => message.id !== askedId && message.id !== answerId)
-      restoreComposer(question)
-    } else {
-      // The reload replaced the thread with the server's own turns. If it failed, the
-      // placeholders are still here; settle them so a spinner does not keep turning on
-      // an answer that has already ended.
-      for (const message of messages.value) {
-        if (message.id === askedId || message.id === answerId) {
-          message.streaming = false
-        }
-      }
-    }
-    if (refusal !== null && !controller.signal.aborted) {
-      raise(refusal, 'The clarification could not be answered.')
-    }
-  }
-
-  /** chosenMethodFor is what a create names: the caller's method, else the setup's. */
-  function chosenMethodFor(firstQuestion: boolean, method: string): string {
-    return method !== '' ? method : firstQuestion ? scopeMethod.value : ''
-  }
-
-  async function askResearch(text: string, followUpOf = '', requestedMethod = '', works: string[] = [], focusOnly = false) {
-    const turnsBeforeAsk = turnRevealKeys()
-    const question = text.trim()
-    if (question === '' || streaming.value) {
-      return
-    }
-    researchStatusError.value = ''
-    streaming.value = true
-    researchQuestion.value = question
-    // Always sent even when empty, so the server opens a thread for the job. A
-    // follow-up names its parent instead, and inherits that report's thread and
-    // scope. A first question also carries the pre-question setup.
-    const firstQuestion = followUpOf === ''
-    const method = chosenMethodFor(firstQuestion, requestedMethod)
-    submittedMethod.value = method
-    // A timeline's period travels with the question. All time is a stated answer rather
-    // than a missing one, which is what makes range_stated meaningful.
-    const wantsRange = researchMethods.value.find((item) => item.name === method)?.needs_range === true
-    const scope = firstQuestion
-      ? {
-          kinds: scopeKindsOn.value,
-          newsMode: journalismCount.value === 0 ? 'all' : scopeNewsMode.value,
-          rangeStated: wantsRange,
-          publishedAfter: wantsRange && !scopeAllTime.value ? scopeFrom.value : '',
-          publishedBefore: wantsRange && !scopeAllTime.value ? scopeTo.value : '',
-        }
-      : {}
-    const chosenWorks = firstQuestion ? scopeWorks.value : works
-    // Two things confine a first question's search to named works, and both are the
-    // reader's answer: a method whose works ARE the question (`works_mode: filter`), and
-    // the setup's include-only switch. With no works there is nothing to confine.
-    const filterMethod = researchMethods.value.find((item) => item.name === method)?.works_mode === 'filter'
-    const confine = firstQuestion
-      ? chosenWorks.length > 0 && (filterMethod || scopeFocusOnly.value)
-      : focusOnly
-    researchState.value = 'planning'
-    suppressExistingTurnReveals(turnsBeforeAsk)
-    planningStatusLines.value = []
-    planningStatusPending.value = true
-    researchFacts.value = {
-      phase: 'planning_draft',
-      state: 'planning',
-      text: 'Initializing...',
-      flavour: ['Initializing...'],
-      flavour_key: 'planning',
-    }
-    void planningStatus(question, { method, focusWorks: chosenWorks, focusOnly: confine, scope }).then((lines) => {
-      if (researchState.value !== 'planning') return
-      planningStatusPending.value = false
-      planningStatusLines.value = lines
-      if (researchFacts.value?.phase === 'planning_draft') {
-        const live = usableFlavourLines(researchFacts.value.flavour)
-        researchFacts.value = {
-          ...researchFacts.value,
-          text: planningStatusText(method),
-          flavour: lines.length > 0 ? lines : live.length > 0 ? live : undefined,
-          flavour_key: lines.length > 0 || live.length > 0 ? 'planning' : undefined,
-        }
-      }
-    })
-    researchReviewRounds.value = 0
-    researchFinished.value = 0
-    researchDoneSubs.value = new Set()
-    researchTotal.value = 0
-    messages.value.push({
-      id: `pending-${Date.now()}`,
-      role: 'user',
-      content: question,
-      citations: [],
-      warning: '',
-      error: '',
-      phase: '',
-      streaming: false,
-      pending: true,
-    })
-    try {
-      const pending = activePlan.value
-      if (pending?.payload) {
-        // The refreshed plan turn is the record of the change, so the summary the
-        // endpoint returns is not rendered separately.
-        const { job } = await editResearch(pending.payload.job_id, question)
-        researchState.value = job.state
-        researchQuestion.value = job.question || question
-        if (conversationId.value) {
-          await loadConversation(conversationId.value, { force: true })
-        }
-        return
-      }
-      const job = await createResearch(question, method, conversationId.value, followUpOf, chosenWorks, confine, scope)
-      researchJobId.value = job.id
-      liveJobId.value = job.id
-      if (job.state === 'awaiting_review') {
-        startPlanFinishing()
-      }
-      resetFlavourHistory(job.id)
-      researchState.value = job.state
-      researchReviewRounds.value = job.review_rounds ?? 0
-      researchStartedAt.value = Date.now()
-      researchFinished.value = 0
-      researchDoneSubs.value = new Set()
-      researchTotal.value = job.plan?.sub_questions?.length ?? 0
-      startedQuestions.value = (job.plan?.sub_questions ?? []).map((line) => line.text)
-      if (!conversationId.value && job.conversation_id) {
-        conversationId.value = job.conversation_id
-        // Put the thread in the URL, so a reload lands on this conversation
-        // instead of starting a fresh one with the job stranded in another.
-        void router.replace({ path: '/', query: { conversation_id: conversationId.value } })
-      }
-      await refreshConversations()
-      await followResearch(job.id, turnsBeforeAsk)
-    } catch (err) {
-      raise(err, 'The research job could not be started.')
-      messages.value = messages.value.filter((message) => !message.pending)
-      // The composer cleared itself on submit and the server never stored the
-      // question, so without this the reader's words are gone and the page looks
-      // untouched.
-      restoreComposer(question)
-      // `planning` was set optimistically before the request. Leaving it there is
-      // what made a refused question show "Working out how to answer this…" forever,
-      // with the composer locked to a job that was never created.
-      researchState.value = ''
-      researchJobId.value = ''
-      planningStatusPending.value = false
-      planningStatusLines.value = []
-      researchFacts.value = null
-      submittedMethod.value = ''
-    } finally {
-      streaming.value = false
-    }
-  }
-
-  async function runApproval(jobId: string, checkpoint: 'resume' | 'fresh') {
-    try {
-      if (checkpoint === 'fresh') {
-        await clearResearchCheckpoint(jobId)
-      }
-      await approveResearch(jobId)
-      if (conversationId.value) {
-        await loadConversation(conversationId.value, { force: true })
-      }
-      await followResearch(jobId)
-    } catch (err) {
-      raise(err, 'The plan could not be approved.')
-      // The plan is still on screen, so there is nothing to restore into the
-      // composer; the error line above it is the whole recovery.
-      researchState.value = 'awaiting_review'
-    } finally {
-      streaming.value = false
-    }
-  }
-
-  async function startResearch(jobId: string, total = 0, checkpoint: 'resume' | 'fresh' = 'resume') {
-    if (!jobId || streaming.value) {
-      return
-    }
-    collapseSidePanels()
-    enterRunningResearch(jobId, total)
-    await runApproval(jobId, checkpoint)
-  }
-
-  async function applyFocusStage(jobId: string, focus: PlanModificationEvent) {
-    const current = await getResearch(jobId).catch(() => null)
-    if (current === null) return
-    const staged = applyDiff(current, focus)
-    if (staged === null) return
-    await savePlan(jobId, current.plan_revision ?? 1, staged)
-    if (conversationId.value) {
-      await loadConversation(conversationId.value, { force: true })
-    }
-  }
-
-  async function submitPlanResearch(jobId: string, total = 0, focus?: PlanModificationEvent) {
-    if (!jobId || streaming.value) return
-    collapseSidePanels()
-    enterRunningResearch(jobId, total)
-    if (focus) {
-      try {
-        await applyFocusStage(jobId, focus)
-      } catch (err) {
-        streaming.value = false
-        researchState.value = 'awaiting_review'
-        raise(err, 'The plan could not be approved.')
-        return
-      }
-    }
-    const job = await getResearch(jobId).catch(() => null)
-    const stoppedWithReading =
-      job !== null &&
-      job.state === 'awaiting_review' &&
-      ((job.evidence_count ?? 0) > 0 || (job.review_rounds ?? 0) > 0)
-    if (!stoppedWithReading) {
-      await runApproval(jobId, 'resume')
-      return
-    }
-    const choice = await openResumeChoice(jobId, job)
-    if (choice === null) {
-      streaming.value = false
-      researchState.value = 'awaiting_review'
-      return
-    }
-    researchTotal.value = job.plan?.sub_questions?.length ?? total
-    await runApproval(jobId, choice)
-  }
-
-  async function applyPlanChange(jobId: string, change: PlanModificationEvent) {
-    if (!jobId || streaming.value) {
-      return
-    }
-    researchStatusError.value = ''
-    streaming.value = true
-    researchStatus.value = change.method !== '' ? 'switching' : 'editing'
-    // Shown in the card while the write is in flight, then cleared. A snapshot of
-    // "what is being applied" is accurate for exactly that window.
-    stagedAdded.value = [...change.addedSources]
-    stagedRemoved.value = [...(change.removedSources ?? [])]
-    planStagedExcluded.value = [...(change.excludedSources ?? [])]
-    try {
-      const current = await getResearch(jobId)
-      // The plan's size is known before the edit lands, so the step bar shows the run's
-      // real length rather than an indeterminate sweep while the change is applied.
-      researchTotal.value = current.plan?.sub_questions?.length ?? researchTotal.value
-      const staged = applyDiff(current, change)
-      if (staged !== null) {
-        // A method, a source or a rewritten line is a fact, so it is written
-        // directly rather than described to the model.
-        const job = await savePlan(jobId, current.plan_revision ?? 1, staged)
-        researchState.value = job.state
-        if (conversationId.value) {
-          await loadConversation(conversationId.value, { force: true })
-        }
-      }
-      if (change.instruction.trim() !== '') {
-        // Prose, so only the model can act on it. Run after the staged facts so it
-        // is applied to the plan the reader can already see, and without the method
-        // when the write above carried one.
-        const method = staged !== null && change.method !== '' ? '' : change.method
-        const { job } = await editResearch(jobId, change.instruction, method)
-        researchState.value = job.state
-        if (conversationId.value) {
-          await loadConversation(conversationId.value, { force: true })
-        }
-      }
-      // Cleared once the write lands. Leaving the mirror set made the card render
-      // the same work twice — once from the plan the server now holds, and once as
-      // a pending addition that had already been applied.
-      stagedAdded.value = []
-      stagedRemoved.value = []
-      clearPlanStage(jobId)
-      // The edit is over once its writes return. Holding this label through the
-      // approval and the harvest made "Applying your change" the status of a run
-      // that had already started reading, so the standard progress takes over here.
-      researchStatus.value = ''
-    } catch (err) {
-      raise(err, 'The plan could not be changed.')
-    } finally {
-      researchStatus.value = ''
-      streaming.value = false
-    }
-  }
 
   const reportCount = computed(
     () =>
@@ -1307,6 +899,75 @@ export function useChatView(props: ChatViewProps) {
     openPlanDockFor,
     followResearch,
   } = lifecycle
+
+  const {
+    compiling,
+    runExport,
+    compileThread,
+    askClarification,
+    askResearch,
+    startResearch,
+    submitPlanResearch,
+    applyPlanChange,
+  } = useResearchActions({
+    messages,
+    conversationId,
+    streaming,
+    clarifying,
+    planningStatusLines,
+    planningStatusPending,
+    submittedMethod,
+    liveJobId,
+    activePlan,
+    researchMethods,
+    scopeMethod,
+    scopeKindsOn,
+    scopeNewsMode,
+    scopeAllTime,
+    scopeFrom,
+    scopeTo,
+    scopeWorks,
+    scopeFocusOnly,
+    journalismCount,
+    stagedAdded,
+    stagedRemoved,
+    planStagedExcluded,
+    latestReportJobId,
+    usableFlavourLines,
+    run: {
+      researchState,
+      researchJobId,
+      researchStatus,
+      researchStatusError,
+      researchFinished,
+      researchTotal,
+      researchDoneSubs,
+      researchFacts,
+      researchReviewRounds,
+      researchStartedAt,
+      researchQuestion,
+      startedQuestions,
+      enterRunningResearch,
+    },
+    router,
+    loadConversation,
+    refreshConversations,
+    collapseSidePanels,
+    raise,
+    restoreComposer,
+    clearPlanStage,
+    startPlanFinishing,
+    turnRevealKeys,
+    suppressExistingTurnReveals: (keys) => suppressExistingTurnReveals(keys),
+    openResumeChoice,
+    followResearch,
+    setLoadingThread: (loading) => {
+      loadingThread = loading
+    },
+    setClarifyAbort: (controller) => {
+      clarifyAbort = controller
+    },
+  })
 
   watch(
     () => [conversationId.value, messages.value.length] as const,
