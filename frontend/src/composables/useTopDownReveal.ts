@@ -39,6 +39,15 @@ function leafUnits(root: HTMLElement, selector: string): HTMLElement[] {
   return leaves
 }
 
+function registerAtomic(element: HTMLElement, counter: { index: number }): void {
+  if (element.dataset.revealPlaced === 'true') return
+  element.dataset.revealPlaced = 'true'
+  element.classList.add('reveal-word')
+  element.dataset.revealWord = 'false'
+  element.style.setProperty('animation-delay', `${counter.index * REVEAL_WORD_DELAY_MS}ms`)
+  counter.index += 1
+}
+
 function wrapTextNode(textNode: Text, counter: { index: number }): void {
   const text = textNode.textContent ?? ''
   if (text.trim() === '') return
@@ -65,15 +74,45 @@ function wrapUnitWords(node: HTMLElement, counter: { index: number }): boolean {
   if (node.dataset.revealWrapped === 'true') return node.dataset.revealAnim === 'words'
   node.dataset.revealWrapped = 'true'
   const start = counter.index
+  const atomics = [...node.querySelectorAll<HTMLElement>('.reveal-atomic')]
   const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
   const texts: Text[] = []
   let current = walker.nextNode()
   while (current !== null) {
-    const parent = current.parentElement
-    if (parent && !parent.closest('pre')) texts.push(current as Text)
+    const textNode = current as Text
+    const parent = textNode.parentElement
+    if (parent && !parent.closest('pre') && !atomics.some((element) => element.contains(textNode))) {
+      texts.push(textNode)
+    }
     current = walker.nextNode()
   }
-  for (const text of texts) wrapTextNode(text, counter)
+  let index = 0
+  while (texts.length > 0 || index < atomics.length) {
+    const textNode = texts[0]
+    const atomic = atomics[index]
+    if (textNode === undefined) {
+      registerAtomic(atomic!, counter)
+      index += 1
+      continue
+    }
+    if (atomic === undefined) {
+      wrapTextNode(textNode, counter)
+      texts.shift()
+      continue
+    }
+    const parent = textNode.parentElement
+    if (parent && atomic.parentElement === parent) {
+      const pos = textNode.compareDocumentPosition(atomic)
+      if (pos & Node.DOCUMENT_POSITION_PRECEDING) {
+        registerAtomic(atomic, counter)
+        index += 1
+        continue
+      }
+    }
+    wrapTextNode(textNode, counter)
+    texts.shift()
+  }
+  for (; index < atomics.length; index += 1) registerAtomic(atomics[index]!, counter)
   const wrapped = counter.index > start
   node.dataset.revealAnim = wrapped ? 'words' : 'unit'
   return wrapped
@@ -128,6 +167,16 @@ export function useTopDownReveal(
     for (const word of node.querySelectorAll<HTMLElement>('.reveal-word')) {
       word.dataset.revealWord = 'true'
     }
+  }
+
+  function revealAtomic(node: HTMLElement): void {
+    if (node.dataset.revealWrapped === 'true') return
+    const parent = node.parentElement
+    const unit = parent?.closest<HTMLElement>(selector)
+    if (unit && unit !== node) wrapUnitWords(unit, { index: cursor })
+    node.classList.add('reveal-word')
+    node.dataset.revealPlaced = 'true'
+    node.dataset.revealWord = 'true'
   }
 
   function revealAll() {
@@ -210,6 +259,10 @@ export function useTopDownReveal(
     observer = new MutationObserver(() => {
       if (finished || !revealing.value) return
       const fresh = units().filter((node) => node.dataset.revealItem === undefined)
+      const atomics = [
+        ...(root.value?.querySelectorAll<HTMLElement>('.reveal-atomic:not([data-reveal-placed="true"])') ?? []),
+      ]
+      for (const atomic of atomics) revealAtomic(atomic)
       if (fresh.length === 0) return
       const counter = { index: cursor }
       for (const node of fresh) revealUnit(node, counter)

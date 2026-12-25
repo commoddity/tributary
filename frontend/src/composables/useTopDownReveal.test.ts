@@ -155,6 +155,44 @@ describe('useTopDownReveal', () => {
     }
   })
 
+  it('keeps atomic citation marks in the same word sweep instead of hiding their text', async () => {
+    vi.useFakeTimers()
+    try {
+      const AtomicHost = defineComponent({
+        setup() {
+          const root = ref<HTMLElement | null>(null)
+          const active = ref(true)
+          useTopDownReveal(active, root, undefined, undefined, 'p', 10)
+          return () =>
+            h('div', { ref: root }, [
+              h('p', [
+                'The claim ',
+                h('button', { class: 'reveal-atomic', type: 'button' }, '[5]'),
+                ' continues here.',
+              ]),
+            ])
+        },
+      })
+      const wrapper = mount(AtomicHost)
+      await vi.waitFor(() => expect(wrapper.find('p').exists()).toBe(true))
+      await nextTick()
+      const words = wrapper.findAll('.reveal-word')
+      expect(words.map((word) => word.text())).toEqual(['The', 'claim', '[5]', 'continues', 'here.'])
+      const delays = words.map((word) =>
+        Number.parseInt((word.element as HTMLElement).style.animationDelay, 10),
+      )
+      for (let i = 1; i < delays.length; i++) {
+        expect(delays[i]!).toBeGreaterThan(delays[i - 1]!)
+      }
+      const chip = wrapper.get('button')
+      expect(chip.classes()).toContain('reveal-word')
+      expect(chip.attributes('data-reveal-word')).toBe('true')
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('advances word delays across the whole card instead of restarting per unit', async () => {
     vi.useFakeTimers()
     try {
