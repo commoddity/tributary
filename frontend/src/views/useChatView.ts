@@ -5,6 +5,7 @@ import { resetFlavourHistory } from '@/lib/research-flavour'
 import { useResearchFlow } from '@/composables/useResearchFlow'
 import { useResearchLifecycle } from '@/composables/useResearchLifecycle'
 import { useResearchActions } from '@/composables/useResearchActions'
+import { useChatConversations } from '@/composables/useChatConversations'
 import { useResearchRun } from '@/composables/useResearchRun'
 import { useFollowUpContinue } from '@/composables/useFollowUpContinue'
 import { useResearchScope } from '@/composables/useResearchScope'
@@ -1013,64 +1014,20 @@ export function useChatView(props: ChatViewProps) {
     { immediate: true },
   )
 
-  watch(conversationId, (id) => {
-    if (id === '' || id === route.query.conversation_id) {
-      return
-    }
-    void router.replace({ path: '/', query: { conversation_id: id } })
+  const { phaseWord, chooseConversation, startNew, toggleArchive, removeChat } = useChatConversations({
+    conversationId,
+    streaming,
+    routeConversationId: computed(() =>
+      typeof route.query.conversation_id === 'string' ? route.query.conversation_id : undefined,
+    ),
+    router,
+    newConversation,
+    archiveConversation,
+    removeConversation,
+    refreshConversations,
+    loadSuggestions,
+    raise,
   })
-
-  function phaseWord(phase: string) {
-    if (phase === 'searching') {
-      return 'Searching'
-    }
-    if (phase === 'reading') {
-      return 'Reading'
-    }
-    if (phase === 'writing') {
-      return 'Writing'
-    }
-    return 'Waiting'
-  }
-
-  function chooseConversation(id: string) {
-    if (streaming.value) {
-      return
-    }
-    void router.push({ path: '/', query: { conversation_id: id } })
-  }
-
-  function startNew() {
-    newConversation()
-    void router.replace({ path: '/', query: {} })
-    // A fresh pick for the empty state: the point of a stored pool is that two new chats
-    // offer different ways in, which a page-load-only fetch would defeat.
-    void loadSuggestions()
-  }
-
-  async function toggleArchive(id: string, archived: boolean) {
-    try {
-      await archiveConversation(id, archived)
-      if (archived && conversationId.value === id) {
-        void router.replace({ path: '/', query: {} })
-      }
-      await refreshConversations()
-    } catch (err) {
-      raise(err, 'The conversation could not be updated.')
-    }
-  }
-
-  async function removeChat(id: string) {
-    try {
-      await removeConversation(id)
-      if (conversationId.value === id) {
-        void router.replace({ path: '/', query: {} })
-      }
-      await refreshConversations()
-    } catch (err) {
-      raise(err, 'The conversation could not be deleted.')
-    }
-  }
 
   /** inputTakenElsewhere is true while an open panel above the composer owns the turn:
    * the prompt stays visible beside it but cannot be typed into until it is saved. */
