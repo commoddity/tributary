@@ -209,8 +209,9 @@ export function useChatView(props: ChatViewProps) {
           (previous === 'planning' || previous === 'awaiting_review'))
       if (!begun) return
       void nextTick(() => {
-        transcriptRef.value?.scrollToFlowTop()
+        transcriptRef.value?.scrollToTop()
         transcriptRef.value?.pauseAutoScroll()
+        requestAnimationFrame(() => transcriptRef.value?.scrollToTop())
       })
     },
   )
@@ -770,6 +771,7 @@ export function useChatView(props: ChatViewProps) {
       ? chosenWorks.length > 0 && (filterMethod || scopeFocusOnly.value)
       : focusOnly
     researchState.value = 'planning'
+    suppressExistingTurnReveals(turnsBeforeAsk)
     planningStatusLines.value = []
     planningStatusPending.value = true
     researchFacts.value = {
@@ -1940,7 +1942,12 @@ export function useChatView(props: ChatViewProps) {
   /** flowPassages is the reading-passage queue for the live research run, appended as
    * reading events arrive and kept across sub-question changes so the reading panel
    * always has a passage to animate. */
-  const flowPassages = ref<{ title: string; text: string; authors?: string[] }[]>([])
+  const flowPassages = ref<{ title: string; text: string; authors?: string[]; chunk_id?: number }[]>([])
+
+  function flowPassageKey(passage: { title: string; text: string; chunk_id?: number }): string {
+    if (typeof passage.chunk_id === 'number' && passage.chunk_id > 0) return `chunk:${passage.chunk_id}`
+    return `${passage.title.trim().toLowerCase()}\u0000${passage.text}`
+  }
 
   watch(
     () => researchFacts.value?.passages,
@@ -1948,9 +1955,9 @@ export function useChatView(props: ChatViewProps) {
       if (!Array.isArray(passages) || passages.length === 0) return
       if (researchState.value !== 'harvesting' && researchState.value !== 'writing') return
       const merged = [...flowPassages.value]
-      const seen = new Set(merged.map((item) => `${item.title.trim().toLowerCase()}\u0000${item.text}`))
+      const seen = new Set(merged.map(flowPassageKey))
       for (const passage of passages) {
-        const key = `${passage.title.trim().toLowerCase()}\u0000${passage.text}`
+        const key = flowPassageKey(passage)
         if (seen.has(key)) continue
         seen.add(key)
         merged.push(passage)
@@ -2318,7 +2325,7 @@ export function useChatView(props: ChatViewProps) {
             sections: typeof ev.data.sections === 'number' ? ev.data.sections : undefined,
             state: typeof ev.data.state === 'string' ? ev.data.state : undefined,
             passages: Array.isArray(ev.data.passages)
-              ? (ev.data.passages as { title: string; text: string; authors?: string[] }[])
+              ? (ev.data.passages as { title: string; text: string; authors?: string[]; chunk_id?: number }[])
               : undefined,
             flavour: Array.isArray(ev.data.flavour)
               ? (ev.data.flavour as string[])

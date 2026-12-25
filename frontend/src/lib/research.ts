@@ -282,7 +282,7 @@ export type ResearchEvent = {
     /** How many sections the assembled report has. */
     sections?: number
     /** A few real passage previews from the reading step, for the reading card. */
-    passages?: { title: string; text: string; authors?: string[] }[]
+    passages?: { title: string; text: string; authors?: string[]; chunk_id?: number }[]
     /** Dynamic status lines generated for the current phase. */
     flavour?: string[]
     /** The phase key the dynamic status lines belong to. */

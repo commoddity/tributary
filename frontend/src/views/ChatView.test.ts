@@ -432,6 +432,41 @@ describe('ChatView', () => {
     wrapper.unmount()
   })
 
+  it('offsets the setup overlay past the source panel when browsing sources', async () => {
+    stubStorage()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const target = String(url)
+      if (target.startsWith('/v1/runtime')) return runtimeResponse()
+      if (target.startsWith('/v1/facets')) return facetsResponse()
+      if (target.startsWith('/v1/documents')) {
+        return new Response(JSON.stringify({
+          documents: [{ id: 7, title: 'How Europe Underdeveloped Africa', kind: 'book', year: 1972 }],
+          total: 1,
+          page: 1,
+          resolved: [],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.startsWith('/v1/research/methods')) {
+        return new Response(JSON.stringify({
+          methods: [{ name: 'literature-review', description: 'Survey the range of positions.', works_mode: 'add' }],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    await wrapper.get('[data-testid="scope-panel-toggle"]').trigger('click')
+    await flushPromises()
+    ;(document.querySelector('[data-testid="scope-choose-works"]') as HTMLElement).click()
+    await flushPromises()
+
+    const section = wrapper.get('section')
+    expect((section.element as HTMLElement).style.getPropertyValue('--continue-overlay-right')).not.toBe('')
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-testid="document-card-focus"]')).not.toBeNull()
+    })
+    wrapper.unmount()
+  })
+
   it('passes the chosen method, scope and works to the planning status call', async () => {
     stubStorage()
     const statusBodies: Record<string, unknown>[] = []

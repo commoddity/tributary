@@ -98,6 +98,19 @@ describe('TranscriptEdges scroll helpers', () => {
     wrapper.unmount()
   })
 
+  it('stays at the top when the working panel settles on a fresh turn', () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+    const { phase } = flowPanel(0, 700)
+    setScroll(0)
+
+    const wrapper = mount(TranscriptEdges)
+    const api = wrapper.vm as unknown as FlowApi
+    api.ensureFlowPanelInView()
+    expect(scroller.scrollTop).toBe(0)
+    expect(phase.getBoundingClientRect().bottom).toBe(700)
+    wrapper.unmount()
+  })
+
   it('aligns the research flow with the top of the scroller', () => {
     vi.stubGlobal('ResizeObserver', ResizeObserverStub)
     const { flow } = flowPanel(0, 0)

@@ -98,6 +98,7 @@ function ensureInView(target: HTMLElement | null) {
 function ensureFlowPanelInView() {
   const scroller = scrollRef.value
   if (!scroller) return
+  if (scroller.scrollTop <= 2) return
   ensureInView(scroller.querySelector('.phase-wrap') as HTMLElement | null)
 }
 
