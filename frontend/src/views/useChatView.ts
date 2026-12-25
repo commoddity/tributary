@@ -23,10 +23,9 @@ import {
 } from '@/lib/plan-lifecycle'
 import { useConversation } from '@/composables/useConversation'
 import { setReaderTab } from '@/composables/useReaderTab'
-import { usePanelLayout, type PanelSide } from '@/composables/usePanelLayout'
+import { actionClass, actionPill, useChatPanelLayout, useRaiseToast } from '@/composables/useChatPanelLayout'
 import { useSourcePane } from '@/composables/useSourcePane'
 import { useToast } from '@/composables/useToast'
-import { noticeFor } from '@/lib/errors'
 
 import { type ResearchTurnPayload } from '@/lib/api'
 
@@ -65,9 +64,12 @@ export function useChatView(props: ChatViewProps) {
     rightWidth,
     rightCollapsed,
     setWidth,
-  } = usePanelLayout()
+    sourceOpen,
+    toggleSourcePanel,
+    collapseSidePanels,
+    sideWidth,
+  } = useChatPanelLayout()
 
-  const sourceOpen = computed(() => !rightCollapsed.value)
   const usageOpen = ref(false)
   const adminOpen = ref(false)
   const isAdmin = computed(() => (props.permissions ?? []).includes('admin:manage'))
@@ -78,19 +80,6 @@ export function useChatView(props: ChatViewProps) {
         ? route.query.conversation_id
         : '',
   )
-
-  function toggleSourcePanel() {
-    rightCollapsed.value = !rightCollapsed.value
-  }
-
-  function collapseSidePanels(): void {
-    leftCollapsed.value = true
-    rightCollapsed.value = true
-  }
-
-  function sideWidth(side: PanelSide) {
-    return side === 'left' ? leftWidth.value : rightWidth.value
-  }
 
   /** True while a clarification streams; the panel disables itself meanwhile. */
   const clarifying = ref(false)
@@ -346,18 +335,7 @@ export function useChatView(props: ChatViewProps) {
 
 
 
-  const actionPill = 'inline-flex shrink-0 items-center whitespace-nowrap px-3 text-sm transition-colors'
-
-  function actionClass(selected: boolean): string {
-    return selected
-      ? 'bg-primary text-primary-foreground hover:bg-primary/90'
-      : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-  }
-
-  function raise(err: unknown, fallback: string) {
-    const notice = noticeFor(err, fallback)
-    showToast({ message: notice.message, detail: notice.detail })
-  }
+  const raise = useRaiseToast(showToast)
 
   function planSpent(payload: ResearchTurnPayload): boolean {
     return planSpentPure(messages.value, payload)
