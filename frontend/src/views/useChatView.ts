@@ -1,4 +1,4 @@
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch, type Ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { resetFlavourHistory } from '@/lib/research-flavour'
 import { runningResearchState } from '@/lib/plan-diff'
@@ -9,6 +9,7 @@ import { useChatConversations } from '@/composables/useChatConversations'
 import { useChatSubmit } from '@/composables/useChatSubmit'
 import { useChatTranscriptView } from '@/composables/useChatTranscriptView'
 import { useChatTranscriptState } from '@/composables/useChatTranscriptState'
+import { useChatTranscriptScroll, type TranscriptControl } from '@/composables/useChatTranscriptScroll'
 import { useResearchRun } from '@/composables/useResearchRun'
 import { useFollowUpContinue } from '@/composables/useFollowUpContinue'
 import { useResearchScope } from '@/composables/useResearchScope'
@@ -29,7 +30,6 @@ import { noticeFor } from '@/lib/errors'
 
 import { type ResearchTurnPayload } from '@/lib/api'
 
-import { readChatScroll, saveChatScroll } from '@/lib/chat-scroll'
 
 
 export type ChatViewProps = {
@@ -58,19 +58,6 @@ export function useChatView(props: ChatViewProps) {
     removeConversation,
   } = useConversation()
   const { location, open } = useSourcePane()
-  const loadScrollPending = ref(false)
-  let loadingThread = false
-  let chatScrollTimer: ReturnType<typeof setTimeout> | undefined
-  let scrollRestoring = false
-
-  function onTranscriptPosition(position: { atBottom: boolean; scrollTop: number }) {
-    if (conversationId.value === '' || loadingThread || scrollRestoring) return
-    if (chatScrollTimer !== undefined) clearTimeout(chatScrollTimer)
-    chatScrollTimer = setTimeout(() => {
-      chatScrollTimer = undefined
-      saveChatScroll(conversationId.value, position)
-    }, 120)
-  }
 
   const {
     leftWidth,
@@ -113,6 +100,7 @@ export function useChatView(props: ChatViewProps) {
   const planningStatusLines = ref<string[]>([])
   const planningStatusPending = ref(false)
   const submittedMethod = ref('')
+  let isLoadingThread = () => false
   const {
     planFinishing,
     revealProgress,
@@ -136,7 +124,7 @@ export function useChatView(props: ChatViewProps) {
     transcriptRef,
   } = useTurnReveal({
     messages,
-    isLoadingThread: () => loadingThread,
+    isLoadingThread: () => isLoadingThread(),
     planSpent: (payload) => planSpent(payload),
     planStopped: (payload) => planStopped(payload),
   })
@@ -186,41 +174,6 @@ export function useChatView(props: ChatViewProps) {
     },
   })
 
-  /** onFlowCollapseStart stops stick-to-bottom from chasing layout changes while a
-   * working panel collapses into its completed row, so the reader's view stays still. */
-  function onFlowCollapseStart(): void {
-    transcriptRef.value?.holdAutoScroll()
-  }
-
-  /** onFlowPhaseSettled scrolls the transcript only as far as needed to keep the new
-   * working panel fully in view; while it already fits, the view stays where it is. */
-  function onFlowPhaseSettled(): void {
-    transcriptRef.value?.releaseAutoScroll()
-    transcriptRef.value?.ensureFlowPanelInView()
-  }
-
-  /** onFlowPlanToggle pins the plan row at the top of the transcript while the plan
-   * accordion expands or collapses, so content below moves without the view jumping. */
-  function onFlowPlanToggle(expanded: boolean): void {
-    transcriptRef.value?.holdAutoScroll(360)
-    if (expanded) transcriptRef.value?.pinFlowTop()
-  }
-
-  watch(
-    () => researchState.value,
-    (state, previous) => {
-      const begun =
-        state === 'planning' ||
-        ((state === 'harvesting' || state === 'writing' || state === 'reviewing') &&
-          (previous === 'planning' || previous === 'awaiting_review'))
-      if (!begun) return
-      void nextTick(() => {
-        transcriptRef.value?.scrollToTop()
-        transcriptRef.value?.pauseAutoScroll()
-        requestAnimationFrame(() => transcriptRef.value?.scrollToTop())
-      })
-    },
-  )
 
 
   const { show: showToast } = useToast()
@@ -247,36 +200,30 @@ export function useChatView(props: ChatViewProps) {
     threadMethod: () => threadMethod.value,
   })
 
+  const {
+    loadScrollPending,
+    onTranscriptPosition,
+    onFlowCollapseStart,
+    onFlowPhaseSettled,
+    onFlowPlanToggle,
+    restoreScrollFor,
+    setLoadingThread,
+    isLoadingThread: scrollIsLoadingThread,
+    markScrollPending,
+    markScrollRestoring,
+  } = useChatTranscriptScroll({
+    conversationId,
+    messages,
+    researchState,
+    routeConversationId,
+    turnSignature,
+    transcriptRef: transcriptRef as unknown as Ref<TranscriptControl | null>,
+  })
+  isLoadingThread = scrollIsLoadingThread
+
 
   const questionCollapsed = ref(false)
 
-  /** A turn's first line becomes the top of the transcript, so a plan or a report opens at
-   * its beginning rather than at whatever happens to be the newest line. A thread opened
-   * from the list or a refresh lands at the bottom instead. */
-  watch(turnSignature, () => {
-    if (messages.value.length === 0) return
-    if (loadScrollPending.value) {
-      loadScrollPending.value = false
-      const id = routeConversationId.value
-      const saved = readChatScroll(id)
-      scrollRestoring = true
-      void nextTick(() => {
-        if (saved !== null) {
-          transcriptRef.value?.restorePosition(saved)
-        } else {
-          transcriptRef.value?.scrollToBottom('auto')
-        }
-        requestAnimationFrame(() => {
-          scrollRestoring = false
-        })
-      })
-      return
-    }
-    void nextTick(() => {
-      transcriptRef.value?.pinRevealHead()
-      requestAnimationFrame(() => transcriptRef.value?.pinRevealHead())
-    })
-  })
 
   onMounted(() => {
     void refreshConversations()
@@ -285,10 +232,6 @@ export function useChatView(props: ChatViewProps) {
     if (route.query.admin === '1' && isAdmin.value) {
       adminOpen.value = true
     }
-  })
-
-  onBeforeUnmount(() => {
-    if (chatScrollTimer !== undefined) clearTimeout(chatScrollTimer)
   })
 
 
@@ -639,9 +582,7 @@ export function useChatView(props: ChatViewProps) {
     suppressExistingTurnReveals: (keys) => suppressExistingTurnReveals(keys),
     openResumeChoice,
     followResearch,
-    setLoadingThread: (loading) => {
-      loadingThread = loading
-    },
+    setLoadingThread,
     setClarifyAbort: (controller) => {
       clarifyAbort = controller
     },
@@ -721,25 +662,20 @@ export function useChatView(props: ChatViewProps) {
         submittedMethod.value = ''
         researchReviewRounds.value = 0
         clearReportFinishing()
-        loadScrollPending.value = true
-        loadingThread = true
-        scrollRestoring = true
+        markScrollPending(true)
+        setLoadingThread(true)
+        markScrollRestoring(true)
         void loadConversation(id).then(async () => {
           suppressExistingTurnReveals()
           await nextTick()
           suppressExistingTurnReveals()
-          loadingThread = false
+          setLoadingThread(false)
           if (loadScrollPending.value) {
             loadScrollPending.value = false
-            const saved = readChatScroll(id)
-            if (saved !== null) {
-              transcriptRef.value?.restorePosition(saved)
-            } else {
-              transcriptRef.value?.scrollToBottom('auto')
-            }
+            restoreScrollFor(id)
           }
           requestAnimationFrame(() => {
-            scrollRestoring = false
+            markScrollRestoring(false)
           })
         })
       }
