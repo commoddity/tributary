@@ -17,7 +17,9 @@ a condensed Item Header (type badge, title, author, publication, date; absent fi
 omitted); clicking a card opens the work in the right-side reader panel. The Sources
 modal is dark frosted glass with fully opaque cards (the space around and between
 cards stays frosted), sortable with Books above Articles, a combined question/topic +
-stats header summary, and is opened from both "View all Sources" and "Cited N works".
+stats header summary, and is opened through one shared source-trigger button component
+from both "View all Sources" and "Cited N works"; the pinned question's button moves
+inside its collapsible body so collapsing leaves only the method colour strip.
 
 ## Status History
 
@@ -32,11 +34,14 @@ stats header summary, and is opened from both "View all Sources" and "Cited N wo
       space) and use it in both the report's `Cited N works` panel and the Sources
       modal; the whole card is clickable/keyboard-accessible and opens the work in the
       right-side reader panel via the existing `openSource`/reader route path.
+- [ ] Extract/standardise one shared source-trigger button component and style across
+      the research view (same pill border, icon and uppercase label treatment as the
+      current `SourcesButton.vue`) used by every entry point that opens the Sources
+      modal, so the modal and the way to open it are consistent across the app.
 - [ ] `frontend/src/components/CitedAnswer.vue` replaces its plain bullet list in
-      `[data-testid="works-read"]` with the shared cards from the grouped works
-      (`citedWorks`), keeping the collapsed-by-default `Cited N works` summary,
-      singular/plural count and grouping/dedup behavior; making the summary (or a
-      button beside it) open the shared Sources modal instead of expanding inline.
+      `[data-testid="works-read"]` with the shared source-trigger button (adapted
+      `Cited N works` label/count) that opens the shared Sources modal instead of an
+      inline `<details>` expansion; no inline card list remains there.
 - [ ] `frontend/src/components/SourcesModal.vue` becomes a dark frosted-glass modal
       with fully opaque work cards (space around and between cards stays frosted
       glass), grouped Books at the top and Articles below while preserving citation
@@ -45,12 +50,17 @@ stats header summary, and is opened from both "View all Sources" and "Cited N wo
 - [ ] The modal header combines the thread question/topic title line with a stats
       summary: total works, kind breakdown, publication date range and unique author
       count.
-- [ ] The `View all Sources` button continues to open the same modal from the pinned
-      question; absent fields and missing `document_id` are handled gracefully.
+- [ ] In `frontend/src/components/PinnedQuestion.vue`, the `View all Sources` button
+      moves inside the collapsible question body so when the panel is collapsed all
+      that remains visible is the method colour strip; it uses the shared
+      source-trigger style and opens the same Sources modal. Absent fields and missing
+      `document_id` are handled gracefully.
 - [ ] Component tests cover the shared card, condensed metadata rows and omitted
       fields, narrow bordered opaque styling over the frosted modal, Books/Articles
-      grouping, passage popovers, click-to-open reader, modal header summary, and
-      `Cited N works` opening the modal; `make verify-all` green.
+      grouping, passage popovers, click-to-open reader, modal header summary, the
+      shared source-trigger button style used by every modal entry point, `Cited N
+      works` opening the modal, and the pinned question button hiding when collapsed;
+      `make verify-all` green.
 
 ## Verification
 
