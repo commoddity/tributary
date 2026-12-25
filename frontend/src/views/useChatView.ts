@@ -1,7 +1,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { runningResearchState } from '@/lib/plan-diff'
 import { resetFlavourHistory } from '@/lib/research-flavour'
+import { runningResearchState } from '@/lib/plan-diff'
 import { useResearchFlow } from '@/composables/useResearchFlow'
 import { useResearchLifecycle } from '@/composables/useResearchLifecycle'
 import { useResearchActions } from '@/composables/useResearchActions'
@@ -13,9 +13,10 @@ import { useResearchRun } from '@/composables/useResearchRun'
 import { useFollowUpContinue } from '@/composables/useFollowUpContinue'
 import { useResearchScope } from '@/composables/useResearchScope'
 import { useChatComposer } from '@/composables/useChatComposer'
+import { useChatDataLoaders } from '@/composables/useChatDataLoaders'
+import { useChatPlanLifecycle } from '@/composables/useChatPlanLifecycle'
 import { useTurnReveal } from '@/composables/useTurnReveal'
 import {
-  planLocked as planLockedPure,
   planSpent as planSpentPure,
   planStopped as planStoppedPure,
 } from '@/lib/plan-lifecycle'
@@ -25,16 +26,9 @@ import { usePanelLayout, type PanelSide } from '@/composables/usePanelLayout'
 import { useSourcePane } from '@/composables/useSourcePane'
 import { useToast } from '@/composables/useToast'
 import { noticeFor } from '@/lib/errors'
-import { orderMethods } from '@/lib/method-label'
 
-import { type CitationPayload, type ResearchTurnPayload, listFacets } from '@/lib/api'
-import {
-  getResearch,
-  listMethods,
-  listSuggestions,
-  type SuggestionPools,
-} from '@/lib/research'
-import { sourceHref } from '@/lib/reader-url'
+import { type ResearchTurnPayload } from '@/lib/api'
+
 import { readChatScroll, saveChatScroll } from '@/lib/chat-scroll'
 
 
@@ -228,9 +222,6 @@ export function useChatView(props: ChatViewProps) {
     },
   )
 
-  const suggestions = ref<SuggestionPools>({})
-
-  const startReady = ref(false)
 
   const { show: showToast } = useToast()
 
@@ -300,30 +291,7 @@ export function useChatView(props: ChatViewProps) {
     if (chatScrollTimer !== undefined) clearTimeout(chatScrollTimer)
   })
 
-  async function startScreenSettled() {
-    try {
-      await Promise.all([loadSuggestions(), loadCorpusCounts()])
-    } finally {
-      startReady.value = true
-    }
-  }
 
-  async function loadMethods() {
-    try {
-      researchMethods.value = orderMethods(await listMethods())
-      if (scopeMethod.value === '') {
-        // The server defaults a missing method to literature-review. Showing that
-        // choice before the reader opens the panel is what makes the strip honest:
-        // an empty select is a decision the reader never made.
-        const names = researchMethods.value.map((method) => method.name)
-        scopeMethod.value = names.includes('literature-review') ? 'literature-review' : (names[0] ?? '')
-      }
-    } catch {
-      researchMethods.value = []
-    }
-  }
-
-  const corpusCounts = ref<{ documents: number; books: number; articles: number } | undefined>(undefined)
   /** journalismCount is how many documents the corpus marks as journalism; -1 means unknown. */
   const journalismCount = ref(-1)
 
@@ -383,34 +351,28 @@ export function useChatView(props: ChatViewProps) {
     },
   })
 
-  async function loadCorpusCounts() {
-    try {
-      const facets = await listFacets()
-      const countOf = (kind: string) => facets.kinds.find((item) => item.kind === kind)?.count ?? 0
-      corpusCounts.value = {
-        documents: facets.counts.documents,
-        books: countOf('book'),
-        articles: countOf('article'),
-      }
-      scopeKinds.value = facets.kinds.filter((item) => item.kind !== 'other' && item.count > 0)
-      scopeKindsOn.value = scopeKinds.value.map((item) => item.kind)
-      journalismCount.value = facets.counts.journalism ?? -1
-      if (journalismCount.value === 0 && scopeNewsMode.value !== 'all') {
-        scopeNewsMode.value = 'all'
-      }
-    } catch {
-      // The banner stays absent rather than showing zeros: "0 works" over a full library is
-      // worse than no line at all.
-      corpusCounts.value = undefined
-      scopeKinds.value = []
-      scopeKindsOn.value = []
-      journalismCount.value = -1
-    }
-  }
+  const {
+    suggestions,
+    startReady,
+    corpusCounts,
+    loadMethods,
+    loadSuggestions,
+    startScreenSettled,
+    openSource,
+    openBrowsedDocument,
+  } = useChatDataLoaders({
+    researchMethods,
+    scopeMethod,
+    scopeKinds,
+    scopeKindsOn,
+    scopeNewsMode,
+    journalismCount,
+    setRightCollapsed: (collapsed) => {
+      rightCollapsed.value = collapsed
+    },
+    openSourceHref: open,
+  })
 
-  async function loadSuggestions() {
-    suggestions.value = await listSuggestions()
-  }
 
   const {
     stagedPulse,
@@ -436,22 +398,6 @@ export function useChatView(props: ChatViewProps) {
     hasMessages: () => messages.value.length > 0,
   })
 
-  function openSource(citation: CitationPayload) {
-    const href = sourceHref(citation)
-    if (href !== null) {
-      // A collapsed source pane would swallow the navigation: the reader clicked
-      // "Show in context" and the panel never appeared, which reads as a dead
-      // control rather than as a panel they had closed earlier.
-      rightCollapsed.value = false
-      open(href)
-    }
-  }
-
-  /** Open a document chosen from the panel's Browse or Favourites tab. */
-  function openBrowsedDocument(doc: { id: number }) {
-    rightCollapsed.value = false
-    open(`/read/${doc.id}`)
-  }
 
   const sourcesOpen = ref(false)
 
@@ -478,57 +424,6 @@ export function useChatView(props: ChatViewProps) {
     return planStoppedPure(messages.value, planKnown, payload)
   }
 
-  /** planLocked reports whether this plan's job is the one running now, so the
-   * reader cannot edit a plan while the corpus is being read. */
-  function planLocked(payload: ResearchTurnPayload): boolean {
-    return planLockedPure(
-      {
-        messages: messages.value,
-        researchState: researchState.value,
-        researchStatus: researchStatus.value,
-        researchJobId: researchJobId.value,
-        openJobState: openJobState.value,
-        streaming: streaming.value,
-        planKnown,
-      },
-      payload,
-    )
-  }
-
-  async function settlePlans() {
-    for (let i = messages.value.length - 1; i >= 0; i--) {
-      const message = messages.value[i]
-      if (!message || message.kind !== 'research_plan' || !message.payload) continue
-      const jobId = message.payload.job_id
-      if (!jobId) continue
-      if (planSpent(message.payload) || planStopped(message.payload) || planKnown(jobId) !== '') {
-        return
-      }
-      try {
-        const job = await getResearch(jobId)
-        jobFacts.value = {
-          ...jobFacts.value,
-          [jobId]: { state: job.state, error: job.error_message ?? '', reviewRounds: job.review_rounds ?? 0 },
-        }
-        if (job.scope) {
-          jobScopes.value = { ...jobScopes.value, [jobId]: job.scope }
-        }
-        // A job that is still running has to be followed, not just recorded.
-        if (runningResearchState(job.state) && !streaming.value) {
-          researchJobId.value = jobId
-          liveJobId.value = jobId
-          streaming.value = true
-          void followResearch(jobId).finally(() => {
-            streaming.value = false
-          })
-        }
-      } catch {
-        // A job that cannot be read is not a reason to change what the card offers;
-        // the click will still be refused with a sentence if it is over.
-      }
-      return
-    }
-  }
 
   const {
     showResearchStatus,
@@ -668,6 +563,20 @@ export function useChatView(props: ChatViewProps) {
     openPlanDockFor,
     followResearch,
   } = lifecycle
+
+  const { planLocked, settlePlans } = useChatPlanLifecycle({
+    messages,
+    researchState,
+    researchStatus,
+    researchJobId,
+    openJobState,
+    streaming,
+    planKnown,
+    jobFacts,
+    jobScopes,
+    liveJobId,
+    followResearch: () => followResearch,
+  })
 
   const {
     compiling,
