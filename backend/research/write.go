@@ -344,8 +344,9 @@ func acceptDraft(job store.ResearchJob, plan Plan, draft writeDraft, sources map
 
 func repairDraft(ctx context.Context, d WriteDeps, job store.ResearchJob, plan Plan, retry string, sources map[int64]report.Source, unread map[string]bool) (report.Report, error) {
 	resp, err := d.Model.Generate(ctx, model.GenerateRequest{
-		Messages: []model.Message{{Role: "user", Content: retry}}, MaxTokens: writeTokens(len(retry)),
-		Role: model.RoleChat, AllowShort: true, NoThinking: d.WriterNoThinking,
+		Messages:  []model.Message{{Role: "user", Content: retry}},
+		MaxTokens: writeTokens(len(retry)), Role: model.RoleChat, AllowShort: true,
+		ReasoningEffort: model.ReasoningEffortLow, NoThinking: d.WriterNoThinking,
 	})
 	if err != nil {
 		return report.Report{}, err
@@ -469,12 +470,16 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 	b.WriteString(evidenceBlock(ctx, rows, d))
 
 	promptText := b.String()
-	resp, err := d.Model.Generate(ctx, model.GenerateRequest{
+	req := model.GenerateRequest{
 		Messages:   []model.Message{{Role: "user", Content: promptText}},
 		MaxTokens:  writeTokens(len(promptText)),
 		Role:       model.RoleChat,
 		AllowShort: true, NoThinking: d.WriterNoThinking,
-	})
+	}
+	if revision > 1 {
+		req.ReasoningEffort = model.ReasoningEffortLow
+	}
+	resp, err := d.Model.Generate(ctx, req)
 	if err != nil {
 		return report.Report{}, err
 	}
@@ -515,7 +520,7 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 			rep, err = fixed, nil
 		}
 	}
-	if err == nil && len(d.DraftNotes) == 0 {
+	if err == nil && revision == 1 {
 		if fixed, changed := repairGrounding(ctx, d, job, plan, b.String(), rep, rows, sources, unread); changed {
 			rep = fixed
 		}

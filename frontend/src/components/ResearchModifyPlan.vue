@@ -386,9 +386,9 @@ const planDirty = computed(
 
 const dirty = computed(() => planDirty.value || focusDirty.value)
 
-/** heldSourceCount counts every source concept (work or actor) in the current plan. */
+/** heldSourceCount counts the focused works (work concepts) in the current plan. */
 const heldSourceCount = computed(
-  () => (props.concepts ?? []).filter((concept) => isSourceKind(concept.kind)).length,
+  () => (props.concepts ?? []).filter((concept) => isWorkKind(concept.kind)).length,
 )
 
 /** sourceCount is what the plan will hold once the staged additions and removals land. */
@@ -405,6 +405,11 @@ const atSourceLimit = computed(() => sourceCount.value > PLAN_MAX_SOURCES)
 function isSourceKind(kind: string | undefined): boolean {
   const normal = (kind ?? '').toLowerCase().trim()
   return normal === 'work' || normal === 'actor'
+}
+
+/** isWorkKind names a concept that is a focus work rather than a person or an idea. */
+function isWorkKind(kind: string | undefined): boolean {
+  return (kind ?? '').toLowerCase().trim() === 'work'
 }
 
 /** ideaCount is the ideas the block actually lists, which is what its badge claims. */

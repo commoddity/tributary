@@ -30,7 +30,7 @@ function toggle() {
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-3xl px-4 pt-2 pb-3" data-testid="research-question">
+  <div class="mx-auto w-full max-w-3xl px-4 pt-2" data-testid="research-question">
     <div class="border-border bg-muted/40 rounded-lg border text-center">
       <!-- The header is the collapse control. Collapsing keeps the question one click
            away while giving the report the vertical space the card takes. -->

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import ResearchStatus from './ResearchStatus.vue'
 
@@ -218,5 +218,24 @@ describe('ResearchStatus', () => {
       props: { state: 'reviewing', revision: 2, startedAt: Date.now() - 500000 },
     })
     expect(finalReview.get('[data-testid="research-status-estimate"]').text()).toContain('~56s left')
+  })
+
+  it('counts the writing phase down instead of pinning the estimate at the start value', async () => {
+    vi.useFakeTimers()
+    try {
+      const wrapper = mount(ResearchStatus, {
+        props: { state: 'writing', revision: 2, startedAt: Date.now() },
+      })
+      expect(wrapper.get('[data-testid="research-status-estimate"]').text()).toContain('~2m 51s left')
+      vi.advanceTimersByTime(100_000)
+      await wrapper.vm.$nextTick()
+      expect(wrapper.get('[data-testid="research-status-estimate"]').text()).toContain('~1m 11s left')
+      vi.advanceTimersByTime(100_000)
+      await wrapper.vm.$nextTick()
+      expect(wrapper.get('[data-testid="research-status-estimate"]').text()).toContain('taking longer than expected')
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

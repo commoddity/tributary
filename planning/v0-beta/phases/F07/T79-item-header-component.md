@@ -49,6 +49,14 @@ summary and Reproducing lines, and the claim travels into the reader URL query p
       resizable via a drag line on its bottom edge, with sensible min/max heights,
       keyboard/resize accessibility where practical, and the modal layout staying
       intact while resized.
+- [ ] Opening a citation through the popup's "Show in Context" (and the shared cited-works
+      cards) always switches the right reader panel to its Read tab and shows the cited
+      passage; it must not land on Search/Browse when the reader's saved tab is
+      Browse/Favourites or the panel opens from a citation popup. The citation reader
+      path forces the Read tab (`setReaderTab('read')`/equivalent) before/when opening
+      the reader URL.
+- [ ] Choosing Show in Context or Show Full Screen from the citation popup closes the
+      citation popup when the right reader panel or full-screen modal opens.
 - [ ] Actions use the existing `citationDetails`/`citationActions` rules so link
       policy, download detection and safe URLs stay single-sourced.
 - [ ] `frontend/src/lib/reader-url.ts` accepts the citation claim as a reader query
@@ -56,7 +64,8 @@ summary and Reproducing lines, and the claim travels into the reader URL query p
 - [ ] Component tests cover the header rows and omissions, action order and
       visibility, favourite amber/wording, cited-for panel, header border and shadow,
       the dark frosted-glass modal surface with an opaque scrollable passage, drag
-      resizing of the passage window, and the popover cleanup; `make verify-all`
+      resizing of the passage window, Show in Context landing on the reader Read tab
+      even when another tab was last saved, and the popover cleanup; `make verify-all`
       green.
 
 ## Verification

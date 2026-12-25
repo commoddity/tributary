@@ -131,18 +131,54 @@ describe('research-narration summarization', () => {
     expect(detail).toBe('Sequence of events in 1917')
   })
 
-  it('capitalises a bare sub-question fallback in the harvest detail', () => {
+  it('does not restate the active sub-question as a harvest status fragment', () => {
     const detail = harvestDetail(
       input({ questions: ['what changed in the land reform?'], facts: {} }),
     )
-    expect(detail.charAt(0)).toBe('C')
-    expect(detail).toBe('Changed in the land reform?')
+    expect(detail).toBe('Combing the corpus for relevant passages')
+  })
+
+  it('does not restate or strip a sub-question sent as live progress text', () => {
+    const question = 'What organisational forms did the movement take?'
+    const detail = harvestDetail(
+      input({
+        questions: [question],
+        facts: { text: question, sub_question_text: question },
+      }),
+    )
+    expect(detail).not.toContain('Organisational forms')
+    expect(detail).toBe('Combing the corpus for relevant passages')
+  })
+
+  it('keeps free-text harvest notes intact without altering their grammar', () => {
+    const detail = harvestDetail(input({ facts: { text: 'what next for the archive' } }))
+    expect(detail).toBe('What next for the archive')
   })
 
   it('shows the live review and rewrite note as the subtask line', () => {
     const note = 'The draft is written, and its own review found 7 places where it claimed more than the evidence supports.'
     expect(writingDetail(input({ state: 'writing', revision: 2, facts: { text: note } }), 2)).toBe(note)
     expect(reviewingDetail(input({ state: 'reviewing', facts: { text: note } }), 2)).toBe(note)
+  })
+
+  it('does not use the active sub-question text as a review or rewrite note', () => {
+    const question = 'What did the leadership expect independence to deliver?'
+    const review = reviewingDetail(
+      input({ state: 'reviewing', questions: [question], facts: { text: question } }),
+      1,
+    )
+    expect(review).not.toContain('leadership expect independence')
+    expect(review).toContain('version 1')
+    const rewrite = writingDetail(
+      input({
+        state: 'writing',
+        revision: 2,
+        questions: [question],
+        facts: { text: question },
+      }),
+      2,
+    )
+    expect(rewrite).not.toContain('leadership expect independence')
   })
 
   it('keeps write and review details short and free of restatements', () => {

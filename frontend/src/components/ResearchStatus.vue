@@ -209,6 +209,12 @@ const REVIEW_SECONDS = 56
 const REWRITE_SECONDS = 115
 const MIN_REMAINING_SECONDS = 5
 
+const phaseStartedAt = ref(Date.now())
+
+function phaseElapsedSeconds(): number {
+  return Math.max(0, (now.value - phaseStartedAt.value) / 1000)
+}
+
 function tailSeconds(): number {
   const rewriting = (props.revision ?? 1) > 1
   if (props.state === 'reviewing') {
@@ -227,10 +233,10 @@ function phaseEstimateSeconds(elapsedSeconds: number): number {
   if (props.state === 'planning' || props.state === 'switching' || props.state === 'editing') {
     const planLeft = Math.max(0, PLAN_FALLBACK_SECONDS - elapsedSeconds)
     const harvest = subs > 0 ? subs * HARVEST_PER_SUB_SECONDS : 0
-    return Math.max(MIN_REMAINING_SECONDS, planLeft + harvest + tail)
+    return planLeft + harvest + tail
   }
   if (props.state === 'writing' || props.state === 'reviewing') {
-    return Math.max(MIN_REMAINING_SECONDS, tail)
+    return tail - phaseElapsedSeconds()
   }
   const remainingSubs = Math.max(0, subs - finished)
   let perSub = HARVEST_PER_SUB_SECONDS
@@ -260,14 +266,18 @@ const remainingLabel = computed(() => {
   const started = props.startedAt ?? 0
   if (started <= 0 || !running.value) return ''
   const elapsed = (now.value - started) / 1000
-  return `~${formatClock(phaseEstimateSeconds(elapsed))}`
+  const remaining = phaseEstimateSeconds(elapsed)
+  if (remaining <= 0) return 'taking longer than expected'
+  return `~${formatClock(remaining)}`
 })
 
 const estimateText = computed(() => {
   if (!running.value || (props.startedAt ?? 0) <= 0) return ''
-  return remainingLabel.value === ''
-    ? `${elapsedLabel.value} elapsed`
-    : `${elapsedLabel.value} elapsed · ${remainingLabel.value} left`
+  if (remainingLabel.value === '') return `${elapsedLabel.value} elapsed`
+  if (remainingLabel.value === 'taking longer than expected') {
+    return `${elapsedLabel.value} elapsed · ${remainingLabel.value}`
+  }
+  return `${elapsedLabel.value} elapsed · ${remainingLabel.value} left`
 })
 </script>
 

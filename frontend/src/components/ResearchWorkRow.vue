@@ -65,6 +65,15 @@ function onTitleClick(event: MouseEvent) {
   }
 }
 
+/** onRowClick toggles focus unless the click landed on a control or link inside the card. */
+function onRowClick(event: MouseEvent) {
+  if (props.disabled && !props.pending) return
+  const target = event.target as HTMLElement | null
+  if (target?.closest('a, button')) return
+  if (props.pending) emit('remove', props.work.title)
+  else emit('add', props.work.title)
+}
+
 function downloadFile(url: string) {
   const a = document.createElement('a')
   a.href = url
@@ -78,13 +87,15 @@ function downloadFile(url: string) {
   <li
     class="relative flex items-start justify-between gap-2 rounded-md border py-1.5 pr-2 transition-colors"
     :class="[
+      props.disabled && !props.pending ? 'cursor-default' : 'cursor-pointer',
       props.excluded
-        ? 'border-red-500/70 bg-red-100/80 pl-11 text-red-950 dark:border-red-500/60 dark:bg-red-950/50 dark:text-red-100'
+        ? 'border-red-500/70 bg-red-100/80 pl-11 text-red-950 hover:bg-red-100 dark:border-red-500/60 dark:bg-red-950/50 dark:text-red-100 dark:hover:bg-red-950/60'
         : props.pending
-          ? 'border-emerald-500/80 bg-emerald-100/80 pl-11 text-emerald-950 dark:border-emerald-500/60 dark:bg-emerald-950/50 dark:text-emerald-100'
-          : 'border-border/60 bg-muted/20 pl-2 text-muted-foreground',
+          ? 'border-emerald-500/80 bg-emerald-100/80 pl-11 text-emerald-950 hover:bg-emerald-100/90 dark:border-emerald-500/60 dark:bg-emerald-950/50 dark:text-emerald-100 dark:hover:bg-emerald-950/60'
+          : 'border-border/60 bg-muted/20 pl-2 text-muted-foreground hover:border-border hover:bg-muted/40',
     ]"
     data-testid="research-plan-expected-item"
+    @click="onRowClick"
   >
     <span
       v-if="props.pending"

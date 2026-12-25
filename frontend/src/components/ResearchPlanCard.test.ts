@@ -164,7 +164,7 @@ describe('ResearchPlanCard', () => {
   })
 
   it('shows what a question is for, not the search strings behind it', () => {
-    const wrapper = mount(ResearchPlanCard, { props: plan })
+    const wrapper = mount(ResearchPlanCard, { props: { ...plan, concepts: [plan.concepts[1]!] } })
     const rationales = wrapper.findAll('[data-testid="research-plan-rationale"]')
     expect(rationales).toHaveLength(2)
     expect(rationales[0].text()).toContain('describes the restructuring')
@@ -179,7 +179,7 @@ describe('ResearchPlanCard', () => {
   })
 
   it('marks each section with a rule and a heading', () => {
-    const wrapper = mount(ResearchPlanCard, { props: plan })
+    const wrapper = mount(ResearchPlanCard, { props: { ...plan, concepts: [plan.concepts[1]!] } })
     const headings = wrapper.findAll('h3')
     expect(headings.map((h) => h.text())).toEqual([
       'What I will investigate',
@@ -404,11 +404,37 @@ describe('ResearchPlanCard with no named works', () => {
   }
 
   it('omits the redundant empty focus area and shows verified suggestions', () => {
-    const wrapper = mount(ResearchPlanCard, { props: { ...plan, works: [], scoped: false, expected: [], focusSuggestions: suggestions } })
+    const wrapper = mount(ResearchPlanCard, { props: { ...plan, concepts: [plan.concepts[1]!], works: [], scoped: false, expected: [], focusSuggestions: suggestions } })
     expect(wrapper.text()).not.toContain('No focus works')
     expect(wrapper.text()).not.toContain('about a topic rather than particular texts')
     expect(wrapper.find('[data-testid="research-plan-works"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="research-plan-expected-list"]').text()).toContain('The Darker Nations')
+  })
+})
+
+describe('ResearchPlanCard actor sources', () => {
+  it('keeps actors out of the visible source count and shows only the work count', () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: {
+        ...plan,
+        subQuestions: plan.subQuestions,
+        relations: [],
+        concepts: [
+          { id: 'c1', term: 'Convention People\'s Party', kind: 'actor', sense: 'political party' },
+          { id: 'c2', term: 'Kwame Nkrumah', kind: 'actor', sense: 'first prime minister' },
+          { id: 'c3', term: 'A Study of Uneven Growth', kind: 'work', sense: 'a work' },
+        ],
+        works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
+        scoped: false,
+        expected: [],
+      },
+    })
+    const text = wrapper.get('[data-testid="research-plan-focus-combined"]').text()
+    expect(text).toContain('1 of 32 sources in this plan')
+    expect(text).not.toContain('3 of 32')
+    expect(wrapper.find('[data-testid="research-plan-works-people"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="research-plan"]').text()).not.toContain('Convention People\'s Party')
+    expect(wrapper.get('[data-testid="research-plan"]').text()).not.toContain('Kwame Nkrumah')
   })
 })
 
@@ -550,7 +576,9 @@ describe('ResearchPlanCard focus and excluded sections', () => {
   })
 
   it('renders neither section when there is nothing to show', () => {
-    const wrapper = mount(ResearchPlanCard, { props: { ...plan, works: [], scoped: false, expected: [] } })
+    const wrapper = mount(ResearchPlanCard, {
+      props: { ...plan, concepts: [plan.concepts[1]!], works: [], scoped: false, expected: [] },
+    })
     expect(wrapper.find('[data-testid="research-plan-focus-works-section"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="research-plan-excluded-works-section"]').exists()).toBe(false)
   })

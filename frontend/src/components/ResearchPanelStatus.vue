@@ -207,9 +207,9 @@ const fallbackStatus = computed(() => {
   display: flex;
   align-items: flex-start;
   flex: 0 0 auto;
-  height: var(--status-line);
+  min-height: var(--status-line);
   margin-top: 0.125rem;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .flavour-typing {

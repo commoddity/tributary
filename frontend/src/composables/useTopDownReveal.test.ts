@@ -193,6 +193,46 @@ describe('useTopDownReveal', () => {
     }
   })
 
+  it('leaves disclosure content inside data-reveal-skip unwrapped and visible', async () => {
+    vi.useFakeTimers()
+    try {
+      const SkipHost = defineComponent({
+        props: { open: { type: Boolean, default: false } },
+        setup(props) {
+          const root = ref<HTMLElement | null>(null)
+          const active = ref(true)
+          useTopDownReveal(active, root, undefined, undefined, 'p, li', 10)
+          return () =>
+            h('div', { ref: root }, [
+              h('p', 'before'),
+              props.open
+                ? h('div', { 'data-reveal-skip': 'true' }, [
+                    h('ul', [h('li', 'first item'), h('li', 'second item')]),
+                  ])
+                : null,
+            ])
+        },
+      })
+      const wrapper = mount(SkipHost)
+      await vi.waitFor(() => expect(wrapper.find('p').exists()).toBe(true))
+      await nextTick()
+      expect(wrapper.findAll('li')).toHaveLength(0)
+      await wrapper.setProps({ open: true })
+      await nextTick()
+      await nextTick()
+      const items = wrapper.findAll('li')
+      expect(items).toHaveLength(2)
+      for (const item of items) {
+        expect(item.attributes('data-reveal-item')).toBe('true')
+        expect(item.findAll('.reveal-word')).toHaveLength(0)
+      }
+      expect(items[0]!.text()).toBe('first item')
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('advances word delays across the whole card instead of restarting per unit', async () => {
     vi.useFakeTimers()
     try {

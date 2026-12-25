@@ -87,7 +87,7 @@ describe('ResearchModifyPlan strip', () => {
     expect(strip.textContent).toContain('Modify research plan')
     expect(el('research-plan-method-label').textContent?.trim()).toBe('Literature Review')
     expect(strip.contains(el('research-plan-method-label'))).toBe(true)
-    expect(el('research-plan-modify-summary').textContent).toBe('2 questions · 1 source · include these works')
+    expect(el('research-plan-modify-summary').textContent).toBe('2 questions')
     expect(strip.contains(el('research-plan-modify-apply'))).toBe(false)
     expect(strip.contains(el('research-plan-start'))).toBe(true)
     expect(has('research-plan-modify-apply')).toBe(true)

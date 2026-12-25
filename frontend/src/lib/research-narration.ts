@@ -69,9 +69,35 @@ function questionPhrase(question: string): string {
   return stripped !== '' && stripped !== text ? stripped : text
 }
 
-function onSentencePhrase(text: string): string {
-  const stripped = text.replace(QUESTION_LEAD, '').trim()
-  return stripped !== '' ? stripped : text
+/** isQuestionText reports whether text matches one of the active sub-questions. */
+function isQuestionText(text: string, input: NarrationInput): boolean {
+  const candidate = normalizeText(text)
+  if (candidate === '') return false
+  const active = [factsQuestion(input), clean(input.questions[indexOf(input)])]
+  if (active.some((value) => normalizeText(value) === candidate)) return true
+  return input.questions.some((question) => normalizeText(question) === candidate)
+}
+
+function indexOf(input: NarrationInput): number {
+  const total = Math.max(input.total, input.questions.length)
+  const finished = Math.min(input.finished, total)
+  return Math.min(finished, Math.max(total - 1, 0))
+}
+
+function factsQuestion(input: NarrationInput): string {
+  const facts = input.facts ?? {}
+  const byId = facts.sub_question
+    ? (input.plan?.sub_questions?.find((item) => item.id === facts.sub_question)?.text ?? '')
+    : ''
+  return byId || clean(facts.sub_question_text)
+}
+
+function normalizeText(text: string): string {
+  return clean(text)
+    .replace(/[?.:!…]+$/u, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase()
 }
 
 /** sentenceCase turns a lower-case narration clause into a proper sentence opening. */
@@ -256,15 +282,11 @@ export function harvestLabel(input: NarrationInput): string {
 }
 
 export function harvestDetail(input: NarrationInput): string {
-  const total = Math.max(input.total, input.questions.length)
-  const finished = Math.min(input.finished, total)
-  const index = Math.min(finished, Math.max(total - 1, 0))
-  const question = questionPhrase(clean(input.questions[index]))
   const facts = input.facts ?? {}
   const phase = clean(facts.phase)
   if (phase === 'searching' || phase === 'shortlisting') {
     const live = liveHarvestAction(input)
-    return sentenceCase(live !== '' ? live : question)
+    return sentenceCase(live !== '' ? live : 'Combing the catalogue for relevant passages')
   }
   if (phase === 'reading') {
     const reading = typeof facts.reading === 'number' && facts.reading > 0 ? facts.reading : 0
@@ -277,11 +299,10 @@ export function harvestDetail(input: NarrationInput): string {
     return sentenceCase(liveHarvestAction(input))
   }
   const live = clean(facts.text) || clean(input.current)
-  if (live !== '') return sentenceCase(onSentencePhrase(live))
-  if (question !== '') return sentenceCase(question)
+  if (live !== '' && !isQuestionText(live, input)) return sentenceCase(live)
   const terms = ideaTerms(input.plan, 2)
   if (terms.length > 0) return `Combing the corpus for ${terms.join(', ')}`
-  return ''
+  return 'Combing the corpus for relevant passages'
 }
 
 const PLANNING_STATUS_TEXT: Record<string, string> = {
@@ -420,7 +441,7 @@ export function writingLabel(input: NarrationInput, rev: number): string {
 export function writingDetail(input: NarrationInput, rev: number): string {
   const facts = input.facts ?? {}
   const note = clean(facts.text)
-  if (rev > 1 && note !== '') return note
+  if (rev > 1 && note !== '' && !isQuestionText(note, input)) return note
   const sections = typeof facts.sections === 'number' && facts.sections > 0 ? facts.sections : 0
   const total = Math.max(input.total, input.questions.length)
   const terms = ideaTerms(input.plan, 2)
@@ -481,7 +502,7 @@ export function reviewingLabel(rev: number): string {
 
 export function reviewingDetail(input: NarrationInput, rev: number): string {
   const note = clean(input.facts?.text)
-  if (note !== '') return note
+  if (note !== '' && !isQuestionText(note, input)) return note
   const relations = (input.plan?.relations ?? []).length
   const works = workTitles(input.plan, 2)
   const terms = ideaTerms(input.plan, 2)

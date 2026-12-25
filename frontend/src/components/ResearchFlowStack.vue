@@ -128,6 +128,7 @@ const morphTimers = new Set<ReturnType<typeof setTimeout>>()
 
 const morphHeight = ref('')
 const morphOverlayVisible = ref(false)
+const morphKeepOverlay = ref(false)
 const morphPanelEl = ref<HTMLElement | null>(null)
 const morphRowEl = ref<HTMLElement | null>(null)
 
@@ -135,6 +136,7 @@ function clearMorphTimers(): void {
   for (const timer of morphTimers) clearTimeout(timer)
   morphTimers.clear()
   morphOverlayVisible.value = false
+  morphKeepOverlay.value = false
 }
 
 function captureMorphHeight(): void {
@@ -144,6 +146,7 @@ function captureMorphHeight(): void {
 
 function animateMorphToRow(): void {
   morphOverlayVisible.value = false
+  morphKeepOverlay.value = false
   void nextTick().then(() => {
     void morphRowEl.value?.offsetHeight
     if (phase.value.morph === 'none') return
@@ -263,6 +266,7 @@ function finishCollapse(): void {
     phase.value.morph = 'none'
     phase.value.morphKind = 'none'
     phase.value.morphIndex = -1
+    morphKeepOverlay.value = false
     lastAdvanceAt.value = nowMs()
     if (props.state !== 'harvesting' && props.state !== 'planning') {
       enterNextPanel()
@@ -276,9 +280,11 @@ function finishCollapse(): void {
   phase.value.morph = 'none'
   phase.value.morphKind = 'none'
   phase.value.morphIndex = -1
+  morphKeepOverlay.value = true
   phase.value.mode = 'expanding'
   scheduleMorph(EXPAND_MS, () => {
     phase.value.mode = 'settled'
+    morphKeepOverlay.value = false
     lastAdvanceAt.value = nowMs()
     emit('phase-settled')
     queueMicrotask(advanceQueue)
@@ -571,17 +577,32 @@ function settleOpeningRows(): void {
   openingRowTick.value += 1
 }
 
+function rowArrivedByMorph(index: number): boolean {
+  if (props.state === 'writing' || props.state === 'reviewing' || props.state === 'done') return false
+  return (
+    phase.value.morph === 'none' &&
+    phase.value.morphKind === 'none' &&
+    phase.value.morphIndex < 0 &&
+    phase.value.completedCount === index + 1 &&
+    phase.value.activeIndex >= index + 1
+  )
+}
+
 watch(
   settledSubCount,
   (count, previous) => {
     if (count <= (previous ?? 0)) return
+    let mounted = false
     for (let index = Math.max(0, previous ?? 0); index < count; index++) {
       const node = subNodes.value[index]
       if (!node) continue
       settledOpenRows.add(node.key)
+      if (rowArrivedByMorph(index)) continue
       openingRowKeys.add(node.key)
+      mounted = true
     }
     openingRowTick.value += 1
+    if (!mounted) return
     if (settledRowTimer !== undefined) clearTimeout(settledRowTimer)
     settledRowTimer = setTimeout(settleOpeningRows, 320)
   },
@@ -612,7 +633,7 @@ const subRowNumber = (index: number): number => 2 + index
 const morphRowNumber = computed(() => subRowNumber(Math.max(0, phase.value.morphIndex)))
 
 const morphingRow = computed<FlowNode | null>(() => {
-  if (phase.value.morph === 'none' && phase.value.mode === 'settled') return null
+  if (phase.value.morph === 'none' && phase.value.mode === 'settled' && !morphKeepOverlay.value) return null
   if (phase.value.morphKind === 'sub') {
     if (phase.value.morphIndex < 0) return null
     return subNodes.value[phase.value.morphIndex] ?? null
@@ -787,8 +808,39 @@ const writingHeading = computed(() => {
   return `${writingVerb.value} the report from the collected evidence`
 })
 
-const reviewHeading = computed(() => {
+function normalizeQuestion(text: string): string {
+  return text
+    .replace(/\s+/g, ' ')
+    .replace(/[?.:!…]+$/u, '')
+    .trim()
+    .toLowerCase()
+}
+
+const factsQuestionText = computed(() => {
+  const facts = props.facts
+  if (!facts) return ''
+  const byId = facts.sub_question
+    ? (props.plan?.sub_questions?.find((item) => item.id === facts.sub_question)?.text ?? '')
+    : ''
+  return byId || (facts.sub_question_text ?? '')
+})
+
+const factsNote = computed(() => {
   const note = (props.facts?.text ?? '').trim()
+  if (note === '') return ''
+  const normalized = normalizeQuestion(note)
+  if (normalized === '') return ''
+  const known = [
+    factsQuestionText.value,
+    ...(props.questions ?? []),
+    ...(props.plan?.sub_questions?.map((sub) => sub.text ?? '') ?? []),
+  ]
+  if (known.some((question) => normalizeQuestion(question) === normalized)) return ''
+  return note
+})
+
+const reviewHeading = computed(() => {
+  const note = factsNote.value
   const base = reviewRowTitle(rev.value, props.plan).replace(/^Reviewed draft /, 'Reviewing ')
   return note !== '' ? `${base} — ${note}` : base
 })
@@ -797,7 +849,7 @@ const statusLine = computed(() => {
   const supplied = props.statusDetail.trim()
   if (supplied !== '') return supplied
   const facts = props.facts
-  if (facts && typeof facts.text === 'string' && facts.text.trim() !== '') return facts.text.trim()
+  if (facts && factsNote.value !== '') return factsNote.value
   const terminal = terminalStatus.value
   if (terminal !== '') return terminal
   return (
@@ -1393,7 +1445,7 @@ onBeforeUnmount(() => {
 
         <ResearchTerminalPanel
           v-else-if="displayState === 'reviewing'"
-          class="h-56"
+          class="min-h-56"
           data-testid="research-flow-review"
         >
           <ResearchPanelStatus

@@ -11,6 +11,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { ChevronDownIcon, Trash2Icon } from '@lucide/vue'
 import { useTopDownReveal } from '@/composables/useTopDownReveal'
 import { relationWords } from '@/lib/plan-graph'
+import { planSourceCount } from '@/lib/plan-diff'
 import { PLAN_MAX_SOURCES } from '@/lib/research'
 
 type PlanSubQuestion = { id: string; text: string; rationale?: string }
@@ -239,9 +240,16 @@ const addedWorks = computed(() => {
 })
 const backgroundWorks = computed(() => works.value.filter((work) => !work.in_corpus))
 
-const actorCount = computed(() => concepts.value.filter((concept) => isSource(concept)).length)
-const sourceCount = computed(
-  () => heldWorks.value.length + addedWorks.value.length + actorCount.value,
+const sourceCount = computed(() =>
+  planSourceCount({
+    concepts: concepts.value.map((concept) => ({
+      id: concept.id ?? '',
+      term: concept.term,
+      kind: concept.kind ?? '',
+    })),
+    pendingAdded: pendingAdded.value,
+    pendingRemoved: pendingRemoved.value,
+  }),
 )
 const atSourceCeiling = computed(() => sourceCount.value >= PLAN_MAX_SOURCES)
 const atSourceLimit = computed(() => sourceCount.value > PLAN_MAX_SOURCES)
@@ -478,6 +486,7 @@ const graphVisible = computed(() => !revealing.value)
           <div
             class="border-t border-blue-300/70 px-3 py-2.5 text-[0.75rem] leading-relaxed dark:border-blue-800/60"
             data-testid="research-plan-guide-body"
+            data-reveal-skip="true"
           >
             <ul class="flex list-disc flex-col gap-1 pl-4">
               <li v-for="item in planGuideItems" :key="item">{{ item }}</li>
@@ -631,6 +640,7 @@ const graphVisible = computed(() => !revealing.value)
                 <div
                   class="border-t border-blue-300/70 px-3 py-2.5 text-[0.75rem] leading-relaxed dark:border-blue-800/60"
                   data-testid="research-plan-rules-body"
+                  data-reveal-skip="true"
                 >
                   <div class="flex flex-col gap-0.5">
                     <span>

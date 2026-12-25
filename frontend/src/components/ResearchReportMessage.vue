@@ -147,7 +147,7 @@ const { revealing } = useTopDownReveal(
       <CollapsibleContent
         class="data-[state=open]:animate-collapsible-down data-[state=closed]:animate-collapsible-up overflow-hidden motion-reduce:animate-none"
       >
-        <ul class="border-border flex list-disc flex-col gap-1 border-t px-3 py-2 pl-6 text-sm" data-testid="research-report-glossary-list">
+        <ul class="border-border flex list-disc flex-col gap-1 border-t px-3 py-2 pl-6 text-sm" data-testid="research-report-glossary-list" data-reveal-skip="true">
           <li v-for="entry in glossary" :key="entry.term">
             <span class="font-medium">{{ entry.term }}</span>
             <span class="text-muted-foreground"> — {{ entry.definition }}</span>

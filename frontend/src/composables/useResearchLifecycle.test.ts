@@ -186,4 +186,35 @@ describe('useResearchLifecycle', () => {
     await flushPromises()
     expect(deps.loadConversation).toHaveBeenCalledWith('conv-1', { force: true })
   })
+
+  it('follows a settled job to done after more than fifteen minutes of active work', async () => {
+    vi.useFakeTimers()
+    try {
+      const { lifecycle, deps, runState } = makeLifecycle()
+      runState.researchState.value = 'writing'
+      let current = job({ state: 'writing', review_rounds: 1 })
+      getResearchMock.mockImplementation(async () => current)
+      followResearchEventsMock.mockImplementation((_id: string, _onEvent: (ev: { event: string }) => void, signal: AbortSignal) => new Promise<void>((resolve) => {
+        signal.addEventListener('abort', () => resolve(), { once: true })
+      }))
+      const following = lifecycle.followResearch('job-1')
+      await Promise.resolve()
+      await vi.advanceTimersByTimeAsync(16 * 60 * 1000)
+      expect(deps.loadConversation).toHaveBeenCalledTimes(1)
+      current = job({ state: 'done', review_rounds: 1 })
+      await vi.advanceTimersByTimeAsync(4000)
+      await following
+      expect(deps.loadConversation).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('resolves when the backend job reaches done', async () => {
+    const { lifecycle, deps } = makeLifecycle()
+    followResearchEventsMock.mockImplementation(() => Promise.resolve())
+    getResearchMock.mockResolvedValue(job({ state: 'done', review_rounds: 1 }))
+    await lifecycle.followResearch('job-1')
+    expect(deps.loadConversation).toHaveBeenCalledTimes(2)
+  })
 })

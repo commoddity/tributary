@@ -408,6 +408,78 @@ describe('ResearchFlowStack', () => {
     wrapper.unmount()
   })
 
+  it('hands the most recently completed green row over from the morph overlay without replaying its entry animation', async () => {
+    vi.useFakeTimers()
+    const wrapper = mount(ResearchFlowStack, {
+      props: {
+        state: 'harvesting',
+        total: 3,
+        questions: ['A?', 'B?', 'C?'],
+        plan,
+        finished: 1,
+        facts: { sub_question_index: 2, sub_question_text: 'B?', phase: 'reading', text: 'Reading.' },
+      },
+    })
+    await wrapper.vm.$nextTick()
+    await wrapper.setProps({ finished: 2, facts: { sub_question_index: 2, sub_question_text: 'B?' } })
+    vi.advanceTimersByTime(2499)
+    await wrapper.vm.$nextTick()
+    vi.advanceTimersByTime(1)
+    await wrapper.vm.$nextTick()
+    vi.advanceTimersByTime(960)
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('[data-testid="research-flow-morph-sub-2"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="research-flow-collapsed-sub-2"]').exists()).toBe(false)
+    vi.advanceTimersByTime(300)
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('[data-testid="research-flow-collapsed-sub-2"]').exists()).toBe(true)
+    const row = wrapper.get('[data-testid="research-flow-collapsed-sub-2"]').element.parentElement?.parentElement
+    expect(row?.className ?? '').toContain('flow-row-settled')
+    expect(wrapper.get('.phase-wrap').classes()).toContain('phase-expand')
+    expect(wrapper.find('[data-testid="research-flow-morph-sub-2"]').exists()).toBe(false)
+    vi.advanceTimersByTime(500)
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('.phase-wrap').classes()).not.toContain('phase-expand')
+    wrapper.unmount()
+  })
+
+  it('lets the reviewing panel grow instead of clipping multi-line questions', async () => {
+    const question =
+      'What did the Ghanaian independence leadership expect independence itself to deliver — economic development, industrialisation, unity of the Gold Coast and Togoland, or continental federation — and how did Cold War alignment choices bear on those expectations?'
+    const wrapper = mount(ResearchFlowStack, {
+      props: {
+        state: 'reviewing',
+        total: 1,
+        questions: [question],
+        revision: 1,
+        facts: { text: 'Asking whether the party is defined rather than developed.' },
+      },
+    })
+    const review = wrapper.get('[data-testid="research-flow-review"]')
+    expect(review.classes()).toContain('min-h-56')
+    expect(review.classes()).not.toContain('h-56')
+    expect(review.find('[data-testid="research-flow-review-version"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('does not echo an active sub-question as the review heading note or status', async () => {
+    const question = 'What organisational forms did the movement take?'
+    const wrapper = mount(ResearchFlowStack, {
+      props: {
+        state: 'reviewing',
+        total: 1,
+        questions: [question],
+        revision: 1,
+        facts: { text: question, sub_question_text: question },
+      },
+    })
+    const review = wrapper.get('[data-testid="research-flow-review"]')
+    const workingOn = review.get('[data-testid="research-flow-working-on"]').text()
+    expect(workingOn).not.toContain('—')
+    expect(workingOn).not.toContain('organisational forms did the movement')
+    wrapper.unmount()
+  })
+
   it('collapses earlier revision rounds into green write and review rows', async () => {
     const wrapper = mount(ResearchFlowStack, {
       props: {

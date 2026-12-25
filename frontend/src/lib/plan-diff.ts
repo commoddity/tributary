@@ -90,6 +90,7 @@ export function applyPlanDiff(job: ResearchJob, change: PlanModificationEvent): 
   return changed ? plan : null
 }
 
+/** planSourceCount counts the focused works (work concepts) net of pending removals and additions. */
 export function planSourceCount(input: {
   concepts?: ResearchPlan['concepts']
   pendingAdded: string[]
@@ -101,7 +102,7 @@ export function planSourceCount(input: {
   let count = 0
   for (const concept of input.concepts ?? []) {
     const kind = (concept.kind ?? '').toLowerCase().trim()
-    if (kind !== 'work' && kind !== 'actor') continue
+    if (kind !== 'work') continue
     const key = keyOf(concept.term ?? '')
     if (key === '') continue
     present.add(key)

@@ -147,7 +147,7 @@ describe('plan diff', () => {
 })
 
 describe('plan source count', () => {
-  it('counts work and actor concepts net of pending removals and additions', () => {
+  it('counts work concepts net of pending removals and additions, ignoring actors and ideas', () => {
     expect(planSourceCount({
       concepts: [
         { id: 'a', term: 'Keep', kind: 'work' },

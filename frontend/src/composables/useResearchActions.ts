@@ -365,6 +365,7 @@ export function useResearchActions(deps: ResearchActionsDeps) {
         await clearResearchCheckpoint(jobId)
       }
       await approveResearch(jobId)
+      researchStartedAt.value = Date.now()
       if (conversationId.value) {
         await loadConversation(conversationId.value, { force: true })
       }

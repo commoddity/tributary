@@ -178,11 +178,14 @@ export function useResearchLifecycle(deps: ResearchLifecycleDeps) {
     dockOpen.value = true
   }
 
+  const FOLLOW_POLL_INTERVAL_MS = 4000
+  const FOLLOW_STALE_AFTER_MS = 5 * 60 * 1000
+
   async function followResearch(jobId: string, preExistingTurnKeys?: Set<string>) {
     const controller = new AbortController()
     researchFollowAbort = controller
-    const deadline = Date.now() + 15 * 60 * 1000
     let settled = false
+    let lastActivityAt = Date.now()
 
     async function reload() {
       if (conversationId.value) {
@@ -216,6 +219,7 @@ export function useResearchLifecycle(deps: ResearchLifecycleDeps) {
     const stream = followResearchEvents(
       jobId,
       (ev: ResearchEvent) => {
+        lastActivityAt = Date.now()
         if (applyStatusEvent(ev)) return
         if (applyProgressEvent(ev)) return
         if (ev.event === 'done') {
@@ -226,8 +230,8 @@ export function useResearchLifecycle(deps: ResearchLifecycleDeps) {
     )
 
     try {
-      while (!settled && Date.now() < deadline) {
-        await new Promise((resolve) => setTimeout(resolve, 4000))
+      while (!settled && !controller.signal.aborted) {
+        await new Promise((resolve) => setTimeout(resolve, FOLLOW_POLL_INTERVAL_MS))
         if (settled) {
           break
         }
@@ -235,8 +239,13 @@ export function useResearchLifecycle(deps: ResearchLifecycleDeps) {
         try {
           job = await getResearch(jobId)
         } catch {
+          if (Date.now() - lastActivityAt >= FOLLOW_STALE_AFTER_MS) {
+            await finish()
+            break
+          }
           continue
         }
+        lastActivityAt = Date.now()
         researchState.value = job.state
         if (typeof job.review_rounds === 'number') {
           researchReviewRounds.value = job.review_rounds
@@ -254,10 +263,8 @@ export function useResearchLifecycle(deps: ResearchLifecycleDeps) {
         }
         if (terminalResearchState(job.state)) {
           await finish()
+          break
         }
-      }
-      if (!settled) {
-        await finish()
       }
     } finally {
       controller.abort()

@@ -26,12 +26,18 @@ export type RevealDriver = {
   stop: () => void
 }
 
+function isRevealSkip(node: HTMLElement): boolean {
+  return node.closest('[data-reveal-skip="true"]') !== null
+}
+
 function leafUnits(root: HTMLElement, selector: string): HTMLElement[] {
   const all = [...root.querySelectorAll<HTMLElement>(selector)]
   for (const child of root.children) {
     if (child instanceof HTMLElement && !all.includes(child)) all.push(child)
   }
-  const leaves = all.filter((node) => !all.some((other) => other !== node && node.contains(other)))
+  const leaves = all.filter(
+    (node) => !isRevealSkip(node) && !all.some((other) => other !== node && node.contains(other)),
+  )
   leaves.sort((a, b) => {
     if (a === b) return 0
     return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
@@ -81,7 +87,12 @@ function wrapUnitWords(node: HTMLElement, counter: { index: number }): boolean {
   while (current !== null) {
     const textNode = current as Text
     const parent = textNode.parentElement
-    if (parent && !parent.closest('pre') && !atomics.some((element) => element.contains(textNode))) {
+    if (
+      parent &&
+      !parent.closest('pre') &&
+      !parent.closest('[data-reveal-skip="true"]') &&
+      !atomics.some((element) => element.contains(textNode))
+    ) {
       texts.push(textNode)
     }
     current = walker.nextNode()
@@ -190,6 +201,18 @@ export function useTopDownReveal(
     }
   }
 
+  /** revealSkipped uncovers disclosure content immediately instead of assigning
+   * it the sweep's stalled cursor, so opening a guide mid-reveal shows its text. */
+  function revealSkipped(): void {
+    const skipped = [
+      ...(root.value?.querySelectorAll<HTMLElement>('[data-reveal-skip="true"] *') ?? []),
+    ]
+    for (const element of skipped) {
+      element.dataset.revealItem = 'true'
+      element.dataset.revealWord = 'true'
+    }
+  }
+
   function settle() {
     if (finished) return
     finished = true
@@ -258,6 +281,7 @@ export function useTopDownReveal(
     if (!el || typeof MutationObserver === 'undefined') return
     observer = new MutationObserver(() => {
       if (finished || !revealing.value) return
+      revealSkipped()
       const fresh = units().filter((node) => node.dataset.revealItem === undefined)
       const atomics = [
         ...(root.value?.querySelectorAll<HTMLElement>('.reveal-atomic:not([data-reveal-placed="true"])') ?? []),

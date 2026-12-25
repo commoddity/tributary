@@ -43,6 +43,7 @@ Docs: https://vuejs.org/guide/quick-start.html · https://vite.dev/guide/ · htt
 - Three names, three things; "source" means only the last: **focus works** (the works the plan is about — may be none), **search results** (what the corpus returns for the plan's ideas now), **cited** (what the report actually quoted).
 - All three were once "sources", and the card printed "Sources it will read" over an empty list. A plan naming no work is valid and common: say **No focus works**.
 - Focus works bind the search only when the corpus holds them all. The card states which case applies; a plan naming books the library lacks disables narrowing rather than narrowing.
+- **Actors are sources in the validator, not focus works in the UI.** The planner treats `work` and `actor` concepts alike against the 32-source ceiling, but the plan card and modify-plan strip only list and count `work` concepts; an actor never renders inside Focus Works or inflates the visible "N of 32 sources" count. <!-- verified: 2026-12 -->
 
 ## Browser tests
 
