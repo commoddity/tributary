@@ -1,13 +1,10 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { planningStatusText } from '@/lib/research-narration'
-import {
-  applyPlanDiff as applyDiff,
-  runningResearchState,
-  terminalResearchState,
-} from '@/lib/plan-diff'
+import { applyPlanDiff as applyDiff, runningResearchState } from '@/lib/plan-diff'
 import { resetFlavourHistory } from '@/lib/research-flavour'
 import { useResearchFlow } from '@/composables/useResearchFlow'
+import { useResearchLifecycle } from '@/composables/useResearchLifecycle'
 import { useResearchRun } from '@/composables/useResearchRun'
 import { useFollowUpContinue } from '@/composables/useFollowUpContinue'
 import { useResearchScope } from '@/composables/useResearchScope'
@@ -45,15 +42,12 @@ import {
   compileResearch,
   createResearch,
   editResearch,
-  followResearchEvents,
   getResearch,
   listMethods,
   listSuggestions,
   planningStatus,
   savePlan,
-  stopResearch,
   clearResearchCheckpoint,
-  type ResearchJob,
   type ResearchPlan,
   type SuggestionPools,
 } from '@/lib/research'
@@ -1269,208 +1263,50 @@ export function useChatView(props: ChatViewProps) {
     if (open) clearStaged()
   })
 
-  /** researchFollowAbort stops the SSE reader when the reader cancels a running job. */
-  let researchFollowAbort: AbortController | null = null
+  const lifecycle = useResearchLifecycle({
+    messages,
+    conversationId,
+    streaming,
+    clarifying,
+    dockOpen,
+    liveJobId,
+    clarifyAbort: () => clarifyAbort,
+    stop,
+    loadConversation,
+    raise,
+    suppressExistingTurnReveals: (keys) => suppressExistingTurnReveals(keys),
+    startReportFinishing,
+    startResearch: (jobId, total, checkpoint) => startResearch(jobId, total, checkpoint),
+    run: {
+      researchState,
+      researchJobId,
+      researchStatus,
+      researchStatusError,
+      researchCurrent,
+      researchFinished,
+      researchTotal,
+      researchDoneSubs,
+      researchFacts,
+      researchReviewRounds,
+      jobFacts,
+      researchJobToCancel,
+      applyStatusEvent,
+      applyProgressEvent,
+    },
+  })
 
-  const confirmCancelResearch = ref(false)
-
-  /** requestStop runs from the composer while streaming. A running research job asks
-   * before it cancels; everything else just drops the in-flight call. */
-  function requestStop() {
-    if (clarifying.value) {
-      clarifyAbort?.abort()
-      return
-    }
-    const jobId = researchJobToCancel()
-    if (streaming.value && jobId !== '' && (runningResearchState(researchState.value) || researchState.value === 'planning')) {
-      confirmCancelResearch.value = true
-      return
-    }
-    researchFollowAbort?.abort()
-    stop()
-  }
-
-  /** resumeChoicePending resolves the edit-on-stopped dialog once the reader answers. */
-  const resumeChoiceOpen = ref(false)
-  let resumeChoiceResolve: ((choice: 'resume' | 'fresh' | null) => void) | null = null
-
-  function openResumeChoice(jobId: string, job: ResearchJob): Promise<'resume' | 'fresh' | null> {
-    resumeChoiceOpen.value = true
-    const kept = job.evidence_count ?? 0
-    resumeChoiceDescription.value =
-      kept > 0
-        ? `This plan has already read part of the corpus (${kept} passages kept). Keep that reading and skip finished questions, or start fresh and read everything again.`
-        : 'This plan was stopped partway through. Resume from the checkpoint and skip finished questions, or start fresh.'
-    return new Promise((resolve) => {
-      resumeChoiceResolve = resolve
-    })
-  }
-
-  const resumeChoiceDescription = ref('')
-
-  function resolveResumeChoice(choice: 'resume' | 'fresh' | null) {
-    resumeChoiceOpen.value = false
-    resumeChoiceResolve?.(choice)
-    resumeChoiceResolve = null
-  }
-
-  async function cancelRunningResearch() {
-    confirmCancelResearch.value = false
-    const jobId = researchJobToCancel()
-    if (jobId === '') {
-      researchFollowAbort?.abort()
-      stop()
-      return
-    }
-    researchFollowAbort?.abort()
-    researchStatusError.value = ''
-    try {
-      // A stop rather than a cancel: the plan goes back to review so the reader can
-      // change it, which is what stopping a run is usually for.
-      const job = await stopResearch(jobId)
-      researchJobId.value = jobId
-      researchState.value = job.state
-      researchFinished.value = 0
-      researchDoneSubs.value = new Set()
-      researchTotal.value = 0
-      researchCurrent.value = ''
-      researchFacts.value = null
-      researchStatus.value = ''
-      researchReviewRounds.value = job.review_rounds ?? 0
-      jobFacts.value = {
-        ...jobFacts.value,
-        [jobId]: { state: job.state, error: job.error_message ?? '', reviewRounds: job.review_rounds ?? 0 },
-      }
-      if (conversationId.value) {
-        await loadConversation(conversationId.value, { force: true })
-      }
-      if (job.state === 'awaiting_review') {
-        dockOpen.value = true
-      }
-    } catch (err) {
-      raise(err, 'The research job could not be stopped.')
-    } finally {
-      stop()
-    }
-  }
-
-  /** resumeStoppedResearch continues a stopped job from its preserved checkpoint. */
-  async function resumeStoppedResearch(jobId: string) {
-    if (!jobId || streaming.value) return
-    researchJobId.value = jobId
-    dockOpen.value = false
-    const plan = messages.value
-      .slice()
-      .reverse()
-      .find((message) => message.kind === 'research_plan' && message.payload?.job_id === jobId)
-    await startResearch(jobId, plan?.payload?.sub_questions?.length ?? 0)
-  }
-
-  /** openPlanDockFor brings the plan editor forward for a stopped job. */
-  function openPlanDockFor(jobId: string) {
-    const plan = messages.value
-      .slice()
-      .reverse()
-      .find((message) => message.kind === 'research_plan' && message.payload?.job_id === jobId)
-    if (!plan?.payload) return
-    jobFacts.value = { ...jobFacts.value, [jobId]: { state: 'awaiting_review', error: '', reviewRounds: jobFacts.value[jobId]?.reviewRounds ?? 0 } }
-    dockOpen.value = true
-  }
-
-  async function followResearch(jobId: string, preExistingTurnKeys?: Set<string>) {
-    const controller = new AbortController()
-    researchFollowAbort = controller
-    const deadline = Date.now() + 15 * 60 * 1000
-    let settled = false
-
-    async function reload() {
-      if (conversationId.value) {
-        await loadConversation(conversationId.value, { force: true })
-      }
-    }
-
-    // The planner writes the plan turn during the create request, so the thread
-    // already has something to show. Waiting for the first state change would
-    // leave the page empty for as long as the planner took.
-    await reload()
-    suppressExistingTurnReveals(preExistingTurnKeys)
-
-    async function finish() {
-      if (settled) {
-        return
-      }
-      settled = true
-      controller.abort()
-      researchCurrent.value = ''
-      if (researchState.value !== 'done' && researchState.value !== 'failed' && researchState.value !== 'cancelled') {
-        researchFacts.value = null
-      }
-      if (
-        researchState.value === 'done' &&
-        researchJobId.value === jobId &&
-        liveJobId.value === jobId
-      ) {
-        startReportFinishing()
-      }
-      await reload()
-    }
-
-    const stream = followResearchEvents(
-      jobId,
-      (ev) => {
-        if (applyStatusEvent(ev)) return
-        if (applyProgressEvent(ev)) return
-        if (ev.event === 'done') {
-          void finish()
-        }
-      },
-      controller.signal,
-    )
-
-    try {
-      while (!settled && Date.now() < deadline) {
-        await new Promise((resolve) => setTimeout(resolve, 4000))
-        if (settled) {
-          break
-        }
-        let job
-        try {
-          job = await getResearch(jobId)
-        } catch {
-          continue
-        }
-        researchState.value = job.state
-        if (typeof job.review_rounds === 'number') {
-          researchReviewRounds.value = job.review_rounds
-          jobFacts.value = {
-            ...jobFacts.value,
-            [jobId]: {
-              state: job.state,
-              error: job.error_message ?? '',
-              reviewRounds: job.review_rounds,
-            },
-          }
-        }
-        if (job.error_message || job.error) {
-          researchStatusError.value = job.error_message ?? job.error ?? ''
-        }
-        if (terminalResearchState(job.state)) {
-          await finish()
-        }
-      }
-      if (!settled) {
-        await finish()
-      }
-    } finally {
-      controller.abort()
-      if (researchFollowAbort === controller) {
-        researchFollowAbort = null
-      }
-      // The stream resolves on abort; awaiting it here keeps a test from seeing a
-      // pending reader after the follower returns.
-      await stream
-    }
-  }
+  const {
+    confirmCancelResearch,
+    requestStop,
+    resumeChoiceOpen,
+    resumeChoiceDescription,
+    openResumeChoice,
+    resolveResumeChoice,
+    cancelRunningResearch,
+    resumeStoppedResearch,
+    openPlanDockFor,
+    followResearch,
+  } = lifecycle
 
   watch(
     () => [conversationId.value, messages.value.length] as const,
