@@ -53,6 +53,8 @@ func (w *rewriteWriter) Generate(_ context.Context, req model.GenerateRequest) (
 		} else {
 			text = `{"unsupported":[],"gaps":[]}`
 		}
+	case strings.Contains(prompt, "progress lines for a research reader"):
+		text = `{"lines":[]}`
 	default:
 		w.writeCalls.Add(1)
 	}

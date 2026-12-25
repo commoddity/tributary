@@ -43,7 +43,7 @@ needs no prose, and a bullet that only restates its check is deleted.
 | A quote is stored against the chunk that holds it, and one in none is dropped | `TestAJoinedHitStoresTheChunkThatHoldsTheQuote`, `TestAQuoteInNoConstituentIsDropped`, `TestTheReadPromptLabelsEveryConstituentChunk` |
 | The reviewer reads the evidence, and its budget covers the prompt it reads | `TestReviewIsGivenTheEvidenceNotTheMarkdown`, `TestReviewPromptName`, `TestReviewBudgetScalesWithItsPrompt`, `TestReviewBudgetCoversThePromptItReads` |
 | A closed panel narrows to the prompt column, animates, keeps one stripe, and is remembered | `NewResearchSession.test.ts` (`narrows the closed panel`, `closes the body by animating its height`, `holds every rule to the prompt box's measure`, `remembers a panel that was put away`, `leaves equal space above and below the examples`) |
-| The running status holds one line a row and no reserved space | `status-band.spec.ts` (`the block holds no reserved empty space`, `the status block keeps its height when the named question changes`), `ResearchStatus.test.ts` |
+| The running status holds one line a row and no reserved space | `status-band.spec.ts` (`the block holds no reserved empty space`, `the whole question stays visible and the block does not overlap the prompt`), `ResearchStatus.test.ts` |
 | DeepSeek's thinking switch reaches the wire, and sampling reaches both plugins | `TestDeepSeekBackendDisablesThinkingWhenAsked`, `TestDeepSeekBackendLeavesThinkingAloneByDefault`, `TestTemperatureReachesTheProvider` |
 | An unset `implementation` reaches the provider's own plugin | `TestConfigLeavesTheImplementationToTheProviderDeclaration` |
 | A live-stack e2e spec is behind `TRIBUTARY_E2E_LIVE` | `scripts/lint-e2e-live.py` |

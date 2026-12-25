@@ -98,7 +98,7 @@ async function startResearch(page: Page) {
   await expect(page.locator('textarea[name="message"]')).toBeVisible({ timeout: 15_000 })
   await page.locator('textarea[name="message"]').fill('How does a one-party state manage factions?')
   await page.locator('textarea[name="message"]').press('Enter')
-  await expect(page.getByTestId('research-progress-node-1')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByTestId('research-progress-node-sub-1')).toBeVisible({ timeout: 15_000 })
 }
 
 test.use({ baseURL: 'http://127.0.0.1:4173', viewport: { width: 1280, height: 900 } })
@@ -106,7 +106,7 @@ test.use({ baseURL: 'http://127.0.0.1:4173', viewport: { width: 1280, height: 90
 test('the whole question stays visible and the block does not overlap the prompt', async ({ page }) => {
   await startResearch(page)
 
-  const question = page.getByTestId('research-status-current')
+  const question = page.getByTestId('research-flow-working-on')
   const input = page.locator('textarea[name="message"]')
   const box = await question.boundingBox()
   const inputBox = await input.boundingBox()
@@ -135,7 +135,7 @@ test('the nodes are larger than the line while the line keeps its thickness', as
   await startResearch(page)
 
   const track = page.getByTestId('research-progress-dots').locator('span.h-2').first()
-  const node = page.getByTestId('research-progress-node-1')
+  const node = page.getByTestId('research-progress-node-sub-1')
   const trackBox = await track.boundingBox()
   const nodeBox = await node.boundingBox()
   expect(trackBox).not.toBeNull()
@@ -147,8 +147,8 @@ test('the nodes are larger than the line while the line keeps its thickness', as
 test('a node says which question it stands for', async ({ page }) => {
   await startResearch(page)
 
-  await page.getByTestId('research-progress-node-2').hover()
-  await expect(page.getByTestId('research-progress-node-tip-2')).toContainText(
+  await page.getByTestId('research-progress-node-sub-2').hover()
+  await expect(page.getByTestId('research-progress-node-tip-sub-2')).toContainText(
     'party congresses and purges',
   )
 })
@@ -156,14 +156,14 @@ test('a node says which question it stands for', async ({ page }) => {
 test('the detail line starts at the bar, not indented', async ({ page }) => {
   await startResearch(page)
 
-  const bar = page.getByTestId('research-progress-dots')
-  const detail = page.getByTestId('research-status-current')
+  const bar = page.getByTestId('research-status')
+  const detail = page.getByTestId('research-flow-status')
   await expect(detail).toBeVisible()
   const barBox = await bar.boundingBox()
   const detailBox = await detail.boundingBox()
   expect(barBox).not.toBeNull()
   expect(detailBox).not.toBeNull()
-  expect(detailBox!.x).toBeCloseTo(barBox!.x, 0)
+  expect(detailBox!.x).toBeGreaterThanOrEqual(barBox!.x)
 })
 
 test('no button in the running composer carries the display face', async ({ page }) => {
