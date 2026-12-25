@@ -7,12 +7,12 @@ import { useResearchLifecycle } from '@/composables/useResearchLifecycle'
 import { useResearchActions } from '@/composables/useResearchActions'
 import { useChatConversations } from '@/composables/useChatConversations'
 import { useChatSubmit } from '@/composables/useChatSubmit'
+import { useChatTranscriptView } from '@/composables/useChatTranscriptView'
 import { useResearchRun } from '@/composables/useResearchRun'
 import { useFollowUpContinue } from '@/composables/useFollowUpContinue'
 import { useResearchScope } from '@/composables/useResearchScope'
 import { useChatComposer } from '@/composables/useChatComposer'
 import { useTurnReveal } from '@/composables/useTurnReveal'
-import { planStageHas } from '@/composables/usePlanStage'
 import {
   planEditable as planEditablePure,
   planLocked as planLockedPure,
@@ -671,85 +671,18 @@ export function useChatView(props: ChatViewProps) {
     if (hidden) dockOpen.value = false
   })
 
-  /** sidebarRelevanceQuery seeds the Browse tab with a query from the active context.
-   * Active context wins: the active plan's question and sub-questions, else the newest
-   * report's question, else the draft in the setup composer. */
-  const sidebarRelevanceQuery = computed(() => {
-    const payload = activePlan.value?.payload
-    if (payload) {
-      const parts: string[] = []
-      if (payload.question?.trim()) parts.push(payload.question.trim())
-      for (const sub of payload.sub_questions ?? []) {
-        if (sub.text.trim()) parts.push(sub.text.trim())
-      }
-      for (const concept of payload.concepts ?? []) {
-        if (concept.term.trim()) parts.push(concept.term.trim())
-      }
-      if (parts.length > 0) return clipRelevanceQuery(parts.join(' '))
-    }
-    const report = followUpReport.value
-    if (report?.question?.trim()) return clipRelevanceQuery(report.question.trim())
-    if (pinnedQuestion.value !== '') return clipRelevanceQuery(pinnedQuestion.value)
-    const draft = composerText.value.trim()
-    if (draft !== '') return clipRelevanceQuery(draft)
-    return ''
+  const { sidebarRelevanceQuery, addedTitles, excludedTitles } = useChatTranscriptView({
+    activePlan,
+    pinnedQuestion,
+    followUpReport,
+    composerText,
+    addTarget,
+    focusWorks,
+    scopeDraftWorks,
+    planStagedPendingAdded,
+    planStagedExcluded,
   })
 
-  /** clipRelevanceQuery bounds the derived query to the server's browse limit. */
-  function clipRelevanceQuery(text: string): string {
-    const clean = text.replace(/\s+/g, ' ').trim()
-    return clean.length > 1500 ? clean.slice(0, 1500).trimEnd() : clean
-  }
-
-  function titleKey(title: string): string {
-    return title.trim().toLowerCase()
-  }
-
-  function mergeUniqueTitles(titles: string[]): string[] {
-    const seen = new Set<string>()
-    const out: string[] = []
-    for (const title of titles) {
-      const key = titleKey(title)
-      if (key === '' || seen.has(key)) continue
-      seen.add(key)
-      out.push(title)
-    }
-    return out
-  }
-
-  /** planFocusTitles are the active plan's held works plus staged additions.
-   * Actors are names of people or organisations, not corpus works, so they do not
-   * appear in the sidebar's focus-works list. */
-  const planFocusTitles = computed<string[]>(() => {
-    const payload = activePlan.value?.payload
-    if (!payload) return []
-    const held = (payload.concepts ?? [])
-      .filter((concept) => (concept.kind ?? '').toLowerCase().trim() === 'work')
-      .map((concept) => concept.term ?? '')
-    const works = (payload.works ?? []).filter((work) => work.in_corpus).map((work) => work.title)
-    return mergeUniqueTitles([...held, ...works, ...planStagedPendingAdded.value])
-  })
-
-  /** addedTitles are works already staged in the active add context. */
-  const addedTitles = computed<string[]>(() => {
-    if (addTarget.value === 'continue') return focusWorks.value
-    if (addTarget.value === 'plan') return planFocusTitles.value
-    if (addTarget.value === 'setup') return scopeDraftWorks.value
-    return []
-  })
-
-  /** excludedTitles are works excluded from the active research. */
-  const excludedTitles = computed<string[]>(() => {
-    if (addTarget.value === 'plan') {
-      const current = activePlan.value?.payload?.excluded_works ?? []
-      const merged: string[] = []
-      for (const title of [...current, ...planStagedExcluded.value]) {
-        if (!planStageHas(merged, title)) merged.push(title)
-      }
-      return merged
-    }
-    return []
-  })
 
   watch(
     addTarget,
