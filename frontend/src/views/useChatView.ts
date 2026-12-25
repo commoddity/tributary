@@ -1,13 +1,13 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { planningStatusText, researchDetail } from '@/lib/research-narration'
+import { planningStatusText } from '@/lib/research-narration'
 import {
   applyPlanDiff as applyDiff,
   runningResearchState,
   terminalResearchState,
 } from '@/lib/plan-diff'
-import { flavourKey, flavourLines, resetFlavourHistory } from '@/lib/research-flavour'
-import { useResearchNarration } from '@/composables/useResearchNarration'
+import { resetFlavourHistory } from '@/lib/research-flavour'
+import { useResearchFlow } from '@/composables/useResearchFlow'
 import { useResearchRun } from '@/composables/useResearchRun'
 import { useFollowUpContinue } from '@/composables/useFollowUpContinue'
 import { useResearchScope } from '@/composables/useResearchScope'
@@ -19,6 +19,12 @@ import {
 import { useTurnReveal } from '@/composables/useTurnReveal'
 import { planStageHas } from '@/composables/usePlanStage'
 import { scopeSummary } from '@/lib/scope-summary'
+import {
+  planEditable as planEditablePure,
+  planLocked as planLockedPure,
+  planSpent as planSpentPure,
+  planStopped as planStoppedPure,
+} from '@/lib/plan-lifecycle'
 import { useConversation } from '@/composables/useConversation'
 import { setReaderTab } from '@/composables/useReaderTab'
 import { usePanelLayout, type PanelSide } from '@/composables/usePanelLayout'
@@ -1039,60 +1045,33 @@ export function useChatView(props: ChatViewProps) {
   }
 
   function planSpent(payload: ResearchTurnPayload): boolean {
-    const jobId = payload.job_id
-    if (!jobId) {
-      return false
-    }
-    return messages.value.some(
-      (message) => message.kind === 'research_report' && message.payload?.job_id === jobId,
-    )
-  }
-
-  function planEditable(payload: ResearchTurnPayload): boolean {
-    if (planSpent(payload) || planStopped(payload)) {
-      return false
-    }
-    // A plan from a thread written before the failure record existed has nothing
-    // in it to say the job is over, so the server is asked once and its answer wins.
-    const known = planKnown(payload.job_id)
-    if (known !== '') {
-      return known === 'awaiting_review' || known === 'planning'
-    }
-    if (researchState.value === '') {
-      return true
-    }
-    return researchState.value === 'awaiting_review' || researchState.value === 'planning'
+    return planSpentPure(messages.value, payload)
   }
 
   function planStopped(payload: ResearchTurnPayload): boolean {
-    const jobId = payload.job_id
-    if (!jobId) {
-      return false
-    }
-    const known = planKnown(jobId)
-    if (known === 'failed' || known === 'cancelled') {
-      return true
-    }
-    return messages.value.some(
-      (message) =>
-        message.kind === 'research_progress' &&
-        message.payload?.job_id === jobId &&
-        message.payload?.failed === true,
-    )
+    return planStoppedPure(messages.value, planKnown, payload)
+  }
+
+  function planEditable(payload: ResearchTurnPayload): boolean {
+    return planEditablePure(messages.value, planKnown, researchState.value, payload)
   }
 
   /** planLocked reports whether this plan's job is the one running now, so the
    * reader cannot edit a plan while the corpus is being read. */
   function planLocked(payload: ResearchTurnPayload): boolean {
-    const jobId = payload.job_id
-    if (!jobId) return false
-    if (researchStatus.value !== '') return true
-    if (researchJobId.value === jobId && runningResearchState(openJobState.value)) return true
-    const state = planKnown(jobId)
-    if (state !== '' && runningResearchState(state)) return true
-    return streaming.value && runningResearchState(researchState.value) && researchJobId.value === jobId
+    return planLockedPure(
+      {
+        messages: messages.value,
+        researchState: researchState.value,
+        researchStatus: researchStatus.value,
+        researchJobId: researchJobId.value,
+        openJobState: openJobState.value,
+        streaming: streaming.value,
+        planKnown,
+      },
+      payload,
+    )
   }
-
 
   async function settlePlans() {
     for (let i = messages.value.length - 1; i >= 0; i--) {
@@ -1129,28 +1108,41 @@ export function useChatView(props: ChatViewProps) {
     }
   }
 
-  const showResearchStatus = computed(() => {
-    if (researchStatus.value !== '') {
-      return true
-    }
-    if (researchState.value === '') {
-      return false
-    }
-    if (researchState.value === 'awaiting_review') {
-      return false
-    }
-    return researchState.value !== 'done'
+  const {
+    showResearchStatus,
+    researchNarrationLive,
+    hideScopeStrip,
+    narration,
+    flowStackVisible,
+    flowQuestions,
+    flowRevision,
+    flowSubQuestionTotal,
+    flowFinished,
+    narrationDetailRaw,
+    narrationFlavour,
+    usableFlavourLines,
+  } = useResearchFlow({
+    researchStatus,
+    researchState,
+    researchJobId,
+    liveJobId,
+    researchStatusError,
+    researchCurrent,
+    researchFinished,
+    researchTotal,
+    researchQuestion,
+    researchFacts,
+    researchReviewRounds,
+    runningQuestions,
+    runningPlan,
+    runningRevision,
+    openJobState,
+    planFinishing,
+    pinnedQuestionMethod,
+    planningStatusLines,
+    planningStatusPending,
+    runningResearchState,
   })
-
-  const researchNarrationLive = computed(
-    () => researchStatus.value !== '' || runningResearchState(openJobState.value),
-  )
-
-  /**
-   * hideScopeStrip is true while a turn is running: the setup belongs to a question
-   * that has not been asked yet, and the status line is the only band worth reading.
-   */
-  const hideScopeStrip = researchNarrationLive
 
   const {
     followUpAction,
@@ -1281,179 +1273,6 @@ export function useChatView(props: ChatViewProps) {
   let researchFollowAbort: AbortController | null = null
 
   const confirmCancelResearch = ref(false)
-
-  const narration = useResearchNarration(researchNarrationLive)
-
-
-  let lastNarrationStage = ''
-  let lastNarrationDetail = ''
-  const narrationCycle = ref(0)
-
-  const narrationJobState = computed(() => (researchStatus.value !== '' ? researchStatus.value : researchState.value))
-
-  /** flowStackVisible is whether the sequential top-down flow is mounted: hidden during
-   * planning, awaiting review, switching, editing, and for loaded historical jobs. */
-  const flowStackVisible = computed(() => {
-    if (researchStatus.value === 'switching' || researchStatus.value === 'editing') return false
-    if (researchStatus.value === 'awaiting_review') return false
-    if (researchState.value === '' && researchStatus.value !== 'planning') return false
-    if (researchJobId.value !== '' && liveJobId.value !== researchJobId.value) return false
-    const state = researchState.value !== '' ? researchState.value : researchStatus.value
-    if (state === 'awaiting_review') return planFinishing.value
-    return (
-      state === 'planning' ||
-      state === 'harvesting' ||
-      state === 'writing' ||
-      state === 'reviewing' ||
-      state === 'done' ||
-      state === 'failed' ||
-      state === 'cancelled'
-    )
-  })
-
-  const flowQuestions = computed(() => {
-    const questions = runningQuestions.value
-    if (questions.length > 0) return questions
-    const plan = runningPlan.value
-    return plan?.sub_questions?.map((sub) => sub.text ?? '') ?? []
-  })
-
-  const flowRevision = computed(() => Math.max(runningRevision.value, researchReviewRounds.value + 1, 1))
-  const flowSubQuestionTotal = computed(() => {
-    const facts = researchFacts.value
-    if (typeof facts?.sub_question_total === 'number' && facts.sub_question_total > 0) {
-      return facts.sub_question_total
-    }
-    return flowQuestions.value.length
-  })
-  const flowFinished = computed(() => researchFinished.value)
-
-  const narrationStage = computed(() =>
-    `${narrationJobState.value}:${(researchFacts.value?.phase ?? '').trim()}:${runningRevision.value}:${(researchFacts.value?.text ?? '').trim()}`,
-  )
-
-  const narrationInput = computed(() => ({
-    state: narrationJobState.value,
-    finished: researchFinished.value,
-    total: researchTotal.value,
-    current: '',
-    questions: runningQuestions.value,
-    plan: runningPlan.value,
-    facts: researchFacts.value,
-    revision: runningRevision.value,
-    cycle: narrationCycle.value,
-    question: researchQuestion.value,
-    method: pinnedQuestionMethod.value,
-  }))
-
-  const narrationDetailRaw = computed(() => {
-    if (researchState.value === 'failed' && researchStatusError.value !== '') {
-      return researchStatusError.value
-    }
-    if (!researchNarrationLive.value) return ''
-    const summarized = researchDetail(narrationInput.value).trim()
-    if (summarized !== '') return summarized
-    return researchCurrent.value.trim()
-  })
-
-  const narrationFlavourLines = computed<string[]>(() => {
-    if (!researchNarrationLive.value) return []
-    const key = flavourKey(
-      narrationJobState.value,
-      (researchFacts.value?.phase ?? '').trim(),
-      runningRevision.value,
-    )
-    const dynamicLines = usableFlavourLines(researchFacts.value?.flavour)
-    if (dynamicLines.length > 0 && researchFacts.value?.flavour_key === key) {
-      return dynamicLines
-    }
-    if (key === 'planning' && planningStatusLines.value.length > 0 && !planningStatusPending.value) {
-      return uniqueFlavourLines(planningStatusLines.value)
-    }
-    if (key === 'planning' && planningStatusPending.value) {
-      return ['Initializing...']
-    }
-    return uniqueFlavourLines(
-      flavourLines(key, {
-        plan: runningPlan.value,
-        questions: runningQuestions.value,
-        finished: researchFinished.value,
-        question: researchQuestion.value,
-        cycle: narrationCycle.value,
-      }),
-    )
-  })
-
-  function uniqueFlavourLines(lines: string[]): string[] {
-    const seen = new Set<string>()
-    const out: string[] = []
-    for (const raw of lines) {
-      const line = raw.trim()
-      if (line === '' || seen.has(line)) continue
-      seen.add(line)
-      out.push(line)
-    }
-    return out
-  }
-
-  function usableFlavourLines(lines: string[] | undefined): string[] {
-    return uniqueFlavourLines(lines ?? []).filter((line) => line !== 'Initializing...')
-  }
-
-  const narrationFlavour = computed(() => narrationFlavourLines.value.join('\n'))
-
-  watch(
-    [researchNarrationLive, narrationDetailRaw, narrationFlavour, narrationStage] as const,
-    ([running, detail, flavour, stage]) => {
-      if (!running) {
-        lastNarrationStage = ''
-        lastNarrationDetail = ''
-        narration.reset()
-        return
-      }
-      if (detail === '' && flavour === '') return
-      if (stage === lastNarrationStage && detail === lastNarrationDetail) return
-      lastNarrationStage = stage
-      lastNarrationDetail = detail
-      narration.feed({
-        detail,
-        flavour,
-        flavours: narrationFlavourLines.value,
-        stage,
-        scope: narrationJobState.value,
-        raw: researchCurrent.value.trim() || detail,
-      })
-    },
-    { immediate: true },
-  )
-
-  watch(narrationFlavour, () => {
-    if (!researchNarrationLive.value) return
-    narration.feed({
-      detail: narrationDetailRaw.value,
-      flavour: narrationFlavour.value,
-      flavours: narrationFlavourLines.value,
-      stage: narrationStage.value,
-      scope: narrationJobState.value,
-      raw: researchCurrent.value.trim() || narrationDetailRaw.value,
-    })
-  })
-
-  watch(
-    () => (researchNarrationLive.value ? narrationJobState.value : ''),
-    (runningKey, _old, onCleanup) => {
-      if (runningKey === '') {
-        narrationCycle.value = 0
-        return
-      }
-      narrationCycle.value = 0
-      const timer = setInterval(() => {
-        narrationCycle.value += 1
-      }, 5000)
-      onCleanup(() => clearInterval(timer))
-    },
-    { immediate: true },
-  )
 
   /** requestStop runs from the composer while streaming. A running research job asks
    * before it cancels; everything else just drops the in-flight call. */
