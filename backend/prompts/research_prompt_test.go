@@ -130,3 +130,44 @@ func TestResearchWritePrompt_keepsAMarkerOnItsOwnClaim(t *testing.T) {
 		}
 	}
 }
+
+func TestResearchPlanPrompts_varyRelationVerbsAndGuardDirection(t *testing.T) {
+	var l Loader
+	for _, name := range []string{"research_plan.prompt", "research_plan_relations.prompt"} {
+		body, err := l.Text(name)
+		if err != nil {
+			t.Fatalf("%s: load: %v", name, err)
+		}
+		lower := strings.ToLower(body)
+		for _, want := range []string{
+			"vary the relation verbs",
+			"do not default to one safe verb",
+			"choose the subject and verb so the sentence with `from` as its subject is literally true",
+			"a place does not transform into another place",
+			"must agree with the arrow direction",
+		} {
+			if !strings.Contains(lower, want) {
+				t.Errorf("%s does not mention %q", name, want)
+			}
+		}
+	}
+}
+
+func TestResearchRevisePlanPrompt_keepsRelationDirectionAndVariety(t *testing.T) {
+	var l Loader
+	body, err := l.Text("research_revise_plan.prompt")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	lower := strings.ToLower(body)
+	for _, want := range []string{
+		"reads as \"from <relation> to\"",
+		"`why` must agree with the arrow direction",
+		"vary the verbs",
+		"defaulting to one safe verb",
+	} {
+		if !strings.Contains(lower, want) {
+			t.Errorf("research_revise_plan.prompt does not mention %q", want)
+		}
+	}
+}

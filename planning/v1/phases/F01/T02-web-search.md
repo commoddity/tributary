@@ -47,11 +47,37 @@ time the server's egress targets a search service.
       content farm cannot enter a report by ranking.
 - [ ] The harvest runs a web search per sub-question only when the job enables it, recording
       the results as web evidence through T01's shape.
+- [ ] Perspective-balancing query plan: each contested sub-question's web searches cover at
+      least two angles (official/mainstream, critical/independent, non-Western/Global South,
+      local-language via `lang:`), enforced by a structured angle tag on the planned query
+      validated before search (not prompt-only), with the planner instructed to seek
+      non-Western and non-mainstream sources and not default to one narrative.
+- [ ] Structured coverage/perspectives field on `report.Report` (rendered in the web section and
+      exports, assertable in tests) naming which perspectives the evidence includes and which
+      it lacks; partial coverage is never presented as a complete answer.
+- [ ] Reviewer pass over the web section flags unsupported or overreaching claims before save,
+      alongside the existing no-fabricated-specifics rule and per-source provenance/kind record.
+- [ ] Carry the dialectical constraints into the web prompts: hold contradictions open, read
+      passages in context rather than isolated snippets, keep senses/periodization distinct,
+      distinguish primary sources from commentary, ground interpretation in established
+      scholarship; a corpus-vs-web (or cross-perspective) contradiction is preserved and
+      labelled, not flattened.
+- [ ] Bounded refinement before giving up: when the web leg returns nothing useful, run at
+      least one reformulation/refinement attempt (broader/narrower query, language switch,
+      site-restricted academic search) then report honestly.
+- [ ] The web queries and results append to the search trail v0-beta F07 T89 records (query,
+      hits, kept, source kind); a web leg that returns nothing writes the trail and an explicit
+      honest statement of what it could and could not establish, and open questions may say a
+      web search was attempted and what would still settle it.
 - [ ] The page content is stored, and a quote that does not appear in it is dropped rather than
       printed. The writer prompt has a measured output cap, so page bodies are bounded rather
       than pasted whole.
 - [ ] The writer gives web findings a separate section with their own identity; a web claim
       is never blended into corpus prose.
+- [ ] Web source explanations follow T89's citation and sentence contract: sentence count
+      varies with relevance and evidence (not a fixed two-sentence template), and no source
+      repeats the same citation marker on consecutive sentences; one verified passage is cited
+      once, or distinct verified passages are cited per sentence.
 - [ ] The report states when the web leg was unavailable, instead of silently printing
       corpus-only findings.
 - [ ] Web spend is recorded against the job budget. The Search API bills per call
@@ -59,6 +85,9 @@ time the server's egress targets a search service.
       `Usage.WithCost` prices tokens only and `StepResult.SpendDelta` is the job's route.
 - [ ] Client tests use a fake HTTP server: request shape, result mapping, a provider error,
       an empty result set, and a page whose content is empty despite `need_content`.
+- [ ] Tests for the perspective query plan (angle tags and validation), the coverage field,
+      the reviewer pass catching an unsupported/overreaching web claim, and the refined-retry
+      then honest-statement path; no test calls the real endpoint or a paid model.
 
 ## Verification
 
@@ -80,3 +109,8 @@ time the server's egress targets a search service.
   add a UI control of its own.
 - Every production research step currently returns a `StepResult` with no `SpendDelta`; only
   tests set it. Counting web calls is the first real use of that field.
+- v0-beta F07 T89 defines the corpus search trail and honest no-answer wording; this task
+  extends that record with web queries rather than inventing a second trail.
+- The perspective quota and coverage field are the answer to the source-monoculture failure
+  observed in the debug session; the refined-retry + honest statement is the answer to its
+  dead-end follow-up.

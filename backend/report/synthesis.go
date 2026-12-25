@@ -19,6 +19,7 @@ type Turn struct {
 	Summary        string
 	Sections       []Section
 	Synthesis      []Block
+	Glossary       []GlossaryEntry
 	OpenQuestions  []string
 	Contradictions []Contradiction
 	// Sources carry the thread's citation numbers in N, not their position here.
@@ -44,6 +45,7 @@ func Combine(turns []Turn) Report {
 				ID:     section.ID,
 				Kind:   section.Kind,
 				Title:  fmt.Sprintf("Turn %d · %s", i+1, section.Title),
+				Lens:   section.Lens,
 				Blocks: section.Blocks,
 			})
 		}
@@ -65,6 +67,7 @@ func Combine(turns []Turn) Report {
 		out.Contradictions = append(out.Contradictions, part.Contradictions...)
 		out.OpenQuestions = appendUnique(out.OpenQuestions, part.OpenQuestions...)
 		out.Unanswered = appendUnique(out.Unanswered, part.Unanswered...)
+		out.Glossary = appendUniqueGlossary(out.Glossary, part.Glossary...)
 		if part.Partial {
 			out.Partial = true
 		}
@@ -85,6 +88,29 @@ func combineSummary(turns int) string {
 }
 
 // appendUnique appends the strings not already present, keeping first-seen order.
+// appendUniqueGlossary appends glossary entries whose term is not already present,
+// keeping first-seen order and ignoring case.
+func appendUniqueGlossary(dst []GlossaryEntry, items ...GlossaryEntry) []GlossaryEntry {
+	seen := make(map[string]bool, len(dst)+len(items))
+	for _, entry := range dst {
+		seen[strings.ToLower(strings.TrimSpace(entry.Term))] = true
+	}
+	for _, entry := range items {
+		term := strings.TrimSpace(entry.Term)
+		def := strings.TrimSpace(entry.Definition)
+		if term == "" || def == "" {
+			continue
+		}
+		key := strings.ToLower(term)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		dst = append(dst, GlossaryEntry{Term: term, Definition: def})
+	}
+	return dst
+}
+
 func appendUnique(dst []string, items ...string) []string {
 	seen := make(map[string]bool, len(dst)+len(items))
 	for _, item := range dst {

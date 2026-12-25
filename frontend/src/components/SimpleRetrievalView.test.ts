@@ -128,4 +128,32 @@ describe('SimpleRetrievalView', () => {
     expect(chips.map((chip) => chip.text().trim())).toEqual(['[1]', '[2]'])
     wrapper.unmount()
   })
+
+  it('shows disagreements with both works named and their citations', async () => {
+    const wrapper = await mountView({
+      payload: {
+        ...payload,
+        contradictions: [
+          { claim_a: 'The river changed [1].', evidence_a: 1, claim_b: 'The canal grew towns [2].', evidence_b: 2, note: 'Scale' },
+        ],
+        open_questions: ['Which gauge settles it?'],
+      },
+    })
+    const disagreements = wrapper.findAll('[data-testid="simple-disagreement"]')
+    expect(disagreements).toHaveLength(1)
+    const text = disagreements[0]?.text() ?? ''
+    expect(text).toContain('River Book')
+    expect(text).toContain('Canal Article')
+    expect(text).toContain('The river changed')
+    expect(text).toContain('The canal grew towns')
+    expect(wrapper.get('[data-testid="simple-open-questions"]').text()).toContain('Which gauge settles it?')
+    wrapper.unmount()
+  })
+
+  it('shows no disagreement or open-question blocks when a simple answer has none', async () => {
+    const wrapper = await mountView()
+    expect(wrapper.find('[data-testid="simple-disagreements"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="simple-open-questions"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
 })

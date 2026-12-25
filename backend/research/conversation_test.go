@@ -10,7 +10,9 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/commoddity/tributary/backend/database/store"
+	"github.com/commoddity/tributary/backend/prompts"
 	"github.com/commoddity/tributary/backend/report"
+	"github.com/commoddity/tributary/backend/search"
 )
 
 // fakeTurns records what a research step writes into a thread.
@@ -355,6 +357,7 @@ func TestShiftReportFootnotesRenumbersTheProse(t *testing.T) {
 		}},
 		Synthesis:      []reportBlockPayload{{Text: "Both hold [2].", Footnotes: []int{2}}},
 		Contradictions: []reportContradiction{{ClaimA: "Up.", EvidenceA: 1, ClaimB: "Down.", EvidenceB: 2}},
+		Glossary:       []report.GlossaryEntry{{Term: "FRELIMO", Definition: "The Mozambique Liberation Front."}},
 	}
 	shifted := shiftReportFootnotes(payload, 5)
 	block := shifted.Sections[0].Blocks[0]
@@ -366,6 +369,9 @@ func TestShiftReportFootnotesRenumbersTheProse(t *testing.T) {
 	}
 	if shifted.Summary != "It narrowed [6]." {
 		t.Fatalf("summary = %q", shifted.Summary)
+	}
+	if len(shifted.Glossary) != 1 || shifted.Glossary[0].Term != "FRELIMO" {
+		t.Fatalf("glossary was dropped when footnotes shifted: %+v", shifted.Glossary)
 	}
 	if shifted.Synthesis[0].Text != "Both hold [7]." {
 		t.Fatalf("synthesis = %q", shifted.Synthesis[0].Text)
@@ -660,5 +666,88 @@ func TestAJobWithNoThreadRecordsNothing(t *testing.T) {
 
 	if len(writer.turns) != 0 {
 		t.Fatalf("wrote %d turns for a job with no thread", len(writer.turns))
+	}
+}
+
+func TestAStoppedJobRecordsWhatWasKeptAndHowToResume(t *testing.T) {
+	writer := &fakeTurns{conv: uuid.New(), attached: true}
+	harvests := newEvidenceMem()
+	harvests.finished = map[string]string{"q1": "First question", "q2": "Second question"}
+	svc := &Service{
+		Engine:        &Engine{},
+		Conversations: writer,
+		Harvest:       HarvestDeps{Store: harvests},
+	}
+	plan := `{"version":"1","method":"literature-review","sub_questions":[{"id":"q1","text":"First question"},{"id":"q2","text":"Second question"},{"id":"q3","text":"Third question"}]}`
+	job := store.ResearchJob{ID: uuid.New(), Method: "literature-review", State: string(AwaitingReview), Plan: []byte(plan), Evidence: 7, ReviewRounds: 1}
+
+	svc.stopTurn(context.Background(), job)
+
+	if len(writer.turns) != 1 {
+		t.Fatalf("wrote %d turns, want 1", len(writer.turns))
+	}
+	turn := writer.turns[0]
+	if turn.Kind != store.MessageKindResearchProgress {
+		t.Fatalf("kind = %q, want a progress turn", turn.Kind)
+	}
+	for _, want := range []string{"Research stopped", "2 of 3", "7 passages", "1 review round"} {
+		if !strings.Contains(turn.Content, want) {
+			t.Fatalf("stop sentence %q lacks %q", turn.Content, want)
+		}
+	}
+	raw, err := json.Marshal(turn.Payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload progressPayload
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if !payload.Stopped || payload.Reading != 2 || payload.Evidence != 7 || payload.SubQuestions != 3 {
+		t.Fatalf("stop payload = %+v", payload)
+	}
+}
+
+func TestResumedHarvestSkipsUnchangedSubQuestions(t *testing.T) {
+	mem := newEvidenceMem()
+	mem.finished = map[string]string{"q1": "First question"}
+	plan := Plan{Version: "1", Method: "literature-review", SubQuestions: []SubQuestion{
+		{ID: "q1", Text: "First question", Queries: []string{"a"}},
+		{ID: "q2", Text: "Second question", Queries: []string{"b"}},
+	}}
+	retriever := &fakeRetriever{hits: []search.Hit{{ChunkIDs: []int64{7}, Passage: "The river rises."}}}
+	fake := &scriptModel{texts: []string{"[]"}}
+	_, err := Harvest(context.Background(), store.ResearchJob{ID: uuidMust(t), Question: "q"}, plan, HarvestDeps{
+		Retriever: retriever, Model: fake, Loader: prompts.Loader{}, Store: mem,
+		Config: HarvestConfig{MaxToolCalls: 1, Concurrency: 1},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mem.finished["q2"] != "Second question" {
+		t.Fatalf("q2 signature = %q, want its text recorded", mem.finished["q2"])
+	}
+	if mem.finished["q1"] != "First question" {
+		t.Fatalf("q1 was harvested again: signature = %q", mem.finished["q1"])
+	}
+}
+
+func TestEditedSubQuestionIsHarvestedAgainOnResume(t *testing.T) {
+	mem := newEvidenceMem()
+	mem.finished = map[string]string{"q1": "The old wording"}
+	plan := Plan{Version: "1", Method: "literature-review", SubQuestions: []SubQuestion{
+		{ID: "q1", Text: "The new wording", Queries: []string{"a"}},
+	}}
+	retriever := &fakeRetriever{hits: []search.Hit{{ChunkIDs: []int64{7}, Passage: "The river rises."}}}
+	fake := &scriptModel{texts: []string{"[]"}}
+	_, err := Harvest(context.Background(), store.ResearchJob{ID: uuidMust(t), Question: "q"}, plan, HarvestDeps{
+		Retriever: retriever, Model: fake, Loader: prompts.Loader{}, Store: mem,
+		Config: HarvestConfig{MaxToolCalls: 1, Concurrency: 1},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mem.finished["q1"] != "The new wording" {
+		t.Fatalf("signature = %q, want the edited text", mem.finished["q1"])
 	}
 }

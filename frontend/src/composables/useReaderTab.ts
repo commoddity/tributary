@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 
 export type ReaderTab = 'read' | 'browse' | 'favourites'
 
@@ -37,14 +37,27 @@ export function initialReaderTab(documentOpen = true): ReaderTab {
   return documentOpen ? 'read' : READER_DEFAULT_TAB
 }
 
+/** Shared tab-switch request, so ChatView can open the panel on Search/Browse. */
+export const readerTabRequest = ref<{ tab: ReaderTab; seq: number }>({ tab: 'browse', seq: 0 })
+
 /** Persist an explicit tab selection so the next visit opens on it. */
 export function saveReaderTab(tab: ReaderTab): void {
   writeTab(tab)
 }
 
+/** Open the reader on a specific tab from outside the panel. */
+export function setReaderTab(tab: ReaderTab): void {
+  writeTab(tab)
+  readerTabRequest.value = { tab, seq: readerTabRequest.value.seq + 1 }
+}
+
 /** Reactive shared tab state for a panel instance. */
 export function useReaderTab(documentOpen = true) {
   const activeTab = ref<ReaderTab>(initialReaderTab(documentOpen))
+
+  watch(readerTabRequest, (request) => {
+    activeTab.value = request.tab
+  })
 
   function selectTab(tab: ReaderTab) {
     activeTab.value = tab

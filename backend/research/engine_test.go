@@ -53,6 +53,7 @@ func TestEngineWalksToDone(t *testing.T) {
 func TestEngineReviewCap(t *testing.T) {
 	mem := newMem()
 	eng := engine(mem, nil)
+	eng.ReviewCaps = &ReviewCaps{GapRounds: 2, RewriteRounds: 3}
 	eng.Steps = map[State]Step{
 		Planning: func(context.Context, store.ResearchJob) (StepResult, error) {
 			return StepResult{Next: AwaitingReview}, nil

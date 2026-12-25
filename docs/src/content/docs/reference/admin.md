@@ -10,7 +10,7 @@ the API answers 403 for any route under `/v1/admin/`.
 
 The panel has a left section nav: **Users**, **Invites**, **Settings**, **Spend**, and
 **Branding**. Beta feedback appears as a disabled placeholder marked available after
-F09. Every section shows inline status and errors without surfacing raw server errors.
+F10. Every section shows inline status and errors without surfacing raw server errors.
 
 ## Users
 

@@ -93,6 +93,42 @@ describe('ResearchPlanGraph', () => {
     wrapper.unmount()
   })
 
+  it('expands the edge hit area across the full space between nodes and glows the arrow', async () => {
+    const wrapper = await mountGraph()
+    const areas = wrapper.findAll('[data-diagram-edge-area]')
+    expect(areas).toHaveLength(2)
+    const first = areas[0]!.element as HTMLElement
+    expect(parseFloat(first.style.width)).toBeGreaterThan(100)
+    expect(parseFloat(first.style.height)).toBeGreaterThan(10)
+    await areas[0]!.trigger('mouseenter')
+    const edge = wrapper.findAll('[data-diagram-edge]')[0]!.element as SVGPathElement
+    expect(edge.getAttribute('stroke')).toBe('#60a5fa')
+    expect((edge.getAttribute('style') ?? '')).toContain('drop-shadow')
+    wrapper.unmount()
+  })
+
+  it('shares hover state between the arrow and its relation box', async () => {
+    const wrapper = await mountGraph()
+    const label = wrapper.find('[data-diagram-label]').element as HTMLElement
+    expect(label.className).not.toContain('border-blue-400')
+
+    await wrapper.findAll('[data-diagram-edge-area]')[0]!.trigger('mouseenter')
+    expect(label.className).toContain('border-blue-400')
+    wrapper.unmount()
+  })
+
+  it('gives the expanded diagram modal a frosted-glass overlay and panel', async () => {
+    const wrapper = await mountGraph()
+    await wrapper.find('[data-testid="research-plan-graph-expand"]').trigger('click')
+    await flushPromises()
+    const modal = document.body.querySelector('[data-testid="research-plan-graph-modal"]') as HTMLElement
+    expect(modal.className).toContain('backdrop-blur-2xl')
+    expect(modal.className).toContain('bg-popover/85')
+    const overlay = modal.parentElement?.querySelector('[data-slot="dialog-overlay"]') as HTMLElement | null
+    expect(overlay?.className).toContain('backdrop-blur-md')
+    wrapper.unmount()
+  })
+
   it('shows the relation why in the tooltip on hovering an edge label', async () => {
     const wrapper = await mountGraph()
     const label = wrapper.find('[data-diagram-label]')

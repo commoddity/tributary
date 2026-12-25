@@ -13,7 +13,8 @@ import (
 
 const approveResearchJob = `-- name: ApproveResearchJob :execrows
 UPDATE research_jobs
-SET state = 'harvesting', updated_at = now()
+SET state = CASE WHEN plan IS NULL OR plan::text = '' THEN 'planning' ELSE 'harvesting' END,
+    updated_at = now()
 WHERE id = $1 AND state = 'awaiting_review'
 `
 
@@ -203,6 +204,15 @@ func (q *Queries) ClaimResearchJobByID(ctx context.Context, arg ClaimResearchJob
 		&i.RangeStated,
 	)
 	return i, err
+}
+
+const clearResearchCheckpoint = `-- name: ClearResearchCheckpoint :exec
+DELETE FROM research_harvests WHERE job_id = $1
+`
+
+func (q *Queries) ClearResearchCheckpoint(ctx context.Context, jobID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, clearResearchCheckpoint, jobID)
+	return err
 }
 
 const clearResearchEvidence = `-- name: ClearResearchEvidence :exec
@@ -678,7 +688,10 @@ func (q *Queries) ListResearchJobs(ctx context.Context, arg ListResearchJobsPara
 }
 
 const matchDocumentByTitleSubstring = `-- name: MatchDocumentByTitleSubstring :many
-SELECT d.id, d.title, d.authors, EXTRACT(YEAR FROM d.published_at)::int AS published_year
+SELECT d.id, d.title, d.authors, EXTRACT(YEAR FROM d.published_at)::int AS published_year,
+  d.kind,
+  COALESCE(d.canonical_url, '')::text AS canonical_url,
+  COALESCE(d.media_url, '')::text AS media_url
 FROM documents d
 WHERE d.title ILIKE '%' || $1::text || '%'
 ORDER BY d.id
@@ -695,6 +708,9 @@ type MatchDocumentByTitleSubstringRow struct {
 	Title         string
 	Authors       []string
 	PublishedYear int32
+	Kind          string
+	CanonicalUrl  string
+	MediaUrl      string
 }
 
 // Candidate documents for a title the plan named loosely.
@@ -723,6 +739,9 @@ func (q *Queries) MatchDocumentByTitleSubstring(ctx context.Context, arg MatchDo
 			&i.Title,
 			&i.Authors,
 			&i.PublishedYear,
+			&i.Kind,
+			&i.CanonicalUrl,
+			&i.MediaUrl,
 		); err != nil {
 			return nil, err
 		}
@@ -855,7 +874,10 @@ func (q *Queries) RenewResearchLease(ctx context.Context, arg RenewResearchLease
 }
 
 const resolveDocumentByTitle = `-- name: ResolveDocumentByTitle :one
-SELECT d.id, d.title, d.authors, EXTRACT(YEAR FROM d.published_at)::int AS published_year
+SELECT d.id, d.title, d.authors, EXTRACT(YEAR FROM d.published_at)::int AS published_year,
+  d.kind,
+  COALESCE(d.canonical_url, '')::text AS canonical_url,
+  COALESCE(d.media_url, '')::text AS media_url
 FROM documents d
 WHERE lower(d.title) = lower($1)
 ORDER BY d.id
@@ -867,6 +889,9 @@ type ResolveDocumentByTitleRow struct {
 	Title         string
 	Authors       []string
 	PublishedYear int32
+	Kind          string
+	CanonicalUrl  string
+	MediaUrl      string
 }
 
 // Turns a titled work the question names into the one document the corpus
@@ -887,6 +912,9 @@ func (q *Queries) ResolveDocumentByTitle(ctx context.Context, title string) (Res
 		&i.Title,
 		&i.Authors,
 		&i.PublishedYear,
+		&i.Kind,
+		&i.CanonicalUrl,
+		&i.MediaUrl,
 	)
 	return i, err
 }
@@ -897,7 +925,9 @@ SELECT d.id,
   d.authors,
   EXTRACT(YEAR FROM d.published_at)::int AS published_year,
   d.kind,
-  COALESCE(s.name, '')::text AS source_name
+  COALESCE(s.name, '')::text AS source_name,
+  COALESCE(d.canonical_url, '')::text AS canonical_url,
+  COALESCE(d.media_url, '')::text AS media_url
 FROM documents d
 LEFT JOIN sources s ON s.id = d.source_id
 WHERE (
@@ -937,6 +967,8 @@ type SearchDocumentsRow struct {
 	PublishedYear int32
 	Kind          string
 	SourceName    string
+	CanonicalUrl  string
+	MediaUrl      string
 }
 
 // Finds works for the plan checkpoint's Sources control.
@@ -985,6 +1017,8 @@ func (q *Queries) SearchDocuments(ctx context.Context, arg SearchDocumentsParams
 			&i.PublishedYear,
 			&i.Kind,
 			&i.SourceName,
+			&i.CanonicalUrl,
+			&i.MediaUrl,
 		); err != nil {
 			return nil, err
 		}
@@ -1050,15 +1084,14 @@ func (q *Queries) SetResearchScope(ctx context.Context, arg SetResearchScopePara
 const stopResearchJob = `-- name: StopResearchJob :execrows
 UPDATE research_jobs
 SET state = 'awaiting_review', lease_until = NULL, leased_by = '',
-    evidence_count = 0, error = '', review_rounds = 0,
-    attempts = 0, attempt_state = '', updated_at = now()
+    error = '', attempts = 0, attempt_state = '', updated_at = now()
 WHERE id = $1
   AND state IN ('planning', 'harvesting', 'writing', 'reviewing')
 `
 
 // A stop is the human's pause, not an ending: the plan goes back to review so the
-// reader can change it and start again. Only a runnable job can be stopped, because
-// awaiting_review is already stopped and a finished job has nothing to release.
+// reader can change it and resume. Completed harvests, evidence, evidence count and
+// review rounds are preserved so an unchanged plan picks up where it left off.
 func (q *Queries) StopResearchJob(ctx context.Context, id pgtype.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, stopResearchJob, id)
 	if err != nil {

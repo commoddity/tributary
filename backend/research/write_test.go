@@ -353,6 +353,81 @@ func TestALengthStopAtTheCeilingRetriesWithLowReasoningEffort(t *testing.T) {
 	}
 }
 
+func TestARewriteRevisionWritesAtLowReasoningEffort(t *testing.T) {
+	fake := &scriptModel{repeat: `{"summary":"s","sections":[],"synthesis":null,"contradictions":[],"open_questions":[]}`}
+	deps := WriteDeps{
+		Model:  fake,
+		Loader: prompts.Loader{},
+		Store:  &reportMem{rows: []store.EvidenceRow{{ChunkID: 11, Title: "River Notes", SourceName: "Example Gazette", Quote: "It named a relation."}}},
+	}
+	job := store.ResearchJob{ID: uuid.New(), Question: "Q"}
+	if _, err := Write(context.Background(), job, samplePlan(), 2, deps); err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	if fake.lastReasoning != model.ReasoningEffortLow {
+		t.Fatalf("rewrite reasoning effort = %q, want %q: a high-effort pass can spend the whole output budget thinking",
+			fake.lastReasoning, model.ReasoningEffortLow)
+	}
+}
+
+func TestARewriteRevisionSkipsGroundingRepair(t *testing.T) {
+	bad := `{"summary":"s","sections":[{"sub_question_id":"q1","title":"Argument","paragraphs":["The Act of 1945 raised the rate [11]."],"evidence":[[11]]}],"synthesis":{"paragraphs":[],"evidence":[]},"contradictions":[],"open_questions":[]}`
+	model := &scriptModel{repeat: bad}
+	mem := &reportMem{rows: []store.EvidenceRow{
+		{ChunkID: 11, DocumentID: 1, Title: "A Work", SourceName: "A Source", Quote: "The Act of 1934 raised the rate."},
+	}}
+	_, err := Write(context.Background(), store.ResearchJob{ID: uuidMust(t), Question: "q", Method: "literature-review"}, samplePlan(), 2, WriteDeps{
+		Model: model, Loader: prompts.Loader{}, Store: mem,
+		DraftNotes:  []string{"The evidence does not support this claim: a 1945 rate."},
+		PassageText: func(context.Context, int64) (string, bool) { return "The Act of 1934 raised the rate.", true },
+	})
+	if err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	if model.calls != 1 {
+		t.Fatalf("calls = %d, want 1: a rewrite revision is already guided by review notes and must not pay for a grounding repair", model.calls)
+	}
+}
+
+func TestADraftRepairRunsAtLowReasoningEffort(t *testing.T) {
+	bad := `{"summary":"s","sections":[{"sub_question_id":"q1","title":"Argument","paragraphs":["The Act of 1945 raised the rate [11]."],"evidence":[[11]]}],"synthesis":{"paragraphs":[],"evidence":[]},"contradictions":[],"open_questions":[]}`
+	good := `{"summary":"s","sections":[{"sub_question_id":"q1","title":"Argument","paragraphs":["The Act of 1934 raised the rate [11]."],"evidence":[[11]]}],"synthesis":{"paragraphs":[],"evidence":[]},"contradictions":[],"open_questions":[]}`
+	fake := &effortRecordingModel{texts: []string{bad, good}}
+	mem := &reportMem{rows: []store.EvidenceRow{
+		{ChunkID: 11, DocumentID: 1, Title: "A Work", SourceName: "A Source", Quote: "The Act of 1934 raised the rate."},
+	}}
+	if _, err := Write(context.Background(), store.ResearchJob{ID: uuidMust(t), Question: "q", Method: "literature-review"}, samplePlan(), 1, WriteDeps{
+		Model: fake, Loader: prompts.Loader{}, Store: mem,
+		PassageText: func(context.Context, int64) (string, bool) { return "The Act of 1934 raised the rate.", true },
+	}); err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	if len(fake.efforts) != 2 {
+		t.Fatalf("calls = %d, want a draft and one grounding repair", len(fake.efforts))
+	}
+	if fake.efforts[1] != model.ReasoningEffortLow {
+		t.Fatalf("repair reasoning effort = %q, want %q", fake.efforts[1], model.ReasoningEffortLow)
+	}
+}
+
+type effortRecordingModel struct {
+	texts   []string
+	efforts []model.ReasoningEffort
+}
+
+func (m *effortRecordingModel) Generate(_ context.Context, req model.GenerateRequest) (model.GenerateResponse, error) {
+	m.efforts = append(m.efforts, req.ReasoningEffort)
+	text := ""
+	if len(m.efforts) <= len(m.texts) {
+		text = m.texts[len(m.efforts)-1]
+	}
+	return model.GenerateResponse{Text: text, Provider: "fake", Model: "fake"}, nil
+}
+
+func (m *effortRecordingModel) Stream(context.Context, model.GenerateRequest) (model.Stream, error) {
+	return nil, model.ErrNotConfigured
+}
+
 type bigEvidenceStore struct{ reviewStore }
 
 func (bigEvidenceStore) EvidenceRows(context.Context, uuid.UUID) ([]store.EvidenceRow, error) {

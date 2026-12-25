@@ -3,6 +3,7 @@ package research
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -25,9 +26,11 @@ func (f TraceFunc) traced(
 		return m
 	}
 	attempt := 0
-	return tracedModel(m, func(req model.GenerateRequest, resp model.GenerateResponse, err error) {
+	return tracedModel(m, func(started time.Time, req model.GenerateRequest, resp model.GenerateResponse, err error) {
 		attempt++
 		event := e
+		event.StartedAt = started
+		event.FinishedAt = time.Now().UTC()
 		payload := tracePayload{
 			Prompt: promptOf(req), Answer: resp.Text, Finish: resp.FinishReason,
 			Usage: resp.Usage, Attempt: attempt,
@@ -40,7 +43,7 @@ func (f TraceFunc) traced(
 	})
 }
 
-func tracedModel(m model.Model, rec func(model.GenerateRequest, model.GenerateResponse, error)) model.Model {
+func tracedModel(m model.Model, rec func(time.Time, model.GenerateRequest, model.GenerateResponse, error)) model.Model {
 	if m == nil {
 		return nil
 	}
@@ -49,12 +52,13 @@ func tracedModel(m model.Model, rec func(model.GenerateRequest, model.GenerateRe
 
 type traceModel struct {
 	inner model.Model
-	rec   func(model.GenerateRequest, model.GenerateResponse, error)
+	rec   func(time.Time, model.GenerateRequest, model.GenerateResponse, error)
 }
 
 func (m *traceModel) Generate(ctx context.Context, req model.GenerateRequest) (model.GenerateResponse, error) {
+	started := time.Now().UTC()
 	resp, err := m.inner.Generate(ctx, req)
-	m.rec(req, resp, err)
+	m.rec(started, req, resp, err)
 	return resp, err
 }
 

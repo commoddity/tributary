@@ -42,6 +42,17 @@ const total = ref(0)
 const page = ref(0)
 const scrolled = ref(0)
 
+/** contextQuery is the relevance query derived from the active research context. */
+const contextQuery = ref('')
+/** relevanceActive is true while the browse panel is showing context relevance. */
+const relevanceActive = ref(false)
+/** userClearedRelevance records that the reader cleared the default relevance query. */
+const userClearedRelevance = ref(false)
+/** userEditedQuery records that the reader typed their own search query. */
+const userEditedQuery = ref(false)
+/** resolvedFocus maps focus-work titles to full corpus document cards. */
+const resolvedFocus = ref<Record<string, BrowseDocument>>({})
+
 watch(kind, (value) => write('kind', value))
 watch(query, (value) => write('query', value))
 
@@ -53,5 +64,8 @@ export function restoreBrowseState(): void {
 
 /** Search/browse state kept across tab switches so results survive leaving the tab. */
 export function useBrowseState() {
-  return { kind, query, sort, documents, total, page, scrolled }
+  return {
+    kind, query, sort, documents, total, page, scrolled,
+    contextQuery, relevanceActive, userClearedRelevance, userEditedQuery, resolvedFocus,
+  }
 }

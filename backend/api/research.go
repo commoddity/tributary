@@ -44,10 +44,13 @@ type ResearchRunner interface {
 	Cancel(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
 	// Stop pauses a running job and puts its plan back under review.
 	Stop(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
+	// ClearCheckpoint discards preserved reading for a stopped job.
+	ClearCheckpoint(ctx context.Context, owner string, id uuid.UUID) error
 	EditPlan(ctx context.Context, owner string, id uuid.UUID, instruction, method string) (research.View, string, error)
 	// SearchSources finds corpus works one page at a time, skipping the works the
 	// reader has already chosen, so a picker can show the true total.
 	SearchSources(ctx context.Context, q research.SourceQuery) (research.SourceSearch, error)
+	PlanningStatus(ctx context.Context, question string, extra research.PlanningStatusContext) []string
 	Subscribe(jobID string) (<-chan research.Event, func())
 	Report(ctx context.Context, owner string, id uuid.UUID) (research.ReportView, error)
 	Export(ctx context.Context, owner string, id uuid.UUID) (report.Report, error)
@@ -63,6 +66,7 @@ type ReportView struct {
 	Sections       []map[string]any
 	Synthesis      []map[string]any
 	Contradictions []map[string]any
+	Glossary       []report.GlossaryEntry
 	OpenQuestions  []string
 	Sources        []map[string]any
 	Partial        bool
@@ -74,12 +78,14 @@ type ResearchHandlers struct {
 	List            http.Handler
 	Methods         http.Handler
 	Sources         http.Handler
+	PlanningStatus  http.Handler
 	Get             http.Handler
 	PatchPlan       http.Handler
 	Edit            http.Handler
 	Approve         http.Handler
 	Cancel          http.Handler
 	Stop            http.Handler
+	ClearCheckpoint http.Handler
 	Events          http.Handler
 	Report          http.Handler
 	ExportMarkdown  http.Handler
@@ -110,12 +116,14 @@ func NewResearch(runner ResearchRunner, log *slog.Logger, opts ...ResearchOption
 		List:            http.HandlerFunc(h.list),
 		Methods:         http.HandlerFunc(h.methods),
 		Sources:         http.HandlerFunc(h.sources),
+		PlanningStatus:  http.HandlerFunc(h.planningStatus),
 		Get:             http.HandlerFunc(h.get),
 		PatchPlan:       http.HandlerFunc(h.patchPlan),
 		Edit:            http.HandlerFunc(h.edit),
 		Approve:         http.HandlerFunc(h.approve),
 		Cancel:          http.HandlerFunc(h.cancel),
 		Stop:            http.HandlerFunc(h.stop),
+		ClearCheckpoint: http.HandlerFunc(h.clearCheckpoint),
 		Events:          http.HandlerFunc(h.events),
 		Report:          http.HandlerFunc(h.report),
 		ExportMarkdown:  http.HandlerFunc(h.exportMarkdown),
@@ -261,8 +269,9 @@ func (h *researchHandler) report(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeJSON(w, http.StatusOK, map[string]any{
 			"summary": view.Summary, "sections": view.Sections, "synthesis": view.Synthesis,
-			"contradictions": view.Contradictions, "open_questions": view.OpenQuestions,
-			"sources": view.Sources, "partial": view.Partial,
+			"contradictions": view.Contradictions, "glossary": view.Glossary,
+			"open_questions": view.OpenQuestions,
+			"sources":        view.Sources, "partial": view.Partial,
 		})
 	}
 }
@@ -513,6 +522,60 @@ func (h *researchHandler) sources(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, found)
 }
 
+func (h *researchHandler) planningStatus(w http.ResponseWriter, r *http.Request) {
+	if h.runner == nil {
+		h.fail(w, http.StatusServiceUnavailable, "not_configured", "research is not configured")
+		return
+	}
+	if _, ok := auth.IdentityFromContext(r.Context()); !ok {
+		h.fail(w, http.StatusUnauthorized, "unauthorized", "missing identity")
+		return
+	}
+	var body struct {
+		Question        string     `json:"question"`
+		Method          string     `json:"method"`
+		FocusWorks      []string   `json:"focus_works"`
+		FocusOnly       bool       `json:"focus_only"`
+		Kinds           []string   `json:"kinds"`
+		IncludeNews     *bool      `json:"include_journalism"`
+		NewsMode        string     `json:"news_mode"`
+		PublishedAfter  *time.Time `json:"published_after"`
+		PublishedBefore *time.Time `json:"published_before"`
+		RangeStated     *bool      `json:"range_stated"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxResearchBody)).Decode(&body); err != nil {
+		h.fail(w, http.StatusBadRequest, "invalid_json", "request body must be valid JSON")
+		return
+	}
+	extra := research.PlanningStatusContext{
+		Method:     body.Method,
+		FocusWorks: body.FocusWorks,
+		FocusOnly:  body.FocusOnly,
+	}
+	if len(body.Kinds) > 0 || body.NewsMode != "" || body.IncludeNews != nil ||
+		body.PublishedAfter != nil || body.PublishedBefore != nil || body.RangeStated != nil {
+		scope, err := h.runner.ResolveJobScopeRequest(r.Context(), research.JobScopeRequest{
+			Kinds:             body.Kinds,
+			IncludeJournalism: body.IncludeNews,
+			NewsMode:          body.NewsMode,
+			PublishedAfter:    body.PublishedAfter,
+			PublishedBefore:   body.PublishedBefore,
+			RangeStated:       body.RangeStated,
+		})
+		if err == nil {
+			extra.Scope = scope
+		}
+	}
+	flavour := h.runner.PlanningStatus(r.Context(), body.Question, extra)
+	if flavour == nil {
+		flavour = []string{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"flavour":     flavour,
+		"flavour_key": "planning",
+	})
+}
+
 func (h *researchHandler) patchPlan(w http.ResponseWriter, r *http.Request) {
 	if h.runner == nil {
 		h.fail(w, http.StatusServiceUnavailable, "not_configured", "research is not configured")
@@ -630,6 +693,34 @@ func (h *researchHandler) cancel(w http.ResponseWriter, r *http.Request) {
 
 func (h *researchHandler) stop(w http.ResponseWriter, r *http.Request) {
 	h.move(w, r, "stopped", h.stopOne)
+}
+
+func (h *researchHandler) clearCheckpoint(w http.ResponseWriter, r *http.Request) {
+	if h.runner == nil {
+		h.fail(w, http.StatusServiceUnavailable, "not_configured", "research is not configured")
+		return
+	}
+	id, ok := auth.IdentityFromContext(r.Context())
+	if !ok {
+		h.fail(w, http.StatusUnauthorized, "unauthorized", "missing identity")
+		return
+	}
+	jobID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+		return
+	}
+	switch err := h.runner.ClearCheckpoint(r.Context(), h.owner(id), jobID); {
+	case errors.Is(err, research.ErrNotFound):
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+	case errors.Is(err, store.ErrWrongState):
+		h.fail(w, http.StatusConflict, "wrong_state", "only a plan awaiting review can clear its reading")
+	case err != nil:
+		h.failWithLog(w, http.StatusInternalServerError, "internal", "internal error", err, "checkpoint_clear_failed")
+	default:
+		h.log.Info("research", "outcome", "checkpoint_cleared", "job_id", jobID.String())
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 func (h *researchHandler) approveOne(ctx context.Context, owner string, id uuid.UUID) (research.View, error) {
@@ -860,6 +951,8 @@ func researchJSON(view research.View) map[string]any {
 		"error_message":   failureSentence(view),
 		"plan_revision":   view.PlanRevision,
 		"conversation_id": conversationID(view),
+		"evidence_count":  view.Evidence,
+		"review_rounds":   view.ReviewRounds,
 	}
 	if scope := scopeJSON(view.Scope); scope != nil {
 		out["scope"] = scope

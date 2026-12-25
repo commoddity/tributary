@@ -67,6 +67,11 @@ def main() -> int:
             "tool_input": {"file_path": str(tmp)},
             "tool_output": "{}",
         }
+        after = {
+            "hook_event_name": "afterFileEdit",
+            "file_path": str(tmp),
+            "edits": [{"old_string": "package probe\n", "new_string": "package probe\n"}],
+        }
 
         if run(good).get("permission") != "allow":
             print(f"FAIL good comment was not allowed: {run(good)}", file=sys.stderr)
@@ -80,6 +85,41 @@ def main() -> int:
         tmp.write_text("package probe\n\nfunc f() {\n\t// walks every item\n}\n", encoding="utf-8")
         if not run(post).get("additional_context"):
             print(f"FAIL postToolUse did not inject context: {run(post)}", file=sys.stderr)
+            failed += 1
+        if not run(after).get("additional_context"):
+            print(f"FAIL afterFileEdit did not inject context: {run(after)}", file=sys.stderr)
+            failed += 1
+        large = "package probe\n\n" + ("var n = 1\n" * 20000)
+        if len(large.encode()) < 131072:
+            print("FAIL large fixture is under the Linux argv limit", file=sys.stderr)
+            failed += 1
+        large_good = {
+            "hook_event_name": "preToolUse",
+            "tool_name": "Write",
+            "tool_input": {"file_path": str(tmp), "contents": large},
+        }
+        large_bad = {
+            "hook_event_name": "preToolUse",
+            "tool_name": "Write",
+            "tool_input": {
+                "file_path": str(tmp),
+                "contents": large + "func f() {\n\t// walks every item\n}\n",
+            },
+        }
+        if run(large_good).get("permission") != "allow":
+            print(f"FAIL large payload was not allowed: {run(large_good)}", file=sys.stderr)
+            failed += 1
+        if run(large_bad).get("permission") != "deny":
+            print(f"FAIL large payload with an in-body comment was not denied: {run(large_bad)}", file=sys.stderr)
+            failed += 1
+        tmp.write_text(large + "func f() {\n\t// walks every item\n}\n", encoding="utf-8")
+        large_after = {
+            "hook_event_name": "afterFileEdit",
+            "file_path": str(tmp),
+            "edits": [{"old_string": "var n = 1\n", "new_string": "var n = 2\n"}],
+        }
+        if not run(large_after).get("additional_context"):
+            print(f"FAIL large afterFileEdit did not inject context: {run(large_after)}", file=sys.stderr)
             failed += 1
     finally:
         try:

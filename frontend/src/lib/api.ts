@@ -96,6 +96,7 @@ export type ResearchTurnPayload = {
     added_by_reader?: boolean;
   }[];
   relations?: { from: string; to: string; relation: string; sentence: string; why?: string }[];
+  glossary?: { term: string; definition: string }[];
   method?: string;
   version?: string;
   state?: string;
@@ -104,6 +105,7 @@ export type ResearchTurnPayload = {
     /** The work or period this section speaks for, when the server sent one. */
     identity?: string;
     identity_kind?: 'work' | 'period' | 'sub_question';
+    lens?: 'principal_tension' | 'both_sides' | 'what_would_shift' | 'evidence_supports' | 'remains_to_test';
     blocks: { text: string; footnotes: number[] }[];
   }[];
   synthesis?: { text: string; footnotes: number[] }[];
@@ -122,12 +124,21 @@ export type ResearchTurnPayload = {
   scoped?: boolean;
   /** The reader's own choice to search only the named works, which scoped reports. */
   focus_only?: boolean;
+  /** Works the reader excluded from the research, by title. */
+  excluded_works?: string[];
   expect?: {
     title: string;
     author?: string;
     year?: number;
     in_corpus: boolean;
   }[];
+  /** Suggested focus works the corpus search found, split into books and articles. */
+  focus_suggestions?: {
+    books?: { title: string; author?: string; year?: number; kind?: string; url?: string; in_corpus?: boolean; why?: string; score?: number }[];
+    articles?: { title: string; author?: string; year?: number; kind?: string; url?: string; in_corpus?: boolean; why?: string; score?: number }[];
+    loading?: boolean;
+    none_reason?: string;
+  };
   continues?: string;
   /** True on a report that merges every earlier report in the thread. */
   compiled?: boolean;
@@ -142,6 +153,12 @@ export type ResearchTurnPayload = {
   unsupported?: string[];
   /** The items the report finished with still open, which its card lists. */
   unresolved?: string[];
+  /** True on the progress turn that records a reader stopping the job. */
+  stopped?: boolean;
+  /** How many sub-questions finished before the stop. */
+  reading?: number;
+  /** How many passages were kept before the stop. */
+  evidence?: number;
 };
 
 export type ConversationDetail = {
@@ -463,6 +480,7 @@ export type BrowseDocument = {
   canonical_url?: string;
   media_url?: string;
   favourited_at?: string | null;
+  score?: number;
 };
 
 export type BrowseResponse = {
@@ -470,9 +488,10 @@ export type BrowseResponse = {
   total: number;
   page: number;
   per_page: number;
+  resolved?: BrowseDocument[];
 };
 
-export type BrowseSort = 'date_desc' | 'date_asc' | 'author' | 'publication' | 'title';
+export type BrowseSort = 'date_desc' | 'date_asc' | 'author' | 'publication' | 'title' | 'relevance';
 
 export async function listDocuments(input: {
   q?: string;
@@ -480,6 +499,7 @@ export async function listDocuments(input: {
   sort?: BrowseSort;
   page?: number;
   limit?: number;
+  resolve?: string[];
 } = {}): Promise<BrowseResponse> {
   const params = new URLSearchParams();
   if (input.q && input.q.trim() !== '') params.set('q', input.q.trim());
@@ -487,6 +507,9 @@ export async function listDocuments(input: {
     if (kind) params.append('kind', kind);
   }
   if (input.sort && input.sort !== 'date_desc') params.set('sort', input.sort);
+  for (const title of input.resolve ?? []) {
+    if (title.trim() !== '') params.append('resolve', title.trim());
+  }
   if (input.page !== undefined) params.set('page', String(input.page));
   if (input.limit !== undefined) params.set('limit', String(input.limit));
   const q = params.toString();

@@ -81,6 +81,8 @@ type simpleWriteDraft struct {
 		ChunkID int64  `json:"chunk_id"`
 		Text    string `json:"text"`
 	} `json:"works"`
+	Contradictions []draftContradiction `json:"contradictions"`
+	OpenQuestions  []string             `json:"open_questions"`
 }
 
 func simpleRetrievalKinds(scope []string) []string {
@@ -311,6 +313,12 @@ func (s *Service) writeSimpleAnswer(ctx context.Context, job store.ResearchJob, 
 	if len(rep.Sections) == 0 {
 		return report.Report{}, nil
 	}
+	for _, contradiction := range draft.Contradictions {
+		if built, ok := buildContradiction(c, contradiction); ok {
+			rep.Contradictions = append(rep.Contradictions, built)
+		}
+	}
+	appendOpenQuestions(&rep, c, draft.OpenQuestions)
 	rep.Sources = c.sources()
 	return rep, nil
 }
@@ -380,9 +388,6 @@ func (s *Service) simpleRetrievalStep(ctx context.Context, job store.ResearchJob
 				return StepResult{}, err
 			}
 		}
-	}
-	if err := s.reportTurn(ctx, job, rep); err != nil && s.Log != nil {
-		s.Log.Warn("research_conversation", "outcome", "failed", "operation", "report_turn", "job_id", job.ID.String())
 	}
 	if s.Hub != nil {
 		s.Hub.Publish(job.ID.String(), Event{Name: "progress", Detail: map[string]any{

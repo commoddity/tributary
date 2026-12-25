@@ -28,6 +28,12 @@
         "matcher": "Write|StrReplace|Edit|MultiEdit",
         "timeout": 10
       }
+    ],
+    "afterFileEdit": [
+      {
+        "command": ".cursor/hooks/comment-guard.sh",
+        "timeout": 10
+      }
     ]
   }
 }

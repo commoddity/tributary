@@ -25,7 +25,9 @@ const emit = defineEmits<{
 }>()
 
 const context: CitationContext = {
-  citations: props.citations,
+  get citations() {
+    return props.citations
+  },
   open: (citation) => emit('open', citation),
 }
 provide(citationContextKey, context)
@@ -38,6 +40,8 @@ const placement = computed(() =>
     columns.value,
   ),
 )
+
+const openQuestions = computed(() => props.payload.open_questions ?? [])
 
 function disagreementsOf(column: WorkColumn) {
   return placement.value.byWork.get(column.work) ?? []
@@ -154,6 +158,19 @@ function titleOf(column: WorkColumn, section: ReportSection): string {
             :href="citeHref(n)"
           />
           <span v-if="item.note" class="text-muted-foreground block text-xs italic">{{ item.note }}</span>
+        </li>
+      </ul>
+    </SectionHeading>
+
+    <SectionHeading
+      v-if="openQuestions.length > 0"
+      title="Still open"
+      note="Questions this comparison could not settle with the works it read."
+      data-testid="comparison-open-questions-heading"
+    >
+      <ul class="mt-2 flex flex-col gap-1.5 text-sm" data-testid="comparison-open-questions">
+        <li v-for="(question, index) in openQuestions" :key="index">
+          {{ question }}
         </li>
       </ul>
     </SectionHeading>

@@ -34,6 +34,7 @@ func TestLoad(t *testing.T) {
 		SearchKeep: 12, SearchMaxPerDocument: 3, SearchMaxPerSource: 4, SearchMaxQueryBytes: 2000,
 		ChatContextBudgetTokens: 16000, ChatMinPassages: 3,
 		ResearchJobBudgetUSD: 0.25, ResearchLeaseTTL: 30 * time.Second,
+		ResearchGapRoundCap: 0, ResearchRewriteRoundCap: 1,
 		ResearchWriterThinking: "on", ResearchReviewerThinking: "on",
 		ReadingTranscriptPad: 120 * time.Second,
 		DisplayFullText:      policy.QuotesOnly, DisplayQuoteWords: policy.DefaultQuoteWords,
@@ -245,6 +246,13 @@ func TestLoad(t *testing.T) {
 			yaml: "research:\n  job_budget_usd: 0.5\n  lease_ttl: 45s\n",
 			want: with(func(c *Config) { c.ResearchJobBudgetUSD = 0.5; c.ResearchLeaseTTL = 45 * time.Second }),
 		},
+		{
+			name: "research review caps",
+			yaml: "research:\n  gap_round_cap: 1\n  rewrite_round_cap: 0\n",
+			want: with(func(c *Config) { c.ResearchGapRoundCap = 1; c.ResearchRewriteRoundCap = 0 }),
+		},
+		{name: "research gap cap negative", yaml: "research:\n  gap_round_cap: -1\n", errHas: []string{"config: invalid research.gap_round_cap"}},
+		{name: "research rewrite cap too high", yaml: "research:\n  rewrite_round_cap: 9\n", errHas: []string{"config: invalid research.rewrite_round_cap"}},
 		{name: "research budget too small", yaml: "research:\n  job_budget_usd: 0.01\n", errHas: []string{"config: invalid research.job_budget_usd"}, errNot: "0.01"},
 		{name: "research lease too long", yaml: "research:\n  lease_ttl: 121s\n", errHas: []string{"config: invalid research.lease_ttl"}},
 		{

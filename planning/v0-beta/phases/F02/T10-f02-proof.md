@@ -192,7 +192,7 @@ Binding choices:
 
 ### Out of scope
 
-- Home-server corpus stack (F03), docs reorganization (F08), VPS deployment (F07),
+- Home-server corpus stack (F03), docs reorganization (F09), VPS deployment (F08),
   cosign signing beyond GitHub attestations, automated private-deployment updates.
 
 ## Commits

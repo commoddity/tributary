@@ -1,0 +1,189 @@
+import { computed, ref, watch, type Ref } from 'vue'
+
+import { continueReportConfig } from '@/lib/continue-modal-config'
+import { aimKind } from '@/lib/follow-up-aims'
+import type { CitationPayload, ResearchTurnPayload } from '@/lib/api'
+
+export function useFollowUpContinue(deps: {
+  messages: Ref<{
+    id: string
+    role: 'user' | 'assistant'
+    content: string
+    citations: CitationPayload[]
+    kind?: string
+    payload?: ResearchTurnPayload
+  }[]>
+  hidden: () => boolean
+  activePlan: Ref<{ payload?: ResearchTurnPayload } | null>
+  dockOpen: Ref<boolean>
+}) {
+  const { messages, hidden, activePlan, dockOpen } = deps
+
+  const followUpAction = ref<'clarify' | 'further'>('further')
+  const aims = ref<string[]>([])
+  const focusWorks = ref<string[]>([])
+  const focusOnly = ref(false)
+  const continueSidebarOpen = ref(false)
+  const savedContinueOpen = ref(false)
+
+  const latestReportJobId = computed(() => {
+    for (let i = messages.value.length - 1; i >= 0; i--) {
+      const message = messages.value[i]
+      if (message?.kind === 'research_report' && message.payload?.job_id) {
+        return message.payload.job_id
+      }
+    }
+    return ''
+  })
+
+  const followUpReport = computed(() => {
+    for (let i = messages.value.length - 1; i >= 0; i--) {
+      const message = messages.value[i]
+      if (message?.kind === 'research_report' && message.payload?.job_id) {
+        return message.payload
+      }
+    }
+    return undefined
+  })
+
+  const latestReportMethod = computed(() => followUpReport.value?.method ?? '')
+  const isSimpleRetrievalReport = computed(() => latestReportMethod.value === 'simple-retrieval')
+
+  const stillOpen = computed(() => followUpReport.value?.open_questions ?? [])
+  const reportGaps = computed(() => followUpReport.value?.contradictions ?? [])
+
+  const dockContext = computed<'none' | 'setup' | 'plan' | 'continue'>(() => {
+    if (hidden()) return 'none'
+    if (activePlan.value !== null) return 'plan'
+    if (latestReportJobId.value !== '') {
+      if (!isSimpleRetrievalReport.value) return 'continue'
+      return stillOpen.value.length > 0 || reportGaps.value.length > 0 ? 'continue' : 'none'
+    }
+    return 'setup'
+  })
+
+  const reportCitations = computed<CitationPayload[]>(() => {
+    for (let i = messages.value.length - 1; i >= 0; i--) {
+      const message = messages.value[i]
+      if (message?.kind === 'research_report' && message.payload?.job_id) {
+        return message.citations
+      }
+    }
+    return []
+  })
+
+  function aimsBlock(): string {
+    const disagreements = aims.value.filter((aim) => aimKind(aim) === 'disagreement')
+    const questions = aims.value.filter((aim) => aimKind(aim) === 'open_question')
+    const blocks: string[] = []
+    if (disagreements.length > 0) {
+      blocks.push(`Resolve these disagreements from the earlier report:\n${disagreements.map((aim) => `- ${aim}`).join('\n')}`)
+    }
+    if (questions.length > 0) {
+      blocks.push(`Please address these open questions:\n${questions.map((aim) => `- ${aim}`).join('\n')}`)
+    }
+    return blocks.join('\n\n')
+  }
+
+  function questionText(typed: string): string {
+    const base = typed.trim()
+    if (aims.value.length === 0) {
+      return base
+    }
+    const framed = aimsBlock()
+    return base === '' ? framed : `${base}\n\n${framed}`
+  }
+
+  watch(
+    followUpReport,
+    () => {
+      aims.value = []
+      focusWorks.value = []
+      focusOnly.value = false
+      followUpAction.value = 'further'
+    },
+    { immediate: true },
+  )
+
+  function addFocusWork(title: string) {
+    const trimmed = title.trim()
+    if (trimmed === '' || focusWorks.value.includes(trimmed)) {
+      return
+    }
+    focusWorks.value = [...focusWorks.value, trimmed]
+    followUpAction.value = 'further'
+  }
+
+  function removeFocusWork(title: string) {
+    focusWorks.value = focusWorks.value.filter((work) => work !== title)
+  }
+
+  function openContinueFromReport() {
+    followUpAction.value = 'further'
+    continueSidebarOpen.value = false
+    dockOpen.value = true
+  }
+
+  function saveAndCloseContinue() {
+    dockOpen.value = false
+    continueSidebarOpen.value = false
+  }
+
+  const continueDockDisabled = computed(
+    () => dockContext.value === 'continue' && followUpAction.value === 'clarify',
+  )
+
+  watch(continueDockDisabled, (disabled) => {
+    if (disabled) {
+      savedContinueOpen.value = dockOpen.value
+      if (dockOpen.value) dockOpen.value = false
+      return
+    }
+    if (savedContinueOpen.value) {
+      dockOpen.value = true
+      savedContinueOpen.value = false
+    }
+  })
+
+  watch(dockOpen, (open) => {
+    if (!open) continueSidebarOpen.value = false
+  })
+
+  const addTarget = computed<'setup' | 'plan' | 'continue' | ''>(() => {
+    if (
+      dockContext.value === 'continue' &&
+      followUpAction.value === 'further' &&
+      continueReportConfig(latestReportMethod.value).showFocusWorks
+    ) {
+      return 'continue'
+    }
+    if (dockContext.value === 'plan') return 'plan'
+    if (dockContext.value === 'setup') return 'setup'
+    return ''
+  })
+
+  return {
+    dockContext,
+    followUpAction,
+    aims,
+    focusWorks,
+    focusOnly,
+    continueSidebarOpen,
+    savedContinueOpen,
+    latestReportJobId,
+    followUpReport,
+    latestReportMethod,
+    isSimpleRetrievalReport,
+    stillOpen,
+    reportGaps,
+    reportCitations,
+    aimsBlock,
+    questionText,
+    addFocusWork,
+    removeFocusWork,
+    openContinueFromReport,
+    saveAndCloseContinue,
+    continueDockDisabled,
+    addTarget,
+  }
+}

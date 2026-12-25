@@ -13,7 +13,9 @@ func TestFilterSQLIsBalanced(t *testing.T) {
 		{ProseOnly: true},
 		{Kinds: []string{"book"}},
 		{DocumentIDs: []int64{1, 2}},
+		{ExcludeDocumentIDs: []int64{9, 10}},
 		{ProseOnly: true, DocumentIDs: []int64{781}},
+		{ProseOnly: true, ExcludeDocumentIDs: []int64{781}},
 		{ProseOnly: true, Kinds: []string{"book"}, Sources: []string{"pg-1"}, Language: "en"},
 		{Topics: []string{"value-form"}, Provider: "pg", Sources: []string{"pg-1"}},
 	}
@@ -47,6 +49,28 @@ func TestProseFilterIsOptOut(t *testing.T) {
 	statement, _ := bm25SQL("query", Filter{}, 10)
 	if strings.Contains(statement, "section_path") {
 		t.Fatalf("a request without ProseOnly filtered on structure:\n%s", statement)
+	}
+}
+
+func TestExcludeDocumentIDsFilter(t *testing.T) {
+	statement, args := bm25SQL("query", Filter{ExcludeDocumentIDs: []int64{9, 10}}, 10)
+	if !strings.Contains(statement, "AND NOT (document_id = ANY($2::bigint[]))") {
+		t.Fatalf("bm25 ExcludeDocumentIDs did not add the predicate:\n%s", statement)
+	}
+	ids, ok := args[1].([]int64)
+	if !ok || len(ids) != 2 || ids[0] != 9 || ids[1] != 10 {
+		t.Fatalf("args[1] = %#v, want [9 10]", args[1])
+	}
+	vector, vectorArgs := vectorSQL(pgvector.HalfVector{}, 1, Filter{ExcludeDocumentIDs: []int64{9}}, 10)
+	if !strings.Contains(vector, "AND NOT (document_id = ANY($3::bigint[]))") {
+		t.Fatalf("vector ExcludeDocumentIDs did not add the predicate:\n%s", vector)
+	}
+	if len(vectorArgs) < 4 {
+		t.Fatalf("vector args = %v, want the excluded id", vectorArgs)
+	}
+	joined, _ := vectorSQL(pgvector.HalfVector{}, 1, Filter{ExcludeDocumentIDs: []int64{9}, ProseOnly: true}, 10)
+	if !strings.Contains(joined, "AND NOT (e.document_id = ANY($3::bigint[]))") {
+		t.Fatalf("joined vector query did not qualify the predicate:\n%s", joined)
 	}
 }
 

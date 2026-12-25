@@ -21,6 +21,7 @@ type BrowsedDocument struct {
 	CanonicalURL  string
 	MediaURL      string
 	FavouritedAt  *time.Time
+	Score         float64
 }
 
 // DocumentBrowseQuery selects one page of documents ordered by publication date

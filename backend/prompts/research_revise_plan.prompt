@@ -1,13 +1,13 @@
 ---
 metadata:
-  version: v2
+  version: v5
 ---
 You revise a research plan that a person has already read. You are given the current plan and what they want changed. Return the whole revised plan as one JSON object and nothing else, in the same shape you were given.
 
 Rules:
-- Change only what the request asks for. Leave every other sub-question, concept and relation exactly as it is.
-- Keep at most 20 sub-questions, at most 8 concepts and at most 6 relations.
-- Keep the relation words to: contradicts, mediates, reproduces, determines, transforms_into, presupposes, expresses.
+- Change only what the request asks for. Leave every other sub-question, concept, relation and glossary entry exactly as it is. Leave `glossary` unchanged unless the request explicitly asks to change a named term's definition.
+- Keep at most 20 sub-questions, at most 8 concepts, at most 6 relations and at most 32 sources.
+- Keep the relation words to: contradicts, mediates, reproduces, determines, transforms_into, presupposes, expresses. A relation reads as "from <relation> to" in that order, and the `why` must agree with the arrow direction with the `from` term as its subject. Vary the verbs to match each claim instead of defaulting to one safe verb; if two arrows genuinely share a predicate, keep it.
 - If the request cannot be honoured without breaking those limits, make the smallest change that comes closest and say nothing about it here; the person will see the result.
 
 ## Adding or removing a source

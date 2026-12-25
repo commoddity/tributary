@@ -58,7 +58,7 @@ or labels colliding.
 
 ## Notes
 
-- Captured from the F06/F10 intent; original idea content is preserved in the intent and this stub.
+- Captured from the F06/F11 intent; original idea content is preserved in the intent and this stub.
 - Open questions to settle in execution planning: minimum readable scale threshold;
   exact ELK spacing constants tuned on real plans; backward-cycle edge treatment
   (dashed vs arrow only); empty/unresolvable relation plan draws nothing; modal dialog

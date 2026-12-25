@@ -80,11 +80,11 @@ describe('ResearchScopePanel', () => {
     wrapper.unmount()
   })
 
-  it('leaves the composer under the blur, so only the app chrome stays crisp', async () => {
+  it('lifts the open strip above the blur so the composer stays crisp', async () => {
     const wrapper = mountPanel()
     await openPanel(wrapper)
     const strip = wrapper.get('[data-testid="scope-panel-strip"]')
-    expect(strip.classes()).not.toContain('z-40')
+    expect(strip.classes()).toContain('z-40')
     const overlay = body('scope-panel-overlay') as HTMLElement
     expect(overlay.className).toContain('z-30')
     wrapper.unmount()
@@ -483,50 +483,40 @@ describe('ResearchScopePanel', () => {
     wrapper.unmount()
   })
 
-  it('offers a way to add a work, so a comparison can be satisfied', async () => {
+  it('asks the view to open the right-side panel when the reader chooses works', async () => {
     const wrapper = mountPanel({ method: 'compare-sources' })
     await openPanel(wrapper)
     expect(body('scope-panel-blocked')?.textContent).toContain('two works')
 
     ;(body('scope-choose-works') as HTMLElement).click()
     await flushPromises()
-    expect(body('works-dialog')).not.toBeNull()
+    expect(wrapper.emitted('browseSources')).toBeTruthy()
+    expect(wrapper.emitted('searchSources')).toBeUndefined()
+    wrapper.unmount()
+  })
 
-    const search = body('works-dialog-search') as HTMLInputElement
-    search.value = 'Uneven'
-    search.dispatchEvent(new Event('input'))
-    await flushPromises()
-    ;(body('works-dialog-search-button') as HTMLElement).click()
-    await vi.waitFor(() => {
-      expect(wrapper.emitted('searchSources')?.[0]).toEqual(['Uneven', ['article', 'book'], 1])
+  it('reads the shared works draft the view supplies, so sidebar picks land here', async () => {
+    const wrapper = mountPanel({
+      method: 'literature-review',
+      worksDraft: ['A Study of Uneven Growth'],
+      workKindsDraft: { 'A Study of Uneven Growth': 'book' },
     })
-
-    await wrapper.setProps({ sourceResults: [{ id: 781, title: 'A Study of Uneven Growth' }] })
-    await flushPromises()
-    ;(body('works-dialog-result') as HTMLElement).click()
-    await flushPromises()
-    expect(wrapper.emitted('save')).toBeUndefined()
+    await openPanel(wrapper)
     expect(body('scope-works-chosen')?.textContent).toContain('A Study of Uneven Growth')
+    ;(body('scope-save') as HTMLElement).click()
+    await flushPromises()
+    const emitted = wrapper.emitted('save') as [[{ works: string[] }]]
+    expect(emitted[0][0].works).toEqual(['A Study of Uneven Growth'])
     wrapper.unmount()
   })
 
   it('warns that a chosen book goes when Books is deselected', async () => {
-    const wrapper = mountPanel({ method: 'literature-review' })
+    const wrapper = mountPanel({
+      method: 'literature-review',
+      works: ['A Book Of Essays'],
+      workKinds: { 'A Book Of Essays': 'book' },
+    })
     await openPanel(wrapper)
-    ;(body('scope-choose-works') as HTMLElement).click()
-    await flushPromises()
-    await wrapper.setProps({ sourceResults: [{ id: 9, title: 'A Book Of Essays', kind: 'book' }] })
-    await flushPromises()
-    const search = body('works-dialog-search') as HTMLInputElement
-    search.value = 'essays'
-    search.dispatchEvent(new Event('input'))
-    await flushPromises()
-    ;(body('works-dialog-search-button') as HTMLElement).click()
-    await vi.waitFor(() => expect(wrapper.emitted('searchSources')).toBeTruthy())
-    ;(body('works-dialog-result') as HTMLElement).click()
-    await flushPromises()
-    ;(body('works-dialog-done') as HTMLElement).click()
-    await flushPromises()
 
     const books = Array.from(document.querySelectorAll('[data-testid="scope-kind-pill"]'))
       .find((pill) => pill.textContent?.trim() === 'Books') as HTMLElement
@@ -543,22 +533,12 @@ describe('ResearchScopePanel', () => {
   })
 
   it('warns about the media type on the other side too, so articles get the same sentence', async () => {
-    const wrapper = mountPanel({ method: 'literature-review' })
+    const wrapper = mountPanel({
+      method: 'literature-review',
+      works: ['A News Piece'],
+      workKinds: { 'A News Piece': 'article' },
+    })
     await openPanel(wrapper)
-    ;(body('scope-choose-works') as HTMLElement).click()
-    await flushPromises()
-    await wrapper.setProps({ sourceResults: [{ id: 11, title: 'A News Piece', kind: 'article' }] })
-    await flushPromises()
-    const search = body('works-dialog-search') as HTMLInputElement
-    search.value = 'piece'
-    search.dispatchEvent(new Event('input'))
-    await flushPromises()
-    ;(body('works-dialog-search-button') as HTMLElement).click()
-    await vi.waitFor(() => expect(wrapper.emitted('searchSources')).toBeTruthy())
-    ;(body('works-dialog-result') as HTMLElement).click()
-    await flushPromises()
-    ;(body('works-dialog-done') as HTMLElement).click()
-    await flushPromises()
 
     const articles = Array.from(document.querySelectorAll('[data-testid="scope-kind-pill"]'))
       .find((pill) => pill.textContent?.trim() === 'Articles') as HTMLElement
@@ -643,22 +623,19 @@ describe('ResearchScopePanel', () => {
     wrapper.unmount()
   })
 
-  it('keeps a chosen work out of the results rather than offering it twice', async () => {
+  it('removes a chosen work from the shared draft and emits the updated list', async () => {
     const wrapper = mountPanel({
-      method: 'compare-sources',
-      works: ['A Study of Uneven Growth'],
-      sourceResults: [{ id: 781, title: 'A Study of Uneven Growth' }],
+      method: 'literature-review',
+      works: ['A Book Of Essays'],
+      worksDraft: ['A Book Of Essays'],
+      workKindsDraft: { 'A Book Of Essays': 'book' },
     })
     await openPanel(wrapper)
-    ;(body('scope-choose-works') as HTMLElement).click()
+    const chosen = body('scope-works-chosen') as HTMLElement
+    expect(chosen.textContent).toContain('A Book Of Essays')
+    ;(chosen.querySelector('button') as HTMLElement).click()
     await flushPromises()
-    const search = body('works-dialog-search') as HTMLInputElement
-    search.value = 'Uneven'
-    search.dispatchEvent(new Event('input'))
-    await flushPromises()
-    ;(body('works-dialog-search-button') as HTMLElement).click()
-    await vi.waitFor(() => expect(wrapper.emitted('searchSources')).toBeTruthy())
-    expect(body('works-dialog-result')).toBeNull()
+    expect(wrapper.emitted('update:worksDraft')?.at(-1)).toEqual([[]])
     wrapper.unmount()
   })
 

@@ -133,7 +133,8 @@ func TestReviewLoopCanRevisitWriting(t *testing.T) {
 	var writes int
 	eng := &Engine{
 		Backend: StoreBackend{Store: st}, BudgetUSD: 5, Lease: 30 * time.Second,
-		Steps: map[State]Step{},
+		ReviewCaps: &ReviewCaps{GapRounds: 2, RewriteRounds: 3},
+		Steps:      map[State]Step{},
 	}
 	eng.Steps[Planning] = func(context.Context, store.ResearchJob) (StepResult, error) {
 		return StepResult{Next: AwaitingReview}, nil

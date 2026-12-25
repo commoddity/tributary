@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { watch } from 'vue'
-import { BookOpenIcon } from '@lucide/vue'
+import { ref, watch } from 'vue'
+import { BookOpenIcon, Maximize2Icon } from '@lucide/vue'
 
 import ReaderPanel from '@/components/ReaderPanel.vue'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import ReaderBrowseTab from '@/components/ReaderBrowseTab.vue'
 import ReaderFavouritesTab from '@/components/ReaderFavouritesTab.vue'
 import FavouriteStar from '@/components/FavouriteStar.vue'
@@ -18,11 +19,21 @@ const props = defineProps<{
   charEnd?: number
   startMs?: number
   navigation?: 'external' | 'local'
+  /** addTarget names the active context the + button on cards adds a work to. */
+  addTarget?: 'setup' | 'plan' | 'continue' | ''
+  /** addedTitles are titles already staged in the active context, shown as added. */
+  addedTitles?: string[]
+  excludedTitles?: string[]
+  /** relevanceQuery is the context-derived query that seeds the Browse tab. */
+  relevanceQuery?: string
 }>()
 
 const emit = defineEmits<{
   navigate: [sectionPath: string[]]
   openDocument: [document: BrowseDocument]
+  addWork: [title: string, kind?: string]
+  excludeWork: [title: string]
+  removeWork: [title: string]
 }>()
 
 const tabs: { key: ReaderTab; label: string }[] = [
@@ -69,6 +80,13 @@ function onRemoved(id: number) {
 function onToggleRead() {
   if (props.documentId === null || busy.value) return
   void toggle(props.documentId)
+}
+
+const fullscreenOpen = ref(false)
+
+function openFullscreen() {
+  if (props.documentId === null) return
+  fullscreenOpen.value = true
 }
 </script>
 
@@ -137,12 +155,24 @@ function onToggleRead() {
           @navigate="emit('navigate', $event)"
         >
           <template #header-action>
-            <FavouriteStar
-              :active="isCurrentFavourite"
-              :label="isCurrentFavourite ? 'Remove from favourites' : 'Save to favourites'"
-              testid="reader-favourite-toggle"
-              @click="onToggleRead"
-            />
+            <span class="flex items-center gap-1">
+              <FavouriteStar
+                :active="isCurrentFavourite"
+                :label="isCurrentFavourite ? 'Remove from favourites' : 'Save to favourites'"
+                testid="reader-favourite-toggle"
+                @click="onToggleRead"
+              />
+              <button
+                type="button"
+                class="hover:bg-muted inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium"
+                aria-label="Open passage full screen"
+                title="Open passage full screen"
+                data-testid="reader-fullscreen-toggle"
+                @click="openFullscreen"
+              >
+                <Maximize2Icon aria-hidden="true" class="size-3.5" />
+              </button>
+            </span>
           </template>
         </ReaderPanel>
       </template>
@@ -156,7 +186,14 @@ function onToggleRead() {
       role="tabpanel"
       aria-label="Search and browse"
       data-testid="reader-tabpanel-browse"
+      :add-target="addTarget"
+      :added-titles="addedTitles"
+      :excluded-titles="excludedTitles"
+      :relevance-query="relevanceQuery"
       @open-document="openDocument"
+      @add-work="(title, kind) => emit('addWork', title, kind)"
+      @exclude-work="emit('excludeWork', $event)"
+      @remove-work="emit('removeWork', $event)"
     />
 
     <!-- Tab 3: Favourites -->
@@ -165,8 +202,60 @@ function onToggleRead() {
       role="tabpanel"
       aria-label="Favourites"
       data-testid="reader-tabpanel-favourites"
+      :add-target="addTarget"
+      :added-titles="addedTitles"
+      :excluded-titles="excludedTitles"
       @open-document="openDocument"
+      @add-work="(title, kind) => emit('addWork', title, kind)"
+      @exclude-work="emit('excludeWork', $event)"
+      @remove-work="emit('removeWork', $event)"
       @removed="onRemoved"
     />
   </div>
+
+  <Dialog :open="fullscreenOpen" @update:open="fullscreenOpen = $event">
+    <DialogContent
+      class="flex h-dvh max-h-dvh w-screen max-w-none flex-col gap-0 rounded-none p-0 sm:max-w-none"
+      overlay-class="bg-background/80 backdrop-blur-md"
+      data-testid="reader-fullscreen-dialog"
+    >
+      <DialogTitle class="sr-only">Read passage full screen</DialogTitle>
+      <div
+        class="mx-auto flex h-full min-h-0 w-full max-w-3xl flex-col overflow-y-auto px-4 py-4 sm:px-6"
+        data-testid="reader-fullscreen-body"
+      >
+        <div class="mb-2 flex shrink-0 items-center justify-between gap-2">
+          <p class="text-muted-foreground text-xs tracking-[0.12em] uppercase">Read</p>
+          <button
+            type="button"
+            class="hover:bg-muted inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium"
+            aria-label="Close full screen reader"
+            data-testid="reader-fullscreen-close"
+            @click="fullscreenOpen = false"
+          >
+            Close
+          </button>
+        </div>
+        <ReaderPanel
+          :document-id="documentId"
+          :chunk-id="chunkId"
+          :section-path="sectionPath"
+          :char-start="charStart"
+          :char-end="charEnd"
+          :start-ms="startMs"
+          :navigation="navigation"
+          @navigate="emit('navigate', $event)"
+        >
+          <template #header-action>
+            <FavouriteStar
+              :active="isCurrentFavourite"
+              :label="isCurrentFavourite ? 'Remove from favourites' : 'Save to favourites'"
+              testid="reader-fullscreen-favourite-toggle"
+              @click="onToggleRead"
+            />
+          </template>
+        </ReaderPanel>
+      </div>
+    </DialogContent>
+  </Dialog>
 </template>

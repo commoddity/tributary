@@ -25,8 +25,8 @@ import (
 // EvidenceStore is the persistence a harvest needs.
 type EvidenceStore interface {
 	SaveEvidence(ctx context.Context, jobID uuid.UUID, e store.Evidence) error
-	FinishHarvest(ctx context.Context, jobID uuid.UUID, subQuestion string, kept, dropped int) error
-	FinishedHarvests(ctx context.Context, jobID uuid.UUID) ([]string, error)
+	FinishHarvest(ctx context.Context, jobID uuid.UUID, subQuestion, signature string, kept, dropped int) error
+	FinishedHarvests(ctx context.Context, jobID uuid.UUID) (map[string]string, error)
 	CountEvidence(ctx context.Context, jobID uuid.UUID) (int, error)
 	ListEvidence(ctx context.Context, jobID uuid.UUID) ([]store.EvidenceRow, error)
 }
@@ -85,11 +85,12 @@ type HarvestDeps struct {
 	// for a self-review's gaps.
 	Gaps []string
 	// SkipRerank keeps harvest searches on fused order. See HarvestConfig.
-	SkipRerank bool
-	Scope      *SubQuestionScope
-	ExtraWorks []int64
-	Config     HarvestConfig
-	Log        *slog.Logger
+	SkipRerank         bool
+	Scope              *SubQuestionScope
+	ExtraWorks         []int64
+	ExcludeDocumentIDs []int64
+	Config             HarvestConfig
+	Log                *slog.Logger
 	// Emit receives progress for the SSE stream. Nil is fine.
 	Emit             func(event string, detail map[string]any)
 	StandingQuestion string
@@ -97,6 +98,7 @@ type HarvestDeps struct {
 	// leaves a joined hit's quote dropped rather than blamed on its first chunk.
 	ChunkTexts func(ctx context.Context, ids []int64) (map[int64]string, error)
 	Trace      TraceFunc
+	Ledger     *passageLedger
 }
 
 // TargetedHarvest runs only the gaps a self-review listed. It reuses the
@@ -106,9 +108,14 @@ func TargetedHarvest(ctx context.Context, job store.ResearchJob, plan Plan, gaps
 	return Harvest(ctx, job, plan, d)
 }
 
+func subQuestionSignature(sub SubQuestion) string {
+	return strings.TrimSpace(sub.Text)
+}
+
 // Harvest runs one bounded research pass per sub-question and stores what each
-// sub-agent kept. A sub-question a previous run finished is skipped, so a
-// restart resumes rather than repeating.
+// sub-agent kept. A sub-question a previous run finished for the same text is
+// skipped, so a restart or a resume after stop picks up where it left off and an
+// edited line is harvested again.
 func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDeps) (HarvestResult, error) {
 	if d.Retriever == nil || d.Model == nil || d.Store == nil {
 		return HarvestResult{}, errors.New("research: harvest is not configured")
@@ -120,13 +127,20 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 	if cfg.WallTime <= 0 {
 		cfg.WallTime = DefaultHarvest().WallTime
 	}
-	done := map[string]bool{}
 	harvests, err := d.Store.FinishedHarvests(ctx, job.ID)
 	if err != nil {
 		return HarvestResult{}, err
 	}
-	for _, id := range harvests {
-		done[id] = true
+	done := map[string]bool{}
+	for id, sig := range harvests {
+		if sig == "" {
+			done[id] = true
+			continue
+		}
+		done[id+"\x00"+sig] = true
+	}
+	alreadyDone := func(sub SubQuestion) bool {
+		return done[sub.ID] || done[sub.ID+"\x00"+subQuestionSignature(sub)]
 	}
 	methodBody, glossary := "", map[string]string{}
 	if d.Method != nil {
@@ -142,6 +156,7 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 		}
 		subs = scoped
 	}
+	totalQuestions := len(subs)
 	if len(d.Gaps) > 0 {
 		subs = make([]SubQuestion, 0, len(d.Gaps))
 		for i, gap := range d.Gaps {
@@ -162,8 +177,15 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 	if cfg.Concurrency > 0 {
 		g.SetLimit(cfg.Concurrency)
 	}
+	for i := range subs {
+		subs[i].Index = i + 1
+		subs[i].Total = totalQuestions
+	}
+	if d.Ledger == nil {
+		d.Ledger = newPassageLedger()
+	}
 	for _, sub := range subs {
-		if done[sub.ID] {
+		if alreadyDone(sub) {
 			mu.Lock()
 			out.Answered = append(out.Answered, sub.ID)
 			mu.Unlock()
@@ -184,11 +206,12 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 				if d.Emit != nil {
 					d.Emit("progress", map[string]any{
 						"job_id": job.ID.String(), "sub_question": sub.ID, "failed": true, "text": sub.Text,
+						"sub_question_text": sub.Text, "sub_question_index": sub.Index, "sub_question_total": sub.Total,
 					})
 				}
 				return nil
 			}
-			if err := d.Store.FinishHarvest(gctx, job.ID, sub.ID, kept, dropped); err != nil {
+			if err := d.Store.FinishHarvest(gctx, job.ID, sub.ID, subQuestionSignature(sub), kept, dropped); err != nil {
 				return err
 			}
 			d.logInfo("research_harvest", "outcome", "sub_question", "job_id", job.ID.String(),
@@ -196,7 +219,8 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 			if d.Emit != nil {
 				d.Emit("progress", map[string]any{
 					"job_id": job.ID.String(), "sub_question": sub.ID, "kept": kept, "dropped": dropped,
-					"text": sub.Text,
+					"text": sub.Text, "sub_question_text": sub.Text,
+					"sub_question_index": sub.Index, "sub_question_total": sub.Total,
 				})
 			}
 			mu.Lock()
@@ -233,11 +257,207 @@ func (d HarvestDeps) step(job store.ResearchJob, sub SubQuestion, phase, text st
 	}
 	detail := map[string]any{
 		"job_id": job.ID.String(), "sub_question": sub.ID, "phase": phase, "text": text,
+		"sub_question_text": sub.Text, "sub_question_index": sub.Index, "sub_question_total": sub.Total,
 	}
 	for key, value := range extra {
 		detail[key] = value
 	}
 	d.Emit("progress", detail)
+}
+
+// truncateAtSentence cuts body to maxRunes at the last sentence boundary that fits,
+// falling back to the hard cap only when no boundary exists.
+func truncateAtSentence(body string, maxRunes int) string {
+	runes := []rune(body)
+	if len(runes) <= maxRunes {
+		return body
+	}
+	for i := maxRunes - 1; i >= 0; i-- {
+		switch runes[i] {
+		case '.', '!', '?':
+			return string(runes[:i+1])
+		}
+	}
+	return string(runes[:maxRunes])
+}
+
+type passageLedger struct {
+	mu      sync.Mutex
+	emitted map[int64]bool
+	pending []search.Hit
+}
+
+func newPassageLedger() *passageLedger {
+	return &passageLedger{emitted: map[int64]bool{}}
+}
+
+func (l *passageLedger) offer(hits []search.Hit, texts map[int64]string, max int) []map[string]any {
+	if l == nil {
+		return readingPassages(hits, texts)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	queued := make(map[int64]bool, len(l.pending))
+	for _, hit := range l.pending {
+		if len(hit.ChunkIDs) > 0 {
+			queued[hit.ChunkIDs[0]] = true
+		}
+	}
+	fresh := make([]search.Hit, 0, len(hits)+len(l.pending))
+	for _, hit := range hits {
+		if len(hit.ChunkIDs) == 0 || l.emitted[hit.ChunkIDs[0]] || queued[hit.ChunkIDs[0]] {
+			continue
+		}
+		queued[hit.ChunkIDs[0]] = true
+		fresh = append(fresh, hit)
+	}
+	l.pending = append(fresh, l.pending...)
+	return l.takeLocked(texts, max)
+}
+
+func (l *passageLedger) takeLocked(texts map[int64]string, max int) []map[string]any {
+	if len(l.pending) == 0 {
+		return nil
+	}
+	unseen := make([]search.Hit, 0, len(l.pending))
+	for _, hit := range l.pending {
+		if len(hit.ChunkIDs) == 0 || l.emitted[hit.ChunkIDs[0]] {
+			continue
+		}
+		unseen = append(unseen, hit)
+	}
+	l.pending = unseen
+	if len(unseen) == 0 {
+		return nil
+	}
+	previews, picked := readingPassagesFor(unseen, texts, max)
+	for _, hit := range picked {
+		if len(hit.ChunkIDs) > 0 {
+			l.emitted[hit.ChunkIDs[0]] = true
+		}
+	}
+	if len(picked) > 0 {
+		l.pending = removeChunks(unseen, picked)
+	}
+	return previews
+}
+
+func removeChunks(hits, picked []search.Hit) []search.Hit {
+	used := make(map[int64]bool, len(picked))
+	for _, hit := range picked {
+		if len(hit.ChunkIDs) > 0 {
+			used[hit.ChunkIDs[0]] = true
+		}
+	}
+	out := make([]search.Hit, 0, len(hits))
+	for _, hit := range hits {
+		if len(hit.ChunkIDs) > 0 && used[hit.ChunkIDs[0]] {
+			continue
+		}
+		out = append(out, hit)
+	}
+	return out
+}
+
+func (l *passageLedger) next(texts map[int64]string, max int) []map[string]any {
+	if l == nil {
+		return nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.takeLocked(texts, max)
+}
+
+func (d HarvestDeps) previewShortlist(ctx context.Context, job store.ResearchJob, sub SubQuestion, hits []search.Hit, query string) map[int64]string {
+	texts := d.chunkTexts(ctx, hits)
+	extra := map[string]any{"found": len(hits), "query": query}
+	if previews := d.Ledger.offer(hits, texts, maxReadingPassages); len(previews) > 0 {
+		extra["passages"] = previews
+	}
+	d.step(job, sub, "shortlisting", fmt.Sprintf(
+		"Found %d passages; choosing which are worth reading in full", len(hits),
+	), extra)
+	return texts
+}
+
+func (d HarvestDeps) previewPending(job store.ResearchJob, sub SubQuestion, texts map[int64]string) {
+	if d.Emit == nil || d.Ledger == nil {
+		return
+	}
+	if previews := d.Ledger.next(texts, maxReadingPassages); len(previews) > 0 {
+		d.step(job, sub, "shortlisting", fmt.Sprintf("Considering %d more passages", len(previews)), map[string]any{
+			"found": len(previews), "passages": previews,
+		})
+	}
+}
+
+func readingPassages(chosen []search.Hit, texts map[int64]string) []map[string]any {
+	out, _ := readingPassagesFor(chosen, texts, maxReadingPassages)
+	return out
+}
+
+const maxReadingPassages = 3
+
+func readingPassagesFor(chosen []search.Hit, texts map[int64]string, maxPassages int) ([]map[string]any, []search.Hit) {
+	const maxChars = 1200
+	out := make([]map[string]any, 0, maxPassages)
+	seenChunk := map[int64]bool{}
+	perWork := map[string][]search.Hit{}
+	order := make([]string, 0, len(chosen))
+	for _, hit := range chosen {
+		if len(hit.ChunkIDs) > 0 && seenChunk[hit.ChunkIDs[0]] {
+			continue
+		}
+		if len(hit.ChunkIDs) > 0 {
+			seenChunk[hit.ChunkIDs[0]] = true
+		}
+		key := strings.ToLower(strings.TrimSpace(hit.Title))
+		if _, seen := perWork[key]; !seen {
+			order = append(order, key)
+		}
+		perWork[key] = append(perWork[key], hit)
+	}
+	var picked []search.Hit
+	for depth := 0; len(picked) < maxPassages; depth++ {
+		added := false
+		for _, key := range order {
+			if depth >= len(perWork[key]) {
+				continue
+			}
+			picked = append(picked, perWork[key][depth])
+			added = true
+			if len(picked) == maxPassages {
+				break
+			}
+		}
+		if !added {
+			break
+		}
+	}
+	kept := make([]search.Hit, 0, len(picked))
+	for _, hit := range picked {
+		body := hit.Passage
+		if len(hit.ChunkIDs) > 0 {
+			if text := texts[hit.ChunkIDs[0]]; strings.TrimSpace(text) != "" {
+				body = text
+			}
+		}
+		body = strings.Join(strings.Fields(body), " ")
+		if body == "" {
+			continue
+		}
+		body = truncateAtSentence(body, maxChars)
+		entry := map[string]any{"title": strings.TrimSpace(hit.Title), "text": body}
+		if len(hit.ChunkIDs) > 0 {
+			entry["chunk_id"] = hit.ChunkIDs[0]
+		}
+		if authors := hit.Authors; len(authors) > 0 {
+			entry["authors"] = authors
+		}
+		out = append(out, entry)
+		kept = append(kept, hit)
+	}
+	return out, kept
 }
 
 // titlesOf names the distinct works a set of passages came from, for a status
@@ -303,7 +523,8 @@ func (d HarvestDeps) selectedWorkHits(ctx context.Context, job store.ResearchJob
 		extra, err := d.Retriever.Search(ctx, search.SearchRequest{
 			Query: query, Limit: extraWorkCandidates, SkipRerank: d.SkipRerank,
 			DocumentIDs: []int64{docID}, ProseOnly: true, MaxPerDocument: search.MaxPerDocumentUnlimited,
-			Kinds: job.Scope.Kinds, ExcludeNews: newsExcluded(job.Scope), NewsOnly: newsOnly(job.Scope),
+			ExcludeDocumentIDs: d.ExcludeDocumentIDs,
+			Kinds:              job.Scope.Kinds, ExcludeNews: newsExcluded(job.Scope), NewsOnly: newsOnly(job.Scope),
 			PublishedAfter: job.Scope.PublishedAfter, PublishedBefore: job.Scope.PublishedBefore,
 		})
 		if err != nil {
@@ -423,9 +644,10 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 		perWork := shapeFor(plan.Method).everyWorkRead && len(scopeIDs) >= perWorkSearchMin
 		req := search.SearchRequest{
 			Query: query, Limit: candidates, SkipRerank: d.SkipRerank,
-			DocumentIDs: scopeIDs,
-			ProseOnly:   true,
-			Kinds:       job.Scope.Kinds, ExcludeNews: newsExcluded(job.Scope), NewsOnly: newsOnly(job.Scope),
+			DocumentIDs:        scopeIDs,
+			ExcludeDocumentIDs: d.ExcludeDocumentIDs,
+			ProseOnly:          true,
+			Kinds:              job.Scope.Kinds, ExcludeNews: newsExcluded(job.Scope), NewsOnly: newsOnly(job.Scope),
 			PublishedAfter: job.Scope.PublishedAfter, PublishedBefore: job.Scope.PublishedBefore,
 		}
 		if len(scopeIDs) > 0 {
@@ -434,6 +656,7 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 		d.step(job, sub, "searching", fmt.Sprintf("Searching for “%s”", clip(query, 70)), map[string]any{
 			"query": query, "turn": call + 1,
 		})
+		queryStarted := time.Now().UTC()
 		var resp search.SearchResponse
 		var gerr error
 		if perWork {
@@ -441,10 +664,12 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 		} else {
 			resp, gerr = d.Retriever.Search(ctx, req)
 		}
+		queryFinished := time.Now().UTC()
 		if gerr != nil {
 			d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
 				Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: call + 1, Kind: "query",
-				Payload: map[string]any{"query": query, "limit": candidates, "document_ids": scopeIDs, "error": gerr.Error()},
+				Payload:   map[string]any{"query": query, "limit": candidates, "document_ids": scopeIDs, "error": gerr.Error()},
+				StartedAt: queryStarted, FinishedAt: queryFinished,
 			})
 			return kept, dropped, gerr
 		}
@@ -454,23 +679,19 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 				"query": query, "limit": candidates, "document_ids": scopeIDs,
 				"returned": len(resp.Hits),
 			},
+			StartedAt: queryStarted, FinishedAt: queryFinished,
 		})
 		extra := d.selectedWorkHits(ctx, job, query, extraWorks, resp.Hits)
 		resp.Hits = interleavedHits(resp.Hits, extra)
 		if len(extraWorks) > 0 {
-			d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
-				Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: call + 1, Kind: "query",
-				Payload: map[string]any{
-					"query": query, "extra_document_ids": extraWorks,
-					"returned": len(extra), "shown": traceHits(extra),
-				},
-			})
+			recordExtraWorksTrace(ctx, d.Trace, d.Log, job, sub, call+1, query, extraWorks, extra)
 		}
 		if len(resp.Hits) == 0 && len(scopeIDs) > 0 && !strictScope {
 			resp, gerr = d.Retriever.Search(ctx, search.SearchRequest{
 				Query: query, Limit: candidates, SkipRerank: d.SkipRerank,
-				ProseOnly: true,
-				Kinds:     job.Scope.Kinds, ExcludeNews: newsExcluded(job.Scope), NewsOnly: newsOnly(job.Scope),
+				ProseOnly:          true,
+				ExcludeDocumentIDs: d.ExcludeDocumentIDs,
+				Kinds:              job.Scope.Kinds, ExcludeNews: newsExcluded(job.Scope), NewsOnly: newsOnly(job.Scope),
 				PublishedAfter: job.Scope.PublishedAfter, PublishedBefore: job.Scope.PublishedBefore,
 			})
 			if gerr != nil {
@@ -486,9 +707,7 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 			}
 		}
 
-		d.step(job, sub, "shortlisting", fmt.Sprintf(
-			"Found %d passages; choosing which are worth reading in full", len(resp.Hits),
-		), map[string]any{"found": len(resp.Hits), "query": query})
+		shortlistTexts := d.previewShortlist(ctx, job, sub, resp.Hits, query)
 
 		d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
 			Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: call + 1, Kind: "candidates",
@@ -501,6 +720,7 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 		shortlist := shortlistPrompt(prompt, job, sub, method, glossary, query, resp.Hits, d.StandingQuestion, shapeFor(plan.Method).everyWorkRead)
 		budget := shortlistTokens(len(shortlist))
 		zero := 0.0
+		shortlistStarted := time.Now().UTC()
 		choice, gerr := d.Model.Generate(ctx, model.GenerateRequest{
 			Messages:        []model.Message{{Role: "user", Content: shortlist}},
 			MaxTokens:       budget,
@@ -513,7 +733,8 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 		if gerr != nil {
 			d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
 				Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: call + 1, Kind: "shortlist",
-				Payload: map[string]any{"prompt": shortlist, "error": gerr.Error()},
+				Payload:   map[string]any{"prompt": shortlist, "error": gerr.Error()},
+				StartedAt: shortlistStarted, FinishedAt: time.Now().UTC(),
 			})
 			return kept, dropped, gerr
 		}
@@ -534,7 +755,8 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 			if gerr != nil {
 				d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
 					Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: call + 1, Kind: "shortlist",
-					Payload: map[string]any{"prompt": shortlist, "retry": true, "error": gerr.Error()},
+					Payload:   map[string]any{"prompt": shortlist, "retry": true, "error": gerr.Error()},
+					StartedAt: shortlistStarted, FinishedAt: time.Now().UTC(),
 				})
 				return kept, dropped, gerr
 			}
@@ -551,6 +773,7 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 					"prompt": shortlist, "answer": choice.Text, "finish": choice.FinishReason,
 					"usage": choice.Usage, "fallback": traceHits(fallback),
 				},
+				StartedAt: shortlistStarted, FinishedAt: time.Now().UTC(),
 			})
 			if len(fallback) > 0 {
 				readKept, readDropped, readErr := readAndStore(ctx, d, prompt, job, sub, method, glossary, fallback, call+1)
@@ -572,7 +795,11 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 				"prompt": shortlist, "answer": choice.Text, "finish": choice.FinishReason,
 				"usage": choice.Usage, "chosen": traceHits(wanted),
 			},
+			StartedAt: shortlistStarted, FinishedAt: time.Now().UTC(),
 		})
+		if len(wanted) == 0 {
+			d.previewPending(job, sub, shortlistTexts)
+		}
 		if choice.FinishReason == "length" && len(wanted) > 0 {
 			d.logInfo("research_harvest", "outcome", "shortlist_salvaged", "job_id", job.ID.String(),
 				"sub_question", sub.ID, "prompt_chars", len(shortlist), "max_tokens", budget,
@@ -626,11 +853,17 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 	if len(chosen) == 0 {
 		return 0, 0, nil
 	}
-	d.step(job, sub, "reading", fmt.Sprintf("Reading %d %s: %s",
-		len(chosen), plural(len(chosen), "passage", "passages"), titlesOf(chosen)),
-		map[string]any{"reading": len(chosen), "works": titlesOf(chosen)})
 	texts := d.chunkTexts(ctx, chosen)
+	readExtra := map[string]any{
+		"reading": len(chosen), "works": titlesOf(chosen),
+	}
+	if previews := d.Ledger.offer(chosen, texts, maxReadingPassages); len(previews) > 0 {
+		readExtra["passages"] = previews
+	}
+	d.step(job, sub, "reading", fmt.Sprintf("Reading %d %s: %s",
+		len(chosen), plural(len(chosen), "passage", "passages"), titlesOf(chosen)), readExtra)
 	prompt := readPrompt(base, job, sub, method, glossary, chosen, d.StandingQuestion, texts)
+	readStarted := time.Now().UTC()
 	answer, err := d.Model.Generate(ctx, model.GenerateRequest{
 		Messages:   []model.Message{{Role: "user", Content: prompt}},
 		MaxTokens:  readTokens(len(prompt)),
@@ -640,7 +873,8 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 	if err != nil {
 		d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
 			Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: turn, Kind: "read",
-			Payload: map[string]any{"prompt": prompt, "chosen": traceHits(chosen), "error": err.Error()},
+			Payload:   map[string]any{"prompt": prompt, "chosen": traceHits(chosen), "error": err.Error()},
+			StartedAt: readStarted, FinishedAt: time.Now().UTC(),
 		})
 		return 0, 0, err
 	}
@@ -658,7 +892,8 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 		if err != nil {
 			d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
 				Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: turn, Kind: "read",
-				Payload: map[string]any{"prompt": prompt, "chosen": traceHits(chosen), "retry": true, "error": err.Error()},
+				Payload:   map[string]any{"prompt": prompt, "chosen": traceHits(chosen), "retry": true, "error": err.Error()},
+				StartedAt: readStarted, FinishedAt: time.Now().UTC(),
 			})
 			return 0, 0, err
 		}
@@ -670,6 +905,7 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 					"usage": answer.Usage, "chosen": traceHits(chosen), "retry": true,
 					"error": "the evidence answer was cut off at the output budget",
 				},
+				StartedAt: readStarted, FinishedAt: time.Now().UTC(),
 			})
 			return 0, 0, fmt.Errorf("research: the evidence answer was cut off at the output budget; raise it")
 		}
@@ -681,6 +917,7 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 			"prompt": prompt, "answer": answer.Text, "finish": answer.FinishReason,
 			"usage": answer.Usage, "chosen": traceHits(chosen), "parse_error": perr != nil,
 		},
+		StartedAt: readStarted, FinishedAt: time.Now().UTC(),
 	})
 	if perr != nil {
 		return 0, 1, nil
@@ -885,14 +1122,14 @@ const (
 	scopedMaxToolCalls      = 6
 )
 
-// extraWorkCandidates is the window for one selected work, small enough that twelve cannot crowd out the corpus.
+// extraWorkCandidates is the window for one selected work, small enough that 32 cannot crowd out the corpus.
 const extraWorkCandidates = 3
 
 // shortlistClip is how much of each passage stage one shows.
 const shortlistClip = 700
 
 // shortlistBudget bounds the passage text in one shortlist prompt, in characters.
-const shortlistBudget = 12_000
+const shortlistBudget = 24_000
 
 // readBudget bounds the passage text in one stage-two prompt, in characters.
 const readBudget = 14_000
@@ -1036,9 +1273,6 @@ func writeContext(b *strings.Builder, job store.ResearchJob, sub SubQuestion, me
 	}
 }
 
-// parseChunkIDs reads the shortlist answer, taking a truncated array's completed
-// ids and ignoring any the search did not return, so the model cannot introduce
-// a passage.
 func parseChunkIDs(raw string, visible map[int64]search.Hit) []search.Hit {
 	out := make([]search.Hit, 0, maxReadPerTurn)
 	for _, id := range chunkIDsIn(raw) {
@@ -1119,8 +1353,6 @@ func numberEnded(body string, offset int64) bool {
 // maxReadPerTurn bounds stage two, so one turn cannot send a whole book.
 const maxReadPerTurn = 4
 
-// parseEvidence reads the model's JSON array. An answer that is not the array
-// is a dropped turn, not a fatal error, because the loop is bounded anyway.
 func parseEvidence(raw string) ([]evidenceItem, error) {
 	start := strings.Index(raw, "[")
 	end := strings.LastIndex(raw, "]")
@@ -1171,4 +1403,14 @@ func clip(s string, n int) string {
 		return s
 	}
 	return s[:n] + "…"
+}
+
+func recordExtraWorksTrace(ctx context.Context, trace TraceFunc, log *slog.Logger, job store.ResearchJob, sub SubQuestion, turn int, query string, extraWorks []int64, extra []search.Hit) {
+	trace.record(ctx, log, job.ID, TraceEvent{
+		Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: turn, Kind: "query",
+		Payload: map[string]any{
+			"query": query, "extra_document_ids": extraWorks,
+			"returned": len(extra), "shown": traceHits(extra),
+		},
+	})
 }

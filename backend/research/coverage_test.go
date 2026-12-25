@@ -36,6 +36,24 @@ func TestAReportThatNamesBothTermsIsNotAGap(t *testing.T) {
 	}
 }
 
+func TestAParaphrasedRelationTermIsNotAGap(t *testing.T) {
+	plan := Plan{
+		Version: "v1",
+		Method:  "literature-review",
+		Concepts: []Concept{
+			{ID: "c1", Term: "labour", Kind: "concept"},
+			{ID: "c2", Term: "value", Kind: "concept"},
+		},
+		Relations: []Relation{{From: "c1", To: "c2", Relation: "produces", Why: "Labour creates value."}},
+	}
+	gaps := skeletonGaps(plan, reportWithProse(
+		"Labouring workers produce values that circulate as money.",
+	))
+	if len(gaps) != 0 {
+		t.Fatalf("a paraphrase of both terms was still treated as a gap: %+v", gaps)
+	}
+}
+
 func TestAPlanWithNoRelationsHasNoGaps(t *testing.T) {
 	plan := samplePlan()
 	plan.Relations = nil

@@ -71,7 +71,7 @@ modal backed by `GET /v1/usage/me`. Non-chat screens keep their current layout.
 
 ## Notes
 
-- Captured from the F06/F10 intent; original idea content is preserved in the intent and this stub.
+- Captured from the F06/F11 intent; original idea content is preserved in the intent and this stub.
 - Settings menu keeps current items for now (subject, sign out, corpus stats, debug
   when enabled) plus an admin link where permitted; menu reorganization is deferred.
 - Operator supplies the icon-only brand SVG; placeholder is a replaceable copy of the

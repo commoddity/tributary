@@ -35,6 +35,18 @@ the client and section (T02).
 - [ ] Quality bar: the schema integration test, the fake-server client tests, the quote
       verification and the two-web-row footnote test are all present and green.
 - [ ] Gaps found while walking the path are fixed here rather than deferred.
+- [ ] Core rigor proofs from the debug session: a report on a contested political question
+      searches multiple perspective angles and states what is represented/missing (not a
+      one-sided narrative); a staged open-question follow-up that the corpus cannot fill
+      reaches the web leg and either answers with verified quotes or records an honest trail
+      (never a flat uncovered dead end after one raw query); non-Western/Global South and
+      local-language coverage is exercised by a query with the corresponding angle tag.
+- [ ] Contradictions are held open (corpus-vs-web or cross-perspective) and a web quote absent
+      from stored page content is dropped; the reviewer pass flags an overreaching claim.
+- [ ] Source writing shape checked in the proof: work and web explanations vary in sentence
+      count with relevance, and no source repeats the same citation marker on consecutive
+      sentences (a single verified passage is cited once; multiple passages are cited
+      distinctly).
 - [ ] Optional operator step: one real web-search run with an explicit cap. Not run unless the
       operator asks; it needs a key and a paid call.
 
@@ -43,3 +55,5 @@ the client and section (T02).
 - `make verify-all` green.
 - The path is walked by automated tests with fake or scripted models, real retrieval and a fake
   search endpoint.
+- The v0-beta F07 T89 corpus trail and honest no-answer behaviour are exercised alongside the
+  web leg so the two legs share one trail shape.

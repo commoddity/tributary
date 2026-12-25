@@ -197,6 +197,10 @@ components:
                 type: string
                 enum: [work, period, sub_question]
                 description: Which field `identity` was read from, so a client groups sections without parsing a heading.
+              lens:
+                type: string
+                enum: [principal_tension, both_sides, what_would_shift, evidence_supports, remains_to_test]
+                description: Optional suggestion label a follow-up writer put on the section; a suggested reading, never asserted truth.
               blocks:
                 type: array
                 items:
@@ -230,6 +234,13 @@ components:
               evidence_b: {type: integer}
               extra_b: {type: array, items: {type: integer}}
               note: {type: string}
+        glossary:
+          type: array
+          items:
+            type: object
+            properties:
+              term: {type: string}
+              definition: {type: string}
         open_questions:
           type: array
           items: {type: string}
@@ -610,6 +621,25 @@ components:
               canonical_url: {type: string}
               media_url: {type: string}
               favourited_at: {type: [string, "null"], format: date-time}
+              score: {type: number}
+        resolved:
+          type: array
+          description: Focus-work titles resolved to corpus documents, in request order.
+          items:
+            type: object
+            required: [id, title, authors, kind, source_name, published_at]
+            properties:
+              id: {type: integer}
+              title: {type: string}
+              authors: {type: array, items: {type: string}}
+              kind: {type: string}
+              source_name: {type: string}
+              published_at: {type: [string, "null"], format: date-time}
+              date_precision: {type: string}
+              canonical_url: {type: string}
+              media_url: {type: string}
+              favourited_at: {type: [string, "null"], format: date-time}
+              score: {type: number}
         total: {type: integer}
         page: {type: integer}
         per_page: {type: integer}
@@ -1049,7 +1079,13 @@ paths:
       parameters:
         - {name: q, in: query, schema: {type: string}}
         - {name: kind, in: query, style: form, explode: true, schema: {type: array, items: {type: string}}}
-        - {name: sort, in: query, schema: {type: string, enum: [date_desc, date_asc, author, publication, title], default: date_desc}}
+        - {name: sort, in: query, schema: {type: string, enum: [date_desc, date_asc, author, publication, title, relevance], default: date_desc}}
+        - name: resolve
+          in: query
+          style: form
+          explode: true
+          description: Focus-work titles to resolve to corpus documents in the `resolved` list.
+          schema: {type: array, items: {type: string}}
         - {name: page, in: query, schema: {type: integer, minimum: 1, default: 1}}
         - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 64, default: 32}}
       responses:
@@ -1691,6 +1727,85 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+  /v1/research/status:
+    post:
+      summary: Question-specific planning status lines shown while the plan drafts.
+      description: |
+        Runs the quick non-thinking planning status call against the question so
+        the reader sees specific status flavour while the research job is still
+        being created, before the job's event stream exists.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question]
+              properties:
+                question: {type: string, maxLength: 16384}
+                method:
+                  type: string
+                  description: >
+                    The chosen method name, when known, so the status lines can
+                    voice the method and scope step of the reasoning arc. Omitted
+                    when the caller does not know it yet.
+                focus_works:
+                  type: array
+                  items: {type: string}
+                  description: Works the reader pinned to this turn, by title.
+                focus_only:
+                  type: boolean
+                  description: Whether the reader confined the search to those works.
+                kinds:
+                  type: array
+                  items: {type: string}
+                  description: The kinds of work this question may cite.
+                include_journalism:
+                  type: boolean
+                  description: Whether outlets marked as journalism may be cited.
+                news_mode:
+                  type: string
+                  enum: [all, only, exclude]
+                  description: The three-way form of the news choice.
+                published_after:
+                  type: string
+                  format: date-time
+                  description: The earliest publication date the question may read.
+                published_before:
+                  type: string
+                  format: date-time
+                  description: The latest publication date the question may read.
+                range_stated:
+                  type: boolean
+                  description: Whether the reader answered the date question.
+      responses:
+        "200":
+          description: Status lines for the planning phase.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [flavour, flavour_key]
+                properties:
+                  flavour:
+                    type: array
+                    items: {type: string}
+                  flavour_key: {type: string}
+        "400":
+          description: The body is not valid JSON.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
   /v1/research/suggestions:
     get:
       summary: Example questions the empty state offers on a new chat.
@@ -2215,9 +2330,9 @@ paths:
       summary: Stop an active research job and return its plan to review.
       description: >
         A stop is the human's pause, not an ending. The job goes back to
-        `awaiting_review` with the plan it drafted, and the evidence its harvest
-        had read is discarded, because the plan it read for is about to be
-        editable. Use `cancel` to end the job instead.
+        `awaiting_review` with the plan it drafted. Completed harvests, kept
+        evidence and review rounds are preserved so a resumed, unchanged plan
+        picks up where it left off. Use `cancel` to end the job instead.
       parameters:
         - name: id
           in: path
@@ -2246,6 +2361,40 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
         "409":
           description: The job is already finished.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/research/{id}/clear-checkpoint:
+    post:
+      summary: Discard preserved reading for a stopped job.
+      description: >
+        Deletes the harvests, evidence and round counters a stopped job preserved
+        so the next start reads the current plan from the beginning.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "204":
+          description: The preserved reading is discarded.
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: No such job for this caller.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "409":
+          description: The job is not awaiting review.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}

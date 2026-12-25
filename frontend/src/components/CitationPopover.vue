@@ -143,7 +143,7 @@ const open = ref(false)
       <PopoverTrigger as-child>
         <button
           type="button"
-          class="mx-0.5 inline cursor-pointer bg-transparent p-0 text-blue-600 underline-offset-2 [font:inherit] hover:underline focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:text-blue-400"
+          class="reveal-atomic mx-0.5 inline cursor-pointer bg-transparent p-0 text-blue-600 underline-offset-2 [font:inherit] hover:underline focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:text-blue-400"
           :aria-label="triggerLabel"
         >
           {{ label }}

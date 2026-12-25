@@ -12,6 +12,7 @@ import (
 	"github.com/commoddity/tributary/backend/auth"
 	"github.com/commoddity/tributary/backend/contract"
 	"github.com/commoddity/tributary/backend/database/store"
+	"github.com/commoddity/tributary/backend/search"
 )
 
 // DocumentBrowser lists corpus documents for the right panel's browse and
@@ -21,12 +22,14 @@ type DocumentBrowser interface {
 	ListFavourites(ctx context.Context, owner string, sort string, page, per int) (store.DocumentBrowsePage, error)
 	AddFavourite(ctx context.Context, owner string, documentID int64) error
 	RemoveFavourite(ctx context.Context, owner string, documentID int64) error
+	ResolveDocumentTitles(ctx context.Context, titles []string) (map[string]store.DocumentTitle, error)
 }
 
 const (
 	browseDefaultLimit  = 32
 	browseMaxLimit      = 64
-	maxBrowseQueryBytes = 256
+	maxBrowseQueryBytes = 1800
+	maxRelevanceHits    = 60
 )
 
 func knownBrowseKind(s string) bool {
@@ -50,6 +53,7 @@ type browseDocumentJSON struct {
 	CanonicalURL  string     `json:"canonical_url,omitempty"`
 	MediaURL      string     `json:"media_url,omitempty"`
 	FavouritedAt  *time.Time `json:"favourited_at,omitempty"`
+	Score         float64    `json:"score,omitempty"`
 }
 
 type browseResponse struct {
@@ -57,6 +61,7 @@ type browseResponse struct {
 	Total     int64                `json:"total"`
 	Page      int                  `json:"page"`
 	PerPage   int                  `json:"per_page"`
+	Resolved  []browseDocumentJSON `json:"resolved,omitempty"`
 }
 
 func (h *handler) getDocuments(w http.ResponseWriter, r *http.Request) {
@@ -100,14 +105,83 @@ func (h *handler) getDocuments(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	got, err := h.deps.Documents.ListDocumentsBrowse(r.Context(), store.DocumentBrowseQuery{
-		Text: text, Kinds: kinds, Sort: sortKey, Page: page, PerPage: per,
+	var got store.DocumentBrowsePage
+	if sortKey == "relevance" && text != "" {
+		pageGot, err := h.relevanceBrowse(r.Context(), text, kinds, page, per)
+		if err != nil {
+			h.writeSearchErr(w, err)
+			return
+		}
+		got = pageGot
+	} else {
+		if sortKey == "relevance" {
+			sortKey = store.DocumentBrowseSort("")
+		}
+		pageGot, err := h.deps.Documents.ListDocumentsBrowse(r.Context(), store.DocumentBrowseQuery{
+			Text: text, Kinds: kinds, Sort: sortKey, Page: page, PerPage: per,
+		})
+		if err != nil {
+			h.writeStoreErr(w, "documents", err)
+			return
+		}
+		got = pageGot
+	}
+	resp := toBrowseResponse(got, page, per)
+	if titles := q["resolve"]; len(titles) > 0 {
+		resolved, err := h.deps.Documents.ResolveDocumentTitles(r.Context(), titles)
+		if err != nil {
+			h.writeStoreErr(w, "documents", err)
+			return
+		}
+		for _, title := range titles {
+			if doc, found := resolved[strings.TrimSpace(title)]; found {
+				resp.Resolved = append(resp.Resolved, toBrowseDocumentJSON(store.BrowsedDocument{
+					ID: doc.ID, Title: doc.Title, Authors: doc.Author, Kind: contract.Kind(doc.Kind),
+					SourceName: doc.SourceName, CanonicalURL: doc.CanonicalURL, MediaURL: doc.MediaURL,
+				}))
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func (h *handler) relevanceBrowse(ctx context.Context, text string, kinds []string, page, per int) (store.DocumentBrowsePage, error) {
+	if h.deps.Retriever == nil {
+		return store.DocumentBrowsePage{}, &search.Error{Code: search.CodeEmptyQuery}
+	}
+	resp, err := h.deps.Retriever.Search(ctx, search.SearchRequest{
+		Query:          text,
+		Kinds:          kinds,
+		Limit:          maxRelevanceHits,
+		SkipRerank:     true,
+		MaxPerDocument: search.MaxPerDocumentUnlimited,
 	})
 	if err != nil {
-		h.writeStoreErr(w, "documents", err)
-		return
+		return store.DocumentBrowsePage{}, err
 	}
-	writeJSON(w, http.StatusOK, toBrowseResponse(got, page, per))
+	seen := make(map[int64]bool, len(resp.Hits))
+	docs := make([]store.BrowsedDocument, 0, len(resp.Hits))
+	for _, hit := range resp.Hits {
+		if hit.DocumentID == 0 || seen[hit.DocumentID] {
+			continue
+		}
+		seen[hit.DocumentID] = true
+		docs = append(docs, store.BrowsedDocument{
+			ID: hit.DocumentID, Title: hit.Title, Authors: append([]string{}, hit.Authors...),
+			Kind: hit.Kind, SourceName: hit.SourceName, PublishedAt: hit.PublishedAt,
+			DatePrecision: hit.DatePrecision, CanonicalURL: hit.CanonicalURL, Score: hit.Score,
+		})
+	}
+	total := int64(len(docs))
+	start := (page - 1) * per
+	if start > len(docs) {
+		start = len(docs)
+	}
+	end := start + per
+	if end > len(docs) {
+		end = len(docs)
+	}
+	return store.DocumentBrowsePage{Documents: docs[start:end], Total: total}, nil
 }
 
 func (h *handler) getFavourites(w http.ResponseWriter, r *http.Request) {
@@ -155,6 +229,12 @@ func parseBrowseSort(w http.ResponseWriter, h *handler, operation, raw string) (
 	switch raw {
 	case "", "date_desc", "date_asc", "author", "publication", "title":
 		return store.DocumentBrowseSort(raw), true
+	case "relevance":
+		if operation == "documents" {
+			return "relevance", true
+		}
+		h.reject(w, http.StatusBadRequest, operation, "invalid_sort", "sort is invalid")
+		return "", false
 	default:
 		h.reject(w, http.StatusBadRequest, operation, "invalid_sort", "sort is invalid")
 		return "", false
@@ -233,18 +313,23 @@ func (h *handler) writeStoreErr(w http.ResponseWriter, operation string, err err
 	writeAPIError(w, http.StatusInternalServerError, "internal", "internal error")
 }
 
+func toBrowseDocumentJSON(d store.BrowsedDocument) browseDocumentJSON {
+	return browseDocumentJSON{
+		ID: d.ID, Title: d.Title, Authors: append([]string{}, d.Authors...),
+		Kind: string(d.Kind), SourceName: d.SourceName,
+		PublishedAt:   d.PublishedAt,
+		DatePrecision: string(d.DatePrecision),
+		CanonicalURL:  d.CanonicalURL,
+		MediaURL:      d.MediaURL,
+		FavouritedAt:  d.FavouritedAt,
+		Score:         d.Score,
+	}
+}
+
 func toBrowseResponse(page store.DocumentBrowsePage, pageNo, per int) browseResponse {
 	docs := make([]browseDocumentJSON, 0, len(page.Documents))
 	for _, d := range page.Documents {
-		docs = append(docs, browseDocumentJSON{
-			ID: d.ID, Title: d.Title, Authors: append([]string{}, d.Authors...),
-			Kind: string(d.Kind), SourceName: d.SourceName,
-			PublishedAt:   d.PublishedAt,
-			DatePrecision: string(d.DatePrecision),
-			CanonicalURL:  d.CanonicalURL,
-			MediaURL:      d.MediaURL,
-			FavouritedAt:  d.FavouritedAt,
-		})
+		docs = append(docs, toBrowseDocumentJSON(d))
 	}
 	return browseResponse{Documents: docs, Total: page.Total, Page: pageNo, PerPage: per}
 }

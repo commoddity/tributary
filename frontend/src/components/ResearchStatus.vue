@@ -1,51 +1,64 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { Shimmer } from '@/components/ai-elements/shimmer'
+import {
+  planRowTitle,
+  planningStatusText,
+  researchLabel,
+  reviewRowTitle,
+  writingRowTitle,
+  type ResearchPlanShape,
+  type ResearchProgressFacts,
+} from '@/lib/research-narration'
 
 const props = defineProps<{
   state: string
-  /** Sub-questions finished so far, and how many there are in total. */
   finished?: number
   total?: number
-  /** The sub-question being worked on now, when the stream named one. */
   current?: string
-  /** questions are the plan's lines, in order, so a node can say what it stands for. */
   questions?: string[]
-  /** revision is which write of the report is running, so a rewrite says so. */
   revision?: number
-  /** The reason a job stopped, when it did. */
   error?: string
+  plan?: ResearchPlanShape | null
+  facts?: ResearchProgressFacts | null
+  startedAt?: number
+  pinnedBar?: boolean
+  question?: string
+  method?: string
 }>()
 
-/** rev is the revision being worked on, defaulting to the first draft. */
 const rev = computed(() => Math.max(props.revision ?? 1, 1))
+
+const input = computed(() => ({
+  state: props.state,
+  finished: props.finished ?? 0,
+  total: props.total ?? 0,
+  current: props.current ?? '',
+  questions: props.questions ?? [],
+  plan: props.plan,
+  facts: props.facts,
+  revision: rev.value,
+  method: props.method || props.plan?.method,
+}))
 
 const label = computed(() => {
   switch (props.state) {
     case 'planning':
-      return 'Working out how to answer this…'
+      return researchLabel(input.value) || `${planningStatusText(input.value.method)}…`
     case 'awaiting_review':
-      return 'The plan is ready to read.'
-    case 'harvesting': {
-      const total = props.total ?? 0
-      const finished = Math.min(props.finished ?? 0, total)
-      if (total > 0) {
-        return `Reading the corpus — ${finished} of ${total} questions done…`
-      }
-      return 'Reading the corpus…'
-    }
+      return 'The plan is ready to read. You may make changes to any of the questions or ideas by clicking Modify Research Plan below.'
+    case 'harvesting':
+      return researchLabel(input.value) || 'Reading the corpus…'
     case 'writing':
-      return rev.value > 1
-        ? `Rewriting the report from what it read — version ${rev.value}…`
-        : 'Writing the report from what it read…'
+      return researchLabel(input.value) || 'Writing the report from what it read…'
     case 'reviewing':
-      return `Checking version ${rev.value} of the report for gaps and overreach…`
+      return researchLabel(input.value) || `Checking version ${rev.value} of the report…`
     case 'switching':
-      return 'Reworking the plan for the new method…'
+      return researchLabel(input.value) || 'Reworking the plan for the new method…'
     case 'editing':
-      return 'Applying your change to the plan…'
+      return researchLabel(input.value) || 'Applying your change to the plan…'
     case 'done':
       return 'Done.'
     case 'failed':
@@ -70,57 +83,205 @@ const running = computed(
     props.state === 'editing',
 )
 
-const steps = computed(() => {
-  if (failed.value) {
-    return 0
-  }
-  return Math.max(0, props.total ?? 0)
-})
-const done = computed(() => Math.min(props.finished ?? 0, steps.value))
-
-const indeterminate = computed(() => steps.value === 0)
-
-/** showBar is true whenever work is happening or has been counted, and never failed. */
-const showBar = computed(() => running.value || steps.value > 0)
-
-/** questionFor is what a node stands for. The plan's own line where the service has it,
- * because "question 4" tells a reader nothing about what is being read. */
-function questionFor(step: number): string {
-  const line = props.questions?.[step - 1]
-  if (line !== undefined && line.trim() !== '') {
-    return line.trim()
-  }
-  return `Question ${step} of ${steps.value}`
+type FlowNode = {
+  key: string
+  title: string
+  detail: string
 }
 
-/** detail is the second line: the question being answered now, or what the stage is doing
- * when no single question names it. */
-const detail = computed(() => {
-  if (props.state === 'harvesting') {
-    const line = props.questions?.[Math.min(props.finished ?? 0, Math.max(steps.value - 1, 0))]
-    if (line !== undefined && line.trim() !== '') {
-      return line.trim()
+const subQuestions = computed(() => {
+  const lines = props.questions ?? []
+  if (lines.length > 0) return lines
+  return props.plan?.sub_questions?.map((sub) => sub.text) ?? []
+})
+
+const subCount = computed(() => Math.max(0, props.total ?? subQuestions.value.length))
+
+const flowNodes = computed<FlowNode[]>(() => {
+  if (failed.value) return []
+  const nodes: FlowNode[] = []
+  const asked = (props.question ?? '').trim()
+  nodes.push({
+    key: 'plan',
+    title: planRowTitle(props.plan, subCount.value, asked),
+    detail: asked !== '' ? `The plan reads: ${asked}` : 'Work out the plan and its sub-questions.',
+  })
+  const count = subCount.value
+  for (let step = 1; step <= count; step++) {
+    const line = subQuestions.value[step - 1]
+    const text = line !== undefined && line.trim() !== '' ? line.trim() : `Sub-question ${step}`
+    nodes.push({
+      key: `sub-${step}`,
+      title: `Sub-question ${step}`,
+      detail: text,
+    })
+  }
+  nodes.push({
+    key: 'write',
+    title: writingRowTitle(rev.value, props.plan, subCount.value),
+    detail: 'Write the report from the passages the harvest kept.',
+  })
+  nodes.push({
+    key: 'review',
+    title: reviewRowTitle(rev.value, props.plan),
+    detail: 'Check the draft against its own evidence and send it back if a claim is unsupported.',
+  })
+  return nodes
+})
+
+const activeKey = computed(() => {
+  switch (props.state) {
+    case 'planning':
+    case 'switching':
+    case 'editing':
+    case 'awaiting_review':
+      return 'plan'
+    case 'harvesting': {
+      const done = Math.min(props.finished ?? 0, subCount.value)
+      const step = Math.min(done + 1, Math.max(1, subCount.value))
+      return `sub-${step}`
     }
-    return props.current ?? ''
+    case 'writing':
+      return 'write'
+    case 'reviewing':
+    case 'done':
+      return 'review'
+    default:
+      return ''
   }
+})
+
+const completedUpTo = computed(() => {
+  if (failed.value) return 0
+  const nodes = flowNodes.value
+  if (props.state === 'done') return nodes.length
+  if (props.state === 'awaiting_review') return 1
+  if (props.state === 'planning' || props.state === 'switching' || props.state === 'editing') return 0
+  if (props.state === 'writing') return 1 + subCount.value
+  if (props.state === 'reviewing') return nodes.length - 1
+  const active = nodes.findIndex((node) => node.key === activeKey.value)
+  if (active === -1) return Math.min(props.finished ?? 0, subCount.value)
+  if (activeKey.value.startsWith('sub-')) return active
+  return Math.max(0, active)
+})
+
+function isDone(index: number): boolean {
+  return index < completedUpTo.value
+}
+
+function isActive(key: string): boolean {
+  return key === activeKey.value && running.value
+}
+
+const steps = computed(() => flowNodes.value.length)
+const done = computed(() => completedUpTo.value)
+const indeterminate = computed(() => steps.value === 0)
+const planningLike = computed(
+  () =>
+    props.state === 'planning' || props.state === 'switching' || props.state === 'editing',
+)
+const planSizeKnown = computed(
+  () => subCount.value > 0 || (props.plan?.sub_questions?.length ?? 0) > 0,
+)
+const showBar = computed(() => {
+  if (props.pinnedBar === true) return true
+  if (planningLike.value && !planSizeKnown.value) return false
+  return running.value || steps.value > 0
+})
+const showShimmer = computed(() => running.value)
+
+const now = ref(Date.now())
+let timer: ReturnType<typeof setInterval> | undefined
+
+onMounted(() => {
+  timer = setInterval(() => {
+    now.value = Date.now()
+  }, 1000)
+})
+onBeforeUnmount(() => {
+  if (timer !== undefined) clearInterval(timer)
+})
+
+const PLAN_FALLBACK_SECONDS = 35
+const HARVEST_PER_SUB_SECONDS = 24
+const FIRST_WRITE_SECONDS = 245
+const REVIEW_SECONDS = 56
+const REWRITE_SECONDS = 115
+const MIN_REMAINING_SECONDS = 5
+
+const phaseStartedAt = ref(Date.now())
+
+function phaseElapsedSeconds(): number {
+  return Math.max(0, (now.value - phaseStartedAt.value) / 1000)
+}
+
+function tailSeconds(): number {
+  const rewriting = (props.revision ?? 1) > 1
   if (props.state === 'reviewing') {
-    return 'Reading its own draft against the evidence it cited, looking for claims the sources do not carry.'
+    return rewriting
+      ? REVIEW_SECONDS
+      : REVIEW_SECONDS + REWRITE_SECONDS + REVIEW_SECONDS
   }
-  if (props.state === 'writing') {
-    return rev.value > 1
-      ? 'The earlier version is replaced when this one lands: same job, one report.'
-      : 'Every paragraph cites the evidence it came from.'
+  if (rewriting) return REWRITE_SECONDS + REVIEW_SECONDS
+  return FIRST_WRITE_SECONDS + REVIEW_SECONDS + REWRITE_SECONDS + REVIEW_SECONDS
+}
+
+function phaseEstimateSeconds(elapsedSeconds: number): number {
+  const subs = subCount.value
+  const finished = Math.min(props.finished ?? 0, subs)
+  const tail = tailSeconds()
+  if (props.state === 'planning' || props.state === 'switching' || props.state === 'editing') {
+    const planLeft = Math.max(0, PLAN_FALLBACK_SECONDS - elapsedSeconds)
+    const harvest = subs > 0 ? subs * HARVEST_PER_SUB_SECONDS : 0
+    return planLeft + harvest + tail
   }
-  return props.current ?? ''
+  if (props.state === 'writing' || props.state === 'reviewing') {
+    return tail - phaseElapsedSeconds()
+  }
+  const remainingSubs = Math.max(0, subs - finished)
+  let perSub = HARVEST_PER_SUB_SECONDS
+  if (finished > 0) {
+    const observed = elapsedSeconds / finished
+    perSub = Math.min(60, Math.max(10, (observed + HARVEST_PER_SUB_SECONDS) / 2))
+  }
+  const harvestLeft = remainingSubs * perSub
+  return Math.max(MIN_REMAINING_SECONDS, harvestLeft + tail)
+}
+
+function formatClock(totalSeconds: number): string {
+  const secs = Math.max(0, Math.round(totalSeconds))
+  if (secs < 60) return `${secs}s`
+  const minutes = Math.floor(secs / 60)
+  const rest = secs % 60
+  return rest === 0 ? `${minutes}m` : `${minutes}m ${rest}s`
+}
+
+const elapsedLabel = computed(() => {
+  const started = props.startedAt ?? 0
+  if (started <= 0) return ''
+  return formatClock((now.value - started) / 1000)
+})
+
+const remainingLabel = computed(() => {
+  const started = props.startedAt ?? 0
+  if (started <= 0 || !running.value) return ''
+  const elapsed = (now.value - started) / 1000
+  const remaining = phaseEstimateSeconds(elapsed)
+  if (remaining <= 0) return 'taking longer than expected'
+  return `~${formatClock(remaining)}`
+})
+
+const estimateText = computed(() => {
+  if (!running.value || (props.startedAt ?? 0) <= 0) return ''
+  if (remainingLabel.value === '') return `${elapsedLabel.value} elapsed`
+  if (remainingLabel.value === 'taking longer than expected') {
+    return `${elapsedLabel.value} elapsed · ${remainingLabel.value}`
+  }
+  return `${elapsedLabel.value} elapsed · ${remainingLabel.value} left`
 })
 </script>
 
 <template>
-  <!-- While a job runs, every row is one line, so the block's height is fixed by its
-       content rather than by a reserved box. A fixed minimum on each row was 44px of empty
-       space in the common case (measured: a 40px label row holding one 20px line), and the
-       detail it guarded is available in full as a tooltip. A finished or failed job is
-       not clamped: that sentence is the one line a reader must be able to read to the end. -->
   <div
     class="flex flex-col gap-0.5 text-sm"
     :class="[
@@ -131,20 +292,15 @@ const detail = computed(() => {
     data-testid="research-status"
   >
     <p class="flex items-center gap-2 leading-snug">
-      <!-- A moving mark, not just pulsing text: the point is that a stalled job
-           and a working one look different at a glance. -->
-      <span
-        v-if="running"
-        aria-hidden="true"
-        class="border-muted-foreground/40 border-t-foreground inline-block size-3 shrink-0 animate-spin rounded-full border-2"
-      />
-      <!-- The label shimmers while the job is working, which is the same treatment
-           a streaming answer uses: motion says "this is live" without needing a
-           word for it. It stops the moment the job stops being live, so a finished
-           or failed job is still text. Only the running label is clamped: a failure
-           sentence is the one line a reader must be able to read to the end. -->
-      <Shimmer v-if="running" :duration="2.4" class="line-clamp-1 min-w-0" :title="label">{{ label }}</Shimmer>
+      <Shimmer v-if="showShimmer" :duration="2.4" class="min-w-0">{{ label }}</Shimmer>
       <span v-else>{{ label }}</span>
+      <span
+        v-if="estimateText !== ''"
+        class="text-muted-foreground ml-auto shrink-0 text-xs tabular-nums"
+        data-testid="research-status-estimate"
+      >
+        {{ estimateText }}
+      </span>
     </p>
     <TooltipProvider :ignore-non-keyboard-focus="true">
       <div
@@ -156,66 +312,47 @@ const detail = computed(() => {
         :aria-valuemax="indeterminate ? undefined : steps"
         data-testid="research-progress-dots"
       >
-      <!-- No sub-question count yet: one sweeping segment, which says "working"
-           without claiming a size the page does not have. -->
         <span
           v-if="indeterminate"
-          class="bg-muted-foreground/25 relative h-2 w-full overflow-hidden rounded-full"
+          class="progress-pulse bg-foreground/70 relative h-2 w-full rounded-full"
           data-testid="research-progress-indeterminate"
-        >
-          <span class="progress-sweep bg-foreground/70 absolute inset-y-0 w-1/3 rounded-full" />
-        </span>
+        />
         <template v-else>
-          <template v-for="step in steps" :key="step">
-            <span class="bg-muted-foreground/25 relative h-2 min-w-2 flex-1 rounded-full">
+          <template v-for="(node, index) in flowNodes" :key="node.key">
+            <span
+              class="bg-muted-foreground/25 relative h-2 min-w-2 flex-1 -mr-2"
+              :class="index > 0 ? '-ml-2' : ''"
+            >
               <span
-                class="bg-foreground absolute inset-y-0 left-0 rounded-full transition-[width] duration-500 ease-out"
-                :style="{ width: done >= step ? '100%' : '0%' }"
+                class="bg-foreground absolute inset-y-0 left-0 transition-[width] duration-500 ease-out"
+                :style="{ width: isDone(index) ? '100%' : '0%' }"
               />
             </span>
-            <!-- The node is larger than the line it joins, because it is the thing a
-                 reader aims at: a tooltip on a 10px dot is unhittable. The line keeps its
-                 thickness so the bar still reads as one rail rather than a chain. -->
             <Tooltip>
               <TooltipTrigger as-child>
                 <span
-                  class="size-4 shrink-0 rounded-full border-2 transition-colors"
-                  :class="done >= step ? 'border-foreground bg-foreground' : 'border-muted-foreground/50 bg-background'"
-                  :data-testid="`research-progress-node-${step}`"
+                  class="size-4 shrink-0 rounded-full border-2 transition-colors relative z-10"
+                  :class="[
+                    isDone(index)
+                      ? 'border-foreground bg-foreground'
+                      : isActive(node.key)
+                        ? 'border-foreground bg-background ring-2 ring-foreground/30'
+                        : 'border-muted-foreground/50 bg-background',
+                  ]"
+                  :data-testid="`research-progress-node-${node.key}`"
                   tabindex="0"
-                  :aria-label="questionFor(step)"
+                  :aria-label="node.title"
+                  :aria-description="node.detail"
                 />
               </TooltipTrigger>
-              <TooltipContent class="max-w-72" :data-testid="`research-progress-node-tip-${step}`">
-                {{ questionFor(step) }}
+              <TooltipContent class="max-w-72" :data-testid="`research-progress-node-tip-${node.key}`">
+                <span class="font-medium">{{ index + 1 }}. {{ node.title }}</span>
+                <span class="mt-0.5 block">{{ node.detail }}</span>
               </TooltipContent>
             </Tooltip>
           </template>
         </template>
       </div>
     </TooltipProvider>
-    <!-- What the researcher is doing right now, replaced as it moves. The transition is
-         keyed on the text: without it each step snapped into place, which read as a glitch
-         rather than as progress. One clamped line with the whole text in its title: a
-         reserved two-line box held 26px of empty space under a single-line question. -->
-    <div v-if="running" class="mt-1" data-testid="research-status-current-box">
-      <Transition
-        mode="out-in"
-        enter-active-class="transition-opacity duration-200"
-        enter-from-class="opacity-0"
-        leave-active-class="transition-opacity duration-150"
-        leave-to-class="opacity-0"
-      >
-        <p
-          v-if="detail !== ''"
-          :key="detail"
-          class="text-muted-foreground line-clamp-1 text-xs leading-snug break-words"
-          :title="detail"
-          data-testid="research-status-current"
-        >
-          {{ detail }}
-        </p>
-      </Transition>
-    </div>
   </div>
 </template>

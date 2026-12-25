@@ -110,6 +110,10 @@ type Config struct {
 	// created, and is the job's own spend ceiling.
 	ResearchJobBudgetUSD float64
 	ResearchLeaseTTL     time.Duration
+	// ResearchGapRoundCap and ResearchRewriteRoundCap bound how many review
+	// rounds may send a job back to search or back to the writer.
+	ResearchGapRoundCap     int
+	ResearchRewriteRoundCap int
 	// ResearchRerank lets research harvest searches use the reranker. Off by
 	// default: ranking candidates through a remote model cost ten seconds a
 	// query and pushed the harvest past its lease.
@@ -149,7 +153,7 @@ var allowed = map[string][]string{
 	},
 	"reading":  {"transcript_pad"},
 	"chat":     {"context_budget_tokens", "min_passages"},
-	"research": {"method_dirs", "job_budget_usd", "lease_ttl", "rerank", "temperature", "writer_thinking", "reviewer_thinking"},
+	"research": {"method_dirs", "job_budget_usd", "lease_ttl", "gap_round_cap", "rewrite_round_cap", "rerank", "temperature", "writer_thinking", "reviewer_thinking"},
 	"debug":    {"research_export"},
 	"links":    {"deny_hosts"},
 	"display":  {"full_text", "quote_words"},
@@ -206,6 +210,8 @@ var defaults = map[string]string{
 	"research.method_dirs":         "",
 	"research.job_budget_usd":      "0.25",
 	"research.lease_ttl":           "30s",
+	"research.gap_round_cap":       "0",
+	"research.rewrite_round_cap":   "1",
 	"research.rerank":              "false",
 	"research.temperature":         "",
 	"research.writer_thinking":     "on",
@@ -760,6 +766,14 @@ func loadResearch(cfg *Config, values map[string]string) error {
 	if err != nil || lease < 5*time.Second || lease > 120*time.Second {
 		return fmt.Errorf("config: invalid research.lease_ttl")
 	}
+	gapCap, err := strconv.Atoi(values["research.gap_round_cap"])
+	if err != nil || gapCap < 0 || gapCap > 5 {
+		return fmt.Errorf("config: invalid research.gap_round_cap")
+	}
+	rewriteCap, err := strconv.Atoi(values["research.rewrite_round_cap"])
+	if err != nil || rewriteCap < 0 || rewriteCap > 5 {
+		return fmt.Errorf("config: invalid research.rewrite_round_cap")
+	}
 	rerank, err := strconv.ParseBool(values["research.rerank"])
 	if err != nil {
 		return fmt.Errorf("config: invalid research.rerank")
@@ -779,6 +793,8 @@ func loadResearch(cfg *Config, values map[string]string) error {
 	cfg.ResearchMethodDirs = dirs
 	cfg.ResearchJobBudgetUSD = budget
 	cfg.ResearchLeaseTTL = lease
+	cfg.ResearchGapRoundCap = gapCap
+	cfg.ResearchRewriteRoundCap = rewriteCap
 	cfg.ResearchRerank = rerank
 	cfg.ResearchTemperature = temp
 	cfg.ResearchWriterThinking = writerThinking

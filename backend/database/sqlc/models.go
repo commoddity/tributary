@@ -218,6 +218,7 @@ type ResearchHarvest struct {
 	Kept          int32
 	Dropped       int32
 	FinishedAt    pgtype.Timestamptz
+	Signature     string
 }
 
 type ResearchJob struct {
@@ -268,6 +269,7 @@ type ResearchReport struct {
 	PromptWrite    string
 	PromptReview   string
 	CreatedAt      pgtype.Timestamptz
+	Glossary       []byte
 }
 
 type ResearchSuggestion struct {
@@ -289,6 +291,9 @@ type ResearchTrace struct {
 	Turn          int32
 	Kind          string
 	Payload       []byte
+	StartedAt     pgtype.Timestamptz
+	FinishedAt    pgtype.Timestamptz
+	DurationMs    int64
 }
 
 type Section struct {

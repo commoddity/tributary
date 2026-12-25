@@ -11,7 +11,7 @@
 ## Description
 
 Path: a beta tester's free-form report enters the same intake as the automated loop. A
-tracked markdown template (paired with the F08 docs feedback page) maps free-form tester
+tracked markdown template (paired with the F09 docs feedback page) maps free-form tester
 reports into the finding list shape the research-quality report produces.
 
 ## Status History
@@ -25,7 +25,7 @@ reports into the finding list shape the research-quality report produces.
 
 ## Requirements
 
-- [x] A tracked markdown beta-tester feedback template exists and matches the F08 docs
+- [x] A tracked markdown beta-tester feedback template exists and matches the F09 docs
       feedback page's description.
 - [x] A tester report maps into the same finding list the automated loop produces, with
       fields for the method/question, failing check, cited evidence and the tester's
@@ -74,8 +74,8 @@ reports into the finding list shape the research-quality report produces.
 holds `SKILL.md` and `report-template.md`; `backend/evals/` has the tracked
 question-intake templates (`sample/question-intake.md`,
 `sample/question-intake.example.md`, `sample/question-form-fields.md`) and their
-pinning tests (`intake_sheet_test.go`, `form_guide_test.go`). No F09 beta-feedback
-code exists yet (F09 starts at T45).
+pinning tests (`intake_sheet_test.go`, `form_guide_test.go`). No F10 beta-feedback
+code exists yet (F10 starts at T45).
 **Stage:** v0-beta (`planning/ACTIVE`)
 **Feature:** F05 (stage-local id)
 **Task:** T29
@@ -87,7 +87,7 @@ code exists yet (F09 starts at T45).
   tester reports into the same finding list shape the automated research-quality
   report uses, plus a pure Go parser/validator that produces a structured finding
   list (and can render it as Markdown matching the report-template finding block),
-  with tests. The docs feedback page (F08 T42) will link to this template, so it
+  with tests. The docs feedback page (F09 T42) will link to this template, so it
   must be stable and self-describing.
 - Key files:
   - `backend/evals/sample/beta-feedback.md` (new, tracked template): neutral,
@@ -116,7 +116,7 @@ code exists yet (F09 starts at T45).
   - `docs/src/content/docs/evaluation.md`: add a short paragraph under the
     research-quality section naming the tracked template path and the feedback
     intake channel (tester reports carrying corpus text stay under
-    `backend/evals/out/`). Do not publish the full F08 page here.
+    `backend/evals/out/`). Do not publish the full F09 page here.
 - Invariants from rules:
   - `private-material.mdc`: tracked template generic and neutral; no corpus names,
     private terms, or real tester data.
@@ -175,7 +175,7 @@ code exists yet (F09 starts at T45).
 - `scripts/check-fixture-terms.sh --all`
 
 ### Risks / pitfalls
-- Do not duplicate the F08 docs page (T42) or create the F09 JSONL export/UI; this
+- Do not duplicate the F09 docs page (T42) or create the F10 JSONL export/UI; this
   task is the tracked template + parser/validator only.
 - The tracked template must stay neutral; put any filled tester example only over
   the public-domain sample corpus in `sample/`, and any real tester report under
@@ -189,8 +189,8 @@ code exists yet (F09 starts at T45).
 - none
 
 ### Out of scope
-- F09 beta-feedback UI, schema, API and JSONL export (T56–T62).
-- F08 docs feedback page (T42).
+- F10 beta-feedback UI, schema, API and JSONL export (T56–T62).
+- F09 docs feedback page (T42).
 - Running the live research-quality pass (T30).
 
 ### Reality check

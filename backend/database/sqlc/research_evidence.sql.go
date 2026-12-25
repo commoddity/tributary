@@ -23,9 +23,10 @@ func (q *Queries) CountResearchEvidence(ctx context.Context, jobID pgtype.UUID) 
 }
 
 const finishResearchHarvest = `-- name: FinishResearchHarvest :exec
-INSERT INTO research_harvests (job_id, sub_question_id, kept, dropped)
-VALUES ($1, $2, $3, $4)
+INSERT INTO research_harvests (job_id, sub_question_id, signature, kept, dropped)
+VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (job_id, sub_question_id) DO UPDATE SET
+  signature = EXCLUDED.signature,
   kept = EXCLUDED.kept,
   dropped = EXCLUDED.dropped,
   finished_at = now()
@@ -34,6 +35,7 @@ ON CONFLICT (job_id, sub_question_id) DO UPDATE SET
 type FinishResearchHarvestParams struct {
 	JobID         pgtype.UUID
 	SubQuestionID string
+	Signature     string
 	Kept          int32
 	Dropped       int32
 }
@@ -42,6 +44,7 @@ func (q *Queries) FinishResearchHarvest(ctx context.Context, arg FinishResearchH
 	_, err := q.db.Exec(ctx, finishResearchHarvest,
 		arg.JobID,
 		arg.SubQuestionID,
+		arg.Signature,
 		arg.Kept,
 		arg.Dropped,
 	)
@@ -49,22 +52,27 @@ func (q *Queries) FinishResearchHarvest(ctx context.Context, arg FinishResearchH
 }
 
 const listFinishedHarvests = `-- name: ListFinishedHarvests :many
-SELECT sub_question_id FROM research_harvests WHERE job_id = $1 ORDER BY sub_question_id
+SELECT sub_question_id, signature FROM research_harvests WHERE job_id = $1 ORDER BY sub_question_id
 `
 
-func (q *Queries) ListFinishedHarvests(ctx context.Context, jobID pgtype.UUID) ([]string, error) {
+type ListFinishedHarvestsRow struct {
+	SubQuestionID string
+	Signature     string
+}
+
+func (q *Queries) ListFinishedHarvests(ctx context.Context, jobID pgtype.UUID) ([]ListFinishedHarvestsRow, error) {
 	rows, err := q.db.Query(ctx, listFinishedHarvests, jobID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []string
+	var items []ListFinishedHarvestsRow
 	for rows.Next() {
-		var sub_question_id string
-		if err := rows.Scan(&sub_question_id); err != nil {
+		var i ListFinishedHarvestsRow
+		if err := rows.Scan(&i.SubQuestionID, &i.Signature); err != nil {
 			return nil, err
 		}
-		items = append(items, sub_question_id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

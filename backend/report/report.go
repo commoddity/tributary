@@ -63,11 +63,18 @@ type Block struct {
 	Footnotes []int
 }
 
+// GlossaryEntry is one plain definition for an unfamiliar term.
+type GlossaryEntry struct {
+	Term       string
+	Definition string
+}
+
 // Section is one part of the report.
 type Section struct {
 	ID      string
 	Title   string
 	Kind    string
+	Lens    string
 	Blocks  []Block
 	Partial bool
 }
@@ -183,6 +190,7 @@ type Report struct {
 	Summary        string
 	Sections       []Section
 	Synthesis      []Block
+	Glossary       []GlossaryEntry
 	OpenQuestions  []string
 	Contradictions []Contradiction
 	Sources        []Source
@@ -381,6 +389,13 @@ func (r Report) Markdown() string {
 			b.WriteString("- ")
 			b.WriteString(q)
 			b.WriteString("\n")
+		}
+		b.WriteString("\n")
+	}
+	if len(r.Glossary) > 0 {
+		b.WriteString("## Glossary\n\n")
+		for _, entry := range r.Glossary {
+			fmt.Fprintf(&b, "- **%s**: %s\n", entry.Term, entry.Definition)
 		}
 		b.WriteString("\n")
 	}

@@ -23,6 +23,15 @@ type ConversationWriter interface {
 	ResearchJobConversation(ctx context.Context, jobID uuid.UUID) (uuid.UUID, bool)
 }
 
+// FocusSuggestions are candidate focus works the corpus search found for a plan,
+// split into books and articles so the reader can decide which to add.
+type FocusSuggestions struct {
+	Books      []planWork `json:"books"`
+	Articles   []planWork `json:"articles"`
+	Loading    bool       `json:"loading,omitempty"`
+	NoneReason string     `json:"none_reason,omitempty"`
+}
+
 // planPayload is what the chat view renders for a plan turn.
 type planPayload struct {
 	JobID        string              `json:"job_id"`
@@ -33,18 +42,23 @@ type planPayload struct {
 	SubQuestions []planSubQuestion   `json:"sub_questions"`
 	Concepts     []planConceptOption `json:"concepts"`
 	Relations    []planRelation      `json:"relations"`
+	Glossary     []GlossaryEntry     `json:"glossary,omitempty"`
 	// Works are the sources the plan is grounded in, with the author and year
 	// the corpus records. Kept out of Concepts: an author is not an idea to
 	// investigate.
 	Works  []planWork `json:"works,omitempty"`
 	Expect []planWork `json:"expect,omitempty"`
+	// FocusSuggestions are corpus works not already named in the plan, with a
+	// generated rationale for adding them.
+	FocusSuggestions *FocusSuggestions `json:"focus_suggestions,omitempty"`
 	// Scoped is whether the harvest will read only these works.
 	Scoped bool `json:"scoped,omitempty"`
 	// FocusOnly is the reader's own choice to confine the search to the named works.
 	// The card and the panel both show it, so the switch a reader set is visible on
 	// the plan it produced.
-	FocusOnly bool      `json:"focus_only,omitempty"`
-	Scope     planScope `json:"scope"`
+	FocusOnly     bool      `json:"focus_only,omitempty"`
+	Scope         planScope `json:"scope"`
+	ExcludedWorks []string  `json:"excluded_works,omitempty"`
 }
 
 type planScope struct {
@@ -114,8 +128,12 @@ type planWork struct {
 	// InCorpus is false when the plan named a work the corpus does not hold.
 	// The view still shows it, because a reader deciding whether the plan points
 	// the right way needs to know a source is outside the library.
-	InCorpus      bool `json:"in_corpus"`
-	AddedByReader bool `json:"added_by_reader,omitempty"`
+	InCorpus      bool    `json:"in_corpus"`
+	AddedByReader bool    `json:"added_by_reader,omitempty"`
+	Kind          string  `json:"kind,omitempty"`
+	URL           string  `json:"url,omitempty"`
+	Why           string  `json:"why,omitempty"`
+	Score         float64 `json:"score,omitempty"`
 }
 
 // planWorks resolves the titled works a plan reads, in plan order.
@@ -155,6 +173,8 @@ func (s *Service) planWorks(ctx context.Context, plan Plan) []planWork {
 		}
 		out[i].InCorpus = true
 		out[i].Year = doc.Year
+		out[i].Kind = doc.Kind
+		out[i].URL = workURL(doc.Kind, doc.CanonicalURL, doc.MediaURL)
 		if len(doc.Author) > 0 {
 			out[i].Author = strings.Join(doc.Author, ", ")
 		}
@@ -214,6 +234,8 @@ func (s *Service) planPayload(ctx context.Context, job store.ResearchJob, plan P
 	payload.Scoped = scope != nil
 	payload.FocusOnly = plan.FocusOnly
 	payload.Expect = s.expectedSources(ctx, plan, scope, job.Scope)
+	payload.FocusSuggestions = plan.FocusSuggestions
+	payload.ExcludedWorks = plan.ExcludedWorks
 	payload.Scope = planScopeOf(job.Scope)
 	if len(plan.SubQuestions) > 0 {
 		payload.SubQuestions = make([]planSubQuestion, 0, len(plan.SubQuestions))
@@ -234,6 +256,7 @@ func (s *Service) planPayload(ctx context.Context, job store.ResearchJob, plan P
 			Why:      rel.Why,
 		})
 	}
+	payload.Glossary = plan.Glossary
 	return payload
 }
 
@@ -278,6 +301,7 @@ type reportPayload struct {
 	Sections       []reportSectionPayload `json:"sections"`
 	Synthesis      []reportBlockPayload   `json:"synthesis"`
 	Contradictions []reportContradiction  `json:"contradictions"`
+	Glossary       []report.GlossaryEntry `json:"glossary,omitempty"`
 	OpenQuestions  []string               `json:"open_questions"`
 	Exports        map[string]string      `json:"exports"`
 	// Method and Works are what a follow-up inherits. They are true forever once the
@@ -299,6 +323,7 @@ type reportSectionPayload struct {
 	Title    string               `json:"title"`
 	Identity string               `json:"identity,omitempty"`
 	Kind     string               `json:"identity_kind,omitempty"`
+	Lens     string               `json:"lens,omitempty"`
 	Blocks   []reportBlockPayload `json:"blocks"`
 }
 
@@ -339,7 +364,8 @@ func (s *Service) reportTurn(ctx context.Context, job store.ResearchJob, rep rep
 		JobID: job.ID.String(), Partial: rep.Partial, Unanswered: rep.Unanswered,
 		Revision: job.ReviewRounds + 1,
 		Summary:  rep.Summary, OpenQuestions: rep.OpenQuestions,
-		Method: job.Method,
+		Glossary: rep.Glossary,
+		Method:   job.Method,
 		Exports: map[string]string{
 			"markdown": fmt.Sprintf("/v1/research/%s/export.md", job.ID),
 			"html":     fmt.Sprintf("/v1/research/%s/export.html", job.ID),
@@ -358,7 +384,7 @@ func (s *Service) reportTurn(ctx context.Context, job store.ResearchJob, rep rep
 		}
 	}
 	for _, section := range rep.Sections {
-		entry := reportSectionPayload{Title: section.Title, Identity: section.ID, Kind: section.Kind}
+		entry := reportSectionPayload{Title: section.Title, Identity: section.ID, Kind: section.Kind, Lens: section.Lens}
 		for _, block := range section.Blocks {
 			entry.Blocks = append(entry.Blocks, reportBlockPayload{Text: block.Text, Footnotes: block.Footnotes})
 		}
@@ -441,6 +467,7 @@ func shiftReportFootnotes(payload reportPayload, offset int) reportPayload {
 		JobID: payload.JobID, Partial: payload.Partial, Unanswered: payload.Unanswered,
 		Summary:        shiftMarkers(payload.Summary, offset),
 		OpenQuestions:  payload.OpenQuestions,
+		Glossary:       payload.Glossary,
 		Exports:        payload.Exports,
 		Method:         payload.Method,
 		Works:          payload.Works,
@@ -455,7 +482,7 @@ func shiftReportFootnotes(payload reportPayload, offset int) reportPayload {
 			blocks = append(blocks, shiftBlock(block))
 		}
 		out.Sections = append(out.Sections, reportSectionPayload{
-			Title: section.Title, Identity: section.Identity, Kind: section.Kind, Blocks: blocks,
+			Title: section.Title, Identity: section.Identity, Kind: section.Kind, Lens: section.Lens, Blocks: blocks,
 		})
 	}
 	for _, block := range payload.Synthesis {
@@ -549,14 +576,67 @@ func (s *Service) NoteProgress(ctx context.Context, job store.ResearchJob, line 
 // groups the turns its own job wrote, so each one names the round it opened and the items
 // it found: the sentence truncates them, and a card that lists them needs every item.
 type progressPayload struct {
-	JobID string `json:"job_id"`
-	// Failed marks the line that records a job giving up. It is the only terminal
-	// progress line: done is implied by the report turn that follows it.
-	Failed      bool     `json:"failed,omitempty"`
-	Rounds      int      `json:"rounds,omitempty"`
-	Gaps        []string `json:"gaps,omitempty"`
-	Unsupported []string `json:"unsupported,omitempty"`
-	Unresolved  []string `json:"unresolved,omitempty"`
+	JobID        string   `json:"job_id"`
+	Failed       bool     `json:"failed,omitempty"`
+	Stopped      bool     `json:"stopped,omitempty"`
+	Rounds       int      `json:"rounds,omitempty"`
+	Gaps         []string `json:"gaps,omitempty"`
+	Unsupported  []string `json:"unsupported,omitempty"`
+	Unresolved   []string `json:"unresolved,omitempty"`
+	Reading      int      `json:"reading,omitempty"`
+	Evidence     int      `json:"evidence,omitempty"`
+	SubQuestions int      `json:"sub_questions,omitempty"`
+}
+
+func stopSentence(payload progressPayload) string {
+	if payload.SubQuestions == 0 && payload.Reading == 0 && payload.Evidence == 0 {
+		return "Research stopped. Press Resume research to try this question again, or change the plan first."
+	}
+	var b strings.Builder
+	b.WriteString("Research stopped.")
+	if payload.Reading > 0 || payload.Evidence > 0 {
+		fmt.Fprintf(&b, " What has been read is kept: %d of %d questions finished", payload.Reading, payload.SubQuestions)
+		if payload.Evidence > 0 {
+			fmt.Fprintf(&b, ", %d passages kept", payload.Evidence)
+		}
+		b.WriteString(".")
+	}
+	b.WriteString(" Resume this plan from here, or change the plan first.")
+	if payload.Rounds > 0 {
+		fmt.Fprintf(&b, " (%d review %s already used.)", payload.Rounds, plural(payload.Rounds, "round", "rounds"))
+	}
+	return b.String()
+}
+
+func (s *Service) stopTurn(ctx context.Context, job store.ResearchJob) {
+	if s.Conversations == nil {
+		return
+	}
+	conv, ok := s.Conversations.ResearchJobConversation(ctx, job.ID)
+	if !ok {
+		return
+	}
+	payload := progressPayload{
+		JobID: job.ID.String(), Stopped: true,
+		Rounds: job.ReviewRounds, Evidence: job.Evidence,
+	}
+	if len(job.Plan) > 0 {
+		var plan Plan
+		if err := json.Unmarshal(job.Plan, &plan); err == nil {
+			payload.SubQuestions = len(plan.SubQuestions)
+		}
+	}
+	if counter, ok := s.Harvest.Store.(interface {
+		FinishedHarvests(ctx context.Context, jobID uuid.UUID) (map[string]string, error)
+	}); ok {
+		if done, err := counter.FinishedHarvests(ctx, job.ID); err == nil {
+			payload.Reading = len(done)
+		}
+	}
+	_, _ = s.Conversations.AppendResearchTurn(ctx, store.ResearchTurn{
+		ConversationID: conv, Kind: store.MessageKindResearchProgress,
+		Content: stopSentence(payload), Payload: payload,
+	})
 }
 
 func (s *Service) progressTurn(ctx context.Context, job store.ResearchJob, line string) {
@@ -573,53 +653,29 @@ func (s *Service) progressTurn(ctx context.Context, job store.ResearchJob, line 
 	})
 }
 
-func (s *Service) noteUnresolved(ctx context.Context, job store.ResearchJob, gaps []string) {
-	if s.Conversations == nil || len(gaps) == 0 {
+func (s *Service) noteUnresolved(_ context.Context, _ store.ResearchJob, _ []string) {}
+
+func (s *Service) progressFact(job store.ResearchJob, state State, line string) {
+	if s.Hub == nil || line == "" {
 		return
 	}
-	conv, ok := s.Conversations.ResearchJobConversation(ctx, job.ID)
-	if !ok {
-		return
-	}
-	_, _ = s.Conversations.AppendResearchTurn(ctx, store.ResearchTurn{
-		ConversationID: conv, Kind: store.MessageKindResearchProgress,
-		Content: UnresolvedSentence(gaps),
-		Payload: progressPayload{
-			JobID: job.ID.String(), Rounds: job.ReviewRounds + 1, Unresolved: gaps,
-		},
-	})
+	s.Hub.Publish(job.ID.String(), Event{Name: "progress", Detail: map[string]any{
+		"job_id": job.ID.String(), "state": string(state), "text": line,
+	}})
 }
 
-func (s *Service) noteReviewLoop(ctx context.Context, job store.ResearchJob, gaps []string) {
-	if s.Conversations == nil || len(gaps) == 0 {
+func (s *Service) noteReviewLoop(_ context.Context, job store.ResearchJob, gaps []string) {
+	if len(gaps) == 0 {
 		return
 	}
-	conv, ok := s.Conversations.ResearchJobConversation(ctx, job.ID)
-	if !ok {
-		return
-	}
-	_, _ = s.Conversations.AppendResearchTurn(ctx, store.ResearchTurn{
-		ConversationID: conv, Kind: store.MessageKindResearchProgress,
-		Content: ReviewLoopSentence(gaps),
-		Payload: progressPayload{JobID: job.ID.String(), Rounds: job.ReviewRounds + 1, Gaps: gaps},
-	})
+	s.progressFact(job, Harvesting, ReviewLoopSentence(gaps))
 }
 
-func (s *Service) noteRewrite(ctx context.Context, job store.ResearchJob, notes []string) {
-	if s.Conversations == nil || len(notes) == 0 {
+func (s *Service) noteRewrite(_ context.Context, job store.ResearchJob, notes []string) {
+	if len(notes) == 0 {
 		return
 	}
-	conv, ok := s.Conversations.ResearchJobConversation(ctx, job.ID)
-	if !ok {
-		return
-	}
-	_, _ = s.Conversations.AppendResearchTurn(ctx, store.ResearchTurn{
-		ConversationID: conv, Kind: store.MessageKindResearchProgress,
-		Content: RewriteSentence(notes),
-		Payload: progressPayload{
-			JobID: job.ID.String(), Rounds: job.ReviewRounds + 1, Unsupported: notes,
-		},
-	})
+	s.progressFact(job, Writing, RewriteSentence(notes))
 }
 
 // noteFailure records in the thread that a job stopped, and why.
@@ -636,4 +692,17 @@ func (s *Service) noteFailure(ctx context.Context, job store.ResearchJob, reason
 		Content: FailureSentence(job.Method, reason),
 		Payload: progressPayload{JobID: job.ID.String(), Failed: true},
 	})
+}
+
+func workURL(kind, canonicalURL, mediaURL string) string {
+	if kind == "book" {
+		if mediaURL != "" {
+			return mediaURL
+		}
+		return canonicalURL
+	}
+	if canonicalURL != "" {
+		return canonicalURL
+	}
+	return mediaURL
 }

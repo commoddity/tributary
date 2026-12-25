@@ -37,6 +37,22 @@ passage and evidence.
 | --- | --- | --- | --- | --- | --- |
 | {{bundle_id}} | {{source_method}} | {{tester_point}} | {{passage_check}} | {{label}} | {{cluster_kind}} |
 
+## Timing breakdown
+
+Profile the slowest parts of each research turn from the debug bundle trace
+timestamps and rollups. Run the timing script for every slow bundle:
+
+```bash
+python3 .cursor/skills/research-quality/scripts/timing_report.py <bundle.json>
+```
+
+Record the overall wall time, critical-path duration, idle gaps, per-stage
+totals and the slowest spans with the stage/kind that owned them.
+
+| Job | Method | Wall (ms) | Critical path (ms) | Idle (ms) | Slowest stage / kind | Evidence |
+| --- | --- | --- | --- | --- | --- | --- |
+| {{job_id}} | {{method}} | {{wall_ms}} | {{critical_path_ms}} | {{idle_ms}} | {{slowest_span}} | {{timing_evidence}} |
+
 ## Performance evidence
 
 Every pass fills this section:
@@ -73,6 +89,8 @@ Finding classes:
 - `shape_coverage_error` — missing/empty sections, synthesis, works, or a partial report.
 - `unanswered_subquestion_or_work` — a sub-question or work went unanswered.
 - `citation_support_failure` — a cited passage does not support its sentence.
+- `slow_stage` — a stage, kind, idle gap, or repeated turn is disproportionately
+  slow relative to the wall-clock time it consumes.
 
 ## Before/after comparison
 

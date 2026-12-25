@@ -14,19 +14,21 @@ import (
 const insertResearchReport = `-- name: InsertResearchReport :exec
 INSERT INTO research_reports (
   job_id, revision, summary, sections, synthesis, contradictions,
-  open_questions, sources, markdown, partial, prompt_write, prompt_review
+  glossary, open_questions, sources, markdown, partial, prompt_write, prompt_review
 ) VALUES (
   $1, $2, $3,
   $4::jsonb, $5::jsonb,
   $6::jsonb, $7::jsonb,
-  $8::jsonb, $9, $10,
-  $11, $12
+  $8::jsonb,
+  $9::jsonb, $10, $11,
+  $12, $13
 )
 ON CONFLICT (job_id, revision) DO UPDATE SET
   summary = EXCLUDED.summary,
   sections = EXCLUDED.sections,
   synthesis = EXCLUDED.synthesis,
   contradictions = EXCLUDED.contradictions,
+  glossary = EXCLUDED.glossary,
   open_questions = EXCLUDED.open_questions,
   sources = EXCLUDED.sources,
   markdown = EXCLUDED.markdown,
@@ -42,6 +44,7 @@ type InsertResearchReportParams struct {
 	Sections       []byte
 	Synthesis      []byte
 	Contradictions []byte
+	Glossary       []byte
 	OpenQuestions  []byte
 	Sources        []byte
 	Markdown       string
@@ -58,6 +61,7 @@ func (q *Queries) InsertResearchReport(ctx context.Context, arg InsertResearchRe
 		arg.Sections,
 		arg.Synthesis,
 		arg.Contradictions,
+		arg.Glossary,
 		arg.OpenQuestions,
 		arg.Sources,
 		arg.Markdown,
@@ -69,7 +73,7 @@ func (q *Queries) InsertResearchReport(ctx context.Context, arg InsertResearchRe
 }
 
 const latestResearchReport = `-- name: LatestResearchReport :one
-SELECT revision, summary, sections, synthesis, contradictions, open_questions,
+SELECT revision, summary, sections, synthesis, contradictions, glossary, open_questions,
   sources, markdown, partial, created_at
 FROM research_reports
 WHERE job_id = $1
@@ -83,6 +87,7 @@ type LatestResearchReportRow struct {
 	Sections       []byte
 	Synthesis      []byte
 	Contradictions []byte
+	Glossary       []byte
 	OpenQuestions  []byte
 	Sources        []byte
 	Markdown       string
@@ -101,6 +106,7 @@ func (q *Queries) LatestResearchReport(ctx context.Context, jobID pgtype.UUID) (
 		&i.Sections,
 		&i.Synthesis,
 		&i.Contradictions,
+		&i.Glossary,
 		&i.OpenQuestions,
 		&i.Sources,
 		&i.Markdown,

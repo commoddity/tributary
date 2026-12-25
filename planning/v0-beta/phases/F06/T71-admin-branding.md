@@ -46,7 +46,7 @@ replacing the bundled logo without rebuilding the web image.
       frontend fetches it on runtime/session load, falls back to the bundled SVG pair
       when unset, and cache-busts on change.
 - [x] The Beta feedback section/tab is present as a **disabled placeholder** with a
-      short "available after F09" note; no feedback data/API is built in F06; F09 T60
+      short "available after F10" note; no feedback data/API is built in F06; F10 T60
       enables it.
 - [x] Component tests for each section and an e2e proof of the admin-only gate and a
       save round-trip; branding validation/serving/fallback tests; OpenAPI entries;
@@ -60,7 +60,7 @@ replacing the bundled logo without rebuilding the web image.
 
 ## Notes
 
-- Captured from the F06/F10 intent; original idea content is preserved in the intent and this stub.
+- Captured from the F06/F11 intent; original idea content is preserved in the intent and this stub.
 - Open questions settled in the execution plan below.
 - CSP is `img-src 'self' data:`; same-origin endpoint or data URL works.
 
@@ -81,7 +81,7 @@ Settings, Spend, Branding) and add instance-branding storage/API/UI: an admin up
 one full-width logo and one icon-only logo variant (PNG/WebP/SVG), stored in Postgres
 `bytea`, served publicly via `GET /v1/branding/logo?variant=full|icon`, with frontend
 fallback to bundled SVGs and cache-busting. Beta feedback appears as a disabled nav
-placeholder marked "available after F09".
+placeholder marked "available after F10".
 
 Key files:
 - Backend:
@@ -137,7 +137,7 @@ Invariants:
 - Go `backend/api/openapi_test.go` + `backend/cmd/tributary/routes_test.go`: new routes
   covered and permission-mapped.
 - Frontend `frontend/src/views/AdminView.test.ts`: section nav renders Users, Invites,
-  Settings, Spend, Branding, and disabled Beta feedback ("available after F09");
+  Settings, Spend, Branding, and disabled Beta feedback ("available after F10");
   each section still works (invite+ticket copy, users role/limit/key, settings daily
   quick/daily research/monthly cap save, spend breakdown); inline feedback/error states;
   branding upload (full+icon), validation error, clear, preview; loading/empty/error.
@@ -183,7 +183,7 @@ Invariants:
    c. Commit S2 → verify: subject matches machine regex.
 3. **Slice 3 — admin panel rebuild with sections and branding UI.**
    a. Add failing `AdminView.test.ts` cases for section nav (Users, Invites, Settings,
-      Spend, Branding, disabled Beta feedback placeholder with "after F09"), settings
+      Spend, Branding, disabled Beta feedback placeholder with "after F10"), settings
       save (daily_quick, daily_research, monthly_cap_usd), spend per-subject breakdown,
       inline feedback/error, branding upload full+icon and clear, copy ticket button
       → verify: tests fail against current single-page view.
@@ -242,6 +242,6 @@ Invariants:
 - none
 
 ### Out of scope
-- Beta feedback data/API/UI (F09 T60 enables placeholder).
+- Beta feedback data/API/UI (F10 T60 enables placeholder).
 - ELK plan diagram (T72), print readability (T73), F06 proof (T74).
 - Other theme tokens, favicon/docs brand touchpoints beyond top-left + sign-in logos.

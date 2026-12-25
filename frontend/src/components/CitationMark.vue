@@ -43,6 +43,6 @@ function open() {
     honest state: the answer cited something the passage set does not contain,
     and a styled chip would imply a source that is not there.
   -->
-  <span v-else-if="n !== null" class="text-muted-foreground">[{{ n }}]</span>
+  <span v-else-if="n !== null" class="reveal-atomic text-muted-foreground">[{{ n }}]</span>
   <a v-else :href="href" rel="noreferrer noopener" target="_blank" class="underline"><slot /></a>
 </template>

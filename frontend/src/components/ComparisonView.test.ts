@@ -134,4 +134,21 @@ describe('ComparisonView', () => {
     expect(wrapper.findAll('[data-testid="comparison-disagreement"]')).toHaveLength(0)
     expect(wrapper.findAll('[data-testid="comparison-unplaced-disagreements"] li')).toHaveLength(1)
   })
+
+  it('shows the questions a comparison leaves open', async () => {
+    const withGaps = {
+      ...payload,
+      open_questions: ['Which work speaks for the later evidence?'],
+    }
+    const wrapper = await mountView({ payload: withGaps, citations })
+    expect(wrapper.get('[data-testid="comparison-open-questions-heading"]').text()).toContain('Still open')
+    expect(wrapper.get('[data-testid="comparison-open-questions"]').text()).toContain(
+      'Which work speaks for the later evidence?',
+    )
+  })
+
+  it('renders no open questions block when the comparison leaves none', async () => {
+    const wrapper = await mountView({ payload, citations })
+    expect(wrapper.find('[data-testid="comparison-open-questions"]').exists()).toBe(false)
+  })
 })

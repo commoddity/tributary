@@ -40,7 +40,7 @@ any other token. The panel opens as a centred modal from the shield button in th
 floating right capsule or the Settings menu, and `/admin` redirects to `/?admin=1`
 to open the same modal. It has a left section nav (Users, Invites, Settings, Spend,
 Branding) with inline per-section feedback. Beta feedback appears as a disabled
-placeholder marked available after F09.
+placeholder marked available after F10.
 
 An admin can upload a full-width logo and an icon-only logo (PNG, WebP or SVG, up to
 256 KiB each). The pair is stored in the database so backups cover it, served publicly

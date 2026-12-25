@@ -201,6 +201,7 @@ erDiagram
         int kept
         int dropped
         string finished_at
+        string signature
     }
     research_jobs {
         string id PK
@@ -247,6 +248,7 @@ erDiagram
         string prompt_write
         string prompt_review
         string created_at
+        string glossary
     }
     research_suggestions {
         int id PK
@@ -263,6 +265,9 @@ erDiagram
         string writing
         string kind
         string payload
+        string started_at
+        string finished_at
+        int duration_ms
     }
     sections {
         int id PK

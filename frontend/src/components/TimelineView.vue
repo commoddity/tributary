@@ -2,6 +2,7 @@
 import { computed, provide } from 'vue'
 
 import { MessageResponse } from '@/components/ai-elements/message'
+import SectionHeading from '@/components/SectionHeading.vue'
 import type { CitationPayload, ResearchTurnPayload } from '@/lib/api'
 import { citationContextKey, type CitationContext } from '@/lib/citation-context'
 import { formatDate } from '@/lib/citation-display'
@@ -24,7 +25,9 @@ const emit = defineEmits<{
 }>()
 
 const context: CitationContext = {
-  citations: props.citations,
+  get citations() {
+    return props.citations
+  },
   open: (citation) => emit('open', citation),
 }
 provide(citationContextKey, context)
@@ -41,6 +44,8 @@ const periods = computed(() =>
 )
 
 const outOfOrder = computed(() => axisOutOfOrder(periods.value.map((p) => p.range)))
+
+const openQuestions = computed(() => props.payload.open_questions ?? [])
 
 function proseOf(section: ReportSection): string {
   return section.blocks.map((block) => block.text).join('\n\n')
@@ -114,5 +119,18 @@ function rangeText(range: { earliest: string; latest: string; dated: boolean } |
         </div>
       </li>
     </ol>
+
+    <SectionHeading
+      v-if="openQuestions.length > 0"
+      title="Periods the evidence leaves open"
+      note="Questions and gaps these periods could not answer from the evidence."
+      data-testid="timeline-open-questions-heading"
+    >
+      <ul class="mt-2 flex flex-col gap-1.5 text-sm" data-testid="timeline-open-questions">
+        <li v-for="(question, index) in openQuestions" :key="index">
+          {{ question }}
+        </li>
+      </ul>
+    </SectionHeading>
   </div>
 </template>

@@ -165,7 +165,8 @@ SELECT count(*)::bigint AS n FROM research_events WHERE job_id = $1;
 
 -- name: ApproveResearchJob :execrows
 UPDATE research_jobs
-SET state = 'harvesting', updated_at = now()
+SET state = CASE WHEN plan IS NULL OR plan::text = '' THEN 'planning' ELSE 'harvesting' END,
+    updated_at = now()
 WHERE id = $1 AND state = 'awaiting_review';
 
 -- name: CancelResearchJob :execrows
@@ -175,12 +176,11 @@ WHERE id = $1 AND state NOT IN ('done', 'failed', 'cancelled');
 
 -- name: StopResearchJob :execrows
 -- A stop is the human's pause, not an ending: the plan goes back to review so the
--- reader can change it and start again. Only a runnable job can be stopped, because
--- awaiting_review is already stopped and a finished job has nothing to release.
+-- reader can change it and resume. Completed harvests, evidence, evidence count and
+-- review rounds are preserved so an unchanged plan picks up where it left off.
 UPDATE research_jobs
 SET state = 'awaiting_review', lease_until = NULL, leased_by = '',
-    evidence_count = 0, error = '', review_rounds = 0,
-    attempts = 0, attempt_state = '', updated_at = now()
+    error = '', attempts = 0, attempt_state = '', updated_at = now()
 WHERE id = sqlc.arg(id)
   AND state IN ('planning', 'harvesting', 'writing', 'reviewing');
 
@@ -193,6 +193,13 @@ DELETE FROM research_harvests WHERE job_id = sqlc.arg(job_id);
 -- name: ClearResearchEvidence :exec
 DELETE FROM research_evidence WHERE job_id = sqlc.arg(job_id);
 
+-- name: ClearResearchCheckpoint :exec
+DELETE FROM research_harvests WHERE job_id = sqlc.arg(job_id);
+DELETE FROM research_evidence WHERE job_id = sqlc.arg(job_id);
+UPDATE research_jobs
+SET evidence_count = 0, review_rounds = 0, updated_at = now()
+WHERE id = sqlc.arg(job_id);
+
 -- name: ResolveDocumentByTitle :one
 -- Turns a titled work the question names into the one document the corpus
 -- holds, so a sub-question about a book can be scoped to that book instead of
@@ -204,7 +211,10 @@ DELETE FROM research_evidence WHERE job_id = sqlc.arg(job_id);
 -- names the sources a job is grounded in, and the corpus record is the only
 -- place that knows when a work was published. The model's own guess at a year
 -- is not a citation.
-SELECT d.id, d.title, d.authors, EXTRACT(YEAR FROM d.published_at)::int AS published_year
+SELECT d.id, d.title, d.authors, EXTRACT(YEAR FROM d.published_at)::int AS published_year,
+  d.kind,
+  COALESCE(d.canonical_url, '')::text AS canonical_url,
+  COALESCE(d.media_url, '')::text AS media_url
 FROM documents d
 WHERE lower(d.title) = lower(sqlc.arg(title))
 ORDER BY d.id
@@ -223,7 +233,10 @@ LIMIT 1;
 -- decide. A substring can match several works, and picking one here would be the
 -- silent wrong scope that ResolveDocumentByTitle deliberately avoids; the store
 -- accepts the match only when exactly one document matches.
-SELECT d.id, d.title, d.authors, EXTRACT(YEAR FROM d.published_at)::int AS published_year
+SELECT d.id, d.title, d.authors, EXTRACT(YEAR FROM d.published_at)::int AS published_year,
+  d.kind,
+  COALESCE(d.canonical_url, '')::text AS canonical_url,
+  COALESCE(d.media_url, '')::text AS media_url
 FROM documents d
 WHERE d.title ILIKE '%' || sqlc.arg(title)::text || '%'
 ORDER BY d.id
@@ -299,7 +312,9 @@ SELECT d.id,
   d.authors,
   EXTRACT(YEAR FROM d.published_at)::int AS published_year,
   d.kind,
-  COALESCE(s.name, '')::text AS source_name
+  COALESCE(s.name, '')::text AS source_name,
+  COALESCE(d.canonical_url, '')::text AS canonical_url,
+  COALESCE(d.media_url, '')::text AS media_url
 FROM documents d
 LEFT JOIN sources s ON s.id = d.source_id
 WHERE (

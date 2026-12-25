@@ -1,16 +1,39 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import DocumentCard from '@/components/DocumentCard.vue'
 import DocumentSortSelect from '@/components/DocumentSortSelect.vue'
 import FavouriteRemovePrompt from '@/components/FavouriteRemovePrompt.vue'
 import { APIError, listFavourites, type BrowseDocument, type BrowseSort } from '@/lib/api'
 import { useFavourites } from '@/composables/useFavourites'
 
+const props = withDefaults(
+  defineProps<{
+    addTarget?: 'setup' | 'plan' | 'continue' | ''
+    addedTitles?: string[]
+    excludedTitles?: string[]
+  }>(),
+  { addTarget: '', addedTitles: () => [], excludedTitles: () => [] },
+)
+
 const emit = defineEmits<{
   openDocument: [document: BrowseDocument]
   removed: [documentId: number]
+  addWork: [title: string, kind?: string]
+  excludeWork: [title: string]
+  removeWork: [title: string]
 }>()
+
+function isAdded(title: string): boolean {
+  const key = title.trim().toLowerCase()
+  return (props.addedTitles ?? []).some((t) => t.trim().toLowerCase() === key)
+}
+
+function isExcluded(title: string): boolean {
+  const key = title.trim().toLowerCase()
+  return (props.excludedTitles ?? []).some((t) => t.trim().toLowerCase() === key)
+}
 
 const { ids, toggle, refresh, busy: favouriteBusy } = useFavourites()
 
@@ -29,6 +52,30 @@ let requestId = 0
 let observer: IntersectionObserver | null = null
 
 const hasMore = computed(() => documents.value.length < total.value)
+
+const pendingFocusRemoval = ref('')
+function askRemoveFocus(doc: BrowseDocument) {
+  pendingFocusRemoval.value = doc.title
+}
+function confirmRemoveFocus() {
+  const title = pendingFocusRemoval.value
+  pendingFocusRemoval.value = ''
+  if (title !== '') emit('removeWork', title)
+}
+function onRemoveFocusDialogOpen(open: boolean) {
+  if (!open) pendingFocusRemoval.value = ''
+}
+
+/** addedDocs are the favourite documents already staged as focus works. */
+const addedDocs = computed(() => documents.value.filter((doc) => isAdded(doc.title)))
+/** offPageAdded are staged focus titles whose documents are not in favourites. */
+const offPageAdded = computed(() =>
+  (props.addedTitles ?? [])
+    .filter((title) => title.trim() !== '')
+    .filter((title) => !documents.value.some((doc) => doc.title.trim().toLowerCase() === title.trim().toLowerCase())),
+)
+/** restDocs are the favourite documents not yet staged. */
+const restDocs = computed(() => documents.value.filter((doc) => !isAdded(doc.title)))
 
 const countLabel = computed(() => {
   const n = total.value ?? 0
@@ -123,20 +170,116 @@ onBeforeUnmount(() => {
         <DocumentSortSelect v-model="sort" />
       </div>
       <FavouriteRemovePrompt />
+      <div
+        v-if="addTarget !== ''"
+        class="rounded-md border px-2.5 py-2 text-[0.7rem] leading-snug"
+        :class="
+          addTarget === 'setup'
+            ? 'border-blue-300/70 bg-blue-50/60 text-blue-900 dark:border-blue-800/60 dark:bg-blue-950/40 dark:text-blue-200'
+            : 'border-emerald-300/70 bg-emerald-50/60 text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-200'
+        "
+        data-testid="favourites-add-mode-banner"
+      >
+        <template v-if="addTarget === 'setup'">
+          <span class="font-medium">Including specific sources mode is on.</span>
+          Use the <span class="font-semibold">+ Include</span> button on a card to stage sources
+          for research setup; staged sources turn blue and appear immediately.
+        </template>
+        <template v-else>
+          <span class="font-medium">Add to focus mode is on.</span>
+          Use the <span class="font-semibold">+ Focus</span> button on a card to stage works for
+          the active plan, follow-up, or setup; staged works turn green and appear immediately.
+        </template>
+      </div>
     </div>
 
     <div class="min-h-0 flex-1 overflow-y-auto px-4 py-3" data-testid="favourites-scroll">
       <p v-if="error" role="alert" class="text-xs text-red-600">{{ error }}</p>
 
-      <div class="flex flex-col gap-1.5" data-testid="favourites-list">
-        <DocumentCard
-          v-for="doc in documents"
-          :key="doc.id"
-          :document="doc"
-          removable
-          @open="open"
-          @remove="askRemove"
-        />
+      <div class="flex flex-col gap-3" data-testid="favourites-list">
+        <section
+          v-if="addedDocs.length > 0 || offPageAdded.length > 0"
+          class="flex flex-col gap-1.5"
+          data-testid="favourites-added-focus-section"
+        >
+          <span class="text-muted-foreground text-[0.65rem] font-medium tracking-[0.1em] uppercase">
+            {{ addTarget === 'setup' ? 'Including specific sources' : 'Focus works added' }}
+          </span>
+          <div class="flex flex-col gap-1.5" data-testid="favourites-added-focus-list">
+            <DocumentCard
+              v-for="doc in addedDocs"
+              :key="'added-' + doc.id"
+              :document="doc"
+              removable
+              :can-add="addTarget !== ''"
+              :added="true"
+              :excluded="isExcluded(doc.title)"
+              :include-mode="addTarget === 'setup'"
+              :hide-exclude="addTarget === 'setup'"
+              can-remove-focus
+              @open="open"
+              @remove="askRemove"
+              @add="(d) => emit('addWork', d.title, d.kind)"
+              @exclude="(d) => emit('excludeWork', d.title)"
+              @remove-focus="askRemoveFocus"
+            />
+            <div
+              v-for="title in offPageAdded"
+              :key="'offpage-' + title"
+              class="border-border bg-card relative flex items-center justify-between gap-2 rounded-lg border py-2 pr-3 pl-11"
+              data-testid="favourites-added-focus-offpage"
+            >
+              <span
+                aria-hidden="true"
+                class="absolute top-0 bottom-0 left-0 flex w-9 items-center justify-center rounded-l-lg border-r text-[0.8rem]"
+                :class="
+                  addTarget === 'setup'
+                    ? 'border-blue-200/70 bg-blue-50/60 text-blue-700/80 dark:border-blue-900/40 dark:bg-blue-950/40 dark:text-blue-300/80'
+                    : 'border-emerald-200/70 bg-emerald-50/60 text-emerald-700/80 dark:border-emerald-900/40 dark:bg-emerald-950/40 dark:text-emerald-300/80'
+                "
+              >
+                ✓
+              </span>
+              <span class="min-w-0 flex-1">
+                <span class="block truncate text-sm font-medium">{{ title }}</span>
+                <span class="text-muted-foreground text-xs">Not in your favourites</span>
+              </span>
+              <button
+                type="button"
+                class="text-muted-foreground hover:text-destructive inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[0.7rem] leading-none transition-colors"
+                :title="`Remove ${title} from focus works`"
+                :aria-label="`Remove ${title} from focus works`"
+                data-testid="favourites-added-focus-remove"
+                @click="emit('removeWork', title)"
+              >
+                Remove
+              </button>
+            </div>
+          </div>
+        </section>
+        <div class="flex flex-col gap-1.5" data-testid="favourites-results-list">
+          <span
+            v-if="addedDocs.length > 0 || offPageAdded.length > 0"
+            class="text-muted-foreground text-[0.65rem] font-medium tracking-[0.1em] uppercase"
+          >
+            Favourites
+          </span>
+          <DocumentCard
+            v-for="doc in restDocs"
+            :key="doc.id"
+            :document="doc"
+            removable
+            :can-add="addTarget !== ''"
+            :added="false"
+            :excluded="isExcluded(doc.title)"
+            :include-mode="addTarget === 'setup'"
+            :hide-exclude="addTarget === 'setup'"
+            @open="open"
+            @remove="askRemove"
+            @add="(d) => emit('addWork', d.title, d.kind)"
+            @exclude="(d) => emit('excludeWork', d.title)"
+          />
+        </div>
       </div>
 
       <p
@@ -156,5 +299,16 @@ onBeforeUnmount(() => {
         Loading…
       </p>
     </div>
+    <ConfirmDialog
+      :open="pendingFocusRemoval !== ''"
+      title="Remove this work from the plan?"
+      :description="`${pendingFocusRemoval} will be removed from the focus works for this research.`"
+      confirm-label="Remove work"
+      cancel-label="Keep work"
+      destructive
+      testid="sidebar-focus-remove-confirm"
+      @update:open="onRemoveFocusDialogOpen"
+      @confirm="confirmRemoveFocus"
+    />
   </div>
 </template>

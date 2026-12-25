@@ -14,8 +14,7 @@ export type WorkColumn = {
 }
 
 /** One disagreement, read with the work on each side and that side's own claim. */
-export type Disagreement = {
-  work: string
+export type Disagreement = {  work: string
   claim: string
   evidence: number
   /** Every citation number on this side: the primary one, then any extras. */
@@ -95,7 +94,6 @@ export function readDisagreements(
     }
   })
 }
-
 export type DisagreementPlacement = {
   /** Filed under the column of whichever side comes first, so a pair is drawn once. */
   byWork: Map<string, Disagreement[]>

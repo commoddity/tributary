@@ -4,7 +4,7 @@
 **Feature**: F06
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T69, T70, T71, T72, T73
-**Next**: T50
+**Next**: T79
 **Layer**: L8
 **Behavior change**: no
 **Irreversible**: no
@@ -12,7 +12,7 @@
 ## Description
 
 Path: full proof that the F06 UI polish and branding work is complete and green before
-public deployment (F07): floating chrome, theme backgrounds, admin panel and branding,
+public deployment (F08): floating chrome, theme backgrounds, admin panel and branding,
 ELK plan diagram geometry/screenshots, and print readability.
 
 ## Status History
@@ -47,7 +47,7 @@ ELK plan diagram geometry/screenshots, and print readability.
 
 ## Notes
 
-- Captured from the confirmed F06 intent; this is the F06 proof task before F07 public
+- Captured from the confirmed F06 intent; this is the F06 proof task before F08 public
   deployment.
 
 ## Learnings

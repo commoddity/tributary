@@ -69,15 +69,15 @@ func TestNoQuestionEditRedraftsTheArrows(t *testing.T) {
 	}
 }
 
-func TestAddingAWorkRedraftsTheArrows(t *testing.T) {
+func TestAddingAWorkLeavesTheArrowsAlone(t *testing.T) {
 	stored := samplePlan()
 	changed := samplePlan()
 	changed.Concepts = append(changed.Concepts, Concept{
 		ID: "w9", Term: "A Work The Reader Added", Kind: "work",
 		Sense: "a work the reader added to this plan.",
 	})
-	if !planChanged(stored, changed) {
-		t.Fatal("adding a source left the arrows alone; it can change what the argument should claim")
+	if planChanged(stored, changed) {
+		t.Fatal("adding a focus work redrafted the arrows, but focus works are not ideas in the argument")
 	}
 }
 

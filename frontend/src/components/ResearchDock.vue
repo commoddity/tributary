@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { SlidersHorizontalIcon, XIcon } from '@lucide/vue'
 
 import InfoTip from '@/components/InfoTip.vue'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 
 /**
  * ResearchDock is the one strip above the composer, in whatever context the thread is
@@ -21,31 +22,36 @@ const props = withDefaults(defineProps<{
   open?: boolean
   /** busy disables the band and every control inside it. */
   busy?: boolean
+  /** disabled locks the strip shut with a tooltip saying why. */
+  disabled?: boolean
+  /** disabledTip is the tooltip shown when disabled is true. */
+  disabledTip?: string
   /** closable adds an X to the panel's own header row. */
   closable?: boolean
   /** keepMounted leaves the body in the tree while closed, so a typed draft survives. */
   keepMounted?: boolean
   /** attached says the band sits on a prompt box below it; a band alone is a card. */
   attached?: boolean
-  /** raised lifts the band above the blur, for a context whose submit lives in the band
-   * rather than in the panel. A band under the blur cannot be clicked at all. */
-  raised?: boolean
   /** externalLine says the owner renders the summary itself from the emitted line, so
    * this component does not draw it twice. */
   externalLine?: boolean
   /** fixedHeight pins the panel to one height rather than sizing it to its content, so
    * switching method cannot move a control under the reader's cursor. */
   fixedHeight?: number
+  /** reserveRight is the right sidebar width the floating body must stay left of. */
+  reserveRight?: number
 }>(), {
   line: '',
   open: false,
   busy: false,
+  disabled: false,
+  disabledTip: '',
   closable: true,
   keepMounted: false,
   attached: true,
-  raised: false,
   externalLine: false,
   fixedHeight: 0,
+  reserveRight: 0,
 })
 
 const emit = defineEmits<{
@@ -76,10 +82,10 @@ function askClose() {
   emit('close')
 }
 
-/** toggle refuses on `busy` itself: a control that only looks disabled still fires when
+/** toggle refuses on `busy` or `disabled` itself: a control that only looks disabled still fires when
  * the reader reaches it, and this one opens a panel over a running job. */
 function toggle() {
-  if (props.busy) return
+  if (props.busy || props.disabled) return
   if (expanded.value) {
     askClose()
     return
@@ -89,7 +95,7 @@ function toggle() {
 
 /** openPanel is for the owner that wants to open this dock from elsewhere. */
 function openPanel() {
-  if (props.busy) return
+  if (props.busy || props.disabled) return
   if (!expanded.value) setOpen(true)
 }
 
@@ -179,21 +185,32 @@ onMounted(() => {
 
 onBeforeUnmount(stopMeasuring)
 
+function reservedRight(): number {
+  if (props.reserveRight !== undefined && props.reserveRight > 0) return props.reserveRight
+  const anchor = anchorRef.value
+  if (!anchor) return 0
+  const raw = getComputedStyle(anchor).getPropertyValue('--continue-overlay-right').trim()
+  const parsed = Number.parseFloat(raw)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+}
+
 /** panelStyle pins the floating body. A fixed height is centred below the header, not
  * hung off the strip: the strip moves with the page, so the panel would too. */
 const panelStyle = computed(() => {
   const rect = anchorRect.value
   if (!rect) return { display: 'none' }
-  const width = Math.min(rect.width * 1.15, window.innerWidth - 24)
+  const room = Math.max(0, window.innerWidth - reservedRight())
+  const width = Math.max(280, Math.min(rect.width * 1.15, room - 24))
   if (props.fixedHeight <= 0) {
     const centred = rect.left + rect.width / 2 - width / 2
-    const left = Math.max(12, Math.min(centred, window.innerWidth - width - 12))
+    const left = Math.max(12, Math.min(centred, room - width - 12))
     return { left: `${left}px`, width: `${width}px`, bottom: `${rect.fromBottom}px` }
   }
   const height = Math.min(props.fixedHeight, rect.available)
-  const left = Math.max(12, (window.innerWidth - width) / 2)
-  const room = window.innerHeight - chromeBottom()
-  const top = chromeBottom() + Math.max(headerGap, (room - height) / 2)
+  const left = Math.max(12, (room - width) / 2)
+  const chrome = chromeBottom()
+  const space = window.innerHeight - chrome
+  const top = chrome + Math.max(headerGap, (space - height) / 2)
   return { left: `${left}px`, width: `${width}px`, top: `${top}px`, height: `${height}px` }
 })
 
@@ -212,7 +229,7 @@ const panelMaxHeight = computed(() => {
          covers; the dock itself is raised above it by the view while open. -->
     <div
       v-if="expanded"
-      class="fixed inset-0 z-30 bg-background/40 backdrop-blur-sm"
+      class="fixed inset-0 z-30 bg-background/40 backdrop-blur-sm lg:right-[var(--continue-overlay-right,0px)]"
       aria-hidden="true"
       :data-testid="`${testid}-overlay`"
       @click="askClose"
@@ -227,11 +244,34 @@ const panelMaxHeight = computed(() => {
       class="relative flex transition-colors"
       :class="['border-border bg-muted/60 hover:bg-muted flex flex-col gap-1 border px-3 py-2 transition-colors',
                attached ? 'rounded-t-lg border-b' : 'rounded-lg',
-               raised && expanded ? 'z-40' : '',
-               busy ? 'opacity-50' : '']"
+               expanded ? 'z-40' : '',
+               busy || disabled ? 'opacity-50' : '',
+               disabled ? 'cursor-not-allowed' : '']"
       :data-testid="`${testid}-strip`"
     >
+      <TooltipProvider v-if="disabled" :ignore-non-keyboard-focus="true">
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <span class="absolute inset-0 flex">
+              <button
+                type="button"
+                class="focus-visible:ring-ring/50 h-full w-full cursor-not-allowed focus-visible:ring-2 focus-visible:outline-none"
+                :class="attached ? 'rounded-t-lg' : 'rounded-lg'"
+                :aria-disabled="true"
+                :aria-expanded="false"
+                :aria-label="title"
+                :data-testid="`${testid}-toggle`"
+                @click="toggle"
+              />
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="top" class="max-w-64" :data-testid="`${testid}-disabled-tip`">
+            {{ disabledTip }}
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
       <button
+        v-else
         type="button"
         class="focus-visible:ring-ring/50 absolute inset-0 focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed"
         :class="attached ? 'rounded-t-lg' : 'rounded-lg'"
@@ -328,6 +368,9 @@ const panelMaxHeight = computed(() => {
                empty band under the controls the reader is looking for. -->
           <div class="flex flex-1 flex-col">
             <slot />
+          </div>
+          <div v-if="$slots.footer" class="border-border bg-popover sticky bottom-0 z-10 border-t">
+            <slot name="footer" />
           </div>
         </div>
       </div>

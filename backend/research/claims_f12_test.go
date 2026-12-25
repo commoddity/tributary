@@ -164,7 +164,7 @@ func TestALastRoundSkeletonGapIsRecordedRatherThanFinishingAsACleanReview(t *tes
 	}
 }
 
-func TestAReportThatStopsAtTheRoundCapTellsTheReader(t *testing.T) {
+func TestAReportThatStopsAtTheRoundCapDoesNotWriteAProgressTurn(t *testing.T) {
 	_, trace := newTraceSink()
 	turns := &fakeTurns{conv: uuid.New(), attached: true}
 	svc := &Service{
@@ -182,20 +182,8 @@ func TestAReportThatStopsAtTheRoundCapTellsTheReader(t *testing.T) {
 		t.Fatalf("reviewStep: %v", err)
 	}
 
-	var said string
-	for _, turn := range turns.turns {
-		if turn.Kind == store.MessageKindResearchProgress {
-			said = turn.Content
-		}
-	}
-	if said == "" {
-		t.Fatal("the thread said nothing: a report that finished with open gaps read as a clean review")
-	}
-	if !strings.Contains(said, "Still open") {
-		t.Fatalf("the sentence does not name what is left: %q", said)
-	}
-	if !strings.Contains(said, "two review rounds") {
-		t.Fatalf("the sentence does not say why it stopped: %q", said)
+	if len(turns.turns) != 0 {
+		t.Fatalf("turns = %+v, want no persisted progress writeup", turns.turns)
 	}
 }
 

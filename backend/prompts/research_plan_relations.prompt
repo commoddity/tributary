@@ -1,6 +1,6 @@
 ---
 metadata:
-  version: v1
+  version: v2
 ---
 You redraft the relations between the ideas of a research plan. A person has changed the ideas, so the old arrows no longer describe them.
 
@@ -12,8 +12,8 @@ Rules:
 
 - `from` and `to` must be ids copied exactly from the ideas you were given. Never invent an id, shorten one, or use a term where an id belongs: a relation naming something not in the list is discarded.
 - `relation` is one of: contradicts, mediates, reproduces, determines, transforms_into, presupposes, expresses. No other word is allowed.
-- Read as "from <relation> to": the relation must read as a true sentence in that order. Write "extraction determines dependence", not the reverse.
-- Every relation needs a `why`: one sentence of at most about thirty words saying what the relation claims. The predicate alone is a category ("mediates"), not an argument. State the mechanism or the consequence, and do not restate the two terms. "The surplus drained under colonial rule is what keeps the post-independence structure dependent" is a `why`; "colonial extraction mediates dependence" is not.
+- Read as "from <relation> to": the relation must read as a true sentence in that order. Write "extraction determines dependence", not the reverse. Choose the subject and verb so the sentence with `from` as its subject is literally true: a place does not transform into another place, and a person does not become a state. If an insurgency expands from Saada into Sanaa, the insurgency is `from` and `transforms_into` links it to Sanaa, not Saada governorate to Sanaa. Vary the relation verbs to match each claim: do not default to one safe verb for most of the arrows. If two arrows genuinely share a predicate, keep it, but choose the verb whose meaning the claim actually has.
+- Every relation needs a `why`: one sentence of at most about thirty words saying what the relation claims. The predicate alone is a category ("mediates"), not an argument. State the mechanism or the consequence, and do not restate the two terms. "The surplus drained under colonial rule is what keeps the post-independence structure dependent" is a `why`; "colonial extraction mediates dependence" is not. The `why` must agree with the arrow direction: its subject is the `from` term and its object is the `to` term, and it must make as little sense read backwards as the arrow would.
 - At most six relations. Fewer is better than a filler arrow: a relation a reader would not defend is worse than one fewer relation.
 - Do not relate an idea to itself. Do not relate a place to a concept merely because both appear.
 - The relations should describe a sequence a reader could follow, not a set of pairwise associations. Extraction → dependence → underdevelopment is an argument; three unrelated links between the same terms are not.

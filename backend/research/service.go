@@ -34,6 +34,53 @@ type reviewVersionRecorder interface {
 // expectedSources previews the works a plan will draw on. A confined plan searches
 // only its named works, so the preview is confined too: listing the rest of the corpus
 // beside a card that promises "only these" is the contradiction readers reported.
+func (s *Service) excludedDocuments(ctx context.Context, plan Plan) []int64 {
+	if len(plan.ExcludedWorks) == 0 {
+		return nil
+	}
+	resolver, ok := s.Harvest.Store.(titleResolver)
+	if !ok {
+		return nil
+	}
+	found, err := resolver.ResolveDocumentTitles(ctx, plan.ExcludedWorks)
+	if err != nil || len(found) == 0 {
+		return nil
+	}
+	seen := make(map[int64]bool, len(found))
+	out := make([]int64, 0, len(found))
+	for _, title := range plan.ExcludedWorks {
+		doc, ok := found[title]
+		if !ok || seen[doc.ID] {
+			continue
+		}
+		seen[doc.ID] = true
+		out = append(out, doc.ID)
+	}
+	return out
+}
+
+func excludedTitleSet(plan Plan) map[string]bool {
+	return lowerSet(plan.ExcludedWorks)
+}
+
+func normalizeExcludedWorks(titles []string) []string {
+	seen := make(map[string]bool, len(titles))
+	out := make([]string, 0, len(titles))
+	for _, title := range titles {
+		clean := strings.Join(strings.Fields(strings.TrimSpace(title)), " ")
+		if clean == "" {
+			continue
+		}
+		key := strings.ToLower(clean)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, clean)
+	}
+	return out
+}
+
 func (s *Service) expectedSources(ctx context.Context, plan Plan, scope *SubQuestionScope, jobScope store.JobScope) []planWork {
 	if s.Harvest.Retriever == nil || len(plan.Concepts) == 0 {
 		return nil
@@ -54,15 +101,16 @@ func (s *Service) expectedSources(ctx context.Context, plan Plan, scope *SubQues
 		terms = terms[:maxPreviewTerms]
 	}
 	req := search.SearchRequest{
-		Query:           strings.Join(terms, " "),
-		Limit:           previewCandidates,
-		SkipRerank:      true,
-		ProseOnly:       true,
-		Kinds:           jobScope.Kinds,
-		NewsOnly:        newsOnly(jobScope),
-		ExcludeNews:     newsExcluded(jobScope),
-		PublishedAfter:  jobScope.PublishedAfter,
-		PublishedBefore: jobScope.PublishedBefore,
+		Query:              strings.Join(terms, " "),
+		Limit:              previewCandidates,
+		SkipRerank:         true,
+		ProseOnly:          true,
+		Kinds:              jobScope.Kinds,
+		NewsOnly:           newsOnly(jobScope),
+		ExcludeNews:        newsExcluded(jobScope),
+		PublishedAfter:     jobScope.PublishedAfter,
+		PublishedBefore:    jobScope.PublishedBefore,
+		ExcludeDocumentIDs: s.excludedDocuments(ctx, plan),
 	}
 	if scope != nil {
 		req.DocumentIDs = scope.DocumentIDs
@@ -74,8 +122,12 @@ func (s *Service) expectedSources(ctx context.Context, plan Plan, scope *SubQues
 	seen := make(map[int64]bool, len(resp.Hits))
 	seenWork := make(map[string]bool, len(resp.Hits))
 	out := make([]planWork, 0, previewCandidates)
+	excludedTitles := excludedTitleSet(plan)
 	for _, hit := range resp.Hits {
 		if hit.DocumentID == 0 || seen[hit.DocumentID] {
+			continue
+		}
+		if excludedTitles[strings.ToLower(strings.TrimSpace(hit.Title))] {
 			continue
 		}
 		seen[hit.DocumentID] = true
@@ -86,7 +138,8 @@ func (s *Service) expectedSources(ctx context.Context, plan Plan, scope *SubQues
 		if key != "" {
 			seenWork[key] = true
 		}
-		work := planWork{Title: hit.Title, InCorpus: true}
+		work := planWork{Title: hit.Title, InCorpus: true, Kind: string(hit.Kind)}
+		work.URL = workURL(string(hit.Kind), hit.CanonicalURL, hit.SourceLink)
 		if len(hit.Authors) > 0 {
 			work.Author = strings.Join(hit.Authors, ", ")
 		}
@@ -157,9 +210,14 @@ func (s *Service) resolveScope(ctx context.Context, resolver titleResolver, plan
 		return nil
 	}
 	scope := &SubQuestionScope{OnlyNamedWorks: true}
+	excluded := s.excludedDocuments(ctx, plan)
+	excludedSet := make(map[int64]bool, len(excluded))
+	for _, id := range excluded {
+		excludedSet[id] = true
+	}
 	for _, title := range named {
 		doc, ok := found[title]
-		if !ok {
+		if !ok || excludedSet[doc.ID] {
 			continue
 		}
 		scope.Titles = append(scope.Titles, title)
@@ -196,8 +254,12 @@ func (s *Service) extraWorks(ctx context.Context, plan Plan) []int64 {
 		return nil
 	}
 	seen := make(map[int64]bool, len(found))
+	excludedSet := excludedTitleSet(plan)
 	out := make([]int64, 0, len(found))
 	for _, title := range named {
+		if excludedSet[strings.ToLower(strings.TrimSpace(title))] {
+			continue
+		}
 		doc, ok := found[title]
 		if !ok || seen[doc.ID] {
 			continue
@@ -262,6 +324,8 @@ type View struct {
 	// editor holding an old number is refused rather than overwriting.
 	PlanRevision int
 	Scope        store.JobScope
+	Evidence     int
+	ReviewRounds int
 }
 
 // ReportView is the stored report as the HTTP layer returns it.
@@ -270,6 +334,7 @@ type ReportView struct {
 	Sections       []map[string]any
 	Synthesis      []map[string]any
 	Contradictions []map[string]any
+	Glossary       []report.GlossaryEntry
 	OpenQuestions  []string
 	Sources        []map[string]any
 	Partial        bool
@@ -363,8 +428,9 @@ type Service struct {
 	Temperature *float64
 	// Log records the conversation writer's own failures, which must never
 	// fail the step that produced the content.
-	Log  *slog.Logger
-	once sync.Once
+	Log        *slog.Logger
+	ReviewCaps *ReviewCaps
+	once       sync.Once
 	// nextGaps carries a self-review's gaps into the next harvest.
 	nextGaps        []string
 	lastGapText     map[string]string
@@ -375,6 +441,29 @@ type Service struct {
 	// so the writer can mark them in the report.
 	lastUnanswered    []string
 	lastUnansweredJob uuid.UUID
+	// passageMu guards passageLedgers, the chunks each job has already
+	// previewed, so neither harvest nor writing re-emits a seen passage.
+	passageMu      sync.Mutex
+	passageLedgers map[uuid.UUID]*passageLedger
+	statusCache    statusCache
+}
+
+func (s *Service) ledgerFor(jobID uuid.UUID) *passageLedger {
+	s.passageMu.Lock()
+	defer s.passageMu.Unlock()
+	if s.passageLedgers == nil {
+		s.passageLedgers = make(map[uuid.UUID]*passageLedger)
+	}
+	if ledger := s.passageLedgers[jobID]; ledger != nil {
+		return ledger
+	}
+	ledger := newPassageLedger()
+	s.passageLedgers[jobID] = ledger
+	return ledger
+}
+
+func (s *Service) nextPassages(jobID uuid.UUID, texts map[int64]string, max int) []map[string]any {
+	return s.ledgerFor(jobID).next(texts, max)
 }
 
 func (s *Service) methodSections() func(string) skills.Sections {
@@ -645,6 +734,16 @@ func (s *Service) preflight(question, method string) error {
 	return nil
 }
 
+func (s *Service) reviewCaps() ReviewCaps {
+	if s.ReviewCaps != nil {
+		return *s.ReviewCaps
+	}
+	if s.Engine != nil && s.Engine.ReviewCaps != nil {
+		return *s.Engine.ReviewCaps
+	}
+	return DefaultReviewCaps()
+}
+
 func (s *Service) ensureStep() {
 	s.once.Do(func() {
 		if s.Engine.Steps == nil {
@@ -658,6 +757,9 @@ func (s *Service) ensureStep() {
 			s.Engine.OnFailed = func(ctx context.Context, job store.ResearchJob, reason string) {
 				s.noteFailure(ctx, job, reason)
 			}
+			s.Engine.OnDone = func(ctx context.Context, job store.ResearchJob) {
+				s.finishReportTurn(ctx, job)
+			}
 		}
 	})
 }
@@ -669,6 +771,24 @@ func (s *Service) Steps() { s.ensureStep() }
 // writeStep writes revision rounds+1 and moves the job to reviewing. The
 // revision number grows with each review loop, so a later pass never
 // overwrites an earlier one.
+// finishReportTurn writes the finished report into the thread once the job has
+// reached Done, so a report turn only appears after every review round is over.
+func (s *Service) finishReportTurn(ctx context.Context, job store.ResearchJob) {
+	if s.Conversations == nil || s.Writer.Store == nil {
+		return
+	}
+	rep, err := s.Writer.Store.LatestReport(ctx, job.ID)
+	if err != nil {
+		if s.Log != nil {
+			s.Log.Warn("research_conversation", "outcome", "failed", "operation", "report_load", "job_id", job.ID.String())
+		}
+		return
+	}
+	if err := s.reportTurn(ctx, job, rep); err != nil && s.Log != nil {
+		s.Log.Warn("research_conversation", "outcome", "failed", "operation", "report_turn", "job_id", job.ID.String())
+	}
+}
+
 func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepResult, error) {
 	if s.Writer.Model == nil || s.Writer.Store == nil {
 		return StepResult{Next: Reviewing}, nil
@@ -693,7 +813,10 @@ func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepRes
 	}
 	deps.Continues = s.continuationOf(ctx, job)
 	deps.Model = s.Trace.traced(ctx, s.Log, job.ID, TraceEvent{Stage: string(Writing), Kind: "write"}, deps.Model)
+	s.prepareStatus(ctx, job, &plan, writingStatusPhase(job.ReviewRounds+1))
+	stopTicks := s.startWriteTicks(ctx, job, plan, job.ReviewRounds+1)
 	rep, err := Write(ctx, job, plan, job.ReviewRounds+1, deps)
+	stopTicks()
 	if err != nil {
 		s.Trace.record(ctx, s.Log, job.ID, TraceEvent{
 			Stage: string(Writing), Kind: "assemble", Payload: map[string]any{"error": err.Error()},
@@ -709,15 +832,82 @@ func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepRes
 			"unanswered": rep.Unanswered,
 		},
 	})
-	if err := s.reportTurn(ctx, job, rep); err != nil && s.Log != nil {
-		s.Log.Warn("research_conversation", "outcome", "failed", "operation", "report_turn", "job_id", job.ID.String())
-	}
 	if s.Hub != nil {
+		reviewRevision := job.ReviewRounds + 1
+		phase := "writing"
+		if reviewRevision > 1 {
+			phase = "rewriting"
+		}
+		s.prepareStatus(ctx, job, &plan, phase)
+		nextState := Reviewing
+		if !s.reviewCaps().ReviewAllowed(job.ReviewRounds) {
+			nextState = Done
+		}
 		s.Hub.Publish(job.ID.String(), Event{Name: "progress", Detail: map[string]any{
-			"job_id": job.ID.String(), "state": string(Reviewing), "sections": len(rep.Sections),
+			"job_id": job.ID.String(), "state": string(nextState), "sections": len(rep.Sections),
+			"revision": reviewRevision,
 		}})
 	}
+	if !s.reviewCaps().ReviewAllowed(job.ReviewRounds) {
+		return StepResult{Next: Done, Reason: reasonReviewRewriteCap}, nil
+	}
 	return StepResult{Next: Reviewing}, nil
+}
+
+// writeTickInterval is how often a synthetic section tick names the next
+// sub-question while the report is being written. The writer is one model call,
+// so this pace is an estimate, not real per-section measurement.
+const writeTickInterval = 5 * time.Second
+
+func writingStatusPhase(revision int) string {
+	if revision > 1 {
+		return "rewriting"
+	}
+	return "writing"
+}
+
+// startWriteTicks emits synthetic per-section progress while the report writer
+// runs. Each tick carries the sub-question's text, index, total, and the
+// passages stored during harvest, so the reading card and writing card stay
+// linked. The returned stop function ends the ticker.
+func (s *Service) startWriteTicks(ctx context.Context, job store.ResearchJob, plan Plan, revision int) func() {
+	if s.Hub == nil || len(plan.SubQuestions) == 0 {
+		return func() {}
+	}
+	tickCtx, cancel := context.WithCancel(ctx)
+	go func() {
+		total := len(plan.SubQuestions)
+		index := 0
+		emit := func() {
+			sub := plan.SubQuestions[index]
+			detail := map[string]any{
+				"job_id": job.ID.String(), "state": string(Writing), "revision": revision,
+				"sub_question": sub.ID, "sub_question_text": sub.Text,
+				"sub_question_index": index + 1, "sub_question_total": total,
+				"text": sub.Text,
+			}
+			s.attachStatusLines(job.ID, writingStatusPhase(revision), detail)
+			if passages := s.nextPassages(job.ID, nil, maxReadingPassages); len(passages) > 0 {
+				detail["passages"] = passages
+			}
+			s.Hub.Publish(job.ID.String(), Event{Name: "progress", Detail: detail})
+		}
+		emit()
+		ticker := time.NewTicker(writeTickInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-tickCtx.Done():
+				return
+			case <-ticker.C:
+				if index < total-1 {
+					index++
+				}
+				emit()
+			}
+		}
+	}()
+	return cancel
 }
 
 // continuationOf describes the report a follow-up extends, or nil for a first report.
@@ -806,6 +996,15 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 	if err != nil {
 		return s.skipReview(ctx, job, err)
 	}
+	if s.Hub != nil {
+		s.prepareStatus(ctx, job, &plan, "reviewing")
+		reviewDetail := map[string]any{
+			"job_id": job.ID.String(), "state": string(Reviewing), "sections": len(rep.Sections),
+			"revision": job.ReviewRounds + 1,
+		}
+		s.attachStatusLines(job.ID, "reviewing", reviewDetail)
+		s.Hub.Publish(job.ID.String(), Event{Name: "progress", Detail: reviewDetail})
+	}
 	relationGaps := skeletonGaps(plan, rep)
 	draftNotes := append([]string{}, relationGaps...)
 	for _, claim := range draft.Unsupported {
@@ -823,20 +1022,21 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 		"unsupported": draft.Unsupported, "gaps": draft.Gaps,
 		"draft_notes": draftNotes, "rounds": job.ReviewRounds, "prompt_version": reviewVersion,
 	}
+	caps := s.reviewCaps()
 	step := StepResult{Next: Done}
 	switch {
-	case len(draft.Gaps) > 0 && job.ReviewRounds < gapRoundCap && job.SpendUSD < job.BudgetUSD:
+	case len(draft.Gaps) > 0 && job.ReviewRounds < caps.GapRounds && job.SpendUSD < job.BudgetUSD:
 		step = StepResult{Next: Harvesting, Reason: reasonReviewGaps}
 		s.nextGaps = draft.Gaps
 		if len(draftNotes) > 0 {
 			s.nextDraftNotes = append(s.nextDraftNotes, draftNotes...)
 		}
 		s.noteReviewLoop(ctx, job, draft.Gaps)
-	case len(draftNotes) > 0 && job.ReviewRounds < 1 && job.SpendUSD < job.BudgetUSD:
+	case len(draftNotes) > 0 && job.ReviewRounds < min(1, caps.RewriteRounds) && job.SpendUSD < job.BudgetUSD:
 		step = StepResult{Next: Writing, Reason: reasonReviewRewrite}
 		s.nextDraftNotes = append(s.nextDraftNotes, draftNotes...)
 		s.noteRewrite(ctx, job, draftNotes)
-	case len(draft.Unsupported) > 0 && job.ReviewRounds < rewriteRoundCap && job.SpendUSD < job.BudgetUSD:
+	case len(draft.Unsupported) > 0 && job.ReviewRounds < caps.RewriteRounds && job.SpendUSD < job.BudgetUSD:
 		step = StepResult{Next: Writing, Reason: reasonReviewRewrite}
 		s.nextDraftNotes = append(s.nextDraftNotes, draftNotes...)
 		s.noteRewrite(ctx, job, draftNotes)
@@ -867,16 +1067,13 @@ const reasonFocusWorksUnavailable = "focus_works_unavailable"
 // reasonReviewGaps is the transition a review takes back to harvest with work left.
 const reasonReviewGaps = "review_gaps"
 
-// gapRoundCap is how many review rounds may send a job back to search.
-const gapRoundCap = 2
-
-// rewriteRoundCap is how many review rounds may send a job back to the writer.
-const rewriteRoundCap = 3
-
 const reasonReviewRewrite = "review_rewrite"
 
 // reasonReviewGapsUnresolved marks a report that finished with a gap the review would have harvested again.
 const reasonReviewGapsUnresolved = "review_gaps_unresolved"
+
+// reasonReviewRewriteCap marks a rewritable review round that stands as the final report.
+const reasonReviewRewriteCap = "review_rewrite_cap"
 
 // comparePairUncovered checks each work a confined comparison names before the harvest
 // spends its budget. A work with no passage for the question cannot be compared, so the
@@ -974,12 +1171,18 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 		return StepResult{}, err
 	}
 	deps := s.Harvest
+	deps.Ledger = s.ledgerFor(job.ID)
 	if s.Hub != nil {
+		s.prepareStatus(ctx, job, &plan, "harvesting")
 		deps.Emit = func(event string, detail map[string]any) {
 			if detail == nil {
 				detail = map[string]any{}
 			}
 			detail["job_id"] = job.ID.String()
+			if phase, _ := detail["phase"].(string); phase != "" {
+				s.prepareStatus(ctx, job, &plan, phase)
+				s.attachStatusLines(job.ID, phase, detail)
+			}
 			s.Hub.Publish(job.ID.String(), Event{Name: event, Detail: detail})
 		}
 	}
@@ -1005,6 +1208,7 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 		return StepResult{Next: Failed, Reason: reason}, nil
 	}
 	deps.ExtraWorks = s.extraWorks(ctx, plan)
+	deps.ExcludeDocumentIDs = s.excludedDocuments(ctx, plan)
 	if parent := s.parentReport(ctx, job); parent != nil {
 		deps.StandingQuestion = parent.Question
 	}
@@ -1069,6 +1273,9 @@ func (s *Service) planStep(ctx context.Context, job store.ResearchJob) (StepResu
 	if s.Model == nil {
 		return StepResult{}, fmt.Errorf("research: model not configured")
 	}
+	if s.Hub != nil {
+		s.preparePlanningStatus(ctx, job)
+	}
 	facets := s.Facets
 	if s.Ground != nil {
 		if got, err := s.Ground.ListFacets(ctx); err == nil {
@@ -1086,6 +1293,7 @@ func (s *Service) planStep(ctx context.Context, job store.ResearchJob) (StepResu
 	}
 	plan = mergeFocusWorks(plan, job.FocusWorks)
 	plan.FocusOnly = job.FocusOnly
+	plan.FocusSuggestions = s.suggestFocusWorks(ctx, job, plan)
 	s.Trace.record(ctx, s.Log, job.ID, TraceEvent{Stage: string(Planning), Kind: "plan_accepted", Payload: plan})
 	raw, err := json.Marshal(plan)
 	if err != nil {
@@ -1098,6 +1306,20 @@ func (s *Service) planStep(ctx context.Context, job store.ResearchJob) (StepResu
 		s.Log.Warn("research_conversation", "outcome", "failed", "operation", "plan_turn", "job_id", job.ID.String())
 	}
 	return StepResult{Next: AwaitingReview, Plan: raw}, nil
+}
+
+func focusChanged(before, after Plan) bool {
+	left := append([]string{}, namedPlanWorks(before)...)
+	right := append([]string{}, namedPlanWorks(after)...)
+	if len(left) != len(right) {
+		return true
+	}
+	for i := range left {
+		if !strings.EqualFold(strings.TrimSpace(left[i]), strings.TrimSpace(right[i])) {
+			return true
+		}
+	}
+	return false
 }
 
 // mergeFocusWorks adds the works the reader pinned to a plan the model drafted.
@@ -1146,6 +1368,7 @@ func viewOf(job store.ResearchJob) View {
 	return View{
 		ID: job.ID, Question: job.Question, State: job.State, Method: job.Method,
 		Plan: plan, Error: job.Error, PlanRevision: job.PlanRevision, Scope: job.Scope,
+		Evidence: job.Evidence, ReviewRounds: job.ReviewRounds,
 	}
 }
 
@@ -1280,6 +1503,10 @@ func (s *Service) UpdatePlan(ctx context.Context, owner string, id uuid.UUID, re
 	if err != nil {
 		return View{}, fmt.Errorf("%w: %w", ErrPlanInvalid, err)
 	}
+	if len(plan.ExcludedWorks) == 0 && len(stored.ExcludedWorks) > 0 {
+		plan.ExcludedWorks = stored.ExcludedWorks
+	}
+	plan.ExcludedWorks = normalizeExcludedWorks(plan.ExcludedWorks)
 	plan = markReaderAdditionsFromStored(stored, plan)
 	plan, err = Normalize(plan, s.MethodNames)
 	if err != nil {
@@ -1288,6 +1515,11 @@ func (s *Service) UpdatePlan(ctx context.Context, owner string, id uuid.UUID, re
 	plan, err = s.settleArrows(ctx, job, stored, plan)
 	if err != nil {
 		return View{}, err
+	}
+	if focusChanged(stored, plan) {
+		plan.FocusSuggestions = s.suggestFocusWorks(ctx, job, plan)
+	} else {
+		plan.FocusSuggestions = stored.FocusSuggestions
 	}
 	raw, err := json.Marshal(plan)
 	if err != nil {
@@ -1300,6 +1532,35 @@ func (s *Service) UpdatePlan(ctx context.Context, owner string, id uuid.UUID, re
 	s.recordPlanSpend(ctx, job, calls.Records())
 	s.refreshPlanTurn(ctx, updated, plan)
 	return s.Get(ctx, owner, id)
+}
+
+// ClearCheckpoint discards harvests, evidence and round counters for a stopped
+// job so the reader's edited plan starts fresh rather than resuming old reading.
+func (s *Service) ClearCheckpoint(ctx context.Context, owner string, id uuid.UUID) error {
+	job, err := s.ownJob(ctx, owner, id)
+	if err != nil {
+		return err
+	}
+	if job.State != string(AwaitingReview) {
+		return store.ErrWrongState
+	}
+	clearer, ok := s.Store.(interface {
+		ClearResearchCheckpoint(ctx context.Context, id uuid.UUID) error
+	})
+	if !ok {
+		return nil
+	}
+	if err := clearer.ClearResearchCheckpoint(ctx, id); err != nil {
+		return err
+	}
+	updated, err := s.Engine.Backend.Get(ctx, id)
+	if err == nil && len(updated.Plan) > 0 {
+		var plan Plan
+		if err := json.Unmarshal(updated.Plan, &plan); err == nil {
+			s.refreshPlanTurn(ctx, updated, plan)
+		}
+	}
+	return nil
 }
 
 func (s *Service) EditPlan(ctx context.Context, owner string, id uuid.UUID, instruction, method string) (View, string, error) {
@@ -1352,9 +1613,11 @@ func (s *Service) EditPlan(ctx context.Context, owner string, id uuid.UUID, inst
 	if switched {
 		revised.Method = method
 	}
+	revised.ExcludedWorks = normalizeExcludedWorks(append(append([]string{}, current.ExcludedWorks...), revised.ExcludedWorks...))
 	if !contains(s.MethodNames, revised.Method) {
 		return View{}, "", fmt.Errorf("research: unknown method %q", revised.Method)
 	}
+	revised.FocusSuggestions = s.suggestFocusWorks(ctx, job, revised)
 	raw, err := json.Marshal(revised)
 	if err != nil {
 		return View{}, "", err
@@ -1380,7 +1643,6 @@ func methodSwitchInstruction(method string) string {
 	)
 }
 
-// describePlanChange says what the revision did, in the terms a reader used.
 func describePlanChange(before, after Plan, instruction string, switched bool) string {
 	var parts []string
 	beforeText := make(map[string]bool, len(before.SubQuestions))
@@ -1442,12 +1704,10 @@ func describePlanChange(before, after Plan, instruction string, switched bool) s
 	return fmt.Sprintf("%s, as you asked: %s", strings.Join(parts, " "), instruction)
 }
 
-// diffWorks counts the sources a revision added and removed, by title.
 func diffWorks(before, after Plan) (added, removed int) {
 	return diffTerms(before, after, isSourceKind)
 }
 
-// diffIdeas counts the ideas a revision added and removed.
 func diffIdeas(before, after Plan) (added, removed int) {
 	return diffTerms(before, after, func(kind string) bool { return !isSourceKind(kind) })
 }
@@ -1494,6 +1754,15 @@ func (s *Service) Approve(ctx context.Context, owner string, id uuid.UUID) (View
 	if err := s.Engine.Approve(ctx, id, owner); err != nil {
 		return View{}, err
 	}
+	if len(job.Plan) == 0 {
+		if _, err := s.Engine.RunJob(context.WithoutCancel(ctx), "planner", id); err != nil {
+			view, gerr := s.Get(ctx, owner, id)
+			if gerr == nil && view.State == string(AwaitingReview) {
+				return view, nil
+			}
+			return View{}, err
+		}
+	}
 	return s.Get(ctx, owner, id)
 }
 
@@ -1533,7 +1802,14 @@ func (s *Service) Stop(ctx context.Context, owner string, id uuid.UUID) (View, e
 	if err := s.Engine.Stop(ctx, id, owner); err != nil {
 		return View{}, err
 	}
-	return s.Get(ctx, owner, id)
+	view, err := s.Get(ctx, owner, id)
+	if err != nil {
+		return View{}, err
+	}
+	if stopped, err := s.Engine.Backend.Get(ctx, id); err == nil {
+		s.stopTurn(ctx, stopped)
+	}
+	return view, nil
 }
 
 func (s *Service) own(ctx context.Context, owner string, id uuid.UUID) error {
@@ -1611,7 +1887,7 @@ func (s *Service) Report(ctx context.Context, owner string, id uuid.UUID) (Repor
 	if err != nil {
 		return ReportView{}, err
 	}
-	out := ReportView{Summary: rep.Summary, OpenQuestions: rep.OpenQuestions, Partial: rep.Partial}
+	out := ReportView{Summary: rep.Summary, OpenQuestions: rep.OpenQuestions, Glossary: rep.Glossary, Partial: rep.Partial}
 	for _, section := range rep.Sections {
 		blocks := make([]map[string]any, len(section.Blocks))
 		for i, block := range section.Blocks {

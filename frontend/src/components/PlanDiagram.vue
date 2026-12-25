@@ -131,11 +131,13 @@ function observeContainer() {
   observers.push(observer)
 }
 
-function showTooltip(title: string, detail: string, anchor: HTMLElement) {
-  const rect = anchor.getBoundingClientRect()
+function showTooltip(title: string, detail: string, anchor?: HTMLElement | null) {
+  const rect = anchor?.getBoundingClientRect()
+  const x = rect ? rect.left + rect.width / 2 : (measureEl.value?.getBoundingClientRect().left ?? 0) + 120
+  const y = rect ? rect.top : (measureEl.value?.getBoundingClientRect().top ?? 0)
   tooltip.value = {
-    x: rect.left + rect.width / 2,
-    y: rect.top,
+    x,
+    y,
     title,
     detail,
   }
@@ -156,14 +158,42 @@ function enterNode(id: string, el: HTMLElement) {
   }
 }
 
-function enterEdge(id: string, el: HTMLElement) {
+function enterEdge(id: string, el?: HTMLElement | null) {
   hoveredId.value = id
   const edge = edgeInputById.value.get(id)
   if (edge && edge.detail) {
-    showTooltip(edge.label, edge.detail, el)
+    const labelEl = measureEl.value?.querySelector<HTMLElement>(`[data-diagram-label="${id}"]`)
+    showTooltip(edge.label, edge.detail, labelEl ?? el)
   } else {
     tooltip.value = null
   }
+}
+
+function enterEdgeHit(id: string) {
+  const labelEl = measureEl.value?.querySelector<HTMLElement>(`[data-diagram-label="${id}"]`)
+  enterEdge(id, labelEl)
+}
+
+type EdgeHitRect = { left: number; top: number; width: number; height: number }
+
+function edgeHitRect(edge: { source: string; target: string }): EdgeHitRect | null {
+  const source = nodeById.value.get(edge.source)
+  const target = nodeById.value.get(edge.target)
+  if (!source || !target) return null
+  if (props.direction === 'RIGHT') {
+    const left = Math.min(source.x + source.width, target.x + target.width)
+    const right = Math.max(source.x, target.x)
+    const top = Math.min(source.y, target.y)
+    const bottom = Math.max(source.y + source.height, target.y + target.height)
+    if (right <= left) return null
+    return { left, top, width: right - left, height: bottom - top }
+  }
+  const top = Math.min(source.y + source.height, target.y + target.height)
+  const bottom = Math.max(source.y, target.y)
+  const left = Math.min(source.x, target.x)
+  const right = Math.max(source.x + source.width, target.x + target.width)
+  if (bottom <= top) return null
+  return { left, top, width: right - left, height: bottom - top }
 }
 
 function nodeDimmed(id: string): boolean {
@@ -258,24 +288,63 @@ watch(
                   >
                     <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--plan-edge)" />
                   </marker>
+                  <marker
+                    id="plan-arrow-glow"
+                    viewBox="0 0 10 10"
+                    refX="9"
+                    refY="5"
+                    markerWidth="7"
+                    markerHeight="7"
+                    orient="auto-start-reverse"
+                  >
+                    <path d="M 0 0 L 10 5 L 0 10 z" fill="#60a5fa" />
+                  </marker>
                 </defs>
-                <g v-for="edge in layout?.edges ?? []" :key="`e-${edge.id}`" :opacity="edgeDimmed(edge) ? 0.2 : 0.9">
+                <g v-for="edge in layout?.edges ?? []" :key="`e-${edge.id}`" :opacity="edgeDimmed(edge) ? 0.2 : 1">
                   <path
                     :d="pathFor(edge.points)"
                     fill="none"
-                    stroke="var(--plan-edge)"
-                    stroke-width="1.4"
-                    marker-end="url(#plan-arrow)"
+                    :stroke="hoveredId === edge.id ? '#60a5fa' : 'var(--plan-edge)'"
+                    :stroke-width="hoveredId === edge.id ? 1.8 : 1.4"
+                    :marker-end="hoveredId === edge.id ? 'url(#plan-arrow-glow)' : 'url(#plan-arrow)'"
+                    :style="hoveredId === edge.id ? 'filter: drop-shadow(0 0 2px rgba(59,130,246,0.9)) drop-shadow(0 0 5px rgba(59,130,246,0.5))' : ''"
                     :data-diagram-edge="edge.id"
+                  />
+                  <path
+                    :d="pathFor(edge.points)"
+                    fill="none"
+                    stroke="transparent"
+                    stroke-width="5"
+                    style="pointer-events: stroke"
+                    :data-diagram-edge-hit="edge.id"
+                    @mouseenter="enterEdgeHit(edge.id)"
+                    @mouseleave="clearHover"
                   />
                 </g>
               </svg>
 
               <div
                 v-for="edge in layout?.edges ?? []"
-                :key="`el-${edge.id}`"
+                v-show="edgeHitRect(edge)"
+                :key="`ea-${edge.id}`"
+                class="absolute cursor-default"
+                :style="{
+                  left: `${edgeHitRect(edge)?.left ?? 0}px`,
+                  top: `${edgeHitRect(edge)?.top ?? 0}px`,
+                  width: `${edgeHitRect(edge)?.width ?? 0}px`,
+                  height: `${edgeHitRect(edge)?.height ?? 0}px`,
+                }"
+                :data-diagram-edge-area="edge.id"
+                @mouseenter="enterEdgeHit(edge.id)"
+                @mouseleave="clearHover"
+              />
+
+              <div
+                v-for="edge in layout?.edges ?? []"
                 v-show="edge.label !== '' && edge.labelRect"
-                class="border-border bg-background text-muted-foreground pointer-events-auto absolute flex items-center justify-center rounded border px-1 text-[10px] leading-[14px] italic whitespace-nowrap"
+                :key="`el-${edge.id}`"
+                class="border-border bg-background text-muted-foreground pointer-events-auto absolute flex cursor-default items-center justify-center rounded border px-1 text-[10px] leading-[14px] italic select-none whitespace-nowrap transition-[box-shadow,border-color]"
+                :class="hoveredId === edge.id ? 'border-blue-400 shadow-[0_0_0_2px_rgba(59,130,246,0.25)]' : ''"
                 :style="{
                   left: `${edge.labelRect?.x ?? 0}px`,
                   top: `${edge.labelRect?.y ?? 0}px`,
@@ -293,7 +362,7 @@ watch(
               <div
                 v-for="node in layout?.nodes ?? []"
                 :key="`n-${node.id}`"
-                class="border-border bg-background absolute flex flex-col items-center justify-center rounded-md border px-2 py-1.5 text-center"
+                class="border-border bg-background absolute flex cursor-default flex-col items-center justify-center rounded-md border px-2 py-1.5 text-center select-none transition-[box-shadow,border-color] hover:border-blue-400 hover:shadow-[0_0_0_2px_rgba(59,130,246,0.25)]"
                 :style="{
                   left: `${node.x}px`,
                   top: `${node.y}px`,
@@ -332,7 +401,11 @@ watch(
     </div>
 
     <Dialog :open="modalOpen" @update:open="modalOpen = $event">
-      <DialogContent class="sm:max-w-4xl" :data-testid="`${testid}-modal`">
+      <DialogContent
+        class="sm:max-w-4xl bg-popover/85 backdrop-blur-2xl"
+        overlay-class="bg-background/60 backdrop-blur-md"
+        :data-testid="`${testid}-modal`"
+      >
         <DialogHeader>
           <DialogTitle>Research plan diagram</DialogTitle>
         </DialogHeader>
@@ -357,29 +430,60 @@ watch(
                 >
                   <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--plan-edge)" />
                 </marker>
+                <marker
+                  id="plan-arrow-modal-glow"
+                  viewBox="0 0 10 10"
+                  refX="9"
+                  refY="5"
+                  markerWidth="7"
+                  markerHeight="7"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M 0 0 L 10 5 L 0 10 z" fill="#60a5fa" />
+                </marker>
               </defs>
-              <g v-for="edge in layout?.edges ?? []" :key="`me-${edge.id}`" :opacity="edgeDimmed(edge) ? 0.2 : 0.9">
+              <g v-for="edge in layout?.edges ?? []" :key="`me-${edge.id}`" :opacity="edgeDimmed(edge) ? 0.2 : 1">
                 <path
                   :d="pathFor(edge.points)"
                   fill="none"
-                  stroke="var(--plan-edge)"
-                  stroke-width="1.4"
-                  marker-end="url(#plan-arrow-modal)"
+                  :stroke="hoveredId === edge.id ? '#60a5fa' : 'var(--plan-edge)'"
+                  :stroke-width="hoveredId === edge.id ? 1.8 : 1.4"
+                  :marker-end="hoveredId === edge.id ? 'url(#plan-arrow-modal-glow)' : 'url(#plan-arrow-modal)'"
+                  :style="hoveredId === edge.id ? 'filter: drop-shadow(0 0 2px rgba(59,130,246,0.9)) drop-shadow(0 0 5px rgba(59,130,246,0.5))' : ''"
                   :data-diagram-edge="`modal-${edge.id}`"
                 />
               </g>
             </svg>
             <div
               v-for="edge in layout?.edges ?? []"
-              :key="`mel-${edge.id}`"
+              v-show="edgeHitRect(edge)"
+              :key="`mea-${edge.id}`"
+              class="absolute cursor-default"
+              :style="{
+                left: `${edgeHitRect(edge)?.left ?? 0}px`,
+                top: `${edgeHitRect(edge)?.top ?? 0}px`,
+                width: `${edgeHitRect(edge)?.width ?? 0}px`,
+                height: `${edgeHitRect(edge)?.height ?? 0}px`,
+              }"
+              :data-diagram-edge-area="`modal-${edge.id}`"
+              @mouseenter="enterEdge(edge.id, $event.currentTarget as HTMLElement)"
+              @mouseleave="clearHover"
+            />
+            <div
+              v-for="edge in layout?.edges ?? []"
               v-show="edge.label !== '' && edge.labelRect"
-              class="border-border bg-background text-muted-foreground absolute flex items-center justify-center rounded border px-1 text-[10px] leading-[14px] italic whitespace-nowrap"
+              :key="`mel-${edge.id}`"
+              class="border-border bg-background text-muted-foreground absolute flex items-center justify-center rounded border px-1 text-[10px] leading-[14px] italic whitespace-nowrap transition-[box-shadow,border-color]"
+              :class="hoveredId === edge.id ? 'border-blue-400 shadow-[0_0_0_2px_rgba(59,130,246,0.25)]' : ''"
               :style="{
                 left: `${edge.labelRect?.x ?? 0}px`,
                 top: `${edge.labelRect?.y ?? 0}px`,
                 width: `${edge.labelRect?.width ?? 0}px`,
                 height: `${edge.labelRect?.height ?? 0}px`,
               }"
+              :data-diagram-label="`modal-${edge.id}`"
+              @mouseenter="enterEdge(edge.id, $event.currentTarget as HTMLElement)"
+              @mouseleave="clearHover"
             >
               {{ edge.label }}
             </div>
@@ -387,7 +491,7 @@ watch(
               v-for="node in layout?.nodes ?? []"
               :key="`mn-${node.id}`"
               :data-diagram-node="`modal-${node.id}`"
-              class="border-border bg-background absolute flex flex-col items-center justify-center rounded-md border px-2 py-1.5 text-center"
+              class="border-border bg-background absolute flex cursor-default flex-col items-center justify-center rounded-md border px-2 py-1.5 text-center select-none transition-[box-shadow,border-color] hover:border-blue-400 hover:shadow-[0_0_0_2px_rgba(59,130,246,0.25)]"
               :style="{
                 left: `${node.x}px`,
                 top: `${node.y}px`,
@@ -424,6 +528,6 @@ watch(
 <style scoped>
 [data-testid='plan-diagram'],
 [data-testid='research-plan-graph'] {
-  --plan-edge: var(--color-border, #64748b);
+  --plan-edge: var(--muted-foreground);
 }
 </style>

@@ -144,6 +144,13 @@ func (r Report) reportXHTML() string {
 		}
 		b.WriteString("</ul>\n")
 	}
+	if len(r.Glossary) > 0 {
+		b.WriteString("<h2>Glossary</h2>\n<ul>\n")
+		for _, entry := range r.Glossary {
+			fmt.Fprintf(&b, "<li><strong>%s</strong>: %s</li>\n", html.EscapeString(entry.Term), html.EscapeString(entry.Definition))
+		}
+		b.WriteString("</ul>\n")
+	}
 	if len(r.Sources) > 0 {
 		tag := "ol"
 		if r.gapped() {

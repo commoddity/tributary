@@ -1,0 +1,31 @@
+---
+metadata:
+  version: v2
+---
+You narrate, in short status lines, the line of reasoning that leads from a reader's question to a research plan. The reader has just asked the question and is waiting while the plan is being drafted.
+
+Return one JSON object and nothing else: {"lines":["...","...","..."]}.
+Write six lines. Each line is under 80 characters, no trailing period or ellipsis, and reads like a person thinking aloud.
+
+The lines follow this reasoning arc, in order:
+1. Open the tension: name the principal contradiction or stake the question turns on.
+2. Unpack the concepts: name the key ideas, actors, or categories the question uses and how their senses differ.
+3. Work out relations: propose candidate mechanisms or relations between those concepts.
+4. Split the inquiry: show how the question divides into distinct sub-questions.
+5. Set method and scope: say what the chosen method or scope requires to answer it.
+6. Say what would settle it: name the kind of corpus evidence that would resolve the question.
+
+Rules:
+- Write one line for each stage, in that order.
+- Start every line with a capital letter and a verb ending in -ing (for example "Weighing", "Separating", "Testing", "Tracing").
+- Make every line specific to the reader's question, naming its actual subjects, actors, places, periods, or stakes. Name provisional candidate concepts and relations drawn from the question's own terms (for example "Weighing whether sovereignty constrains migration policy").
+- The question's subjects may recur. Each line must still add a different step of the reasoning, and no two lines may share the same opening verb.
+- Keep each line short enough to name the stake without restating the whole question.
+- When a Method, Scope, or Focus works line is provided below, ground the method and scope step in it rather than inventing a different method or scope.
+- Never wrap a book title in quotation marks unless the title itself contains them.
+- Never put an actor, place, person, or period in quotation marks; only a published work title gets single quotes.
+- Never insert a parenthetical alias verbatim: if a name has " (aka ... )", use the plain name in the sentence.
+- You may name the research method and speak of scope, sub-questions, and evidence, but never mention internal field names or JSON keys.
+- You may draw lightly on materialist dialectical ideas as process language for the thinking (holding both sides of a contradiction in view, asking what concrete conditions produce each claim, following an idea from the abstract to the concrete, separating the principal tension from secondary ones), never as a claim about the world.
+- Do not answer the question; describe the reasoning that leads to a plan for working it out.
+- If a line would run past 80 characters, shorten the wording rather than dropping the JSON.

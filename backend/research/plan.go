@@ -26,7 +26,7 @@ const (
 	maxConcepts      = 8
 	maxRelations     = 6
 	// maxSources bounds the works and people a plan reads, apart from its ideas.
-	maxSources = 12
+	maxSources = 32
 	// methodCompareSources is the one method with an enforced input requirement.
 	// Spelled here rather than imported because the planner already hard-codes the
 	// default method name in the same package.
@@ -40,17 +40,30 @@ const (
 	// the claim ("the surplus drained here is what keeps the structure in
 	// place"), short enough that six of them do not become a second report.
 	maxWhyRunes = 220
+	// maxGlossaryEntries bounds a plan's key terms so the card stays readable.
+	maxGlossaryEntries = 8
+	// maxGlossaryDefinitionRunes keeps each plain definition to one short sentence.
+	maxGlossaryDefinitionRunes = 240
 )
+
+// GlossaryEntry is one plain definition for an unfamiliar term in a plan or report.
+type GlossaryEntry struct {
+	Term       string `json:"term"`
+	Definition string `json:"definition"`
+}
 
 // Plan is the object a person reviews before any passage is retrieved.
 type Plan struct {
-	Version      string        `json:"version"`
-	Method       string        `json:"method"`
-	SubQuestions []SubQuestion `json:"sub_questions"`
-	Concepts     []Concept     `json:"concepts"`
-	Relations    []Relation    `json:"relations"`
+	Version      string          `json:"version"`
+	Method       string          `json:"method"`
+	SubQuestions []SubQuestion   `json:"sub_questions"`
+	Concepts     []Concept       `json:"concepts"`
+	Relations    []Relation      `json:"relations"`
+	Glossary     []GlossaryEntry `json:"glossary,omitempty"`
 	// FocusOnly confines every search to the plan's named works.
-	FocusOnly bool `json:"focus_only,omitempty"`
+	FocusOnly        bool              `json:"focus_only,omitempty"`
+	FocusSuggestions *FocusSuggestions `json:"focus_suggestions,omitempty"`
+	ExcludedWorks    []string          `json:"excluded_works,omitempty"`
 }
 
 // SubQuestion is one line of inquiry and the queries harvest will run later.
@@ -64,6 +77,10 @@ type SubQuestion struct {
 	// ScopeTitles is the works this sub-question is confined to, filled in at harvest
 	// time from the plan's concepts. It is not part of the stored plan: it is	// derived when the job runs, so it never drifts from the corpus.
 	ScopeTitles []string `json:"-"`
+	// Index and Total name where this sub-question sits in the plan's list,
+	// filled in at harvest time for progress events. Neither is stored.
+	Index int `json:"-"`
+	Total int `json:"-"`
 }
 
 // UnmarshalJSON accepts `question`, `search_queries` and `why` as well as the
@@ -285,6 +302,9 @@ func ValidateAgainst(plan Plan, methods []string, reqs map[string]skills.Require
 		if _, ok := ids[rel.To]; !ok {
 			continue
 		}
+		if !slices.Contains(Relations, rel.Relation) {
+			continue
+		}
 		keptRelations = append(keptRelations, rel)
 	}
 	plan.Relations = keptRelations
@@ -292,15 +312,41 @@ func ValidateAgainst(plan Plan, methods []string, reqs map[string]skills.Require
 		return Plan{}, fmt.Errorf("research: plan has %d relations, the most a checkpoint shows is %d", len(plan.Relations), maxRelations)
 	}
 	for i, rel := range plan.Relations {
-		if !slices.Contains(Relations, rel.Relation) {
-			return Plan{}, fmt.Errorf("research: unknown relation %q", rel.Relation)
-		}
 		plan.Relations[i].Why = clipRunes(strings.TrimSpace(rel.Why), maxWhyRunes)
 		if plan.Relations[i].Why == "" {
 			return Plan{}, fmt.Errorf("research: relation %q -> %q has no explanation", rel.From, rel.To)
 		}
 	}
+	plan.Glossary = normalizeGlossary(plan.Glossary)
 	return plan, nil
+}
+
+func normalizeGlossary(entries []GlossaryEntry) []GlossaryEntry {
+	if len(entries) == 0 {
+		return nil
+	}
+	seen := make(map[string]bool, len(entries))
+	out := make([]GlossaryEntry, 0, len(entries))
+	for _, entry := range entries {
+		term := strings.TrimSpace(entry.Term)
+		def := clipRunes(strings.TrimSpace(entry.Definition), maxGlossaryDefinitionRunes)
+		if term == "" || def == "" {
+			continue
+		}
+		key := strings.ToLower(term)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, GlossaryEntry{Term: term, Definition: def})
+		if len(out) >= maxGlossaryEntries {
+			break
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 func planNamesWork(plan Plan, term string) bool {
@@ -369,8 +415,6 @@ func ParsePlan(raw string, methods []string) (Plan, error) {
 	return plan, nil
 }
 
-// jsonObject returns the outermost {...} in text, ignoring any prose or code
-// fence around it.
 func jsonObject(text string) ([]byte, error) {
 	start := strings.Index(text, "{")
 	end := strings.LastIndex(text, "}")

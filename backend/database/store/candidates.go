@@ -16,17 +16,18 @@ import (
 
 // Filter narrows candidate queries. Empty fields are omitted from the SQL.
 type Filter struct {
-	Kinds           []string
-	PublishedAfter  *time.Time
-	PublishedBefore *time.Time
-	Topics          []string
-	Sources         []string
-	Language        string
-	Provider        string
-	DocumentIDs     []int64
-	ProseOnly       bool
-	ExcludeNews     bool
-	NewsOnly        bool
+	Kinds              []string
+	PublishedAfter     *time.Time
+	PublishedBefore    *time.Time
+	Topics             []string
+	Sources            []string
+	Language           string
+	Provider           string
+	DocumentIDs        []int64
+	ExcludeDocumentIDs []int64
+	ProseOnly          bool
+	ExcludeNews        bool
+	NewsOnly           bool
 }
 
 // CandidateRow is one BM25 or vector hit in scan order, with its locator.
@@ -137,6 +138,11 @@ func writeFiltersFor(b *strings.Builder, args *[]any, n int, f Filter, joined bo
 	if len(f.DocumentIDs) > 0 {
 		fmt.Fprintf(b, "\nAND %sdocument_id = ANY($%d::bigint[])", col, n)
 		*args = append(*args, f.DocumentIDs)
+		n++
+	}
+	if len(f.ExcludeDocumentIDs) > 0 {
+		fmt.Fprintf(b, "\nAND NOT (%sdocument_id = ANY($%d::bigint[]))", col, n)
+		*args = append(*args, f.ExcludeDocumentIDs)
 		n++
 	}
 	if f.ExcludeNews {

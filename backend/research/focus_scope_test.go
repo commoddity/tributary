@@ -50,6 +50,35 @@ func TestFocusOnlyConfinesToEveryNamedWork(t *testing.T) {
 	}
 }
 
+func TestExcludedWorksAreRemovedFromScope(t *testing.T) {
+	resolver := &fakeTitles{known: map[string]int64{
+		"A Held Book":       781,
+		"Another Held Book": 1438,
+	}}
+	plan := Plan{FocusOnly: true, ExcludedWorks: []string{"Another Held Book"}, Concepts: []Concept{
+		{ID: "w1", Term: "A Held Book", Kind: "work"},
+		{ID: "w2", Term: "Another Held Book", Kind: "work"},
+	}}
+	svc := &Service{Harvest: HarvestDeps{Store: titledStore{resolver}}}
+	scope := svc.resolveScope(context.Background(), resolver, plan)
+	if scope == nil {
+		t.Fatal("focus-only did not confine the search")
+	}
+	if len(scope.DocumentIDs) != 1 || scope.DocumentIDs[0] != 781 {
+		t.Fatalf("scope = %v, want only the non-excluded work", scope.DocumentIDs)
+	}
+}
+
+func TestExcludedDocumentsResolvesTitles(t *testing.T) {
+	resolver := &fakeTitles{known: map[string]int64{"Another Held Book": 1438}}
+	plan := Plan{ExcludedWorks: []string{"Another Held Book", "Missing", "another held book"}}
+	svc := &Service{Harvest: HarvestDeps{Store: titledStore{resolver}}}
+	ids := svc.excludedDocuments(context.Background(), plan)
+	if len(ids) != 1 || ids[0] != 1438 {
+		t.Fatalf("excludedDocuments = %v, want [1438]", ids)
+	}
+}
+
 // TestFocusOnlyScopesASingleWork keeps the switch honest for the one-work case: a
 // reader who asked for exactly one work must get it, even though one book is not a
 // comparison and the corpus is the default for everything else.
@@ -73,9 +102,13 @@ type titledStore struct {
 
 func (titledStore) SaveEvidence(context.Context, uuid.UUID, store.Evidence) error { return nil }
 
-func (titledStore) FinishHarvest(context.Context, uuid.UUID, string, int, int) error { return nil }
+func (titledStore) FinishHarvest(context.Context, uuid.UUID, string, string, int, int) error {
+	return nil
+}
 
-func (titledStore) FinishedHarvests(context.Context, uuid.UUID) ([]string, error) { return nil, nil }
+func (titledStore) FinishedHarvests(context.Context, uuid.UUID) (map[string]string, error) {
+	return nil, nil
+}
 
 func (titledStore) CountEvidence(context.Context, uuid.UUID) (int, error) { return 0, nil }
 

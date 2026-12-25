@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -53,6 +54,9 @@ func TestTrace_recordsThePromptAndTheAnswer(t *testing.T) {
 	}
 	if got[0].Stage != "planning" || got[0].Kind != "plan" {
 		t.Fatalf("record = %+v", got[0])
+	}
+	if got[0].StartedAt.IsZero() || got[0].FinishedAt.IsZero() || got[0].DurationMS < 0 {
+		t.Fatalf("span not recorded: %+v", got[0])
 	}
 }
 
@@ -103,4 +107,26 @@ func TestTrace_swallowsAPayloadThatCannotBeEncoded(t *testing.T) {
 		return nil
 	})
 	rec.record(context.Background(), nil, uuid.New(), TraceEvent{Kind: "plan", Payload: make(chan int)})
+}
+
+func TestTrace_recordMeasuresAnExplicitSpan(t *testing.T) {
+	var got []TraceRecord
+	rec := TraceFunc(func(_ context.Context, _ uuid.UUID, r TraceRecord) error {
+		got = append(got, r)
+		return nil
+	})
+	start := time.Now().UTC().Add(-2 * time.Second)
+	rec.record(context.Background(), nil, uuid.New(), TraceEvent{
+		Stage: "harvesting", Kind: "query", Payload: map[string]any{"query": "q"},
+		StartedAt: start, FinishedAt: start.Add(1500 * time.Millisecond),
+	})
+	if len(got) != 1 {
+		t.Fatalf("records = %d", len(got))
+	}
+	if got[0].DurationMS != 1500 {
+		t.Fatalf("duration = %d, want 1500", got[0].DurationMS)
+	}
+	if !got[0].StartedAt.Equal(start) {
+		t.Fatalf("started = %v, want %v", got[0].StartedAt, start)
+	}
 }

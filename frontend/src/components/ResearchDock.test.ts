@@ -112,7 +112,21 @@ describe('ResearchDock', () => {
     wrapper.unmount()
   })
 
-  it('still hangs a content-sized panel off the strip', async () => {
+  it('keeps the floating body clear of an open right sidebar', async () => {
+    const stub = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(200, 600, 720, 40))
+    const wrapper = mountDock({ open: true, fixedHeight: 500, reserveRight: 384 })
+    await flushPromises()
+    const style = wrapper.get('[data-testid="dock-float"]').attributes('style') ?? ''
+    const left = Number.parseFloat(/left:\s*([\d.]+)px/.exec(style)?.[1] ?? '0')
+    const width = Number.parseFloat(/width:\s*([\d.]+)px/.exec(style)?.[1] ?? '0')
+    expect(width).toBeGreaterThan(0)
+    expect(left + width).toBeLessThanOrEqual(window.innerWidth - 384)
+    stub.mockRestore()
+    wrapper.unmount()
+  })
+
+  it('stills hangs a content-sized panel off the strip', async () => {
     const wrapper = mountDock({ open: true })
     await flushPromises()
     const style = wrapper.get('[data-testid="dock-float"]').attributes('style') ?? ''
@@ -128,18 +142,10 @@ describe('ResearchDock', () => {
   })
 
   it('rises above its own blur, because a strip left under it cannot be clicked', async () => {
-    const wrapper = mountDock({ raised: true })
-    await wrapper.get('[data-testid="dock-toggle"]').trigger('click')
-    await flushPromises()
-    expect(wrapper.get('[data-testid="dock-strip"]').classes()).toContain('z-40')
-    wrapper.unmount()
-  })
-
-  it('stays under the blur when the panel carries its own submit', async () => {
     const wrapper = mountDock()
     await wrapper.get('[data-testid="dock-toggle"]').trigger('click')
     await flushPromises()
-    expect(wrapper.get('[data-testid="dock-strip"]').classes()).not.toContain('z-40')
+    expect(wrapper.get('[data-testid="dock-strip"]').classes()).toContain('z-40')
     wrapper.unmount()
   })
 
