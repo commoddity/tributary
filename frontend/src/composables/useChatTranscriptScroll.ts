@@ -113,6 +113,12 @@ export function useChatTranscriptScroll(deps: {
     scrollRestoring = restoring
   }
 
+  function markLoadScrollPendingCleared(): boolean {
+    if (!loadScrollPending.value) return false
+    loadScrollPending.value = false
+    return true
+  }
+
   function restoreScrollFor(id: string) {
     const saved = readChatScroll(id)
     if (saved !== null) {
@@ -139,6 +145,7 @@ export function useChatTranscriptScroll(deps: {
     setLoadingThread,
     isLoadingThread,
     markScrollPending,
+    markLoadScrollPendingCleared,
     markScrollRestoring,
     clearTimer,
   }

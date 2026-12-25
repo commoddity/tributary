@@ -1,4 +1,4 @@
-import { computed, nextTick, onMounted, ref, watch, type Ref } from 'vue'
+import { computed, onMounted, ref, watch, type Ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { resetFlavourHistory } from '@/lib/research-flavour'
 import { runningResearchState } from '@/lib/plan-diff'
@@ -16,6 +16,7 @@ import { useResearchScope } from '@/composables/useResearchScope'
 import { useChatComposer } from '@/composables/useChatComposer'
 import { useChatDataLoaders } from '@/composables/useChatDataLoaders'
 import { useChatPlanLifecycle } from '@/composables/useChatPlanLifecycle'
+import { useChatConversationRoute } from '@/composables/useChatConversationRoute'
 import { useTurnReveal } from '@/composables/useTurnReveal'
 import {
   planSpent as planSpentPure,
@@ -190,7 +191,6 @@ export function useChatView(props: ChatViewProps) {
   })
 
   const {
-    loadScrollPending,
     onTranscriptPosition,
     onFlowCollapseStart,
     onFlowPhaseSettled,
@@ -199,6 +199,7 @@ export function useChatView(props: ChatViewProps) {
     setLoadingThread,
     isLoadingThread: scrollIsLoadingThread,
     markScrollPending,
+    markLoadScrollPendingCleared,
     markScrollRestoring,
   } = useChatTranscriptScroll({
     conversationId,
@@ -630,36 +631,27 @@ export function useChatView(props: ChatViewProps) {
     { immediate: true },
   )
 
-  watch(
-    () => route.query.conversation_id,
-    (id) => {
-      if (typeof id === 'string' && id !== '' && id !== conversationId.value && !streaming.value) {
-        liveJobId.value = ''
-        researchJobId.value = ''
-        researchState.value = ''
-        submittedMethod.value = ''
-        researchReviewRounds.value = 0
-        clearReportFinishing()
-        markScrollPending(true)
-        setLoadingThread(true)
-        markScrollRestoring(true)
-        void loadConversation(id).then(async () => {
-          suppressExistingTurnReveals()
-          await nextTick()
-          suppressExistingTurnReveals()
-          setLoadingThread(false)
-          if (loadScrollPending.value) {
-            loadScrollPending.value = false
-            restoreScrollFor(id)
-          }
-          requestAnimationFrame(() => {
-            markScrollRestoring(false)
-          })
-        })
-      }
-    },
-    { immediate: true },
-  )
+  useChatConversationRoute({
+    conversationId,
+    routeConversationId: computed(() =>
+      typeof route.query.conversation_id === 'string' ? route.query.conversation_id : undefined,
+    ),
+    streaming,
+    messages,
+    liveJobId,
+    researchJobId,
+    researchState,
+    submittedMethod,
+    researchReviewRounds,
+    clearReportFinishing,
+    suppressExistingTurnReveals,
+    setLoadingThread,
+    markScrollPending,
+    markScrollRestoring,
+    restoreScrollFor,
+    markLoadScrollPendingCleared,
+    loadConversation,
+  })
 
   const { phaseWord, chooseConversation, startNew, toggleArchive, removeChat } = useChatConversations({
     conversationId,
