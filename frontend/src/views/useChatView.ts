@@ -1,17 +1,24 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { continueReportConfig } from '@/lib/continue-modal-config'
-import { aimKind } from '@/lib/follow-up-aims'
-import type {
-  ResearchPlanShape,
-  ResearchProgressFacts,
-} from '@/lib/research-narration'
 import { planningStatusText, researchDetail } from '@/lib/research-narration'
+import {
+  applyPlanDiff as applyDiff,
+  runningResearchState,
+  terminalResearchState,
+} from '@/lib/plan-diff'
 import { flavourKey, flavourLines, resetFlavourHistory } from '@/lib/research-flavour'
 import { useResearchNarration } from '@/composables/useResearchNarration'
+import { useResearchRun } from '@/composables/useResearchRun'
+import { useFollowUpContinue } from '@/composables/useFollowUpContinue'
+import { useResearchScope } from '@/composables/useResearchScope'
+import {
+  followUpPlaceholderFor,
+  startPlaceholderFor,
+  useChatComposer,
+} from '@/composables/useChatComposer'
 import { useTurnReveal } from '@/composables/useTurnReveal'
-import { planStageHas, planTitleKey, usePlanStage } from '@/composables/usePlanStage'
-import { newsModeOf, scopeSummary, type NewsMode } from '@/lib/scope-summary'
+import { planStageHas } from '@/composables/usePlanStage'
+import { scopeSummary } from '@/lib/scope-summary'
 import { useConversation } from '@/composables/useConversation'
 import { setReaderTab } from '@/composables/useReaderTab'
 import { usePanelLayout, type PanelSide } from '@/composables/usePanelLayout'
@@ -41,14 +48,11 @@ import {
   stopResearch,
   clearResearchCheckpoint,
   type ResearchJob,
-  type ResearchMethod,
   type ResearchPlan,
   type SuggestionPools,
 } from '@/lib/research'
 import { downloadExport, exportURL, type ExportKind } from '@/lib/export'
-import { PLAN_MAX_SOURCES } from '@/lib/research'
 import { dayOf, rangeProblem } from '@/lib/date-range'
-import { periodFor, spanOf } from '@/lib/period-years'
 import { sourceHref } from '@/lib/reader-url'
 import { readChatScroll, saveChatScroll } from '@/lib/chat-scroll'
 
@@ -126,29 +130,11 @@ export function useChatView(props: ChatViewProps) {
     return side === 'left' ? leftWidth.value : rightWidth.value
   }
 
-  const followUpAction = ref<'clarify' | 'further'>('further')
-
   /** True while a clarification streams; the panel disables itself meanwhile. */
   const clarifying = ref(false)
   let clarifyAbort: AbortController | null = null
-  const researchJobId = ref('')
-  /** A transient line for work that has no job state to report: an edit in flight. */
-  const researchStatus = ref('')
-  const researchState = ref('')
-  const researchReviewRounds = ref(0)
   /** liveJobId is the job this page is actively following; loaded historical threads leave it empty. */
   const liveJobId = ref('')
-  const researchStartedAt = ref(0)
-  const researchTotal = ref(0)
-  const researchFinished = ref(0)
-  /** Sub-questions with a genuine finish event (kept/dropped or failed), so concurrent
-   * sub-questions only collapse once they really finish rather than when their index shows up. */
-  const researchDoneSubs = ref<Set<string>>(new Set())
-  const researchStatusError = ref('')
-  /** The sub-question the job is on now, when the stream named one. */
-  const researchCurrent = ref('')
-  /** Latest structured facts from the progress stream: phase, query, counts, works. */
-  const researchFacts = ref<ResearchProgressFacts | null>(null)
   const planningStatusLines = ref<string[]>([])
   const planningStatusPending = ref(false)
   const submittedMethod = ref('')
@@ -178,6 +164,51 @@ export function useChatView(props: ChatViewProps) {
     isLoadingThread: () => loadingThread,
     planSpent: (payload) => planSpent(payload),
     planStopped: (payload) => planStopped(payload),
+  })
+
+  const {
+    researchJobId,
+    researchStatus,
+    researchState,
+    researchReviewRounds,
+    researchStartedAt,
+    researchTotal,
+    researchFinished,
+    researchDoneSubs,
+    researchStatusError,
+    researchCurrent,
+    researchFacts,
+    researchQuestion,
+    startedQuestions,
+    flowPassages,
+    jobFacts,
+    jobScopes,
+    openJobState,
+    planKnown,
+    researchJobToCancel,
+    runningQuestions,
+    runningPlan,
+    runningRevision,
+    enterRunningResearch,
+    applyStatusEvent,
+    applyProgressEvent,
+  } = useResearchRun({
+    messages,
+    liveJobId,
+    onReload: async () => {
+      if (conversationId.value) {
+        await loadConversation(conversationId.value, { force: true })
+      }
+    },
+    onPlanFinishingStart: startPlanFinishing,
+    onPlanFinishingClear: clearPlanFinishing,
+    onReportFinishingStart: startReportFinishing,
+    onReportFinishingClear: clearReportFinishing,
+    onEnterRunning: (jobId) => {
+      streaming.value = true
+      clearReportFinishing()
+      resetFlavourHistory(jobId)
+    },
   })
 
   /** onFlowCollapseStart stops stick-to-bottom from chasing layout changes while a
@@ -216,51 +247,11 @@ export function useChatView(props: ChatViewProps) {
     },
   )
 
-  /** The question last asked in this thread. */
-  const researchQuestion = ref('')
-  /** The plan lines from the create response, held until the plan turn arrives in the
-   * thread. A reader watching the first minutes of a job has a bar and a count, and the
-   * questions behind them are the ones this holds. */
-  const startedQuestions = ref<string[]>([])
-  /** The methods the server will accept, for the plan card's picker. */
-  const researchMethods = ref<ResearchMethod[]>([])
-  /** The pre-question setup, staged in the browser: nothing server-side exists until a job does. */
-  const scopeMethod = ref('')
-  const scopeKinds = ref<{ kind: string; count: number }[]>([])
-  const scopeKindsOn = ref<string[]>([])
-  const scopeNewsMode = ref<NewsMode>('all')
-  const scopeWorks = ref<string[]>([])
-  /** scopeFocusOnly is whether the chosen works are the whole shelf rather than an
-   * addition to it. It is the reader's answer, and the harvest must keep it. */
-  const scopeFocusOnly = ref(false)
-  /** scopeAllTime is the timeline's default: the reader has not narrowed the period. */
-  const scopeAllTime = ref(true)
-  const scopeFrom = ref('')
-  const scopeTo = ref('')
-  /** scopeWorkKinds is each chosen work's media type, so the panel can warn before a
-   * deselected pill takes a work away. */
-  const scopeWorkKinds = ref<Record<string, string>>({})
-  /** dockOpen is whether whichever context strip is mounted has its panel open, which
-   * disables the composer beside it: one surface takes input at a time. */
-  const dockOpen = ref(false)
-  /** planStagedMethod is the method the strip picked for a plan awaiting review. */
-  const planStagedMethod = ref('')
-  /** scopeDraftWorks is the setup panel's live works draft: the panel and the right
-   * sidebar both edit it, and Save commits it to scopeWorks. */
-  const scopeDraftWorks = ref<string[]>([])
-  /** scopeDraftWorkKinds is each staged work's media type, shared with the sidebar. */
-  const scopeDraftWorkKinds = ref<Record<string, string>>({})
   const suggestions = ref<SuggestionPools>({})
 
   const startReady = ref(false)
 
   const { show: showToast } = useToast()
-
-  const jobFacts = ref<Record<string, { state: string; error: string; reviewRounds?: number }>>({})
-  /** jobScopes is what a job fetched by id may read, for a thread with no plan turn in it. */
-  const jobScopes = ref<Record<string, ResearchTurnPayload['scope']>>({})
-  const stagedAdded = ref<string[]>([])
-  const stagedRemoved = ref<string[]>([])
 
   const activePlan = computed(() => {
     for (let i = messages.value.length - 1; i >= 0; i--) {
@@ -439,6 +430,62 @@ export function useChatView(props: ChatViewProps) {
   /** journalismCount is how many documents the corpus marks as journalism; -1 means unknown. */
   const journalismCount = ref(-1)
 
+  const {
+    researchMethods,
+    scopeMethod,
+    scopeKinds,
+    scopeKindsOn,
+    scopeNewsMode,
+    scopeWorks,
+    scopeFocusOnly,
+    scopeAllTime,
+    scopeFrom,
+    scopeTo,
+    scopeWorkKinds,
+    planStagedMethod,
+    scopeDraftWorks,
+    scopeDraftWorkKinds,
+    dockOpen,
+    stagedAdded,
+    stagedRemoved,
+    activeAddTarget,
+    planStagedSources,
+    planStagedRemoved,
+    planStagedExcluded,
+    planStagedFocusOnly,
+    planStagedKinds,
+    planStagedPendingAdded,
+    planStagedPendingRemoved,
+    clearPlanStage,
+    methodBlurbs,
+    threadScope,
+    threadScopeKinds,
+    threadNewsMode,
+    stageThreadMethod,
+    saveScope,
+    stagePlanExclusion,
+    addPlanWorkFromCard,
+    stagePlanFocusOnly,
+    removePlanWorkFromCard,
+    openRightBrowseFor,
+    addWorkFromSidebar,
+    removeWorkFromSidebar,
+  } = useResearchScope({
+    messages,
+    activePlan,
+    jobScopes,
+    researchJobId,
+    journalismCount,
+    showToast,
+    addFocusWork: (title) => addFocusWork(title),
+    removeFocusWork: (title) => removeFocusWork(title),
+    openSidebar: () => {
+      rightCollapsed.value = false
+      setReaderTab('browse')
+      if (activeAddTarget.value === 'continue') continueSidebarOpen.value = true
+    },
+  })
+
   async function loadCorpusCounts() {
     try {
       const facets = await listFacets()
@@ -468,134 +515,29 @@ export function useChatView(props: ChatViewProps) {
     suggestions.value = await listSuggestions()
   }
 
-  /** methodBlurbs is each method's own sentence, so the examples' subheader states what the
-   * server's method document says rather than a copy the client would have to keep in step. */
-  const methodBlurbs = computed<Record<string, string>>(() => {
-    const out: Record<string, string> = {}
-    for (const method of researchMethods.value) {
-      const sentence = (method.description ?? '').trim() || (method.when_to_use ?? '').trim()
-      if (sentence !== '') out[method.name] = sentence
-    }
-    return out
+  const {
+    stagedPulse,
+    composerText,
+    confirmSwitchMethod,
+    composerDraft,
+    startPromptHeight,
+    dockPromptHeight,
+    restoreComposer,
+    chooseExampleMethod,
+    resolveExampleMethod,
+    onComposerInput,
+    stageExample,
+    clearStaged,
+  } = useChatComposer({
+    researchMethods,
+    scopeMethod,
+    scopeWorks,
+    scopeFocusOnly,
+    scopeAllTime,
+    scopeFrom,
+    scopeTo,
+    hasMessages: () => messages.value.length > 0,
   })
-
-  /** stagedPulse marks the Start button as the next step after an example was chosen. */
-  const stagedPulse = ref(false)
-
-  /** stagedText is the exact text a clicked example put in the composer; an edit makes it dirty. */
-  const stagedText = ref<string | null>(null)
-
-  /** composerText mirrors the empty-state textarea so a method switch can detect a typed draft. */
-  const composerText = ref('')
-
-  /** switchMethodPending holds the method the reader chose while a dirty-draft prompt is open. */
-  const switchMethodPending = ref<string | null>(null)
-  const confirmSwitchMethod = computed(() => switchMethodPending.value !== null)
-
-  /** methodOffersWorks is whether a method's setup draws a works control at all. */
-  function methodOffersWorks(name: string): boolean {
-    return (researchMethods.value.find((item) => item.name === name)?.works_mode ?? '') !== ''
-  }
-
-  /** methodNeedsRange is whether a method declares a stated range, which is the one case a
-   * period can travel with the question. */
-  function methodNeedsRange(name: string): boolean {
-    return researchMethods.value.find((item) => item.name === name)?.needs_range === true
-  }
-
-  function applyScopeMethod(method: string) {
-    scopeMethod.value = method
-    if (!methodOffersWorks(method)) {
-      scopeWorks.value = []
-      scopeFocusOnly.value = false
-    }
-    adoptStatedPeriod(method, '')
-    clearComposerForMethodSwitch()
-  }
-
-  function clearComposerForMethodSwitch() {
-    restoreComposer('')
-    stagedText.value = null
-    stagedPulse.value = false
-  }
-
-  /** chooseExampleMethod syncs the setup's method when an example segment is clicked. */
-  function chooseExampleMethod(method: string) {
-    if (method === '' || method === scopeMethod.value) return
-    if (messages.value.length > 0) return
-    const typed = composerText.value.trim()
-    const modified = typed !== '' && stagedText.value !== typed
-    if (modified) {
-      switchMethodPending.value = method
-      return
-    }
-    applyScopeMethod(method)
-  }
-
-  function resolveExampleMethod(confirm: boolean) {
-    const method = switchMethodPending.value
-    switchMethodPending.value = null
-    if (!confirm || method === null) return
-    applyScopeMethod(method)
-  }
-
-  function onComposerInput(event: Event) {
-    const target = event.target as HTMLTextAreaElement | null
-    if (target) composerText.value = target.value
-  }
-
-  /** stageExample fills the question box from a chosen example instead of asking it: the
-   * method and its works come along, and Start stays the reader's to press. A segment on its
-   * own changes nothing, because no question is chosen yet. */
-  function stageExample(question: string, method: string, works: string[] = []) {
-    const text = question.trim()
-    if (text === '') return
-    if (method !== '') {
-      scopeMethod.value = method
-      if (methodOffersWorks(method)) {
-        scopeWorks.value = [...works]
-      } else {
-        scopeWorks.value = []
-        scopeFocusOnly.value = false
-      }
-      adoptStatedPeriod(method, text)
-    }
-    restoreComposer(text)
-    stagedText.value = text
-    stagedPulse.value = true
-  }
-
-  /** adoptStatedPeriod turns a timeline question's period into the picker's bounds, so the
-   * control cannot say All time while the question names one. Every other method clears it,
-   * since a bound its control cannot show travels unseen. */
-  function adoptStatedPeriod(method: string, text: string) {
-    if (!methodNeedsRange(method)) {
-      resetPeriod()
-      return
-    }
-    const span = spanOf(text)
-    if (span === null) {
-      resetPeriod()
-      return
-    }
-    const bounds = periodFor(span)
-    scopeAllTime.value = false
-    scopeFrom.value = bounds.after
-    scopeTo.value = bounds.before
-  }
-
-  /** resetPeriod puts the period back to the only thing a method without a date control can
-   * mean: every year the library holds. */
-  function resetPeriod() {
-    scopeAllTime.value = true
-    scopeFrom.value = ''
-    scopeTo.value = ''
-  }
-
-  /** clearStaged ends the pulse, which is stale the moment the reader acts on it. */
-  function clearStaged() {
-    stagedPulse.value = false
-  }
 
   function openSource(citation: CitationPayload) {
     const href = sourceHref(citation)
@@ -866,25 +808,6 @@ export function useChatView(props: ChatViewProps) {
     }
   }
 
-  function enterRunningResearch(jobId: string, total = 0) {
-    researchStatusError.value = ''
-    streaming.value = true
-    clearReportFinishing()
-    const known = jobFacts.value[jobId]?.state ?? ''
-    const hasPlan = messages.value.some(
-      (message) => message.kind === 'research_plan' && message.payload?.job_id === jobId,
-    )
-    researchState.value = known === 'planning' || !hasPlan ? 'planning' : 'harvesting'
-    researchJobId.value = jobId
-    liveJobId.value = jobId
-    resetFlavourHistory(jobId)
-    researchReviewRounds.value = jobFacts.value[jobId]?.reviewRounds ?? 0
-    researchStartedAt.value = Date.now()
-    researchFinished.value = 0
-    researchDoneSubs.value = new Set()
-    researchTotal.value = total
-  }
-
   async function runApproval(jobId: string, checkpoint: 'resume' | 'fresh') {
     try {
       if (checkpoint === 'fresh') {
@@ -1014,150 +937,6 @@ export function useChatView(props: ChatViewProps) {
     }
   }
 
-  function applyDiff(job: ResearchJob, change: PlanModificationEvent): ResearchPlan | null {
-    const focusOnly =
-      change.focusOnly !== undefined ? change.focusOnly : (job.plan.focus_only ?? false)
-    const served = job.plan.sub_questions ?? []
-    const plan: ResearchPlan = {
-      version: job.plan.version,
-      method: change.method !== '' ? change.method : job.plan.method,
-      focus_only: focusOnly,
-      excluded_works: [...(change.excludedSources ?? job.plan.excluded_works ?? [])],
-      glossary: [...(job.plan.glossary ?? [])],
-      sub_questions: (change.subQuestions ?? served).map((line) => {
-        const known = served.find((item) => item.id === line.id)
-        return known ? { ...known, text: line.text, rationale: line.rationale ?? known.rationale } : { ...line }
-      }),
-      // A shaped skeleton is the whole set, so the work controls below edit it
-      // rather than the plan the reader was looking at before they shaped it.
-      concepts: [...(change.skeleton?.concepts ?? job.plan.concepts ?? [])],
-      relations: [...(change.skeleton?.relations ?? job.plan.relations ?? [])],
-    }
-    const removed = new Set((change.removedSources ?? []).map((title) => title.trim().toLowerCase()))
-    const gone = new Set(
-      plan.concepts
-        .filter((concept) => removed.has((concept.term ?? '').trim().toLowerCase()))
-        .map((concept) => concept.id),
-    )
-    if (gone.size > 0) {
-      plan.concepts = plan.concepts.filter((concept) => !gone.has(concept.id))
-      plan.relations = plan.relations.filter(
-        (relation) => !gone.has(relation.from) && !gone.has(relation.to),
-      )
-    }
-    for (const title of change.addedSources) {
-      const term = title.trim()
-      if (term === '') continue
-      const exists = plan.concepts.some(
-        (concept) => (concept.term ?? '').trim().toLowerCase() === term.toLowerCase(),
-      )
-      if (exists) continue
-      plan.concepts.push({
-        id: sourceConceptID(term, plan.concepts),
-        term,
-        kind: 'work',
-        // A work needs no gloss: the diagram draws ideas, and a source is not drawn.
-        sense: 'A work the reader added to this plan.',
-        added_by_reader: true,
-      } as ResearchPlan['concepts'][number])
-    }
-    const questionsChanged =
-      plan.sub_questions.length !== served.length ||
-      plan.sub_questions.some((line, at) => line.id !== served[at]?.id || line.text !== served[at]?.text)
-    const focusChanged =
-      change.focusOnly !== undefined && change.focusOnly !== (job.plan.focus_only ?? false)
-    const changed =
-      change.method !== '' ||
-      gone.size > 0 ||
-      change.addedSources.length > 0 ||
-      questionsChanged ||
-      change.skeleton != null ||
-      focusChanged
-    return changed ? plan : null
-  }
-
-  /** sourceConceptID makes an id the plan validator accepts and cannot collide with. */
-  function sourceConceptID(term: string, existing: { id: string }[]): string {
-    const base = `work_${term.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')}`
-    const taken = new Set(existing.map((concept) => concept.id))
-    if (!taken.has(base)) return base
-    let n = 2
-    while (taken.has(`${base}_${n}`)) n += 1
-    return `${base}_${n}`
-  }
-
-  /** saveScope adopts what the reader saved in the panel. */
-  function saveScope(choice: {
-    method: string
-    selectedKinds: string[]
-    newsMode: NewsMode
-    works: string[]
-    workKinds: Record<string, string>
-    focusOnly: boolean
-    allTime?: boolean
-    publishedAfter?: string
-    publishedBefore?: string
-  }) {
-    scopeMethod.value = choice.method
-    scopeKindsOn.value = choice.selectedKinds
-    scopeNewsMode.value = journalismCount.value === 0 ? 'all' : choice.newsMode
-    scopeWorks.value = choice.works
-    scopeFocusOnly.value = choice.focusOnly
-    // A method that declares no range never sends these, so an absent answer is All time.
-    scopeAllTime.value = choice.allTime ?? true
-    scopeFrom.value = choice.publishedAfter ?? ''
-    scopeTo.value = choice.publishedBefore ?? ''
-    // Only the works still chosen need a media type: a dropped work's kind would
-    // warn about a work the question does not name.
-    const kept: Record<string, string> = {}
-    for (const title of choice.works) {
-      const kind = choice.workKinds[title]
-      if (kind !== undefined) kept[title] = kind
-    }
-    scopeWorkKinds.value = kept
-    scopeDraftWorks.value = [...choice.works]
-    scopeDraftWorkKinds.value = { ...kept }
-  }
-
-  /** threadScope is what the running job may read, from its newest plan turn or a fetched job. */
-  const threadScope = computed(() => {
-    for (let i = messages.value.length - 1; i >= 0; i--) {
-      const payload = messages.value[i]?.payload
-      if (messages.value[i]?.kind === 'research_plan' && payload?.scope) {
-        return payload.scope
-      }
-    }
-    const id = researchJobId.value
-    return id !== '' ? jobScopes.value[id] : undefined
-  })
-
-  /** threadMethod is the method a thread would run: the strip's stage, then the plan's. */
-  const threadMethod = computed(() => {
-    if (planStagedMethod.value !== '') return planStagedMethod.value
-    return activePlan.value?.payload?.method ?? followUpReport.value?.method ?? ''
-  })
-  const threadScopeKinds = computed(() => threadScope.value?.kinds ?? [])
-  const threadNewsMode = computed(() => newsModeOf(threadScope.value ?? {}))
-  const threadWorks = computed(() => focusWorks.value)
-
-  /** stageThreadMethod is the one place a thread's method is chosen, for both panels. */
-  function stageThreadMethod(name: string) {
-    planStagedMethod.value = activePlan.value !== null && name !== (activePlan.value.payload?.method ?? '') ? name : ''
-  }
-
-  const composerDraft = ref<{ text: string; seq: number }>({ text: '', seq: 0 })
-
-  // The resting height, and it is a view ref rather than CSS so a drag survives the start
-  // screen re-rendering around the composer.
-  const startPromptHeight = ref(131)
-
-  const dockPromptHeight = ref(64)
-
-  function restoreComposer(text: string) {
-    composerText.value = text
-    composerDraft.value = { text, seq: composerDraft.value.seq + 1 }
-  }
-
   const reportCount = computed(
     () =>
       messages.value.filter(
@@ -1181,41 +960,7 @@ export function useChatView(props: ChatViewProps) {
     ),
   )
 
-  const openJobState = computed(() => {
-    if (researchState.value !== '') {
-      return researchState.value
-    }
-    for (let i = messages.value.length - 1; i >= 0; i--) {
-      const message = messages.value[i]
-      if (message?.kind !== 'research_plan' || !message.payload) continue
-      return planKnown(message.payload.job_id)
-    }
-    return ''
-  })
-
-  /** startPlaceholder is the empty-state composer's prompt for the chosen method. */
-  const START_PLACEHOLDERS: Record<string, string> = {
-    'literature-review':
-      'Describe the research plan you would like to begin: what do you want to learn, research, analyze, retrieve or deconstruct...',
-    'simple-retrieval': 'What question do you want answered from the corpus?',
-    'compare-sources': 'What claim or question do you want to compare across sources?',
-    'build-a-timeline': 'How did a concept, idea or practice change over time?',
-  }
-
-  const startPlaceholder = computed(
-    () => START_PLACEHOLDERS[scopeMethod.value] ?? START_PLACEHOLDERS['literature-review']!,
-  )
-
-  /** FOLLOW_UP_PLACEHOLDERS describes what a follow-up turn does under each report's method. */
-  const FOLLOW_UP_PLACEHOLDERS: Record<string, string> = {
-    'literature-review': 'Ask a follow-up in this thread — it will plan a new research turn.',
-    'simple-retrieval':
-      'Ask a follow-up — it answers directly from the corpus without a plan.',
-    'compare-sources':
-      'Ask a follow-up — it will plan a new research turn comparing the sources.',
-    'build-a-timeline':
-      'Ask a follow-up — it will plan a new research turn ordered by period.',
-  }
+  const startPlaceholder = computed(() => startPlaceholderFor(scopeMethod.value))
 
   /** firstTurnRequirement is the sentence that holds the first question, or empty when it can
    * run. The method's own requirement is the source: the client keeps no rule of its own. */
@@ -1261,7 +1006,7 @@ export function useChatView(props: ChatViewProps) {
         break
     }
     if (reportCount.value > 0) {
-      return FOLLOW_UP_PLACEHOLDERS[latestReportMethod.value] ?? FOLLOW_UP_PLACEHOLDERS['literature-review']!
+      return followUpPlaceholderFor(latestReportMethod.value)
     }
     if (hasStoppedPlan.value) {
       return 'Ask the question again to start a fresh research plan.'
@@ -1272,290 +1017,13 @@ export function useChatView(props: ChatViewProps) {
     return 'What would you like to know?'
   })
 
-  const latestReportJobId = computed(() => {
-    for (let i = messages.value.length - 1; i >= 0; i--) {
-      const message = messages.value[i]
-      if (message?.kind === 'research_report' && message.payload?.job_id) {
-        return message.payload.job_id
-      }
-    }
-    return ''
+
+  /** threadMethod is the method a thread would run: the strip's stage, then the plan's. */
+  const threadMethod = computed(() => {
+    if (planStagedMethod.value !== '') return planStagedMethod.value
+    return activePlan.value?.payload?.method ?? followUpReport.value?.method ?? ''
   })
-
-  /** followUpReport is the newest report turn, which the panel aims the follow-up at. */
-  const followUpReport = computed(() => {
-    for (let i = messages.value.length - 1; i >= 0; i--) {
-      const message = messages.value[i]
-      if (message?.kind === 'research_report' && message.payload?.job_id) {
-        return message.payload
-      }
-    }
-    return undefined
-  })
-
-  /** latestReportMethod is the method that produced the newest report, so a
-   * simple-retrieval thread hides the clarify vs research choice instead of offering it. */
-  const latestReportMethod = computed(() => followUpReport.value?.method ?? '')
-  const isSimpleRetrievalReport = computed(() => latestReportMethod.value === 'simple-retrieval')
-
-  /** stillOpen are the gaps the report itself named, offered as one-tap aims. */
-  const stillOpen = computed(() => followUpReport.value?.open_questions ?? [])
-
-  /** reportGaps are the newest report's disagreements, offered in Continue report. */
-  const reportGaps = computed(() => followUpReport.value?.contradictions ?? [])
-
-  /** reportCitations are the newest report's citations, so claim chips resolve. */
-  const reportCitations = computed<CitationPayload[]>(() => {
-    for (let i = messages.value.length - 1; i >= 0; i--) {
-      const message = messages.value[i]
-      if (message?.kind === 'research_report' && message.payload?.job_id) {
-        return message.citations
-      }
-    }
-    return []
-  })
-
-  /** aims are the still-open questions the reader added, which travel in the question. */
-  const aims = ref<string[]>([])
-
-  function aimsBlock(): string {
-    const disagreements = aims.value.filter((aim) => aimKind(aim) === 'disagreement')
-    const questions = aims.value.filter((aim) => aimKind(aim) === 'open_question')
-    const blocks: string[] = []
-    if (disagreements.length > 0) {
-      blocks.push(`Resolve these disagreements from the earlier report:\n${disagreements.map((aim) => `- ${aim}`).join('\n')}`)
-    }
-    if (questions.length > 0) {
-      blocks.push(`Please address these open questions:\n${questions.map((aim) => `- ${aim}`).join('\n')}`)
-    }
-    return blocks.join('\n\n')
-  }
-
-  function questionText(typed: string): string {
-    const base = typed.trim()
-    if (aims.value.length === 0) {
-      return base
-    }
-    const framed = aimsBlock()
-    return base === '' ? framed : `${base}\n\n${framed}`
-  }
-
-  /** focusWorks are works the reader added to this follow-up, by title. */
-  const focusWorks = ref<string[]>([])
-
-  const activePlanJobId = computed(() => activePlan.value?.payload?.job_id ?? '')
-  const {
-    planStagedSources,
-    planStagedRemoved,
-    planStagedExcluded,
-    planStagedFocusOnly,
-    planStagedKinds,
-    planStagedPendingAdded,
-    planStagedPendingRemoved,
-    persistPlanStage,
-    clearPlanStage,
-  } = usePlanStage({
-    activeJobId: activePlanJobId,
-    stagedAdded,
-    stagedRemoved,
-  })
-
-  /** activeAddTarget names which context the right sidebar's + button stages a work into. */
-  const activeAddTarget = ref<'setup' | 'plan' | 'continue' | ''>('')
-
-  /** continueSidebarOpen is true once Search for more focus works has opened the right
-   * panel, so the dock's blur and overlay stay off the reader's way while they pick works. */
-  const continueSidebarOpen = ref(false)
-
-  /** openContinueFromReport switches to Research more and opens Continue report. */
-  function openContinueFromReport() {
-    followUpAction.value = 'further'
-    continueSidebarOpen.value = false
-    dockOpen.value = true
-  }
-
-  /** openRightBrowseFor opens the right sidebar on the Search/Browse tab for a context. */
-  function openRightBrowseFor(target: 'setup' | 'plan' | 'continue') {
-    activeAddTarget.value = target
-    if (target === 'setup') {
-      scopeDraftWorks.value = [...scopeWorks.value]
-      scopeDraftWorkKinds.value = { ...scopeWorkKinds.value }
-    }
-    rightCollapsed.value = false
-    setReaderTab('browse')
-    if (target === 'continue') {
-      continueSidebarOpen.value = true
-    }
-  }
-
-  /** saveAndCloseContinue closes the continue panel and unblurs the page behind it. */
-  function saveAndCloseContinue() {
-    dockOpen.value = false
-    continueSidebarOpen.value = false
-  }
-
-  /** addWorkFromSidebar stages a work title, with its media kind, into the active context. */
-  function addWorkFromSidebar(title: string, kind?: string) {
-    const trimmed = title.trim()
-    if (trimmed === '') return
-    if (activeAddTarget.value === 'continue') {
-      addFocusWork(trimmed)
-      return
-    }
-    if (activeAddTarget.value === 'plan') {
-      stagePlanAddition(trimmed, kind)
-      return
-    }
-    if (activeAddTarget.value === 'setup' && !scopeDraftWorks.value.includes(trimmed)) {
-      scopeDraftWorks.value = [...scopeDraftWorks.value, trimmed]
-      if (kind) {
-        scopeDraftWorkKinds.value = { ...scopeDraftWorkKinds.value, [trimmed]: kind }
-      }
-    }
-  }
-
-  /** removeWorkFromSidebar removes a focus work from the active context. */
-  function removeWorkFromSidebar(title: string) {
-    const trimmed = title.trim()
-    if (trimmed === '') return
-    if (activeAddTarget.value === 'continue') {
-      removeFocusWork(trimmed)
-      return
-    }
-    if (activeAddTarget.value === 'plan') {
-      removePlanWorkFromCard(trimmed)
-      return
-    }
-    if (activeAddTarget.value === 'setup') {
-      scopeDraftWorks.value = scopeDraftWorks.value.filter((work) => work !== trimmed)
-      const { [trimmed]: _gone, ...rest } = scopeDraftWorkKinds.value
-      scopeDraftWorkKinds.value = rest
-    }
-  }
-
-  /** currentPlanSourceCount is the source concepts the active plan will hold once staging lands. */
-  function currentPlanSourceCount(): number {
-    const payload = activePlan.value?.payload
-    if (!payload) return 0
-    const removed = new Set(planStagedPendingRemoved.value.map((title) => planTitleKey(title)))
-    const present = new Set<string>()
-    let count = 0
-    for (const concept of payload.concepts ?? []) {
-      const kind = (concept.kind ?? '').toLowerCase().trim()
-      if (kind !== 'work' && kind !== 'actor') continue
-      const key = planTitleKey(concept.term ?? '')
-      if (key === '') continue
-      present.add(key)
-      if (!removed.has(key)) count += 1
-    }
-    for (const title of planStagedPendingAdded.value) {
-      const key = planTitleKey(title)
-      if (key === '' || present.has(key)) continue
-      present.add(key)
-      count += 1
-    }
-    return count
-  }
-
-  /** stagePlanAddition adds a title, with its media kind, to the plan modification staged additions. */
-  function stagePlanAddition(title: string, kind?: string) {
-    const trimmed = title.trim()
-    if (trimmed === '') return
-    const alreadyStaged = planStageHas(planStagedSources.value, trimmed) || planStageHas(stagedAdded.value, trimmed)
-    if (!alreadyStaged && currentPlanSourceCount() >= PLAN_MAX_SOURCES) {
-      showToast({
-        message: `This plan already holds the most sources it can (${PLAN_MAX_SOURCES}).`,
-        detail: 'Remove a focus work before adding another.',
-      })
-      return
-    }
-    if (planStageHas(planStagedExcluded.value, trimmed)) {
-      planStagedExcluded.value = planStagedExcluded.value.filter((t) => planTitleKey(t) !== planTitleKey(trimmed))
-    }
-    if (!planStageHas(planStagedSources.value, trimmed)) {
-      planStagedSources.value = [...planStagedSources.value, trimmed]
-    }
-    if (kind && kind.trim() !== '') {
-      planStagedKinds.value = { ...planStagedKinds.value, [planTitleKey(trimmed)]: kind.trim().toLowerCase() }
-    }
-    persistPlanStage(activePlan.value?.payload?.job_id ?? '')
-  }
-
-  /** stagePlanExclusion toggles a work's exclusion for the active plan. */
-  function stagePlanExclusion(title: string) {
-    const trimmed = title.trim()
-    if (trimmed === '') return
-    if (planStageHas(planStagedExcluded.value, trimmed)) {
-      planStagedExcluded.value = planStagedExcluded.value.filter((t) => planTitleKey(t) !== planTitleKey(trimmed))
-      persistPlanStage(activePlan.value?.payload?.job_id ?? '')
-      return
-    }
-    planStagedSources.value = planStagedSources.value.filter((t) => planTitleKey(t) !== planTitleKey(trimmed))
-    const kinds = { ...planStagedKinds.value }
-    delete kinds[planTitleKey(trimmed)]
-    planStagedKinds.value = kinds
-    planStagedExcluded.value = [...planStagedExcluded.value, trimmed]
-    persistPlanStage(activePlan.value?.payload?.job_id ?? '')
-  }
-
-  function addPlanWorkFromCard(_jobId: string, title: string) {
-    stagePlanAddition(title)
-    dockOpen.value = false
-  }
-
-  function stagePlanFocusOnly(value: boolean) {
-    planStagedFocusOnly.value = value
-    persistPlanStage(activePlan.value?.payload?.job_id ?? '')
-  }
-
-  /** removePlanWorkFromCard un-stages a just-added work or stages removal of a held work. */
-  function removePlanWorkFromCard(title: string) {
-    const key = planTitleKey(title)
-    const addedIdx = planStagedSources.value.findIndex((t) => planTitleKey(t) === key)
-    if (addedIdx !== -1) {
-      planStagedSources.value = planStagedSources.value.filter((_, i) => i !== addedIdx)
-      const kinds = { ...planStagedKinds.value }
-      delete kinds[key]
-      planStagedKinds.value = kinds
-      persistPlanStage(activePlan.value?.payload?.job_id ?? '')
-      return
-    }
-    if (!planStageHas(planStagedRemoved.value, title)) {
-      planStagedRemoved.value = [...planStagedRemoved.value, title]
-    }
-    persistPlanStage(activePlan.value?.payload?.job_id ?? '')
-    dockOpen.value = true
-  }
-
-  /**
-   * focusOnly is the panel's scope switch: on, only the listed works are searched; off,
-   * they are read as well as the corpus.
-   */
-  const focusOnly = ref(false)
-
-  watch(
-    followUpReport,
-    () => {
-      aims.value = []
-      focusWorks.value = []
-      focusOnly.value = false
-      followUpAction.value = 'further'
-    },
-    { immediate: true },
-  )
-
-  function addFocusWork(title: string) {
-    const trimmed = title.trim()
-    if (trimmed === '' || focusWorks.value.includes(trimmed)) {
-      return
-    }
-    focusWorks.value = [...focusWorks.value, trimmed]
-    followUpAction.value = 'further'
-  }
-
-  function removeFocusWork(title: string) {
-    focusWorks.value = focusWorks.value.filter((work) => work !== title)
-  }
+  const threadWorks = computed(() => focusWorks.value)
 
   const actionPill = 'inline-flex shrink-0 items-center whitespace-nowrap px-3 text-sm transition-colors'
 
@@ -1613,10 +1081,6 @@ export function useChatView(props: ChatViewProps) {
     )
   }
 
-  function planKnown(jobId: string): string {
-    return jobFacts.value[jobId]?.state ?? ''
-  }
-
   /** planLocked reports whether this plan's job is the one running now, so the
    * reader cannot edit a plan while the corpus is being read. */
   function planLocked(payload: ResearchTurnPayload): boolean {
@@ -1665,19 +1129,6 @@ export function useChatView(props: ChatViewProps) {
     }
   }
 
-  function runningResearchState(state: string): boolean {
-    return (
-      state === 'planning' ||
-      state === 'harvesting' ||
-      state === 'writing' ||
-      state === 'reviewing'
-    )
-  }
-  /** terminalResearchState is a state the follower can stop on. */
-  function terminalResearchState(state: string): boolean {
-    return state === 'awaiting_review' || state === 'done' || state === 'failed' || state === 'cancelled'
-  }
-
   const showResearchStatus = computed(() => {
     if (researchStatus.value !== '') {
       return true
@@ -1701,40 +1152,36 @@ export function useChatView(props: ChatViewProps) {
    */
   const hideScopeStrip = researchNarrationLive
 
-  /** dockContext names the one strip the thread's dock shows.
-   * `running` is not a context: no strip shows while a turn runs. `plan` wins over `continue`. */
-  const dockContext = computed<'none' | 'setup' | 'plan' | 'continue'>(() => {
-    if (hideScopeStrip.value) return 'none'
-    if (activePlan.value !== null) return 'plan'
-    if (latestReportJobId.value !== '') {
-      if (!isSimpleRetrievalReport.value) return 'continue'
-      return stillOpen.value.length > 0 || reportGaps.value.length > 0 ? 'continue' : 'none'
-    }
-    return 'setup'
+  const {
+    followUpAction,
+    aims,
+    focusWorks,
+    focusOnly,
+    continueSidebarOpen,
+    latestReportJobId,
+    followUpReport,
+    latestReportMethod,
+    isSimpleRetrievalReport,
+    stillOpen,
+    reportGaps,
+    reportCitations,
+    questionText,
+    addFocusWork,
+    removeFocusWork,
+    openContinueFromReport,
+    saveAndCloseContinue,
+    continueDockDisabled,
+    addTarget,
+    dockContext,
+  } = useFollowUpContinue({
+    messages,
+    hidden: () => hideScopeStrip.value,
+    activePlan,
+    dockOpen,
   })
 
   watch(hideScopeStrip, (hidden) => {
     if (hidden) dockOpen.value = false
-  })
-
-  /** continueDockDisabled locks the Continue report strip in Clarify mode. */
-  const continueDockDisabled = computed(
-    () => dockContext.value === 'continue' && followUpAction.value === 'clarify',
-  )
-
-  /** savedContinueOpen remembers whether the continue panel was open before Clarify hid it. */
-  const savedContinueOpen = ref(false)
-
-  watch(continueDockDisabled, (disabled) => {
-    if (disabled) {
-      savedContinueOpen.value = dockOpen.value
-      if (dockOpen.value) dockOpen.value = false
-      return
-    }
-    if (savedContinueOpen.value) {
-      dockOpen.value = true
-      savedContinueOpen.value = false
-    }
   })
 
   /** sidebarRelevanceQuery seeds the Browse tab with a query from the active context.
@@ -1766,32 +1213,6 @@ export function useChatView(props: ChatViewProps) {
     const clean = text.replace(/\s+/g, ' ').trim()
     return clean.length > 1500 ? clean.slice(0, 1500).trimEnd() : clean
   }
-
-  /** addTarget derives which context the right sidebar's + button stages into. */
-  const addTarget = computed<'setup' | 'plan' | 'continue' | ''>(() => {
-    if (
-      dockContext.value === 'continue'
-      && followUpAction.value === 'further'
-      && continueReportConfig(latestReportMethod.value).showFocusWorks
-    ) {
-      return 'continue'
-    }
-    if (dockContext.value === 'plan') return 'plan'
-    if (dockContext.value === 'setup') return 'setup'
-    return ''
-  })
-
-  watch(
-    addTarget,
-    (target) => {
-      activeAddTarget.value = target
-    },
-    { immediate: true },
-  )
-
-  watch(dockOpen, (open) => {
-    if (!open) continueSidebarOpen.value = false
-  })
 
   function titleKey(title: string): string {
     return title.trim().toLowerCase()
@@ -1843,6 +1264,14 @@ export function useChatView(props: ChatViewProps) {
     return []
   })
 
+  watch(
+    addTarget,
+    (target) => {
+      activeAddTarget.value = target
+    },
+    { immediate: true },
+  )
+
   // The setup strip is one of the two actions the tip names, so opening it has been acted on.
   watch(dockOpen, (open) => {
     if (open) clearStaged()
@@ -1853,126 +1282,14 @@ export function useChatView(props: ChatViewProps) {
 
   const confirmCancelResearch = ref(false)
 
-  function researchJobToCancel(): string {
-    if (researchJobId.value !== '') {
-      return researchJobId.value
-    }
-    return activePlan.value?.payload?.job_id ?? ''
-  }
-
-  /** runningQuestions are the plan's lines for the job on screen, so a node can say which
-   * question it stands for. The create response carries them before the plan turn lands. */
-  const runningQuestions = computed<string[]>(() => {
-    const jobId = researchJobId.value
-    if (jobId === '') {
-      return []
-    }
-    for (const message of messages.value) {
-      if (message.kind === 'research_plan' && message.payload?.job_id === jobId) {
-        return (message.payload.sub_questions ?? []).map((line) => line.text)
-      }
-    }
-    return startedQuestions.value
-  })
-
-  /** runningPlan is the plan payload for the job on screen, mined for concepts and relations. */
-  const runningPlan = computed<ResearchPlanShape | null>(() => {
-    const jobId = researchJobId.value
-    if (jobId === '') {
-      return null
-    }
-    for (const message of messages.value) {
-      if (message.kind === 'research_plan' && message.payload?.job_id === jobId) {
-        return message.payload as ResearchPlanShape
-      }
-    }
-    return null
-  })
-
-  /** runningRevision is which write of the report to name. Counting turns cannot work: a
-   * revision replaces its turn, so the thread always holds exactly one. */
-  const runningRevision = computed(() => {
-    const jobId = researchJobId.value
-    if (jobId === '') {
-      return 1
-    }
-    let stored = 0
-    for (const message of messages.value) {
-      if (message.kind === 'research_report' && message.payload?.job_id === jobId) {
-        stored = Math.max(stored, message.payload.revision ?? 1)
-      }
-    }
-    const round = researchReviewRounds.value
-    const active = round + 1
-    if (researchState.value === 'reviewing' || researchState.value === 'done') {
-      return Math.max(stored, active, 1)
-    }
-    return Math.max(active, stored + 1, 1)
-  })
-
   const narration = useResearchNarration(researchNarrationLive)
 
-  watch(
-    () => researchState.value,
-    (next, prev) => {
-      if (next === 'awaiting_review' && prev === 'planning' && researchJobId.value !== '' && liveJobId.value === researchJobId.value) {
-        startPlanFinishing()
-      } else if (next !== 'awaiting_review') {
-        clearPlanFinishing()
-      }
-      if (
-        next === 'done' &&
-        prev !== 'done' &&
-        researchJobId.value !== '' &&
-        liveJobId.value === researchJobId.value
-      ) {
-        startReportFinishing()
-      } else if (next !== 'done') {
-        clearReportFinishing()
-      }
-    },
-  )
 
   let lastNarrationStage = ''
   let lastNarrationDetail = ''
   const narrationCycle = ref(0)
 
   const narrationJobState = computed(() => (researchStatus.value !== '' ? researchStatus.value : researchState.value))
-
-  /** flowPassages is the reading-passage queue for the live research run, appended as
-   * reading events arrive and kept across sub-question changes so the reading panel
-   * always has a passage to animate. */
-  const flowPassages = ref<{ title: string; text: string; authors?: string[]; chunk_id?: number }[]>([])
-
-  function flowPassageKey(passage: { title: string; text: string; chunk_id?: number }): string {
-    if (typeof passage.chunk_id === 'number' && passage.chunk_id > 0) return `chunk:${passage.chunk_id}`
-    return `${passage.title.trim().toLowerCase()}\u0000${passage.text}`
-  }
-
-  watch(
-    () => researchFacts.value?.passages,
-    (passages) => {
-      if (!Array.isArray(passages) || passages.length === 0) return
-      if (researchState.value !== 'harvesting' && researchState.value !== 'writing') return
-      const merged = [...flowPassages.value]
-      const seen = new Set(merged.map(flowPassageKey))
-      for (const passage of passages) {
-        const key = flowPassageKey(passage)
-        if (seen.has(key)) continue
-        seen.add(key)
-        merged.push(passage)
-      }
-      flowPassages.value = merged
-    },
-  )
-
-  watch(
-    () => researchJobId.value,
-    (jobId, oldJobId) => {
-      if (jobId === oldJobId) return
-      flowPassages.value = []
-    },
-  )
 
   /** flowStackVisible is whether the sequential top-down flow is mounted: hidden during
    * planning, awaiting review, switching, editing, and for loaded historical jobs. */
@@ -2282,85 +1599,8 @@ export function useChatView(props: ChatViewProps) {
     const stream = followResearchEvents(
       jobId,
       (ev) => {
-        if (ev.event === 'status') {
-          if (typeof ev.data.state === 'string' && ev.data.state !== researchState.value) {
-            researchState.value = ev.data.state
-            void reload()
-          }
-          if (typeof ev.data.revision === 'number' && ev.data.revision > 0) {
-            researchReviewRounds.value = ev.data.revision - 1
-          }
-          const sentence =
-            typeof ev.data.error_message === 'string' ? ev.data.error_message : ev.data.error
-          if (typeof sentence === 'string' && sentence !== '') {
-            researchStatusError.value = sentence
-          }
-          return
-        }
-        if (ev.event === 'progress') {
-          if (typeof ev.data.state === 'string') {
-            researchState.value = ev.data.state
-          } else {
-            researchState.value = 'harvesting'
-          }
-          if (typeof ev.data.revision === 'number' && ev.data.revision > 0) {
-            researchReviewRounds.value = ev.data.revision - 1
-          }
-          researchFacts.value = {
-            phase: typeof ev.data.phase === 'string' ? ev.data.phase : undefined,
-            text: typeof ev.data.text === 'string' ? ev.data.text : undefined,
-            query: typeof ev.data.query === 'string' ? ev.data.query : undefined,
-            reading: typeof ev.data.reading === 'number' ? ev.data.reading : undefined,
-            works: typeof ev.data.works === 'string' ? ev.data.works : undefined,
-            found: typeof ev.data.found === 'number' ? ev.data.found : undefined,
-            kept: typeof ev.data.kept === 'number' ? ev.data.kept : undefined,
-            dropped: typeof ev.data.dropped === 'number' ? ev.data.dropped : undefined,
-            sub_question: typeof ev.data.sub_question === 'string' ? ev.data.sub_question : undefined,
-            sub_question_text:
-              typeof ev.data.sub_question_text === 'string' ? ev.data.sub_question_text : undefined,
-            sub_question_index:
-              typeof ev.data.sub_question_index === 'number' ? ev.data.sub_question_index : undefined,
-            sub_question_total:
-              typeof ev.data.sub_question_total === 'number' ? ev.data.sub_question_total : undefined,
-            sections: typeof ev.data.sections === 'number' ? ev.data.sections : undefined,
-            state: typeof ev.data.state === 'string' ? ev.data.state : undefined,
-            passages: Array.isArray(ev.data.passages)
-              ? (ev.data.passages as { title: string; text: string; authors?: string[]; chunk_id?: number }[])
-              : undefined,
-            flavour: Array.isArray(ev.data.flavour)
-              ? (ev.data.flavour as string[])
-              : undefined,
-            flavour_key: typeof ev.data.flavour_key === 'string' ? ev.data.flavour_key : undefined,
-          }
-          if (typeof ev.data.phase === 'string') {
-            if (typeof ev.data.text === 'string') {
-              researchCurrent.value = ev.data.text
-            }
-            return
-          }
-          if (typeof ev.data.state === 'string') {
-            if (typeof ev.data.text === 'string') {
-              researchCurrent.value = ev.data.text
-            }
-            return
-          }
-          const doneKey =
-            typeof ev.data.sub_question === 'string' && ev.data.sub_question !== ''
-              ? ev.data.sub_question
-              : typeof ev.data.sub_question_index === 'number' && ev.data.sub_question_index > 0
-                ? `index-${ev.data.sub_question_index}`
-                : ''
-          if (doneKey !== '' && !researchDoneSubs.value.has(doneKey)) {
-            const next = new Set(researchDoneSubs.value)
-            next.add(doneKey)
-            researchDoneSubs.value = next
-            researchFinished.value = next.size
-          }
-          if (typeof ev.data.text === 'string') {
-            researchCurrent.value = ev.data.text
-          }
-          return
-        }
+        if (applyStatusEvent(ev)) return
+        if (applyProgressEvent(ev)) return
         if (ev.event === 'done') {
           void finish()
         }
