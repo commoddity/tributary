@@ -8,13 +8,13 @@ import { useResearchActions } from '@/composables/useResearchActions'
 import { useChatConversations } from '@/composables/useChatConversations'
 import { useChatSubmit } from '@/composables/useChatSubmit'
 import { useChatTranscriptView } from '@/composables/useChatTranscriptView'
+import { useChatTranscriptState } from '@/composables/useChatTranscriptState'
 import { useResearchRun } from '@/composables/useResearchRun'
 import { useFollowUpContinue } from '@/composables/useFollowUpContinue'
 import { useResearchScope } from '@/composables/useResearchScope'
 import { useChatComposer } from '@/composables/useChatComposer'
 import { useTurnReveal } from '@/composables/useTurnReveal'
 import {
-  planEditable as planEditablePure,
   planLocked as planLockedPure,
   planSpent as planSpentPure,
   planStopped as planStoppedPure,
@@ -234,94 +234,30 @@ export function useChatView(props: ChatViewProps) {
 
   const { show: showToast } = useToast()
 
-  const activePlan = computed(() => {
-    for (let i = messages.value.length - 1; i >= 0; i--) {
-      const message = messages.value[i]
-      if (!message || message.kind !== 'research_plan' || !message.payload) continue
-      if (planSpent(message.payload)) continue
-      if (planEditable(message.payload)) return message
-    }
-    return null
+  const {
+    activePlan,
+    visibleMessages,
+    pinnedQuestionMessage,
+    pinnedQuestion,
+    pinnedQuestionMethod,
+    newestTurnHead,
+    turnSignature,
+    isActivePlan,
+  } = useChatTranscriptState({
+    messages,
+    researchState,
+    researchStatus,
+    researchJobId,
+    openJobState,
+    streaming,
+    planKnown,
+    submittedMethod,
+    scopeMethod: () => scopeMethod.value,
+    threadMethod: () => threadMethod.value,
   })
+
 
   const questionCollapsed = ref(false)
-
-  /** visibleMessages hides non-failure progress writeups that old threads may still store. */
-  const visibleMessages = computed(() =>
-    messages.value.filter(
-      (message) =>
-        message.kind !== 'research_progress' ||
-        message.payload?.failed === true ||
-        message.payload?.stopped === true,
-    ),
-  )
-
-  const pinnedQuestionIndex = computed(() => {
-    for (let i = 0; i < messages.value.length; i++) {
-      if (messages.value[i]?.role === 'user') return i
-    }
-    return -1
-  })
-
-  const pinnedQuestionMessage = computed(() => {
-    const index = pinnedQuestionIndex.value
-    if (index < 0) return null
-    return messages.value[index] ?? null
-  })
-
-  const pinnedQuestion = computed(() => pinnedQuestionMessage.value?.content.trim() ?? '')
-
-  /** pinnedQuestionMethod is the method that answered the first question, from its report,
-   * or the method of a turn still being planned or run before that report lands. */
-  const pinnedQuestionMethod = computed(() => {
-    for (let i = 0; i < messages.value.length; i++) {
-      const message = messages.value[i]
-      if (message?.kind === 'research_report' && message.payload?.method) {
-        return message.payload.method
-      }
-    }
-    for (let i = messages.value.length - 1; i >= 0; i--) {
-      const message = messages.value[i]
-      if (message?.kind === 'research_plan' && message.payload?.method) {
-        return message.payload.method
-      }
-    }
-    if (researchState.value !== '' && threadMethod.value !== '') {
-      return threadMethod.value
-    }
-    if (submittedMethod.value !== '') {
-      return submittedMethod.value
-    }
-    if (messages.value.length === 0 && scopeMethod.value !== '') {
-      return scopeMethod.value
-    }
-    return ''
-  })
-
-  /** newestTurnHead is the first message the newest turn puts in the scroller: its question,
-   * or the answer under a question promoted to the header. -1 when the turn has nothing
-   * there yet. */
-  const newestTurnHead = computed(() => {
-    for (let i = messages.value.length - 1; i >= 0; i--) {
-      const message = messages.value[i]
-      if (!message || message.role !== 'user') continue
-      return i === pinnedQuestionIndex.value ? i + 1 : i
-    }
-    return -1
-  })
-
-  /** turnSignature changes when a turn starts or lands, never while it streams. Progress
-   * narration is skipped: it is appended on every poll, and revealing on each one would pull
-   * a reader out of the report they are reading. */
-  const turnSignature = computed(() => {
-    const head = newestTurnHead.value
-    for (let i = messages.value.length - 1; i >= 0; i--) {
-      const message = messages.value[i]
-      if (!message || message.kind === 'research_progress') continue
-      return `${head}:${message.id ?? ''}:${message.kind ?? ''}`
-    }
-    return `${head}:`
-  })
 
   /** A turn's first line becomes the top of the transcript, so a plan or a report opens at
    * its beginning rather than at whatever happens to be the newest line. A thread opened
@@ -350,11 +286,6 @@ export function useChatView(props: ChatViewProps) {
       requestAnimationFrame(() => transcriptRef.value?.pinRevealHead())
     })
   })
-
-  /** isActivePlan reports whether a plan turn is the one the dock is editing. */
-  function isActivePlan(payload: ResearchTurnPayload): boolean {
-    return activePlan.value?.payload?.job_id === payload.job_id
-  }
 
   onMounted(() => {
     void refreshConversations()
@@ -545,10 +476,6 @@ export function useChatView(props: ChatViewProps) {
 
   function planStopped(payload: ResearchTurnPayload): boolean {
     return planStoppedPure(messages.value, planKnown, payload)
-  }
-
-  function planEditable(payload: ResearchTurnPayload): boolean {
-    return planEditablePure(messages.value, planKnown, researchState.value, payload)
   }
 
   /** planLocked reports whether this plan's job is the one running now, so the
