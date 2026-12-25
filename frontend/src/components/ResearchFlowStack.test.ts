@@ -79,7 +79,7 @@ describe('ResearchFlowStack', () => {
     wrapper.unmount()
   })
 
-  it('cycles passages after finishing the active passage instead of stalling on the last', async () => {
+  it('advances through unseen passages and holds the last one instead of repeating', async () => {
     const wrapper = mount(ResearchFlowStack, {
       props: {
         state: 'harvesting',
@@ -94,12 +94,63 @@ describe('ResearchFlowStack', () => {
       },
     })
     expect(wrapper.get('[data-testid="research-flow-passage"]').text()).toBe('first text')
-    vi.advanceTimersByTime(4300)
+    vi.advanceTimersByTime(6000)
     await wrapper.vm.$nextTick()
     expect(wrapper.get('[data-testid="research-flow-passage"]').text()).toBe('second text')
-    vi.advanceTimersByTime(4300)
+    vi.advanceTimersByTime(40000)
     await wrapper.vm.$nextTick()
+    expect(wrapper.get('[data-testid="research-flow-passage"]').text()).toBe('second text')
+    wrapper.unmount()
+  })
+
+  it('keeps its queue across sub-question changes and never re-adds shown passages', async () => {
+    const wrapper = mount(ResearchFlowStack, {
+      props: {
+        state: 'harvesting',
+        total: 2,
+        questions: ['A?', 'B?'],
+        plan,
+        facts: { sub_question_index: 1 },
+        passages: [{ title: 'First', text: 'first text' }],
+      },
+    })
     expect(wrapper.get('[data-testid="research-flow-passage"]').text()).toBe('first text')
+    await wrapper.setProps({
+      facts: { sub_question_index: 2, sub_question_text: 'B?' },
+      passages: [
+        { title: 'First', text: 'first text' },
+        { title: 'Second', text: 'second text' },
+      ],
+    })
+    expect(wrapper.get('[data-testid="research-flow-passage"]').text()).toBe('first text')
+    vi.advanceTimersByTime(6000)
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('[data-testid="research-flow-passage"]').text()).toBe('second text')
+    wrapper.unmount()
+  })
+
+  it('treats distinct chunk ids as distinct passages and filters replayed chunk ids', async () => {
+    const wrapper = mount(ResearchFlowStack, {
+      props: {
+        state: 'harvesting',
+        total: 1,
+        questions: ['A?'],
+        plan,
+        facts: { sub_question_index: 1 },
+        passages: [{ title: 'Work', text: 'same words.', chunk_id: 11 }],
+      },
+    })
+    await wrapper.setProps({
+      passages: [
+        { title: 'Work', text: 'same words.', chunk_id: 11 },
+        { title: 'Work', text: 'same words.', chunk_id: 12 },
+      ],
+    })
+    await vi.advanceTimersByTimeAsync(6000)
+    await wrapper.vm.$nextTick()
+    vi.advanceTimersByTime(40000)
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('[data-testid="research-flow-passage"]').text()).toBe('same words.')
     wrapper.unmount()
   })
 
@@ -120,10 +171,10 @@ describe('ResearchFlowStack', () => {
       },
     })
     expect(wrapper.get('[data-testid="research-flow-passage"]').text()).toBe('a1 text')
-    vi.advanceTimersByTime(4300)
+    vi.advanceTimersByTime(6000)
     await wrapper.vm.$nextTick()
     expect(wrapper.get('[data-testid="research-flow-passage"]').text()).toBe('b1 text')
-    vi.advanceTimersByTime(4300)
+    vi.advanceTimersByTime(6000)
     await wrapper.vm.$nextTick()
     expect(wrapper.get('[data-testid="research-flow-passage"]').text()).toBe('a2 text')
     wrapper.unmount()
@@ -319,6 +370,41 @@ describe('ResearchFlowStack', () => {
     vi.advanceTimersByTime(500)
     await wrapper.vm.$nextTick()
     expect(wrapper.get('.phase-wrap').classes()).not.toContain('phase-expand')
+    wrapper.unmount()
+  })
+
+  it('does not reanimate earlier completed green rows when the next working panel appears', async () => {
+    vi.useFakeTimers()
+    const wrapper = mount(ResearchFlowStack, {
+      props: {
+        state: 'harvesting',
+        total: 3,
+        questions: ['A?', 'B?', 'C?'],
+        plan,
+        finished: 1,
+        facts: { sub_question_index: 2, sub_question_text: 'B?', phase: 'reading', text: 'Reading.' },
+      },
+    })
+    await wrapper.vm.$nextTick()
+    vi.advanceTimersByTime(320)
+    await wrapper.vm.$nextTick()
+    const firstRow = wrapper.get('[data-testid="research-flow-collapsed-sub-1"]').element.parentElement?.parentElement
+    const beforeClass = firstRow?.className ?? ''
+    expect(beforeClass).toContain('row-open')
+    await wrapper.setProps({ finished: 2, facts: { sub_question_index: 2, sub_question_text: 'B?' } })
+    vi.advanceTimersByTime(2499)
+    await wrapper.vm.$nextTick()
+    vi.advanceTimersByTime(1)
+    await wrapper.vm.$nextTick()
+    vi.advanceTimersByTime(960)
+    await wrapper.vm.$nextTick()
+    vi.advanceTimersByTime(300)
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('.phase-wrap').classes()).toContain('phase-expand')
+    expect(wrapper.get('[data-testid="research-flow-collapsed-sub-2"]').exists()).toBe(true)
+    const afterRow = wrapper.get('[data-testid="research-flow-collapsed-sub-1"]').element.parentElement?.parentElement
+    expect(afterRow).toBe(firstRow)
+    expect(afterRow?.className ?? '').toBe(beforeClass)
     wrapper.unmount()
   })
 

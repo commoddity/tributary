@@ -14,7 +14,7 @@ import {
   type ResearchProgressFacts,
 } from '@/lib/research-narration'
 
-type Passage = { title: string; text: string; authors?: string[] }
+type Passage = { title: string; text: string; authors?: string[]; chunk_id?: number }
 type FlowNode = { key: string; title: string; detail: string }
 
 const props = withDefaults(
@@ -55,12 +55,14 @@ const emit = defineEmits<{
   (e: 'plan-toggle', expanded: boolean): void
 }>()
 
-const PASSAGE_FLOOR_MS = 4200
-const PASSAGE_CEILING_MS = 18000
-const PASSAGE_FLIP_MS_PER_CHAR = 85
+const PASSAGE_FLOOR_MS = 6000
+const PASSAGE_CEILING_MS = 24000
+const PASSAGE_FLIP_MS_PER_CHAR = 95
 const PASSAGE_INITIAL_HOLD_MS = 900
 const PASSAGE_SCROLL_SMOOTHING = 0.045
 const PASSAGE_SPEEDUP = 1.25
+const PASSAGE_WAIT_STRETCH = 4
+const PASSAGE_WAIT_CEILING_MS = 45000
 
 function reducedMotion(): boolean {
   return (
@@ -559,6 +561,50 @@ const settledSubCount = computed(() => {
   return count
 })
 
+const settledOpenRows = new Set<string>()
+const openingRowKeys = new Set<string>()
+const openingRowTick = ref(0)
+let settledRowTimer: ReturnType<typeof setTimeout> | undefined
+
+function settleOpeningRows(): void {
+  openingRowKeys.clear()
+  openingRowTick.value += 1
+}
+
+watch(
+  settledSubCount,
+  (count, previous) => {
+    if (count <= (previous ?? 0)) return
+    for (let index = Math.max(0, previous ?? 0); index < count; index++) {
+      const node = subNodes.value[index]
+      if (!node) continue
+      settledOpenRows.add(node.key)
+      openingRowKeys.add(node.key)
+    }
+    openingRowTick.value += 1
+    if (settledRowTimer !== undefined) clearTimeout(settledRowTimer)
+    settledRowTimer = setTimeout(settleOpeningRows, 320)
+  },
+  { immediate: true },
+)
+
+watch(
+  () => props.state,
+  (state) => {
+    if (state !== 'planning') return
+    if (settledRowTimer !== undefined) clearTimeout(settledRowTimer)
+    settledOpenRows.clear()
+    openingRowKeys.clear()
+    openingRowTick.value += 1
+  },
+)
+
+function rowClass(key: string): string {
+  if (!hydrated.value || !settledOpenRows.has(key)) return 'grid row-collapse'
+  void openingRowTick.value
+  return openingRowKeys.has(key) ? 'grid row-collapse row-open' : 'grid row-collapse row-open flow-row-settled'
+}
+
 // Completed phase cards are numbered in visual order: plan, sub-questions, prior
 // write/review pairs, then the current write and review rows.
 const subRowNumber = (index: number): number => 2 + index
@@ -789,10 +835,12 @@ const passageEl = ref<HTMLElement | null>(null)
 const passageOpen = ref(true)
 let advanceTimer: ReturnType<typeof setTimeout> | undefined
 let scrollFrame: number | undefined
+const emittedKeys = new Set<string>()
 
 const currentPassage = computed<Passage | null>(() => queue.value[readingIndex.value] ?? null)
 
 function passageKey(passage: Passage): string {
+  if (typeof passage.chunk_id === 'number' && passage.chunk_id > 0) return `chunk:${passage.chunk_id}`
   return `${passage.title.trim().toLowerCase()}\u0000${passage.text}`
 }
 
@@ -805,10 +853,20 @@ function trimPassage(passage: Passage): Passage {
   }
   return { ...passage, text }}
 
+function waitingForPassage(): boolean {
+  return (
+    props.state !== 'planning' &&
+    queue.value.length > 0 &&
+    readingIndex.value >= queue.value.length - 1
+  )
+}
+
 function dwellForPassage(text: string): number {
   const wanted = text.length * PASSAGE_FLIP_MS_PER_CHAR
   const base = Math.min(PASSAGE_CEILING_MS, Math.max(PASSAGE_FLOOR_MS, wanted))
-  return base / PASSAGE_SPEEDUP
+  const dwell = base / PASSAGE_SPEEDUP
+  if (!waitingForPassage()) return dwell
+  return Math.min(PASSAGE_WAIT_CEILING_MS, dwell * PASSAGE_WAIT_STRETCH)
 }
 
 function dwellForQueue(): number {
@@ -846,7 +904,9 @@ function startScroll(): void {
   if (reducedMotion()) return
   const dwell = dwellForPassage(passage.text)
   const hold = Math.min(PASSAGE_INITIAL_HOLD_MS, Math.floor(dwell * 0.15))
-  const duration = Math.max(400, dwell - hold)
+  const base = Math.min(PASSAGE_CEILING_MS, Math.max(PASSAGE_FLOOR_MS, passage.text.length * PASSAGE_FLIP_MS_PER_CHAR)) / PASSAGE_SPEEDUP
+  const scrollBase = waitingForPassage() ? Math.min(PASSAGE_WAIT_CEILING_MS, base * PASSAGE_WAIT_STRETCH) : base
+  const duration = Math.max(400, Math.max(dwell - hold, scrollBase - hold))
   const start = performance.now()
   let position = 0
   const step = (now: number) => {
@@ -899,12 +959,15 @@ function interleaveByWork(items: Passage[]): Passage[] {
 }
 
 function enqueuePassages(items: Passage[]): void {
+  if (queue.value.length === 0) emittedKeys.clear()
   let changed = false
   for (const raw of items) {
     const clean = trimPassage(raw)
     if (clean.text.trim() === '') continue
     const key = passageKey(clean)
+    const rawKey = passageKey(raw)
     if (queue.value.some((item) => passageKey(item) === key)) continue
+    if (emittedKeys.has(key) || emittedKeys.has(rawKey)) continue
     queue.value = [...queue.value, clean]
     changed = true
   }
@@ -917,11 +980,9 @@ function enqueuePassages(items: Passage[]): void {
   if (keptIndex >= 0) {
     readingIndex.value = keptIndex
   } else if (readingIndex.value >= ordered.length) {
-    readingIndex.value = 0
+    readingIndex.value = ordered.length - 1
   }
-  if (advanceTimer === undefined) {
-    scheduleNext()
-  }
+  scheduleNext()
 }
 
 function clearTimers(): void {
@@ -932,15 +993,15 @@ function clearTimers(): void {
 
 function advancePassage(): void {
   advanceTimer = undefined
+  if (queue.value.length === 0) return
   if (readingIndex.value >= queue.value.length - 1) {
-    if (queue.value.length > 0) {
-      readingIndex.value = 0
-      void nextTick(() => {
-        startScroll()
-        scheduleNext()
-      })
-    }
+    emittedKeys.add(passageKey(queue.value[readingIndex.value]))
+    scheduleNext()
     return
+  }
+  const leaving = currentPassage.value
+  if (leaving !== null) {
+    emittedKeys.add(passageKey(leaving))
   }
   readingIndex.value += 1
   void nextTick(() => {
@@ -956,29 +1017,15 @@ function scheduleNext(): void {
   advanceTimer = setTimeout(advancePassage, dwellForPassage(passage.text))
 }
 
-const subKey = computed(() => `${props.facts?.sub_question ?? ''}:${props.facts?.sub_question_index ?? 0}`)
-let lastSubKey = ''
-
-watch(
-  subKey,
-  (key) => {
-    if (lastSubKey === '') {
-      lastSubKey = key
-      return
-    }
-    if (key === lastSubKey) return
-    lastSubKey = key
-    queue.value = []
-    readingIndex.value = 0
-  },
-  { immediate: true },
-)
-
 watch(
   () => props.state,
   (state) => {
     if (state === 'planning') {
       clearMorphTimers()
+      clearTimers()
+      queue.value = []
+      readingIndex.value = 0
+      emittedKeys.clear()
     }
   },
 )
@@ -986,7 +1033,15 @@ watch(
 watch(
   () => props.passages,
   (passages) => {
-    if (!Array.isArray(passages) || passages.length === 0) return
+    if (!Array.isArray(passages) || passages.length === 0) {
+      if (queue.value.length > 0) {
+        clearTimers()
+        queue.value = []
+        readingIndex.value = 0
+        emittedKeys.clear()
+      }
+      return
+    }
     enqueuePassages(passages)
   },
   { immediate: true },
@@ -1030,7 +1085,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="flex flex-col gap-2" data-testid="research-flow-stack">
-    <div v-if="planCompleted" class="flow-enter flex flex-col gap-2">
+    <div v-if="planCompleted" class="flex flex-col gap-2">
       <button
         type="button"
         class="research-flow-row research-flow-row-plan border-blue-300/70 bg-blue-50/50 dark:border-blue-700/60 dark:bg-blue-950/30 flex items-start gap-2 rounded-md border px-2.5 py-1.5 text-left text-xs"
@@ -1089,8 +1144,7 @@ onBeforeUnmount(() => {
     <div
       v-for="(node, index) in subNodes.slice(0, settledSubCount)"
       :key="node.key"
-      class="grid row-collapse"
-      :class="hydrated ? 'row-open' : ''"
+      :class="rowClass(node.key)"
     >
       <div class="min-h-0 overflow-hidden">
         <div
@@ -1112,7 +1166,7 @@ onBeforeUnmount(() => {
 
     <template v-for="round in rev - 1" :key="`pair-${round}`">
       <div
-        class="flow-enter research-flow-row research-flow-row-complete border-emerald-300/70 bg-emerald-50/50 dark:border-emerald-700/60 dark:bg-emerald-950/30 flex items-start gap-2 rounded-md border px-2.5 py-1.5 text-xs"
+        class="research-flow-row research-flow-row-complete border-emerald-300/70 bg-emerald-50/50 dark:border-emerald-700/60 dark:bg-emerald-950/30 flex items-start gap-2 rounded-md border px-2.5 py-1.5 text-xs"
         :data-testid="`research-flow-collapsed-write-${round}`"
       >
         <span class="flex size-4 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-emerald-50" aria-hidden="true">
@@ -1123,7 +1177,7 @@ onBeforeUnmount(() => {
         </span>
       </div>
       <div
-        class="flow-enter research-flow-row research-flow-row-complete border-emerald-300/70 bg-emerald-50/50 dark:border-emerald-700/60 dark:bg-emerald-950/30 flex items-start gap-2 rounded-md border px-2.5 py-1.5 text-xs"
+        class="research-flow-row research-flow-row-complete border-emerald-300/70 bg-emerald-50/50 dark:border-emerald-700/60 dark:bg-emerald-950/30 flex items-start gap-2 rounded-md border px-2.5 py-1.5 text-xs"
         :data-testid="`research-flow-collapsed-review-${round}`"
       >
         <span class="flex size-4 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-emerald-50" aria-hidden="true">
@@ -1137,7 +1191,7 @@ onBeforeUnmount(() => {
 
     <div
       v-if="writeCompleted"
-      class="flow-enter research-flow-row research-flow-row-complete border-emerald-300/70 bg-emerald-50/50 dark:border-emerald-700/60 dark:bg-emerald-950/30 flex items-start gap-2 rounded-md border px-2.5 py-1.5 text-xs"
+      class="research-flow-row research-flow-row-complete border-emerald-300/70 bg-emerald-50/50 dark:border-emerald-700/60 dark:bg-emerald-950/30 flex items-start gap-2 rounded-md border px-2.5 py-1.5 text-xs"
       data-testid="research-flow-collapsed-write"
     >
       <span class="flex size-4 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-emerald-50" aria-hidden="true">
@@ -1150,7 +1204,7 @@ onBeforeUnmount(() => {
 
     <div
       v-if="reviewCompleted"
-      class="flow-enter research-flow-row research-flow-row-complete border-emerald-300/70 bg-emerald-50/50 dark:border-emerald-700/60 dark:bg-emerald-950/30 flex items-start gap-2 rounded-md border px-2.5 py-1.5 text-xs"
+      class="research-flow-row research-flow-row-complete border-emerald-300/70 bg-emerald-50/50 dark:border-emerald-700/60 dark:bg-emerald-950/30 flex items-start gap-2 rounded-md border px-2.5 py-1.5 text-xs"
       data-testid="research-flow-collapsed-review"
     >
       <span class="flex size-4 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-emerald-50" aria-hidden="true">
@@ -1770,6 +1824,10 @@ onBeforeUnmount(() => {
 .row-collapse.row-open {
   grid-template-rows: 1fr;
   animation: sub-row-open 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.row-collapse.row-open.flow-row-settled {
+  animation: none;
 }
 
 @keyframes sub-row-open {
