@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
 import ResearchReportMessage from './ResearchReportMessage.vue'
+import ResearchReportGaps from './ResearchReportGaps.vue'
 
 const payload = {
   job_id: 'job-1',
@@ -83,41 +84,24 @@ describe('ResearchReportMessage', () => {
     )
   })
 
-  it('marks a partial report', () => {
+  it('does not print a partial-report banner', () => {
     const wrapper = mountReport({ payload: { ...payload, partial: true }, citations, content: 'x [1].' })
-    expect(wrapper.text()).toContain('cut short')
+    expect(wrapper.text()).not.toContain('cut short')
   })
 
-  it('shows contradictions as chips on each side', () => {
+  it('points to Continue report with gap counts instead of duplicating the panels', () => {
     const wrapper = mountReport({ payload, citations, content: 'x [1].' })
-    const text = wrapper.get('[data-testid="research-report-contradictions"]').text()
-    expect(text).toContain('It rose.')
-    expect(text).toContain('It fell.')
-    const chips = wrapper
-      .findAll('[data-testid="research-report-contradictions"] button')
-      .filter((button) => /^\[[0-9]+\]$/.test(button.text().trim()))
-    expect(chips.map((chip) => chip.text().trim())).toEqual(['[1]', '[2]'])
+    const pointer = wrapper.get('[data-testid="research-report-gaps-pointer"]')
+    expect(pointer.text()).toContain('1 disagreement · 1 still open')
+    expect(pointer.text()).toContain('Continue research')
+    expect(wrapper.find('[data-testid="research-report-disagreements"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="research-report-still-open"]').exists()).toBe(false)
   })
 
-  it('shows every extra marker a contradiction side cites', () => {
-    const wrapper = mountReport({
-      payload: {
-        ...payload,
-        contradictions: [
-          { claim_a: 'It rose.', evidence_a: 1, extra_a: [3], claim_b: 'It fell.', evidence_b: 2, extra_b: [4], note: '' },
-        ],
-      },
-      citations: [
-        ...citations,
-        { ...citations[0], n: 3, title: 'Third Notes' },
-        { ...citations[1], n: 4, title: 'Fourth Notes' },
-      ],
-      content: 'x [1].',
-    })
-    const chips = wrapper
-      .findAll('[data-testid="research-report-contradictions"] button')
-      .filter((button) => /^\[[0-9]+\]$/.test(button.text().trim()))
-    expect(chips.map((chip) => chip.text().trim())).toEqual(['[1]', '[3]', '[2]', '[4]'])
+  it('emits open-continue when the gap pointer is clicked', async () => {
+    const wrapper = mountReport({ payload, citations, content: 'x [1].' })
+    await wrapper.get('[data-testid="research-report-gaps-pointer"]').trigger('click')
+    expect(wrapper.emitted('open-continue')).toEqual([[]])
   })
 
   it('says what a continued report extends', () => {
@@ -134,93 +118,22 @@ describe('ResearchReportMessage', () => {
     expect(wrapper.find('[data-testid="research-report-continues"]').exists()).toBe(false)
   })
 
-  it('says a revised report was rewritten', () => {
+  it('does not print a version banner on a revised report', () => {
     const wrapper = mountReport({
       payload: { ...payload, revision: 3 },
       citations,
       content: 'x [1].',
     })
-    const note = wrapper.get('[data-testid="research-report-revision"]').text()
-    expect(note).toContain('Version 3')
-    expect(note).toMatch(/rewritten|review/i)
-  })
-
-  it('says nothing about revisions on a first report', () => {
-    const wrapper = mountReport({ payload, citations, content: 'x [1].' })
+    expect(wrapper.text()).not.toContain('Version 3')
     expect(wrapper.find('[data-testid="research-report-revision"]').exists()).toBe(false)
   })
 
-  const revisions = {
-    rounds: 2,
-    unresolved: ['a gap about the second chapter', 'one claim unsupported'],
-  }
-
-  it('draws a report\'s revision rounds as one block above its prose', async () => {
-    const wrapper = await mountSettled(
-      { payload, citations, content: 'The term narrowed [1].', revisions },
-      'The term narrowed',
-    )
-    const block = wrapper.get('[data-testid="research-report-revisions"]')
-    expect(block.text()).toContain('2 rounds')
-    expect(block.text()).toContain('2 open')
-    const blockEl = block.element
-    const prose = wrapper.get('[data-testid="works-read"]').element
-    expect(
-      blockEl.compareDocumentPosition(prose) & Node.DOCUMENT_POSITION_FOLLOWING,
-      'the history sits above the prose it explains, which is the whole point of grouping it',
-    ).toBeTruthy()
-  })
-
-  it('keeps the block shut once the job is done', async () => {
-    const wrapper = await mountSettled(
-      { payload, citations, content: 'The term narrowed [1].', revisions },
-      'The term narrowed',
-    )
-    expect(wrapper.find('[data-testid="research-report-revision-item"]').exists()).toBe(false)
-  })
-
-  it('leaves it open while the job is still working', async () => {
-    const wrapper = await mountSettled(
-      { payload, citations, content: 'The term narrowed [1].', revisions, revisionOpen: true },
-      'The term narrowed',
-    )
-    const block = wrapper.get('[data-testid="research-report-revisions"]')
-    expect(block.attributes('data-state')).toBe('open')
-  })
-
-  it('lists each unresolved item the job left open', async () => {
-    const wrapper = await mountSettled(
-      { payload, citations, content: 'The term narrowed [1].', revisions, revisionOpen: true },
-      'The term narrowed',
-    )
-    const rows = wrapper.findAll('[data-testid="research-report-revision-item"]')
-    expect(rows.map((row) => row.text())).toEqual([
-      'a gap about the second chapter',
-      'one claim unsupported',
-    ])
-  })
-
-  it('toggles the revision block on click, from shut to open and back', async () => {
-    const wrapper = await mountSettled(
-      { payload, citations, content: 'The term narrowed [1].', revisions },
-      'The term narrowed',
-    )
-    const trigger = wrapper.get('[data-testid="research-report-revisions-trigger"]')
-    expect(wrapper.get('[data-testid="research-report-revisions"]').attributes('data-state')).toBe(
-      'closed',
-    )
-    await trigger.trigger('click')
-    expect(wrapper.get('[data-testid="research-report-revisions"]').attributes('data-state')).toBe(
-      'open',
-    )
-    await trigger.trigger('click')
-    expect(wrapper.get('[data-testid="research-report-revisions"]').attributes('data-state')).toBe(
-      'closed',
-    )
-  })
-
-  it('draws no revision block when the job wrote no round', () => {
-    const wrapper = mountReport({ payload, citations, content: 'x [1].' })
+  it('never renders a revision history block', () => {
+    const wrapper = mountReport({
+      payload: { ...payload, revision: 3 },
+      citations,
+      content: 'x [1].',
+    })
     expect(wrapper.find('[data-testid="research-report-revisions"]').exists()).toBe(false)
   })
 
@@ -228,7 +141,7 @@ describe('ResearchReportMessage', () => {
     const wrapper = mountReport({ payload: { ...payload, compiled: true }, citations, content: 'x [1].' })
     const heading = wrapper.text()
     expect(heading).toContain('Compiled report')
-    expect(heading).not.toContain('Research result')
+    expect(heading).not.toContain('Research report')
   })
 
   it('draws a comparison\'s section once, in its column, and never also in the body copy', async () => {
@@ -326,7 +239,7 @@ describe('ResearchReportMessage', () => {
     expect(survey.find('[data-testid="timeline-view"]').exists()).toBe(false)
   })
 
-  it('keeps the copy action on a comparison whose prose is only its sections', async () => {
+  it('keeps the cited works on a comparison whose prose is only its sections', async () => {
     const wrapper = await mountSettled(
       {
         payload: {
@@ -347,7 +260,7 @@ describe('ResearchReportMessage', () => {
       },
       'It rose',
     )
-    expect(wrapper.find('[aria-label="Copy answer"]').exists()).toBe(true)
+    expect(wrapper.find('[aria-label="Copy answer"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="works-read"]').exists()).toBe(true)
   })
 
@@ -379,6 +292,26 @@ describe('ResearchReportMessage', () => {
     wrapper.unmount()
   })
 
+  it('shows each lens hint against its own section title', () => {
+    const wrapper = mountReport({
+      payload: {
+        ...payload,
+        sections: [
+          { title: 'The tension', lens: 'principal_tension', blocks: [{ text: 'x [1].', footnotes: [1] }] },
+          { title: 'Unlabelled', blocks: [{ text: 'y [2].', footnotes: [2] }] },
+        ],
+        contradictions: [],
+        open_questions: [],
+      },
+      citations,
+      content: 'x [1].',
+    })
+    const hints = wrapper.findAll('[data-testid="research-report-lens"]')
+    expect(hints).toHaveLength(1)
+    expect(hints[0]!.text()).toContain('The tension')
+    expect(hints[0]!.text()).toContain('principal tension')
+  })
+
   it('keeps a comparison\'s disagreements in their columns rather than in a second list', () => {
     const wrapper = mountReport({
       payload: { ...payload, method: 'compare-sources', sections: [] },
@@ -386,5 +319,177 @@ describe('ResearchReportMessage', () => {
       content: 'x [1].',
     })
     expect(wrapper.find('[data-testid="research-report-contradictions"]').exists()).toBe(false)
+  })
+})
+
+describe('ResearchReportGaps', () => {
+  const contradictions = [{ claim_a: 'It rose.', evidence_a: 1, claim_b: 'It fell.', evidence_b: 2, note: 'Both survive.' }]
+  const questions = ['Which edition?']
+
+  it('shows contradictions as chips on each side', () => {
+    const wrapper = mount(ResearchReportGaps, { props: { contradictions, questions, citations } })
+    const text = wrapper.get('[data-testid="research-report-contradictions"]').text()
+    expect(text).toContain('It rose.')
+    expect(text).toContain('It fell.')
+    const chips = wrapper
+      .findAll('[data-testid="research-report-contradictions"] button')
+      .filter((button) => /^\[[0-9]+\]$/.test(button.text().trim()))
+    expect(chips.map((chip) => chip.text().trim())).toEqual(['[1]', '[2]'])
+  })
+
+  it('shows every extra marker a contradiction side cites', () => {
+    const wrapper = mount(ResearchReportGaps, {
+      props: {
+        contradictions: [
+          { claim_a: 'It rose.', evidence_a: 1, extra_a: [3], claim_b: 'It fell.', evidence_b: 2, extra_b: [4], note: '' },
+        ],
+        questions,
+        citations: [
+          ...citations,
+          { ...citations[0], n: 3, title: 'Third Notes' },
+          { ...citations[1], n: 4, title: 'Fourth Notes' },
+        ],
+      },
+    })
+    const chips = wrapper
+      .findAll('[data-testid="research-report-contradictions"] button')
+      .filter((button) => /^\[[0-9]+\]$/.test(button.text().trim()))
+    expect(chips.map((chip) => chip.text().trim())).toEqual(['[1]', '[3]', '[2]', '[4]'])
+  })
+
+  it('lets the whole disagreement card toggle an aim and hides the note when it is the heading', async () => {
+    const wrapper = mount(ResearchReportGaps, { props: { contradictions, questions, citations } })
+    await wrapper.get('[data-testid="research-report-disagreement"]').trigger('click')
+    expect(wrapper.emitted('toggle-aim')).toEqual([[
+      'Resolve the disagreement over Both survive.: It rose. (against It fell.)',
+    ]])
+    expect(wrapper.get('[data-testid="research-report-disagreement"]').text().match(/Both survive\./g)).toHaveLength(1)
+    await wrapper.get('[data-testid="research-report-open-question"]').trigger('click')
+    expect(wrapper.emitted('toggle-aim')![1]).toEqual(['Which edition?'])
+  })
+
+  it('heads compare-sources disagreements by the pair of works', () => {
+    const wrapper = mount(ResearchReportGaps, {
+      props: { contradictions, questions, citations, method: 'compare-sources' },
+    })
+    const heading = wrapper.get('[data-testid="research-report-disagreement"] p').text()
+    expect(heading).toBe('Where River Notes and Other Notes disagree')
+    expect(wrapper.text()).toContain('Where the works disagree')
+  })
+
+  it('heads timeline disagreements by the pair of periods', () => {
+    const sections = [
+      {
+        identity: 'before independence',
+        identity_kind: 'period' as const,
+        title: 'Earlier',
+        blocks: [{ text: 'It rose [1].', footnotes: [1] }],
+      },
+      {
+        identity: 'after independence',
+        identity_kind: 'period' as const,
+        title: 'Later',
+        blocks: [{ text: 'It fell [2].', footnotes: [2] }],
+      },
+    ]
+    const wrapper = mount(ResearchReportGaps, {
+      props: { contradictions, questions, citations, method: 'build-a-timeline', sections },
+    })
+    const heading = wrapper.get('[data-testid="research-report-disagreement"] p').text()
+    expect(heading).toBe('Where before independence and after independence disagree')
+    expect(wrapper.text()).toContain('Where the periods disagree')
+    expect(wrapper.text()).toContain('Periods the evidence leaves open')
+  })
+
+  it('marks staged cards, shows the combined summary, and blocks a full cap', async () => {
+    const wrapper = mount(ResearchReportGaps, {
+      props: {
+        contradictions: [{ claim_a: 'It rose.', evidence_a: 1, claim_b: 'It fell.', evidence_b: 2, note: 'Scale' }],
+        questions,
+        citations,
+        stagedAims: ['Resolve the disagreement over Scale: It rose. (against It fell.)', 'Which edition?'],
+      },
+    })
+    const footer = wrapper.get('[data-testid="research-report-aims-summary"]').text()
+    expect(footer).toContain('2 selected')
+    expect(footer).toContain('1 disagreement')
+    expect(wrapper.get('[data-testid="research-report-disagreement"]').classes()).toContain('border-emerald-400')
+    expect(wrapper.get('[data-testid="research-report-open-question"]').classes()).toContain('border-emerald-400')
+
+    const capped = mount(ResearchReportGaps, {
+      props: {
+        contradictions,
+        questions: ['Next gap?'],
+        citations,
+        stagedAims: ['a', 'b'],
+        aimLimit: 2,
+      },
+    })
+    expect(
+      (capped.get('[data-testid="research-report-open-question-toggle"]').element as HTMLButtonElement).disabled,
+    ).toBe(true)
+    await capped.get('[data-testid="research-report-open-question"]').trigger('click')
+    expect(capped.emitted('toggle-aim')).toBeUndefined()
+  })
+})
+
+describe('ResearchReportMessage reveal', () => {
+  it('steps the answer prose blocks top to bottom and then finishes the turn', async () => {
+    vi.useFakeTimers()
+    try {
+      const body = 'First paragraph [1].\n\nSecond paragraph [2].\n\nThird paragraph [1].'
+      const wrapper = mountReport({ payload, citations, content: body, reveal: true })
+      await flushPromises()
+      await vi.waitFor(() => {
+        expect(wrapper.find('.stream-markdown').exists()).toBe(true)
+      })
+      const blocks = wrapper.findAll('.stream-markdown > *')
+      expect(blocks.length).toBeGreaterThanOrEqual(2)
+      expect(wrapper.emitted('reveal-tick')).toBeTruthy()
+      await vi.advanceTimersByTimeAsync(4000)
+      await flushPromises()
+      for (const block of blocks) {
+        expect(block.attributes('data-reveal-item')).toBe('true')
+      }
+      expect(wrapper.emitted('reveal-done')).toBeTruthy()
+      expect(wrapper.emitted('reveal-tick')!.length).toBeGreaterThan(1)
+      const progress = wrapper.emitted('reveal-progress')?.map((args) => args[0] as number) ?? []
+      expect(progress.length).toBeGreaterThan(1)
+      expect(progress.at(-1)).toBe(1)
+      expect(progress.some((value) => value > 0 && value < 1)).toBe(true)
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('shows the whole report at once when reveal is off', async () => {
+    const wrapper = await mountSettled(
+      { payload, citations, content: 'First paragraph [1].\n\nSecond paragraph [2].' },
+      'First paragraph',
+    )
+    expect(wrapper.find('.stream-markdown').attributes('data-reveal-item')).toBeUndefined()
+    expect(wrapper.emitted('reveal-done')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('pulses the open-threads callout while Continue is in research-more mode', () => {
+    const wrapper = mountReport({ payload, citations, content: 'The term narrowed [1].' })
+    const pointer = wrapper.get('[data-testid="research-report-gaps-pointer"]')
+    expect(pointer.classes()).toContain('gaps-pulse')
+    expect(pointer.attributes('disabled')).toBeUndefined()
+  })
+
+  it('greys out the open-threads callout while Continue is in clarify mode', () => {
+    const wrapper = mountReport({
+      payload,
+      citations,
+      content: 'The term narrowed [1].',
+      continueDisabled: true,
+    })
+    const pointer = wrapper.get('[data-testid="research-report-gaps-pointer"]')
+    expect(pointer.classes()).not.toContain('gaps-pulse')
+    expect(pointer.classes()).toContain('opacity-50')
+    expect(pointer.attributes('disabled')).toBeDefined()
   })
 })

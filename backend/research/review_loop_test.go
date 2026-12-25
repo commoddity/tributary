@@ -83,8 +83,8 @@ func TestADraftingFindingRewritesWithoutSearching(t *testing.T) {
 	if len(svc.nextDraftNotes) != 1 || !strings.Contains(svc.nextDraftNotes[0], "1975 coup") {
 		t.Fatalf("notes = %v, want the claim carried to the writer", svc.nextDraftNotes)
 	}
-	if len(writer.turns) != 1 || !strings.Contains(writer.turns[0].Content, "no new search") {
-		t.Fatalf("the thread does not say the rewrite made no new search: %+v", writer.turns)
+	if len(writer.turns) != 0 {
+		t.Fatalf("turns = %+v, want no persisted rewrite writeup", writer.turns)
 	}
 }
 
@@ -106,8 +106,8 @@ func TestAnUnsupportedClaimGetsTheLastReviewRound(t *testing.T) {
 	if len(svc.nextDraftNotes) != 1 || !strings.Contains(svc.nextDraftNotes[0], "1962 date") {
 		t.Fatalf("notes = %v, want the unsupported claim carried to the writer", svc.nextDraftNotes)
 	}
-	if len(writer.turns) != 1 || !strings.Contains(writer.turns[0].Content, "no new search") {
-		t.Fatalf("the thread does not say the rewrite made no new search: %+v", writer.turns)
+	if len(writer.turns) != 0 {
+		t.Fatalf("turns = %+v, want no persisted rewrite writeup", writer.turns)
 	}
 }
 
@@ -154,8 +154,8 @@ func TestAnUnsupportedClaimAfterAGapRoundRewrites(t *testing.T) {
 	if len(svc.nextDraftNotes) != 1 || !strings.Contains(svc.nextDraftNotes[0], "1962 date") {
 		t.Fatalf("notes = %v, want the unsupported claim carried to the writer", svc.nextDraftNotes)
 	}
-	if len(writer.turns) != 1 || !strings.Contains(writer.turns[0].Content, "no new search") {
-		t.Fatalf("the thread does not say the rewrite made no new search: %+v", writer.turns)
+	if len(writer.turns) != 0 {
+		t.Fatalf("turns = %+v, want no persisted rewrite writeup", writer.turns)
 	}
 }
 
@@ -190,6 +190,35 @@ func TestADraftingFindingRewritesUntilTheRewriteCap(t *testing.T) {
 	}
 	if step.Reason != reasonReviewRewrite {
 		t.Fatalf("reason = %q, want %q", step.Reason, reasonReviewRewrite)
+	}
+}
+
+func TestARevisionPastTheRewriteCapFinishesWithoutAnotherReview(t *testing.T) {
+	caps := ReviewCaps{GapRounds: 0, RewriteRounds: 1}
+	if err := AllowedWithCaps("literature-review", Writing, Done, 1, false, caps); err != nil {
+		t.Fatalf("writing a capped revision into done was refused: %v", err)
+	}
+	if err := AllowedWithCaps("literature-review", Writing, Done, 0, false, caps); err == nil {
+		t.Fatal("a first draft skipped review")
+	}
+	svc, _ := reviewStepService(t, `{"unsupported":["the report still claims a 1975 coup"],"gaps":[]}`)
+	svc.ReviewCaps = &caps
+	svc.Writer.Store = &oneRowStore{reviewStore{rep: report.Report{Question: "Q"}}}
+	svc.Writer.Model = modelFunc(func(context.Context, model.GenerateRequest) (model.GenerateResponse, error) {
+		return model.GenerateResponse{Text: `{"summary":"s","sections":[],"synthesis":null,"contradictions":[],"open_questions":[]}`}, nil
+	})
+	job := store.ResearchJob{ID: uuid.New(), Question: "Q", BudgetUSD: 1.0, ReviewRounds: 1}
+	plan, err := json.Marshal(Plan{SubQuestions: []SubQuestion{{ID: "sq1", Text: "q"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	job.Plan = plan
+	step, err := svc.writeStep(context.Background(), job)
+	if err != nil {
+		t.Fatalf("writeStep: %v", err)
+	}
+	if step.Next != Done {
+		t.Fatalf("next = %v, want done: the rewrite cap leaves no review round", step.Next)
 	}
 }
 

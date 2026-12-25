@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/dialog'
 import { methodLabel } from '@/lib/method-label'
 import type { ResearchConcept, ResearchRelation } from '@/lib/research'
+import { PLAN_MAX_SOURCES } from '@/lib/research'
 
 type PlanSubQuestion = { id: string; text: string; rationale?: string }
 type PlanWork = {
@@ -44,7 +45,6 @@ const props = withDefaults(defineProps<{
   focusSuggestions?: {
     books?: { title: string; author?: string; year?: number; in_corpus?: boolean }[]
     articles?: { title: string; author?: string; year?: number; in_corpus?: boolean }[]
-    summary?: string
     loading?: boolean
     none_reason?: string
   } | null
@@ -74,7 +74,8 @@ const props = withDefaults(defineProps<{
 })
 
 const emit = defineEmits<{
-  start: []
+  /** Starts research; when focusDirty, carries the focus works to save silently first. */
+  start: [focus?: PlanModification]
   /** The staged plan, ready to write. */
   modify: [change: PlanModification]
   /** The view opens the right sidebar's Search/Browse tab to add focus works. */
@@ -101,15 +102,13 @@ type PlanModification = {
   subQuestions: PlanSubQuestion[]
   /** skeleton is the concepts and relations the reader shaped, or null when untouched. */
   skeleton: { concepts: ResearchConcept[]; relations: ResearchRelation[] } | null
-  /** Set by Start: write the change, then approve. */
-  thenApprove?: boolean
   /** focusOnly is the reader's scope choice when it differs from the plan's. */
   focusOnly?: boolean
 }
 
 const HELP =
   'Changes here are staged in the browser until you save them. Save modified plan writes them ' +
-  'and leaves the plan on screen; Start research writes them and begins reading the corpus.'
+  'and leaves the plan on screen for you to read before starting.'
 
 /** expanded is the panel's own state. The dock owns the strip's toggle, so this
  * only has to mirror it and tell the view, which disables the composer beside it. */
@@ -330,9 +329,13 @@ function confirmRemoveQuestion() {
 /** blankLines are rows with no text, which the server's validator refuses. */
 const blankLines = computed(() => rows.value.filter((line) => line.text.trim() === ''))
 
-/** blocked is the sentence that holds Save while a row has no text. */
+/** blocked is the sentence that holds Save while a row has no text or the plan is over the source cap. */
 const blocked = computed(() =>
-  blankLines.value.length > 0 ? 'Every question needs its text: type the one you left blank, or remove it.' : '',
+  blankLines.value.length > 0
+    ? 'Every question needs its text: type the one you left blank, or remove it.'
+    : atSourceLimit.value
+      ? `This plan has more than ${PLAN_MAX_SOURCES} sources. Remove a source before starting research.`
+      : '',
 )
 
 /** questionID makes an id the plan validator accepts and cannot collide with. */
@@ -357,25 +360,43 @@ const conceptsChanged = computed(
   () => stagedConcepts.value !== null && JSON.stringify(stagedConcepts.value) !== JSON.stringify(props.concepts),
 )
 
-const dirty = computed(
+/** focusDirty covers focus works and focusOnly; these are applied silently on Start
+ * without reworking the plan. */
+const focusDirty = computed(
   () =>
-    stagedMethodChange.value !== '' ||
     addedSources.value.length > 0 ||
     removedStaged.value.length > 0 ||
     excludedStaged.value.length > 0 ||
-    instruction.value.trim() !== '' ||
-    rewrittenLines.value.length > 0 ||
-    questionsChanged.value ||
-    conceptsChanged.value ||
     focusOnlyChanged.value,
 )
 
-/** heldWorks are the works the library holds, with the ones staged for removal dropped. */
-const heldWorks = computed(() =>
-  (props.works ?? []).filter(
-    (work) => work.in_corpus && !removedStaged.value.includes(work.title),
-  ),
+/** planDirty covers structural plan edits from the modify popup, which require saving
+ * and reviewing the reworked plan before starting. */
+const planDirty = computed(
+  () =>
+    stagedMethodChange.value !== '' ||
+    instruction.value.trim() !== '' ||
+    rewrittenLines.value.length > 0 ||
+    questionsChanged.value ||
+    conceptsChanged.value,
 )
+
+const dirty = computed(() => planDirty.value || focusDirty.value)
+
+/** heldSourceCount counts every source concept (work or actor) in the current plan. */
+const heldSourceCount = computed(
+  () => (props.concepts ?? []).filter((concept) => isSourceKind(concept.kind)).length,
+)
+
+/** sourceCount is what the plan will hold once the staged additions and removals land. */
+const sourceCount = computed(() => {
+  const added = addedSources.value.filter((title) => title.trim() !== '').length
+  const removed = removedStaged.value.filter((title) => title.trim() !== '').length
+  return Math.max(0, heldSourceCount.value + added - removed)
+})
+
+const atSourceCeiling = computed(() => sourceCount.value >= PLAN_MAX_SOURCES)
+const atSourceLimit = computed(() => sourceCount.value > PLAN_MAX_SOURCES)
 
 /** isSourceKind names a concept that is a work or a person rather than an idea. */
 function isSourceKind(kind: string | undefined): boolean {
@@ -395,7 +416,7 @@ const line = computed(() => {
   if (questions > 0) {
     parts.push(`${questions} question${questions === 1 ? '' : 's'}`)
   }
-  const held = heldWorks.value.length + addedSources.value.length
+  const held = sourceCount.value
   if (held > 0) {
     parts.push(`${held} source${held === 1 ? '' : 's'}`)
     parts.push(focusOnlyEffective.value ? 'only these works' : 'include these works')
@@ -406,9 +427,8 @@ const line = computed(() => {
   return parts.join(' · ')
 })
 
-/** modification is what both exits emit. One builder, because a staged field added
- * to one emit site and not the other silently drops the reader's edit. */
-function modification(thenApprove = false): PlanModification {
+/** modification is what Save emits. */
+function modification(): PlanModification {
   const change: PlanModification = {
     method: stagedMethodChange.value,
     addedSources: [...addedSources.value],
@@ -423,7 +443,6 @@ function modification(thenApprove = false): PlanModification {
     skeleton: conceptsChanged.value
       ? { concepts: skeletonConcepts.value, relations: skeletonRelations.value }
       : null,
-    thenApprove,
   }
   if (focusOnlyChanged.value) {
     change.focusOnly = focusOnlyEffective.value
@@ -473,17 +492,38 @@ function discardChanges() {
   setOpen(false)
 }
 
-/** onStartClick asks for confirmation only when there is something to apply. */
+/** onStartClick applies staged focus works silently; structural popup edits must be
+ * saved and reviewed first, so Start is disabled while planDirty. */
 function onStartClick() {
   // Refused, not only disabled. A control that merely looks disabled still fires
   // if the reader reaches it by accident, and this one starts a research job.
-  if (props.busy || blocked.value !== '') return
-  if (!dirty.value) {
-    collapseForStart()
-    emit('start')
+  if (props.busy || blocked.value !== '' || planDirty.value) return
+  if (focusOnlyChanged.value && focusOnlyEffective.value) {
+    confirmStart.value = true
     return
   }
-  confirmStart.value = true
+  collapseForStart()
+  emit('start', focusDirty.value ? focusModification() : undefined)
+}
+
+function focusModification(): PlanModification {
+  const focusChange: PlanModification = {
+    method: '',
+    addedSources: [...addedSources.value],
+    removedSources: [...removedStaged.value],
+    excludedSources: [...excludedStaged.value],
+    instruction: '',
+    subQuestions: rows.value.map((line) => ({
+      id: line.id,
+      text: line.text,
+      rationale: line.rationale ?? '',
+    })),
+    skeleton: null,
+  }
+  if (focusOnlyChanged.value) {
+    focusChange.focusOnly = focusOnlyEffective.value
+  }
+  return focusChange
 }
 
 function collapseForStart() {
@@ -493,12 +533,13 @@ function collapseForStart() {
 
 function confirmStartAndStart() {
   collapseForStart()
-  emit('modify', modification(true))
+  emit('start', focusModification())
 }
 
 function confirmStartDiscarding() {
-  collapseForStart()
+  confirmStart.value = false
   clearStaged()
+  collapseForStart()
   emit('start')
 }
 </script>
@@ -512,7 +553,6 @@ function confirmStartDiscarding() {
     :busy="busy"
     :help="HELP"
     :attached="false"
-    raised
     keep-mounted
     @update:open="setOpen"
     @close="closePanel"
@@ -528,7 +568,7 @@ function confirmStartDiscarding() {
         type="button"
         size="sm"
         class="bg-start text-start-foreground hover:bg-start/90"
-        :disabled="busy || blocked !== ''"
+        :disabled="busy || blocked !== '' || planDirty"
         data-testid="research-plan-start"
         @click="onStartClick"
       >
@@ -539,10 +579,10 @@ function confirmStartDiscarding() {
     <Dialog v-model:open="confirmStart">
       <DialogContent class="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Apply your changes and start?</DialogTitle>
+          <DialogTitle>Limit research to just these works?</DialogTitle>
           <DialogDescription>
-            Your changes to the plan will be applied, and then the research will start reading the
-            corpus. Nothing has been written yet.
+            Only the works you listed will be searched. This severely limits the research scope and
+            makes complete research less likely. The plan's ideas and questions are not changed.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter class="flex-wrap sm:justify-between">
@@ -555,7 +595,7 @@ function confirmStartDiscarding() {
               data-testid="research-plan-start-discard"
               @click="confirmStartDiscarding"
             >
-              Start without applying
+              Start without focus-only
             </Button>
             <Button
               type="button"
@@ -681,6 +721,22 @@ function confirmStartDiscarding() {
         />
       </PlanSection>
 
+      <p
+        v-if="atSourceLimit"
+        class="text-destructive text-xs"
+        data-testid="research-plan-source-limit"
+      >
+        This plan has more than {{ PLAN_MAX_SOURCES }} sources. Remove a source before saving or
+        starting research.
+      </p>
+      <p
+        v-else-if="atSourceCeiling"
+        class="text-amber-700 text-xs dark:text-amber-400"
+        data-testid="research-plan-source-ceiling"
+      >
+        This plan has reached the {{ PLAN_MAX_SOURCES }}-source limit. Remove a source to add another.
+      </p>
+
       <div class="border-border bg-popover sticky bottom-0 -mx-4 -mb-4 mt-1 flex items-center justify-between gap-2 border-t px-4 py-3">
         <span
           v-if="blocked !== ''"
@@ -691,11 +747,18 @@ function confirmStartDiscarding() {
           {{ blocked }}
         </span>
         <span
+          v-else-if="planDirty"
+          class="text-muted-foreground text-xs italic"
+          data-testid="research-plan-save-first"
+        >
+          Save and read the reworked plan before starting.
+        </span>
+        <span
           v-else-if="dirty"
           class="text-muted-foreground text-xs italic"
           data-testid="research-plan-unsaved"
         >
-          You have unsaved changes.
+          Focus works apply when you start.
         </span>
         <span v-else class="text-muted-foreground text-xs" data-testid="research-plan-unchanged">
           No changes yet.

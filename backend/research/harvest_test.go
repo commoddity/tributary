@@ -218,3 +218,59 @@ func TestKeywordsDropsQuestionScaffolding(t *testing.T) {
 }
 
 func timePtr(t time.Time) *time.Time { return &t }
+
+func TestTruncateAtSentenceEndsOnAFullSentence(t *testing.T) {
+	body := "One sentence ends here. Another sentence keeps going past the cap and must not be cut."
+	got := truncateAtSentence(body, 45)
+	if got != "One sentence ends here." {
+		t.Fatalf("want the sentence ending before the cap, got %q", got)
+	}
+}
+
+func TestTruncateAtSentenceHardCapsWhenNoSentenceBoundaryExists(t *testing.T) {
+	body := strings.Repeat("word ", 100)
+	got := truncateAtSentence(body, 20)
+	if len([]rune(got)) != 20 {
+		t.Fatalf("want a hard cap of 20 runes, got %d (%q)", len([]rune(got)), got)
+	}
+}
+
+func TestTruncateAtSentenceLeavesShortTextAlone(t *testing.T) {
+	body := "Short enough."
+	if got := truncateAtSentence(body, 1200); got != body {
+		t.Fatalf("want text unchanged, got %q", got)
+	}
+}
+
+func TestReadingPassagesSpreadsAcrossWorks(t *testing.T) {
+	chosen := []search.Hit{
+		{Title: "Work A", Passage: "a1 full text.", ChunkIDs: []int64{1}},
+		{Title: "Work A", Passage: "a2 full text.", ChunkIDs: []int64{2}},
+		{Title: "Work A", Passage: "a3 full text.", ChunkIDs: []int64{3}},
+		{Title: "Work B", Passage: "b1 full text.", ChunkIDs: []int64{4}},
+		{Title: "Work C", Passage: "c1 full text.", ChunkIDs: []int64{5}},
+	}
+	got := readingPassages(chosen, map[int64]string{})
+	if len(got) != 3 {
+		t.Fatalf("got %d passages, want 3", len(got))
+	}
+	titles := map[string]bool{}
+	for _, entry := range got {
+		titles[entry["title"].(string)] = true
+	}
+	if len(titles) != 3 {
+		t.Fatalf("passages across %d works, want 3 distinct works: %+v", len(titles), got)
+	}
+}
+
+func TestReadingPassagesDedupesSameChunk(t *testing.T) {
+	chosen := []search.Hit{
+		{Title: "Work A", Passage: "same.", ChunkIDs: []int64{1}},
+		{Title: "Work A", Passage: "same.", ChunkIDs: []int64{1}},
+		{Title: "Work B", Passage: "other.", ChunkIDs: []int64{2}},
+	}
+	got := readingPassages(chosen, map[int64]string{})
+	if len(got) != 2 {
+		t.Fatalf("got %d passages, want 2 distinct chunks", len(got))
+	}
+}

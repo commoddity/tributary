@@ -1,45 +1,95 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import { Trash2Icon } from '@lucide/vue'
 
 import ResearchDock from '@/components/ResearchDock.vue'
-import { Button } from '@/components/ui/button'
-import type { CitationPayload } from '@/lib/api'
-import { citedWorks, comparisonHint } from '@/components/follow-up'
+import ResearchReportGaps from '@/components/ResearchReportGaps.vue'
 import { Switch } from '@/components/ui/switch'
-import { methodLabel } from '@/lib/method-label'
-const props = defineProps<{
-  /** The report's still-open questions, offered as one-tap aims. */
-  openQuestions: string[]
-  /** Every citation in the thread; the compare section offers the report's works. */
-  citations: CitationPayload[]
-  method: string
-  /** Works already added to this follow-up, by title. */
-  focusWorks: string[]
-  focusOnly?: boolean
-  compareIds?: { leftId: string; rightId: string }
-  busy?: boolean
-  aimLimit?: number
-  /** open mirrors the panel's state, so the view can disable the composer beside it. */
-  open?: boolean
-  /** disabled locks the strip shut with a tooltip when in clarify mode. */
-  disabled?: boolean
-  /** disabledTip explains why the strip is disabled. */
-  disabledTip?: string
-}>()
+import type { CitationPayload } from '@/lib/api'
+import { continueReportConfig } from '@/lib/continue-modal-config'
+import { FOLLOW_UP_AIMS_MAX } from '@/lib/follow-up-aims'
+import type { ReportContradiction, ReportSection } from '@/lib/report-view'
+
+const props = withDefaults(
+  defineProps<{
+    /** contradictions are the newest report's disagreements, offered as one-tap aims. */
+    contradictions: ReportContradiction[]
+    /** openQuestions are the report's still-open questions, offered as one-tap aims. */
+    openQuestions: string[]
+    /** method keys the panel's copy and controls off the report's method. */
+    method?: string
+    /** sections let a timeline name each side of a disagreement by its period. */
+    sections?: ReportSection[]
+    /** aims is the shared staged follow-up aims, lifted to the view from the report cards. */
+    aims?: string[]
+    /** citations are the newest report's citations, so claim markers resolve. */
+    citations: CitationPayload[]
+    /** Works already added to this follow-up, by title. */
+    focusWorks: string[]
+    focusOnly?: boolean
+    busy?: boolean
+    /** open mirrors the panel's state, so the view can disable the composer beside it. */
+    open?: boolean
+    /** disabled locks the strip shut with a tooltip when in clarify mode. */
+    disabled?: boolean
+    /** disabledTip explains why the strip is disabled. */
+    disabledTip?: string
+  }>(),
+  {
+    method: undefined,
+    sections: () => [],
+    aims: undefined,
+    focusOnly: false,
+    busy: false,
+    open: false,
+    disabled: false,
+    disabledTip: '',
+  },
+)
+
+const config = computed(() => continueReportConfig(props.method))
 
 const emit = defineEmits<{
   (e: 'update:open', value: boolean): void
   (e: 'remove-work', title: string): void
-  /** Ticked aims changed, so the view can append them to the question. */
   (e: 'update:aims', value: string[]): void
-  (e: 'update:compare', value: { leftId: string; rightId: string }): void
   (e: 'update:focus-only', value: boolean): void
+  (e: 'open-citation', citation: CitationPayload): void
   /** The view opens the right sidebar's Browse/Search tab to pick focus works. */
   (e: 'browse-works'): void
+  /** Save and close closes the panel, keeping the staged aims and focus works. */
+  (e: 'save-close'): void
 }>()
 
 const expanded = ref(props.open)
-const aims = ref<string[]>([])
+const localAims = ref<string[]>([])
+const focusBlock = ref<HTMLElement | null>(null)
+
+/** scrollToNewestFocusWork keeps the work just added from the right panel in view:
+ * the list can sit below the fold of the modal, so the reader would otherwise add
+ * a work and see nothing change. */
+watch(
+  () => props.focusWorks.length,
+  (next, previous) => {
+    if (next <= (previous ?? 0)) return
+    void nextTick(() => {
+      const block = focusBlock.value
+      if (!block) return
+      const items = block.querySelectorAll('[data-testid="follow-up-focus-work"]')
+      const newest = items[items.length - 1] as HTMLElement | undefined
+      const target = newest ?? block
+      target.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
+    })
+  },
+)
+
+/** aims is the shared staged aims list when the view provides one, else local. */
+const aims = computed(() => props.aims ?? localAims.value)
+
+function setAims(next: string[]) {
+  localAims.value = next
+  emit('update:aims', next)
+}
 
 watch(
   () => props.open,
@@ -50,87 +100,51 @@ watch(
 
 const HELP =
   'A continuation lands in this thread with no plan review. Pick the gaps the next answer '
-  + 'should close, name a work to read, or set two cited works beside each other.'
+  + 'should close, or add works from the right panel to read.'
 
 function setOpen(value: boolean) {
   expanded.value = value
   emit('update:open', value)
 }
 
-const compareLeft = computed(() => props.compareIds?.leftId ?? '')
-const compareRight = computed(() => props.compareIds?.rightId ?? '')
+const AIMS_MAX = FOLLOW_UP_AIMS_MAX
 
-function setCompare(leftId: string, rightId: string) {
-  emit('update:compare', { leftId, rightId })
-}
-
-/** aimCap is the cap for the selected action. */
-const aimCap = computed(() => props.aimLimit ?? 3)
-
-/** toggleAim ticks a still-open question, or removes it when already ticked. */
-function addAim(question: string) {
-  if (aims.value.includes(question)) {
-    removeAim(question)
+/** toggleAim ticks a gap, or removes it when already ticked. */
+function toggleAim(aim: string) {
+  if (aims.value.includes(aim)) {
+    setAims(aims.value.filter((item) => item !== aim))
     return
   }
-  if (aims.value.length >= aimCap.value) {
+  if (aims.value.length >= AIMS_MAX) {
     return
   }
-  aims.value = [...aims.value, question]
-  emit('update:aims', aims.value)
+  setAims([...aims.value, aim])
 }
 
-function removeAim(question: string) {
-  aims.value = aims.value.filter((q) => q !== question)
-  emit('update:aims', aims.value)
-}
+const gapCount = computed(() => props.contradictions.length + props.openQuestions.length)
 
-/** reportedWorks is the report's cited works, deduplicated, for the compare pickers. */
-const reportedWorks = computed(() => citedWorks(props.citations))
-
-const leftOptions = computed(() =>
-  reportedWorks.value.filter((work) => String(work.documentId) !== compareRight.value),
-)
-const rightOptions = computed(() =>
-  reportedWorks.value.filter((work) => String(work.documentId) !== compareLeft.value),
-)
-
-/** titleOf is the work a picker's value names, or empty. */
-function titleOf(documentId: string): string {
-  return reportedWorks.value.find((work) => String(work.documentId) === documentId)?.title ?? ''
-}
-
-/** comparePicked is the two works set side by side, in the order they were chosen. */
-const comparePicked = computed(() => [titleOf(compareLeft.value), titleOf(compareRight.value)].filter((t) => t !== ''))
+const gapCounts = computed(() => {
+  const parts: string[] = []
+  if (props.contradictions.length > 0) {
+    parts.push(`${props.contradictions.length} disagreement${props.contradictions.length === 1 ? '' : 's'}`)
+  }
+  if (props.openQuestions.length > 0) {
+    parts.push(`${props.openQuestions.length} still open`)
+  }
+  return parts.join(' · ')
+})
 
 /** line is what the strip says the turn currently holds. */
 const line = computed(() => {
   const parts: string[] = []
   if (props.focusWorks.length > 0) parts.push(`${props.focusWorks.length} work${props.focusWorks.length === 1 ? '' : 's'} added`)
-  if (comparePicked.value.length > 0) parts.push(`${comparePicked.value.length} to compare`)
+  if (aims.value.length > 0) parts.push(`${aims.value.length} gap${aims.value.length === 1 ? '' : 's'} selected`)
   return parts.length > 0 ? parts.join(' · ') : 'Answer from this report, or research further'
 })
 
 function setFocusOnly(value: boolean) {
   emit('update:focus-only', value)
 }
-
-/** clearCompare empties both pickers, so the next turn is not a comparison. */
-function clearCompare() {
-  setCompare('', '')
-}
-
-/** compareHint is the one line saying what the turn will compare, when both are set. */
-const compareHint = computed(() => comparisonHint(titleOf(compareLeft.value), titleOf(compareRight.value)))
-
-watch(reportedWorks, (works) => {
-  const known = new Set(works.map((work) => String(work.documentId)))
-  const leftStale = compareLeft.value !== '' && !known.has(compareLeft.value)
-  const rightStale = compareRight.value !== '' && !known.has(compareRight.value)
-  if (leftStale || rightStale) {
-    setCompare(leftStale ? '' : compareLeft.value, rightStale ? '' : compareRight.value)
-  }
-})
 </script>
 
 <template>
@@ -147,152 +161,105 @@ watch(reportedWorks, (works) => {
     @update:open="setOpen"
     @close="setOpen(false)"
   >
+    <template v-if="gapCount > 0" #label>
+      <span
+        class="rounded-full border border-sky-300/70 bg-sky-100 px-2 py-0.5 text-[10px] font-medium text-sky-900 dark:border-sky-800/60 dark:bg-sky-900/50 dark:text-sky-100"
+        data-testid="follow-up-gap-counts"
+      >{{ gapCounts }}</span>
+    </template>
     <div id="follow-up-panel-body" class="flex flex-col gap-4 px-3 pt-1 pb-3">
-              <p class="text-muted-foreground text-xs">
-                This answer lands as a continuation in this thread, with no plan review.
-              </p>
+      <p class="text-muted-foreground text-xs">
+        This answer lands as a continuation in this thread, with no plan review.
+      </p>
 
-              <!-- Selected questions: the report's open questions the reader ticked. -->
-              <div v-if="openQuestions.length > 0" class="flex flex-col gap-1">
-                <p class="text-xs font-medium">Still open in the report</p>
-                <div class="flex flex-wrap gap-1" data-testid="follow-up-aims">
-                  <button
-                    v-for="gap in openQuestions"
-                    :key="gap"
-                    type="button"
-                    class="max-w-full truncate rounded-full border px-2 py-0.5 text-left text-xs disabled:cursor-not-allowed disabled:opacity-40"
-                    :class="
-                      aims.includes(gap)
-                        ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'
-                        : 'hover:bg-muted border-border'
-                    "
-                    :aria-pressed="aims.includes(gap)"
-                    :disabled="busy || (!aims.includes(gap) && aims.length >= aimCap)"
-                    :data-testid="aims.includes(gap) ? 'follow-up-aim' : 'follow-up-gap-add'"
-                    @click="addAim(gap)"
-                  >
-                    <span class="mr-1 font-medium" aria-hidden="true">{{ aims.includes(gap) ? '×' : '+' }}</span>{{ gap }}
-                  </button>
-                </div>
-                <p class="text-muted-foreground text-xs">
-                  Answering from the report takes up to {{ aimCap }} aims. Choosing more is a new
-                  research question, so choose Research further.
-                </p>
-                <ul
-                  v-if="aims.length > 0"
-                  class="flex list-disc flex-col gap-0.5 pl-4 text-xs"
-                  data-testid="follow-up-aims-list"
-                >
-                  <li v-for="aim in aims" :key="aim" data-testid="follow-up-aim-selected">{{ aim }}</li>
-                </ul>
-                <p v-else class="text-muted-foreground text-xs" data-testid="follow-up-aims-empty">
-                  No open questions selected.
-                </p>
-              </div>
+      <ResearchReportGaps
+        :contradictions="contradictions"
+        :questions="openQuestions"
+        :citations="citations"
+        :method="method"
+        :sections="sections"
+        :staged-aims="aims"
+        :aim-limit="AIMS_MAX"
+        @toggle-aim="toggleAim"
+        @open="(citation) => emit('open-citation', citation)"
+      />
 
-              <!-- Compare: pick two works the report cited and the next research turn sets
-                   them beside each other. Two dropdowns, not a list of chips: a report can
-                   cite twenty-five works, the comparison takes two, and the second picker
-                   never offers what the first one chose. Choosing both is a parameter of the
-                   turn the composer sends, not an action that starts one. -->
-              <div v-if="reportedWorks.length >= 2" class="flex flex-col gap-2" data-testid="follow-up-compare">
-                <div class="flex items-center justify-between gap-2">
-                  <p class="text-xs font-medium">Compare cited works</p>
-                  <button
-                    v-if="compareLeft !== '' || compareRight !== ''"
-                    type="button"
-                    class="text-muted-foreground hover:text-foreground text-xs underline"
-                    :disabled="busy"
-                    data-testid="follow-up-compare-clear"
-                    @click="clearCompare"
-                  >
-                    Clear
-                  </button>
-                </div>
-                <div class="flex flex-wrap items-center gap-2">
-                  <select
-                    class="min-w-40 flex-1 rounded border bg-transparent px-2 py-1 text-sm"
-                    :value="compareLeft"
-                    :disabled="busy"
-                    aria-label="First work to compare"
-                    data-testid="follow-up-compare-left"
-                    @change="setCompare(($event.target as HTMLSelectElement).value, compareRight)"
-                  >
-                    <option value="">Choose a work…</option>
-                    <option v-for="work in leftOptions" :key="work.documentId" :value="String(work.documentId)">
-                      [{{ work.firstN }}] {{ work.title }}
-                    </option>
-                  </select>
-                  <span aria-hidden="true" class="text-muted-foreground text-xs">against</span>
-                  <select
-                    class="min-w-40 flex-1 rounded border bg-transparent px-2 py-1 text-sm"
-                    :value="compareRight"
-                    :disabled="busy"
-                    aria-label="Second work to compare"
-                    data-testid="follow-up-compare-right"
-                    @change="setCompare(compareLeft, ($event.target as HTMLSelectElement).value)"
-                  >
-                    <option value="">Choose a work…</option>
-                    <option v-for="work in rightOptions" :key="work.documentId" :value="String(work.documentId)">
-                      [{{ work.firstN }}] {{ work.title }}
-                    </option>
-                  </select>
-                </div>
-                <!-- One line, only when both are set: it says what the turn will ask, which
-                     is the only confirmation the reader needs now that nothing is pressed. -->
-                <p
-                  v-if="compareHint !== ''"
-                  class="text-muted-foreground text-xs"
-                  data-testid="follow-up-compare-hint"
-                >
-                  {{ compareHint }}
-                </p>
-              </div>
-
-              <div class="flex flex-col gap-1">
-                <span class="text-muted-foreground text-xs" data-testid="follow-up-method">
-                  {{ methodLabel(method) }} — chosen in research setup above the prompt.
-                </span>
-              </div>
-
-              <div class="flex flex-col gap-1">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  class="self-start"
-                  :disabled="busy"
-                  data-testid="follow-up-browse-works"
-                  @click="emit('browse-works')"
-                >
-                  Browse works in right panel
-                </Button>
-                <div v-if="focusWorks.length > 0" class="flex flex-wrap gap-1">
-                  <span
-                    v-for="work in focusWorks"
-                    :key="work"
-                    class="border-border bg-muted/40 flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs"
-                  >
-                    {{ work }}
-                    <button type="button" :aria-label="`Remove ${work}`" @click="emit('remove-work', work)">×</button>
-                  </span>
-                </div>
-                <!-- The scope switch: on, only the listed works are searched; off, they are
-                     read as well as the corpus. A switch rather than a checkbox because the
-                     setting is live: it decides what the next request does, and there is no
-                     save beside it. -->
-                <div class="mt-1 flex items-center gap-2">
-                  <Switch
-                    id="follow-up-focus-only"
-                    aria-label="Only focus on these works"
-                    :model-value="focusOnly ?? false"
-                    :disabled="busy"
-                    data-testid="follow-up-focus-only"
-                    @update:model-value="setFocusOnly"
-                  />
-                  <label for="follow-up-focus-only" class="text-xs">Only focus on these works</label>
-                </div>
-              </div>
+      <div v-if="config.showFocusWorks" class="flex flex-col gap-2">
+        <div
+          v-if="focusWorks.length > 0"
+          ref="focusBlock"
+          class="flex flex-col overflow-hidden rounded-md border border-emerald-300/70 bg-emerald-50/50 text-emerald-950 dark:border-emerald-700/60 dark:bg-emerald-950/30 dark:text-emerald-100"
+          data-testid="follow-up-focus-works"
+        >
+          <div class="border-border bg-muted/30 flex flex-col gap-1 border-b px-2 py-1.5">
+            <div class="flex items-center gap-2">
+              <Switch
+                id="follow-up-focus-only"
+                aria-label="Only focus on these works"
+                :model-value="focusOnly"
+                :disabled="busy"
+                data-testid="follow-up-focus-only"
+                @update:model-value="setFocusOnly"
+              />
+              <label for="follow-up-focus-only" class="text-xs font-medium">Only focus on these works</label>
             </div>
+            <p class="text-muted-foreground text-xs">
+              {{
+                focusOnly
+                  ? 'Searches these works and nothing else. Note that a question they do not answer will go unanswered.'
+                  : 'Searches the whole library, and reads these works as well, so the report may also cite what else it finds.'
+              }}
+            </p>
+          </div>
+          <ul class="flex flex-col gap-1.5 p-2 text-sm" data-testid="follow-up-focus-works-list">
+            <li
+              v-for="title in focusWorks"
+              :key="title"
+              class="flex items-center justify-between gap-2"
+              data-testid="follow-up-focus-work"
+            >
+              <span class="min-w-0">
+                <span class="font-medium italic">{{ title }}</span>
+                <span class="text-muted-foreground/70 ml-1 text-xs italic">(will be added)</span>
+              </span>
+              <button
+                type="button"
+                class="text-emerald-800/80 hover:text-red-600 shrink-0 disabled:pointer-events-none disabled:opacity-50 dark:text-emerald-200/80 dark:hover:text-red-400"
+                :disabled="busy"
+                :aria-label="`Remove ${title}`"
+                data-testid="follow-up-focus-remove"
+                @click="emit('remove-work', title)"
+              >
+                <Trash2Icon aria-hidden="true" class="size-3.5" />
+              </button>
+            </li>
+          </ul>
+        </div>
+
+      </div>
+    </div>
+    <template #footer>
+      <div class="flex flex-col gap-2 px-3 py-2">
+        <button
+          v-if="config.showFocusWorks"
+          type="button"
+          class="inline-flex h-8 w-full items-center justify-center rounded-md border border-blue-300/70 bg-blue-50 px-3 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100 disabled:pointer-events-none disabled:opacity-50 dark:border-blue-400/40 dark:bg-blue-500/15 dark:text-blue-300 dark:hover:bg-blue-500/25"
+          :disabled="busy"
+          data-testid="follow-up-browse-works"
+          @click="emit('browse-works')"
+        >
+          Search for more focus works
+        </button>
+        <button
+          type="button"
+          class="border-border hover:bg-muted inline-flex h-8 w-full items-center justify-center rounded-md border px-3 text-xs font-medium transition-colors disabled:pointer-events-none disabled:opacity-50"
+          :disabled="busy"
+          data-testid="follow-up-save-close"
+          @click="emit('save-close')"
+        >
+          Save and close
+        </button>
+      </div>
+    </template>
   </ResearchDock>
 </template>

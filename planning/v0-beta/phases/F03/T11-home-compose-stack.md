@@ -240,7 +240,7 @@ Reality notes:
 ### Out of scope
 
 - Real corpus ingest and paid embedding (T12), query/research/clarify proof
-  (T13), VPS tunnel/deployment (F07), changing the scratch dev stack, moving
+  (T13), VPS tunnel/deployment (F08), changing the scratch dev stack, moving
   local dev auth to the home stack.
 
 ## Commits

@@ -1,6 +1,8 @@
 import { APIError, authHeaders, type ScopePayload } from './api'
 import { feedSSE } from './sse'
 
+export const PLAN_MAX_SOURCES = 32
+
 export type ResearchConcept = {
   id: string
   term: string
@@ -26,12 +28,17 @@ export type ResearchSubQuestion = {
   /** Why this line of inquiry is worth a researcher's time, for the reader. */
   rationale?: string
 }
+export type ResearchGlossaryEntry = {
+  term: string
+  definition: string
+}
 export type ResearchPlan = {
   version: string
   method: string
   sub_questions: ResearchSubQuestion[]
   concepts: ResearchConcept[]
   relations: ResearchRelation[]
+  glossary?: ResearchGlossaryEntry[]
   /** When true, harvest confines search to the plan's named works only. */
   focus_only?: boolean
   /** Works the reader excluded from the research, by title. */
@@ -57,16 +64,6 @@ export type ResearchJob = {
   evidence_count?: number
   /** Review rounds already used, preserved on a stopped job. */
   review_rounds?: number
-}
-
-/** SourceOption is one corpus work a plan can add. */
-export type SourceOption = {
-  id: number
-  title: string
-  authors?: string[]
-  year?: number
-  kind?: string
-  source_name?: string
 }
 
 export type ResearchJobSummary = {
@@ -181,6 +178,45 @@ export async function createResearch(
   return (await res.json()) as ResearchJob
 }
 
+export type PlanningStatusContext = {
+  method?: string
+  focusWorks?: string[]
+  focusOnly?: boolean
+  scope?: ResearchScope
+}
+
+export async function planningStatus(
+  question: string,
+  ctx: PlanningStatusContext = {},
+): Promise<string[]> {
+  const body: Record<string, unknown> = { question }
+  if (ctx.method) body.method = ctx.method
+  if (ctx.focusWorks && ctx.focusWorks.length > 0) body.focus_works = ctx.focusWorks
+  if (ctx.focusOnly) body.focus_only = true
+  const scope = ctx.scope
+  if (scope) {
+    if (scope.kinds && scope.kinds.length > 0) body.kinds = scope.kinds
+    if (scope.newsMode) body.news_mode = scope.newsMode
+    if (scope.includeJournalism !== undefined) body.include_journalism = scope.includeJournalism
+    if (scope.publishedAfter) body.published_after = scope.publishedAfter
+    if (scope.publishedBefore) body.published_before = scope.publishedBefore
+    if (scope.rangeStated) body.range_stated = true
+  }
+  const res = await fetch('/v1/research/status', {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) {
+    return []
+  }
+  const payload = (await res.json()) as { flavour?: unknown }
+  const lines = Array.isArray(payload.flavour)
+    ? payload.flavour.filter((line): line is string => typeof line === 'string' && line.trim() !== '' && line.trim() !== 'Initializing...')
+    : []
+  return lines
+}
+
 export async function editResearch(
   id: string,
   instruction: string,
@@ -231,10 +267,26 @@ export type ResearchEvent = {
     works?: string
     /** Which turn of the sub-question this is, counting from one. */
     turn?: number
-    /** The sub-question id a harvest event belongs to. */
+    /** The sub-question id a harvest or write event belongs to. */
     sub_question?: string
+    /** The sub-question's sentence, for the reading and writing cards. */
+    sub_question_text?: string
+    /** 1-based position of the active sub-question in the plan. */
+    sub_question_index?: number
+    /** How many sub-questions the plan has. */
+    sub_question_total?: number
+    /** Which report revision is writing, when the event is a synthetic write tick. */
+    revision?: number
+    /** Review rounds completed so far on the job. */
+    review_rounds?: number
     /** How many sections the assembled report has. */
     sections?: number
+    /** A few real passage previews from the reading step, for the reading card. */
+    passages?: { title: string; text: string; authors?: string[] }[]
+    /** Dynamic status lines generated for the current phase. */
+    flavour?: string[]
+    /** The phase key the dynamic status lines belong to. */
+    flavour_key?: string
   }
 }
 
@@ -379,52 +431,6 @@ export async function savePlan(
     throw await readError(res)
   }
   return (await res.json()) as ResearchJob
-}
-
-/** SourcePage is one page of a work search, with the totals it was drawn from. */
-export type SourcePage = {
-  sources: SourceOption[]
-  /** total is every work the query matches, excluding the ones already chosen. */
-  total: number
-  /** matched counts every match, including works the reader has already chosen. */
-  matched: number
-  page: number
-  per_page: number
-}
-
-/** searchSources finds corpus works one page at a time, skipping the works the reader
- * has already chosen, so the picker can show the true total. */
-export async function searchSources(
-  query: string,
-  kinds: string[] = [],
-  page = 1,
-  excluded: string[] = [],
-): Promise<SourcePage> {
-  const trimmed = query.trim()
-  if (trimmed === '') {
-    return { sources: [], total: 0, matched: 0, page: 1, per_page: 20 }
-  }
-  const params = new URLSearchParams({ q: trimmed, page: String(page) })
-  for (const kind of kinds) {
-    params.append('kind', kind)
-  }
-  for (const title of excluded) {
-    params.append('exclude', title)
-  }
-  const res = await fetch(`/v1/research/sources?${params.toString()}`, {
-    headers: authHeaders(),
-  })
-  if (!res.ok) {
-    throw await readError(res)
-  }
-  const body = (await res.json()) as Partial<SourcePage>
-  return {
-    sources: body.sources ?? [],
-    total: body.total ?? 0,
-    matched: body.matched ?? 0,
-    page: body.page ?? page,
-    per_page: body.per_page ?? 20,
-  }
 }
 
 export type ResearchReport = {

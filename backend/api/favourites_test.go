@@ -37,6 +37,9 @@ type fakeBrowser struct {
 	lastRemoveOwn string
 	lastRemoveID  int64
 	removeErr     error
+	resolved      map[string]store.DocumentTitle
+	resolveErr    error
+	lastResolve   []string
 }
 
 func (f *fakeBrowser) ListDocumentsBrowse(_ context.Context, q store.DocumentBrowseQuery) (store.DocumentBrowsePage, error) {
@@ -62,6 +65,32 @@ func (f *fakeBrowser) RemoveFavourite(_ context.Context, owner string, documentI
 	f.lastRemoveOwn = owner
 	f.lastRemoveID = documentID
 	return f.removeErr
+}
+
+func (f *fakeBrowser) ResolveDocumentTitles(_ context.Context, titles []string) (map[string]store.DocumentTitle, error) {
+	f.lastResolve = append([]string{}, titles...)
+	return f.resolved, f.resolveErr
+}
+
+func serveBrowseAPIWithRetriever(t *testing.T, token string, browser api.DocumentBrowser, retriever search.Retriever, method, target, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	srv := server.New(server.Options{Auth: authtest.DevToken(token), Handler: slog.NewJSONHandler(io.Discard, nil)})
+	retrieval := api.Deps{
+		Retriever: retriever,
+		Policy:    policy.Settings{FullText: policy.All, QuoteWords: 60},
+		Keep:      12,
+		Log:       slog.New(slog.DiscardHandler),
+		Documents: browser,
+	}
+	server.Mount(srv, server.Deps{Retrieval: &retrieval})
+	req := httptest.NewRequest(method, "http://test"+target, strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	w := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(w, req)
+	return w
 }
 
 func serveBrowseAPI(t *testing.T, token string, browser api.DocumentBrowser, method, target, body string) *httptest.ResponseRecorder {
@@ -152,6 +181,63 @@ func TestBrowseDocumentsSort(t *testing.T) {
 	}
 	if browser.lastBrowse.Sort != "author" {
 		t.Fatalf("sort %q", browser.lastBrowse.Sort)
+	}
+}
+
+func TestBrowseDocumentsRelevance(t *testing.T) {
+	token := "dev-token"
+	browser := &fakeBrowser{}
+	var captured search.SearchRequest
+	retriever := &search.FakeRetriever{SearchFn: func(_ context.Context, req search.SearchRequest) (search.SearchResponse, error) {
+		captured = req
+		return search.SearchResponse{Hits: []search.Hit{
+			{DocumentID: 3, Title: "Second Hit", Score: 0.9, Kind: contract.KindBook},
+			{DocumentID: 3, Title: "Second Hit", Score: 0.8, Kind: contract.KindBook},
+			{DocumentID: 5, Title: "First Hit", Score: 0.5, Kind: contract.KindBook},
+		}}, nil
+	}}
+	w := serveBrowseAPIWithRetriever(t, token, browser, retriever, http.MethodGet, "/v1/documents?q=river&sort=relevance", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("code %d %s", w.Code, w.Body.String())
+	}
+	if captured.Query != "river" || !captured.SkipRerank {
+		t.Fatalf("search request %+v", captured)
+	}
+	var body struct {
+		Documents []map[string]any `json:"documents"`
+		Total     int              `json:"total"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Total != 2 || len(body.Documents) != 2 {
+		t.Fatalf("body %+v", body)
+	}
+	if body.Documents[0]["id"] != float64(3) || body.Documents[1]["id"] != float64(5) {
+		t.Fatalf("order %+v", body.Documents)
+	}
+}
+
+func TestBrowseDocumentsResolveFocusTitles(t *testing.T) {
+	token := "dev-token"
+	browser := &fakeBrowser{resolved: map[string]store.DocumentTitle{
+		"Off Page Work": {ID: 11, Title: "Off Page Work", Author: []string{"A. Author"}, Kind: "book"},
+	}}
+	w := serveBrowseAPI(t, token, browser, http.MethodGet, "/v1/documents?resolve=Off+Page+Work", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("code %d %s", w.Code, w.Body.String())
+	}
+	if len(browser.lastResolve) != 1 || browser.lastResolve[0] != "Off Page Work" {
+		t.Fatalf("resolved titles %v", browser.lastResolve)
+	}
+	var body struct {
+		Resolved []map[string]any `json:"resolved"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Resolved) != 1 || body.Resolved[0]["id"] != float64(11) {
+		t.Fatalf("resolved %+v", body.Resolved)
 	}
 }
 

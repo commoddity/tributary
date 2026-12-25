@@ -269,6 +269,7 @@ type ResearchReport struct {
 	PromptWrite    string
 	PromptReview   string
 	CreatedAt      pgtype.Timestamptz
+	Glossary       []byte
 }
 
 type ResearchSuggestion struct {

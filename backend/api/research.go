@@ -50,6 +50,7 @@ type ResearchRunner interface {
 	// SearchSources finds corpus works one page at a time, skipping the works the
 	// reader has already chosen, so a picker can show the true total.
 	SearchSources(ctx context.Context, q research.SourceQuery) (research.SourceSearch, error)
+	PlanningStatus(ctx context.Context, question string, extra research.PlanningStatusContext) []string
 	Subscribe(jobID string) (<-chan research.Event, func())
 	Report(ctx context.Context, owner string, id uuid.UUID) (research.ReportView, error)
 	Export(ctx context.Context, owner string, id uuid.UUID) (report.Report, error)
@@ -65,6 +66,7 @@ type ReportView struct {
 	Sections       []map[string]any
 	Synthesis      []map[string]any
 	Contradictions []map[string]any
+	Glossary       []report.GlossaryEntry
 	OpenQuestions  []string
 	Sources        []map[string]any
 	Partial        bool
@@ -76,6 +78,7 @@ type ResearchHandlers struct {
 	List            http.Handler
 	Methods         http.Handler
 	Sources         http.Handler
+	PlanningStatus  http.Handler
 	Get             http.Handler
 	PatchPlan       http.Handler
 	Edit            http.Handler
@@ -113,6 +116,7 @@ func NewResearch(runner ResearchRunner, log *slog.Logger, opts ...ResearchOption
 		List:            http.HandlerFunc(h.list),
 		Methods:         http.HandlerFunc(h.methods),
 		Sources:         http.HandlerFunc(h.sources),
+		PlanningStatus:  http.HandlerFunc(h.planningStatus),
 		Get:             http.HandlerFunc(h.get),
 		PatchPlan:       http.HandlerFunc(h.patchPlan),
 		Edit:            http.HandlerFunc(h.edit),
@@ -265,8 +269,9 @@ func (h *researchHandler) report(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeJSON(w, http.StatusOK, map[string]any{
 			"summary": view.Summary, "sections": view.Sections, "synthesis": view.Synthesis,
-			"contradictions": view.Contradictions, "open_questions": view.OpenQuestions,
-			"sources": view.Sources, "partial": view.Partial,
+			"contradictions": view.Contradictions, "glossary": view.Glossary,
+			"open_questions": view.OpenQuestions,
+			"sources":        view.Sources, "partial": view.Partial,
 		})
 	}
 }
@@ -515,6 +520,60 @@ func (h *researchHandler) sources(w http.ResponseWriter, r *http.Request) {
 		found.Sources = []research.SourceOption{}
 	}
 	writeJSON(w, http.StatusOK, found)
+}
+
+func (h *researchHandler) planningStatus(w http.ResponseWriter, r *http.Request) {
+	if h.runner == nil {
+		h.fail(w, http.StatusServiceUnavailable, "not_configured", "research is not configured")
+		return
+	}
+	if _, ok := auth.IdentityFromContext(r.Context()); !ok {
+		h.fail(w, http.StatusUnauthorized, "unauthorized", "missing identity")
+		return
+	}
+	var body struct {
+		Question        string     `json:"question"`
+		Method          string     `json:"method"`
+		FocusWorks      []string   `json:"focus_works"`
+		FocusOnly       bool       `json:"focus_only"`
+		Kinds           []string   `json:"kinds"`
+		IncludeNews     *bool      `json:"include_journalism"`
+		NewsMode        string     `json:"news_mode"`
+		PublishedAfter  *time.Time `json:"published_after"`
+		PublishedBefore *time.Time `json:"published_before"`
+		RangeStated     *bool      `json:"range_stated"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxResearchBody)).Decode(&body); err != nil {
+		h.fail(w, http.StatusBadRequest, "invalid_json", "request body must be valid JSON")
+		return
+	}
+	extra := research.PlanningStatusContext{
+		Method:     body.Method,
+		FocusWorks: body.FocusWorks,
+		FocusOnly:  body.FocusOnly,
+	}
+	if len(body.Kinds) > 0 || body.NewsMode != "" || body.IncludeNews != nil ||
+		body.PublishedAfter != nil || body.PublishedBefore != nil || body.RangeStated != nil {
+		scope, err := h.runner.ResolveJobScopeRequest(r.Context(), research.JobScopeRequest{
+			Kinds:             body.Kinds,
+			IncludeJournalism: body.IncludeNews,
+			NewsMode:          body.NewsMode,
+			PublishedAfter:    body.PublishedAfter,
+			PublishedBefore:   body.PublishedBefore,
+			RangeStated:       body.RangeStated,
+		})
+		if err == nil {
+			extra.Scope = scope
+		}
+	}
+	flavour := h.runner.PlanningStatus(r.Context(), body.Question, extra)
+	if flavour == nil {
+		flavour = []string{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"flavour":     flavour,
+		"flavour_key": "planning",
+	})
 }
 
 func (h *researchHandler) patchPlan(w http.ResponseWriter, r *http.Request) {

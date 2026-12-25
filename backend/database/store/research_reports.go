@@ -32,6 +32,10 @@ func (s *Store) SaveReport(ctx context.Context, jobID uuid.UUID, revision int, r
 	if err != nil {
 		return err
 	}
+	glossary, err := json.Marshal(rep.Glossary)
+	if err != nil {
+		return err
+	}
 	questions, err := json.Marshal(rep.OpenQuestions)
 	if err != nil {
 		return err
@@ -43,7 +47,7 @@ func (s *Store) SaveReport(ctx context.Context, jobID uuid.UUID, revision int, r
 	return db.New(s.pool).InsertResearchReport(ctx, db.InsertResearchReportParams{
 		JobID: pgUUID(jobID), Revision: int32(revision), Summary: rep.Summary,
 		Sections: sections, Synthesis: synthesis, Contradictions: contradictions,
-		OpenQuestions: questions, Sources: sources, Markdown: rep.Markdown(),
+		Glossary: glossary, OpenQuestions: questions, Sources: sources, Markdown: rep.Markdown(),
 		Partial: rep.Partial, PromptWrite: writeVersion, PromptReview: reviewVersion,
 	})
 }
@@ -66,6 +70,7 @@ func (s *Store) LatestReport(ctx context.Context, jobID uuid.UUID) (report.Repor
 		{row.Sections, &rep.Sections},
 		{row.Synthesis, &rep.Synthesis},
 		{row.Contradictions, &rep.Contradictions},
+		{row.Glossary, &rep.Glossary},
 		{row.OpenQuestions, &rep.OpenQuestions},
 		{row.Sources, &rep.Sources},
 	} {

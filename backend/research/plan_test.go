@@ -32,6 +32,29 @@ func TestPlanCapsKeepTheCheckpointReadable(t *testing.T) {
 	}
 }
 
+func TestPlanAcceptsUpToThirtyTwoSources(t *testing.T) {
+	methods := []string{"literature-review"}
+	sources := func(n int) Plan {
+		plan := samplePlan()
+		for i := range n {
+			plan.Concepts = append(plan.Concepts, Concept{
+				ID: "w" + string(rune('a'+i%26)) + string(rune('a'+i/26)), Term: "work " + string(rune('a'+i%26)) + string(rune('a'+i/26)),
+				Kind: "work", Sense: "a source",
+			})
+		}
+		return plan
+	}
+	if err := Validate(sources(13), methods); err != nil {
+		t.Fatalf("a thirteen-source plan was refused: %v", err)
+	}
+	if err := Validate(sources(maxSources), methods); err != nil {
+		t.Fatalf("a %d-source plan was refused: %v", maxSources, err)
+	}
+	if err := Validate(sources(maxSources+1), methods); err == nil {
+		t.Fatalf("a %d-source plan was accepted", maxSources+1)
+	}
+}
+
 func TestParsePlanAcceptsAFencedAnswer(t *testing.T) {
 	raw, err := json.Marshal(samplePlan())
 	if err != nil {
@@ -80,8 +103,22 @@ func TestValidatePlan(t *testing.T) {
 	}
 	badRel := ok
 	badRel.Relations = []Relation{{From: "c1", To: "c2", Relation: "is-related-to", Why: "Some claim."}}
-	if err := Validate(badRel, methods); err == nil {
-		t.Fatal("free-text relation was accepted")
+	if err := Validate(badRel, methods); err != nil {
+		t.Fatalf("an invalid arrow failed the whole plan: %v", err)
+	}
+	got, err := Normalize(badRel, methods)
+	if err != nil {
+		t.Fatalf("an invalid arrow failed the whole plan: %v", err)
+	}
+	if len(got.Relations) != 0 {
+		t.Fatalf("relations = %+v, want an unknown predicate dropped", got.Relations)
+	}
+	emptyRel := ok
+	emptyRel.Relations = []Relation{{From: "c1", To: "c2", Relation: "", Why: "Some claim."}}
+	if got, err := Normalize(emptyRel, methods); err != nil {
+		t.Fatalf("an empty predicate failed the whole plan: %v", err)
+	} else if len(got.Relations) != 0 {
+		t.Fatalf("relations = %+v, want an empty predicate dropped", got.Relations)
 	}
 	split := ok
 	split.Concepts = append(split.Concepts, Concept{ID: "c3", Term: "value", Sense: "early", Gloss: "an earlier sense"})
@@ -124,6 +161,22 @@ func TestValidateDerivesTheDiagramLabel(t *testing.T) {
 func TestValidateRequiresARelationExplanation(t *testing.T) {
 	methods := []string{"literature-review"}
 	plan := samplePlan()
+	plan.Relations[0].Relation = "is-related-to"
+	got, err := Normalize(plan, methods)
+	if err != nil {
+		t.Fatalf("an invalid arrow failed the whole plan: %v", err)
+	}
+	if len(got.Relations) != 0 {
+		t.Fatalf("relations = %+v, want an unknown predicate dropped", got.Relations)
+	}
+	unknown := samplePlan()
+	unknown.Relations[0].Relation = ""
+	if got, err := Normalize(unknown, methods); err != nil {
+		t.Fatalf("an empty predicate failed the whole plan: %v", err)
+	} else if len(got.Relations) != 0 {
+		t.Fatalf("relations = %+v, want an empty predicate dropped", got.Relations)
+	}
+	plan = samplePlan()
 	plan.Relations[0].Why = ""
 	if err := Validate(plan, methods); err == nil {
 		t.Fatal("a relation with no explanation was accepted")
@@ -261,13 +314,17 @@ func TestARelationToAMissingConceptIsDropped(t *testing.T) {
 
 // TestARelationStillNeedsAKnownPredicate guards the part that must stay strict:
 // the closed vocabulary is the whole point of the relation list, so an
-// unrecognised word is still a failure.
+// unrecognised word is dropped rather than stored.
 func TestARelationStillNeedsAKnownPredicate(t *testing.T) {
 	methods := []string{"literature-review"}
 	plan := samplePlan()
 	plan.Relations = []Relation{{From: "c1", To: "c2", Relation: "is-related-to"}}
-	if err := Validate(plan, methods); err == nil {
-		t.Fatal("an unknown predicate was accepted")
+	got, err := Normalize(plan, methods)
+	if err != nil {
+		t.Fatalf("an unknown predicate failed the whole plan: %v", err)
+	}
+	if len(got.Relations) != 0 {
+		t.Fatalf("relations = %+v, want the unknown predicate dropped", got.Relations)
 	}
 }
 

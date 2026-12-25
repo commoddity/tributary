@@ -124,9 +124,40 @@ describe('ChatView follow-up', () => {
       const wrapper = await mountReportThread(async () => listResponse(), { method: 'simple-retrieval' })
       expect(wrapper.find('[data-testid="follow-up-action-clarify"]').exists()).toBe(false)
       expect(wrapper.find('[data-testid="follow-up-action-further"]').exists()).toBe(false)
-      expect(wrapper.find('[data-testid="follow-up-panel"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="follow-up-panel"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="follow-up-browse-works"]').exists()).toBe(false)
       const submit = wrapper.get('[data-testid="composer-dock"] button[type="submit"]')
       expect(submit.attributes('aria-label')).toBe('Retrieval')
+      wrapper.unmount()
+    })
+
+    it('hides the continue panel after a gap-free simple-retrieval report', async () => {
+      const wrapper = await mountReportThread(async () => listResponse(), {
+        method: 'simple-retrieval',
+        open_questions: [],
+        contradictions: [],
+      })
+      expect(wrapper.find('[data-testid="follow-up-panel"]').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    it('hides focus works from the continue panel after a simple-retrieval report', async () => {
+      const wrapper = await mountReportThread(async () => listResponse(), { method: 'simple-retrieval' })
+      await wrapper.get('[data-testid="follow-up-panel-toggle"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="follow-up-panel"]').text()).toContain('Still open')
+      expect(wrapper.find('[data-testid="follow-up-focus-works"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="follow-up-browse-works"]').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    it('opens Continue report from a simple-retrieval report with gaps', async () => {
+      const wrapper = await mountReportThread(async () => listResponse(), { method: 'simple-retrieval' })
+      await wrapper.get('[data-testid="research-report-gaps-pointer"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="follow-up-panel-toggle"]').attributes('aria-expanded')).toBe('true')
+      expect(wrapper.get('[data-testid="follow-up-panel"]').text()).toContain('gap one')
+      expect(wrapper.find('[data-testid="follow-up-focus-works"]').exists()).toBe(false)
       wrapper.unmount()
     })
 
@@ -329,10 +360,9 @@ describe('ChatView follow-up', () => {
       await vi.waitFor(() => {
         expect(wrapper.find('[data-testid="research-report"]').exists()).toBe(true)
       })
-      const block = wrapper.get('[data-testid="research-report-revisions"]')
-      expect(block.text()).toContain('2 rounds')
+      expect(wrapper.find('[data-testid="research-report-revisions"]').exists()).toBe(false)
       expect(wrapper.find('[data-testid="research-progress"]').exists()).toBe(false)
-      expect(wrapper.get('[data-testid="research-report-revision"]').text()).toContain('Version 2')
+      expect(wrapper.find('[data-testid="research-report-revision"]').exists()).toBe(false)
       wrapper.unmount()
     })
 
@@ -364,9 +394,9 @@ describe('ChatView follow-up', () => {
       const wrapper = await mountChat()
       await router.push({ path: '/', query: { conversation_id: 'c1' } })
       await vi.waitFor(() => {
-        expect(wrapper.find('[data-testid="research-progress"]').exists()).toBe(true)
+        expect(wrapper.find('[data-testid="research-report-continues"]').exists()).toBe(false)
       })
-      expect(wrapper.get('[data-testid="research-progress"]').text()).toContain('4 points')
+      expect(wrapper.find('[data-testid="research-progress"]').exists()).toBe(false)
       wrapper.unmount()
     })
 
@@ -409,7 +439,7 @@ describe('ChatView follow-up', () => {
       const wrapper = await mountChat()
       await router.push({ path: '/', query: { conversation_id: 'c1' } })
       await vi.waitFor(() => {
-        expect(wrapper.find('[data-testid="research-report-revisions"]').exists()).toBe(true)
+        expect(wrapper.find('[data-testid="research-progress-failed"]').exists()).toBe(true)
       })
       expect(wrapper.get('[data-testid="research-progress-failed"]').text()).toContain('stopped before')
       wrapper.unmount()
@@ -478,15 +508,20 @@ describe('ChatView follow-up', () => {
       wrapper.unmount()
     })
 
-    it('disables the continue panel in Clarify and enables it in Research more', async () => {
+    it('enables the continue panel by default and locks it in Clarify', async () => {
       const wrapper = await mountReportThread(async () => listResponse())
 
+      expect(wrapper.get('[data-testid="follow-up-action-further"]').attributes('aria-checked')).toBe('true')
       const toggle = wrapper.get('[data-testid="follow-up-panel-toggle"]')
-      expect(toggle.attributes('aria-disabled')).toBe('true')
+      expect(toggle.attributes('aria-disabled')).toBeUndefined()
       await toggle.trigger('click')
       await flushPromises()
-      expect(wrapper.get('[data-testid="follow-up-panel-toggle"]').attributes('aria-expanded')).toBe('false')
-      expect(wrapper.find('[data-testid="follow-up-panel-float"]').classes()).toContain('hidden')
+      expect(wrapper.get('[data-testid="follow-up-panel-toggle"]').attributes('aria-expanded')).toBe('true')
+      expect(wrapper.findAll('[data-testid="research-report-open-question"]')).toHaveLength(4)
+
+      await wrapper.get('[data-testid="follow-up-action-clarify"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="follow-up-panel-toggle"]').attributes('aria-disabled')).toBe('true')
       await wrapper.get('[data-testid="follow-up-panel-toggle"]').trigger('pointermove')
       await new Promise((resolve) => setTimeout(resolve, 60))
       await flushPromises()
@@ -494,175 +529,58 @@ describe('ChatView follow-up', () => {
       expect(tip).toContain('Clarify only asks a question about the report')
       expect(tip).toContain('switch to Research more')
 
-      const further = wrapper.find('[data-testid="follow-up-action-further"]')
-      await further?.trigger('click')
+      await wrapper.get('[data-testid="follow-up-action-further"]').trigger('click')
       await flushPromises()
       expect(wrapper.get('[data-testid="follow-up-panel-toggle"]').attributes('aria-disabled')).toBeUndefined()
-
-      await wrapper.get('[data-testid="follow-up-panel-toggle"]').trigger('click')
-      await flushPromises()
-      expect(wrapper.findAll('[data-testid="follow-up-gap-add"]')).toHaveLength(4)
-
-      for (let i = 0; i < 4; i++) {
-        const next = wrapper
-          .findAll('[data-testid="follow-up-gap-add"]')
-          .find((b) => !(b.element as HTMLButtonElement).disabled)
-        if (!next) break
-        await next.trigger('click')
-        await flushPromises()
-      }
-      expect(wrapper.findAll('[data-testid="follow-up-aim"]')).toHaveLength(4)
-      expect(wrapper.find('[data-testid="follow-up-aims-list"]').exists()).toBe(true)
-      expect(wrapper.findAll('[data-testid="follow-up-aim-selected"]')).toHaveLength(4)
       wrapper.unmount()
     })
 
-    it('sends a comparison as a parameter of the next turn', async () => {
+    it('opens Continue report from the report pointer and syncs selected gaps with Clarify', async () => {
       let posted: Record<string, unknown> | undefined
       const wrapper = await mountReportThread(async (target, init) => {
         if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
           posted = JSON.parse(String(init?.body)) as Record<string, unknown>
           return new Response(JSON.stringify({
-            id: 'job-2', question: 'Compare', state: 'planning',
-            method: 'compare-sources', conversation_id: 'c1', plan: {},
-          }), { status: 201, headers: { 'Content-Type': 'application/json' } })
-        }
-        if (target.includes('/v1/research/job-2/events')) return sse([])
-        return listResponse()
-      })
-
-      await wrapper.get('[data-testid="follow-up-panel-toggle"]').trigger('click')
-      await flushPromises()
-
-      const left = () => wrapper.get('[data-testid="follow-up-compare-left"]')
-      const right = () => wrapper.get('[data-testid="follow-up-compare-right"]')
-      expect(left().findAll('option').map((o) => o.text())).toEqual([
-        'Choose a work…',
-        '[1] A Cited Book',
-        '[3] A Cited Article',
-      ])
-      expect(wrapper.find('[data-testid="follow-up-compare-run"]').exists()).toBe(false)
-
-      await left().setValue('42')
-      await left().trigger('change')
-      await flushPromises()
-      expect(right().findAll('option').map((o) => o.text())).toEqual([
-        'Choose a work…',
-        '[3] A Cited Article',
-      ])
-      expect(wrapper.find('[data-testid="follow-up-compare-hint"]').exists()).toBe(false)
-
-      await right().setValue('99')
-      await right().trigger('change')
-      await flushPromises()
-      expect(wrapper.get('[data-testid="follow-up-compare-hint"]').text()).toContain('A Cited Book with A Cited Article')
-      expect(wrapper.find('[data-testid="follow-up-action-further"]')?.attributes('aria-checked')).toBe('true')
-      expect(
-        (wrapper.find('[data-testid="follow-up-action-clarify"]')?.element as HTMLButtonElement).disabled,
-      ).toBe(true)
-
-      await wrapper.get('textarea[placeholder*="follow-up"]').setValue('Which one explains the collapse?')
-      await wrapper.get('form').trigger('submit')
-      await flushPromises()
-
-      expect(posted).toBeDefined()
-      expect(posted!.method).toBe('compare-sources')
-      expect(posted!.focus_only).toBe(true)
-      expect(posted!.follow_up_of).toBe('job-1')
-      expect(posted!.focus_works).toEqual(['A Cited Book', 'A Cited Article'])
-      expect(posted!.question).toBe('Which one explains the collapse?')
-      wrapper.unmount()
-    })
-
-    it('refuses to start a turn with only one work chosen', async () => {
-      let posted = false
-      const wrapper = await mountReportThread(async (target, init) => {
-        if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
-          posted = true
-          return new Response(JSON.stringify({
-            id: 'job-2', question: 'Compare', state: 'planning',
-            method: 'compare-sources', conversation_id: 'c1', plan: {},
-          }), { status: 201, headers: { 'Content-Type': 'application/json' } })
-        }
-        return listResponse()
-      })
-
-      await wrapper.get('[data-testid="follow-up-panel-toggle"]').trigger('click')
-      await flushPromises()
-      const left = wrapper.get('[data-testid="follow-up-compare-left"]')
-      await left.setValue('42')
-      await left.trigger('change')
-      await flushPromises()
-
-      await wrapper.find('[data-testid="follow-up-action-further"]')?.trigger('click')
-      await wrapper.get('textarea[placeholder*="follow-up"]').setValue('Compare these')
-      await wrapper.get('form').trigger('submit')
-      await flushPromises()
-
-      expect(posted).toBe(false)
-      expect(document.body.querySelector('[data-testid="toast-message"]')?.textContent ?? '').toContain(
-        'Choose a second work',
-      )
-      wrapper.unmount()
-    })
-
-    it('clears the comparison and sends a normal turn', async () => {
-      let posted: Record<string, unknown> | undefined
-      const wrapper = await mountReportThread(async (target, init) => {
-        if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
-          posted = JSON.parse(String(init?.body)) as Record<string, unknown>
-          return new Response(JSON.stringify({
-            id: 'job-2', question: 'x', state: 'planning',
+            id: 'job-2', question: 'Follow-up', state: 'planning',
             method: 'literature-review', conversation_id: 'c1', plan: {},
           }), { status: 201, headers: { 'Content-Type': 'application/json' } })
         }
         if (target.includes('/v1/research/job-2/events')) return sse([])
         return listResponse()
+      }, {
+        contradictions: [
+          { claim_a: 'It rose.', evidence_a: 1, claim_b: 'It fell.', evidence_b: 2, note: 'Scale' },
+          { claim_a: 'It grew.', evidence_a: 1, claim_b: 'It shrank.', evidence_b: 2, note: 'Scope' },
+        ],
       })
 
-      await wrapper.get('[data-testid="follow-up-panel-toggle"]').trigger('click')
+      await wrapper.get('[data-testid="research-report-gaps-pointer"]').trigger('click')
       await flushPromises()
-      const left = wrapper.get('[data-testid="follow-up-compare-left"]')
-      const right = wrapper.get('[data-testid="follow-up-compare-right"]')
-      await left.setValue('42')
-      await left.trigger('change')
-      await right.setValue('99')
-      await right.trigger('change')
+      expect(wrapper.get('[data-testid="follow-up-panel-toggle"]').attributes('aria-expanded')).toBe('true')
+
+      await wrapper.get('[data-testid="follow-up-panel"] [data-testid="research-report-disagreement"]').trigger('click')
       await flushPromises()
 
-      await wrapper.get('[data-testid="follow-up-compare-clear"]').trigger('click')
-      await flushPromises()
-      expect((left.element as HTMLSelectElement).value).toBe('')
-      expect((right.element as HTMLSelectElement).value).toBe('')
-      expect(wrapper.find('[data-testid="follow-up-compare-hint"]').exists()).toBe(false)
-      expect(wrapper.find('[data-testid="follow-up-action-further"]')?.attributes('aria-checked')).toBe('true')
+      const clarify = wrapper.get('[data-testid="follow-up-action-clarify"]')
+      expect((clarify.element as HTMLButtonElement).disabled).toBe(true)
 
-      await wrapper.get('textarea[placeholder*="follow-up"]').setValue('And then?')
+      const aimText = 'Resolve the disagreement over Scale: It rose. (against It fell.)'
+      expect(
+        wrapper.get('[data-testid="research-report-aims-summary"]').text(),
+      ).toContain('1 selected')
+
+      await wrapper.get('[data-testid="follow-up-panel"] [data-testid="research-report-open-question"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="research-report-aims-summary"]').text()).toContain('1 disagreement')
+      expect(wrapper.get('[data-testid="research-report-aims-summary"]').text()).toContain('1 open')
+      expect(wrapper.get('[data-testid="research-report-gaps-pointer"]').text()).toContain('2 disagreements · 4 still open')
+
       await wrapper.get('form').trigger('submit')
-      await flushPromises()
-
-      expect(posted).toBeDefined()
-      expect(posted!.method).toBe('literature-review')
-      expect(posted!.focus_only).toBeUndefined()
-      expect(posted!.focus_works).toBeUndefined()
-      wrapper.unmount()
-    })
-
-    it('filters the first compare dropdown by the second pick', async () => {
-      const wrapper = await mountReportThread(async () => listResponse())
-      await wrapper.get('[data-testid="follow-up-panel-toggle"]').trigger('click')
-      await flushPromises()
-
-      const left = () => wrapper.get('[data-testid="follow-up-compare-left"]')
-      const right = () => wrapper.get('[data-testid="follow-up-compare-right"]')
-      await right().setValue('99')
-      await right().trigger('change')
-      await flushPromises()
-
-      expect(left().findAll('option').map((o) => o.text())).toEqual([
-        'Choose a work…',
-        '[1] A Cited Book',
-      ])
+      await vi.waitFor(() => expect(posted).toBeDefined())
+      expect(String(posted!.question)).toContain('Resolve these disagreements from the earlier report:')
+      expect(String(posted!.question)).toContain('Please address these open questions:')
+      expect(String(posted!.question)).toContain(aimText)
+      expect(String(posted!.question)).toContain('- gap one')
       wrapper.unmount()
     })
 
@@ -815,17 +733,20 @@ describe('ChatView follow-up', () => {
       wrapper.unmount()
     })
 
-    it('fills only the selected half', async () => {
+    it('fills only the selected half and puts Research more first', async () => {
       const wrapper = await mountReportThread(async () => listResponse())
       const clarify = wrapper.get('[data-testid="follow-up-action-clarify"]')
       const further = wrapper.get('[data-testid="follow-up-action-further"]')
-      expect(clarify.classes()).toContain('bg-primary')
-      expect(further.classes()).not.toContain('bg-primary')
-      expect(further.classes()).toContain('text-muted-foreground')
-
-      await further.trigger('click')
+      expect(
+        further.element.compareDocumentPosition(clarify.element) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
       expect(further.classes()).toContain('bg-primary')
       expect(clarify.classes()).not.toContain('bg-primary')
+      expect(clarify.classes()).toContain('text-muted-foreground')
+
+      await clarify.trigger('click')
+      expect(clarify.classes()).toContain('bg-primary')
+      expect(further.classes()).not.toContain('bg-primary')
       wrapper.unmount()
     })
 
@@ -849,31 +770,6 @@ describe('ChatView follow-up', () => {
       await open('compile-thread')
       const compileTip = document.body.querySelector('[data-testid="compile-thread-tip"]')?.textContent ?? ''
       expect(compileTip).toContain('one shared source list')
-      wrapper.unmount()
-    })
-
-    it('explains a disabled clarification in its tooltip', async () => {
-      const wrapper = await mountReportThread(async () => listResponse())
-      await wrapper.get('[data-testid="follow-up-panel-toggle"]').trigger('click')
-      await flushPromises()
-
-      const left = wrapper.get('[data-testid="follow-up-compare-left"]')
-      const right = wrapper.get('[data-testid="follow-up-compare-right"]')
-      await left.setValue('42')
-      await left.trigger('change')
-      await right.setValue('99')
-      await right.trigger('change')
-      await flushPromises()
-
-      const clarify = wrapper.get('[data-testid="follow-up-action-clarify"]')
-      expect((clarify.element as HTMLButtonElement).disabled).toBe(true)
-      expect(clarify.classes()).toContain('disabled:pointer-events-none')
-
-      await wrapper.get('[data-testid="follow-up-action-clarify-trigger"]').trigger('pointermove')
-      await new Promise((resolve) => setTimeout(resolve, 60))
-      await flushPromises()
-      const tip = document.body.querySelector('[data-testid="follow-up-action-clarify-tip"]')?.textContent ?? ''
-      expect(tip).toContain('Clear the pickers')
       wrapper.unmount()
     })
 
@@ -992,10 +888,34 @@ describe('ChatView follow-up', () => {
       wrapper.unmount()
     })
 
-    it('offers an only-focus-on-these-works switch', async () => {
-      const wrapper = await mountReportThread(async () => listResponse())
+    it('offers an only-focus-on-these-works switch once a work is added', async () => {
+      const wrapper = await mountReportThread(async (target) => {
+        if (target.startsWith('/v1/documents')) {
+          return new Response(JSON.stringify({
+            documents: [{ id: 7, title: 'A Pinned Work', kind: 'book' }],
+            total: 1,
+            page: 1,
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return listResponse()
+      })
       await wrapper.get('[data-testid="follow-up-panel-toggle"]').trigger('click')
       await flushPromises()
+      expect(wrapper.find('[data-testid="follow-up-focus-only"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="follow-up-browse-works"]').text()).toBe('Search for more focus works')
+      await wrapper.get('[data-testid="follow-up-browse-works"]').trigger('click')
+      await flushPromises()
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="document-card-focus"]').exists()).toBe(true)
+      })
+      await wrapper.get('[data-testid="document-card-focus"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="document-card-focus"]').exists()).toBe(true)
+      expect(wrapper.get('[data-testid="source-slot"]').element as HTMLElement).toBeTruthy()
+      expect(wrapper.get('[data-testid="follow-up-panel-overlay"]').classes()).toContain('lg:right-[var(--continue-overlay-right,0px)]')
+      await wrapper.get('[data-testid="document-card-focus"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="follow-up-focus-work"]').text()).toContain('A Pinned Work')
 
       const toggle = wrapper.get('[data-testid="follow-up-focus-only"]')
       expect(toggle.attributes('role')).toBe('switch')
@@ -1051,10 +971,24 @@ describe('ChatView follow-up', () => {
     })
 
     it('labels the scope switch and toggles it from the label', async () => {
-      const wrapper = await mountReportThread(async () => listResponse())
-      await wrapper.get('[data-testid="follow-up-action-further"]').trigger('click')
-      await flushPromises()
+      const wrapper = await mountReportThread(async (target) => {
+        if (target.startsWith('/v1/documents')) {
+          return new Response(JSON.stringify({
+            documents: [{ id: 7, title: 'A Pinned Work', kind: 'book' }],
+            total: 1,
+            page: 1,
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return listResponse()
+      })
       await wrapper.get('[data-testid="follow-up-panel-toggle"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="follow-up-browse-works"]').trigger('click')
+      await flushPromises()
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="document-card-focus"]').exists()).toBe(true)
+      })
+      await wrapper.get('[data-testid="document-card-focus"]').trigger('click')
       await flushPromises()
 
       const toggle = wrapper.get('[data-testid="follow-up-focus-only"]')
@@ -1079,10 +1013,24 @@ describe('ChatView follow-up', () => {
           }), { status: 201, headers: { 'Content-Type': 'application/json' } })
         }
         if (target.includes('/v1/research/job-2/events')) return sse([])
+        if (target.startsWith('/v1/documents')) {
+          return new Response(JSON.stringify({
+            documents: [{ id: 7, title: 'A Pinned Work', kind: 'book' }],
+            total: 1,
+            page: 1,
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
         return listResponse()
       })
 
       await wrapper.get('[data-testid="follow-up-panel-toggle"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="follow-up-browse-works"]').trigger('click')
+      await flushPromises()
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="document-card-focus"]').exists()).toBe(true)
+      })
+      await wrapper.get('[data-testid="document-card-focus"]').trigger('click')
       await flushPromises()
       const toggle = () => wrapper.get('[data-testid="follow-up-focus-only"]')
       await toggle().trigger('click')
@@ -1090,6 +1038,8 @@ describe('ChatView follow-up', () => {
       expect(toggle().attributes('aria-checked')).toBe('true')
 
       await wrapper.find('[data-testid="follow-up-action-further"]')?.trigger('click')
+      await wrapper.get('[data-testid="follow-up-save-close"]').trigger('click')
+      await flushPromises()
       await wrapper.get('textarea[placeholder*="follow-up"]').setValue('And then?')
       await wrapper.get('form').trigger('submit')
       await flushPromises()
@@ -1137,6 +1087,8 @@ describe('ChatView follow-up', () => {
         return listResponse()
       })
 
+      await wrapper.get('[data-testid="follow-up-action-clarify"]').trigger('click')
+      await flushPromises()
       const area = wrapper.get('textarea[placeholder*="follow-up"]')
       await area.setValue('What does rupture mean here?')
       await wrapper.get('form').trigger('submit')
@@ -1158,6 +1110,8 @@ describe('ChatView follow-up', () => {
       })
 
       const question = 'What does rupture mean here?'
+      await wrapper.get('[data-testid="follow-up-action-clarify"]').trigger('click')
+      await flushPromises()
       await wrapper.get('textarea[placeholder*="follow-up"]').setValue(question)
       await wrapper.get('form').trigger('submit')
 
@@ -1191,6 +1145,8 @@ describe('ChatView follow-up', () => {
       })
 
       const question = 'What does rupture mean here?'
+      await wrapper.get('[data-testid="follow-up-action-clarify"]').trigger('click')
+      await flushPromises()
       await wrapper.get('textarea[placeholder*="follow-up"]').setValue(question)
       await wrapper.get('form').trigger('submit')
       await flushPromises()
@@ -1299,4 +1255,18 @@ describe('ChatView follow-up', () => {
       expect(wrapper.get('[data-testid="new-research-session"] textarea').attributes('disabled')).toBeUndefined()
       wrapper.unmount()
     })
+
+  it('closes the continue panel from save and close and keeps the staged gaps', async () => {
+    const wrapper = await mountReportThread(async () => listResponse())
+    await wrapper.get('[data-testid="follow-up-panel-toggle"]').trigger('click')
+    await flushPromises()
+    const question = wrapper.get('[data-testid="research-report-open-question"]')
+    await question.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="follow-up-save-close"]').text()).toBe('Save and close')
+    await wrapper.get('[data-testid="follow-up-save-close"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="follow-up-panel-body"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
 })

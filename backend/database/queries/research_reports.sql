@@ -1,11 +1,12 @@
 -- name: InsertResearchReport :exec
 INSERT INTO research_reports (
   job_id, revision, summary, sections, synthesis, contradictions,
-  open_questions, sources, markdown, partial, prompt_write, prompt_review
+  glossary, open_questions, sources, markdown, partial, prompt_write, prompt_review
 ) VALUES (
   sqlc.arg(job_id), sqlc.arg(revision), sqlc.arg(summary),
   sqlc.arg(sections)::jsonb, sqlc.arg(synthesis)::jsonb,
-  sqlc.arg(contradictions)::jsonb, sqlc.arg(open_questions)::jsonb,
+  sqlc.arg(contradictions)::jsonb, sqlc.arg(glossary)::jsonb,
+  sqlc.arg(open_questions)::jsonb,
   sqlc.arg(sources)::jsonb, sqlc.arg(markdown), sqlc.arg(partial),
   sqlc.arg(prompt_write), sqlc.arg(prompt_review)
 )
@@ -14,6 +15,7 @@ ON CONFLICT (job_id, revision) DO UPDATE SET
   sections = EXCLUDED.sections,
   synthesis = EXCLUDED.synthesis,
   contradictions = EXCLUDED.contradictions,
+  glossary = EXCLUDED.glossary,
   open_questions = EXCLUDED.open_questions,
   sources = EXCLUDED.sources,
   markdown = EXCLUDED.markdown,
@@ -24,7 +26,7 @@ ON CONFLICT (job_id, revision) DO UPDATE SET
 -- name: LatestResearchReport :one
 -- The job's newest report revision. A review round's rewrite corrects the draft it
 -- replaces, and choosing by cited-source count can ship an older, uncorrected pass.
-SELECT revision, summary, sections, synthesis, contradictions, open_questions,
+SELECT revision, summary, sections, synthesis, contradictions, glossary, open_questions,
   sources, markdown, partial, created_at
 FROM research_reports
 WHERE job_id = $1

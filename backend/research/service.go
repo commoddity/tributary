@@ -334,6 +334,7 @@ type ReportView struct {
 	Sections       []map[string]any
 	Synthesis      []map[string]any
 	Contradictions []map[string]any
+	Glossary       []report.GlossaryEntry
 	OpenQuestions  []string
 	Sources        []map[string]any
 	Partial        bool
@@ -440,6 +441,42 @@ type Service struct {
 	// so the writer can mark them in the report.
 	lastUnanswered    []string
 	lastUnansweredJob uuid.UUID
+	// readingMu guards readingPassages, the last passages each sub-question read
+	// during harvest, so writing can replay them as its synthetic section ticks.
+	readingMu       sync.Mutex
+	readingPassages map[uuid.UUID]map[string][]map[string]any
+	statusCache     statusCache
+}
+
+func (s *Service) rememberReading(jobID uuid.UUID, subID string, passages []map[string]any) {
+	if jobID == uuid.Nil || subID == "" || len(passages) == 0 {
+		return
+	}
+	s.readingMu.Lock()
+	defer s.readingMu.Unlock()
+	if s.readingPassages == nil {
+		s.readingPassages = make(map[uuid.UUID]map[string][]map[string]any)
+	}
+	if s.readingPassages[jobID] == nil {
+		s.readingPassages[jobID] = make(map[string][]map[string]any)
+	}
+	s.readingPassages[jobID][subID] = passages
+}
+
+func (s *Service) readingFor(jobID uuid.UUID, subID string) []map[string]any {
+	s.readingMu.Lock()
+	defer s.readingMu.Unlock()
+	if bySub := s.readingPassages[jobID]; bySub != nil {
+		if passages := bySub[subID]; len(passages) > 0 {
+			return passages
+		}
+	}
+	for _, passages := range s.readingPassages[jobID] {
+		if len(passages) > 0 {
+			return passages
+		}
+	}
+	return nil
 }
 
 func (s *Service) methodSections() func(string) skills.Sections {
@@ -789,7 +826,10 @@ func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepRes
 	}
 	deps.Continues = s.continuationOf(ctx, job)
 	deps.Model = s.Trace.traced(ctx, s.Log, job.ID, TraceEvent{Stage: string(Writing), Kind: "write"}, deps.Model)
+	s.prepareStatus(ctx, job, &plan, writingStatusPhase(job.ReviewRounds+1))
+	stopTicks := s.startWriteTicks(ctx, job, plan, job.ReviewRounds+1)
 	rep, err := Write(ctx, job, plan, job.ReviewRounds+1, deps)
+	stopTicks()
 	if err != nil {
 		s.Trace.record(ctx, s.Log, job.ID, TraceEvent{
 			Stage: string(Writing), Kind: "assemble", Payload: map[string]any{"error": err.Error()},
@@ -806,11 +846,81 @@ func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepRes
 		},
 	})
 	if s.Hub != nil {
+		reviewRevision := job.ReviewRounds + 1
+		phase := "writing"
+		if reviewRevision > 1 {
+			phase = "rewriting"
+		}
+		s.prepareStatus(ctx, job, &plan, phase)
+		nextState := Reviewing
+		if !s.reviewCaps().ReviewAllowed(job.ReviewRounds) {
+			nextState = Done
+		}
 		s.Hub.Publish(job.ID.String(), Event{Name: "progress", Detail: map[string]any{
-			"job_id": job.ID.String(), "state": string(Reviewing), "sections": len(rep.Sections),
+			"job_id": job.ID.String(), "state": string(nextState), "sections": len(rep.Sections),
+			"revision": reviewRevision,
 		}})
 	}
+	if !s.reviewCaps().ReviewAllowed(job.ReviewRounds) {
+		return StepResult{Next: Done, Reason: reasonReviewRewriteCap}, nil
+	}
 	return StepResult{Next: Reviewing}, nil
+}
+
+// writeTickInterval is how often a synthetic section tick names the next
+// sub-question while the report is being written. The writer is one model call,
+// so this pace is an estimate, not real per-section measurement.
+const writeTickInterval = 5 * time.Second
+
+func writingStatusPhase(revision int) string {
+	if revision > 1 {
+		return "rewriting"
+	}
+	return "writing"
+}
+
+// startWriteTicks emits synthetic per-section progress while the report writer
+// runs. Each tick carries the sub-question's text, index, total, and the
+// passages stored during harvest, so the reading card and writing card stay
+// linked. The returned stop function ends the ticker.
+func (s *Service) startWriteTicks(ctx context.Context, job store.ResearchJob, plan Plan, revision int) func() {
+	if s.Hub == nil || len(plan.SubQuestions) == 0 {
+		return func() {}
+	}
+	tickCtx, cancel := context.WithCancel(ctx)
+	go func() {
+		total := len(plan.SubQuestions)
+		index := 0
+		emit := func() {
+			sub := plan.SubQuestions[index]
+			detail := map[string]any{
+				"job_id": job.ID.String(), "state": string(Writing), "revision": revision,
+				"sub_question": sub.ID, "sub_question_text": sub.Text,
+				"sub_question_index": index + 1, "sub_question_total": total,
+				"text": sub.Text,
+			}
+			s.attachStatusLines(job.ID, writingStatusPhase(revision), detail)
+			if passages := s.readingFor(job.ID, sub.ID); len(passages) > 0 {
+				detail["passages"] = passages
+			}
+			s.Hub.Publish(job.ID.String(), Event{Name: "progress", Detail: detail})
+		}
+		emit()
+		ticker := time.NewTicker(writeTickInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-tickCtx.Done():
+				return
+			case <-ticker.C:
+				if index < total-1 {
+					index++
+				}
+				emit()
+			}
+		}
+	}()
+	return cancel
 }
 
 // continuationOf describes the report a follow-up extends, or nil for a first report.
@@ -900,9 +1010,13 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 		return s.skipReview(ctx, job, err)
 	}
 	if s.Hub != nil {
-		s.Hub.Publish(job.ID.String(), Event{Name: "progress", Detail: map[string]any{
+		s.prepareStatus(ctx, job, &plan, "reviewing")
+		reviewDetail := map[string]any{
 			"job_id": job.ID.String(), "state": string(Reviewing), "sections": len(rep.Sections),
-		}})
+			"revision": job.ReviewRounds + 1,
+		}
+		s.attachStatusLines(job.ID, "reviewing", reviewDetail)
+		s.Hub.Publish(job.ID.String(), Event{Name: "progress", Detail: reviewDetail})
 	}
 	relationGaps := skeletonGaps(plan, rep)
 	draftNotes := append([]string{}, relationGaps...)
@@ -970,6 +1084,9 @@ const reasonReviewRewrite = "review_rewrite"
 
 // reasonReviewGapsUnresolved marks a report that finished with a gap the review would have harvested again.
 const reasonReviewGapsUnresolved = "review_gaps_unresolved"
+
+// reasonReviewRewriteCap marks a rewritable review round that stands as the final report.
+const reasonReviewRewriteCap = "review_rewrite_cap"
 
 // comparePairUncovered checks each work a confined comparison names before the harvest
 // spends its budget. A work with no passage for the question cannot be compared, so the
@@ -1068,11 +1185,21 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 	}
 	deps := s.Harvest
 	if s.Hub != nil {
+		s.prepareStatus(ctx, job, &plan, "harvesting")
 		deps.Emit = func(event string, detail map[string]any) {
 			if detail == nil {
 				detail = map[string]any{}
 			}
 			detail["job_id"] = job.ID.String()
+			if subID, _ := detail["sub_question"].(string); subID != "" {
+				if passages, ok := detail["passages"].([]map[string]any); ok {
+					s.rememberReading(job.ID, subID, passages)
+				}
+			}
+			if phase, _ := detail["phase"].(string); phase != "" {
+				s.prepareStatus(ctx, job, &plan, phase)
+				s.attachStatusLines(job.ID, phase, detail)
+			}
 			s.Hub.Publish(job.ID.String(), Event{Name: event, Detail: detail})
 		}
 	}
@@ -1163,17 +1290,14 @@ func (s *Service) planStep(ctx context.Context, job store.ResearchJob) (StepResu
 	if s.Model == nil {
 		return StepResult{}, fmt.Errorf("research: model not configured")
 	}
+	if s.Hub != nil {
+		s.preparePlanningStatus(ctx, job)
+	}
 	facets := s.Facets
 	if s.Ground != nil {
 		if got, err := s.Ground.ListFacets(ctx); err == nil {
 			facets = got
 		}
-	}
-	if s.Hub != nil {
-		s.Hub.Publish(job.ID.String(), Event{Name: "progress", Detail: map[string]any{
-			"job_id": job.ID.String(), "state": string(Planning), "phase": "planning_draft",
-			"text": "Drafting concepts, relations, and sub-questions…",
-		}})
 	}
 	plan, err := DraftPlanScoped(ctx, s.Trace.traced(ctx, s.Log, job.ID, TraceEvent{Stage: string(Planning), Kind: "plan"}, s.Model),
 		s.Loader, facets, job.Question, job.Method, s.MethodNames, job.FocusWorks, s.parentReport(ctx, job), job.Scope,
@@ -1536,7 +1660,6 @@ func methodSwitchInstruction(method string) string {
 	)
 }
 
-// describePlanChange says what the revision did, in the terms a reader used.
 func describePlanChange(before, after Plan, instruction string, switched bool) string {
 	var parts []string
 	beforeText := make(map[string]bool, len(before.SubQuestions))
@@ -1598,12 +1721,10 @@ func describePlanChange(before, after Plan, instruction string, switched bool) s
 	return fmt.Sprintf("%s, as you asked: %s", strings.Join(parts, " "), instruction)
 }
 
-// diffWorks counts the sources a revision added and removed, by title.
 func diffWorks(before, after Plan) (added, removed int) {
 	return diffTerms(before, after, isSourceKind)
 }
 
-// diffIdeas counts the ideas a revision added and removed.
 func diffIdeas(before, after Plan) (added, removed int) {
 	return diffTerms(before, after, func(kind string) bool { return !isSourceKind(kind) })
 }
@@ -1783,7 +1904,7 @@ func (s *Service) Report(ctx context.Context, owner string, id uuid.UUID) (Repor
 	if err != nil {
 		return ReportView{}, err
 	}
-	out := ReportView{Summary: rep.Summary, OpenQuestions: rep.OpenQuestions, Partial: rep.Partial}
+	out := ReportView{Summary: rep.Summary, OpenQuestions: rep.OpenQuestions, Glossary: rep.Glossary, Partial: rep.Partial}
 	for _, section := range rep.Sections {
 		blocks := make([]map[string]any, len(section.Blocks))
 		for i, block := range section.Blocks {

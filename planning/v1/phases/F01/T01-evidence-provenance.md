@@ -41,6 +41,11 @@ sources. It comes first because every later v1 F01 task writes evidence.
 - [ ] Migration adds the provenance distinction without a data-losing change to existing rows.
 - [ ] `research_evidence` accepts a web row: a URL, a title, a publication date when known, the
       quoted span, and the page content the quote is checked against, with no chunk and no document.
+- [ ] Web rows carry source metadata for the perspective and coverage record: provider/site name,
+      host/domain, language, publication date, a provenance/kind value (corpus vs web, and primary
+      source vs commentary), and a perspective classification with an explicit unknown value —
+      deterministic signals where possible (domain, language, site name, date) plus a small
+      closed-vocabulary classification, so tests can assert coverage per angle.
 - [ ] `store.EvidenceRow` and the generated scan tolerate a row without a chunk or document
       (no `cannot scan NULL into *int64`).
 - [ ] `write.go`'s `sourcesOf` and `citer.number` no longer key on `chunk_id` alone: two web
@@ -51,6 +56,8 @@ sources. It comes first because every later v1 F01 task writes evidence.
       before this task.
 - [ ] Integration test stores one corpus row and one web row for the same job and reads both
       back through `EvidenceRows`.
+- [ ] The stored web-row metadata can feed the report's structured coverage/perspectives record
+      (which angles are represented and which are missing) and the reviewer pass.
 
 ## Verification
 
@@ -69,3 +76,5 @@ sources. It comes first because every later v1 F01 task writes evidence.
   overwrite `kind`.
 - The report payload is a snapshot and its citations are one conversation-wide sequence, so the
   web section needs an identity that does not reuse a footnote number.
+- Perspective metadata is stored, not inferred at render time, so the coverage statement and
+  reviewer can be asserted in tests; an explicit unknown value is preferred over a guess.

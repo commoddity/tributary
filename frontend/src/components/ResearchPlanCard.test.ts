@@ -63,6 +63,14 @@ describe('ResearchPlanCard', () => {
     expect(wrapper.find('[data-testid="research-plan-details"]').exists()).toBe(false)
   })
 
+  it('draws actor concepts that participate in a relation in the diagram', () => {
+    const wrapper = mount(ResearchPlanCard, { props: plan })
+    const graph = wrapper.findComponent({ name: 'ResearchPlanGraph' })
+    expect(graph.exists()).toBe(true)
+    const concepts = (graph.props('concepts') ?? []) as Array<{ id: string }>
+    expect(concepts.map((c) => c.id)).toContain('c1')
+  })
+
   it('keeps works and authors out of the ideas list', () => {
     const wrapper = mount(ResearchPlanCard, { props: plan })
     const ideas = wrapper.findAll('[data-testid="research-plan-concepts"] li')
@@ -339,7 +347,7 @@ describe('ResearchPlanCard expected sources under confinement', () => {
 
 // The reader's report: the card listed one book, then the report cited
 // thirty-eight works. The fix previews what the corpus actually offers.
-describe('ResearchPlanCard expected sources', () => {
+describe('ResearchPlanCard suggestions do not merge expect preview works', () => {
   const named = [{ title: 'The Wretched of the Earth', author: 'Frantz Fanon', year: 1961, in_corpus: true }]
   const expected = [
     { title: 'The Wretched of the Earth', in_corpus: true },
@@ -347,36 +355,56 @@ describe('ResearchPlanCard expected sources', () => {
     { title: 'A Hood Communist article', in_corpus: true },
   ]
 
-  it('lists what the corpus offers beyond the named works', () => {
+  it('does not render expect preview works as suggestions', () => {
     const wrapper = mount(ResearchPlanCard, { props: { ...plan, works: named, scoped: false, expected } })
-    const block = wrapper.get('[data-testid="research-plan-expected-list"]')
-    const text = block.text()
-    expect(text).toContain('The Darker Nations')
-    expect(text).toContain('A Hood Communist article')
-    expect(block.findAll('li')).toHaveLength(2)
+    expect(wrapper.find('[data-testid="research-plan-expected-list"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('The Darker Nations')
   })
 
-  it('shows the merged section for a survey plan that names no works', () => {
+  it('shows no suggestions list when only expect works exist', () => {
     const wrapper = mount(ResearchPlanCard, {
       props: { ...plan, works: [], scoped: false, expected },
     })
-    expect(wrapper.find('[data-testid="research-plan-suggestions"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="research-plan-expected-list"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('The Darker Nations')
   })
 
-  it('shows no expected list when the preview found nothing', () => {
+  it('shows no suggestions list when nothing was suggested', () => {
     const wrapper = mount(ResearchPlanCard, { props: { ...plan, works: named, scoped: false, expected: [] } })
     expect(wrapper.find('[data-testid="research-plan-expected-list"]').exists()).toBe(false)
   })
 })
 
-describe('ResearchPlanCard with no named works', () => {
-  const preview = [
-    { title: 'The Darker Nations', author: 'Vijay Prashad', year: 2007, in_corpus: true },
-    { title: 'Economic Development', author: 'A. Writer', year: 2022, in_corpus: true },
-  ]
+describe('ResearchPlanCard caps suggested focus works', () => {
+  it('shows at most five books and five articles', () => {
+    const books = Array.from({ length: 8 }, (_, i) => ({
+      title: `Book ${i + 1}`, author: 'Author', year: 2000 + i, in_corpus: true, kind: 'book',
+    }))
+    const articles = Array.from({ length: 9 }, (_, i) => ({
+      title: `Article ${i + 1}`, author: 'Writer', year: 2010 + i, in_corpus: true, kind: 'article',
+    }))
+    const wrapper = mount(ResearchPlanCard, {
+      props: { ...plan, works: [], scoped: false, expected: [], focusSuggestions: { books, articles } },
+    })
+    const bookGroup = wrapper.get('[data-testid="research-plan-suggestion-books"]')
+    const articleGroup = wrapper.get('[data-testid="research-plan-suggestion-articles"]')
+    expect(bookGroup.findAll('[data-testid="research-plan-expected-item"]').length).toBe(5)
+    expect(articleGroup.findAll('[data-testid="research-plan-expected-item"]').length).toBe(5)
+    expect(bookGroup.text()).toContain('Book 5')
+    expect(bookGroup.text()).not.toContain('Book 6')
+    expect(articleGroup.text()).toContain('Article 5')
+    expect(articleGroup.text()).not.toContain('Article 6')
+  })
+})
 
-  it('omits the redundant empty focus area and shows the merged research list', () => {
-    const wrapper = mount(ResearchPlanCard, { props: { ...plan, works: [], scoped: false, expected: preview } })
+describe('ResearchPlanCard with no named works', () => {
+  const suggestions = {
+    books: [{ title: 'The Darker Nations', author: 'Vijay Prashad', year: 2007, in_corpus: true, kind: 'book' }],
+    articles: [],
+  }
+
+  it('omits the redundant empty focus area and shows verified suggestions', () => {
+    const wrapper = mount(ResearchPlanCard, { props: { ...plan, works: [], scoped: false, expected: [], focusSuggestions: suggestions } })
     expect(wrapper.text()).not.toContain('No focus works')
     expect(wrapper.text()).not.toContain('about a topic rather than particular texts')
     expect(wrapper.find('[data-testid="research-plan-works"]').exists()).toBe(false)
@@ -399,7 +427,7 @@ describe('ResearchPlanCard merged research section heading', () => {
     })
     const block = wrapper.get('[data-testid="research-plan-focus-combined"]')
     const heading = block.element.parentElement?.querySelector('h3')
-    expect(heading?.textContent?.trim()).toBe('Focus Works')
+    expect(heading?.textContent?.trim()).toBe('Focus Works (optional)')
     expect(heading?.className).toContain('font-display')
     expect(heading?.className).toContain('uppercase')
     expect(block.exists()).toBe(true)
@@ -407,11 +435,14 @@ describe('ResearchPlanCard merged research section heading', () => {
 })
 
 describe('ResearchPlanCard exclusion controls and rules', () => {
-  const expected = [{ title: 'The Darker Nations', author: 'Vijay Prashad', year: 2007, in_corpus: true }]
+  const suggestions = {
+    books: [{ title: 'The Darker Nations', author: 'Vijay Prashad', year: 2007, in_corpus: true, kind: 'book' }],
+    articles: [],
+  }
 
   it('explains all three rules in a highlighted blue callout', () => {
     const wrapper = mount(ResearchPlanCard, {
-      props: { ...plan, works: [], scoped: false, expected },
+      props: { ...plan, works: [], scoped: false, expected: [], focusSuggestions: suggestions },
     })
     const callout = wrapper.get('[data-testid="research-plan-rules-body"]')
     expect(callout.text()).toContain('Adding a focus work or suggestion')
@@ -423,66 +454,78 @@ describe('ResearchPlanCard exclusion controls and rules', () => {
     expect(callout.classes().some((c) => c.includes('blue'))).toBe(true)
   })
 
-  it('offers add and exclude controls on each search result with exclusion confirmation', async () => {
+  it('marks a held work the reader picked with blue styling and a your pick badge', () => {
     const wrapper = mount(ResearchPlanCard, {
-      props: { ...plan, works: [], scoped: false, expected },
+      props: {
+        ...plan,
+        works: [{ title: 'Collected Essays', kind: 'book', in_corpus: true, added_by_reader: true }],
+        scoped: false,
+        expected: [],
+      },
     })
-    const add = wrapper.get('[data-testid="research-plan-expected-add"]')
-    const exclude = wrapper.get('[data-testid="research-plan-expected-exclude"]')
-    expect(add.text()).toBe('+ Focus')
-    expect(exclude.text()).toBe('− Exclude')
-    await add.trigger('click')
-    await exclude.trigger('click')
-    expect(wrapper.emitted('addWork')?.[0]).toEqual(['The Darker Nations'])
-    expect(wrapper.emitted('excludeWork')).toBeUndefined()
-    expect(document.body.textContent).toContain('Exclude this work from the research?')
-    expect(document.body.textContent).toContain('will not be searched or cited')
-    const confirm = document.querySelector('[data-testid="research-plan-card-exclude-confirm"] [data-testid="confirm-dialog-confirm"]') as HTMLElement | null
-      ?? document.querySelector('[data-testid="research-plan-card-exclude-confirm"] button:last-of-type') as HTMLElement
-    confirm.click()
-    await wrapper.vm.$nextTick()
-    expect(wrapper.emitted('excludeWork')?.[0]).toEqual(['The Darker Nations'])
+    const item = wrapper.get('[data-testid="research-plan-works-books"] li')
+    expect(item.classes().some((c) => c.includes('blue'))).toBe(true)
+    expect(item.text()).toContain('your pick')
     wrapper.unmount()
   })
 
-  it('colours an excluded search result red and confirms removing the exclusion', async () => {
+  it('offers only the add control on each search result, with exclude kept for the sidebar', async () => {
     const wrapper = mount(ResearchPlanCard, {
-      props: { ...plan, works: [], scoped: false, expected, pendingExcluded: ['The Darker Nations'] },
+      props: { ...plan, works: [], scoped: false, expected: [], focusSuggestions: suggestions },
+    })
+    const add = wrapper.get('[data-testid="research-plan-expected-add"]')
+    expect(add.text()).toBe('+ Focus')
+    expect(wrapper.find('[data-testid="research-plan-expected-exclude"]').exists()).toBe(false)
+    await add.trigger('click')
+    expect(wrapper.emitted('addWork')?.[0]).toEqual(['The Darker Nations'])
+    wrapper.unmount()
+  })
+
+  it('removes an already-added suggestion when its focus control is clicked again', async () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: {
+        ...plan,
+        works: [],
+        scoped: false,
+        expected: [],
+        focusSuggestions: suggestions,
+        pendingAdded: ['The Darker Nations'],
+      },
+    })
+    const toggle = wrapper.get('[data-testid="research-plan-expected-add"]')
+    expect(toggle.text()).toBe('✓ Focus')
+    await toggle.trigger('click')
+    expect(wrapper.emitted('removeWork')?.[0]).toEqual(['The Darker Nations'])
+    expect(wrapper.emitted('addWork')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('colours an excluded search result red without offering an inline unexclude button', async () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: { ...plan, works: [], scoped: false, expected: [], focusSuggestions: suggestions, pendingExcluded: ['The Darker Nations'] },
     })
     const item = wrapper.get('[data-testid="research-plan-expected-list"] li')
     expect(item.classes().some((c) => c.includes('red'))).toBe(true)
     expect(item.text()).toContain('Excluded')
-    const exclude = wrapper.get('[data-testid="research-plan-expected-exclude"]')
-    expect(exclude.text()).toBe('✕ Excluded')
-    await exclude.trigger('click')
-    expect(wrapper.emitted('excludeWork')).toBeUndefined()
-    expect(document.body.textContent).toContain('Remove this work from the exclusions?')
-    const confirm = document.querySelector('[data-testid="research-plan-card-unexclude-confirm"] [data-testid="confirm-dialog-confirm"]') as HTMLElement | null
-      ?? document.querySelector('[data-testid="research-plan-card-unexclude-confirm"] button:last-of-type') as HTMLElement
-    confirm.click()
-    await wrapper.vm.$nextTick()
-    expect(wrapper.emitted('excludeWork')?.[0]).toEqual(['The Darker Nations'])
+    expect(wrapper.find('[data-testid="research-plan-expected-exclude"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
-  it('renders suggested works summary as bullet points in a bordered box without a Clear button', async () => {
+  it('renders per-work why text on marked suggestions instead of a shared summary', async () => {
     const wrapper = mount(ResearchPlanCard, {
       props: {
         ...plan,
         works: [],
         scoped: false,
         focusSuggestions: {
-          books: [{ title: 'A Book', in_corpus: true }],
+          books: [{ title: 'A Book', in_corpus: true, why: 'This book directly covers the plan’s subject.' }],
           articles: [],
-          summary: 'First point.\nSecond point.',
         },
       },
     })
-    const box = wrapper.get('[data-testid="research-plan-focus-card-summary"]')
-    expect(box.classes()).toContain('border')
-    const items = box.findAll('li')
-    expect(items.map((item) => item.text())).toEqual(['First point.', 'Second point.'])
+    expect(wrapper.find('[data-testid="research-plan-focus-card-summary"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="research-plan-clear-suggestions"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="research-plan-work-why"]').text()).toBe('This book directly covers the plan’s subject.')
   })
 })
 
@@ -537,7 +580,7 @@ describe('ResearchPlanCard focus and excluded sections', () => {
 describe('ResearchPlanCard rules callout', () => {
   it('is collapsible and open by default', async () => {
     const wrapper = mount(ResearchPlanCard, {
-      props: { ...plan, works: [], scoped: false, expected: [{ title: 'The Darker Nations', in_corpus: true }] },
+      props: { ...plan, works: [], scoped: false, expected: [], focusSuggestions: { books: [{ title: 'The Darker Nations', in_corpus: true, kind: 'book' }], articles: [] } },
     })
     const trigger = wrapper.get('[data-testid="research-plan-rules-trigger"]')
     expect(trigger.attributes('aria-expanded')).toBe('true')
@@ -548,14 +591,14 @@ describe('ResearchPlanCard rules callout', () => {
 
   it('remembers a collapsed rules callout across mounts', async () => {
     const first = mount(ResearchPlanCard, {
-      props: { ...plan, works: [], scoped: false, expected: [{ title: 'The Darker Nations', in_corpus: true }] },
+      props: { ...plan, works: [], scoped: false, expected: [], focusSuggestions: { books: [{ title: 'The Darker Nations', in_corpus: true, kind: 'book' }], articles: [] } },
     })
     await first.get('[data-testid="research-plan-rules-trigger"]').trigger('click')
     expect(localStorage.getItem('tributary.plan.rules_open')).toBe('false')
     first.unmount()
 
     const second = mount(ResearchPlanCard, {
-      props: { ...plan, works: [], scoped: false, expected: [{ title: 'The Darker Nations', in_corpus: true }] },
+      props: { ...plan, works: [], scoped: false, expected: [], focusSuggestions: { books: [{ title: 'The Darker Nations', in_corpus: true, kind: 'book' }], articles: [] } },
     })
     expect(second.get('[data-testid="research-plan-rules-trigger"]').attributes('aria-expanded')).toBe('false')
     second.unmount()
@@ -569,10 +612,7 @@ describe('ResearchPlanCard grouped sections', () => {
         ...plan,
         works: [],
         scoped: false,
-        expected: [
-          { title: 'A Search Book', in_corpus: true, kind: 'book' },
-          { title: 'A Search Article', in_corpus: true, kind: 'article' },
-        ],
+        expected: [],
         focusSuggestions: {
           books: [{ title: 'A Suggested Book', in_corpus: true, kind: 'book' }],
           articles: [{ title: 'A Suggested Article', in_corpus: true, kind: 'article' }],
@@ -582,12 +622,46 @@ describe('ResearchPlanCard grouped sections', () => {
     const suggestions = wrapper.get('[data-testid="research-plan-suggestions"]')
     expect(suggestions.get('[data-testid="research-plan-suggestions-heading"]').text()).toBe('Suggestions')
     expect(suggestions.get('[data-testid="research-plan-suggestions-subtitle"]').text()).toBe(
-      'To search the entire corpus for focus works',
+      'Adding focus works is optional: without them, the research agent searches the whole corpus; adding them ensures specific works are included.',
     )
     expect(suggestions.get('[data-testid="research-plan-suggestion-books"]').text()).toContain('A Suggested Book')
-    expect(suggestions.get('[data-testid="research-plan-suggestion-books"]').text()).toContain('A Search Book')
     expect(suggestions.get('[data-testid="research-plan-suggestion-articles"]').text()).toContain('A Suggested Article')
-    expect(suggestions.get('[data-testid="research-plan-suggestion-articles"]').text()).toContain('A Search Article')
+  })
+
+  it('keeps the suggestions in the main transcript flow with no inner scroll area', () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: {
+        ...plan,
+        works: [],
+        scoped: false,
+        expected: [],
+        focusSuggestions: {
+          books: [{ title: 'A Suggested Book', in_corpus: true, kind: 'book' }],
+          articles: [{ title: 'A Suggested Article', in_corpus: true, kind: 'article' }],
+        },
+      },
+    })
+    const container = wrapper.get('[data-testid="research-plan-suggestions"]')
+    const body = wrapper.get('[data-testid="research-plan-suggestions-body"]')
+    const header = wrapper.get('[data-testid="research-plan-focus-header"]')
+    for (const el of [container, body, header]) {
+      expect(el.classes().join(' ')).not.toMatch(/overflow-(y-)?(auto|scroll)|max-h-|sticky/)
+    }
+    wrapper.unmount()
+  })
+
+  it('renders the scoped hint with the shortened wording', () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: {
+        ...plan,
+        works: [{ title: 'A Held Work', in_corpus: true }],
+        scoped: false,
+        focusOnly: true,
+      },
+    })
+    expect(wrapper.get('[data-testid="research-plan-focus-only-hint"]').text()).toBe(
+      'Searches these works and nothing else. Note that a question they do not answer will go unanswered.',
+    )
   })
 
   it('places the focus-only scope switch inside Focus Works and emits changes', async () => {
@@ -601,13 +675,16 @@ describe('ResearchPlanCard grouped sections', () => {
     })
     const scope = wrapper.get('[data-testid="research-plan-focus-scope"]')
     expect(scope.text()).toContain('Include these works')
+    expect(scope.classes().some((c) => c.includes('emerald'))).toBe(false)
+    const focus = wrapper.get('[data-testid="research-plan-focus-works-section"]')
+    expect(focus.element.contains(scope.element)).toBe(true)
     await wrapper.get('[data-testid="research-plan-focus-only"]').trigger('click')
     expect(wrapper.emitted('update:focusOnly')?.[0]).toEqual([true])
   })
 
   it('renders the rules callout as one collapsible container', async () => {
     const wrapper = mount(ResearchPlanCard, {
-      props: { ...plan, works: [], scoped: false, expected: [{ title: 'The Darker Nations', in_corpus: true }] },
+      props: { ...plan, works: [], scoped: false, expected: [], focusSuggestions: { books: [{ title: 'The Darker Nations', in_corpus: true, kind: 'book' }], articles: [] } },
     })
     const rules = wrapper.get('[data-testid="research-plan-rules"]')
     expect(rules.classes()).toContain('border')
@@ -625,12 +702,17 @@ describe('ResearchPlanCard focused work highlight', () => {
         ...plan,
         works: [],
         scoped: false,
-        expected: [{ title: 'The Darker Nations', in_corpus: true }],
+        expected: [],
+        focusSuggestions: { books: [{ title: 'The Darker Nations', in_corpus: true, kind: 'book' }], articles: [] },
         pendingAdded: ['The Darker Nations'],
       },
     })
     const item = wrapper.get('[data-testid="research-plan-expected-item"]')
     expect(item.classes().some((c) => c.includes('emerald'))).toBe(true)
+    expect(item.classes()).toContain('pl-11')
+    const tab = wrapper.get('[data-testid="research-plan-expected-added-tab"]')
+    expect(tab.text()).toBe('✓')
+    expect(tab.classes()).toContain('absolute')
     const add = wrapper.get('[data-testid="research-plan-expected-add"]')
     expect(add.text()).toBe('✓ Focus')
     expect(add.attributes('aria-pressed')).toBe('true')
@@ -660,7 +742,6 @@ describe('ResearchPlanCard locked while research runs', () => {
     expect(wrapper.get('[data-testid="research-plan-card-remove-work"]').attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-testid="research-plan-card-browse-works"]').attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-testid="research-plan-expected-add"]').attributes('disabled')).toBeDefined()
-    expect(wrapper.get('[data-testid="research-plan-expected-exclude"]').attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-testid="research-plan-rules-trigger"]').attributes('disabled')).toBeDefined()
     expect(wrapper.find('[data-testid="research-plan-work-title-link"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="research-plan-work-title-download"]').attributes('disabled')).toBeDefined()
@@ -669,7 +750,6 @@ describe('ResearchPlanCard locked while research runs', () => {
     await wrapper.get('[data-testid="research-plan-card-remove-work"]').trigger('click')
     await wrapper.get('[data-testid="research-plan-card-browse-works"]').trigger('click')
     await wrapper.get('[data-testid="research-plan-expected-add"]').trigger('click')
-    await wrapper.get('[data-testid="research-plan-expected-exclude"]').trigger('click')
     expect(wrapper.emitted('update:focusOnly')).toBeUndefined()
     expect(wrapper.emitted('removeWork')).toBeUndefined()
     expect(wrapper.emitted('browseWorks')).toBeUndefined()
@@ -702,14 +782,18 @@ describe('ResearchPlanCard suggestion links and downloads', () => {
         ...plan,
         works: [],
         scoped: false,
-        expected: [
-          {
-            title: 'A Linked Article',
-            in_corpus: true,
-            kind: 'article',
-            url: 'https://example.org/article',
-          },
-        ],
+        expected: [],
+        focusSuggestions: {
+          books: [],
+          articles: [
+            {
+              title: 'A Linked Article',
+              in_corpus: true,
+              kind: 'article',
+              url: 'https://example.org/article',
+            },
+          ],
+        },
       },
     })
     const link = wrapper.get('[data-testid="research-plan-work-title-link"]')
@@ -743,6 +827,53 @@ describe('ResearchPlanCard suggestion links and downloads', () => {
     await trigger.trigger('click')
     await wrapper.vm.$nextTick()
     expect(document.body.textContent).toContain('Download this book?')
+    wrapper.unmount()
+  })
+})
+
+describe('ResearchPlanCard pending addition grouping', () => {
+  it('places a pending addition into Articles when it has the article kind', () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: {
+        ...plan,
+        works: [],
+        scoped: false,
+        expected: [],
+        pendingAdded: ['Yemen // The Silent War – A Divided Country'],
+        workKinds: { 'yemen // the silent war – a divided country': 'article' },
+      },
+    })
+    expect(wrapper.get('[data-testid="research-plan-works-articles"]').text()).toContain(
+      'Yemen // The Silent War – A Divided Country',
+    )
+    expect(wrapper.find('[data-testid="research-plan-works-books"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('shows the search button below the suggestions and the rules in the focus header', async () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: {
+        ...plan,
+        works: [],
+        scoped: false,
+        expected: [],
+        focusSuggestions: {
+          books: [{ title: 'A Suggested Book', in_corpus: true, kind: 'book' }],
+          articles: [{ title: 'A Search Article', in_corpus: true, kind: 'article' }],
+        },
+      },
+    })
+    const button = wrapper.get('[data-testid="research-plan-card-browse-works"]')
+    expect(button.text()).toBe('Search for more focus works')
+    const list = wrapper.get('[data-testid="research-plan-suggestions-list"]')
+    expect(button.element.compareDocumentPosition(list.element) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
+    expect(wrapper.get('[data-testid="research-plan-suggestions-header"]').text()).not.toContain(
+      'Search for more focus works',
+    )
+    const header = wrapper.get('[data-testid="research-plan-focus-header"]')
+    expect(header.find('[data-testid="research-plan-rules"]').exists()).toBe(true)
+    await button.trigger('click')
+    expect(wrapper.emitted('browseWorks')).toHaveLength(1)
     wrapper.unmount()
   })
 })

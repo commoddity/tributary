@@ -127,6 +127,39 @@ func TestResearchGetCarriesTheScope(t *testing.T) {
 	}
 }
 
+func TestResearchPlanningStatusReturnsQuestionFlavour(t *testing.T) {
+	fake := &researchFake{scope: store.JobScope{
+		Kinds:    []string{"book"},
+		NewsMode: store.NewsExclude,
+	}}
+	srv := researchServer(fake)
+	req := httptest.NewRequest(http.MethodPost, "/v1/research/status",
+		strings.NewReader(`{"question":"How did the port strike spread?","method":"build-a-timeline","focus_works":["The Ports of the Red Sea"],"focus_only":true,"kinds":["book"],"news_mode":"exclude"}`))
+	req.Header.Set("Authorization", "Bearer research")
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d %s", rec.Code, rec.Body.String())
+	}
+	if fake.planningQuestion != "How did the port strike spread?" {
+		t.Fatalf("planning question = %q", fake.planningQuestion)
+	}
+	if fake.planningExtra.Method != "build-a-timeline" || !fake.planningExtra.FocusOnly ||
+		len(fake.planningExtra.FocusWorks) != 1 || fake.planningExtra.FocusWorks[0] != "The Ports of the Red Sea" {
+		t.Fatalf("planning extra = %+v", fake.planningExtra)
+	}
+	if fake.planningExtra.Scope.NewsMode != store.NewsExclude || len(fake.planningExtra.Scope.Kinds) != 1 || fake.planningExtra.Scope.Kinds[0] != "book" {
+		t.Fatalf("planning scope = %+v", fake.planningExtra.Scope)
+	}
+	if fake.scopeRequest.NewsMode != store.NewsExclude || len(fake.scopeRequest.Kinds) != 1 || fake.scopeRequest.Kinds[0] != "book" {
+		t.Fatalf("scope request = %+v", fake.scopeRequest)
+	}
+	if !strings.Contains(rec.Body.String(), `"flavour_key":"planning"`) ||
+		!strings.Contains(rec.Body.String(), "Tracing what shapes") {
+		t.Fatalf("body %s missing planning flavour", rec.Body.String())
+	}
+}
+
 func TestResearchSourcesCarriesTheKindFilter(t *testing.T) {
 	fake := &researchFake{}
 	srv := researchServer(fake)
@@ -481,15 +514,18 @@ type researchFake struct {
 	followUp uuid.UUID
 	asked    string
 	// compiled records that the thread's reports were merged into one turn.
-	compiled       bool
-	scope          store.JobScope
-	scopeErr       error
-	scopeWorks     []string
-	scopeFocusOnly bool
-	sourceKinds    []string
-	sourceQuery    research.SourceQuery
-	startExempt    *bool
-	lastOwner      string
+	compiled         bool
+	scope            store.JobScope
+	scopeRequest     research.JobScopeRequest
+	scopeErr         error
+	scopeWorks       []string
+	scopeFocusOnly   bool
+	sourceKinds      []string
+	sourceQuery      research.SourceQuery
+	planningQuestion string
+	planningExtra    research.PlanningStatusContext
+	startExempt      *bool
+	lastOwner        string
 }
 
 func (f *researchFake) Start(context.Context, string, *uuid.UUID, bool, string, string) (research.View, error) {
@@ -504,7 +540,8 @@ func (f *researchFake) StartScoped(ctx context.Context, owner string, _ *uuid.UU
 	return f.view, f.err
 }
 
-func (f *researchFake) ResolveJobScopeRequest(context.Context, research.JobScopeRequest) (store.JobScope, error) {
+func (f *researchFake) ResolveJobScopeRequest(_ context.Context, req research.JobScopeRequest) (store.JobScope, error) {
+	f.scopeRequest = req
 	return f.scope, f.scopeErr
 }
 
@@ -556,6 +593,15 @@ func (f *researchFake) SearchSources(_ context.Context, q research.SourceQuery) 
 		Sources: []research.SourceOption{{ID: 7, Title: "How Europe Underdeveloped Africa", Year: 1972}},
 		Total:   1, Matched: 1, Page: q.Page, PerPage: research.SourcePageSize,
 	}, nil
+}
+
+func (f *researchFake) PlanningStatus(_ context.Context, question string, extra research.PlanningStatusContext) []string {
+	f.planningQuestion = question
+	f.planningExtra = extra
+	if f.err != nil {
+		return []string{"Initializing..."}
+	}
+	return []string{"Tracing what shapes " + question}
 }
 
 func (f *researchFake) Approve(_ context.Context, owner string, id uuid.UUID) (research.View, error) {

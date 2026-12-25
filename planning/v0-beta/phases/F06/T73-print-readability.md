@@ -34,7 +34,7 @@ citation markers, through one stylesheet for single-report and combined export.
       combined (`GET /v1/research/{id}/compile.html`) exports; `backend/report/html.go`
       print CSS and tests updated.
 - [x] No right-aligned combined-report configuration panel, synthesis model call,
-      metering or synthesis evals in this task (F10 owns those); `make verify` green.
+      metering or synthesis evals in this task (F11 owns those); `make verify` green.
 
 ## Verification
 
@@ -45,7 +45,7 @@ citation markers, through one stylesheet for single-report and combined export.
 ## Notes
 
 - Captured from the print-styling half of the report-export idea; the
-  synthesis/right-panel half is captured in F10, and the intent preserves the full
+  synthesis/right-panel half is captured in F11, and the intent preserves the full
   content.
 
 ## Execution plan (filled by /task-1-plan)
@@ -119,7 +119,7 @@ Binding choices:
 - none
 
 ### Out of scope
-- Combined-report synthesis panel, model call, metering, F10 items, EPUB styling.
+- Combined-report synthesis panel, model call, metering, F11 items, EPUB styling.
 
 ## Learnings
 

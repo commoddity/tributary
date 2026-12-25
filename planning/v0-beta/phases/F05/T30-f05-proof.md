@@ -47,7 +47,7 @@ Captured in `planning/v0-beta/learnings/F05.md`. The 16 Phase 1–2 passes fixed
 F1–F26 and reached 100%; Phase 3 on a fresh four-question set scored 48/48 in
 rounds 1–3 and 45/48 in round 4, surfacing actor-only `compare-sources` plan
 rejection, writer reasoning-token starvation at the 32k cap, and an orphaned
-after-422 job. Phase 3 Go/Postgres evidence is carried into F07 T63; the per-call
+after-422 job. Phase 3 Go/Postgres evidence is carried into F08 T63; the per-call
 reasoning/temperature policy is carried into T64.
 
 ## Verification
@@ -233,7 +233,7 @@ and a home-stack rebuild to pick up the eval method change)
   projects' containers or `docker compose down -v`).
 
 ### Out of scope
-- F08 docs reorg, feedback page and F09 beta-feedback UI/schema/API/JSONL export.
+- F09 docs reorg, feedback page and F10 beta-feedback UI/schema/API/JSONL export.
 - New research methods, prompt rewrites outside the one approved finding, or
   rebuilding the evaluation harness.
 - Merging the pull request (the human merges).

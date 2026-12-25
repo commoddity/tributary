@@ -248,6 +248,7 @@ erDiagram
         string prompt_write
         string prompt_review
         string created_at
+        string glossary
     }
     research_suggestions {
         int id PK

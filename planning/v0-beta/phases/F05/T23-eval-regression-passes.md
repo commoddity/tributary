@@ -151,7 +151,7 @@ lint or CI.
 
 ### Out of scope
 - Adding a new eval harness, changing the rubric, or running a live paid pass.
-- Server-managed cron (F07 T53 owns stack-managed ingest schedules).
+- Server-managed cron (F08 T53 owns stack-managed ingest schedules).
 
 ## Commits
 

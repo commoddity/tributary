@@ -66,8 +66,11 @@ def findings_for(lint, rel_path: str, text: str) -> list[str]:
     return out
 
 
+DISK_EVENTS = {"postToolUse", "afterFileEdit"}
+
+
 def allow(event: str) -> int:
-    if event == "postToolUse":
+    if event in DISK_EVENTS:
         print("{}")
     else:
         print(json.dumps({"permission": "allow"}))
@@ -81,8 +84,14 @@ def main() -> int:
         event = str(data.get("hook_event_name", ""))
         tool_input = data.get("tool_input") or {}
         if not isinstance(tool_input, dict):
-            return allow(event)
-        raw_path = tool_input.get("file_path") or tool_input.get("path") or ""
+            tool_input = {}
+        raw_path = (
+            tool_input.get("file_path")
+            or tool_input.get("path")
+            or data.get("file_path")
+            or data.get("path")
+            or ""
+        )
         if not raw_path:
             return allow(event)
         p = pathlib.Path(raw_path)
@@ -97,7 +106,7 @@ def main() -> int:
         except Exception:
             current = ""
         lint = load_lint()
-        if event == "postToolUse":
+        if event in DISK_EVENTS:
             candidate = current
         else:
             candidate = candidate_text(tool_input, current)
@@ -111,7 +120,7 @@ def main() -> int:
             "the constraint in a name, constant, or test, then edit again:\n"
             + "\n".join(findings[:20])
         )
-        if event == "postToolUse":
+        if event in DISK_EVENTS:
             print(json.dumps({"additional_context": message}))
         else:
             print(json.dumps({

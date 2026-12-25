@@ -6,6 +6,7 @@ import type { BrowseSort } from '@/lib/api'
 const model = defineModel<BrowseSort>({ required: true })
 
 const options: { value: BrowseSort; label: string }[] = [
+  { value: 'relevance', label: 'Relevance' },
   { value: 'date_desc', label: 'Newest' },
   { value: 'date_asc', label: 'Oldest' },
   { value: 'author', label: 'Author' },

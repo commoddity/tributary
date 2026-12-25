@@ -105,6 +105,7 @@ func Mount(srv *Server, d Deps) {
 			http.HandlerFunc(api.NewSuggestions(d.Research.Suggestions).Get))
 		srv.Handle("GET /v1/research/methods", auth.ResearchRun, h.Methods)
 		srv.Handle("GET /v1/research/sources", auth.ResearchRun, h.Sources)
+		srv.Handle("POST /v1/research/status", auth.ResearchRun, h.PlanningStatus)
 		srv.Handle("GET /v1/research/{id}", auth.ResearchRun, h.Get)
 		srv.Handle("PATCH /v1/research/{id}/plan", auth.ResearchRun, h.PatchPlan)
 		srv.Handle("POST /v1/research/{id}/edit", auth.ResearchRun, h.Edit)

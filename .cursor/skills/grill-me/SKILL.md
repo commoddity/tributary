@@ -24,6 +24,8 @@ Resolve `<stage>` from `planning/ACTIVE` (currently `v0-beta`); all planning pat
 
 If you catch yourself writing a round and not calling the tool in the same turn, stop and call it before sending.
 
+**Every question to the human always uses the `AskQuestion` tool** — not only a frontier round: a clarification, a single question, a follow-up, a veto check, and the final "does this match your understanding?" confirmation all go through the tool. Never ask a question only in prose; a question the tool did not carry is not asked.
+
 **You do not write phase stubs, execution plans, or code.** You interview until
 the frontier is empty, restate, and wait for an explicit yes. Then you write
 the intent file and **stop the turn**.

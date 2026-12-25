@@ -184,6 +184,15 @@ type BundleTiming struct {
 	Slowest        []BundleTraceTiming `json:"slowest"`
 	Gaps           []BundleGap         `json:"gaps"`
 	CriticalPathMS int64               `json:"critical_path_ms"`
+	Estimate       *BundleEstimate     `json:"estimate,omitempty"`
+}
+
+// BundleEstimate compares the status clock's phase heuristic with the job's
+// measured wall time; the debug bundle carries it so the heuristic can be tuned.
+type BundleEstimate struct {
+	EstimatedMS  int64 `json:"estimated_ms"`
+	ActualMS     int64 `json:"actual_ms"`
+	DifferenceMS int64 `json:"difference_ms"`
 }
 
 // BundleStageTiming is one stage's total and slowest span.

@@ -23,13 +23,38 @@ import (
 
 const writePromptFile = "research_write.prompt"
 
+const (
+	disagreementAimMarker = "resolve the disagreement"
+	disagreementPlural    = "resolve these disagreements"
+	openQuestionMarker    = "please address these open questions"
+)
+
+func writeFollowUpGuidance(b *strings.Builder, question string) {
+	lowered := strings.ToLower(question)
+	if strings.Contains(lowered, disagreementAimMarker) || strings.Contains(lowered, disagreementPlural) {
+		b.WriteString("\n\nThis follow-up was staged from a disagreement in an earlier report. Treat that disagreement as a suggested focus, not a settled verdict: identify the principal tension and analyse both sides and the conditions their passages state. Name the section titles in the vocabulary of the claims and conditions you are weighing, and keep each title a description of the evidence rather than a verdict.")
+	}
+	if strings.Contains(lowered, openQuestionMarker) {
+		b.WriteString("\n\nThis follow-up was staged from open questions in an earlier report. Use the evidence_supports and remains_to_test lenses where a section says what the evidence now supports and what remains to be tested; keep any suggested reading a suggestion, not a verdict. Name each section title after the open question it takes up, without announcing that the question is closed.")
+	}
+}
+
 type draftSection struct {
 	SubQuestionID string    `json:"sub_question_id"`
 	Work          string    `json:"work,omitempty"`
 	Period        string    `json:"period,omitempty"`
 	Title         string    `json:"title"`
+	Lens          string    `json:"lens,omitempty"`
 	Paragraphs    []string  `json:"paragraphs"`
 	Evidence      [][]int64 `json:"evidence"`
+}
+
+type draftContradiction struct {
+	ClaimA    string  `json:"claim_a"`
+	EvidenceA []int64 `json:"evidence_a"`
+	ClaimB    string  `json:"claim_b"`
+	EvidenceB []int64 `json:"evidence_b"`
+	Note      string  `json:"note"`
 }
 
 // writeDraft is the model's answer. It cites evidence by chunk id; the
@@ -41,14 +66,9 @@ type writeDraft struct {
 		Paragraphs []string  `json:"paragraphs"`
 		Evidence   [][]int64 `json:"evidence"`
 	} `json:"synthesis"`
-	Contradictions []struct {
-		ClaimA    string  `json:"claim_a"`
-		EvidenceA []int64 `json:"evidence_a"`
-		ClaimB    string  `json:"claim_b"`
-		EvidenceB []int64 `json:"evidence_b"`
-		Note      string  `json:"note"`
-	} `json:"contradictions"`
-	OpenQuestions []string `json:"open_questions"`
+	Contradictions []draftContradiction `json:"contradictions"`
+	OpenQuestions  []string             `json:"open_questions"`
+	Glossary       []GlossaryEntry      `json:"glossary"`
 }
 
 type looseSection struct {
@@ -56,6 +76,7 @@ type looseSection struct {
 	Work          string        `json:"work,omitempty"`
 	Period        string        `json:"period,omitempty"`
 	Title         string        `json:"title"`
+	Lens          string        `json:"lens,omitempty"`
 	Paragraphs    []string      `json:"paragraphs"`
 	Evidence      []evidenceIDs `json:"evidence"`
 }
@@ -75,16 +96,17 @@ type looseDraft struct {
 		EvidenceB evidenceIDs `json:"evidence_b"`
 		Note      string      `json:"note"`
 	} `json:"contradictions"`
-	OpenQuestions []string `json:"open_questions"`
+	OpenQuestions []string        `json:"open_questions"`
+	Glossary      []GlossaryEntry `json:"glossary"`
 }
 
 // toStrict converts a tolerant parse into the strict shape the writer works with.
 func (l looseDraft) toStrict() writeDraft {
-	out := writeDraft{Summary: l.Summary, OpenQuestions: l.OpenQuestions}
+	out := writeDraft{Summary: l.Summary, OpenQuestions: l.OpenQuestions, Glossary: l.Glossary}
 	for _, s := range l.Sections {
 		sec := draftSection{
 			SubQuestionID: s.SubQuestionID, Work: s.Work, Period: s.Period,
-			Title: s.Title, Paragraphs: s.Paragraphs,
+			Title: s.Title, Lens: s.Lens, Paragraphs: s.Paragraphs,
 		}
 		for _, ids := range s.Evidence {
 			sec.Evidence = append(sec.Evidence, []int64(ids))
@@ -96,15 +118,10 @@ func (l looseDraft) toStrict() writeDraft {
 	}
 	out.Synthesis.Paragraphs = l.Synthesis.Paragraphs
 	for _, c := range l.Contradictions {
-		con := struct {
-			ClaimA    string  `json:"claim_a"`
-			EvidenceA []int64 `json:"evidence_a"`
-			ClaimB    string  `json:"claim_b"`
-			EvidenceB []int64 `json:"evidence_b"`
-			Note      string  `json:"note"`
-		}{ClaimA: c.ClaimA, ClaimB: c.ClaimB, Note: c.Note,
-			EvidenceA: []int64(c.EvidenceA), EvidenceB: []int64(c.EvidenceB)}
-		out.Contradictions = append(out.Contradictions, con)
+		out.Contradictions = append(out.Contradictions, draftContradiction{
+			ClaimA: c.ClaimA, ClaimB: c.ClaimB, Note: c.Note,
+			EvidenceA: []int64(c.EvidenceA), EvidenceB: []int64(c.EvidenceB),
+		})
 	}
 	return out
 }
@@ -115,6 +132,22 @@ const (
 	sectionKindPeriod      = "period"
 	sectionKindSubQuestion = "sub_question"
 )
+
+var validSectionLenses = map[string]bool{
+	"principal_tension": true,
+	"both_sides":        true,
+	"what_would_shift":  true,
+	"evidence_supports": true,
+	"remains_to_test":   true,
+}
+
+func normalizedLens(lens string) string {
+	value := strings.TrimSpace(strings.ToLower(lens))
+	if validSectionLenses[value] {
+		return value
+	}
+	return ""
+}
 
 func sectionIdentity(section draftSection) string {
 	if work := strings.TrimSpace(section.Work); work != "" {
@@ -257,8 +290,15 @@ func skeletonBlock(plan Plan, unread map[string]bool) string {
 			ideas = append(ideas, concept)
 		}
 	}
+	var glossary strings.Builder
+	if len(plan.Glossary) > 0 {
+		glossary.WriteString("\n\nPlan terms already defined, which this report's glossary keeps first:\n")
+		for _, entry := range plan.Glossary {
+			fmt.Fprintf(&glossary, "- %s: %s\n", entry.Term, entry.Definition)
+		}
+	}
 	if len(ideas) == 0 && len(plan.Relations) == 0 {
-		return sectionsBlock(plan, unread)
+		return sectionsBlock(plan, unread) + glossary.String()
 	}
 	var b strings.Builder
 	b.WriteString(sectionsBlock(plan, unread))
@@ -290,6 +330,7 @@ func skeletonBlock(plan Plan, unread map[string]bool) string {
 	}
 	b.WriteString("Every relation above is a claim this report has to make or refute, not a note " +
 		"about the plan. Where the evidence cannot reach one, say so in open questions.\n")
+	b.WriteString(glossary.String())
 	return b.String()
 }
 
@@ -392,6 +433,7 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 	b.WriteString(prompt)
 	b.WriteString("\n\nQuestion: ")
 	b.WriteString(job.Question)
+	writeFollowUpGuidance(&b, job.Question)
 	if d.Continues != nil && strings.TrimSpace(d.Continues.Question) != "" {
 		b.WriteString("\n\nThis report continues an earlier one, whose question was: ")
 		b.WriteString(strings.TrimSpace(d.Continues.Question))
@@ -704,7 +746,7 @@ func assemble(job store.ResearchJob, plan Plan, draft writeDraft, rows map[int64
 			title = titles[section.SubQuestionID]
 		}
 		rep.Sections = append(rep.Sections, report.Section{
-			ID: sectionIdentity(section), Kind: sectionKind(section), Title: title, Blocks: blocks,
+			ID: sectionIdentity(section), Kind: sectionKind(section), Title: title, Lens: normalizedLens(section.Lens), Blocks: blocks,
 		})
 	}
 	if len(draft.Synthesis.Paragraphs) > 0 {
@@ -713,39 +755,93 @@ func assemble(job store.ResearchJob, plan Plan, draft writeDraft, rows map[int64
 		rep.Synthesis = append(rep.Synthesis, blocks...)
 	}
 	for _, contradiction := range draft.Contradictions {
-		idsA := validEvidenceIDs(contradiction.EvidenceA, c)
-		idsB := validEvidenceIDs(contradiction.EvidenceB, c)
-		if len(idsA) == 0 || len(idsB) == 0 || sameSourceWork(c.rows[idsA[0]], c.rows[idsB[0]]) {
-			continue
-		}
-		if clarify.SameEvidenceSides(idsA, idsB) || clarify.VagueContradictionSubject(contradiction.Note) {
-			continue
-		}
-		numbersA := c.numberIDs(idsA)
-		numbersB := c.numberIDs(idsB)
-		if len(numbersA) == 0 || len(numbersB) == 0 {
-			continue
-		}
-		claimA := tidyAfterDroppedMarker(strings.TrimSpace(rewriteIDs(contradiction.ClaimA, c)))
-		claimB := tidyAfterDroppedMarker(strings.TrimSpace(rewriteIDs(contradiction.ClaimB, c)))
-		if claimA == "" || claimB == "" {
-			continue
-		}
-		rep.Contradictions = append(rep.Contradictions, report.Contradiction{
-			ClaimA: claimA, EvidenceA: numbersA[0], ClaimB: claimB, EvidenceB: numbersB[0],
-			ExtraA: numbersA[1:], ExtraB: numbersB[1:], Note: contradiction.Note,
-		})
-	}
-	for _, question := range draft.OpenQuestions {
-		if rewritten := rewriteIDs(question, c); strings.TrimSpace(rewritten) != "" {
-			rep.OpenQuestions = append(rep.OpenQuestions, rewritten)
+		if built, ok := buildContradiction(c, contradiction); ok {
+			rep.Contradictions = append(rep.Contradictions, built)
 		}
 	}
+	appendOpenQuestions(&rep, c, draft.OpenQuestions)
+	prependMissingPeriodQuestions(&rep, job, plan)
+	rep.Glossary = mergeGlossary(plan.Glossary, draft.Glossary)
 	rep.Sources = c.sources()
 	if total := countBlocks(rep); fallbacks > 0 && total > 0 && fallbacks*2 > total {
 		return rep, fmt.Errorf("%w: %d of %d paragraphs cited nothing after the claim", ErrNoInlineCitations, fallbacks, total)
 	}
 	return rep, nil
+}
+
+func prependMissingPeriodQuestions(rep *report.Report, job store.ResearchJob, plan Plan) {
+	if !isTimelineMethod(job.Method) && !isTimelineMethod(plan.Method) {
+		return
+	}
+	periods := planPeriods(plan)
+	if len(periods) == 0 {
+		return
+	}
+	covered := make(map[string]bool, len(rep.Sections))
+	for _, section := range rep.Sections {
+		if section.Kind == sectionKindPeriod {
+			covered[strings.ToLower(strings.TrimSpace(section.ID))] = true
+		}
+	}
+	questions := make([]string, 0, len(periods)+len(rep.OpenQuestions))
+	for _, period := range periods {
+		if covered[strings.ToLower(strings.TrimSpace(period))] {
+			continue
+		}
+		questions = append(questions, fmt.Sprintf("The evidence holds no passage for the period %q.", period))
+	}
+	rep.OpenQuestions = append(questions, rep.OpenQuestions...)
+}
+
+func isTimelineMethod(method string) bool {
+	return method == methodTimeline
+}
+
+func buildContradiction(c *citer, contradiction draftContradiction) (report.Contradiction, bool) {
+	idsA := validEvidenceIDs(contradiction.EvidenceA, c)
+	idsB := validEvidenceIDs(contradiction.EvidenceB, c)
+	if len(idsA) == 0 || len(idsB) == 0 || sameSourceWork(c.rows[idsA[0]], c.rows[idsB[0]]) {
+		return report.Contradiction{}, false
+	}
+	if clarify.SameEvidenceSides(idsA, idsB) || clarify.VagueContradictionSubject(contradiction.Note) {
+		return report.Contradiction{}, false
+	}
+	numbersA := c.numberIDs(idsA)
+	numbersB := c.numberIDs(idsB)
+	if len(numbersA) == 0 || len(numbersB) == 0 {
+		return report.Contradiction{}, false
+	}
+	claimA := tidyAfterDroppedMarker(strings.TrimSpace(rewriteIDs(contradiction.ClaimA, c)))
+	claimB := tidyAfterDroppedMarker(strings.TrimSpace(rewriteIDs(contradiction.ClaimB, c)))
+	if claimA == "" || claimB == "" {
+		return report.Contradiction{}, false
+	}
+	return report.Contradiction{
+		ClaimA: claimA, EvidenceA: numbersA[0], ClaimB: claimB, EvidenceB: numbersB[0],
+		ExtraA: numbersA[1:], ExtraB: numbersB[1:], Note: contradiction.Note,
+	}, true
+}
+
+const maxReportGlossaryEntries = 12
+
+func mergeGlossary(planTerms, written []GlossaryEntry) []report.GlossaryEntry {
+	combined := normalizeGlossary(append(append([]GlossaryEntry(nil), planTerms...), written...))
+	out := make([]report.GlossaryEntry, 0, len(combined))
+	for _, entry := range combined {
+		if len(out) >= maxReportGlossaryEntries {
+			break
+		}
+		out = append(out, report.GlossaryEntry{Term: entry.Term, Definition: entry.Definition})
+	}
+	return out
+}
+
+func appendOpenQuestions(rep *report.Report, c *citer, questions []string) {
+	for _, question := range questions {
+		if rewritten := rewriteIDs(question, c); strings.TrimSpace(rewritten) != "" {
+			rep.OpenQuestions = append(rep.OpenQuestions, rewritten)
+		}
+	}
 }
 
 func sourceDedupeKey(src report.Source) string {

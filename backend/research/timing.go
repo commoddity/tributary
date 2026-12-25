@@ -187,6 +187,7 @@ func summarizeTrace(trace []BundleTrace) *BundleTiming {
 		unionMS += unionEnd.Sub(unionStart).Milliseconds()
 	}
 	out.CriticalPathMS = unionMS
+	out.Estimate = estimateTiming(out)
 	return out
 }
 
@@ -196,4 +197,46 @@ func combineTiming(jobs []BundleJob) *BundleTiming {
 		all = append(all, job.Trace...)
 	}
 	return summarizeTrace(all)
+}
+
+const (
+	estimatePlanSeconds   = 20
+	estimateSubSeconds    = 15
+	estimateWriteSeconds  = 30
+	estimateReviewSeconds = 15
+)
+
+func estimateTiming(t *BundleTiming) *BundleEstimate {
+	var counts = map[string]int{}
+	for _, kind := range t.Kinds {
+		if kind.Stage == "harvesting" && kind.Kind == "read" {
+			counts["subs"] = kind.Count
+		}
+	}
+	var plan, write, review int
+	for _, stage := range t.Stages {
+		switch stage.Stage {
+		case "planning":
+			plan = 1
+		case "writing":
+			write = stage.Count
+		case "reviewing":
+			review = stage.Count
+		}
+	}
+	subs := counts["subs"]
+	if subs == 0 {
+		subs = 1
+	}
+	estimated := int64(plan*estimatePlanSeconds) + int64(subs*estimateSubSeconds) + int64(write*estimateWriteSeconds) + int64(review*estimateReviewSeconds)
+	estimatedMS := estimated * 1000
+	actual := t.WallMS
+	if actual <= 0 {
+		actual = t.TotalMS
+	}
+	return &BundleEstimate{
+		EstimatedMS:  estimatedMS,
+		ActualMS:     actual,
+		DifferenceMS: actual - estimatedMS,
+	}
 }

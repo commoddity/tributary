@@ -120,7 +120,7 @@ A clarification currently reserves from `len(question)` (tens of bytes) so a lar
 ## Notes
 
 - This absorbs the old F07 item recorded in the intent (`estimation from the assembled
-  prompt`). See the F07 learning note about the reservation using the wrong input.
+  prompt`). See the F08 learning note about the reservation using the wrong input.
 - The assembled-prompt estimate reuses `usage.Estimator` (via `PromptBytes` →
   `usage.PromptTokens`); no second token count exists.
 - Quick chat and research: in v0-beta the metered quick path is

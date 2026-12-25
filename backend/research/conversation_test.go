@@ -357,6 +357,7 @@ func TestShiftReportFootnotesRenumbersTheProse(t *testing.T) {
 		}},
 		Synthesis:      []reportBlockPayload{{Text: "Both hold [2].", Footnotes: []int{2}}},
 		Contradictions: []reportContradiction{{ClaimA: "Up.", EvidenceA: 1, ClaimB: "Down.", EvidenceB: 2}},
+		Glossary:       []report.GlossaryEntry{{Term: "FRELIMO", Definition: "The Mozambique Liberation Front."}},
 	}
 	shifted := shiftReportFootnotes(payload, 5)
 	block := shifted.Sections[0].Blocks[0]
@@ -368,6 +369,9 @@ func TestShiftReportFootnotesRenumbersTheProse(t *testing.T) {
 	}
 	if shifted.Summary != "It narrowed [6]." {
 		t.Fatalf("summary = %q", shifted.Summary)
+	}
+	if len(shifted.Glossary) != 1 || shifted.Glossary[0].Term != "FRELIMO" {
+		t.Fatalf("glossary was dropped when footnotes shifted: %+v", shifted.Glossary)
 	}
 	if shifted.Synthesis[0].Text != "Both hold [7]." {
 		t.Fatalf("synthesis = %q", shifted.Synthesis[0].Text)

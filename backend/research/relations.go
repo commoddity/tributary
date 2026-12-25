@@ -30,14 +30,16 @@ func ideasOf(plan Plan) []Concept {
 }
 
 func planChanged(stored, incoming Plan) bool {
-	if len(stored.Concepts) != len(incoming.Concepts) {
+	storedIdeas := ideasOf(stored)
+	incomingIdeas := ideasOf(incoming)
+	if len(storedIdeas) != len(incomingIdeas) {
 		return true
 	}
-	byID := make(map[string]Concept, len(stored.Concepts))
-	for _, concept := range stored.Concepts {
+	byID := make(map[string]Concept, len(storedIdeas))
+	for _, concept := range storedIdeas {
 		byID[concept.ID] = concept
 	}
-	for _, next := range incoming.Concepts {
+	for _, next := range incomingIdeas {
 		prev, ok := byID[next.ID]
 		if !ok {
 			return true

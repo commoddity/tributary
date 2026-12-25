@@ -40,7 +40,7 @@ const scopeLabel = computed(() => (props.focusOnly === true ? 'Only include thes
 
 const scopeHint = computed(() =>
   props.focusOnly === true
-    ? 'Searches these works and nothing else. Every claim cites one of them, so a question they do not answer goes unanswered.'
+    ? 'Searches these works and nothing else. Note that a question they do not answer will go unanswered.'
     : 'Searches the whole library, and reads these works as well, so the report may also cite what else it finds.',
 )
 
@@ -57,7 +57,7 @@ function remove(title: string) {
       <li
         v-for="work in works"
         :key="work"
-        class="border-border bg-background flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs"
+        class="flex items-center gap-1 rounded-full border border-blue-300/70 bg-blue-50/60 px-2 py-0.5 text-xs text-blue-900 dark:border-blue-800/60 dark:bg-blue-950/40 dark:text-blue-200"
       >
         {{ work }}
         <button
@@ -89,14 +89,13 @@ function remove(title: string) {
     <Button
       v-if="staging"
       type="button"
-      variant="outline"
       size="sm"
-      class="self-start"
+      class="self-start border border-blue-300/70 bg-blue-50 text-blue-700 hover:bg-blue-100 dark:border-blue-400/40 dark:bg-blue-500/15 dark:text-blue-300 dark:hover:bg-blue-500/25"
       :disabled="busy"
       data-testid="scope-choose-works"
       @click="emit('choose')"
     >
-      {{ works.length > 0 ? 'Change works' : 'Choose works' }}
+      {{ works.length > 0 ? 'Change sources' : 'Search specific sources' }}
     </Button>
   </div>
 </template>

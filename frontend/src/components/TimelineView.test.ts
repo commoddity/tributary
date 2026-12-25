@@ -118,4 +118,23 @@ describe('TimelineView', () => {
     expect(wrapper.findAll('[data-testid="timeline-period"]')).toHaveLength(2)
     expect(wrapper.text()).toMatch(/no date stated/i)
   })
+
+  it('names the questions and gaps the periods leave open', async () => {
+    const withGaps = {
+      ...payload,
+      open_questions: ['The evidence holds no passage for the period "the middle years".'],
+    }
+    const wrapper = await mountAxis({ payload: withGaps, citations })
+    expect(wrapper.get('[data-testid="timeline-open-questions-heading"]').text()).toContain(
+      'Periods the evidence leaves open',
+    )
+    const items = wrapper.findAll('[data-testid="timeline-open-questions"] li')
+    expect(items).toHaveLength(1)
+    expect(items[0]?.text()).toContain('the middle years')
+  })
+
+  it('shows no open questions block when the timeline has no gaps', async () => {
+    const wrapper = await mountAxis({ payload, citations })
+    expect(wrapper.find('[data-testid="timeline-open-questions"]').exists()).toBe(false)
+  })
 })

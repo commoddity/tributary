@@ -10,6 +10,8 @@ export type ResearchWorkItem = {
   year?: number
   kind?: string
   url?: string
+  why?: string
+  score?: number
 }
 
 const props = defineProps<{
@@ -17,10 +19,13 @@ const props = defineProps<{
   excluded: boolean
   pending: boolean
   disabled: boolean
+  /** allowExclude shows the exclude control; suggestions in the chat plan hide it. */
+  allowExclude?: boolean
 }>()
 
 const emit = defineEmits<{
   add: [title: string]
+  remove: [title: string]
   exclude: [title: string]
 }>()
 
@@ -71,18 +76,26 @@ function downloadFile(url: string) {
 
 <template>
   <li
-    class="flex items-start justify-between gap-2 rounded-md border px-2 py-1.5 transition-colors"
-    :class="
+    class="relative flex items-start justify-between gap-2 rounded-md border py-1.5 pr-2 transition-colors"
+    :class="[
       props.excluded
-        ? 'border-red-500/70 bg-red-100/80 text-red-950 dark:border-red-500/60 dark:bg-red-950/50 dark:text-red-100'
+        ? 'border-red-500/70 bg-red-100/80 pl-11 text-red-950 dark:border-red-500/60 dark:bg-red-950/50 dark:text-red-100'
         : props.pending
-          ? 'border-emerald-500/80 bg-emerald-100/80 text-emerald-950 dark:border-emerald-500/60 dark:bg-emerald-950/50 dark:text-emerald-100'
-          : 'border-border/60 bg-muted/20 text-muted-foreground'
-    "
+          ? 'border-emerald-500/80 bg-emerald-100/80 pl-11 text-emerald-950 dark:border-emerald-500/60 dark:bg-emerald-950/50 dark:text-emerald-100'
+          : 'border-border/60 bg-muted/20 pl-2 text-muted-foreground',
+    ]"
     data-testid="research-plan-expected-item"
   >
+    <span
+      v-if="props.pending"
+      aria-hidden="true"
+      class="absolute top-0 bottom-0 left-0 flex w-9 items-center justify-center rounded-l-md border-r border-emerald-200/70 bg-emerald-50/60 text-emerald-700/80 dark:border-emerald-900/40 dark:bg-emerald-950/40 dark:text-emerald-300/80"
+      data-testid="research-plan-expected-added-tab"
+    >
+      ✓
+    </span>
     <span class="flex min-w-0 gap-1.5">
-      <span aria-hidden="true" class="shrink-0">·</span>
+      <span v-if="!props.pending" aria-hidden="true" class="shrink-0">·</span>
       <span class="flex min-w-0 flex-col">
         <span class="min-w-0">
           <span
@@ -128,6 +141,11 @@ function downloadFile(url: string) {
           <span v-if="props.work.author && props.work.year">, </span>
           <span v-if="props.work.year">{{ props.work.year }}</span>
         </span>
+        <span
+          v-if="props.work.why"
+          class="text-muted-foreground/90 mt-0.5 text-[0.68rem] leading-snug italic"
+          data-testid="research-plan-work-why"
+        >{{ props.work.why }}</span>
       </span>
     </span>
     <span class="flex shrink-0 items-center gap-1">
@@ -139,15 +157,20 @@ function downloadFile(url: string) {
             ? 'border-emerald-500/80 bg-emerald-100 text-emerald-900 dark:border-emerald-500/60 dark:bg-emerald-950/50 dark:text-emerald-100'
             : 'border-emerald-400 bg-emerald-100 text-emerald-900 hover:bg-emerald-200 dark:border-emerald-500/70 dark:bg-emerald-950/50 dark:text-emerald-100 dark:hover:bg-emerald-950/70'
         "
-        :disabled="props.disabled || props.pending"
+        :disabled="props.disabled && !props.pending"
         :aria-pressed="props.pending"
-        :aria-label="`Add ${props.work.title} as a focus work`"
+        :aria-label="
+          props.pending
+            ? `Remove ${props.work.title} from focus works`
+            : `Add ${props.work.title} as a focus work`
+        "
         data-testid="research-plan-expected-add"
-        @click="emit('add', props.work.title)"
+        @click="props.pending ? emit('remove', props.work.title) : emit('add', props.work.title)"
       >
         {{ props.pending ? '✓ Focus' : '+ Focus' }}
       </button>
       <button
+        v-if="props.allowExclude !== false"
         type="button"
         class="inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-[0.68rem] leading-none transition-colors disabled:cursor-default disabled:opacity-50"
         :class="

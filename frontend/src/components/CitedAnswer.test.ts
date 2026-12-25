@@ -38,7 +38,7 @@ describe('CitedAnswer', () => {
     wrapper.unmount()
   })
 
-  it('closes the answer with the caveat before the copy control', async () => {
+  it('closes the answer with the caveat and no copy control', async () => {
     const wrapper = mount(CitedAnswer, {
       props: {
         content: 'The rate falls [1].\n\nLimit: the passages stop before a date [1].',
@@ -47,24 +47,17 @@ describe('CitedAnswer', () => {
       attachTo: document.body,
     })
     await flushPromises()
-    const notes = wrapper.get('[data-testid="research-notes"]').element
-    const copy = wrapper.get('[aria-label="Copy answer"]').element
-    expect(
-      notes.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING,
-      'copy under a caveat reads as the end of the answer, and the caveat was rendered below it once already because nothing pinned the order',
-    ).toBeTruthy()
+    expect(wrapper.find('[data-testid="research-notes"]').exists()).toBe(true)
+    expect(wrapper.find('[aria-label="Copy answer"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
-  it('keeps a copy control beside the answer and no source list', async () => {
+  it('renders no source list or copy control beside the answer', async () => {
     const wrapper = mount(CitedAnswer, {
       props: { content: 'An answer [1].', citations },
     })
-    const copy = wrapper.get('[aria-label="Copy answer"]')
-    expect(copy.text().trim()).toBe('')
+    expect(wrapper.find('[aria-label="Copy answer"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('View all Sources')
-    await copy.trigger('click')
-    expect(wrapper.emitted('copy')).toHaveLength(1)
   })
 
   it('renders a multi-line answer through the markdown renderer', () => {

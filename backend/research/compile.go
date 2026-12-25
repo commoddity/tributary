@@ -92,7 +92,8 @@ func (s *Service) compiledPayload(job store.ResearchJob, combined report.Report)
 	payload := reportPayload{
 		JobID: job.ID.String(), Compiled: true,
 		Summary: combined.Summary, OpenQuestions: combined.OpenQuestions,
-		Partial: combined.Partial, Unanswered: combined.Unanswered,
+		Glossary: combined.Glossary,
+		Partial:  combined.Partial, Unanswered: combined.Unanswered,
 		Exports: map[string]string{
 			"markdown": "/v1/research/" + job.ID.String() + "/compile.md",
 			"html":     "/v1/research/" + job.ID.String() + "/compile.html",
@@ -100,7 +101,7 @@ func (s *Service) compiledPayload(job store.ResearchJob, combined report.Report)
 		},
 	}
 	for _, section := range combined.Sections {
-		entry := reportSectionPayload{Title: section.Title, Identity: section.ID, Kind: section.Kind}
+		entry := reportSectionPayload{Title: section.Title, Identity: section.ID, Kind: section.Kind, Lens: section.Lens}
 		for _, block := range section.Blocks {
 			entry.Blocks = append(entry.Blocks, reportBlockPayload{Text: block.Text, Footnotes: block.Footnotes})
 		}
@@ -165,6 +166,7 @@ func turnOf(question string, payload reportPayload, citations []store.StoredCita
 		Question:      question,
 		Summary:       payload.Summary,
 		OpenQuestions: payload.OpenQuestions,
+		Glossary:      payload.Glossary,
 		Partial:       payload.Partial,
 		Unanswered:    payload.Unanswered,
 	}
@@ -174,7 +176,7 @@ func turnOf(question string, payload reportPayload, citations []store.StoredCita
 			blocks = append(blocks, report.Block{Text: block.Text, Footnotes: block.Footnotes})
 		}
 		turn.Sections = append(turn.Sections, report.Section{
-			ID: section.Identity, Kind: section.Kind, Title: section.Title, Blocks: blocks,
+			ID: section.Identity, Kind: section.Kind, Title: section.Title, Lens: section.Lens, Blocks: blocks,
 		})
 	}
 	for _, block := range payload.Synthesis {

@@ -155,54 +155,56 @@ func TestAGapIDNeverReachesTheReader(t *testing.T) {
 	}
 }
 
-func TestProgressPayloadCarriesTheRound(t *testing.T) {
-	gaps := []string{"one gap", "another gap", "a third", "a fourth", "a fifth", "a sixth", "a seventh"}
+func TestReviewAndRewriteNotesDoNotPersistProgressTurns(t *testing.T) {
+	gaps := []string{"one gap", "another gap"}
 	writer := &fakeTurns{conv: uuid.New(), attached: true}
 	svc := &Service{Conversations: writer}
 	job := store.ResearchJob{ID: uuid.New(), ReviewRounds: 2}
 	svc.noteReviewLoop(context.Background(), job, gaps)
-
-	if len(writer.turns) != 1 {
-		t.Fatalf("turns = %d, want one progress line", len(writer.turns))
-	}
-	got, ok := writer.turns[0].Payload.(progressPayload)
-	if !ok {
-		t.Fatalf("payload = %T, want a progress payload", writer.turns[0].Payload)
-	}
-	if got.Rounds != 3 {
-		t.Fatalf("rounds = %d, want the round this note opens (the job has used 2)", got.Rounds)
-	}
-	if len(got.Gaps) != len(gaps) {
-		t.Fatalf("gaps = %d, want all %d the visible sentence truncates", len(got.Gaps), len(gaps))
-	}
-
 	svc.noteUnresolved(context.Background(), job, gaps)
-	got, ok = writer.turns[1].Payload.(progressPayload)
-	if !ok {
-		t.Fatalf("payload = %T, want a progress payload", writer.turns[1].Payload)
-	}
-	if len(got.Unresolved) != len(gaps) {
-		t.Fatalf("unresolved = %d, want %d: a card that lists them needs every item", len(got.Unresolved), len(gaps))
-	}
-	if got.Rounds != 3 {
-		t.Fatalf("rounds = %d, want the same round", got.Rounds)
+	svc.noteRewrite(context.Background(), job, []string{"one unsupported claim"})
+
+	if len(writer.turns) != 0 {
+		t.Fatalf("turns = %d, want no persisted writeup turns", len(writer.turns))
 	}
 }
 
-func TestTheReviewLoopSaysWhatItIsDoing(t *testing.T) {
+func TestTheReviewAndRewriteLinesAreLiveProgressFacts(t *testing.T) {
 	writer := &fakeTurns{conv: uuid.New(), attached: true}
-	svc := &Service{Conversations: writer}
-	svc.noteReviewLoop(context.Background(), store.ResearchJob{ID: uuid.New()},
-		[]string{"a gap", "another gap"})
+	hub := NewHub()
+	svc := &Service{Conversations: writer, Hub: hub}
+	job := store.ResearchJob{ID: uuid.New(), ReviewRounds: 1}
+	ch, cancel := hub.Subscribe(job.ID.String())
+	defer cancel()
 
-	if len(writer.turns) != 1 || writer.turns[0].Kind != store.MessageKindResearchProgress {
-		t.Fatalf("turns = %+v, want one progress line", writer.turns)
+	svc.noteReviewLoop(context.Background(), job, []string{"one gap", "another gap"})
+	select {
+	case ev := <-ch:
+		if ev.Name != "progress" {
+			t.Fatalf("event name = %q, want progress", ev.Name)
+		}
+		text, _ := ev.Detail["text"].(string)
+		if !strings.Contains(text, "2 points") {
+			t.Fatalf("review fact text = %q, want the gap count", text)
+		}
+		if ev.Detail["state"] != string(Harvesting) {
+			t.Fatalf("state = %v, want harvesting", ev.Detail["state"])
+		}
+	default:
+		t.Fatal("the review loop published no live progress fact")
 	}
-	line := writer.turns[0].Content
-	if !strings.Contains(line, "2 points") {
-		t.Fatalf("the line does not say how much it found: %q", line)
-	}
-	if !strings.Contains(line, "rewritten") {
-		t.Fatalf("the line does not say the report will change: %q", line)
+
+	svc.noteRewrite(context.Background(), job, []string{"one unsupported claim"})
+	select {
+	case ev := <-ch:
+		text, _ := ev.Detail["text"].(string)
+		if !strings.Contains(text, "1 place") {
+			t.Fatalf("rewrite fact text = %q, want the unsupported count", text)
+		}
+		if ev.Detail["state"] != string(Writing) {
+			t.Fatalf("state = %v, want writing", ev.Detail["state"])
+		}
+	default:
+		t.Fatal("the rewrite note published no live progress fact")
 	}
 }

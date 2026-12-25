@@ -24,13 +24,16 @@ const props = defineProps<{
   /** addedTitles are titles already staged in the active context, shown as added. */
   addedTitles?: string[]
   excludedTitles?: string[]
+  /** relevanceQuery is the context-derived query that seeds the Browse tab. */
+  relevanceQuery?: string
 }>()
 
 const emit = defineEmits<{
   navigate: [sectionPath: string[]]
   openDocument: [document: BrowseDocument]
-  addWork: [title: string]
+  addWork: [title: string, kind?: string]
   excludeWork: [title: string]
+  removeWork: [title: string]
 }>()
 
 const tabs: { key: ReaderTab; label: string }[] = [
@@ -186,9 +189,11 @@ function openFullscreen() {
       :add-target="addTarget"
       :added-titles="addedTitles"
       :excluded-titles="excludedTitles"
+      :relevance-query="relevanceQuery"
       @open-document="openDocument"
-      @add-work="emit('addWork', $event)"
+      @add-work="(title, kind) => emit('addWork', title, kind)"
       @exclude-work="emit('excludeWork', $event)"
+      @remove-work="emit('removeWork', $event)"
     />
 
     <!-- Tab 3: Favourites -->
@@ -201,8 +206,9 @@ function openFullscreen() {
       :added-titles="addedTitles"
       :excluded-titles="excludedTitles"
       @open-document="openDocument"
-      @add-work="emit('addWork', $event)"
+      @add-work="(title, kind) => emit('addWork', title, kind)"
       @exclude-work="emit('excludeWork', $event)"
+      @remove-work="emit('removeWork', $event)"
       @removed="onRemoved"
     />
   </div>

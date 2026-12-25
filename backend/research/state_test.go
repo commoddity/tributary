@@ -31,7 +31,7 @@ func expected(from, to State, followUp bool) bool {
 	}
 	for _, tr := range Transitions {
 		if tr.From == from && tr.To == to {
-			if tr.DirectOnly || (tr.FollowUpOnly && !followUp) {
+			if tr.DirectOnly || (tr.FollowUpOnly && !followUp) || tr.RewriteDone {
 				continue
 			}
 			return true

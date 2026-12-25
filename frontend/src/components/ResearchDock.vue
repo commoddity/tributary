@@ -32,9 +32,6 @@ const props = withDefaults(defineProps<{
   keepMounted?: boolean
   /** attached says the band sits on a prompt box below it; a band alone is a card. */
   attached?: boolean
-  /** raised lifts the band above the blur, for a context whose submit lives in the band
-   * rather than in the panel. A band under the blur cannot be clicked at all. */
-  raised?: boolean
   /** externalLine says the owner renders the summary itself from the emitted line, so
    * this component does not draw it twice. */
   externalLine?: boolean
@@ -50,7 +47,6 @@ const props = withDefaults(defineProps<{
   closable: true,
   keepMounted: false,
   attached: true,
-  raised: false,
   externalLine: false,
   fixedHeight: 0,
 })
@@ -219,7 +215,7 @@ const panelMaxHeight = computed(() => {
          covers; the dock itself is raised above it by the view while open. -->
     <div
       v-if="expanded"
-      class="fixed inset-0 z-30 bg-background/40 backdrop-blur-sm"
+      class="fixed inset-0 z-30 bg-background/40 backdrop-blur-sm lg:right-[var(--continue-overlay-right,0px)]"
       aria-hidden="true"
       :data-testid="`${testid}-overlay`"
       @click="askClose"
@@ -234,7 +230,7 @@ const panelMaxHeight = computed(() => {
       class="relative flex transition-colors"
       :class="['border-border bg-muted/60 hover:bg-muted flex flex-col gap-1 border px-3 py-2 transition-colors',
                attached ? 'rounded-t-lg border-b' : 'rounded-lg',
-               raised && expanded ? 'z-40' : '',
+               expanded ? 'z-40' : '',
                busy || disabled ? 'opacity-50' : '',
                disabled ? 'cursor-not-allowed' : '']"
       :data-testid="`${testid}-strip`"
@@ -358,6 +354,9 @@ const panelMaxHeight = computed(() => {
                empty band under the controls the reader is looking for. -->
           <div class="flex flex-1 flex-col">
             <slot />
+          </div>
+          <div v-if="$slots.footer" class="border-border bg-popover sticky bottom-0 z-10 border-t">
+            <slot name="footer" />
           </div>
         </div>
       </div>

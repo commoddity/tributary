@@ -111,7 +111,7 @@ func TestAnEditThatBreaksACapIsRefusedAndNothingIsWritten(t *testing.T) {
 	}
 }
 
-func TestAnEditWithAnUnknownPredicateIsRefusedAndNothingIsWritten(t *testing.T) {
+func TestAnEditWithAnUnknownPredicateDropsTheArrowAndStoresTheRest(t *testing.T) {
 	checkpoint := &recordingCheckpoint{}
 	svc, jobID := editService(t, twoPeriodPlan(), checkpoint)
 
@@ -120,12 +120,15 @@ func TestAnEditWithAnUnknownPredicateIsRefusedAndNothingIsWritten(t *testing.T) 
 		{From: "p1", To: "p2", Relation: "causes", Why: "Extraction causes the later formulation."},
 	}
 
-	_, err := svc.UpdatePlan(context.Background(), "owner", jobID, 1, incoming)
-	if !errors.Is(err, ErrPlanInvalid) {
-		t.Fatalf("err = %v, want ErrPlanInvalid", err)
+	if _, err := svc.UpdatePlan(context.Background(), "owner", jobID, 1, incoming); err != nil {
+		t.Fatalf("update: %v", err)
 	}
-	if checkpoint.written != nil {
-		t.Fatalf("a refused edit wrote %s", checkpoint.written)
+	var written Plan
+	if err := json.Unmarshal(checkpoint.written, &written); err != nil {
+		t.Fatalf("the stored plan is not json: %v", err)
+	}
+	if len(written.Relations) != 0 {
+		t.Fatalf("relations = %+v, want the invalid arrow dropped", written.Relations)
 	}
 }
 

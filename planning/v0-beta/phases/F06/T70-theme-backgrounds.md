@@ -59,7 +59,7 @@ shadcn greys; first-paint hex and tests stay in sync. Remaining tokens are defer
 
 ## Notes
 
-- Captured from the F06/F10 intent; original idea content is preserved in the intent and this stub.
+- Captured from the F06/F11 intent; original idea content is preserved in the intent and this stub.
 - Sampled product palette values supplied by the operator:
   - Light page canvas: `#e8e8e6` (`oklch(0.9304 0.0027 106.45)`, warm off-white/stone).
   - Dark page canvas: `#1c1c20` (`oklch(0.2282 0.0077 285.78)`, cool charcoal-navy).

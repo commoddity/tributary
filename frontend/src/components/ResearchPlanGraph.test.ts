@@ -93,6 +93,20 @@ describe('ResearchPlanGraph', () => {
     wrapper.unmount()
   })
 
+  it('expands the edge hit area across the full space between nodes and glows the arrow', async () => {
+    const wrapper = await mountGraph()
+    const areas = wrapper.findAll('[data-diagram-edge-area]')
+    expect(areas).toHaveLength(2)
+    const first = areas[0]!.element as HTMLElement
+    expect(parseFloat(first.style.width)).toBeGreaterThan(100)
+    expect(parseFloat(first.style.height)).toBeGreaterThan(10)
+    await areas[0]!.trigger('mouseenter')
+    const edge = wrapper.findAll('[data-diagram-edge]')[0]!.element as SVGPathElement
+    expect(edge.getAttribute('stroke')).toBe('#60a5fa')
+    expect((edge.getAttribute('style') ?? '')).toContain('drop-shadow')
+    wrapper.unmount()
+  })
+
   it('shows the relation why in the tooltip on hovering an edge label', async () => {
     const wrapper = await mountGraph()
     const label = wrapper.find('[data-diagram-label]')

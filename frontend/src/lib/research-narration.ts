@@ -1,12 +1,12 @@
 export type ResearchPlanShape = {
+  question?: string
   method?: string
   sub_questions?: { id?: string; text?: string }[]
-  concepts?: { term?: string; kind?: string }[]
+  concepts?: { id?: string; term?: string; kind?: string }[]
   relations?: { from?: string; to?: string; relation?: string; sentence?: string }[]
   focus_suggestions?: {
     books?: { title?: string; author?: string; year?: number }[]
     articles?: { title?: string; author?: string; year?: number }[]
-    summary?: string
     loading?: boolean
     none_reason?: string
   }
@@ -22,8 +22,14 @@ export type ResearchProgressFacts = {
   kept?: number
   dropped?: number
   sub_question?: string
+  sub_question_text?: string
+  sub_question_index?: number
+  sub_question_total?: number
   sections?: number
   state?: string
+  passages?: { title: string; text: string; authors?: string[] }[]
+  flavour?: string[]
+  flavour_key?: string
 }
 
 export type NarrationInput = {
@@ -37,6 +43,7 @@ export type NarrationInput = {
   revision: number
   cycle?: number
   question?: string
+  method?: string
 }
 
 function clean(value: string | undefined): string {
@@ -53,19 +60,60 @@ function plural(count: number, one: string, many: string): string {
   return count === 1 ? one : many
 }
 
+const QUESTION_LEAD = /^(what|why|how|who|when|where|which|whether)\b/i
+
 function questionPhrase(question: string): string {
   const text = clean(question)
   if (text === '') return ''
-  const stripped = text.replace(/^(what|why|how|who|when|where|which|whether)\b/i, '').trim()
+  const stripped = text.replace(QUESTION_LEAD, '').trim()
   return stripped !== '' && stripped !== text ? stripped : text
 }
 
+function onSentencePhrase(text: string): string {
+  const stripped = text.replace(QUESTION_LEAD, '').trim()
+  return stripped !== '' ? stripped : text
+}
+
+/** sentenceCase turns a lower-case narration clause into a proper sentence opening. */
+function sentenceCase(text: string): string {
+  const trimmed = text.trim()
+  if (trimmed === '') return ''
+  return trimmed.charAt(0).toUpperCase() + trimmed.slice(1)
+}
+
+/** displayTitle cleans raw slugs and IDs (like c_saada) into human text. */
+export function displayTitle(value: string): string {
+  const text = clean(value)
+  if (text === '') return ''
+  if (/^[a-z0-9]+(?:_[a-z0-9]+)+$/.test(text)) {
+    return text
+      .replace(/^[a-z]_/, '')
+      .split('_')
+      .filter((part) => part !== '')
+      .map((part) => (part.length <= 1 ? part.toUpperCase() : part.charAt(0).toUpperCase() + part.slice(1)))
+      .join(' ')
+  }
+  return text
+}
+
+function quoteTitle(title: string): string {
+  const text = displayTitle(title)
+  if (text === '') return ''
+  if (/^'[^']*'$/.test(text) || /^‘[^’]*’$/.test(text)) return text
+  return `'${text}'`
+}
+
 function workList(titles: string[], maxTitles = 1): string {
-  const cleaned = titles.map((title) => clean(title)).filter((title) => title !== '')
+  const cleaned = titles.map((title) => quoteTitle(title)).filter((title) => title !== '')
   if (cleaned.length === 0) return ''
   if (cleaned.length <= maxTitles) return cleaned.join(' and ')
   const rest = cleaned.length - maxTitles
   return `${cleaned.slice(0, maxTitles).join(', ')} and ${rest} more`
+}
+
+/** emphasizeTitles wraps single-quoted work titles in *...* markers so renderers can emphasize them. */
+export function emphasizeTitles(line: string): string {
+  return line.replace(/'([^']+)'/g, '*$1*')
 }
 
 /** pick picks one phrasing deterministically from real plan/step data, so two jobs
@@ -99,7 +147,7 @@ function workTitles(plan: ResearchPlanShape | null | undefined, limit = 3): stri
   for (const concept of plan?.concepts ?? []) {
     const kind = (concept.kind ?? '').toLowerCase()
     if (kind !== 'work' && kind !== 'actor') continue
-    const term = clean(concept.term)
+    const term = displayTitle(concept.term ?? '')
     if (term === '' || seen.has(term.toLowerCase())) continue
     seen.add(term.toLowerCase())
     out.push(term)
@@ -108,16 +156,24 @@ function workTitles(plan: ResearchPlanShape | null | undefined, limit = 3): stri
   return out
 }
 
+function conceptTerm(plan: ResearchPlanShape | null | undefined, value: string | undefined): string {
+  const raw = clean(value)
+  if (raw === '') return ''
+  for (const concept of plan?.concepts ?? []) {
+    if (clean(concept.id) === raw) return displayTitle(concept.term ?? '')
+  }
+  return displayTitle(raw)
+}
+
 function relationLine(plan: ResearchPlanShape | null | undefined): string {
   const relation = plan?.relations?.[0]
   if (!relation) return ''
-  const sentence = clean(relation.sentence)
-  if (sentence !== '') return sentence
-  const from = clean(relation.from)
-  const to = clean(relation.to)
-  const verb = clean(relation.relation)
+  const from = conceptTerm(plan, relation.from)
+  const to = conceptTerm(plan, relation.to)
+  const verb = clean(relation.relation).replace(/_/g, ' ')
   if (from !== '' && to !== '' && verb !== '') return `${from} ${verb} ${to}`
-  return ''
+  const sentence = clean(relation.sentence)
+  return sentence !== '' ? sentence : ''
 }
 
 function liveHarvestAction(input: NarrationInput): string {
@@ -138,6 +194,8 @@ function liveHarvestAction(input: NarrationInput): string {
         facts.query ?? '',
       )
     }
+    const live = clean(facts.text)
+    if (live !== '') return live
     return 'combing the catalogue for relevant passages'
   }
   if (phase === 'shortlisting') {
@@ -173,10 +231,18 @@ function liveHarvestAction(input: NarrationInput): string {
 }
 
 function shortWorkList(works: string): string {
-  const titles = works.split(/\s+and\s+|,\s+/).map((title) => title.trim()).filter((title) => title !== '')
-  if (titles.length === 0) return works
-  if (titles.length <= 2) return titles.join(' and ')
-  return `${titles[0]} and ${titles.length - 1} more`
+  const raw = clean(works)
+  if (raw === '') return ''
+  const more = raw.match(/^(.*?)\s+and\s+(\d+)\s+more$/)
+  if (more) {
+    const titles = (more[1] ?? '').split(/\s+and\s+|,\s+/).map((title) => title.trim()).filter((title) => title !== '')
+    const head = titles.map((title) => quoteTitle(title)).join(' and ')
+    return head !== '' ? `${head} and ${more[2]} more` : `${more[2]} more`
+  }
+  const titles = raw.split(/\s+and\s+|,\s+/).map((title) => title.trim()).filter((title) => title !== '')
+  if (titles.length === 0) return raw
+  if (titles.length <= 2) return titles.map((title) => quoteTitle(title)).join(' and ')
+  return `${quoteTitle(titles[0] ?? '')} and ${titles.length - 1} more`
 }
 
 export function harvestLabel(input: NarrationInput): string {
@@ -198,7 +264,7 @@ export function harvestDetail(input: NarrationInput): string {
   const phase = clean(facts.phase)
   if (phase === 'searching' || phase === 'shortlisting') {
     const live = liveHarvestAction(input)
-    return question !== '' ? `${live} — ${question}` : live
+    return sentenceCase(live !== '' ? live : question)
   }
   if (phase === 'reading') {
     const reading = typeof facts.reading === 'number' && facts.reading > 0 ? facts.reading : 0
@@ -206,51 +272,94 @@ export function harvestDetail(input: NarrationInput): string {
     if (reading > 0) {
       const noun = plural(reading, 'passage', 'passages')
       const from = works !== '' ? ` from ${shortWorkList(works)}` : ''
-      const chunk = `reading ${reading} ${noun}${from}`
-      return question !== '' ? `${chunk} — ${question}` : chunk
+      return `Reading ${reading} ${noun}${from}`
     }
-    return liveHarvestAction(input)
+    return sentenceCase(liveHarvestAction(input))
   }
-  if (question !== '') return question
-  const fallback = questionPhrase(clean(facts.text) || clean(input.current))
-  if (fallback !== '') return fallback
+  const live = clean(facts.text) || clean(input.current)
+  if (live !== '') return sentenceCase(onSentencePhrase(live))
+  if (question !== '') return sentenceCase(question)
   const terms = ideaTerms(input.plan, 2)
   if (terms.length > 0) return `Combing the corpus for ${terms.join(', ')}`
   return ''
 }
 
+const PLANNING_STATUS_TEXT: Record<string, string> = {
+  'literature-review': 'Building the in-depth research plan and sketching questions',
+  'compare-sources': 'Framing the comparison and sketching questions for each source',
+  'build-a-timeline': 'Ordering the periods and sketching timeline questions',
+  'simple-retrieval': 'Reading the question and finding the works that answer it',
+}
+
+const PLANNING_STATUS_FALLBACK = 'Working out how to answer this'
+
+export function planningStatusText(method?: string): string {
+  const key = clean(method).toLowerCase()
+  return PLANNING_STATUS_TEXT[key] ?? PLANNING_STATUS_FALLBACK
+}
+
 export function planningLabel(input: NarrationInput): string {
   const phase = clean(input.facts?.phase)
+  const fallback = planningStatusText(input.method || input.plan?.method)
   if (phase === 'planning_focus' || phase === 'planning_draft') {
     const text = clean(input.facts?.text)
-    return text !== '' ? text : 'Working out how to answer this'
+    return text !== '' ? text : fallback
   }
-  return 'Working out how to answer this'
+  return fallback
 }
+
+const FOCUS_ASPECTS: ((subject: string) => string)[] = [
+  (s) => `searching the library for works on ${s}`,
+  (s) => `screening the works found for ${s} against the plan`,
+  (s) => `weighing which books and articles bear on ${s}`,
+  (s) => `finding the works that ground the question of ${s}`,
+  (s) => `combining the search terms for ${s}`,
+  (s) => `writing why each work found helps with ${s}`,
+  (s) => `choosing the works the plan can rely on for ${s}`,
+  (s) => `narrowing the library to what actually addresses ${s}`,
+]
+
+function planningSubject(input: NarrationInput): string {
+  const relations = relationLine(input.plan)
+  const terms = ideaTerms(input.plan, 2)
+  const works = workTitles(input.plan, 1)
+  if (terms.length > 0 && works.length > 0) return `${terms.join(' and ')} alongside ${workList(works, 1)}`
+  if (terms.length > 0) return terms.join(' and ')
+  if (works.length > 0) return workList(works, 1)
+  if (relations !== '') return `“${relations}”`
+  return ''
+}
+
+const GENERIC_FOCUS_ASPECTS = [
+  'searching the library for works on the question',
+  'screening the works found against the plan',
+  'weighing which books and articles bear on the question',
+  'finding the works that ground the question',
+  'combining the search terms',
+  'writing why each work found helps',
+  'choosing the works the plan can rely on',
+  'narrowing the library to what actually addresses the question',
+]
 
 export function planningDetail(input: NarrationInput): string {
   const phase = clean(input.facts?.phase)
   const cycle = typeof input.cycle === 'number' && input.cycle > 0 ? input.cycle : 0
-  if (phase === 'planning_focus' || phase === 'planning_draft') {
+  const planningFallback = planningStatusText(input.method || input.plan?.method)
+  if (phase === 'planning_draft') {
     const text = clean(input.facts?.text)
+    if (text !== '' && text !== 'Initializing...') return text
+    return planningFallback
+  }
+  if (phase === 'planning_focus') {
+    const text = clean(input.facts?.text)
+    const subject = planningSubject(input)
+    const rotated = subject !== '' ? FOCUS_ASPECTS.map((aspect) => aspect(subject)) : GENERIC_FOCUS_ASPECTS
     if (text !== '' && cycle === 0) return text
-    const lines =
-      phase === 'planning_draft'
-        ? [
-            'Drafting concepts, relations, and sub-questions',
-            'Deciding which terms carry more than one sense',
-            'Asking which historical moment each concept belongs to',
-            'Mapping the relations the sub-questions will test',
-            'Breaking the question into sub-questions the corpus can answer',
-          ]
-        : [
-            'Finding books and articles in the library that match this plan',
-            'Searching the library for books and articles',
-            'Weighing which works bear on the plan',
-            'Choosing the works that ground the plan',
-            'Writing why these works may help',
-          ]
-    return lines[cycle % lines.length]!
+    if (text !== '') {
+      const offline = text.charAt(0).toLowerCase() + text.slice(1)
+      return `${rotated[(cycle - 1) % rotated.length]!} — ${offline}`
+    }
+    return rotated[cycle % rotated.length]!
   }
   const relations = relationLine(input.plan)
   const terms = ideaTerms(input.plan, 3)
@@ -289,7 +398,6 @@ export function planningDetail(input: NarrationInput): string {
   if (works.length > 0) {
     return `Appointing the works ${works.join(' and ')} to the plan`
   }
-  const asked = questionPhrase(clean(input.question))
   const fallback = [
     'Setting the concepts, relations, and sub-questions',
     'Fixing the plan before the harvest begins',
@@ -302,13 +410,6 @@ export function planningDetail(input: NarrationInput): string {
     'Choosing the works that ground the plan',
     'Tracing the concepts back to the works that argue them',
   ]
-  if (asked !== '') {
-    fallback.push(
-      `Turning the question about ${asked} into sub-questions`,
-      `Choosing the concepts and relations for ${asked}`,
-      `Fixing the terms of inquiry around ${asked}`,
-    )
-  }
   return fallback[cycle % fallback.length]!
 }
 
@@ -318,6 +419,8 @@ export function writingLabel(input: NarrationInput, rev: number): string {
 
 export function writingDetail(input: NarrationInput, rev: number): string {
   const facts = input.facts ?? {}
+  const note = clean(facts.text)
+  if (rev > 1 && note !== '') return note
   const sections = typeof facts.sections === 'number' && facts.sections > 0 ? facts.sections : 0
   const total = Math.max(input.total, input.questions.length)
   const terms = ideaTerms(input.plan, 2)
@@ -377,6 +480,8 @@ export function reviewingLabel(rev: number): string {
 }
 
 export function reviewingDetail(input: NarrationInput, rev: number): string {
+  const note = clean(input.facts?.text)
+  if (note !== '') return note
   const relations = (input.plan?.relations ?? []).length
   const works = workTitles(input.plan, 2)
   const terms = ideaTerms(input.plan, 2)
@@ -433,4 +538,48 @@ export function researchDetail(input: NarrationInput): string {
     default:
       return clean(input.current)
   }
+}
+
+function plainTerm(value: string | undefined): string {
+  const text = displayTitle(value ?? '').replace(/\s*\([^)]*\)\s*/g, ' ').trim()
+  return text
+}
+
+function topicOf(plan: ResearchPlanShape | null | undefined): string {
+  for (const concept of plan?.concepts ?? []) {
+    const term = plainTerm(concept.term ?? '')
+    if (term !== '') return term
+  }
+  const asked = questionPhrase(clean(plan?.question ?? ''))
+  return asked
+}
+
+export function planRowTitle(
+  plan: ResearchPlanShape | null | undefined,
+  subCount = 0,
+  question = '',
+): string {
+  const topic = topicOf(plan)
+  const asked = questionPhrase(clean(question || plan?.question || ''))
+  const count = Math.max(subCount, plan?.sub_questions?.length ?? 0)
+  const questions = count > 0 ? ` — ${count} ${plural(count, 'question', 'questions')}` : ''
+  if (asked !== '') return `Research plan exploring ${asked}${questions}`
+  if (topic !== '') return `Research plan for ${topic}${questions}`
+  return `Research plan${questions}`
+}
+
+export function writingRowTitle(rev: number, plan: ResearchPlanShape | null | undefined, subCount = 0): string {
+  const topic = topicOf(plan)
+  const count = Math.max(subCount, plan?.sub_questions?.length ?? 0)
+  if (rev > 1) {
+    const base = `Revised draft (version ${rev})`
+    return topic !== '' ? `${base} on ${topic}` : base
+  }
+  const base = count > 0 ? `Draft report on ${count} ${plural(count, 'question', 'questions')}` : 'Draft report'
+  return topic !== '' ? `${base} about ${topic}` : base
+}
+
+export function reviewRowTitle(rev: number, plan: ResearchPlanShape | null | undefined): string {
+  const topic = topicOf(plan)
+  return topic !== '' ? `Reviewed draft version ${rev} of ${topic}` : `Reviewed draft version ${rev}`
 }

@@ -19,8 +19,22 @@ const props = withDefaults(
     added?: boolean
     /** excluded marks a work the reader excluded from the active research. */
     excluded?: boolean
+    /** canRemoveFocus offers a remove control on an added focus work. */
+    canRemoveFocus?: boolean
+    /** includeMode labels the add control for the research setup's include mode. */
+    includeMode?: boolean
+    /** hideExclude suppresses the exclusion action where the context has none. */
+    hideExclude?: boolean
   }>(),
-  { removable: false, canAdd: false, added: false, excluded: false },
+  {
+    removable: false,
+    canAdd: false,
+    added: false,
+    excluded: false,
+    canRemoveFocus: false,
+    includeMode: false,
+    hideExclude: false,
+  },
 )
 
 const emit = defineEmits<{
@@ -28,6 +42,7 @@ const emit = defineEmits<{
   remove: [document: BrowseDocument]
   add: [document: BrowseDocument]
   exclude: [document: BrowseDocument]
+  removeFocus: [document: BrowseDocument]
 }>()
 
 const { isFavourite, toggle } = useFavourites()
@@ -70,7 +85,12 @@ function onStar() {
     <button
       v-if="canAdd && added"
       type="button"
-      class="absolute top-0 bottom-0 left-0 flex w-9 items-center justify-center rounded-l-lg border-r border-emerald-200/70 bg-emerald-50/60 text-emerald-700/80 transition-colors focus-visible:ring-2 focus-visible:outline-none dark:border-emerald-900/40 dark:bg-emerald-950/40 dark:text-emerald-300/80"
+      class="absolute top-0 bottom-0 left-0 flex w-9 items-center justify-center rounded-l-lg border-r transition-colors focus-visible:ring-2 focus-visible:outline-none"
+      :class="
+        includeMode
+          ? 'border-blue-200/70 bg-blue-50/60 text-blue-700/80 dark:border-blue-900/40 dark:bg-blue-950/40 dark:text-blue-300/80'
+          : 'border-emerald-200/70 bg-emerald-50/60 text-emerald-700/80 dark:border-emerald-900/40 dark:bg-emerald-950/40 dark:text-emerald-300/80'
+      "
       :title="`${document.title} is already added`"
       :aria-label="`${document.title} is already added`"
       :aria-pressed="added"
@@ -150,20 +170,35 @@ function onStar() {
         type="button"
         class="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[0.7rem] leading-none transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-default"
         :class="
-          added
-            ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-700/60 dark:bg-emerald-950/40 dark:text-emerald-200'
-            : 'border-emerald-400 bg-emerald-100 text-emerald-900 hover:bg-emerald-200 dark:border-emerald-500/70 dark:bg-emerald-950/50 dark:text-emerald-100 dark:hover:bg-emerald-950/70'
+          includeMode
+            ? added
+              ? 'border-blue-300 bg-blue-50 text-blue-800 dark:border-blue-700/60 dark:bg-blue-950/40 dark:text-blue-200'
+              : 'border-blue-400 bg-blue-100 text-blue-900 hover:bg-blue-200 dark:border-blue-500/70 dark:bg-blue-950/50 dark:text-blue-100 dark:hover:bg-blue-950/70'
+            : added
+              ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-700/60 dark:bg-emerald-950/40 dark:text-emerald-200'
+              : 'border-emerald-400 bg-emerald-100 text-emerald-900 hover:bg-emerald-200 dark:border-emerald-500/70 dark:bg-emerald-950/50 dark:text-emerald-100 dark:hover:bg-emerald-950/70'
         "
-        :title="added ? `${document.title} is already a focus work` : `Add ${document.title} as a focus work`"
-        :aria-label="added ? `${document.title} is already a focus work` : `Add ${document.title} as a focus work`"
+        :title="added ? `${document.title} is already included` : `Include ${document.title} in research setup`"
+        :aria-label="added ? `${document.title} is already included` : `Include ${document.title} in research setup`"
         :aria-pressed="added"
-        :disabled="added"
         data-testid="document-card-focus"
-        @click="emit('add', document)"
+        @click="added ? emit('removeFocus', document) : emit('add', document)"
       >
-        {{ added ? '✓ Focus' : '+ Focus' }}
+        {{ includeMode ? (added ? '✓ Included' : '+ Include') : added ? '✓ Focus' : '+ Focus' }}
       </button>
       <button
+        v-if="canRemoveFocus"
+        type="button"
+        class="text-muted-foreground hover:text-destructive inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[0.7rem] leading-none transition-colors focus-visible:ring-2 focus-visible:outline-none"
+        :title="`Remove ${document.title} from focus works`"
+        :aria-label="`Remove ${document.title} from focus works`"
+        data-testid="document-card-remove-focus"
+        @click="emit('removeFocus', document)"
+      >
+        Remove
+      </button>
+      <button
+        v-if="!hideExclude"
         type="button"
         class="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[0.7rem] leading-none transition-colors focus-visible:ring-2 focus-visible:outline-none"
         :class="

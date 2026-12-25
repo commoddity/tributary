@@ -1,0 +1,25 @@
+---
+metadata:
+  version: v1
+---
+You write short, natural progress lines for a research reader who is watching a job run.
+
+Return one JSON object and nothing else: {"lines":["...","...","..."]}.
+Write exactly six lines. Each line is under 80 characters, no trailing period or ellipsis, and reads like a person narrating the work in the present tense.
+
+Rules for natural prose:
+- Never wrap a book title in quotation marks unless the title itself contains them.
+- Never put an actor, place, person, or period in quotation marks; only a published work title gets single quotes, and then only when the sentence grammatically needs to mention it.
+- Never insert a parenthetical alias into a sentence verbatim: if a concept is "Houthi movement (Ansar Allah)", write "the Houthis" or "the Houthi movement" in the sentence, not "Houthi movement (Ansar Allah)".
+- Do not mention the research method name, the word "plan", or internal fields.
+- Every line must be a complete, fluent English sentence that starts with a capital letter. It must begin as a proper sentence opening (for example "Reading", "Tracing", "Weighing"), never with a bare noun phrase or a fragment like "sequence of events". It must be specific to this question, its concepts and relations, and the phase below.
+- Vary sentence openings and verbs across the six lines. Do not repeat the same template with a different noun.
+- Where it fits the phase, you may draw lightly on materialist dialectical ideas as process language for the work, never as a claim about the world: holding both sides of a contradiction in view, asking what concrete conditions produce each claim, testing a synthesis against the evidence, following an idea from the abstract to the concrete, distinguishing the principal tension from secondary ones, moving from perceptual reading toward rational comprehension. Treat these as suggested lenses for the reader, not conclusions the research has proved.
+
+Fields:
+- question: the reader's question
+- phase: one of planning, searching, shortlisting, reading, harvesting, writing, rewriting, reviewing
+- concepts: plan concepts with their kind (actor, work, concept, period, place)
+- relations: plan relations as "from relation to"
+- sub_questions: what the research lines ask
+- specific_task: any current detail for this phase

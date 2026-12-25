@@ -30,12 +30,12 @@ describe('research-narration summarization', () => {
     expect(label).toBe('Reading the corpus — 1 of 3 questions done')
   })
 
-  it('drops the working sub-question restatement and clips the question phrase', () => {
+  it('shows the live search action without appending the sub-question sentence', () => {
     const detail = harvestDetail(input({ facts: { phase: 'searching', query: 'land tenure 1867' } }))
     expect(detail).not.toContain('Working sub-question')
     expect(detail).not.toContain('What reasons do the corpus articles give for the insurrectionary')
     expect(detail.toLowerCase()).toContain('catalogue')
-    expect(detail).toContain('—')
+    expect(detail).not.toContain('—')
   })
 
   it('shortens the work list to the first title and a count', () => {
@@ -49,7 +49,7 @@ describe('research-narration summarization', () => {
       }),
     )
     expect(detail).toContain('4 passages')
-    expect(detail).toContain('The Wretched of the Earth and 3 more')
+    expect(detail).toContain("'The Wretched of the Earth' and 3 more")
     expect(detail).not.toContain('Capita…')
   })
 
@@ -68,22 +68,81 @@ describe('research-narration summarization', () => {
     expect(label).toBe('Working out how to answer this')
   })
 
-  it('cycles the planning detail as the planning cycle advances', () => {
-    const base = input({ state: 'planning', question: 'How did the republic form?' })
-    const details = [0, 1, 2, 3].map((cycle) => planningDetail({ ...base, cycle }))
-    expect(new Set(details).size).toBeGreaterThanOrEqual(3)
-    expect(details.every((detail) => detail.length > 0)).toBe(true)
+  it('uses method-specific planning status text', () => {
+    expect(planningLabel(input({ state: 'planning', method: 'literature-review' }))).toBe(
+      'Building the in-depth research plan and sketching questions',
+    )
+    expect(planningLabel(input({ state: 'planning', method: 'compare-sources' }))).toBe(
+      'Framing the comparison and sketching questions for each source',
+    )
+    expect(planningLabel(input({ state: 'planning', method: 'build-a-timeline' }))).toBe(
+      'Ordering the periods and sketching timeline questions',
+    )
+    expect(planningLabel(input({ state: 'planning', method: 'simple-retrieval' }))).toBe(
+      'Reading the question and finding the works that answer it',
+    )
+    expect(planningLabel(input({ state: 'planning', method: 'unknown-method' }))).toBe(
+      'Working out how to answer this',
+    )
   })
 
-  it('cycles live planning progress text rather than freezing on one line', () => {
+  it('uses method-specific planning status as the draft detail fallback', () => {
+    const detail = planningDetail(
+      input({
+        state: 'planning',
+        method: 'literature-review',
+        facts: { phase: 'planning_draft', text: 'Initializing...' },
+      }),
+    )
+    expect(detail).toBe('Building the in-depth research plan and sketching questions')
+  })
+
+  it('keeps the planning draft header on the live progress line', () => {
     const base = input({
       state: 'planning',
+      question: 'How did the republic form?',
+      facts: { phase: 'planning_draft', text: 'Working out how to answer this' },
+    })
+    const details = [0, 1, 2, 3].map((cycle) => planningDetail({ ...base, cycle }))
+    expect(details.every((detail) => detail === 'Working out how to answer this')).toBe(true)
+    expect(details.join(' ')).not.toContain('choosing the relations')
+    expect(details.join(' ')).not.toContain('historical moment')
+  })
+
+  it('keeps live planning progress text instead of rotating generic aspects', () => {
+    const base = input({
+      state: 'planning',
+      question: 'How did the Islamic State emerge and get defeated?',
       facts: { phase: 'planning_draft', text: 'Drafting concepts, relations, and sub-questions…' },
     })
     const first = planningDetail({ ...base, cycle: 0 })
     const second = planningDetail({ ...base, cycle: 1 })
+    const third = planningDetail({ ...base, cycle: 2 })
     expect(first).toBe('Drafting concepts, relations, and sub-questions…')
-    expect(second).not.toBe(first)
+    expect(second).toBe(first)
+    expect(third).toBe(first)
+    expect(second).not.toContain('Islamic State')
+    expect(third).not.toContain('Islamic State')
+  })
+
+  it('starts a free-text live harvest status with a capital letter', () => {
+    const detail = harvestDetail(input({ facts: { text: 'sequence of events in 1917' } }))
+    expect(detail.charAt(0)).toBe(detail.charAt(0).toUpperCase())
+    expect(detail).toBe('Sequence of events in 1917')
+  })
+
+  it('capitalises a bare sub-question fallback in the harvest detail', () => {
+    const detail = harvestDetail(
+      input({ questions: ['what changed in the land reform?'], facts: {} }),
+    )
+    expect(detail.charAt(0)).toBe('C')
+    expect(detail).toBe('Changed in the land reform?')
+  })
+
+  it('shows the live review and rewrite note as the subtask line', () => {
+    const note = 'The draft is written, and its own review found 7 places where it claimed more than the evidence supports.'
+    expect(writingDetail(input({ state: 'writing', revision: 2, facts: { text: note } }), 2)).toBe(note)
+    expect(reviewingDetail(input({ state: 'reviewing', facts: { text: note } }), 2)).toBe(note)
   })
 
   it('keeps write and review details short and free of restatements', () => {

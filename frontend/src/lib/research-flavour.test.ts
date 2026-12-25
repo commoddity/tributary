@@ -1,8 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 
-import { flavourKey, flavourLines } from './research-flavour'
+import { flavourKey, flavourLines, resetFlavourHistory } from './research-flavour'
 
 describe('research-flavour', () => {
+  beforeEach(() => {
+    resetFlavourHistory()
+  })
+
   it('keys harvesting flavour to the live substep, not just the state', () => {
     expect(flavourKey('harvesting', 'searching', 1)).toBe('searching')
     expect(flavourKey('harvesting', 'shortlisting', 1)).toBe('shortlisting')
@@ -37,7 +41,7 @@ describe('research-flavour', () => {
     expect(lines).not.toContain('in full')
   })
 
-  it('grounds lines in the plan’s real concepts, works, relations, and question', () => {
+  it('grounds lines in the plan’s real concepts, works, and relations', () => {
     const plan = {
       concepts: [
         { term: 'socialisation of labour', kind: 'concept' },
@@ -57,7 +61,6 @@ describe('research-flavour', () => {
     const planning = flavourLines('planning', ctx).join(' ')
     expect(planning).toContain('socialisation of labour')
     expect(planning).toContain('organic composition of capital')
-    expect(planning).toContain('Capital, Volume I')
 
     const searching = flavourLines('searching', ctx).join(' ')
     expect(searching).toContain('socialisation of labour')
@@ -70,10 +73,84 @@ describe('research-flavour', () => {
     expect(reviewing).toContain('socialisation of labour')
   })
 
+  it('never inserts the question or its sub-questions into a line', () => {
+    const plan = {
+      concepts: [
+        { term: 'reunification', kind: 'concept' },
+        { term: 'socialist transformation', kind: 'concept' },
+        { term: 'the south', kind: 'place' },
+      ],
+      relations: [{ from: 'reunification', to: 'socialist transformation', relation: 'drives' }],
+    }
+    const question = 'How did the Vietnam War end, and what did reunification mean for the south?'
+    const lines = flavourLines('planning', {
+      plan,
+      question,
+      questions: ['How did the Vietnam War end for the south?'],
+    })
+    for (const line of lines) {
+      expect(line).not.toContain('Vietnam War')
+      expect(line).not.toContain('Vietnam')
+      expect(line).not.toContain('How did')
+    }
+    expect(lines.some((line) => line.includes('reunification'))).toBe(true)
+    expect(lines.some((line) => line.includes('socialist transformation'))).toBe(true)
+  })
+
+  it('has a large pool per stage with natural punctuation', () => {
+    for (const key of ['searching', 'shortlisting', 'reading', 'harvesting', 'writing', 'rewriting', 'reviewing'] as const) {
+      const lines = flavourLines(key)
+      expect(lines.length).toBeGreaterThanOrEqual(15)
+      for (const line of lines) {
+        expect(line.endsWith('…')).toBe(false)
+        expect(line.endsWith('.')).toBe(false)
+      }
+    }
+    for (const key of ['planning', 'switching', 'editing'] as const) {
+      const lines = flavourLines(key)
+      expect(lines.length).toBeGreaterThanOrEqual(4)
+      expect(lines.length).toBeLessThanOrEqual(6)
+      for (const line of lines) {
+        expect(line.endsWith('…')).toBe(false)
+        expect(line.endsWith('.')).toBe(false)
+      }
+    }
+  })
+
   it('never invents a work when the plan names none', () => {
     const plan = { concepts: [{ term: 'value-form', kind: 'concept' }] }
     const lines = flavourLines('reading', { plan }).join(' ')
     expect(lines).toContain('value-form')
     expect(lines).not.toContain('Capital')
+  })
+
+  it('never quotes an actor as a work or keeps a parenthetical alias', () => {
+    const plan = {
+      concepts: [
+        { id: 'c1', term: 'Houthi movement (Ansar Allah)', kind: 'actor' },
+        { id: 'c2', term: 'Red Sea shipping', kind: 'concept' },
+        { id: 'c3', term: 'Capital, Volume I', kind: 'work' },
+      ],
+      relations: [
+        { from: 'c1', to: 'c2', relation: 'threatens', sentence: 'the Houthi movement threatens Red Sea shipping' },
+      ],
+    }
+    for (const key of ['planning', 'searching', 'shortlisting', 'reading', 'harvesting', 'writing', 'rewriting', 'reviewing'] as const) {
+      const lines = flavourLines(key, { plan })
+      for (const line of lines) {
+        expect(line).not.toContain('(Ansar Allah)')
+        expect(line).not.toContain("'Houthi movement'")
+      }
+    }
+    const planning = flavourLines('planning', { plan }).join(' ')
+    expect(planning).toContain('Houthi movement')
+    expect(planning).not.toContain("'Houthi movement")
+  })
+
+  it('rotates to a fresh starting line on each selection for the same job', () => {
+    const ctx = { question: 'How did the Vietnam War end?' }
+    const first = flavourLines('planning', ctx)[0]
+    const second = flavourLines('planning', ctx)[0]
+    expect(second).not.toBe(first)
   })
 })

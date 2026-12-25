@@ -36,6 +36,7 @@ type Transition struct {
 	OnReviewCap bool
 	RewriteCap  bool
 	DirectOnly  bool
+	RewriteDone bool
 }
 
 // Transitions is every allowed move. Allowed refuses anything absent from it,
@@ -46,6 +47,7 @@ var Transitions = []Transition{
 	{From: AwaitingReview, To: Harvesting},
 	{From: Harvesting, To: Writing},
 	{From: Writing, To: Reviewing},
+	{From: Writing, To: Done, RewriteDone: true},
 	{From: Reviewing, To: Done},
 	{From: Reviewing, To: Harvesting, OnReviewCap: true},
 	{From: Reviewing, To: Writing, OnReviewCap: true, RewriteCap: true},
@@ -63,6 +65,16 @@ type ReviewCaps struct {
 // DefaultReviewCaps is the cap pair used when no configuration sets one.
 func DefaultReviewCaps() ReviewCaps {
 	return ReviewCaps{GapRounds: 0, RewriteRounds: 1}
+}
+
+// ReviewAllowed reports whether a review round at reviewRounds may run.
+func (c ReviewCaps) ReviewAllowed(reviewRounds int) bool {
+	return reviewRounds <= 0 || reviewRounds < max(c.GapRounds, c.RewriteRounds)
+}
+
+// RewriteDone reports whether a written revision at reviewRounds has no review round left.
+func (c ReviewCaps) RewriteDone(reviewRounds int) bool {
+	return reviewRounds > 0 && reviewRounds >= max(c.GapRounds, c.RewriteRounds)
 }
 
 // Allowed reports whether the machine permits from → to. A terminal state has no
@@ -94,6 +106,9 @@ func AllowedWithCaps(method string, from, to State, reviewRounds int, followUp b
 			continue
 		}
 		if t.FollowUpOnly && !followUp {
+			continue
+		}
+		if t.RewriteDone && !caps.RewriteDone(reviewRounds) {
 			continue
 		}
 		if t.OnReviewCap {

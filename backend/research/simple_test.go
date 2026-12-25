@@ -149,6 +149,36 @@ func TestSimpleRetrievalJudgeAndWrite(t *testing.T) {
 	}
 }
 
+func TestSimpleRetrievalKeepsContradictionsAndOpenQuestions(t *testing.T) {
+	ret := &simpleRetriever{hits: []search.Hit{
+		simpleHit(11, "book", "River Book"),
+		simpleHit(22, "article", "River Article"),
+	}}
+	mdl := &simpleModel{
+		judge: `{"keep":[{"chunk_id":11,"why":"answers"},{"chunk_id":22,"why":"answers"}]}`,
+		write: `{"intro":"These works differ [11][22].","works":[` +
+			`{"chunk_id":11,"text":"The book explains the river [11]."},` +
+			`{"chunk_id":22,"text":"The article argues the opposite [22]."}],` +
+			`"contradictions":[{"claim_a":"The river rose.","evidence_a":[11],"claim_b":"The river fell.","evidence_b":[22],"note":"Scale"}],` +
+			`"open_questions":["Which gauge settles the dispute?"]}`,
+	}
+	reports := &reportMem{}
+	svc, _, _ := simpleService(t, mdl, ret, reports)
+	if _, err := svc.Start(context.Background(), "owner", nil, false, "What explains the river?", simpleRetrievalMethod); err != nil {
+		t.Fatal(err)
+	}
+	rep := reports.last
+	if len(rep.Contradictions) != 1 {
+		t.Fatalf("contradictions = %+v, want 1", rep.Contradictions)
+	}
+	if rep.Contradictions[0].ClaimA != "The river rose." || rep.Contradictions[0].ClaimB != "The river fell." {
+		t.Fatalf("contradiction = %+v", rep.Contradictions[0])
+	}
+	if len(rep.OpenQuestions) != 1 || rep.OpenQuestions[0] != "Which gauge settles the dispute?" {
+		t.Fatalf("open questions = %+v", rep.OpenQuestions)
+	}
+}
+
 func TestSimpleRetrievalDropsRejectedWork(t *testing.T) {
 	ret := &simpleRetriever{hits: []search.Hit{
 		simpleHit(11, "book", "River Book"),
@@ -372,8 +402,8 @@ func TestSimpleRetrievalDoesNotRunForOtherMathods(t *testing.T) {
 	if view.State != string(AwaitingReview) {
 		t.Fatalf("state = %s, want awaiting_review", view.State)
 	}
-	if mdl.calls != 2 {
-		t.Fatalf("planner called %d times, want the plan call and one focus rationale call", mdl.calls)
+	if mdl.calls != 1 {
+		t.Fatalf("planner called %d times, want only the plan call when no focus candidates match", mdl.calls)
 	}
 	if len(turns.turns) != 1 || turns.turns[0].Kind != store.MessageKindResearchPlan {
 		t.Fatalf("turns = %+v, want a plan turn and no report", turns.turns)

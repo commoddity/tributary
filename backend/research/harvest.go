@@ -155,6 +155,7 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 		}
 		subs = scoped
 	}
+	totalQuestions := len(subs)
 	if len(d.Gaps) > 0 {
 		subs = make([]SubQuestion, 0, len(d.Gaps))
 		for i, gap := range d.Gaps {
@@ -174,6 +175,10 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 	g, gctx := errgroup.WithContext(runCtx)
 	if cfg.Concurrency > 0 {
 		g.SetLimit(cfg.Concurrency)
+	}
+	for i := range subs {
+		subs[i].Index = i + 1
+		subs[i].Total = totalQuestions
 	}
 	for _, sub := range subs {
 		if alreadyDone(sub) {
@@ -197,6 +202,7 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 				if d.Emit != nil {
 					d.Emit("progress", map[string]any{
 						"job_id": job.ID.String(), "sub_question": sub.ID, "failed": true, "text": sub.Text,
+						"sub_question_text": sub.Text, "sub_question_index": sub.Index, "sub_question_total": sub.Total,
 					})
 				}
 				return nil
@@ -209,7 +215,8 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 			if d.Emit != nil {
 				d.Emit("progress", map[string]any{
 					"job_id": job.ID.String(), "sub_question": sub.ID, "kept": kept, "dropped": dropped,
-					"text": sub.Text,
+					"text": sub.Text, "sub_question_text": sub.Text,
+					"sub_question_index": sub.Index, "sub_question_total": sub.Total,
 				})
 			}
 			mu.Lock()
@@ -246,11 +253,89 @@ func (d HarvestDeps) step(job store.ResearchJob, sub SubQuestion, phase, text st
 	}
 	detail := map[string]any{
 		"job_id": job.ID.String(), "sub_question": sub.ID, "phase": phase, "text": text,
+		"sub_question_text": sub.Text, "sub_question_index": sub.Index, "sub_question_total": sub.Total,
 	}
 	for key, value := range extra {
 		detail[key] = value
 	}
 	d.Emit("progress", detail)
+}
+
+// truncateAtSentence cuts body to maxRunes at the last sentence boundary that fits,
+// falling back to the hard cap only when no boundary exists.
+func truncateAtSentence(body string, maxRunes int) string {
+	runes := []rune(body)
+	if len(runes) <= maxRunes {
+		return body
+	}
+	for i := maxRunes - 1; i >= 0; i-- {
+		switch runes[i] {
+		case '.', '!', '?':
+			return string(runes[:i+1])
+		}
+	}
+	return string(runes[:maxRunes])
+}
+
+// readingPassages is the short preview a live reading card shows: the work's
+// title and authors and the opening of each passage, capped so a status event
+// stays small on the wire.
+func readingPassages(chosen []search.Hit, texts map[int64]string) []map[string]any {
+	const maxPassages = 3
+	const maxChars = 1200
+	out := make([]map[string]any, 0, maxPassages)
+	seenChunk := map[int64]bool{}
+	perWork := map[string][]search.Hit{}
+	order := make([]string, 0, len(chosen))
+	for _, hit := range chosen {
+		if len(hit.ChunkIDs) > 0 && seenChunk[hit.ChunkIDs[0]] {
+			continue
+		}
+		if len(hit.ChunkIDs) > 0 {
+			seenChunk[hit.ChunkIDs[0]] = true
+		}
+		key := strings.ToLower(strings.TrimSpace(hit.Title))
+		if _, seen := perWork[key]; !seen {
+			order = append(order, key)
+		}
+		perWork[key] = append(perWork[key], hit)
+	}
+	var picked []search.Hit
+	for depth := 0; len(picked) < maxPassages; depth++ {
+		added := false
+		for _, key := range order {
+			if depth >= len(perWork[key]) {
+				continue
+			}
+			picked = append(picked, perWork[key][depth])
+			added = true
+			if len(picked) == maxPassages {
+				break
+			}
+		}
+		if !added {
+			break
+		}
+	}
+	for _, hit := range picked {
+		body := hit.Passage
+		if len(hit.ChunkIDs) > 0 {
+			if text := texts[hit.ChunkIDs[0]]; strings.TrimSpace(text) != "" {
+				body = text
+			}
+		}
+		body = strings.Join(strings.Fields(body), " ")
+		if body == "" {
+			continue
+		}
+		body = truncateAtSentence(body, maxChars)
+		entry := map[string]any{"title": strings.TrimSpace(hit.Title), "text": body}
+		if authors := hit.Authors; len(authors) > 0 {
+			entry["authors"] = authors
+		}
+		out = append(out, entry)
+	}
+	return out
 }
 
 // titlesOf names the distinct works a set of passages came from, for a status
@@ -645,10 +730,13 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 	if len(chosen) == 0 {
 		return 0, 0, nil
 	}
+	texts := d.chunkTexts(ctx, chosen)
 	d.step(job, sub, "reading", fmt.Sprintf("Reading %d %s: %s",
 		len(chosen), plural(len(chosen), "passage", "passages"), titlesOf(chosen)),
-		map[string]any{"reading": len(chosen), "works": titlesOf(chosen)})
-	texts := d.chunkTexts(ctx, chosen)
+		map[string]any{
+			"reading": len(chosen), "works": titlesOf(chosen),
+			"passages": readingPassages(chosen, texts),
+		})
 	prompt := readPrompt(base, job, sub, method, glossary, chosen, d.StandingQuestion, texts)
 	readStarted := time.Now().UTC()
 	answer, err := d.Model.Generate(ctx, model.GenerateRequest{
@@ -909,14 +997,14 @@ const (
 	scopedMaxToolCalls      = 6
 )
 
-// extraWorkCandidates is the window for one selected work, small enough that twelve cannot crowd out the corpus.
+// extraWorkCandidates is the window for one selected work, small enough that 32 cannot crowd out the corpus.
 const extraWorkCandidates = 3
 
 // shortlistClip is how much of each passage stage one shows.
 const shortlistClip = 700
 
 // shortlistBudget bounds the passage text in one shortlist prompt, in characters.
-const shortlistBudget = 12_000
+const shortlistBudget = 24_000
 
 // readBudget bounds the passage text in one stage-two prompt, in characters.
 const readBudget = 14_000
@@ -1060,9 +1148,6 @@ func writeContext(b *strings.Builder, job store.ResearchJob, sub SubQuestion, me
 	}
 }
 
-// parseChunkIDs reads the shortlist answer, taking a truncated array's completed
-// ids and ignoring any the search did not return, so the model cannot introduce
-// a passage.
 func parseChunkIDs(raw string, visible map[int64]search.Hit) []search.Hit {
 	out := make([]search.Hit, 0, maxReadPerTurn)
 	for _, id := range chunkIDsIn(raw) {
@@ -1143,8 +1228,6 @@ func numberEnded(body string, offset int64) bool {
 // maxReadPerTurn bounds stage two, so one turn cannot send a whole book.
 const maxReadPerTurn = 4
 
-// parseEvidence reads the model's JSON array. An answer that is not the array
-// is a dropped turn, not a fatal error, because the loop is bounded anyway.
 func parseEvidence(raw string) ([]evidenceItem, error) {
 	start := strings.Index(raw, "[")
 	end := strings.LastIndex(raw, "]")

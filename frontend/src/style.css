@@ -289,31 +289,25 @@ body {
   );
 }
 
-/* One segment travelling the track, so a planning step shows motion. */
-.progress-sweep {
-  animation: progress-sweep 1.4s ease-in-out infinite;
+/* A soft breathing track, so an unknown-length phase still shows motion without a
+   bar that runs to the edge and snaps back to the start. */
+.progress-pulse {
+  animation: progress-pulse 2.4s ease-in-out infinite;
 }
 
-@keyframes progress-sweep {
-  0% {
-    left: 0;
-    opacity: 0.35;
+@keyframes progress-pulse {
+  0%, 100% {
+    opacity: 0.28;
   }
   50% {
-    opacity: 1;
-  }
-  100% {
-    left: calc(100% - 33.333%);
-    opacity: 0.35;
+    opacity: 0.85;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .progress-sweep {
+  .progress-pulse {
     animation: none;
-    left: 0;
-    width: 100%;
-    opacity: 0.5;
+    opacity: 0.45;
   }
 }
 
@@ -370,6 +364,23 @@ body {
   animation: start-pulse 1.4s ease-in-out infinite;
 }
 
+/* A slow halo behind the open-threads callout, so it reads as live without competing
+   with the report prose. */
+.gaps-pulse {
+  animation: gaps-pulse 2.6s ease-in-out infinite;
+}
+
+@keyframes gaps-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--color-sky-400) 0%, transparent);
+    border-color: color-mix(in oklch, var(--color-sky-300) 60%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 2px color-mix(in oklch, var(--color-sky-400) 32%, transparent);
+    border-color: color-mix(in oklch, var(--color-sky-400) 85%, transparent);
+  }
+}
+
 /* A method switch swaps the blurb and the bubbles, and the key on each makes Vue remount
    them so this replays. Fade only: a rise into place read as a pop, and the reader is
    changing a selection, not receiving something new. */
@@ -398,16 +409,56 @@ body {
 }
 
 .plan-reveal-block {
-  animation: plan-reveal 420ms ease-out both;
+  animation: plan-reveal 2184ms ease-out both;
+}
+
+/* A revealed message is tagged data-reveal-item="false" until the reveal
+   driver uncovers each unit top to bottom. Each unit's words type in one by
+   one with the same staggered rise the status terminal uses. */
+[data-reveal-item='false'] {
+  visibility: hidden;
+}
+
+[data-reveal-item='true'][data-reveal-anim='unit'] {
+  animation: reveal-word-in 170ms ease-out both;
+}
+
+.reveal-word {
+  display: inline;
+}
+
+.reveal-word[data-reveal-word='false'] {
+  visibility: hidden;
+}
+
+.reveal-word[data-reveal-word='true'] {
+  animation: reveal-word-in 170ms ease-out both;
+}
+
+@keyframes reveal-word-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .action-label-fade,
   .action-select-pop,
   .start-pulse,
+  .gaps-pulse,
   .example-swap,
   .plan-reveal-block,
   .reader-fade {
+    animation: none;
+  }
+
+  .reveal-word[data-reveal-word='true'],
+  [data-reveal-item='true'][data-reveal-anim='unit'] {
     animation: none;
   }
 }

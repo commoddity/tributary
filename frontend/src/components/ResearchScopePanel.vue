@@ -7,13 +7,12 @@ import MethodBadge from '@/components/MethodBadge.vue'
 import MethodPicker from '@/components/MethodPicker.vue'
 import ResearchDock from '@/components/ResearchDock.vue'
 import ScopeWorksControl from '@/components/ScopeWorksControl.vue'
-import WorksSearchDialog from '@/components/WorksSearchDialog.vue'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { kindLabel, kindPillActiveClass } from '@/lib/kind-label'
 import { dayOf, rangeBounds, rangeProblem } from '@/lib/date-range'
 import type { Day } from '@/lib/date-range'
-import type { ResearchMethod, SourceOption } from '@/lib/research'
+import type { ResearchMethod } from '@/lib/research'
 import { newsModeOf, scopeSummary, type NewsMode } from '@/lib/scope-summary'
 
 type KindCount = { kind: string; count: number }
@@ -56,6 +55,11 @@ const props = withDefaults(defineProps<{
   works: string[]
   /** workKinds is each chosen work's media type, when the view knows it. */
   workKinds?: Record<string, string>
+  /** worksDraft is the view's shared works draft; when provided the sidebar and this
+   * panel edit the same list and Save commits it with the rest. */
+  worksDraft?: string[]
+  /** workKindsDraft is the view's shared media-kind map for worksDraft. */
+  workKindsDraft?: Record<string, string>
   /** focusOnly is the saved answer to whether the named works are the whole shelf. */
   focusOnly?: boolean
   /** allTime is the saved answer to the timeline's date question: no period chosen. */
@@ -63,12 +67,6 @@ const props = withDefaults(defineProps<{
   /** publishedAfter and publishedBefore are the saved period's bounds, ISO 8601. */
   publishedAfter?: string
   publishedBefore?: string
-  sourceResults?: SourceOption[]
-  sourceSearching?: boolean
-  /** sourceTotal is every match excluding the works already chosen. */
-  sourceTotal?: number
-  /** sourceMatched counts every match, including works the reader already chose. */
-  sourceMatched?: number
   /** open is the view's, because an open panel disables the composer beside it. */
   open?: boolean
   /** staging collects a draft with Save and Discard; thread shows a job's own scope. */
@@ -87,12 +85,10 @@ const props = withDefaults(defineProps<{
   open: false,
   busy: false,
   lineInFooter: false,
-  sourceResults: () => [],
-  sourceSearching: false,
-  sourceTotal: 0,
-  sourceMatched: 0,
   threadScope: undefined,
   workKinds: () => ({}),
+  worksDraft: undefined,
+  workKindsDraft: undefined,
   focusOnly: false,
   allTime: true,
   publishedAfter: '',
@@ -108,10 +104,12 @@ const emit = defineEmits<{
   /** line is the collapsed sentence, so an owner that shows it beside the action reads
    * the same string rather than recomputing it and drifting. */
   (e: 'line', value: string): void
-  /** searchSources carries the kinds the dialog's filter holds, so the server can
-   * confine the search rather than the client discarding hits after the fact, and the
-   * page the reader asked for. */
-  (e: 'searchSources', query: string, kinds: string[], page: number): void
+  /** browseSources asks the view to open the right-side Search/Browse panel for setup. */
+  (e: 'browseSources'): void
+  /** worksDraft carries the panel's staged works choices so the sidebar and the setup
+   * panel can hold one draft. */
+  (e: 'update:worksDraft', works: string[]): void
+  (e: 'update:workKindsDraft', kinds: Record<string, string>): void
 }>()
 
 /** expanded is the panel's own state, mirrored to `open` so a view can disable the
@@ -182,10 +180,32 @@ const requiredUnmet = computed(() => {
 const draftMethod = ref(props.method)
 const draftKinds = ref<string[]>([...props.selectedKinds])
 const draftNews = ref<NewsMode>(props.newsMode)
-const draftWorks = ref<string[]>([...props.works])
-/** draftKindsByWork remembers each picked work's media type, which a deselected
+const localWorks = ref<string[]>([...props.works])
+/** localWorkKinds remembers each picked work's media type, which a deselected
  * pill silently invalidates. Only works picked in this panel are known. */
-const draftWorkKinds = ref<Record<string, string>>({ ...props.workKinds })
+const localWorkKinds = ref<Record<string, string>>({ ...props.workKinds })
+/** draftWorks reads the view's shared draft when the owner supplies it, so picks
+ * from the sidebar land here too, and falls back to the local draft on its own. */
+const draftWorks = computed<string[]>({
+  get: () => props.worksDraft ?? localWorks.value,
+  set: (next) => {
+    if (props.worksDraft !== undefined) {
+      emit('update:worksDraft', next)
+      return
+    }
+    localWorks.value = next
+  },
+})
+const draftWorkKinds = computed<Record<string, string>>({
+  get: () => props.workKindsDraft ?? localWorkKinds.value,
+  set: (next) => {
+    if (props.workKindsDraft !== undefined) {
+      emit('update:workKindsDraft', next)
+      return
+    }
+    localWorkKinds.value = next
+  },
+})
 /** draftFocusOnly is whether the chosen works are the whole shelf rather than an
  * addition to it. The difference is the search's reach, so it is the reader's answer
  * and not a property of the method. */
@@ -220,12 +240,14 @@ function adopt() {
   draftMethod.value = props.method
   draftKinds.value = [...props.selectedKinds]
   draftNews.value = props.journalismCount === 0 ? 'all' : props.newsMode
-  draftWorks.value = [...props.works]
-  draftWorkKinds.value = { ...props.workKinds }
+  localWorks.value = [...props.works]
+  localWorkKinds.value = { ...props.workKinds }
   draftFocusOnly.value = props.focusOnly
   draftAllTime.value = props.allTime
   draftFrom.value = dayOf(props.publishedAfter)
   draftTo.value = dayOf(props.publishedBefore)
+  if (props.worksDraft !== undefined) emit('update:worksDraft', [...props.works])
+  if (props.workKindsDraft !== undefined) emit('update:workKindsDraft', { ...props.workKinds })
 }
 
 watch(
@@ -346,27 +368,9 @@ const kindsStatus = computed(() => {
   return labels.join(', ')
 })
 
-/** sourceQuery is what the reader typed; the works dialog owns it now. */
-const worksOpen = ref(false)
-
-/** searchWorks asks the view for one page, narrowed by the kinds the reader kept. */
-function searchWorks(query: string, page: number) {
-  if (query.trim() !== '') emit('searchSources', query, [...shownKinds.value], page)
-}
-
-function addWork(option: SourceOption) {
-  const title = option.title.trim()
-  if (title === '' || draftWorks.value.includes(title)) return
-  draftWorks.value = [...draftWorks.value, title]
-  if (option.kind) {
-    draftWorkKinds.value = { ...draftWorkKinds.value, [title]: option.kind }
-  }
-}
-
-function removeWork(title: string) {
-  draftWorks.value = draftWorks.value.filter((work) => work !== title)
-  const { [title]: _gone, ...rest } = draftWorkKinds.value
-  draftWorkKinds.value = rest
+/** openBrowse asks the view to open the right-side Search/Browse panel for setup. */
+function openBrowse() {
+  emit('browseSources')
 }
 
 /**
@@ -403,11 +407,6 @@ const dropWarning = computed(() => {
   const noun = droppedByKind.value.length === 1 ? 'work' : 'works'
   return `${droppedByKind.value.length} chosen ${noun} will be removed: ${types} are deselected.`
 })
-
-/** setKinds is the dialog's filter writing through to the setup's own choice. */
-function setKinds(kinds: string[]) {
-  draftKinds.value = kinds
-}
 
 watch(
   blocked,
@@ -577,7 +576,7 @@ function chooseMethod(name: string) {
           :busy="busy"
           @update:works="draftWorks = $event"
           @update:focus-only="draftFocusOnly = $event"
-          @choose="worksOpen = true"
+          @choose="openBrowse"
         />
       </div>
 
@@ -663,7 +662,7 @@ function chooseMethod(name: string) {
         :busy="busy"
         @update:works="draftWorks = $event"
         @update:focus-only="draftFocusOnly = $event"
-        @choose="worksOpen = true"
+        @choose="openBrowse"
       />
 
       <p v-if="blocked !== ''" class="text-destructive text-xs" role="status" data-testid="scope-panel-blocked">
@@ -714,25 +713,6 @@ function chooseMethod(name: string) {
       destructive
       confirm-testid="scope-discard-confirm"
       @confirm="discard"
-    />
-
-    <!-- Search lives in its own dialog rather than in the panel: a live search that
-         grows the panel moves every control below it on each keystroke. -->
-    <WorksSearchDialog
-      v-model:open="worksOpen"
-      :kinds="kinds"
-      :selected-kinds="shownKinds"
-      :works="shownWorks"
-      :source-results="sourceResults"
-      :searching="sourceSearching"
-      :source-total="sourceTotal"
-      :source-matched="sourceMatched"
-      :required="worksMode === 'filter'"
-      label="Include specific sources"
-      @update:selected-kinds="setKinds"
-      @add-work="addWork"
-      @remove-work="removeWork"
-      @search="searchWorks"
     />
   </ResearchDock>
 </template>

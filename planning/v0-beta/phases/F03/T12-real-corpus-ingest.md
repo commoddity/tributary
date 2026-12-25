@@ -105,4 +105,4 @@ T12 has a local, reversible part (documented backup/restore and guarded ingest t
 
 ### Out of scope
 
-- F03 proof queries/research/clarify (T13), SSH tunnel/VPS (F07), deleting or managing the real corpus contents in the repo.
+- F03 proof queries/research/clarify (T13), SSH tunnel/VPS (F08), deleting or managing the real corpus contents in the repo.

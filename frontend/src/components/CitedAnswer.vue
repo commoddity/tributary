@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, provide } from 'vue'
-import { CopyIcon } from '@lucide/vue'
+import { computed, onBeforeUnmount, provide, ref, toRef } from 'vue'
 
 import { MessageResponse } from '@/components/ai-elements/message'
+import { useTopDownReveal } from '@/composables/useTopDownReveal'
 import type { CitationPayload } from '@/lib/api'
 import { citationContextKey, type CitationContext } from '@/lib/citation-context'
 import { worksRead } from '@/lib/citation-display'
@@ -12,11 +12,13 @@ import { splitResearchNotes } from '@/lib/research-notes'
 const props = defineProps<{
   content: string
   citations: CitationPayload[]
+  reveal?: boolean
 }>()
 
 const emit = defineEmits<{
   open: [citation: CitationPayload]
-  copy: []
+  'reveal-tick': []
+  'reveal-done': []
 }>()
 
 const split = computed(() => splitResearchNotes(props.content))
@@ -24,21 +26,33 @@ const linked = computed(() => linkCitationMarkers(split.value.body))
 const works = computed(() => worksRead(props.citations))
 
 const context: CitationContext = {
-  citations: props.citations,
+  get citations() {
+    return props.citations
+  },
   open: (citation) => emit('open', citation),
 }
 
 provide(citationContextKey, context)
+
+const root = ref<HTMLElement | null>(null)
+const revealEnabled = toRef(() => props.reveal === true)
+
+const { revealing } = useTopDownReveal(
+  revealEnabled,
+  root,
+  () => emit('reveal-tick'),
+  () => emit('reveal-done'),
+)
+
+onBeforeUnmount(() => {
+  for (const block of root.value?.querySelectorAll<HTMLElement>('[data-reveal-item]') ?? []) {
+    block.dataset.revealItem = 'true'
+  }
+})
 </script>
 
 <template>
-  <div class="min-w-0">
-    <!-- The works the answer drew on, shown before the answer itself.
-         It was one run-on line of names joined by dots, which read as the start of
-         the response and was unreadable at seventeen works. It is context, not the
-         answer, so it gets its own quiet panel: a distinct background and border
-         set it apart from the prose that follows. A disclosure keeps it out of the
-         way once the reader has seen it. -->
+  <div ref="root" class="min-w-0" :class="revealing ? 'answer-reveal' : ''">
     <details
       v-if="works.length > 0"
       data-testid="works-read"
@@ -55,37 +69,18 @@ provide(citationContextKey, context)
       </ul>
     </details>
     <MessageResponse :content="linked" />
-  </div>
 
-  <!-- The caveat closes the answer and so must sit above the copy row: an action
-       under a paragraph that is still arguing reads as the end of the answer. Same
-       quiet panel as the cited-works block, because it is context about the prose
-       rather than a second answer. -->
-  <div
-    v-if="split.notes.length > 0"
-    data-testid="research-notes"
-    class="border-border bg-muted/40 mt-4 space-y-2 rounded-md border px-3 py-2"
-  >
-    <MessageResponse
-      v-for="(note, index) in split.notes"
-      :key="index"
-      :content="linkCitationMarkers(`${note.kind === 'limit' ? 'Limit' : 'Disagreement'}. ${note.text}`)"
-      class="text-sm"
-    />
-  </div>
-
-  <!-- Copy belongs to this answer, not to the conversation: it copies the text
-       above it. The source list lives in the dock above the prompt, because a
-       reader checking a claim needs it at any scroll position. -->
-  <div class="mt-3 flex items-center gap-2">
-    <button
-      type="button"
-      class="hover:bg-muted text-muted-foreground hover:text-foreground rounded-md border p-1.5"
-      aria-label="Copy answer"
-      title="Copy"
-      @click="emit('copy')"
+    <div
+      v-if="split.notes.length > 0"
+      data-testid="research-notes"
+      class="border-border bg-muted/40 mt-4 space-y-2 rounded-md border px-3 py-2"
     >
-      <CopyIcon aria-hidden="true" class="size-3.5" />
-    </button>
+      <MessageResponse
+        v-for="(note, index) in split.notes"
+        :key="index"
+        :content="linkCitationMarkers(`${note.kind === 'limit' ? 'Limit' : 'Disagreement'}. ${note.text}`)"
+        class="text-sm"
+      />
+    </div>
   </div>
 </template>

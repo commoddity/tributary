@@ -3,6 +3,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { useBrowseState } from '@/composables/useBrowseState'
 import { useSourcePane } from '@/composables/useSourcePane'
 import { setToken } from '@/lib/api'
 import { resetSession } from '@/lib/session'
@@ -86,6 +87,16 @@ async function mountChat() {
 describe('ChatView', () => {
   afterEach(() => {
     useSourcePane().close()
+    const browse = useBrowseState()
+    browse.documents.value = []
+    browse.total.value = 0
+    browse.page.value = 0
+    browse.kind.value = ''
+    browse.query.value = ''
+    browse.resolvedFocus.value = {}
+    browse.relevanceActive.value = false
+    browse.userClearedRelevance.value = false
+    browse.userEditedQuery.value = false
     resetSession()
     vi.unstubAllGlobals()
   })
@@ -371,9 +382,12 @@ describe('ChatView', () => {
       const target = String(url)
       if (target.startsWith('/v1/runtime')) return runtimeResponse()
       if (target.startsWith('/v1/facets')) return facetsResponse()
-      if (target.startsWith('/v1/research/sources')) {
+      if (target.startsWith('/v1/documents')) {
         return new Response(JSON.stringify({
-          sources: [{ id: 7, title: 'How Europe Underdeveloped Africa', kind: 'book', year: 1972 }],
+          documents: [{ id: 7, title: 'How Europe Underdeveloped Africa', kind: 'book', year: 1972 }],
+          total: 1,
+          page: 1,
+          resolved: [],
         }), { status: 200, headers: { 'Content-Type': 'application/json' } })
       }
       if (target.startsWith('/v1/research/methods')) {
@@ -397,17 +411,10 @@ describe('ChatView', () => {
     ;(document.querySelector('[data-testid="scope-choose-works"]') as HTMLElement).click()
     await flushPromises()
 
-    const search = document.querySelector('[data-testid="works-dialog-search"]') as HTMLInputElement
-    search.value = 'underdeveloped'
-    search.dispatchEvent(new Event('input'))
-    await flushPromises()
-    ;(document.querySelector('[data-testid="works-dialog-search-button"]') as HTMLElement).click()
     await vi.waitFor(() => {
-      expect(document.querySelector('[data-testid="works-dialog-result"]')).not.toBeNull()
+      expect(document.querySelector('[data-testid="document-card-focus"]')).not.toBeNull()
     })
-    ;(document.querySelector('[data-testid="works-dialog-result"]') as HTMLElement).click()
-    await flushPromises()
-    ;(document.querySelector('[data-testid="works-dialog-done"]') as HTMLElement).click()
+    ;(document.querySelector('[data-testid="document-card-focus"]') as HTMLElement).click()
     await flushPromises()
     ;(document.querySelector('[data-testid="scope-save"]') as HTMLElement).click()
     await flushPromises()
@@ -425,6 +432,145 @@ describe('ChatView', () => {
     wrapper.unmount()
   })
 
+  it('passes the chosen method, scope and works to the planning status call', async () => {
+    stubStorage()
+    const statusBodies: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const target = String(url)
+      if (target.startsWith('/v1/runtime')) return runtimeResponse()
+      if (target.startsWith('/v1/facets')) return facetsResponse()
+      if (target === '/v1/research/status' && (init?.method ?? 'GET') === 'POST') {
+        statusBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
+        return new Response(JSON.stringify({ flavour: ['Weighing the answer'], flavour_key: 'planning' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (target.startsWith('/v1/research/methods')) {
+        return new Response(JSON.stringify({
+          methods: [{ name: 'literature-review', description: 'Survey the range of positions.', works_mode: 'add' }],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+        return new Response(JSON.stringify({
+          id: 'job-1', question: 'q', state: 'planning', method: 'literature-review',
+          conversation_id: 'c1', plan: {},
+        }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.includes('/v1/research/job-1/events')) return sse([])
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    await wrapper.get('[data-testid="new-research-session"] textarea').setValue('q')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(statusBodies).toHaveLength(1)
+    expect(statusBodies[0]!.question).toBe('q')
+    expect(statusBodies[0]!.method).toBe('literature-review')
+    expect(statusBodies[0]!.news_mode).toBe('all')
+    wrapper.unmount()
+  })
+
+  it('shows the planning status lines while the plan is still drafting', async () => {
+    stubStorage()
+    let releaseResearch: ((value: Response) => void) | undefined
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const target = String(url)
+      if (target.startsWith('/v1/runtime')) return runtimeResponse()
+      if (target.startsWith('/v1/facets')) return facetsResponse()
+      if (target === '/v1/research/status' && (init?.method ?? 'GET') === 'POST') {
+        return new Response(JSON.stringify({
+          flavour: [
+            'Weighing whether Belt and Road terms bind recipient governments',
+            'Separating official BRI aims from the debts recipients describe',
+          ],
+          flavour_key: 'planning',
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.startsWith('/v1/research/methods')) {
+        return new Response(JSON.stringify({
+          methods: [{ name: 'literature-review', description: 'Survey the range of positions.', works_mode: 'add' }],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+        return new Promise<Response>((resolve) => {
+          releaseResearch = resolve
+        })
+      }
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    await wrapper.get('[data-testid="new-research-session"] textarea').setValue(
+      'What is the Belt and Road Initiative, and how do recipient countries describe its terms?',
+    )
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    await vi.waitFor(() => {
+      expect(wrapper.get('[data-testid="research-flow-flavour"]').text()).toContain(
+        'Weighing whether Belt and Road terms bind recipient governments',
+      )
+    }, { timeout: 4000 })
+    expect(wrapper.get('[data-testid="research-flow-flavour"]').text()).not.toContain('Initializing')
+    releaseResearch?.(new Response(JSON.stringify({
+      id: 'job-1',
+      question: 'What is the Belt and Road Initiative, and how do recipient countries describe its terms?',
+      state: 'awaiting_review',
+      method: 'literature-review',
+      conversation_id: 'c1',
+      plan: {},
+    }), { status: 201, headers: { 'Content-Type': 'application/json' } }))
+    wrapper.unmount()
+  })
+
+  it('does not leave planning flavour stuck on Initializing when status generation fails', async () => {
+    stubStorage()
+    let releaseResearch: ((value: Response) => void) | undefined
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const target = String(url)
+      if (target.startsWith('/v1/runtime')) return runtimeResponse()
+      if (target.startsWith('/v1/facets')) return facetsResponse()
+      if (target === '/v1/research/status' && (init?.method ?? 'GET') === 'POST') {
+        return new Response(JSON.stringify({ flavour: ['Initializing...'], flavour_key: 'planning' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (target.startsWith('/v1/research/methods')) {
+        return new Response(JSON.stringify({
+          methods: [{ name: 'literature-review', description: 'Survey the range of positions.', works_mode: 'add' }],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+        return new Promise<Response>((resolve) => {
+          releaseResearch = resolve
+        })
+      }
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    await wrapper.get('[data-testid="new-research-session"] textarea').setValue(
+      'What is the Belt and Road Initiative, and how do recipient countries describe its terms?',
+    )
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    await vi.waitFor(() => {
+      const flavour = wrapper.get('[data-testid="research-flow-flavour"]').text()
+      expect(flavour).not.toContain('Initializing')
+      expect(flavour.length).toBeGreaterThan(8)
+    }, { timeout: 4000 })
+    expect(wrapper.get('[data-testid="research-flow-status"]').text()).not.toContain('choosing the relations')
+    expect(wrapper.get('[data-testid="research-flow-status"]').text()).not.toContain('historical moment')
+    releaseResearch?.(new Response(JSON.stringify({
+      id: 'job-1',
+      question: 'What is the Belt and Road Initiative, and how do recipient countries describe its terms?',
+      state: 'awaiting_review',
+      method: 'literature-review',
+      conversation_id: 'c1',
+      plan: {},
+    }), { status: 201, headers: { 'Content-Type': 'application/json' } }))
+    wrapper.unmount()
+  })
+
   it('confines the search when the reader chose only those works', async () => {
     stubStorage()
     const bodies: Record<string, unknown>[] = []
@@ -432,9 +578,12 @@ describe('ChatView', () => {
       const target = String(url)
       if (target.startsWith('/v1/runtime')) return runtimeResponse()
       if (target.startsWith('/v1/facets')) return facetsResponse()
-      if (target.startsWith('/v1/research/sources')) {
+      if (target.startsWith('/v1/documents')) {
         return new Response(JSON.stringify({
-          sources: [{ id: 7, title: 'How Europe Underdeveloped Africa', kind: 'book', year: 1972 }],
+          documents: [{ id: 7, title: 'How Europe Underdeveloped Africa', kind: 'book', year: 1972 }],
+          total: 1,
+          page: 1,
+          resolved: [],
         }), { status: 200, headers: { 'Content-Type': 'application/json' } })
       }
       if (target.startsWith('/v1/research/methods')) {
@@ -458,17 +607,10 @@ describe('ChatView', () => {
     ;(document.querySelector('[data-testid="scope-choose-works"]') as HTMLElement).click()
     await flushPromises()
 
-    const search = document.querySelector('[data-testid="works-dialog-search"]') as HTMLInputElement
-    search.value = 'underdeveloped'
-    search.dispatchEvent(new Event('input'))
-    await flushPromises()
-    ;(document.querySelector('[data-testid="works-dialog-search-button"]') as HTMLElement).click()
     await vi.waitFor(() => {
-      expect(document.querySelector('[data-testid="works-dialog-result"]')).not.toBeNull()
+      expect(document.querySelector('[data-testid="document-card-focus"]')).not.toBeNull()
     })
-    ;(document.querySelector('[data-testid="works-dialog-result"]') as HTMLElement).click()
-    await flushPromises()
-    ;(document.querySelector('[data-testid="works-dialog-done"]') as HTMLElement).click()
+    ;(document.querySelector('[data-testid="document-card-focus"]') as HTMLElement).click()
     await flushPromises()
 
     const only = document.querySelector('[data-testid="scope-focus-only"]') as HTMLElement
@@ -498,12 +640,15 @@ describe('ChatView', () => {
       const target = String(url)
       if (target.startsWith('/v1/runtime')) return runtimeResponse()
       if (target.startsWith('/v1/facets')) return facetsResponse()
-      if (target.startsWith('/v1/research/sources')) {
+      if (target.startsWith('/v1/documents')) {
         return new Response(JSON.stringify({
-          sources: [
+          documents: [
             { id: 7, title: 'How Europe Underdeveloped Africa', kind: 'book', year: 1972 },
             { id: 8, title: 'Class Struggles in Tanzania', kind: 'book', year: 1975 },
           ],
+          total: 2,
+          page: 1,
+          resolved: [],
         }), { status: 200, headers: { 'Content-Type': 'application/json' } })
       }
       if (target.startsWith('/v1/research/methods')) {
@@ -532,22 +677,17 @@ describe('ChatView', () => {
     ;(document.querySelector('[data-testid="scope-choose-works"]') as HTMLElement).click()
     await flushPromises()
 
-    const search = document.querySelector('[data-testid="works-dialog-search"]') as HTMLInputElement
-    search.value = 'underdeveloped'
-    search.dispatchEvent(new Event('input'))
-    await flushPromises()
-    ;(document.querySelector('[data-testid="works-dialog-search-button"]') as HTMLElement).click()
+    const focusButtons = () =>
+      Array.from(document.querySelectorAll('[data-testid="document-card-focus"]')) as HTMLElement[]
     await vi.waitFor(() => {
-      expect(document.querySelector('[data-testid="works-dialog-result"]')).not.toBeNull()
+      expect(focusButtons().length).toBe(2)
     })
-    for (let i = 0; i < 2; i++) {
-      const next = document.querySelector('[data-testid="works-dialog-result"]') as HTMLElement | null
-      expect(next).not.toBeNull()
-      next!.click()
-      await flushPromises()
-    }
-    ;(document.querySelector('[data-testid="works-dialog-done"]') as HTMLElement).click()
+    focusButtons()[0]!.click()
     await flushPromises()
+    expect(focusButtons()[0]!.textContent).toContain('✓ Included')
+    focusButtons()[1]!.click()
+    await flushPromises()
+    expect(focusButtons().filter((button) => button.textContent?.includes('✓ Included'))).toHaveLength(2)
     ;(document.querySelector('[data-testid="scope-save"]') as HTMLElement).click()
     await flushPromises()
 
@@ -1311,6 +1451,8 @@ describe('ChatView', () => {
       expect(wrapper.find('[data-testid="research-status"]').exists()).toBe(false)
       expect(wrapper.find('[data-testid="research-plan-modify-toggle"]').exists()).toBe(true)
       expect(wrapper.find('[data-testid="scope-panel-toggle"]').exists()).toBe(false)
+      expect(wrapper.find('#phase-job-1-plan').exists(), 'the plan phase is anchored').toBe(true)
+      expect(wrapper.find('[data-testid="composer-dock"] [data-testid="reading-card"]').exists()).toBe(false)
 
       released?.()
       await vi.waitFor(() => {
@@ -1324,6 +1466,65 @@ describe('ChatView', () => {
       ).not.toContain('w-[4.75rem]')
       expect(wrapper.find('[data-testid="research-plan-modify-toggle"]').exists()).toBe(false)
       expect(wrapper.find('[data-testid="scope-panel-toggle"]').exists()).toBe(false)
+      expect(wrapper.text()).not.toContain('Here is the plan for')
+      wrapper.unmount()
+    })
+
+    it('shows the chosen method bar in the question panel as soon as the question is submitted', async () => {
+      stubStorage()
+      let releasePost: (() => void) | undefined
+      const postPending = new Promise<void>((resolve) => {
+        releasePost = resolve
+      })
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target.startsWith('/v1/facets')) return facetsResponse()
+        if (target.startsWith('/v1/research/suggestions')) {
+          return new Response(JSON.stringify({
+            pools: {
+              'literature-review': [{ question: 'What subjects are in the corpus?' }],
+              'compare-sources': [{ question: 'Which account leaves out the years?' }],
+            },
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.startsWith('/v1/research/methods')) {
+          return new Response(JSON.stringify({
+            methods: [
+              { name: 'literature-review', description: 'Survey the range of positions.', works_mode: 'add' },
+              { name: 'compare-sources', description: 'Set sources beside each other.', works_mode: 'filter' },
+            ],
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+          await postPending
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'awaiting_review',
+            method: 'compare-sources', conversation_id: 'c1', plan: {},
+          }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/research/job-1/events')) {
+          return new Response(new ReadableStream(), { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+        }
+        if (target.includes('/v1/conversations/c1')) return researchThread(planPayload)
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      const researchMode = wrapper.findAll('button').find((b) => b.text() === 'Research')
+      await researchMode?.trigger('click')
+      await flushPromises()
+      const area = wrapper.get('[data-testid="new-research-session"] textarea')
+      await area.setValue(planPayload.question)
+      await flushPromises()
+      await wrapper.get('[data-testid="start-research"]').trigger('click')
+      await flushPromises()
+
+      const label = wrapper.get('[data-testid="research-question-label"]').text()
+      expect(label).toBe('Literature Review')
+      const toggle = wrapper.get('[data-testid="research-question-toggle"]')
+      expect(toggle.attributes('style')).toContain('--method-')
+      releasePost?.()
       wrapper.unmount()
     })
 
@@ -1370,19 +1571,238 @@ describe('ChatView', () => {
 
       narrate!()
       await vi.waitFor(() => {
-        expect(wrapper.get('[data-testid="research-status-current"]').text())
-          .toContain('catalogue')
+        expect(wrapper.get('[data-testid="research-flow-status"]').text()).toContain('Searching for')
       })
-      const terminal = wrapper.get('[data-testid="research-terminal"]')
-      expect(
-        wrapper.get('[data-testid="composer-dock"]').element.contains(terminal.element),
-        'the live narration sits inside the composer prompt area',
-      ).toBe(true)
-      const current = wrapper.get('[data-testid="research-status-current"]')
-      expect(
-        current.attributes('title'),
-        'the whole sentence is in the title, so the line stays readable',
-      ).toBe('Searching for “land tenure 1867”')
+      expect(wrapper.find('[data-testid="research-terminal"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="research-flow-working-on"]').text().length).toBeGreaterThan(0)
+      wrapper.unmount()
+    })
+
+    it('does not collapse sub-questions when a concurrent sub-question reports progress', async () => {
+      stubStorage()
+      let emit: ((payload: unknown) => void) | undefined
+      const deferredPlan = {
+        ...planPayload,
+        state: 'harvesting',
+        sub_questions: [
+          { id: 'sq1', text: 'How was the colonial economy structured?', rationale: 'A.' },
+          { id: 'sq2', text: 'What did independence change?', rationale: 'B.' },
+          { id: 'sq3', text: 'Why did the boom end?', rationale: 'C.' },
+        ],
+      }
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target.startsWith('/v1/facets')) return facetsResponse()
+        if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'harvesting',
+            method: 'literature-review', conversation_id: 'c1', plan: deferredPlan,
+          }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/research/job-1/events')) {
+          const stream = new ReadableStream({
+            start(controller) {
+              emit = (payload) => controller.enqueue(new TextEncoder().encode(
+                `event: progress\ndata: ${JSON.stringify(payload)}\n\n`,
+              ))
+            },
+          })
+          return new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+        }
+        if (target === '/v1/research/job-1') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'harvesting',
+            method: 'literature-review', conversation_id: 'c1', plan: deferredPlan,
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      const researchMode = wrapper.findAll('button').find((b) => b.text() === 'Research')
+      await researchMode?.trigger('click')
+      const area = wrapper.get('[data-testid="new-research-session"] textarea')
+      await area.setValue(planPayload.question)
+      await wrapper.get('form').trigger('submit')
+      await vi.waitFor(() => {
+        expect(emit, 'the follow stream must be open before it can narrate').toBeTypeOf('function')
+      })
+      emit!({
+        state: 'harvesting',
+        phase: 'reading',
+        text: 'Reading 2 passages.',
+        sub_question: 'sq3',
+        sub_question_index: 3,
+        sub_question_text: 'Why did the boom end?',
+      })
+      await vi.waitFor(() => {
+        expect(wrapper.get('[data-testid="research-flow-working-on"]').text()).toContain('How was the colonial economy structured?')
+      })
+      expect(wrapper.find('[data-testid="research-flow-collapsed-sub-1"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="research-flow-collapsed-sub-2"]').exists()).toBe(false)
+      emit!({
+        sub_question: 'sq1',
+        sub_question_index: 1,
+        sub_question_text: 'How was the colonial economy structured?',
+        kept: 2,
+        dropped: 1,
+        text: 'How was the colonial economy structured?',
+      })
+      await vi.waitFor(
+        () => {
+          expect(wrapper.find('[data-testid="research-flow-collapsed-sub-1"]').exists()).toBe(true)
+        },
+        { timeout: 4000, interval: 100 },
+      )
+      expect(wrapper.find('[data-testid="research-flow-collapsed-sub-2"]').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    it('mounts the reading card above the writing skeleton as passages arrive', async () => {
+      stubStorage()
+      let approved = false
+      let narrate: ((passages: unknown[]) => void) | undefined
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target.startsWith('/v1/facets')) return facetsResponse()
+        if (target.includes('/v1/research/job-1/approve') && (init?.method ?? 'GET') === 'POST') {
+          approved = true
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'harvesting',
+            method: 'literature-review', conversation_id: 'c1', plan: {},
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/research/job-1/events')) {
+          const stream = new ReadableStream({
+            start(controller) {
+              narrate = (passages) => controller.enqueue(new TextEncoder().encode(
+                `event: progress\ndata: ${JSON.stringify({ state: 'harvesting', passages })}\n\n`,
+              ))
+            },
+          })
+          return new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+        }
+        if (target === '/v1/research/job-1') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question,
+            state: approved ? 'harvesting' : 'awaiting_review',
+            method: 'literature-review', conversation_id: 'c1', plan: {},
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/conversations/c1')) return researchThread(planPayload)
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-plan-modify-toggle"]').exists()).toBe(true)
+      })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-plan-start"]').exists()).toBe(true)
+      })
+      await wrapper.get('[data-testid="research-plan-start"]').trigger('click')
+      await vi.waitFor(() => {
+        expect(narrate, 'the follow stream must be open before it can narrate').toBeTypeOf('function')
+      })
+
+      narrate!([{ title: 'The Wretched of the Earth', text: 'A passage to read.', authors: ['F. Fanon'] }])
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-flow-stack"]').exists()).toBe(true)
+      })
+      await vi.waitFor(() => {
+        expect(wrapper.get('[data-testid="research-flow-reading"]').text()).toContain('A passage to read.')
+      })
+      expect(wrapper.find('[data-testid="reading-card"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="composer-dock"] [data-testid="research-flow-reading"]').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    it('collapses both side panels when research starts from the plan', async () => {
+      stubStorage()
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target.startsWith('/v1/facets')) return facetsResponse()
+        if (target.includes('/v1/research/job-1/approve') && (init?.method ?? 'GET') === 'POST') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'harvesting',
+            method: 'literature-review', conversation_id: 'c1', plan: {},
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/research/job-1/events')) {
+          return new Response(new ReadableStream(), { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+        }
+        if (target === '/v1/research/job-1') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'awaiting_review',
+            method: 'literature-review', conversation_id: 'c1', plan: {},
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/conversations/c1')) return researchThread(planPayload)
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-plan-start"]').exists()).toBe(true)
+      })
+      expect(wrapper.find('[data-testid="sidebar-panel"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="source-panel"]').exists()).toBe(true)
+      await wrapper.get('[data-testid="research-plan-start"]').trigger('click')
+      await flushPromises()
+
+      expect(wrapper.find('[data-testid="sidebar-panel"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="source-panel"]').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    it('switches to the progress flow before the approve request returns', async () => {
+      stubStorage()
+      let releaseApprove: (() => void) | undefined
+      const approvePending = new Promise<void>((resolve) => {
+        releaseApprove = resolve
+      })
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target.startsWith('/v1/facets')) return facetsResponse()
+        if (target.includes('/v1/research/job-1/approve') && (init?.method ?? 'GET') === 'POST') {
+          await approvePending
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'harvesting',
+            method: 'literature-review', conversation_id: 'c1', plan: {},
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/research/job-1/events')) {
+          return new Response(new ReadableStream(), { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+        }
+        if (target === '/v1/research/job-1') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'awaiting_review',
+            method: 'literature-review', conversation_id: 'c1', plan: {},
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/conversations/c1')) return researchThread(planPayload)
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-plan-start"]').exists()).toBe(true)
+      })
+      await wrapper.get('[data-testid="research-plan-start"]').trigger('click')
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-flow-stack"]').exists()).toBe(true)
+      })
+      releaseApprove?.()
+      await vi.waitFor(() => {
+        expect(wrapper.text()).toContain('Reading the corpus')
+      })
       wrapper.unmount()
     })
 
@@ -1653,6 +2073,56 @@ describe('ChatView', () => {
       second.unmount()
     })
 
+    it('keeps actor concepts out of the sidebar focus works list', async () => {
+      stubStorage()
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target.startsWith('/v1/facets')) return facetsResponse()
+        if (target.startsWith('/v1/documents')) {
+          return new Response(JSON.stringify({
+            documents: [{ id: 7, title: 'Over a decade of war in Yemen', kind: 'article' }],
+            total: 1,
+            page: 1,
+            resolved: [],
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target === '/v1/research/job-1') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'awaiting_review',
+            method: 'literature-review', conversation_id: 'c1', plan_revision: 1,
+            plan: { version: 'v1', method: 'literature-review', concepts: [], relations: [], sub_questions: planPayload.sub_questions },
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/conversations/c1')) {
+          return researchThread({
+            ...planPayload,
+            concepts: [
+              ...(planPayload.concepts ?? []),
+              { id: 'a1', term: 'Ansar Allah (Houthi movement)', kind: 'actor' },
+              { id: 'w1', term: 'Over a decade of war in Yemen', kind: 'work' },
+            ],
+            works: [],
+            focus_suggestions: { books: [], articles: [], none_reason: 'No suggestions.' },
+          })
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-plan"]').exists()).toBe(true)
+      })
+      await wrapper.get('[data-testid="research-plan-card-browse-works"]').trigger('click')
+      await flushPromises()
+      const added = wrapper.find('[data-testid="browse-added-focus-section"]')
+      expect(added.exists()).toBe(true)
+      expect(added.text()).toContain('Over a decade of war in Yemen')
+      expect(added.text()).not.toContain('Ansar Allah (Houthi movement)')
+      wrapper.unmount()
+    })
+
     it('stages the focus-only switch from the plan card and saves it with the plan', async () => {
       stubStorage()
       const bodies: Record<string, unknown>[] = []
@@ -1704,6 +2174,57 @@ describe('ChatView', () => {
         expect(bodies).toHaveLength(1)
       })
       expect((bodies[0]!.plan as { focus_only?: boolean }).focus_only).toBe(true)
+      wrapper.unmount()
+    })
+
+    it('groups an article added from the sidebar under Articles', async () => {
+      stubStorage()
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target.startsWith('/v1/facets')) return facetsResponse()
+        if (target.startsWith('/v1/documents')) {
+          return new Response(JSON.stringify({
+            documents: [{ id: 9, title: 'Yemen // The Silent War – A Divided Country', kind: 'article' }],
+            total: 1,
+            page: 1,
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target === '/v1/research/job-1') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'awaiting_review',
+            method: 'literature-review', conversation_id: 'c1', plan_revision: 1,
+            plan: { version: 'v1', method: 'literature-review', concepts: [], relations: [], sub_questions: planPayload.sub_questions },
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/conversations/c1')) {
+          return researchThread({
+            ...planPayload,
+            works: [],
+            focus_suggestions: { books: [], articles: [], none_reason: 'No suggestions.' },
+          })
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-plan-card-browse-works"]').exists()).toBe(true)
+      })
+      await wrapper.get('[data-testid="research-plan-card-browse-works"]').trigger('click')
+      await flushPromises()
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="document-card-focus"]').exists()).toBe(true)
+      })
+      await wrapper.get('[data-testid="document-card-focus"]').trigger('click')
+      await flushPromises()
+
+      expect(wrapper.get('[data-testid="research-plan-works-articles"]').text()).toContain(
+        'Yemen // The Silent War – A Divided Country',
+      )
+      expect(wrapper.find('[data-testid="research-plan-works-books"]').exists()).toBe(false)
+      expect(localStorage.getItem('tributary.plan_staged.job-1')).toContain('"article"')
       wrapper.unmount()
     })
 
@@ -1843,8 +2364,10 @@ describe('ChatView', () => {
         expect(wrapper.find('[data-testid="research-report"]').exists()).toBe(true)
       })
 
-      const clarifyAction = wrapper.find('[data-testid="follow-up-action-clarify"]')
+      const clarifyAction = wrapper.find('[data-testid="follow-up-action-further"]')
       expect(clarifyAction?.attributes('aria-checked')).toBe('true')
+      await wrapper.get('[data-testid="follow-up-action-clarify"]').trigger('click')
+      expect(wrapper.get('[data-testid="follow-up-action-clarify"]').attributes('aria-checked')).toBe('true')
 
       const area = wrapper.get('textarea[placeholder*="follow-up"]')
       await area.setValue('What does rupture mean here?')

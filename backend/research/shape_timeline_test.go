@@ -1,6 +1,7 @@
 package research
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -62,5 +63,25 @@ func TestATimelineSectionForAPeriodThePlanLacksIsRejected(t *testing.T) {
 	_, err := runWrite(t, svc, timelinePlanWithPeriods("before independence", "after independence"))
 	if err == nil {
 		t.Fatal("a section for a period the plan does not hold was stored")
+	}
+}
+
+func TestATimelineNamesAPeriodWhoseSectionCarriedNoEvidenceAsOpen(t *testing.T) {
+	answer := `{"summary":"It changed [11].","sections":[
+		{"period":"before independence","title":"Earlier","paragraphs":["It started this way [11]."],"evidence":[[11]]},
+		{"period":"after independence","title":"Later","paragraphs":["Nothing here [999]."],"evidence":[[999]]}
+	],"open_questions":[]}`
+	rep, err := runWrite(t, shapeService(answer), timelinePlanWithPeriods("before independence", "after independence"))
+	if err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	if len(rep.Sections) != 1 || rep.Sections[0].ID != "before independence" {
+		t.Fatalf("sections = %+v, want only the period with evidence", rep.Sections)
+	}
+	if len(rep.OpenQuestions) != 1 || !strings.Contains(rep.OpenQuestions[0], "after independence") {
+		t.Fatalf("open questions = %+v, want the missing period named", rep.OpenQuestions)
+	}
+	if !strings.Contains(rep.OpenQuestions[0], "The evidence holds no passage for the period") {
+		t.Fatalf("open question = %q, want the canonical missing-period wording", rep.OpenQuestions[0])
 	}
 }

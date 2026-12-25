@@ -260,8 +260,8 @@ func TestShortlistPromptStaysWithinItsBudget(t *testing.T) {
 	if len(prompt) > shortlistBudget+shortlistClip+4000 {
 		t.Fatalf("shortlist prompt is %d characters, budget is %d", len(prompt), shortlistBudget)
 	}
-	if strings.Count(prompt, "- chunk ") > 20 {
-		t.Fatalf("shortlist showed %d candidates", strings.Count(prompt, "- chunk "))
+	if limit := shortlistBudget/shortlistClip + 2; strings.Count(prompt, "- chunk ") > limit {
+		t.Fatalf("shortlist showed %d candidates, want at most %d", strings.Count(prompt, "- chunk "), limit)
 	}
 	if !strings.Contains(prompt, "further results were not shown") {
 		t.Fatal("the shortlist did not say it was truncated")

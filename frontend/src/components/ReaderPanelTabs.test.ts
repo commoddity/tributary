@@ -237,6 +237,115 @@ describe('ReaderPanelTabs', () => {
     adding.unmount()
   })
 
+  it('shows a blue Including specific sources banner and include buttons in setup mode', async () => {
+    localStorage.setItem('tributary.reader.tab', 'browse')
+    stubFetch()
+    const wrapper = mount(ReaderPanelTabs, {
+      props: { ...props, documentId: null, addTarget: 'setup', addedTitles: [] },
+    })
+    await flushPromises()
+    const banner = wrapper.get('[data-testid="browse-add-mode-banner"]')
+    expect(banner.text()).toContain('Including specific sources mode is on')
+    expect(banner.classes().some((c) => c.startsWith('bg-blue'))).toBe(true)
+    const include = wrapper.get('[data-testid="document-card-focus"]')
+    expect(include.text()).toBe('+ Include')
+    expect(include.classes().some((c) => c.startsWith('bg-blue'))).toBe(true)
+    expect(wrapper.find('[data-testid="document-card-exclude"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('lists staged focus works missing from the results and removes them from the sidebar', async () => {
+    localStorage.setItem('tributary.reader.tab', 'browse')
+    stubFetch()
+    const wrapper = mount(ReaderPanelTabs, {
+      props: {
+        ...props,
+        documentId: null,
+        addTarget: 'plan',
+        addedTitles: ['Off-page Focus Work'],
+      },
+    })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="browse-added-focus-section"]').text()).toContain(
+      'Off-page Focus Work',
+    )
+    await wrapper.get('[data-testid="browse-added-focus-remove"]').trigger('click')
+    expect(wrapper.emitted('removeWork')?.[0]).toEqual(['Off-page Focus Work'])
+    wrapper.unmount()
+  })
+
+  it('seeds the browse search from the context relevance query and clears to full corpus', async () => {
+    localStorage.setItem('tributary.reader.tab', 'browse')
+    const state = useBrowseState()
+    state.documents.value = []
+    state.relevanceActive.value = false
+    state.userClearedRelevance.value = false
+    state.userEditedQuery.value = false
+    state.resolvedFocus.value = {}
+    const requests = stubFetch()
+    const wrapper = mount(ReaderPanelTabs, {
+      props: { ...props, documentId: null, relevanceQuery: 'Houthi movement Saada wars' },
+    })
+    await flushPromises()
+    expect((wrapper.get('[data-testid="browse-search-input"]').element as HTMLInputElement).value).toBe(
+      'Houthi movement Saada wars',
+    )
+    expect((wrapper.get('[data-testid="documents-sort"]').element as HTMLSelectElement).value).toBe('relevance')
+    expect(requests.some((r) => r.url.includes('sort=relevance') && r.url.includes('q=Houthi'))).toBe(true)
+    expect(wrapper.find('[data-testid="browse-relevance-banner"]').exists()).toBe(true)
+
+    await wrapper.get('[data-testid="browse-clear-relevance"]').trigger('click')
+    await flushPromises()
+    expect((wrapper.get('[data-testid="browse-search-input"]').element as HTMLInputElement).value).toBe('')
+    expect(wrapper.find('[data-testid="browse-relevance-banner"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="browse-reapply-relevance"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('renders staged focus works as full cards resolved from the server', async () => {
+    localStorage.setItem('tributary.reader.tab', 'browse')
+    const state = useBrowseState()
+    state.documents.value = []
+    state.relevanceActive.value = false
+    state.userClearedRelevance.value = false
+    state.userEditedQuery.value = false
+    state.resolvedFocus.value = {}
+    const resolvedDoc = {
+      id: 77,
+      title: 'Off-page Focus Work',
+      authors: ['B. Writer'],
+      kind: 'book',
+      source_name: 'Library',
+      published_at: '2019-05-01T00:00:00Z',
+      date_precision: 'year',
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const target = String(url)
+        if (target.includes('/v1/documents?')) {
+          return jsonResponse({ ...browsePage, resolved: [resolvedDoc] })
+        }
+        return jsonResponse(documentJson)
+      }),
+    )
+    const wrapper = mount(ReaderPanelTabs, {
+      props: {
+        ...props,
+        documentId: null,
+        addTarget: 'plan',
+        addedTitles: ['Off-page Focus Work'],
+        relevanceQuery: 'some question',
+      },
+    })
+    await flushPromises()
+    const section = wrapper.get('[data-testid="browse-added-focus-section"]')
+    expect(section.text()).toContain('Off-page Focus Work')
+    expect(section.text()).toContain('B. Writer')
+    expect(section.find('[data-testid="browse-added-focus-offpage"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('prompts before removing a favourite', async () => {
     const requests = stubFetch({ favourites: browsePage })
     const wrapper = mount(ReaderPanelTabs, { props })
