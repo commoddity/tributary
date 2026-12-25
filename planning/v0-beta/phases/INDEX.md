@@ -2,7 +2,7 @@
 
 **Product**: Tributary
 **Stage**: v0-beta (active, per `planning/ACTIVE`)
-**Features**: F01–F11
+**Features**: F01–F12
 **Slice shape**: per-feature slice shapes in the Features table below
 **Method**: `/grill-me` (confirms the intent) → `/setup-tasks` (appends stubs and assigns `Tnn` in feature order) → `/task-1-plan` → `/task-2-execute` → `/task-3-complete`, or `/build-entire-feature Fnn` for all of a feature's tasks
 **Rule**: Only one task `InProgress` unless the human approves more.
@@ -30,8 +30,9 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | F09 | Docs site | horizontal layers (track structure → diagrams/F15 → learnings curation → additions and runbooks → proof) | [`v0-beta/intents/F09.md`](../intents/F09.md) (Confirmed) | T31–T44 |
 | F10 | Research quality judged by people who asked the questions | vertical user paths (peer asks → report runs → peer grades → agreement published; tester rates report and citations → done freezes snapshot → survey and citation feedback submitted → admin exports JSONL → improvement skill critiques feedback → human-approved fix; automatic beta telemetry → experiments/assignment → paired A/B comparison) | [`v0-beta/intents/F10.md`](../intents/F10.md) (Confirmed) | T45–T62, T65–T67 |
 | F11 | Deferred reader and report workspace ideas | vertical user paths (save and browse passages → change method on a finished turn → configure/compile combined report → model synthesis + evals/export proof) | [`v0-beta/intents/F11.md`](../intents/F11.md) (Confirmed) | T75–T78 |
+| F12 | Dialectical research pipeline enhancements | vertical user paths (expanded passages → sufficiency-driven harvest → curated vocabulary and authoring skill → explicit relations → reviewer tension pass → post-harvest checkpoint → evidence clip removal → proof, with a manual before/after vocabulary eval) | [`v0-beta/intents/F12.md`](../intents/F12.md) (Confirmed) | T90–T98 |
 
-**Parallel work**: F06 (Beta UI polish) runs first. F07 (Final Pre Public VPS Deployment Features) then follows T74 and gates T50 (via T87); F08 (Public VPS deployment) follows F09 (Docs site) and F10 (peer-judged quality); F09 and F10 are independent of each other and may be worked in parallel (switch between their task branches at will). F11 (deferred reader/report ideas) may run in parallel with F08/F09/F10 after F06.
+**Parallel work**: F06 (Beta UI polish) runs first. F07 (Final Pre Public VPS Deployment Features) then follows T74 and gates T50 (via T87); F08 (Public VPS deployment) follows F09 (Docs site) and F10 (peer-judged quality); F09 and F10 are independent of each other and may be worked in parallel (switch between their task branches at will). F11 (deferred reader/report ideas) may run in parallel with F08/F09/F10 after F06. F12 (dialectical research pipeline enhancements) may run at any point after T55 (F08 proof) and is independent of F09/F10/F11.
 
 ## Tasks
 
@@ -92,7 +93,7 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | T52 | F08 | [Run the reverse SSH tunnel as a Compose sidecar](./F08/T52-reverse-tunnel-sidecar.md) | Pending | T51 | T53 | L5 | Profile `tunnel`, restart, health check |
 | T53 | F08 | [Run the scheduled ingest on the home backend only](./F08/T53-home-scheduled-ingest.md) | Pending | T52 | T54 | L6 | Home-only schedule; `tributary serve` stays no-fetch |
 | T54 | F08 | [Back up and non-destructively verify the home database](./F08/T54-db-backup-verify.md) | Pending | T53 | T55 | L6 | Daily pg_dump, 7 daily + 4 weekly, throwaway restore verify |
-| T55 | F08 | [F08 proof](./F08/T55-f07-proof.md) | Pending | T54 | — | L8 | HTTPS sign-in, corpus calls over tunnel, restart, restore |
+| T55 | F08 | [F08 proof](./F08/T55-f07-proof.md) | Pending | T54 | T90 | L8 | HTTPS sign-in, corpus calls over tunnel, restart, restore |
 | T56 | F10 | [Beta-feedback config flag and beta-tester permission](./F10/T56-beta-feedback-flag-permission.md) | Pending | T49 | T57 | L3 | File-only `beta.feedback`; new `beta:feedback` permission (auth change, explicit yes) |
 | T57 | F10 | [Beta-feedback schema and versioned bad-reason lookup](./F10/T57-feedback-schema-lookup.md) | Pending | T56 | T58 | L3 | Feedback root snapshot, typed survey rows, citation ratings, seeded category lookup |
 | T58 | F10 | [Done snapshot and feedback-submission API](./F10/T58-snapshot-submission-api.md) | Pending | T57 | T59 | L5 | Frozen full-conversation snapshot, unavailable flags, immutable submit guarded by flag+permission |
@@ -127,6 +128,15 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | T88 | F07 | [Blue plan header and optional glossary](./F07/T88-blue-plan-header-and-glossary.md) | Pending | T86 | T89 | L7 | Blue plan explanation callout, optional normalized glossary, migration and report/export rendering |
 | T89 | F07 | [Simple-retrieval follow-up search repair](./F07/T89-simple-retrieval-followup-search.md) | Pending | T88 | T87 | L5 | Strip staged boilerplate, rewrite queries, parent-work anchor, bounded retries, search trail and honest no-answer wording |
 | T87 | F07 | [F07 proof](./F07/T87-f07-proof.md) | Pending | T86, T88, T89 | T50 | L8 | End-to-end proof across reading surfaces, navigator, fixed panel, export rail, combined format and cited works cards; `make verify-all` green |
+| T90 | F12 | [Parent-section expansion in harvest and writer evidence](./F12/T90-parent-section-expansion.md) | Pending | T55 | T91 | L5 | Harvest read and writer `PassageText` resolve kept chunks through `Expand` (parent section, bounded by `reading.MaxTokens`); chunk fallback preserved |
+| T91 | F12 | [Sufficiency-driven harvest and active review gap rounds](./F12/T91-sufficiency-driven-harvest.md) | Pending | T90 | T92 | L5 | Raise `research.gap_round_cap` default above 0; reviewer gaps trigger `TargetedHarvest`; bounded sufficiency follow-up per sub-question |
+| T92 | F12 | [Operator-curated, persistent, period-aware concept vocabulary](./F12/T92-curated-vocabulary.md) | Pending | T91 | T98 | L3 | Domain-agnostic three-table DB vocabulary (terms → senses → relations), CLI import + config toggle, neutral question matching into the plan |
+| T98 | F12 | [Vocabulary authoring skill and paired evaluation harness](./F12/T98-vocabulary-authoring-skill-and-eval.md) | Pending | T92 | T93 | L6 | Domain-agnostic `create-vocabulary` skill (ontology method, validated import file) and paired before/after eval harness under an explicit cap |
+| T93 | F12 | [Surface plan relations explicitly as testable claims in the report](./F12/T93-surface-plan-relations.md) | Pending | T98 | T94 | L5 | Per-relation disposition (confirmed/refuted/not_reached) with evidence ids; `skeletonGaps` checks relation dispositions |
+| T94 | F12 | [Reviewer tension pass for missed contradictions](./F12/T94-reviewer-tension-pass.md) | Pending | T93 | T95 | L5 | Reviewer returns `tensions` with chunk ids/works/periods; service routes them to rewrite or gap harvest |
+| T95 | F12 | [Post-harvest human checkpoint before writing](./F12/T95-post-harvest-checkpoint.md) | Pending | T94 | T96 | L7 | Configurable pause after harvest showing per-sub-question coverage, approve/stop/edit; additive API and UI |
+| T96 | F12 | [Raise or remove the fixed evidence context clip](./F12/T96-remove-evidence-clip.md) | Pending | T95 | T97 | L5 | Drop `evidenceContextChars = 2000`; optional whole-block prompt budget; writer and reviewer see full expanded passages |
+| T97 | F12 | [F12 proof](./F12/T97-f12-proof.md) | Pending | T96 | — | L8 | End-to-end/replay proof across all F12 changes; docs/config/OpenAPI updates; `make verify-all` green |
 
 No moved stubs remain awaiting numbering.
 
@@ -138,4 +148,4 @@ No moved stubs remain awaiting numbering.
 4. `/task-2-execute Tnn` commits local subjects `V0B Fnn Tnn S1`, `S2`, … on that branch. No push.
 5. `/task-3-complete Tnn` → lint and tests green, close-out commit, manual test; pushes only the feature proof branch (manual) or leaves push to `/build-entire-feature` in autonomous mode. `/build-entire-feature Fnn` opens a pull request into `main` when the feature is done. The next feature starts only after that pull request is merged.
 
-Confirmed intents: `planning/v0-beta/intents/F01.md` … `F11.md` (all Confirmed).
+Confirmed intents: `planning/v0-beta/intents/F01.md` … `F12.md` (all Confirmed).
