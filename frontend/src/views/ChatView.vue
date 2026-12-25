@@ -271,7 +271,12 @@ const {
          can extend under the dock, and the source button then paints over the
          last line of the answer. -->
 
-    <section class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      <section
+        class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+        :style="dockOpen && sourceOpen && (dockContext === 'setup' || dockContext === 'plan')
+          ? { '--continue-overlay-right': `${sideWidth('right')}px` }
+          : undefined"
+      >
       <p v-if="loadError" role="alert" class="text-destructive px-4 pt-3 text-sm">
         {{ loadError }}
       </p>
@@ -374,6 +379,7 @@ const {
                   :published-before="scopeTo"
                   :line-in-footer="true"
                   :journalism-count="journalismCount"
+                  :reserve-right="sourceOpen && dockOpen && dockContext === 'setup' ? sideWidth('right') : 0"
                   @save="saveScope"
                   @browse-sources="openRightBrowseFor('setup')"
                   @update:works-draft="scopeDraftWorks = $event"
@@ -681,6 +687,7 @@ const {
           :published-before="threadScope?.published_before ?? ''"
           :journalism-count="journalismCount"
           :busy="streaming"
+          :reserve-right="sourceOpen && dockOpen && dockContext === 'setup' ? sideWidth('right') : 0"
           @update:method="stageThreadMethod"
         />
         <!-- The state of the job this thread is following. Without it a job
@@ -726,6 +733,7 @@ const {
           :staged-exclusions="planStagedExcluded"
           :staged-focus-only="planStagedFocusOnly"
           :busy="streaming"
+          :reserve-right="sourceOpen && dockOpen && dockContext === 'plan' ? sideWidth('right') : 0"
           @start="(focus) => submitPlanResearch(activePlan!.payload!.job_id, (activePlan!.payload?.sub_questions ?? []).length, focus)"
           @modify="(change) => applyPlanChange(activePlan!.payload!.job_id, change)"
           @browse-works="openRightBrowseFor('plan')"
@@ -757,6 +765,7 @@ const {
             :busy="clarifying || streaming"
             :disabled="continueDockDisabled"
             disabled-tip="Clarify only asks a question about the report; switch to Research more to choose aims or focus works"
+            :reserve-right="sourceOpen && dockOpen && dockContext === 'continue' && continueSidebarOpen ? sideWidth('right') : 0"
             @update:aims="aims = $event"
             @remove-work="removeFocusWork"
             @browse-works="openRightBrowseFor('continue')"

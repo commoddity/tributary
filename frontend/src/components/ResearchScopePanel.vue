@@ -80,11 +80,14 @@ const props = withDefaults(defineProps<{
   /** lineInFooter says the owner renders the summary beside the action instead, so this
    * panel does not draw it under the title as well. */
   lineInFooter?: boolean
+  /** reserveRight is the right sidebar width the floating panel must stay left of. */
+  reserveRight?: number
 }>(), {
   mode: 'staging',
   open: false,
   busy: false,
   lineInFooter: false,
+  reserveRight: 0,
   threadScope: undefined,
   workKinds: () => ({}),
   worksDraft: undefined,
@@ -478,6 +481,7 @@ function chooseMethod(name: string) {
     :help="HELP"
     :external-line="lineInFooter"
     :fixed-height="PANEL_HEIGHT"
+    :reserve-right="reserveRight"
     @update:open="setOpen"
     @close="requestClose"
   >

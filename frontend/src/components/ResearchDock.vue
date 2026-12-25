@@ -38,6 +38,8 @@ const props = withDefaults(defineProps<{
   /** fixedHeight pins the panel to one height rather than sizing it to its content, so
    * switching method cannot move a control under the reader's cursor. */
   fixedHeight?: number
+  /** reserveRight is the right sidebar width the floating body must stay left of. */
+  reserveRight?: number
 }>(), {
   line: '',
   open: false,
@@ -49,6 +51,7 @@ const props = withDefaults(defineProps<{
   attached: true,
   externalLine: false,
   fixedHeight: 0,
+  reserveRight: 0,
 })
 
 const emit = defineEmits<{
@@ -182,21 +185,32 @@ onMounted(() => {
 
 onBeforeUnmount(stopMeasuring)
 
+function reservedRight(): number {
+  if (props.reserveRight !== undefined && props.reserveRight > 0) return props.reserveRight
+  const anchor = anchorRef.value
+  if (!anchor) return 0
+  const raw = getComputedStyle(anchor).getPropertyValue('--continue-overlay-right').trim()
+  const parsed = Number.parseFloat(raw)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+}
+
 /** panelStyle pins the floating body. A fixed height is centred below the header, not
  * hung off the strip: the strip moves with the page, so the panel would too. */
 const panelStyle = computed(() => {
   const rect = anchorRect.value
   if (!rect) return { display: 'none' }
-  const width = Math.min(rect.width * 1.15, window.innerWidth - 24)
+  const room = Math.max(0, window.innerWidth - reservedRight())
+  const width = Math.max(280, Math.min(rect.width * 1.15, room - 24))
   if (props.fixedHeight <= 0) {
     const centred = rect.left + rect.width / 2 - width / 2
-    const left = Math.max(12, Math.min(centred, window.innerWidth - width - 12))
+    const left = Math.max(12, Math.min(centred, room - width - 12))
     return { left: `${left}px`, width: `${width}px`, bottom: `${rect.fromBottom}px` }
   }
   const height = Math.min(props.fixedHeight, rect.available)
-  const left = Math.max(12, (window.innerWidth - width) / 2)
-  const room = window.innerHeight - chromeBottom()
-  const top = chromeBottom() + Math.max(headerGap, (room - height) / 2)
+  const left = Math.max(12, (room - width) / 2)
+  const chrome = chromeBottom()
+  const space = window.innerHeight - chrome
+  const top = chrome + Math.max(headerGap, (space - height) / 2)
   return { left: `${left}px`, width: `${width}px`, top: `${top}px`, height: `${height}px` }
 })
 

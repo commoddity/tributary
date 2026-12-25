@@ -34,6 +34,8 @@ const props = withDefaults(
     disabled?: boolean
     /** disabledTip explains why the strip is disabled. */
     disabledTip?: string
+    /** reserveRight is the right sidebar width the floating panel must stay left of. */
+    reserveRight?: number
   }>(),
   {
     method: undefined,
@@ -44,6 +46,7 @@ const props = withDefaults(
     open: false,
     disabled: false,
     disabledTip: '',
+    reserveRight: 0,
   },
 )
 
@@ -157,6 +160,7 @@ function setFocusOnly(value: boolean) {
     :disabled="disabled"
     :disabled-tip="disabledTip"
     :help="HELP"
+    :reserve-right="reserveRight"
     keep-mounted
     @update:open="setOpen"
     @close="setOpen(false)"

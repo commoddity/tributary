@@ -58,6 +58,8 @@ const props = withDefaults(defineProps<{
   stagedFocusOnly?: boolean | null
   /** open mirrors the panel's state, so the view can disable the composer beside it. */
   open?: boolean
+  /** reserveRight is the right sidebar width the floating panel must stay left of. */
+  reserveRight?: number
 }>(), {
   stagedMethod: '',
   relations: () => [],
@@ -71,6 +73,7 @@ const props = withDefaults(defineProps<{
   stagedExclusions: () => [],
   stagedFocusOnly: null,
   open: false,
+  reserveRight: 0,
 })
 
 const emit = defineEmits<{
@@ -553,6 +556,7 @@ function confirmStartDiscarding() {
     :busy="busy"
     :help="HELP"
     :attached="false"
+    :reserve-right="reserveRight"
     keep-mounted
     @update:open="setOpen"
     @close="closePanel"
