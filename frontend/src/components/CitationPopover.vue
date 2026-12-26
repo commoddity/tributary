@@ -6,7 +6,7 @@ import DownloadDialog from '@/components/DownloadDialog.vue'
 import ItemHeader from '@/components/ItemHeader.vue'
 import PassageResizeHandle from '@/components/PassageResizeHandle.vue'
 import { useFavourites } from '@/composables/useFavourites'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import FloatingPanel from '@/components/FloatingPanel.vue'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { getDocumentContent, type CitationPayload } from '@/lib/api'
 import {
@@ -111,9 +111,17 @@ const triggerLabel = computed(() => {
 
 const open = ref(false)
 const confirmDownload = ref(false)
+const trigger = ref<HTMLElement | null>(null)
 
 function close() {
   open.value = false
+}
+
+function togglePanel() {
+  open.value = !open.value
+  if (open.value) {
+    void loadContext()
+  }
 }
 
 function downloadFile(url: string) {
@@ -142,25 +150,25 @@ function requestDownload() {
 
 <template>
   <TooltipProvider :ignore-non-keyboard-focus="true">
-    <Popover v-model:open="open" @update:open="(value: boolean) => value && loadContext()">
-      <PopoverTrigger as-child>
-        <button
-          type="button"
-          class="reveal-atomic mx-0.5 inline cursor-pointer bg-transparent p-0 text-blue-600 underline-offset-2 [font:inherit] hover:underline focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:text-blue-400"
-          :aria-label="triggerLabel"
-        >
-          {{ label }}
-        </button>
-      </PopoverTrigger>
-      <PopoverContent
-        class="relative flex max-h-(--reka-popover-content-available-height) w-[32rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden bg-popover/60 p-0 text-popover-foreground shadow-2xl backdrop-blur-2xl"
-        align="start"
-        :side-offset="6"
-        :collision-padding="12"
-        position-strategy="fixed"
-        update-position-strategy="always"
-        :portal-to="portalTo"
-      >
+    <button
+      ref="trigger"
+      type="button"
+      class="reveal-atomic mx-0.5 inline cursor-pointer bg-transparent p-0 text-blue-600 underline-offset-2 [font:inherit] hover:underline focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:text-blue-400"
+      :aria-label="triggerLabel"
+      :aria-expanded="open"
+      @click="togglePanel"
+    >
+      {{ label }}
+    </button>
+    <FloatingPanel
+      :open="open"
+      :anchor="trigger"
+      :portal-to="portalTo"
+      :label="`Citation ${label}`"
+      testid="citation-panel"
+      @update:open="open = $event"
+    >
+      <div class="flex min-h-0 flex-col overflow-hidden">
         <div class="bg-popover flex shrink-0 items-center justify-between px-4 py-1.5">
           <span class="font-display text-[0.7rem] tracking-[0.18em] uppercase" data-testid="citation-strip">Citation {{ label }}</span>
           <button
@@ -299,8 +307,8 @@ function requestDownload() {
             label="Resize the passage"
           />
         </div>
-      </PopoverContent>
-    </Popover>
+      </div>
+    </FloatingPanel>
   </TooltipProvider>
 
   <DownloadDialog

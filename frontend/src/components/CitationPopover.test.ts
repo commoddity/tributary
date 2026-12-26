@@ -97,11 +97,11 @@ describe('CitationPopover', () => {
     await flushPromises()
 
     const region = document.body.querySelector('[data-testid="citation-passage"]')
-    const card = document.body.querySelector('[data-slot="popover-content"]')
+    const card = document.body.querySelector('[data-testid="citation-panel"]')
     expect(region).toBeTruthy()
     expect(region!.className).toContain('overflow-y-auto')
     expect(region!.className).toContain('min-h-0')
-    expect(card!.className).toContain('max-h-(--reka-popover-content-available-height)')
+    expect(card!.className).toContain('max-h-[min(80vh,44rem)]')
     expect(card!.className).toContain('overflow-hidden')
     expect(card!.textContent).toContain('River Notes')
     expect(card!.textContent).toContain('Public Domain Shelf')
@@ -118,10 +118,10 @@ describe('CitationPopover', () => {
     await wrapper.get('button').trigger('click')
     await flushPromises()
 
-    const card = document.body.querySelector('[data-slot="popover-content"]')
-    expect(card!.className).toContain('bg-popover/60')
+    const card = document.body.querySelector('[data-testid="citation-panel"]')
+    expect(card!.className).toContain('bg-popover/80')
     expect(card!.className).toContain('backdrop-blur-2xl')
-    expect(card!.className).toContain('w-[32rem]')
+    expect((card as HTMLElement).style.width).toBe('512px')
     wrapper.unmount()
   })
 
@@ -162,7 +162,7 @@ describe('CitationPopover', () => {
     await wrapper.get('button').trigger('click')
     await flushPromises()
 
-    const card = document.body.querySelector('[data-slot="popover-content"]')
+    const card = document.body.querySelector('[data-testid="citation-panel"]')
     expect(card!.textContent).toContain('Part I › Chapter 2')
     expect(card!.textContent).not.toContain('An abstract the popover used to print.')
     expect(card!.textContent).not.toContain('Reproducing')
@@ -180,7 +180,7 @@ describe('CitationPopover', () => {
     await wrapper.get('button').trigger('click')
     await flushPromises()
 
-    const card = document.body.querySelector('[data-slot="popover-content"]')!
+    const card = document.body.querySelector('[data-testid="citation-panel"]')!
     const header = card.querySelector('[data-testid="item-header"]')
     const passage = card.querySelector('[data-testid="citation-passage"]')
     expect(header).toBeTruthy()
@@ -188,7 +188,7 @@ describe('CitationPopover', () => {
     expect(header!.compareDocumentPosition(passage!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(header!.textContent).toContain('River Notes')
     expect(header!.textContent).toContain('Cited for')
-    expect(card.lastElementChild?.getAttribute('data-testid')).toBe('citation-passage')
+    expect(passage!.parentElement?.lastElementChild?.getAttribute('data-testid')).toBe('citation-passage')
     wrapper.unmount()
   })
 
@@ -255,7 +255,7 @@ describe('CitationPopover', () => {
     context!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await flushPromises()
     expect(wrapper.emitted('open')).toHaveLength(1)
-    expect(document.body.querySelector('[data-slot="popover-content"]')).toBeNull()
+    expect(document.body.querySelector('[data-testid="citation-panel"]')).toBeNull()
     wrapper.unmount()
 
     const second = mount(CitationPopover, {
@@ -269,7 +269,7 @@ describe('CitationPopover', () => {
     full!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await flushPromises()
     expect(second.emitted('fullscreen')).toHaveLength(1)
-    expect(document.body.querySelector('[data-slot="popover-content"]')).toBeNull()
+    expect(document.body.querySelector('[data-testid="citation-panel"]')).toBeNull()
     second.unmount()
   })
 
@@ -359,7 +359,7 @@ describe('CitationPopover', () => {
     await wrapper.get('button').trigger('click')
     await flushPromises()
 
-    const card = document.body.querySelector('[data-slot="popover-content"]')
+    const card = document.body.querySelector('[data-testid="citation-panel"]')
     expect(card!.textContent).toContain('Part I › Chapter 2')
     const claim = document.body.querySelector('[data-testid="citation-claim"]')
     expect(claim?.textContent).toContain('The state is the product of society.')

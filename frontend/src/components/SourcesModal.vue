@@ -96,6 +96,7 @@ function openSourceFullscreen(citation: CitationPayload) {
   <Dialog :open="open" @update:open="emit('update:open', $event)">
     <DialogPortal>
       <DialogOverlay
+        id="sources-modal-overlay"
         class="data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/50 p-4 duration-100 data-[state=open]:backdrop-blur-sm"
         data-testid="sources-modal-overlay"
       >
@@ -130,7 +131,7 @@ function openSourceFullscreen(citation: CitationPayload) {
                         :key="citation.n"
                         :citation="citation"
                         :label="`[${citation.n}]`"
-                        portal-to="#sources-modal-content"
+                        portal-to="#sources-modal-overlay"
                         @open="openSource(citation)"
                         @fullscreen="openSourceFullscreen(citation)"
                       />

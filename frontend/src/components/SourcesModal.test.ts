@@ -117,9 +117,9 @@ describe('SourcesModal', () => {
     number?.click()
     await flushPromises()
 
-    const popover = document.body.querySelector('[data-slot="popover-content"]')
+    const popover = document.body.querySelector('[data-testid="citation-panel"]')
     expect(popover).not.toBeNull()
-    expect(modal()?.contains(popover as Node)).toBe(true)
+    expect(overlay()?.contains(popover as Node)).toBe(true)
     expect(popover?.textContent).toContain('Second Book')
 
     expect(wrapper.emitted('update:open')).toBeUndefined()
@@ -135,7 +135,7 @@ describe('SourcesModal', () => {
     await flushPromises()
 
     const expand = document.body.querySelector<HTMLButtonElement>(
-      '[data-slot="popover-content"] button[aria-label="Show in context"]',
+      '[data-testid="citation-panel"] button[aria-label="Show in context"]',
     )
     expect(expand).not.toBeNull()
     expand?.click()

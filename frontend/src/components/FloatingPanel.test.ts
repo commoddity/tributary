@@ -1,0 +1,103 @@
+// @vitest-environment jsdom
+
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it } from 'vitest'
+
+import FloatingPanel from './FloatingPanel.vue'
+
+function panel(): HTMLElement | null {
+  return document.body.querySelector('[data-testid="floating-panel"]')
+}
+
+afterEach(() => {
+  document.body.innerHTML = ''
+})
+
+describe('FloatingPanel', () => {
+  it('is fixed to the viewport, so scrolling never moves it', async () => {
+    const wrapper = mount(FloatingPanel, {
+      props: { open: true, width: 400 },
+      slots: { default: '<p>body</p>' },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    const card = panel() as HTMLElement
+    expect(card.className).toContain('fixed')
+    const top = card.style.top
+    const left = card.style.left
+    window.dispatchEvent(new Event('scroll'))
+    await flushPromises()
+    expect(card.style.top).toBe(top)
+    expect(card.style.left).toBe(left)
+    wrapper.unmount()
+  })
+
+  it('moves when its grip is dragged', async () => {
+    const wrapper = mount(FloatingPanel, {
+      props: { open: true, width: 400 },
+      slots: { default: '<p>body</p>' },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    const card = panel() as HTMLElement
+    const before = Number.parseInt(card.style.left, 10)
+
+    const grip = document.body.querySelector('[data-testid="floating-panel-grip"]') as HTMLElement
+    grip.dispatchEvent(new PointerEvent('pointerdown', { button: 0, clientX: 100, clientY: 100, bubbles: true }))
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 40, clientY: 70, bubbles: true }))
+    window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))
+    await flushPromises()
+
+    expect(Number.parseInt(card.style.left, 10)).toBeLessThan(before)
+    wrapper.unmount()
+  })
+
+  it('moves from the keyboard, so the panel is usable without a pointer', async () => {
+    const wrapper = mount(FloatingPanel, {
+      props: { open: true, width: 400 },
+      slots: { default: '<p>body</p>' },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    const card = panel() as HTMLElement
+    const before = Number.parseInt(card.style.top, 10)
+    const grip = document.body.querySelector('[data-testid="floating-panel-grip"]') as HTMLElement
+    grip.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    await flushPromises()
+    expect(Number.parseInt(card.style.top, 10)).toBeGreaterThan(before)
+    wrapper.unmount()
+  })
+
+  it('closes on Escape and on an outside click, but not on a click inside', async () => {
+    const wrapper = mount(FloatingPanel, {
+      props: { open: true, width: 400 },
+      slots: { default: '<p data-testid="inside">body</p>' },
+      attachTo: document.body,
+    })
+    await flushPromises()
+
+    document.body.querySelector('[data-testid="inside"]')?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    await flushPromises()
+    expect(wrapper.emitted('update:open')).toBeUndefined()
+
+    document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    await flushPromises()
+    expect(wrapper.emitted('update:open')?.at(-1)).toEqual([false])
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await flushPromises()
+    expect(wrapper.emitted('update:open')?.at(-1)).toEqual([false])
+    wrapper.unmount()
+  })
+
+  it('renders nothing while closed', async () => {
+    const wrapper = mount(FloatingPanel, {
+      props: { open: false },
+      slots: { default: '<p>body</p>' },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    expect(panel()).toBeNull()
+    wrapper.unmount()
+  })
+})
