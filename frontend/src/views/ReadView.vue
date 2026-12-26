@@ -29,6 +29,7 @@ function navigate(sectionPath: string[]) {
       :char-start="parsed.charStart"
       :char-end="parsed.charEnd"
       :start-ms="parsed.startMs"
+      :claim="parsed.claim"
       navigation="external"
       @navigate="navigate"
     />

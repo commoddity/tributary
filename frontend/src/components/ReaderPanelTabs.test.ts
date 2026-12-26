@@ -112,7 +112,7 @@ describe('ReaderPanelTabs', () => {
     expect(wrapper.find('[data-testid="reader-tab-read"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="reader-tab-browse"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="reader-tab-favourites"]').exists()).toBe(true)
-    expect(wrapper.get('[data-testid="reader-kind-badge"]').text()).toBe('Book')
+    expect(wrapper.get('[data-testid="item-header-kind"]').text()).toBe('Book')
   })
 
   it('opens the passage full screen with a close button and backdrop blur', async () => {
@@ -202,6 +202,25 @@ describe('ReaderPanelTabs', () => {
     await flushPromises()
     expect(reopened.find('[data-testid="reader-tabpanel-favourites"]').exists()).toBe(true)
     reopened.unmount()
+  })
+
+  it('passes the citation claim to the reader and drops it on a browse open', async () => {
+    localStorage.setItem('tributary.reader.tab', 'read')
+    stubFetch()
+    const wrapper = mount(ReaderPanelTabs, {
+      props: { ...props, claim: 'The state is the product of society.' },
+    })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="citation-claim"]').text()).toContain('The state is the product of society.')
+    wrapper.unmount()
+
+    localStorage.setItem('tributary.reader.tab', 'browse')
+    const browsed = mount(ReaderPanelTabs, { props: { ...props, claim: undefined } })
+    await flushPromises()
+    await browsed.get('[data-testid="reader-tab-read"]').trigger('click')
+    await flushPromises()
+    expect(browsed.find('[data-testid="citation-claim"]').exists()).toBe(false)
+    browsed.unmount()
   })
 
   it('formats a large result count with comma separators', async () => {

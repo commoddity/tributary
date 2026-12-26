@@ -18,6 +18,8 @@ const props = defineProps<{
   charStart?: number
   charEnd?: number
   startMs?: number
+  /** The claim the passage was quoted for, carried in the reader URL. */
+  claim?: string
   navigation?: 'external' | 'local'
   /** addTarget names the active context the + button on cards adds a work to. */
   addTarget?: 'setup' | 'plan' | 'continue' | ''
@@ -170,6 +172,7 @@ watch(
           :char-start="charStart"
           :char-end="charEnd"
           :start-ms="startMs"
+          :claim="claim"
           :navigation="navigation"
           @navigate="emit('navigate', $event)"
         >
@@ -262,6 +265,7 @@ watch(
           :char-start="charStart"
           :char-end="charEnd"
           :start-ms="startMs"
+          :claim="claim"
           :navigation="navigation"
           @navigate="emit('navigate', $event)"
         >

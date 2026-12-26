@@ -37,6 +37,7 @@ type ReaderLocation = {
   charEnd?: number
   startMs?: number
   endMs?: number
+  claim?: string
 } | null
 
 const props = withDefaults(defineProps<{
@@ -520,6 +521,7 @@ onBeforeUnmount(() => {
             :char-start="readerLocation?.charStart"
             :char-end="readerLocation?.charEnd"
             :start-ms="readerLocation?.startMs"
+            :claim="readerLocation?.claim"
             :add-target="addTarget"
             :added-titles="addedTitles"
             :excluded-titles="excludedTitles"
