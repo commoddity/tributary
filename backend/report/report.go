@@ -183,7 +183,7 @@ func (r Report) Heading() string {
 	if r.Continues == nil {
 		return r.Question
 	}
-	return "Continuation: " + r.Question
+	return "Continued: " + r.Question
 }
 
 // Report is the renderable form.

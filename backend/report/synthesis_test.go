@@ -49,7 +49,7 @@ func TestAFirstReportHasNoPreamble(t *testing.T) {
 func TestAContinuationIsHeadedAsOne(t *testing.T) {
 	r := sample()
 	r.Continues = &Continuation{Question: "An earlier question?"}
-	if !strings.HasPrefix(r.Heading(), "Continuation: ") {
+	if !strings.HasPrefix(r.Heading(), "Continued: ") {
 		t.Fatalf("heading = %q", r.Heading())
 	}
 	md := r.Markdown()
@@ -104,7 +104,7 @@ func TestCombineKeepsEveryClaimAndMergesTheSources(t *testing.T) {
 		"It is a different claim [1][2].",
 		"Where does the mechanism sit?",
 		"And what about finance capital?",
-		"the 2 answers in this thread",
+		"This document collects 2 answers",
 	} {
 		if !strings.Contains(md, want) {
 			t.Fatalf("compiled markdown is missing %q:\n%s", want, md)
@@ -154,7 +154,7 @@ func TestCombineOfOneTurnHasNoCompileSummary(t *testing.T) {
 	if combined.Summary != "" {
 		t.Fatalf("a single-turn compile announced itself: %q", combined.Summary)
 	}
-	if combined.Question != "Every report in this thread" {
+	if combined.Question != "Compiled report" {
 		t.Fatalf("question = %q", combined.Question)
 	}
 }
@@ -265,8 +265,8 @@ func TestACombinedReportOpensWithATitleAndItsSummary(t *testing.T) {
 	combined := Combine(turns)
 	md := combined.Markdown()
 
-	titleAt := strings.Index(md, "# Every report in this thread")
-	summaryAt := strings.Index(md, "This document collects the 2 answers")
+	titleAt := strings.Index(md, "# Compiled report")
+	summaryAt := strings.Index(md, "This document collects 2 answers")
 	firstChapter := strings.Index(md, "## Where does the mechanism sit?")
 	if titleAt < 0 || summaryAt < 0 || firstChapter < 0 {
 		t.Fatalf("combined markdown lacks a title, summary or chapter:\n%s", md)

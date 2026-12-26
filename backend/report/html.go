@@ -17,9 +17,11 @@ func (r Report) PrintHTML() string {
 	b.WriteString(html.EscapeString(r.Question))
 	b.WriteString("</title>\n<style>")
 	b.WriteString(printCSS)
-	b.WriteString("</style>\n</head>\n<body>\n<main>\n<h1>")
-	b.WriteString(html.EscapeString(r.Heading()))
-	b.WriteString("</h1>\n")
+	b.WriteString(sheetCSS())
+	b.WriteString("</style>\n</head>\n<body>\n")
+	b.WriteString(paginateInBrowserScript)
+	b.WriteString("<main>\n")
+	b.WriteString(r.buildFrontMatter().html())
 	if preamble := r.Preamble(); preamble != "" {
 		fmt.Fprintf(&b, "<p class=\"continues\">%s</p>\n", html.EscapeString(preamble))
 	}
@@ -30,21 +32,22 @@ func (r Report) PrintHTML() string {
 		fmt.Fprintf(&b, "<p class=\"partial\">The corpus did not yield a usable passage for: %s.</p>\n",
 			html.EscapeString(strings.Join(r.Unanswered, "; ")))
 	}
-	if r.Summary != "" {
-		fmt.Fprintf(&b, "<p class=\"summary\">%s</p>\n", html.EscapeString(r.Summary))
-	}
 	for _, section := range r.Sections {
-		fmt.Fprintf(&b, "<section>\n<%s>%s</%s>\n", headingTag(section.Level), html.EscapeString(section.Title), headingTag(section.Level))
+		id := ""
+		if section.Level <= 1 {
+			id = fmt.Sprintf(" id=\"%s\"", html.EscapeString(sectionAnchor(section.Title)))
+		}
+		fmt.Fprintf(&b, "<section%s>\n<%s>%s</%s>\n", id, headingTag(section.Level), html.EscapeString(section.Title), headingTag(section.Level))
 		writeHTMLBlocks(&b, section.Blocks)
 		b.WriteString("</section>\n")
 	}
 	if len(r.Synthesis) > 0 {
-		b.WriteString("<section>\n<h2>Synthesis</h2>\n")
+		b.WriteString("<section id=\"synthesis\">\n<h2>Synthesis</h2>\n")
 		writeHTMLBlocks(&b, r.Synthesis)
 		b.WriteString("</section>\n")
 	}
 	if len(r.Contradictions) > 0 {
-		b.WriteString("<section>\n<h2>Contradictions</h2>\n<ul>\n")
+		b.WriteString("<section id=\"contradictions\">\n<h2>Where the sources disagree</h2>\n<ul>\n")
 		for _, c := range r.Contradictions {
 			fmt.Fprintf(&b, "<li>%s Against: %s", citedHTMLClaim(c.ClaimA, c.EvidenceNumbersA()), citedHTMLClaim(c.ClaimB, c.EvidenceNumbersB()))
 			if c.Note != "" {
@@ -55,14 +58,14 @@ func (r Report) PrintHTML() string {
 		b.WriteString("</ul>\n</section>\n")
 	}
 	if len(r.OpenQuestions) > 0 {
-		b.WriteString("<section>\n<h2>Open questions</h2>\n<ul>\n")
+		b.WriteString("<section id=\"open-questions\">\n<h2>Open questions</h2>\n<ul>\n")
 		for _, q := range r.OpenQuestions {
 			fmt.Fprintf(&b, "<li>%s</li>\n", html.EscapeString(q))
 		}
 		b.WriteString("</ul>\n</section>\n")
 	}
 	if len(r.Glossary) > 0 {
-		b.WriteString("<section>\n<h2>Glossary</h2>\n<ul>\n")
+		b.WriteString("<section id=\"glossary\">\n<h2>Glossary</h2>\n<ul>\n")
 		for _, entry := range r.Glossary {
 			fmt.Fprintf(&b, "<li><strong>%s</strong>: %s</li>\n", html.EscapeString(entry.Term), html.EscapeString(entry.Definition))
 		}
@@ -74,7 +77,7 @@ func (r Report) PrintHTML() string {
 		if gapped {
 			tag, attr = "ul", ` class="numbered"`
 		}
-		fmt.Fprintf(&b, "<section class=\"endnotes\">\n<h2>Sources</h2>\n<%s%s>\n", tag, attr)
+		fmt.Fprintf(&b, "<section class=\"endnotes\" id=\"sources\">\n<h2>Sources</h2>\n<%s%s>\n", tag, attr)
 		for i, src := range r.Sources {
 			n := r.numberAt(i)
 			if gapped {
@@ -107,19 +110,32 @@ a { color: inherit; }
 .partial { border: 1px solid #b00; color: #b00; padding: 0.5rem 0.75rem; break-inside: avoid; }
 .continues { border-left: 2px solid #999; padding-left: 0.75rem; font-style: italic; break-inside: avoid; }
 .summary { break-inside: avoid; }
+.cover { break-inside: avoid; margin-bottom: 1.5rem; }
+.kicker { font-size: 0.7rem; letter-spacing: 0.18em; text-transform: uppercase; color: #555; margin: 0 0 0.5rem; }
+.cover-title { font-family: Aboreto, Georgia, serif; font-size: 1.9rem; line-height: 1.15; margin: 0 0 0.6rem; }
+.cover-method { font-size: 0.95rem; margin: 0 0 0.4rem; }
+.cover-meta { font-size: 0.85rem; color: #444; margin: 0; }
+.abstract { break-inside: avoid; }
+.contents { break-after: page; page-break-after: always; }
+.contents ol { list-style: none; padding-left: 0; }
+.contents li { margin: 0.25rem 0; }
+.contents a { text-decoration: none; color: #111; }
 .endnotes { break-before: page; page-break-before: always; }
 .endnotes ol, .endnotes ul { padding-left: 1.5rem; font-size: 0.92rem; }
 .endnotes ul.numbered { list-style: none; padding-left: 0; }
 .endnotes .num { font-weight: 600; }
 .endnotes li { margin-bottom: 0.75rem; break-inside: avoid; page-break-inside: avoid; }
 @page {
-  margin: 2cm 2.2cm;
+  margin: 0;
+  size: A4;
 }
 @page {
   @bottom-center { content: counter(page); font-family: Georgia, "Times New Roman", serif; font-size: 9pt; color: #444; }
 }
 @media print {
-  main { max-width: none; padding: 0; }
+  main { max-width: none; padding: 0; margin: 0 auto; }
+  body { margin: 0; }
+  .sheet { margin: 0 auto; }
   a { text-decoration: none; }
   .partial { border-color: #000; color: #000; }
   .endnotes a { overflow-wrap: anywhere; }
