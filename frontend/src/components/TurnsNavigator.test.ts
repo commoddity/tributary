@@ -142,6 +142,46 @@ describe('TurnsNavigator', () => {
     expect(rail.classes()).toContain('-translate-y-1/2')
   })
 
+  it('steps to the next and previous anchor with the chevrons', async () => {
+    anchor('phase-job-a-plan')
+    anchor('phase-job-a-report')
+    const wrapper = mount(TurnsNavigator, {
+      props: { turns: [{ jobId: 'job-a' }, { jobId: 'job-b' }] },
+      attachTo: document.body,
+    })
+    await flushPromises()
+
+    const observer = observers[0]!
+    observer.callback([
+      { target: document.getElementById('phase-job-a-report')!, isIntersecting: true, boundingClientRect: { top: 10 } } as unknown as IntersectionObserverEntry,
+    ])
+    await flushPromises()
+
+    await wrapper.get('[data-testid="turns-navigator-next"]').trigger('click')
+    expect(wrapper.emitted('scroll-to')?.at(-1)).toEqual(['job-b', 'plan'])
+
+    await wrapper.get('[data-testid="turns-navigator-prev"]').trigger('click')
+    expect(wrapper.emitted('scroll-to')?.at(-1)).toEqual(['job-a', 'plan'])
+    wrapper.unmount()
+  })
+
+  it('disables the chevrons at the ends of the rail', async () => {
+    anchor('phase-job-a-plan')
+    anchor('phase-job-a-report')
+    const wrapper = mount(TurnsNavigator, { props: { turns: [{ jobId: 'job-a' }] } })
+    await flushPromises()
+
+    const observer = observers[0]!
+    observer.callback([
+      { target: document.getElementById('phase-job-a-plan')!, isIntersecting: true, boundingClientRect: { top: 10 } } as unknown as IntersectionObserverEntry,
+    ])
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="turns-navigator-prev"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="turns-navigator-next"]').attributes('disabled')).toBeUndefined()
+    wrapper.unmount()
+  })
+
   it('asks the view to scroll to the anchor it was clicked for', async () => {
     anchor('phase-job-a-plan')
     anchor('phase-job-a-report')
