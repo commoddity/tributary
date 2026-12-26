@@ -1,6 +1,6 @@
 # T79 — Shared Item Header component and citation popup
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F07
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T74
@@ -27,43 +27,44 @@ summary and Reproducing lines, and the claim travels into the reader URL query p
 | 2026-12-24 | created | — | Pending | stub from the confirmed F07 intent | |
 | 2026-12-26 | planned | Pending | Planned | execution plan with the shared header props, claim param and passage grip | |
 | 2026-12-26 | started | Planned | InProgress | executing the plan | |
+| 2026-12-26 | completed | InProgress | Done | verify green; 1240 frontend tests pass; header, popover rebuild, claim param and Read-tab forcing landed | |
 
 ## Requirements
 
-- [ ] New shared component `frontend/src/components/ItemHeader.vue` renders the five
+- [x] New shared component `frontend/src/components/ItemHeader.vue` renders the five
       rows top-down and omits an absent row without reserving space; row 1 carries the
       title, the `kindName` badge and the favourite control; row 3 joins author and
       date; row 4 wraps cited-for in a bordered panel; row 5 renders bordered tinted
       icon-and-text action buttons in fixed order (Show in Context, Show Full Screen,
       Show Original, Download Book) showing only applicable buttons.
-- [ ] `frontend/src/components/FavouriteStar.vue` is amber rather than bright yellow
+- [x] `frontend/src/components/FavouriteStar.vue` is amber rather than bright yellow
       and reads `Favourite` / `Favourited`; every existing usage inherits the change.
-- [ ] `frontend/src/components/CitationPopover.vue` uses the shared header above the
+- [x] `frontend/src/components/CitationPopover.vue` uses the shared header above the
       scrollable passage; the section path, summary and Reproducing lines are removed;
       Show in Context appears here only; Download Book opens the existing confirmation
       dialog; a bottom border with drop shadow separates the header from the passage;
       nothing renders below the scrollable area.
-- [ ] The citation popup modal is a dark frosted-glass panel: the modal surface behind
+- [x] The citation popup modal is a dark frosted-glass panel: the modal surface behind
       the header and controls is dark translucent glass (`backdrop-blur`), while the
       scrollable passage text area stays fully opaque with the background colour and
       runs full width, so body text never sits on glass.
-- [ ] The scrollable passage text window in the citation popup is vertically
+- [x] The scrollable passage text window in the citation popup is vertically
       resizable via a drag line on its bottom edge, with sensible min/max heights,
       keyboard/resize accessibility where practical, and the modal layout staying
       intact while resized.
-- [ ] Opening a citation through the popup's "Show in Context" (and the shared cited-works
+- [x] Opening a citation through the popup's "Show in Context" (and the shared cited-works
       cards) always switches the right reader panel to its Read tab and shows the cited
       passage; it must not land on Search/Browse when the reader's saved tab is
       Browse/Favourites or the panel opens from a citation popup. The citation reader
       path forces the Read tab (`setReaderTab('read')`/equivalent) before/when opening
       the reader URL.
-- [ ] Choosing Show in Context or Show Full Screen from the citation popup closes the
+- [x] Choosing Show in Context or Show Full Screen from the citation popup closes the
       citation popup when the right reader panel or full-screen modal opens.
-- [ ] Actions use the existing `citationDetails`/`citationActions` rules so link
+- [x] Actions use the existing `citationDetails`/`citationActions` rules so link
       policy, download detection and safe URLs stay single-sourced.
-- [ ] `frontend/src/lib/reader-url.ts` accepts the citation claim as a reader query
+- [x] `frontend/src/lib/reader-url.ts` accepts the citation claim as a reader query
       param and clears it when a document opens from Browse or Favourites.
-- [ ] Component tests cover the header rows and omissions, action order and
+- [x] Component tests cover the header rows and omissions, action order and
       visibility, favourite amber/wording, cited-for panel, header border and shadow,
       the dark frosted-glass modal surface with an opaque scrollable passage, drag
       resizing of the passage window, Show in Context landing on the reader Read tab
@@ -252,7 +253,36 @@ Binding choices recorded here (the intent leaves them open):
 | 1 | V0B F07 T79 S1 Record the task plan and the planned status. | 81250707 |
 | 2 | V0B F07 T79 S2 Add the shared item header and the amber favourite. | 7f3d10a3 |
 | 3 | V0B F07 T79 S3 Rebuild the citation popup on the shared header. | afd8d10e |
+| 4 | V0B F07 T79 S4 Record which slice carries the claim path. | b1c5363e |
+| 5 | V0B F07 T79 S5 Record close-out for the shared item header. | — |
 
 S3 carries the citation claim into the reader URL and forces the Read tab on a
 citation open, because both are part of the same open path the popover rebuild
 touched; the planned S4 would have committed the same files twice.
+
+## Files Modified
+
+- `frontend/src/components/ItemHeader.vue` (new), `ItemHeader.test.ts` (new)
+- `frontend/src/components/FavouriteStar.vue`, `FavouriteStar.test.ts` (new)
+- `frontend/src/components/PassageResizeHandle.vue` (new)
+- `frontend/src/components/CitationPopover.vue`, `CitationPopover.test.ts`
+- `frontend/src/components/CitationMark.vue`, `SourcesModal.vue`, `ReaderPanelTabs.vue`
+- `frontend/src/lib/citation-display.ts`, `reader-url.ts`, `reader-url.test.ts`
+- `frontend/src/composables/useReaderTab.ts`, `useChatDataLoaders.ts`, `useChatDataLoaders.test.ts`
+- `frontend/src/views/ChatView.vue`, `useChatView.ts`
+
+## Learnings
+
+- A shell that once ran `set -a && source .env` keeps every `TRIBUTARY_*` value exported for the rest of the session, and `go test ./cli/` then fails four flag tests that expect an unconfigured token. `make verify` from the same shell goes red with no diff to blame. Run verify in a shell that never sourced the stack `.env`, or `unset $(env | rg -o '^TRIBUTARY[A-Z_]*')` first.
+- The popover is portalled into `#sources-modal-content` by `SourcesModal`, so a popover opened there must keep `portal-to`; a body-level popover would open invisible and lose focus inside the dialog's focus trap.
+- `FavouriteStar`'s wording lives in the component, so the amber/`Favourite` change reached all five call sites without touching any of them; only the tests that asserted `Save`/`Saved` needed edits.
+
+## Manual test
+
+1. `cd frontend && corepack yarn dev`, sign in, open a conversation with a research report.
+2. Click any `[n]` citation marker. Success: a frosted popover whose header reads title, type badge, publication, author · date, a bordered "Cited for" panel, then bordered action buttons in the order Show in Context, Show Full Screen, Show Original, Download Book (the last two only when the work has them).
+3. Drag the thin line under the passage up and down. Success: the passage window grows and shrinks; the header stays put and nothing renders below the passage.
+4. Press Tab to the drag line and press ArrowUp/ArrowDown. Success: the passage resizes from the keyboard and `aria-valuenow` changes.
+5. Switch the right panel to Search / Browse, then click a citation's Show in Context. Success: the right panel opens on Read with the passage highlighted, and the popover closes.
+6. Click Show Full Screen from a citation. Success: the right panel opens on Read and its full-screen view opens.
+7. Favourite any work. Success: the star and label are amber and read `Favourited`; unfavourited reads `Favourite`.
