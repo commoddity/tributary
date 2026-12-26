@@ -692,28 +692,15 @@ describe('ChatView follow-up', () => {
       wrapper.unmount()
     })
 
-    it('offers to compile a thread and posts the request', async () => {
-      let compiled = false
-      const wrapper = await mountReportThread(async (target, init) => {
-        if (target.includes('/compile') && (init?.method ?? 'GET') === 'POST') {
-          compiled = true
-          return new Response(JSON.stringify({ job_id: 'job-1' }), {
-            status: 200, headers: { 'Content-Type': 'application/json' },
-          })
-        }
-        return listResponse()
-      }, {}, 2)
-
-      const button = wrapper.get('[data-testid="compile-thread"]')
-      expect(button.text()).toContain('Compile all 2 reports')
-      await button.trigger('click')
-      await flushPromises()
-      expect(compiled).toBe(true)
+    it('offers the thread export rail once a report has completed', async () => {
+      const wrapper = await mountReportThread(async () => listResponse(), {}, 2)
+      const rail = wrapper.get('[data-testid="export-rail"]')
+      expect(rail.findAll('button')).toHaveLength(3)
       wrapper.unmount()
     })
 
-    it('does not offer to compile a single report', async () => {
-      const wrapper = await mountReportThread(async () => listResponse())
+    it('keeps no compile button in the composer', async () => {
+      const wrapper = await mountReportThread(async () => listResponse(), {}, 2)
       expect(wrapper.find('[data-testid="compile-thread"]').exists()).toBe(false)
       wrapper.unmount()
     })
@@ -767,13 +754,10 @@ describe('ChatView follow-up', () => {
       const furtherTip = document.body.querySelector('[data-testid="follow-up-action-further-tip"]')?.textContent ?? ''
       expect(furtherTip).toContain('no plan review')
 
-      await open('compile-thread')
-      const compileTip = document.body.querySelector('[data-testid="compile-thread-tip"]')?.textContent ?? ''
-      expect(compileTip).toContain('one shared source list')
       wrapper.unmount()
     })
 
-    it('stops offering to compile once the thread is compiled', async () => {
+    it('keeps the export rail after the thread is compiled', async () => {
       stubStorage()
       vi.stubGlobal('fetch', vi.fn(async (url: string) => {
         const target = String(url)
@@ -814,7 +798,7 @@ describe('ChatView follow-up', () => {
       await vi.waitFor(() => {
         expect(wrapper.findAll('[data-testid="research-report"]').length).toBe(3)
       })
-      expect(wrapper.find('[data-testid="compile-thread"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="export-rail"]').exists()).toBe(true)
       const question = wrapper.get('[data-testid="research-question"]')
       expect(question.text()).toContain('First?')
       expect(question.text()).not.toContain('And then?')

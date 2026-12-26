@@ -54,23 +54,11 @@ async function mountSettled(props: Record<string, unknown>, expectText: string) 
 }
 
 describe('ResearchReportMessage', () => {
-  it('offers the three exports as buttons, never as unauthenticated links', () => {
+  it('keeps no in-chat export block, since the rail owns exporting', () => {
     const wrapper = mountReport({ payload, citations, content: 'The term narrowed [1].' })
-    const controls = wrapper.get('[data-testid="research-report-exports"]')
-    expect(controls.findAll('a')).toHaveLength(0)
-    const buttons = controls.findAll('button')
-    expect(buttons.map((b) => b.text())).toEqual(['Markdown', 'Print / PDF', 'EPUB'])
-    expect(buttons[0].attributes('type')).toBe('button')
-  })
-
-  it('emits the format when an export is asked for', async () => {
-    const wrapper = mountReport({ payload, citations, content: 'x [1].' })
-    const epub = wrapper
-      .get('[data-testid="research-report-exports"]')
-      .findAll('button')
-      .find((b) => b.text() === 'EPUB')
-    await epub?.trigger('click')
-    expect(wrapper.emitted('export')).toEqual([['epub']])
+    expect(wrapper.find('[data-testid="research-report-exports"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Take the report with you')
+    expect(wrapper.findAll('a').filter((a) => (a.attributes('href') ?? '').includes('export'))).toHaveLength(0)
   })
 
   it('names the sub-questions the corpus could not answer', () => {

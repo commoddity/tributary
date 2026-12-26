@@ -34,6 +34,7 @@ import ResearchReportMessage from '@/components/ResearchReportMessage.vue'
 import ResearchStatus from '@/components/ResearchStatus.vue'
 import PhaseSection from '@/components/PhaseSection.vue'
 import TurnsNavigator from '@/components/TurnsNavigator.vue'
+import ExportRail from '@/components/ExportRail.vue'
 import ResearchFlowStack from '@/components/ResearchFlowStack.vue'
 import PromptLockOverlay from '@/components/PromptLockOverlay.vue'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -69,9 +70,6 @@ const {
   clarifyTooltip,
   clarifying,
   clearStaged,
-  compileState,
-  compileThread,
-  compiling,
   composerDraft,
   composerHint,
   composerLocked,
@@ -136,6 +134,7 @@ const {
   pinnedQuestion,
   pinnedQuestionMessage,
   pinnedQuestionMethod,
+  raise,
   planFinishing,
   planLocked,
   planSpent,
@@ -178,7 +177,6 @@ const {
   revealProgress,
   rightWidth,
   routeConversationId,
-  runExport,
   runningPlan,
   runningQuestions,
   runningRevision,
@@ -563,7 +561,6 @@ const {
                     :content="message.content"
                     :continue-disabled="followUpAction === 'clarify'"
                     @open="openSource"
-                    @export="(kind) => runExport(message.payload!, kind)"
                     @open-continue="openContinueFromReport"
                     @reveal-tick="onRevealTick(message)"
                     @reveal-done="onRevealDone(message)"
@@ -650,6 +647,10 @@ const {
           v-if="turns.length > 1"
           :turns="turns"
           @scroll-to="scrollToTurn"
+        />
+        <ExportRail
+          :job-id="latestReportJobId"
+          @failed="(message) => raise(new Error(message), message)"
         />
         </div>
         <!-- Softens the last lines as they leave the scroll box. Stays inside
@@ -871,26 +872,6 @@ const {
                       </TooltipContent>
                     </Tooltip>
                   </div>
-                  <!-- Absent until there is more than one report: compiling a single one
-                       would only add a copy of it. -->
-                  <Tooltip v-if="compileState > 1">
-                    <TooltipTrigger as-child>
-                      <span class="inline-flex" data-testid="compile-thread-trigger">
-                        <button
-                          type="button"
-                          :class="[actionPill, 'rounded-full border border-border hover:bg-muted disabled:pointer-events-none disabled:opacity-50']"
-                          :disabled="compiling || streaming"
-                          data-testid="compile-thread"
-                          @click="compileThread"
-                        >
-                          {{ compiling ? 'Compiling…' : `Compile all ${compileState} reports` }}
-                        </button>
-                      </span>
-                    </TooltipTrigger>
-                    <TooltipContent class="max-w-64" data-testid="compile-thread-tip">
-                      One document, every report in this thread, one shared source list. No new reading and no model call.
-                    </TooltipContent>
-                  </Tooltip>
                 </TooltipProvider>
               </div>
               <PromptInputSubmit

@@ -26,7 +26,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   open: [citation: CitationPayload]
-  export: [format: 'markdown' | 'html' | 'epub']
   'open-continue': []
   'reveal-tick': []
   'reveal-done': []
@@ -63,15 +62,6 @@ function lensHint(lens: string | undefined): string {
   if (!lens) return ''
   return LENS_SUGGESTIONS[lens] ?? ''
 }
-
-const exportFormats = computed(() => {
-  const links = props.payload.exports ?? {}
-  return [
-    { format: 'markdown' as const, label: 'Markdown', href: links.markdown },
-    { format: 'html' as const, label: 'Print / PDF', href: links.html },
-    { format: 'epub' as const, label: 'EPUB', href: links.epub },
-  ].filter((item) => Boolean(item.href))
-})
 
 /** view is the shape the method asked for. A survey keeps the prose it has always had. */
 const view = computed(() => reportView(props.payload))
@@ -218,7 +208,7 @@ const { revealing } = useTopDownReveal(
     </p>
     </div>
 
-    <div v-if="contradictions.length > 0 || questions.length > 0 || exportFormats.length > 0" class="flex flex-col gap-4">
+    <div v-if="contradictions.length > 0 || questions.length > 0" class="flex flex-col gap-4">
     <TooltipProvider v-if="gapCount > 0" :ignore-non-keyboard-focus="true">
       <Tooltip>
         <TooltipTrigger as-child>
@@ -261,20 +251,6 @@ const { revealing } = useTopDownReveal(
       </Tooltip>
     </TooltipProvider>
 
-    <div v-if="exportFormats.length > 0" class="border-t pt-4" data-testid="research-report-exports">
-      <p class="text-muted-foreground mb-2 text-xs italic">Take the report with you.</p>
-      <div class="flex flex-wrap gap-2">
-        <button
-          v-for="item in exportFormats"
-          :key="item.format"
-          type="button"
-          class="border-input hover:bg-muted rounded-md border px-3 py-1 text-xs"
-          @click="emit('export', item.format)"
-        >
-          {{ item.label }}
-        </button>
-      </div>
-    </div>
     </div>
   </article>
 </template>

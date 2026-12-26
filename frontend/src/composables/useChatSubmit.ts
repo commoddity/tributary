@@ -93,15 +93,6 @@ export function useChatSubmit(deps: ChatSubmitDeps) {
       ).length,
   )
 
-  const compileState = computed(() => {
-    const reports = messages.value.filter((message) => message.kind === 'research_report')
-    const newest = reports[reports.length - 1]
-    if (!newest || newest.payload?.compiled === true) {
-      return 0
-    }
-    return reports.filter((message) => message.payload?.compiled !== true).length
-  })
-
   const hasStoppedPlan = computed(() =>
     messages.value.some(
       (message) =>
@@ -275,7 +266,6 @@ export function useChatSubmit(deps: ChatSubmitDeps) {
 
   return {
     reportCount,
-    compileState,
     hasStoppedPlan,
     startPlaceholder,
     firstTurnRequirement,

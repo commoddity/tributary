@@ -510,9 +510,6 @@ export function useChatView(props: ChatViewProps) {
   })
 
   const {
-    compiling,
-    runExport,
-    compileThread,
     askClarification,
     askResearch,
     startResearch,
@@ -577,7 +574,6 @@ export function useChatView(props: ChatViewProps) {
   })
 
   const {
-    compileState,
     startPlaceholder,
     firstTurnRequirement,
     startScopeLine,
@@ -695,9 +691,6 @@ export function useChatView(props: ChatViewProps) {
     clarifyTooltip,
     clarifying,
     clearStaged,
-    compileState,
-    compileThread,
-    compiling,
     composerDraft,
     composerHint,
     composerLocked,
@@ -804,7 +797,6 @@ export function useChatView(props: ChatViewProps) {
     revealProgress,
     rightWidth,
     routeConversationId,
-    runExport,
     runningPlan,
     runningQuestions,
     runningRevision,
@@ -856,6 +848,7 @@ export function useChatView(props: ChatViewProps) {
     transcriptAtBottom,
     transcriptAtHead,
     transcriptAtTop,
+    raise,
     transcriptRef,
     turns,
     scrollToTurn,
