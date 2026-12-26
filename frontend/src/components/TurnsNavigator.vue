@@ -114,7 +114,7 @@ onBeforeUnmount(() => {
   <TooltipProvider :ignore-non-keyboard-focus="true">
     <nav
       v-if="lines.length > 0"
-      class="absolute top-16 left-1 hidden max-h-[70vh] w-8 flex-col items-center justify-center gap-2 overflow-y-auto py-2 lg:flex"
+      class="absolute top-16 left-1 hidden max-h-[70vh] w-12 flex-col items-center justify-center gap-2 overflow-y-auto py-2 lg:flex"
       aria-label="Research turns"
       data-testid="turns-navigator"
     >
@@ -122,7 +122,7 @@ onBeforeUnmount(() => {
         <TooltipTrigger as-child>
           <button
             type="button"
-            class="hover:bg-foreground/40 focus-visible:ring-ring/50 h-1 w-6 shrink-0 rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none"
+            class="hover:bg-foreground/40 focus-visible:ring-ring/50 h-2 w-9 shrink-0 rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none"
             :class="active === line.anchor ? 'bg-foreground' : 'bg-foreground/20'"
             :data-anchor="line.anchor"
             :data-active="active === line.anchor ? 'true' : 'false'"

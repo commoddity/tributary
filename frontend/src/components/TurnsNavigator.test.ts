@@ -90,6 +90,15 @@ describe('TurnsNavigator', () => {
     expect(rail.classes()).toContain('lg:flex')
   })
 
+  it('draws each line at double the height and one and a half times the width', () => {
+    anchor('phase-job-a-plan')
+    anchor('phase-job-a-report')
+    const wrapper = mount(TurnsNavigator, { props: { turns: [turns[0]!] } })
+    const line = wrapper.get('[data-testid="turns-navigator-line"]')
+    expect(line.classes()).toContain('h-2')
+    expect(line.classes()).toContain('w-9')
+  })
+
   it('positions itself on the left of the chat, not after it', () => {
     anchor('phase-job-a-plan')
     anchor('phase-job-a-report')
