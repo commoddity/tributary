@@ -244,3 +244,10 @@ Binding choices recorded here (the intent leaves them open):
 - The reader panel header rewrite (T80), the full-screen modal restyle (T81).
 - Any API/OpenAPI/schema change; the claim is already in `CitationPayload`.
 - Making the shared header fetch document metadata (the reader panel does that in T80).
+
+## Commits
+
+| S | Subject | SHA |
+| --- | ------- | --- |
+| 1 | V0B F07 T79 S1 Record the task plan and the planned status. | 81250707 |
+| 2 | V0B F07 T79 S2 Add the shared item header and the amber favourite. | — |
