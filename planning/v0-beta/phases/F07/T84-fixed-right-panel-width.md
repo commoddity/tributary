@@ -1,6 +1,6 @@
 # T84 — Fixed right panel width
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F07
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T83
@@ -21,19 +21,21 @@ panel at the top of the chat.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-24 | created | — | Pending | stub from the confirmed F07 intent | |
 | 2026-12-26 | planned | Pending | Planned | execution plan with the pure width function and the removed resizer | |
+| 2026-12-26 | started | Planned | InProgress | executing the plan | |
+| 2026-12-26 | completed | InProgress | Done | verify green; right width is one computed value and no right resizer remains | |
 
 ## Requirements
 
-- [ ] Remove the right-panel `PanelResizer`, drag handlers and persisted
+- [x] Remove the right-panel `PanelResizer`, drag handlers and persisted
       `tributary.panel.right_width` storage; the right panel opens and closes at one
       fixed width.
-- [ ] Compute that width from the viewport, the left panel width and the chat column
+- [x] Compute that width from the viewport, the left panel width and the chat column
       (`max-w-3xl`/`PinnedQuestion`) with a clamp so the top right capsule stops before
       overlapping the research question panel; keep the left sidebar resizable as
       today.
-- [ ] The reader panel and its source slot use the computed width consistently in
+- [x] The reader panel and its source slot use the computed width consistently in
       open/collapsed state and on resize; the top capsule offset follows the same value.
-- [ ] Tests cover the width computation and capsule clearance across viewport widths
+- [x] Tests cover the width computation and capsule clearance across viewport widths
       and the removal of right-panel resize state; `make verify-all` green.
 
 ## Verification
@@ -152,6 +154,35 @@ Binding choices:
 
 | S | Subject | SHA |
 | --- | ------- | --- |
-| 1 | V0B F07 T84 S1 Compute one fixed width for the right panel. | — |
-| 2 | V0B F07 T84 S2 Drop the right panel resizer. | — |
+| 1 | V0B F07 T84 S1 Compute one fixed width for the right panel. | bebfbc50 |
+| 2 | V0B F07 T84 S2 Drop the right panel resizer. | 2561fecd |
 | 3 | V0B F07 T84 S3 Record close-out for the fixed right panel width. | — |
+
+## Files Modified
+
+- `frontend/src/composables/usePanelLayout.ts`, `usePanelLayout.test.ts`
+- `frontend/src/components/ChatChrome.vue`
+- `frontend/src/views/ChatView.vue`
+
+## Learnings
+
+- The left sidebar never had a `PanelResizer`: `ChatChrome.vue` imported the component
+  only for the right panel, so removing the right one leaves no resizer at all. The
+  intent's "keep the left sidebar resizable as today" describes the stored width and
+  collapse state, which `usePanelLayout` still keeps.
+- A `ref` replaced by a `computed` breaks every `x.value = …` writer, and TypeScript
+  reports the assignment at the call site, not at the ref; `rg 'rightWidth.value *='`
+  is the check that finds them all.
+- The clamp formula gives 680px at a 1920px viewport with a 256px left panel, so a
+  test asserting the 720 cap must use a wider viewport rather than assume the cap
+  applies at 1920.
+
+## Manual test
+
+1. `cd frontend && corepack yarn dev`, sign in, open a conversation, and open a citation so the right panel shows.
+2. Success: there is no drag handle on the right panel's left edge, and the panel is one fixed width.
+3. Press the source-panel capsule to close and reopen the panel. Success: it returns at the same width.
+4. Reload the page. Success: the width is the same, and `localStorage.getItem('tributary.panel.right_width')` is `null`.
+5. Widen the browser window past ~2000px. Success: the panel stops at its maximum width and the top right capsule never overlaps the research question column.
+6. Narrow the window toward 1024px. Success: the panel narrows to its minimum and the capsule still sits clear of the chat column.
+7. Collapse the conversations sidebar. Success: the right panel gains the freed width (up to its maximum).
