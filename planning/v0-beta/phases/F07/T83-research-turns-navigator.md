@@ -1,6 +1,6 @@
 # T83 — Research turns navigator
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F07
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T81
@@ -22,21 +22,23 @@ a line smooth-scrolls the transcript to that phase anchor.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-24 | created | — | Pending | stub from the confirmed F07 intent | |
 | 2026-12-26 | planned | Pending | Planned | execution plan for the sticky rail, spy and scroll handler | |
+| 2026-12-26 | started | Planned | InProgress | executing the plan | |
+| 2026-12-26 | completed | InProgress | Done | verify green; rail lists Plan/Report anchors with spy and click-to-scroll | |
 
 ## Requirements
 
-- [ ] New navigator component renders just right of the chat's left side panel as a
+- [x] New navigator component renders just right of the chat's left side panel as a
       flat vertical series of small lines, one per research turn's `PhaseSection` Plan
       and Report anchors across the thread; it uses concise tooltip labels (e.g.
       "Plan — turn 1", "Report — turn 2") and highlights the active anchor with
       scroll-spy as the transcript moves.
-- [ ] Clicking a line smooth-scrolls the transcript to the matching `PhaseSection`
+- [x] Clicking a line smooth-scrolls the transcript to the matching `PhaseSection`
       anchor; `PhaseSection` exposes stable data attributes / anchor ids and the
       navigator reads them without altering the research payload.
-- [ ] The navigator uses only Plan and Report anchors (no reading/progress rows), shows
+- [x] The navigator uses only Plan and Report anchors (no reading/progress rows), shows
       no rail for an empty or single-anchor thread, and stays usable without overlapping
       the chat column.
-- [ ] Component tests cover the flat anchor ordering, labels, click-to-scroll, active
+- [x] Component tests cover the flat anchor ordering, labels, click-to-scroll, active
       highlight, and hidden states; `make verify-all` green.
 
 ## Verification
@@ -156,6 +158,33 @@ Binding choices:
 
 | S | Subject | SHA |
 | --- | ------- | --- |
-| 1 | V0B F07 T83 S1 Add the research turns navigator rail. | — |
-| 2 | V0B F07 T83 S2 Scroll the transcript from the turns navigator. | — |
+| 1 | V0B F07 T83 S1 Add the research turns navigator rail. | c1496fab |
+| 2 | V0B F07 T83 S2 Scroll the transcript from the turns navigator. | 9d6147fa |
 | 3 | V0B F07 T83 S3 Record close-out for the turns navigator. | — |
+
+## Files Modified
+
+- `frontend/src/components/TurnsNavigator.vue` (new), `TurnsNavigator.test.ts` (new)
+- `frontend/src/lib/navigator-turns.ts` (new), `navigator-turns.test.ts` (new)
+- `frontend/src/views/ChatView.vue`, `useChatView.ts`
+
+## Learnings
+
+- `useChatView` returns one flat object built from many composables; adding a value
+  means three edits (the local definition, the `return` block, and `ChatView.vue`'s
+  destructure) and `yarn typecheck` reports only the last one, so a value defined and
+  returned but not destructured looks like it does not exist.
+- `ChatMessage` lives in `composables/useConversation`, not `lib/api`; `ConversationMessage`
+  in `lib/api` is the wire shape and requires `created_at`.
+- jsdom has no `IntersectionObserver`, so a scroll-spy component must guard on its
+  absence and its test must stub it.
+
+## Manual test
+
+1. `cd frontend && corepack yarn dev`, sign in, open a conversation with two completed research turns.
+2. Success: a thin vertical rail of short lines sits between the conversations sidebar and the transcript, one line per Plan and one per Report.
+3. Hover a line. Success: a tooltip reads "Plan — turn 1", "Report — turn 2", and so on.
+4. Click the fourth line. Success: the transcript smooth-scrolls to that turn's report.
+5. Scroll the transcript. Success: the line for the section nearest the top is darker than the rest.
+6. Open a conversation with a single turn. Success: no rail.
+7. Narrow the window below 1024px. Success: the rail is hidden.
