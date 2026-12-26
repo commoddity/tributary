@@ -680,8 +680,8 @@ const {
         v-if="messages.length > 0"
         class="relative mx-auto mt-2 w-full max-w-[55rem] shrink-0 px-4 pt-1 pb-4"
         :class="dockOpen ? 'z-40' : 'z-20'"
-        :style="(continueSidebarOpen && dockOpen && dockContext === 'continue') || (dockOpen && dockContext === 'setup' && sourceOpen)
-          ? { '--continue-overlay-right': `${sourceOpen ? sideWidth('right') : 0}px` }
+        :style="dockOpen && sourceOpen && (dockContext === 'continue' || dockContext === 'setup')
+          ? { '--continue-overlay-right': `${sideWidth('right')}px` }
           : undefined"
         data-testid="composer-dock"
       >

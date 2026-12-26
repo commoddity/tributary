@@ -415,6 +415,10 @@ export function useChatView(props: ChatViewProps) {
     hidden: () => hideScopeStrip.value,
     activePlan,
     dockOpen,
+    sourceOpen,
+    closeSource: () => {
+      rightCollapsed.value = true
+    },
   })
 
   watch(hideScopeStrip, (hidden) => {

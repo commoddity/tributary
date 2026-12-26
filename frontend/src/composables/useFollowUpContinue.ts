@@ -1,5 +1,7 @@
 import { computed, ref, watch, type Ref } from 'vue'
 
+import { useOwnedPanel } from '@/composables/useOwnedPanel'
+
 import { continueReportConfig } from '@/lib/continue-modal-config'
 import { aimKind } from '@/lib/follow-up-aims'
 import type { CitationPayload, ResearchTurnPayload } from '@/lib/api'
@@ -16,8 +18,11 @@ export function useFollowUpContinue(deps: {
   hidden: () => boolean
   activePlan: Ref<{ payload?: ResearchTurnPayload } | null>
   dockOpen: Ref<boolean>
+  /** sourceOpen is the right reader panel, which this modal may open and must close. */
+  sourceOpen: Ref<boolean>
+  closeSource: () => void
 }) {
-  const { messages, hidden, activePlan, dockOpen } = deps
+  const { messages, hidden, activePlan, dockOpen, sourceOpen, closeSource } = deps
 
   const followUpAction = ref<'clarify' | 'further'>('further')
   const aims = ref<string[]>([])
@@ -25,6 +30,12 @@ export function useFollowUpContinue(deps: {
   const focusOnly = ref(false)
   const continueSidebarOpen = ref(false)
   const savedContinueOpen = ref(false)
+
+  const { claim: claimPanel, release: releasePanel } = useOwnedPanel({
+    panelOpen: sourceOpen,
+    modalOpen: dockOpen,
+    closePanel: closeSource,
+  })
 
   const latestReportJobId = computed(() => {
     for (let i = messages.value.length - 1; i >= 0; i--) {
@@ -118,6 +129,12 @@ export function useFollowUpContinue(deps: {
     focusWorks.value = focusWorks.value.filter((work) => work !== title)
   }
 
+  /** The continue modal is the panel's parent while it is the one that opened it. */
+  function openContinuePanel() {
+    claimPanel()
+    continueSidebarOpen.value = true
+  }
+
   function openContinueFromReport() {
     followUpAction.value = 'further'
     continueSidebarOpen.value = false
@@ -127,6 +144,7 @@ export function useFollowUpContinue(deps: {
   function saveAndCloseContinue() {
     dockOpen.value = false
     continueSidebarOpen.value = false
+    releasePanel()
   }
 
   const continueDockDisabled = computed(
@@ -169,6 +187,7 @@ export function useFollowUpContinue(deps: {
     focusWorks,
     focusOnly,
     continueSidebarOpen,
+    openContinuePanel,
     savedContinueOpen,
     latestReportJobId,
     followUpReport,
