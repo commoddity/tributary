@@ -3,7 +3,6 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
-  ChartNoAxesColumnIcon,
   ChevronRightIcon,
   CirclePlusIcon,
   PanelLeftCloseIcon,
@@ -293,28 +292,12 @@ onBeforeUnmount(() => {
         <Tooltip>
           <TooltipTrigger as-child>
             <span class="inline-flex">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label="Usage"
-                data-testid="usage-open"
-                @click="emit('update:usageOpen', true)"
-              >
-                <ChartNoAxesColumnIcon aria-hidden="true" />
-              </Button>
-            </span>
-          </TooltipTrigger>
-          <TooltipContent side="bottom">Usage and limits</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger as-child>
-            <span class="inline-flex">
               <SettingsMenu
                 v-if="subject"
                 :subject="subject"
                 :permissions="permissions"
                 :on-sign-out="onSignOut"
+                @open-account="emit('update:usageOpen', true)"
                 @open-admin="emit('update:adminOpen', true)"
               />
             </span>
@@ -326,14 +309,14 @@ onBeforeUnmount(() => {
             <button
               type="button"
               class="hover:bg-blue-500/25 inline-flex size-8 items-center justify-center rounded-full bg-blue-500/15 text-blue-600 dark:bg-blue-400/20 dark:text-blue-300"
-              aria-label="Admin"
+              aria-label="Admin view"
               data-testid="admin-open"
               @click="emit('update:adminOpen', true)"
             >
               <ShieldCheckIcon aria-hidden="true" class="size-4" />
             </button>
           </TooltipTrigger>
-          <TooltipContent side="bottom">Admin</TooltipContent>
+          <TooltipContent side="bottom">Admin view</TooltipContent>
         </Tooltip>
       </TooltipProvider>
     </div>

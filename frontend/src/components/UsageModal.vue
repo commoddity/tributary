@@ -29,9 +29,9 @@ const usage = ref<UsageMe | null>(null)
 const loading = ref(false)
 const error = ref('')
 
-const usageTabs = computed(() => [
+const tabs = computed(() => [
   { id: 'settings' as const, label: 'Settings' },
-  { id: 'usage' as const, label: 'Usage' },
+  { id: 'usage' as const, label: 'Usage and limits' },
 ])
 
 async function loadUsage() {
@@ -59,15 +59,15 @@ watch(
 
 <template>
   <Dialog :open="open" @update:open="emit('update:open', $event)">
-    <DialogContent class="flex h-[26rem] flex-col sm:max-w-md" data-testid="usage-modal">
+    <DialogContent class="flex h-[28rem] flex-col sm:max-w-md" data-testid="usage-modal">
       <DialogHeader>
         <DialogTitle>Account</DialogTitle>
         <DialogDescription>Your settings and usage today.</DialogDescription>
       </DialogHeader>
 
-      <div class="flex gap-1 border-b" role="tablist">
+      <div class="flex gap-1 border-b" role="tablist" aria-label="Account">
         <button
-          v-for="item in usageTabs"
+          v-for="item in tabs"
           :key="item.id"
           type="button"
           role="tab"

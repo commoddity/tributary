@@ -16,24 +16,21 @@ const stats = {
 }
 
 describe('SettingsMenu', () => {
-  it('opens the corpus stats modal from the menu item', async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify(stats), { status: 200 }))
-    vi.stubGlobal('fetch', fetchMock)
+  it('opens the shared account modal, and keeps corpus stats out of the menu', async () => {
     const wrapper = mount(SettingsMenu, {
-      props: { subject: 'auth0|abc', onSignOut: vi.fn() },
+      props: { subject: 'auth0|abc', permissions: ['chat:use', 'admin:manage'], onSignOut: vi.fn() },
       attachTo: document.body,
     })
     await wrapper.find('button[aria-label="Settings"]').trigger('click')
     await flushPromises()
-    const item = document.body.querySelector<HTMLElement>('[data-testid="settings-corpus-stats"]')
+    expect(document.body.querySelector('[data-testid="settings-corpus-stats"]')).toBeNull()
+    const item = document.body.querySelector<HTMLElement>('[data-testid="settings-account"]')
     expect(item).not.toBeNull()
     item?.click()
     await flushPromises()
-    expect(document.body.querySelector('[data-testid="corpus-stats-modal"]')).not.toBeNull()
-    expect(fetchMock).toHaveBeenCalledWith('/v1/corpus/stats', expect.anything())
+    expect(wrapper.emitted('open-account')).toHaveLength(1)
     wrapper.unmount()
     document.body.innerHTML = ''
-    vi.unstubAllGlobals()
   })
 
   it('shows the admin link only when admin:manage is held', async () => {

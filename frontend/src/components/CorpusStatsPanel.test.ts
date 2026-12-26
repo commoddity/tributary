@@ -3,7 +3,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import CorpusStatsModal from './CorpusStatsModal.vue'
+import CorpusStatsPanel from './CorpusStatsPanel.vue'
 
 const stats = {
   documents: 12,
@@ -22,14 +22,14 @@ const stats = {
   },
 }
 
-async function mountModal(open = true) {
-  const wrapper = mount(CorpusStatsModal, { props: { open }, attachTo: document.body })
+async function mountPanel() {
+  const wrapper = mount(CorpusStatsPanel, { attachTo: document.body })
   await flushPromises()
   return wrapper
 }
 
-function modal(): HTMLElement | null {
-  return document.body.querySelector('[data-testid="corpus-stats-modal"]')
+function panel(): HTMLElement | null {
+  return document.body.querySelector('[data-testid="corpus-stats-panel"]')
 }
 
 afterEach(() => {
@@ -37,28 +37,19 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('CorpusStatsModal', () => {
-  it('fetches stats when opened and renders every metric', async () => {
+describe('CorpusStatsPanel', () => {
+  it('fetches stats on mount and renders every metric', async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify(stats), { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
-    const wrapper = await mountModal()
+    const wrapper = await mountPanel()
     expect(fetchMock).toHaveBeenCalledWith('/v1/corpus/stats', expect.objectContaining({ headers: expect.any(Object) }))
-    expect(modal()?.textContent).toContain('12')
-    expect(modal()?.textContent).toContain('48')
-    expect(modal()?.textContent).toContain('44')
-    expect(modal()?.textContent).toContain('2.0 MB')
-    expect(modal()?.textContent).toContain('Books')
-    expect(modal()?.textContent).toContain('Articles')
-    expect(modal()?.textContent).toContain('Qwen/Qwen3-Embedding-8B')
-    wrapper.unmount()
-  })
-
-  it('stays closed and does not fetch when open is false', async () => {
-    const fetchMock = vi.fn()
-    vi.stubGlobal('fetch', fetchMock)
-    const wrapper = await mountModal(false)
-    expect(modal()).toBeNull()
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(panel()?.textContent).toContain('12')
+    expect(panel()?.textContent).toContain('48')
+    expect(panel()?.textContent).toContain('44')
+    expect(panel()?.textContent).toContain('2.0 MB')
+    expect(panel()?.textContent).toContain('Books')
+    expect(panel()?.textContent).toContain('Articles')
+    expect(panel()?.textContent).toContain('Qwen/Qwen3-Embedding-8B')
     wrapper.unmount()
   })
 
@@ -67,7 +58,7 @@ describe('CorpusStatsModal', () => {
       'fetch',
       vi.fn(async () => new Response(JSON.stringify({ error: 'not_configured', message: 'search is not configured' }), { status: 503 })),
     )
-    const wrapper = await mountModal()
+    const wrapper = await mountPanel()
     expect(document.body.querySelector('[data-testid="corpus-stats-error"]')?.textContent).toContain('search is not configured')
     wrapper.unmount()
   })

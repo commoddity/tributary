@@ -1,8 +1,6 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { BarChart3Icon, MenuIcon } from '@lucide/vue'
+import { MenuIcon, UserRoundIcon } from '@lucide/vue'
 
-import CorpusStatsModal from '@/components/CorpusStatsModal.vue'
 import SessionMenu from '@/components/SessionMenu.vue'
 import { Button } from '@/components/ui/button'
 import {
@@ -22,32 +20,35 @@ const props = defineProps<{
 
 const admin = () => (props.permissions ?? []).includes('admin:manage')
 
-const emit = defineEmits<{ (e: 'open-admin'): void }>()
-
-const statsOpen = ref(false)
+const emit = defineEmits<{
+  (e: 'open-admin'): void
+  (e: 'open-account'): void
+}>()
 </script>
 
 <template>
   <DropdownMenu :modal="false">
     <DropdownMenuTrigger as-child>
-      <Button type="button" variant="ghost" size="icon" aria-label="Settings" title="Settings">
+      <Button type="button" variant="ghost" size="icon" aria-label="Settings" title="Settings" data-testid="settings-menu-trigger">
         <MenuIcon />
       </Button>
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end" class="w-72" @keydown.stop>
       <DropdownMenuLabel>Settings</DropdownMenuLabel>
       <DropdownMenuSeparator />
+      <DropdownMenuItem data-testid="settings-account" @select.prevent="emit('open-account')">
+        <UserRoundIcon aria-hidden="true" />
+        Account and usage
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
       <SessionMenu v-if="props.subject" :subject="props.subject" :on-sign-out="props.onSignOut ?? (() => {})" />
       <p v-else class="text-muted-foreground px-1.5 py-1 text-xs">Not signed in.</p>
-      <DropdownMenuSeparator />
-      <DropdownMenuItem v-if="admin()" data-testid="settings-admin" @select.prevent="emit('open-admin')">
-        Admin
-      </DropdownMenuItem>
-      <DropdownMenuItem data-testid="settings-corpus-stats" @select.prevent="statsOpen = true">
-        <BarChart3Icon aria-hidden="true" />
-        Corpus stats
-      </DropdownMenuItem>
+      <template v-if="admin()">
+        <DropdownMenuSeparator />
+        <DropdownMenuItem data-testid="settings-admin" @select.prevent="emit('open-admin')">
+          Admin view
+        </DropdownMenuItem>
+      </template>
     </DropdownMenuContent>
   </DropdownMenu>
-  <CorpusStatsModal :open="statsOpen" @update:open="statsOpen = $event" />
 </template>
