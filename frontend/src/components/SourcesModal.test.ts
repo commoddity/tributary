@@ -106,8 +106,7 @@ describe('SourcesModal', () => {
   it('is wide and reads as frosted glass', async () => {
     const wrapper = await mountModal(true)
     expect(modal()?.className).toContain('w-[min(90vw,64rem)]')
-    expect(modal()?.className).toContain('bg-popover/85')
-    expect(modal()?.className).toContain('backdrop-blur-2xl')
+    expect(modal()?.className).toContain('backdrop-blur-xl')
     wrapper.unmount()
   })
 
@@ -144,6 +143,65 @@ describe('SourcesModal', () => {
 
     expect(wrapper.emitted('open-source')?.[0]?.[0]).toMatchObject({ n: 2, title: 'Second Book' })
     expect(wrapper.emitted('update:open')).toEqual([[false]])
+    wrapper.unmount()
+  })
+
+  it('groups Books above Articles while keeping citation order inside each group', async () => {
+    const wrapper = await mountModal(true, {
+      citations: [
+        { n: 1, quote: 'a', title: 'First Essay', kind: 'article', authors: ['A'] },
+        { n: 2, quote: 'b', title: 'First Book', kind: 'book', authors: ['B'] },
+        { n: 3, quote: 'c', title: 'Second Essay', kind: 'article', authors: ['C'] },
+        { n: 4, quote: 'd', title: 'Second Book', kind: 'book', authors: ['D'] },
+      ],
+    })
+    const groups = [...document.body.querySelectorAll('[data-testid="sources-modal-group"]')]
+    expect(groups.map((group) => group.getAttribute('data-kind'))).toEqual(['book', 'article'])
+    const titles = [...document.body.querySelectorAll('[data-testid="work-card"]')]
+      .map((card) => card.querySelector('[data-work-row="title"]')?.textContent?.trim() ?? '')
+    expect(titles[0]).toContain('First Book')
+    expect(titles[1]).toContain('Second Book')
+    expect(titles[2]).toContain('First Essay')
+    expect(titles[3]).toContain('Second Essay')
+    wrapper.unmount()
+  })
+
+  it('is dark frosted glass with fully opaque cards', async () => {
+    const wrapper = await mountModal(true)
+    expect(modal()?.className).toContain('bg-zinc-950/70')
+    expect(modal()?.className).toContain('backdrop-blur-xl')
+    const card = document.body.querySelector<HTMLElement>('[data-testid="work-card"]')
+    expect(card?.className).toContain('bg-background')
+    expect(card?.className).not.toContain('backdrop-blur')
+    wrapper.unmount()
+  })
+
+  it('heads the modal with the thread question and a stats line', async () => {
+    const wrapper = await mountModal(true, {
+      question: 'Where does the mechanism of change sit?',
+      citations: [
+        { n: 1, quote: 'a', title: 'River Notes', kind: 'book', authors: ['Ada Rivera'], published_at: '1912-01-01T00:00:00Z' },
+        { n: 2, quote: 'b', title: 'Later Essay', kind: 'article', authors: ['Bo Chen'], published_at: '1950-01-01T00:00:00Z' },
+      ],
+    })
+    const header = document.body.querySelector('[data-testid="sources-modal-header"]')
+    expect(header?.textContent).toContain('Where does the mechanism of change sit?')
+    const stats = document.body.querySelector('[data-testid="sources-modal-stats"]')
+    expect(stats?.textContent).toContain('2 works')
+    expect(stats?.textContent).toContain('1 book')
+    expect(stats?.textContent).toContain('1 article')
+    expect(stats?.textContent).toContain('1912')
+    expect(stats?.textContent).toContain('1950')
+    expect(stats?.textContent).toContain('2 authors')
+    wrapper.unmount()
+  })
+
+  it('opens a work in the reader from its card', async () => {
+    const wrapper = await mountModal(true)
+    const card = document.body.querySelector<HTMLElement>('[data-testid="work-card"]')
+    card?.click()
+    await flushPromises()
+    expect(wrapper.emitted('open-source')?.[0]?.[0]).toMatchObject({ title: 'River Notes' })
     wrapper.unmount()
   })
 
