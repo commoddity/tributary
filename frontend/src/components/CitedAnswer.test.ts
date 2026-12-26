@@ -20,7 +20,7 @@ describe('CitedAnswer', () => {
       },
     })
     expect(wrapper.findComponent(MessageResponse).exists()).toBe(true)
-    expect(wrapper.get('[data-testid="works-read"]').text()).toContain('Cited 2 works')
+    expect(wrapper.get('[data-testid="works-read"]').text()).toContain('View all Sources (2)')
   })
 
   it('lifts a trailing limit out of the argument', async () => {
@@ -52,12 +52,11 @@ describe('CitedAnswer', () => {
     wrapper.unmount()
   })
 
-  it('renders no source list or copy control beside the answer', async () => {
+  it('renders no copy control beside the answer', async () => {
     const wrapper = mount(CitedAnswer, {
       props: { content: 'An answer [1].', citations },
     })
     expect(wrapper.find('[aria-label="Copy answer"]').exists()).toBe(false)
-    expect(wrapper.text()).not.toContain('View all Sources')
   })
 
   it('renders a multi-line answer through the markdown renderer', () => {
@@ -104,14 +103,14 @@ describe('CitedAnswer works read', () => {
     const block = wrapper.get('[data-testid="works-read"]')
     expect(block.element.tagName.toLowerCase()).not.toBe('details')
     expect(block.findAll('li')).toHaveLength(0)
-    expect(block.text()).toContain('Cited 17 works')
+    expect(block.text()).toContain('View all Sources (17)')
     await block.get('button').trigger('click')
     expect(wrapper.emitted('show-sources')).toHaveLength(1)
   })
 
-  it('says "work" in the singular for one source', () => {
+  it('counts one work in the singular', () => {
     const wrapper = mount(CitedAnswer, { props: { content: 'An answer [1].', citations: [many[0]!] } })
-    expect(wrapper.get('[data-testid="works-read"]').text()).toContain('Cited 1 work')
+    expect(wrapper.get('[data-testid="works-read"]').text()).toContain('View all Sources (1)')
   })
 
   it('renders no trigger when the answer cites nothing', () => {

@@ -632,21 +632,29 @@ describe('ChatView follow-up', () => {
       wrapper.unmount()
     })
 
-    it('opens the source dialog from the pinned question', async () => {
+    it('opens the same source dialog from the pinned question and the report', async () => {
       const wrapper = await mountReportThread(async () => listResponse())
 
       const triggers = wrapper.findAll('[data-testid="view-sources-button"]')
-      expect(triggers).toHaveLength(1)
-      expect(wrapper.get('[data-testid="research-question"]').find('[data-testid="view-sources-button"]').exists()).toBe(true)
+      expect(triggers.length).toBeGreaterThan(1)
+      const pinned = wrapper.get('[data-testid="research-question"]').find('[data-testid="view-sources-button"]')
+      expect(pinned.exists()).toBe(true)
 
-      await triggers[0]!.trigger('click')
+      await pinned.trigger('click')
       await flushPromises()
-      const modal = document.body.querySelector('[data-testid="sources-modal"]')
+      let modal = document.body.querySelector('[data-testid="sources-modal"]')
       expect(modal?.textContent).toContain('A Cited Book')
-
       document.body.querySelector<HTMLButtonElement>('[data-testid="sources-modal-close"]')?.click()
       await flushPromises()
       expect(document.body.querySelector('[data-testid="sources-modal"]')).toBeNull()
+
+      const inReport = wrapper.get('[data-testid="research-report"]').find('[data-testid="view-sources-button"]')
+      expect(inReport.exists()).toBe(true)
+      await inReport.trigger('click')
+      await flushPromises()
+      modal = document.body.querySelector('[data-testid="sources-modal"]')
+      expect(modal).not.toBeNull()
+      expect(modal?.textContent).toContain('A Cited Book')
       wrapper.unmount()
     })
 

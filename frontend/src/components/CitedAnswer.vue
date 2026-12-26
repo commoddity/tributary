@@ -56,7 +56,7 @@ onBeforeUnmount(() => {
 <template>
   <div ref="root" class="min-w-0" :class="revealing ? 'answer-reveal' : ''">
     <div v-if="works.length > 0" class="mb-4" data-testid="works-read">
-      <SourcesButton :citations="citations" variant="cited" @show="emit('show-sources')" />
+      <SourcesButton :citations="citations" @show="emit('show-sources')" />
     </div>
     <MessageResponse :content="linked" />
 

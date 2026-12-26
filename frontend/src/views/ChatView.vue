@@ -561,6 +561,7 @@ const {
                     :content="message.content"
                     :continue-disabled="followUpAction === 'clarify'"
                     @open="openSource"
+                    @show-sources="sourcesOpen = true"
                     @open-continue="openContinueFromReport"
                     @reveal-tick="onRevealTick(message)"
                     @reveal-done="onRevealDone(message)"
