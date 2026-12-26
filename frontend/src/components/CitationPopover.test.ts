@@ -220,6 +220,32 @@ describe('CitationPopover', () => {
     wrapper.unmount()
   })
 
+  it('drags the panel from the strip while the close button stays its own control', async () => {
+    setToken('dev')
+    stubFetch()
+    const wrapper = mount(CitationPopover, {
+      props: { citation, label: '[5]' },
+      attachTo: document.body,
+    })
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+
+    const card = document.body.querySelector('[data-testid="citation-panel"]') as HTMLElement
+    const before = card.style.left
+    const strip = document.body.querySelector('[data-testid="citation-strip"]') as HTMLElement
+    strip.dispatchEvent(new PointerEvent('pointerdown', { button: 0, clientX: 400, clientY: 200, bubbles: true }))
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 320, clientY: 260 }))
+    window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))
+    await flushPromises()
+    expect(card.style.left).not.toBe(before)
+
+    const close = document.body.querySelector('[data-testid="citation-close"]') as HTMLElement
+    close.click()
+    await flushPromises()
+    expect(document.body.querySelector('[data-testid="citation-panel"]')).toBeNull()
+    wrapper.unmount()
+  })
+
   it('resizes the passage window from a drag line on its bottom edge', async () => {
     setToken('dev')
     stubFetch()
@@ -283,13 +309,14 @@ describe('CitationPopover', () => {
     await wrapper.get('button').trigger('click')
     await flushPromises()
 
-    const strip = document.body.querySelector('[data-testid="citation-strip"]')
-    expect(strip?.textContent?.trim()).toBe('Citation [5]')
-    expect(strip?.className).toContain('font-display')
-    expect(strip?.className).toContain('uppercase')
-    const band = strip?.parentElement as HTMLElement
-    expect(band.className).toContain('bg-popover')
-    expect(band.className).not.toContain('bg-popover/80')
+    const band = document.body.querySelector('[data-testid="citation-strip"]') as HTMLElement
+    expect(band.textContent?.trim()).toContain('Citation [5]')
+    expect(band.className).toContain('cursor-move')
+    expect(band.className).toContain('bg-muted/80')
+    expect(band.className).toContain('hover:bg-muted')
+    const label = band.querySelector('span')
+    expect(label?.className).toContain('font-display')
+    expect(label?.className).toContain('uppercase')
     wrapper.unmount()
   })
 

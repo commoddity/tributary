@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { MoveIcon } from '@lucide/vue'
 
 const props = withDefaults(
   defineProps<{
@@ -26,6 +25,9 @@ const position = ref<{ left: number; top: number } | null>(null)
 
 const MARGIN = 8
 
+/** moved is set once the reader drags, so a late place() never undoes their position. */
+let moved = false
+
 function clampToViewport(left: number, top: number): { left: number; top: number } {
   const width = panel.value?.offsetWidth ?? props.width
   const height = panel.value?.offsetHeight ?? 320
@@ -39,7 +41,7 @@ function clampToViewport(left: number, top: number): { left: number; top: number
 
 function place() {
   const rect = props.anchor?.getBoundingClientRect()
-  if (!rect) {
+  if (!rect || (rect.width === 0 && rect.height === 0)) {
     const width = props.width
     position.value = clampToViewport(
       (window.innerWidth - width) / 2,
@@ -47,10 +49,20 @@ function place() {
     )
     return
   }
-  const below = rect.bottom + 6
   const height = panel.value?.offsetHeight ?? 320
-  const top = below + height > window.innerHeight - MARGIN ? rect.top - height - 6 : below
+  const below = rect.bottom + 6
+  const above = rect.top - height - 6
+  const top = below + height > window.innerHeight - MARGIN && above >= MARGIN ? above : below
   position.value = clampToViewport(rect.left, top)
+}
+
+/** placeAfterPaint measures once the content has laid out, so the height is real. */
+async function placeAfterPaint() {
+  place()
+  await nextTick()
+  requestAnimationFrame(() => {
+    if (props.open && !moved) place()
+  })
 }
 
 watch(
@@ -58,10 +70,12 @@ watch(
   async (open) => {
     if (!open) {
       position.value = null
+      moved = false
       return
     }
+    moved = false
     await nextTick()
-    place()
+    await placeAfterPaint()
   },
   { immediate: true },
 )
@@ -76,6 +90,7 @@ function onGripDown(event: PointerEvent) {
   if (event.button !== 0 || position.value === null) return
   event.preventDefault()
   dragging = true
+  moved = true
   startX = event.clientX
   startY = event.clientY
   startLeft = position.value.left
@@ -126,6 +141,7 @@ function onGripKeydown(event: KeyboardEvent) {
       return
   }
   event.preventDefault()
+  moved = true
   position.value = clampToViewport(left, top)
 }
 
@@ -202,19 +218,11 @@ const style = computed(() => {
       :aria-label="label"
       :data-testid="testid"
     >
-      <button
-        type="button"
-        role="separator"
-        aria-orientation="horizontal"
-        aria-label="Move this panel"
-        class="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring/50 absolute top-1.5 right-9 z-10 inline-flex size-6 cursor-move touch-none items-center justify-center rounded-md focus-visible:ring-2 focus-visible:outline-none"
-        data-testid="floating-panel-grip"
-        @pointerdown="onGripDown"
-        @keydown="onGripKeydown"
-      >
-        <MoveIcon aria-hidden="true" class="size-3.5" />
-      </button>
-      <slot :place="place" />
+      <slot
+        :place="place"
+        :grip-down="onGripDown"
+        :grip-keydown="onGripKeydown"
+      />
     </div>
   </Teleport>
 </template>

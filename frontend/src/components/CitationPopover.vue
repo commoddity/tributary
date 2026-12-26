@@ -174,14 +174,23 @@ function requestDownload() {
       testid="citation-panel"
       @update:open="open = $event"
     >
+      <template #default="{ gripDown }">
       <div class="flex min-h-0 flex-col overflow-hidden">
-        <div class="bg-popover flex shrink-0 items-center justify-between px-4 py-1.5">
-          <span class="font-display text-[0.7rem] tracking-[0.18em] uppercase" data-testid="citation-strip">Citation {{ label }}</span>
+        <div
+          class="bg-muted/80 group flex shrink-0 cursor-move touch-none items-center justify-between px-4 py-1.5 transition-colors hover:bg-muted"
+          role="separator"
+          aria-label="Move this panel"
+          data-testid="citation-strip"
+          @pointerdown="gripDown"
+        >
+          <span class="font-display text-[0.7rem] tracking-[0.18em] uppercase">Citation {{ label }}</span>
           <button
             type="button"
-            class="text-muted-foreground hover:bg-muted hover:text-foreground rounded-md p-1 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+            class="text-muted-foreground hover:bg-background hover:text-foreground -mr-1 cursor-pointer rounded-md p-1 transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
             aria-label="Close"
-            @click="close"
+            data-testid="citation-close"
+            @pointerdown.stop
+            @click.stop="close"
           >
             <XIcon aria-hidden="true" class="size-3.5" />
           </button>
@@ -314,6 +323,7 @@ function requestDownload() {
           />
         </div>
       </div>
+      </template>
     </FloatingPanel>
   </TooltipProvider>
 

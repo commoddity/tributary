@@ -2,8 +2,25 @@
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
+import { h } from 'vue'
 
 import FloatingPanel from './FloatingPanel.vue'
+
+function gripSlot(kind: 'down' | 'keydown') {
+  return (slotProps: Record<string, unknown>) =>
+    h('div', [
+      h(
+        'button',
+        {
+          'data-testid': 'floating-panel-grip',
+          onPointerdown: kind === 'down' ? (slotProps.gripDown as (e: PointerEvent) => void) : undefined,
+          onKeydown: kind === 'keydown' ? (slotProps.gripKeydown as (e: KeyboardEvent) => void) : undefined,
+        },
+        'grip',
+      ),
+      h('p', 'body'),
+    ])
+}
 
 function panel(): HTMLElement | null {
   return document.body.querySelector('[data-testid="floating-panel"]')
@@ -35,7 +52,7 @@ describe('FloatingPanel', () => {
   it('moves when its grip is dragged', async () => {
     const wrapper = mount(FloatingPanel, {
       props: { open: true, width: 400 },
-      slots: { default: '<p>body</p>' },
+      slots: { default: gripSlot('down') },
       attachTo: document.body,
     })
     await flushPromises()
@@ -55,7 +72,7 @@ describe('FloatingPanel', () => {
   it('moves from the keyboard, so the panel is usable without a pointer', async () => {
     const wrapper = mount(FloatingPanel, {
       props: { open: true, width: 400 },
-      slots: { default: '<p>body</p>' },
+      slots: { default: gripSlot('keydown') },
       attachTo: document.body,
     })
     await flushPromises()
