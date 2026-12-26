@@ -40,6 +40,24 @@ const glossary = computed(() => props.payload.glossary ?? [])
 
 const questions = computed(() => props.payload.open_questions ?? [])
 
+const isContinuation = computed(() => Boolean(props.payload.continuation || props.payload.continues))
+
+const reportHeading = computed(() => {
+  if (props.payload.compiled) return 'Compiled report'
+  if (isContinuation.value) return 'Continued question'
+  return 'Research report'
+})
+
+const reportNote = computed(() => {
+  if (props.payload.compiled) {
+    return 'Every report in this thread, in the order it was written, with one shared source list. Nothing here is new.'
+  }
+  if (isContinuation.value) {
+    return 'This answer continues the question above rather than starting a new one. Every claim carries the number of the passage it rests on.'
+  }
+  return 'Written from the evidence below. Every claim carries the number of the passage it rests on.'
+})
+
 const gapCount = computed(() => contradictions.value.length + questions.value.length)
 const gapSummary = computed(() => {
   const parts: string[] = []
@@ -96,32 +114,6 @@ const { revealing } = useTopDownReveal(
     :class="revealing ? 'answer-reveal' : ''"
   >
     <div v-if="hasPreamble" class="flex flex-col gap-4">
-    <!-- A continuation says so before it says anything else. Two reports in one
-         thread otherwise open the same way, and a reader who scrolls back cannot
-         tell that the second answers a narrower question than the first. -->
-    <div
-      v-if="payload.continuation || payload.continues"
-      class="border-border bg-muted/40 rounded-md border-l-2 px-3 py-2 text-sm"
-      data-testid="research-report-continues"
-    >
-      <p class="text-muted-foreground text-xs font-medium tracking-[0.14em] uppercase" data-testid="research-report-continues-label">
-        Continued question
-      </p>
-      <template v-if="payload.continuation">
-        <ul class="mt-1 flex list-disc flex-col gap-1 pl-4">
-          <li data-testid="research-report-continues-question">
-            <span class="text-muted-foreground">It continues an earlier answer on</span>
-            <span class="font-medium"> {{ payload.continuation.question }}</span>
-          </li>
-          <li v-if="payload.continuation.summary" data-testid="research-report-continues-summary">
-            <span class="text-muted-foreground">That answer concluded:</span>
-            {{ payload.continuation.summary }}
-          </li>
-        </ul>
-      </template>
-      <p v-else>{{ payload.continues }}</p>
-    </div>
-
     <p
       v-if="payload.unanswered && payload.unanswered.length > 0"
       class="border-border text-muted-foreground rounded-md border px-3 py-2 text-sm"
@@ -166,13 +158,30 @@ const { revealing } = useTopDownReveal(
          directly above the prose, so without one the first thing under the plan
          card looks like a source list rather than the start of an answer. -->
     <SectionHeading
-      :title="payload.compiled ? 'Compiled report' : 'Research report'"
-      :note="
-        payload.compiled
-          ? 'Every report in this thread, in the order it was written, with one shared source list. Nothing here is new.'
-          : 'Written from the evidence below. Every claim carries the number of the passage it rests on.'
-      "
-    />
+      :title="reportHeading"
+      :note="reportNote"
+      data-testid="research-report-heading"
+    >
+      <div
+        v-if="payload.continuation || payload.continues"
+        class="border-border bg-muted/40 mt-2 rounded-md border-l-2 px-3 py-2 text-sm"
+        data-testid="research-report-continues"
+      >
+        <template v-if="payload.continuation">
+          <ul class="flex list-disc flex-col gap-1 pl-4">
+            <li data-testid="research-report-continues-question">
+              <span class="text-muted-foreground">It continues an earlier answer on</span>
+              <span class="font-medium"> {{ payload.continuation.question }}</span>
+            </li>
+            <li v-if="payload.continuation.summary" data-testid="research-report-continues-summary">
+              <span class="text-muted-foreground">That answer concluded:</span>
+              {{ payload.continuation.summary }}
+            </li>
+          </ul>
+        </template>
+        <p v-else>{{ payload.continues }}</p>
+      </div>
+    </SectionHeading>
 
     <div v-if="sections.some((section) => lensHint(section.lens))" class="flex flex-col gap-1">
       <p

@@ -138,8 +138,10 @@ describe('ResearchReportMessage', () => {
       citations,
       content: 'x [1].',
     })
-    const banner = wrapper.get('[data-testid="research-report-continues"]')
-    expect(banner.get('[data-testid="research-report-continues-label"]').text()).toContain('Continued question')
+    const heading = wrapper.get('[data-testid="research-report-heading"]')
+    expect(heading.text()).toContain('Continued question')
+    expect(heading.text()).toContain('continues the question above')
+    const banner = heading.get('[data-testid="research-report-continues"]')
     expect(banner.findAll('li')).toHaveLength(2)
     expect(banner.get('[data-testid="research-report-continues-question"]').text()).toContain('Why?')
     expect(banner.get('[data-testid="research-report-continues-summary"]').text()).toContain(summary)
