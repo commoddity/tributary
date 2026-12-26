@@ -1,6 +1,6 @@
 # T85 — Persistent export rail and combined report format
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F07
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T84
@@ -23,24 +23,26 @@ per-turn chapters and one shared numbered source list.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-24 | created | — | Pending | stub from the confirmed F07 intent | |
 | 2026-12-26 | planned | Pending | Planned | execution plan for chapters, typography and the rail | |
+| 2026-12-26 | started | Planned | InProgress | executing the plan | |
+| 2026-12-26 | completed | InProgress | Done | verify green; chapters, raised typography, export rail replacing the compile button | |
 
 ## Requirements
 
-- [ ] Remove the in-chat "Take the report with you" export block and the composer-footer
+- [x] Remove the in-chat "Take the report with you" export block and the composer-footer
       "Compile all N reports" button; add a persistent tall floating export rail docked
       immediately left of the right panel on desktop (`lg+`), shifting when the right
       panel opens, and hidden on narrow viewports.
-- [ ] The rail appears once a report in the thread completes and stays visible for the
+- [x] The rail appears once a report in the thread completes and stays visible for the
       thread; it shows three icon-only buttons (Print/PDF, EPUB, Markdown) with
       tooltips and calls the existing combined `compile.html`/`compile.epub`/`compile.md`
       endpoints, exporting the combined all-turns document only.
-- [ ] Raise report typography in chat (`ResearchReportMessage`/report prose) and in
+- [x] Raise report typography in chat (`ResearchReportMessage`/report prose) and in
       Print/PDF, EPUB and Markdown exporters so all formats share a comfortably
       readable body size and heading scale.
-- [ ] The combined all-turns document renders with a title block, per-turn chapter
+- [x] The combined all-turns document renders with a title block, per-turn chapter
       headings and one shared numbered source/endnote list across Print/PDF, EPUB and
       Markdown via the shared report renderer.
-- [ ] Vitest tests cover the export rail visibility, icon buttons/tooltips and export
+- [x] Vitest tests cover the export rail visibility, icon buttons/tooltips and export
       calls; Go report tests cover the typography and combined format; `make verify-all`
       green.
 
@@ -198,7 +200,36 @@ Binding choices:
 
 | S | Subject | SHA |
 | --- | ------- | --- |
-| 1 | V0B F07 T85 S1 Give each turn a chapter in the combined report. | — |
-| 2 | V0B F07 T85 S2 Raise the report typography in every exporter. | — |
-| 3 | V0B F07 T85 S3 Add the persistent export rail. | — |
+| 1 | V0B F07 T85 S1 Give each turn a chapter in the combined report. | 39c6811f |
+| 2 | V0B F07 T85 S2 Raise the report typography in every exporter. | d793e76f |
+| 3 | V0B F07 T85 S3 Add the persistent export rail. | a4e69dea |
 | 4 | V0B F07 T85 S4 Record close-out for the export rail. | — |
+
+## Files Modified
+
+- `backend/report/report.go` (`Section.Level`, `headingMarkers`, `writeBlocks` prose removed)
+- `backend/report/synthesis.go`, `synthesis_test.go`, `kind_test.go`
+- `backend/report/html.go` (`headingTag`, raised print CSS), `epub.go`, `export_test.go`
+- `frontend/src/components/ExportRail.vue` (new), `ExportRail.test.ts` (new)
+- `frontend/src/lib/export.ts`, `export.test.ts`
+- `frontend/src/components/ResearchReportMessage.vue`, `ResearchReportMessage.test.ts`
+- `frontend/src/composables/useResearchActions.ts`, `useResearchActions.test.ts`
+- `frontend/src/composables/useChatSubmit.ts`, `useChatSubmit.test.ts`
+- `frontend/src/views/ChatView.vue`, `ChatViewFollowUp.test.ts`, `useChatView.ts`
+
+## Learnings
+
+- `scripts/lint-comments-debt.txt` records how many refused comments each file already carries; adding one comment to a listed file fails the gate even though the comment itself is allowed, and the only legal fixes are deleting a refused comment in that file or lowering the number. Raising the number is exactly what the message forbids.
+- `useChatView` returns a flat object assembled from many composables, so removing a composable member means editing its `return`, `useChatView`'s `return`, and `ChatView.vue`'s destructure; `yarn typecheck` reports only the last hop.
+- The combined document was already reachable at `GET /v1/research/{id}/compile.{md,html,epub}`; the removed `POST …/compile` only wrote a new report turn, which the intent forbids.
+
+## Manual test
+
+1. `cd frontend && corepack yarn dev`, sign in, open a conversation with two completed research turns.
+2. Success: no "Take the report with you" block under either report and no "Compile all N reports" button in the composer.
+3. Success: a small vertical rail of three round icon buttons sits left of the right panel; hover each for "Print or save as PDF", "Download as EPUB", "Download as Markdown".
+4. Click Print/PDF. Success: a print view opens with a title, one chapter per turn (`Turn 1 — …`) and its sections as subheadings, then one numbered Sources list shared by both turns.
+5. Click Markdown. Success: the downloaded `.md` starts with one `#` title, then `## Turn N — …` chapters and `###` sections.
+6. Click EPUB and open it in a reader. Success: the same chapter structure and a working endnotes list.
+7. Narrow the window below 1024px. Success: the rail is hidden.
+8. Open the right panel. Success: the rail shifts left with it rather than being covered.
