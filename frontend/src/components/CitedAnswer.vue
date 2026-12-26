@@ -65,13 +65,13 @@ onBeforeUnmount(() => {
     <div
       v-if="split.notes.length > 0"
       data-testid="research-notes"
-      class="border-border bg-muted/40 mt-4 space-y-2 rounded-md border px-3 py-2"
+      class="mt-3 space-y-2"
     >
       <MessageResponse
         v-for="(note, index) in split.notes"
         :key="index"
         :content="linkCitationMarkers(`${note.kind === 'limit' ? 'Limit' : 'Disagreement'}. ${note.text}`)"
-        class="text-sm"
+        class="text-muted-foreground text-sm italic"
       />
     </div>
   </div>

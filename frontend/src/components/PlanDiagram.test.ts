@@ -18,8 +18,11 @@ async function mountDiagram() {
     attachTo: document.body,
   })
   await flushPromises()
-  await new Promise((resolve) => setTimeout(resolve, 300))
-  await flushPromises()
+  await vi.waitFor(() => {
+    if (document.body.querySelector('[data-diagram-node="a"]') === null) {
+      throw new Error('layout not ready')
+    }
+  })
   return wrapper
 }
 
