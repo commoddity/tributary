@@ -36,7 +36,10 @@ func Combine(turns []Turn) Report {
 	out := Report{Question: "Every report in this thread"}
 	seen := make(map[int]bool)
 	for i, part := range turns {
-		heading := fmt.Sprintf("Turn %d — %s", i+1, strings.TrimSpace(part.Question))
+		heading := strings.TrimSpace(part.Question)
+		if heading == "" {
+			heading = fmt.Sprintf("Question %d", i+1)
+		}
 		chapter := Section{Title: heading, Level: 1}
 		if body := strings.TrimSpace(part.Summary); body != "" {
 			chapter.Blocks = []Block{{Text: body}}
@@ -86,8 +89,8 @@ func combineSummary(turns int) string {
 		return ""
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "This is every report in this thread, compiled in the order it was written: %d turns sharing one source list. ", turns)
-	b.WriteString("Nothing here is new. Each turn's findings and citations are the ones it reported, and a question a turn could not settle stays open below.")
+	fmt.Fprintf(&b, "This document collects the %d answers in this thread, in the order they were written, under one shared source list. ", turns)
+	b.WriteString("Nothing here is new: every finding and citation is the one its own answer reported, and a question an answer could not settle stays open at the end.")
 	return b.String()
 }
 

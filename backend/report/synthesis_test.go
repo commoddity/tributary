@@ -102,9 +102,9 @@ func TestCombineKeepsEveryClaimAndMergesTheSources(t *testing.T) {
 	for _, want := range []string{
 		"Prices are the mechanism [1].",
 		"It is a different claim [1][2].",
-		"Turn 1 — Where does the mechanism sit?",
-		"Turn 2 — And what about finance capital?",
-		"2 turns sharing one source list",
+		"Where does the mechanism sit?",
+		"And what about finance capital?",
+		"the 2 answers in this thread",
 	} {
 		if !strings.Contains(md, want) {
 			t.Fatalf("compiled markdown is missing %q:\n%s", want, md)
@@ -217,32 +217,32 @@ func TestCombineGivesEachTurnAChapter(t *testing.T) {
 	if len(chapters) != 2 {
 		t.Fatalf("chapters = %d, want one per turn: %+v", len(chapters), combined.Sections)
 	}
-	if !strings.HasPrefix(chapters[0].Title, "Turn 1 — ") {
-		t.Fatalf("first chapter = %q, want it to open with the turn", chapters[0].Title)
+	if chapters[0].Title != "Where does the mechanism sit?" {
+		t.Fatalf("first chapter = %q, want the question it answers", chapters[0].Title)
 	}
 	for _, section := range combined.Sections {
-		if section.Level == 0 && !strings.HasPrefix(section.Title, "Turn 1 — ") && !strings.HasPrefix(section.Title, "Turn 2 — ") {
+		if section.Level == 0 {
 			t.Fatalf("section %q has no level, so it would print beside its chapter", section.Title)
 		}
 	}
 
 	md := combined.Markdown()
 	for _, want := range []string{
-		"## Turn 1 — Where does the mechanism sit?",
+		"## Where does the mechanism sit?",
 		"### Unequal exchange",
-		"## Turn 2 — And what about finance capital?",
+		"## And what about finance capital?",
 		"### Finance capital",
 	} {
 		if !strings.Contains(md, want) {
 			t.Fatalf("combined markdown is missing %q:\n%s", want, md)
 		}
 	}
-	if strings.Contains(md, "Turn 1 · Unequal exchange") {
-		t.Fatalf("a section still carries the flat prefix:\n%s", md)
+	if strings.Contains(md, "Turn 1") || strings.Contains(md, "Turn 2") {
+		t.Fatalf("the document still says \"turn\":\n%s", md)
 	}
 
 	page := combined.PrintHTML()
-	for _, want := range []string{"<h2", "Turn 1 — Where does the mechanism sit?", "<h3", "Unequal exchange"} {
+	for _, want := range []string{"<h2", "Where does the mechanism sit?", "<h3", "Unequal exchange"} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("print page is missing %q", want)
 		}
@@ -250,5 +250,49 @@ func TestCombineGivesEachTurnAChapter(t *testing.T) {
 
 	if len(combined.Sources) != 1 {
 		t.Fatalf("sources = %d, want one shared entry for one passage", len(combined.Sources))
+	}
+}
+
+func TestACombinedReportOpensWithATitleAndItsSummary(t *testing.T) {
+	turns := []Turn{
+		{Question: "Where does the mechanism sit?", Summary: "In unequal exchange [1].", Sources: []Source{
+			{ChunkID: 11, DocumentID: 7, Title: "River Notes", Quote: "Prices.", N: 1},
+		}},
+		{Question: "And finance capital?", Summary: "It is not the mechanism [1].", Sources: []Source{
+			{ChunkID: 11, DocumentID: 7, Title: "River Notes", Quote: "Prices.", N: 1},
+		}},
+	}
+	combined := Combine(turns)
+	md := combined.Markdown()
+
+	titleAt := strings.Index(md, "# Every report in this thread")
+	summaryAt := strings.Index(md, "This document collects the 2 answers")
+	firstChapter := strings.Index(md, "## Where does the mechanism sit?")
+	if titleAt < 0 || summaryAt < 0 || firstChapter < 0 {
+		t.Fatalf("combined markdown lacks a title, summary or chapter:\n%s", md)
+	}
+	if titleAt >= summaryAt || summaryAt >= firstChapter {
+		t.Fatalf("order is title=%d summary=%d chapter=%d, want title then summary then chapters", titleAt, summaryAt, firstChapter)
+	}
+	if strings.Contains(md, "turn") {
+		t.Fatalf("the document still says \"turn\":\n%s", md)
+	}
+}
+
+func TestACombinedReportPrintsTheGlossaryBeforeSources(t *testing.T) {
+	combined := Combine([]Turn{{
+		Question: "How did the term change?",
+		Glossary: []GlossaryEntry{{Term: "Swadeshi", Definition: "A boycott of foreign goods."}},
+		Sources:  []Source{{ChunkID: 11, DocumentID: 7, Title: "River Notes", Quote: "Prices.", N: 1}},
+	}})
+	md := combined.Markdown()
+	glossaryAt := strings.Index(md, "## Glossary")
+	sourcesAt := strings.Index(md, "## Sources")
+	summaryAt := strings.Index(md, "This document collects")
+	if glossaryAt < 0 || sourcesAt < 0 {
+		t.Fatalf("combined markdown lacks a glossary or a source list:\n%s", md)
+	}
+	if summaryAt >= glossaryAt || glossaryAt >= sourcesAt {
+		t.Fatalf("order is summary=%d glossary=%d sources=%d, want summary, glossary, sources", summaryAt, glossaryAt, sourcesAt)
 	}
 }
