@@ -15,6 +15,7 @@ const GrantClientCredentials = "client-credentials"
 // Claims is the subset of an access token this service reads.
 type Claims struct {
 	Subject     string   `json:"sub"`
+	Email       string   `json:"email"`
 	Permissions []string `json:"permissions"`
 	Scope       string   `json:"scope"`
 	GrantType   string   `json:"gty"`

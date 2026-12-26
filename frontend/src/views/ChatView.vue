@@ -42,11 +42,13 @@ import { useChatView } from '@/views/useChatView'
 
 const props = withDefaults(defineProps<{
   subject?: string
+  email?: string
   permissions?: string[]
   onSignOut?: () => void | Promise<void>
   debugExportOn?: boolean
 }>(), {
   subject: undefined,
+  email: undefined,
   permissions: () => [],
   onSignOut: undefined,
   debugExportOn: false,
@@ -61,6 +63,7 @@ const {
   addWorkFromSidebar,
   addedTitles,
   adminOpen,
+  isAdmin,
   aims,
   answerError,
   applyPlanChange,
@@ -240,7 +243,9 @@ const {
     v-model:left-collapsed="leftCollapsed"
     v-model:usage-open="usageOpen"
     v-model:admin-open="adminOpen"
+    :is-admin="isAdmin"
     :subject="subject"
+    :email="email"
     :permissions="permissions"
     :on-sign-out="onSignOut"
     :debug-export-on="debugExportOn"

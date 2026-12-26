@@ -27,6 +27,19 @@ describe('UsageModal', () => {
     vi.unstubAllGlobals()
   })
 
+  it('names the reader by email rather than the raw provider id', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(usage)))
+    const wrapper = mount(UsageModal, {
+      props: { open: true, subject: 'auth0|9ff864883b830be0232d8', email: 'reader@example.test', onSignOut: vi.fn() },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    const shown = document.body.querySelector('[data-testid="usage-subject"]')?.textContent?.trim()
+    expect(shown).toBe('reader@example.test')
+    expect(document.body.textContent).not.toContain('auth0|')
+    wrapper.unmount()
+  })
+
   it('shows Settings and Usage tabs, limits with used/limit counts, and plan totals', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json(usage)))
     const wrapper = mount(UsageModal, {

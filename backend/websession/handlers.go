@@ -195,6 +195,7 @@ func (h *Handlers) Session(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"subject":     sess.Subject,
+		"email":       EmailOf(sess.Tokens.IDToken),
 		"permissions": PermissionsOf(sess.Tokens.AccessToken),
 		"expires_at":  sess.Tokens.ExpiresAt.UTC().Format(time.RFC3339),
 	})
@@ -359,6 +360,16 @@ func SubjectOf(token string) string {
 		return ""
 	}
 	return claims.Subject
+}
+
+// EmailOf is the address the identity provider put in the ID token, or empty when it
+// carried none. Rendering only: nothing authorises on it.
+func EmailOf(idToken string) string {
+	claims, ok := auth.DecodeClaims(idToken)
+	if !ok {
+		return ""
+	}
+	return strings.TrimSpace(claims.Email)
 }
 
 // PermissionsOf lists the permissions an access token carries, applying the same

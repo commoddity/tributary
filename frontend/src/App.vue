@@ -33,6 +33,7 @@ const state = computed(() => auth.value?.state)
 
 const chromeProps = computed(() => ({
   subject: state.value && 'subject' in state.value ? state.value.subject : undefined,
+  email: state.value && 'email' in state.value ? state.value.email : undefined,
   permissions: state.value && 'permissions' in state.value ? state.value.permissions : [],
   onSignOut: signOut,
   debugExportOn: debugExportOn.value,

@@ -14,15 +14,24 @@ import { getUsageMe, type UsageMe } from '@/lib/usage'
 const props = withDefaults(defineProps<{
   open: boolean
   subject?: string
+  /** email is the address the identity provider gave, preferred over the raw id. */
+  email?: string
   onSignOut?: () => void | Promise<void>
 }>(), {
   subject: '',
+  email: undefined,
   onSignOut: undefined,
 })
 
 const emit = defineEmits<{
   (e: 'update:open', value: boolean): void
 }>()
+
+const identity = computed(() => {
+  const mail = (props.email ?? '').trim()
+  if (mail !== '') return mail
+  return props.subject !== '' ? props.subject : 'Not signed in.'
+})
 
 const tab = ref<'settings' | 'usage'>('settings')
 const usage = ref<UsageMe | null>(null)
@@ -83,7 +92,7 @@ watch(
 
       <div v-if="tab === 'settings'" data-testid="usage-settings-panel" class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
         <p class="text-muted-foreground text-xs">Signed in as</p>
-        <p class="truncate text-sm" data-testid="usage-subject">{{ subject || 'Not signed in.' }}</p>
+        <p class="truncate text-sm" data-testid="usage-subject">{{ identity }}</p>
         <Button v-if="onSignOut" type="button" variant="outline" size="sm" data-testid="usage-sign-out" @click="onSignOut">
           Sign out
         </Button>

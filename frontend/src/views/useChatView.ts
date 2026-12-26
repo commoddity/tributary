@@ -220,9 +220,6 @@ export function useChatView(props: ChatViewProps) {
     void refreshConversations()
     void loadMethods()
     void startScreenSettled()
-    if (route.query.admin === '1' && isAdmin.value) {
-      adminOpen.value = true
-    }
   })
 
 
@@ -682,6 +679,7 @@ export function useChatView(props: ChatViewProps) {
     addWorkFromSidebar,
     addedTitles,
     adminOpen,
+    isAdmin,
     aims,
     answerError,
     applyPlanChange,

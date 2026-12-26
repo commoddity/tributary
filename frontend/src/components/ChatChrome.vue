@@ -41,6 +41,9 @@ type ReaderLocation = {
 
 const props = withDefaults(defineProps<{
   subject?: string
+  email?: string
+  /** isAdmin decides whether the admin shield is rendered at all. */
+  isAdmin?: boolean
   permissions?: string[]
   onSignOut?: () => void | Promise<void>
   debugExportOn?: boolean
@@ -62,6 +65,8 @@ const props = withDefaults(defineProps<{
   sidebarRelevanceQuery: string
 }>(), {
   subject: undefined,
+  email: undefined,
+  isAdmin: undefined,
   permissions: () => [],
   onSignOut: undefined,
   debugExportOn: false,
@@ -84,7 +89,7 @@ const emit = defineEmits<{
   removeWork: [title: string]
 }>()
 
-const isAdmin = computed(() => (props.permissions ?? []).includes('admin:manage'))
+const isAdmin = computed(() => props.isAdmin ?? (props.permissions ?? []).includes('admin:manage'))
 const rightCapsule = ref<HTMLElement | null>(null)
 const rightCapsuleWidth = ref(0)
 let rightCapsuleObserver: ResizeObserver | null = null
@@ -294,11 +299,8 @@ onBeforeUnmount(() => {
             <span class="inline-flex">
               <SettingsMenu
                 v-if="subject"
-                :subject="subject"
-                :permissions="permissions"
-                :on-sign-out="onSignOut"
+                :disabled="!subject"
                 @open-account="emit('update:usageOpen', true)"
-                @open-admin="emit('update:adminOpen', true)"
               />
             </span>
           </TooltipTrigger>
@@ -458,6 +460,7 @@ onBeforeUnmount(() => {
     <ReaderFullscreen />
     <UsageModal
       :open="usageOpen"
+      :email="email"
       :subject="subject"
       :on-sign-out="onSignOut"
       @update:open="emit('update:usageOpen', $event)"
