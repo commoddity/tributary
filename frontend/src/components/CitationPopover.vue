@@ -30,6 +30,8 @@ const emit = defineEmits<{
 
 const details = computed(() => citationDetails(props.citation))
 
+const chapter = computed(() => details.value.sectionPath.join(' › '))
+
 const { isFavourite, toggle, busy } = useFavourites()
 const citationId = computed(() => props.citation.document_id ?? null)
 const saved = computed(() => isFavourite(citationId.value))
@@ -151,22 +153,31 @@ function requestDownload() {
         </button>
       </PopoverTrigger>
       <PopoverContent
-        class="relative flex max-h-(--reka-popover-content-available-height) w-[28.8rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden bg-popover/85 p-4 text-popover-foreground shadow-2xl backdrop-blur-2xl"
+        class="relative flex max-h-(--reka-popover-content-available-height) w-[32rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden bg-popover/80 p-0 text-popover-foreground shadow-2xl backdrop-blur-2xl"
         align="start"
         :side-offset="6"
         :collision-padding="12"
         :portal-to="portalTo"
       >
-        <button
-          type="button"
-          class="text-muted-foreground hover:bg-muted hover:text-foreground absolute top-2 right-2 z-10 rounded-md p-1 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
-          aria-label="Close"
-          @click="close"
-        >
-          <XIcon aria-hidden="true" class="size-3.5" />
-        </button>
+        <div class="bg-popover flex shrink-0 items-center justify-between px-4 py-1.5">
+          <span class="font-display text-[0.7rem] tracking-[0.18em] uppercase" data-testid="citation-strip">Citation</span>
+          <button
+            type="button"
+            class="text-muted-foreground hover:bg-muted hover:text-foreground rounded-md p-1 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+            aria-label="Close"
+            @click="close"
+          >
+            <XIcon aria-hidden="true" class="size-3.5" />
+          </button>
+        </div>
 
-        <ItemHeader
+        <div class="flex min-h-0 flex-col gap-2 px-4 pt-3 pb-2">
+          <p
+            v-if="chapter"
+            class="text-muted-foreground text-xs font-medium"
+            data-testid="citation-chapter"
+          >{{ chapter }}</p>
+          <ItemHeader
             :title="details.title"
             :kind="details.kind"
             :publication="details.source"
@@ -174,16 +185,16 @@ function requestDownload() {
             :date="details.date"
             :cited-for="details.claim"
             :favourite="saved"
-          class="-mx-4 -mt-4 mb-2 px-4 pt-4 pr-10"
-          @favourite="onToggleFavourite"
-        >
+            class="border-b-0 pb-0 shadow-none"
+            @favourite="onToggleFavourite"
+          >
             <template #actions>
-              <div class="flex flex-wrap items-center gap-1" data-testid="citation-actions">
+              <div class="flex flex-nowrap items-center gap-1" data-testid="citation-actions">
                 <Tooltip>
                   <TooltipTrigger as-child>
                     <button
                       type="button"
-                      class="border-border bg-muted/60 hover:bg-muted inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+                      class="border-border bg-muted/60 hover:bg-muted inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2 text-xs font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
                       aria-label="Show in context"
                       data-testid="citation-action-context"
                       @click="showInContext"
@@ -201,7 +212,7 @@ function requestDownload() {
                   <TooltipTrigger as-child>
                     <button
                       type="button"
-                      class="border-border bg-muted/60 hover:bg-muted inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+                      class="border-border bg-muted/60 hover:bg-muted inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2 text-xs font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
                       aria-label="Show full screen"
                       data-testid="citation-action-fullscreen"
                       @click="showFullScreen"
@@ -220,7 +231,7 @@ function requestDownload() {
                   :href="details.externalUrl"
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="border-border bg-muted/60 hover:bg-muted inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+                  class="border-border bg-muted/60 hover:bg-muted inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2 text-xs font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
                   :aria-label="ACTION_LABELS.external.label"
                   data-testid="citation-action-original"
                 >
@@ -231,13 +242,13 @@ function requestDownload() {
                   <TooltipTrigger as-child>
                     <button
                       type="button"
-                      class="border-border bg-muted/60 hover:bg-muted inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+                      class="border-border bg-muted/60 hover:bg-muted inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2 text-xs font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
                       :aria-label="downloadActionLabel(details.kind)"
                       data-testid="citation-action-download"
                       @click="requestDownload"
                     >
                       <DownloadIcon aria-hidden="true" class="size-3.5" />
-                      <span>{{ downloadActionLabel(details.kind) }}</span>
+                      <span>Download</span>
                     </button>
                   </TooltipTrigger>
                   <TooltipContent class="max-w-64">
@@ -248,43 +259,43 @@ function requestDownload() {
               </div>
             </template>
           </ItemHeader>
+        </div>
 
         <div
           v-if="hasPassage"
-          class="-mx-4 min-h-0 shrink overflow-y-auto border-border bg-popover px-4 py-3 max-h-[min(60vh,32rem)]"
+          class="bg-popover min-h-0 shrink overflow-y-auto border-t px-4"
           :style="{ height: `${passageHeight}px` }"
           data-testid="citation-passage"
         >
-            <blockquote v-if="excerptParagraphs && excerptParagraphs.length > 0" class="border-l-2 pl-3 text-sm leading-relaxed">
-              <div v-if="excerptParagraphs.length > 1" class="space-y-2">
-                <p
-                  v-for="(part, index) in excerptParagraphs"
-                  :key="index"
-                ><span class="text-muted-foreground">{{ part.before }}</span><mark
-                    v-if="part.mark !== ''"
-                    class="bg-yellow-200/60 text-foreground dark:bg-yellow-500/25"
-                  >{{ part.mark }}</mark><span class="text-muted-foreground">{{ part.after }}</span></p>
-              </div>
-              <template v-else>
-                <span class="text-muted-foreground">{{ excerptParagraphs[0]!.before }}</span>
-                <mark
-                  v-if="excerptParagraphs[0]!.mark !== ''"
+          <blockquote v-if="excerptParagraphs && excerptParagraphs.length > 0" class="mt-0 border-l-2 py-0 pl-3 text-sm leading-relaxed">
+            <div v-if="excerptParagraphs.length > 1" class="space-y-2">
+              <p
+                v-for="(part, index) in excerptParagraphs"
+                :key="index"
+              ><span class="text-muted-foreground">{{ part.before }}</span><mark
+                  v-if="part.mark !== ''"
                   class="bg-yellow-200/60 text-foreground dark:bg-yellow-500/25"
-                >{{ excerptParagraphs[0]!.mark }}</mark>
-                <span class="text-muted-foreground">{{ excerptParagraphs[0]!.after }}</span>
-              </template>
-            </blockquote>
-            <blockquote v-else class="border-l-2 pl-3 text-sm leading-relaxed italic">
-              {{ details.quote }}
-            </blockquote>
-            <PassageResizeHandle
-              v-model:height="passageHeight"
-              :min="PASSAGE_MIN"
-              :max="PASSAGE_MAX"
-              testid="citation-passage-grip"
-              label="Resize the passage"
-              class="mt-2"
-            />
+                >{{ part.mark }}</mark><span class="text-muted-foreground">{{ part.after }}</span></p>
+            </div>
+            <template v-else>
+              <span class="text-muted-foreground">{{ excerptParagraphs[0]!.before }}</span>
+              <mark
+                v-if="excerptParagraphs[0]!.mark !== ''"
+                class="bg-yellow-200/60 text-foreground dark:bg-yellow-500/25"
+              >{{ excerptParagraphs[0]!.mark }}</mark>
+              <span class="text-muted-foreground">{{ excerptParagraphs[0]!.after }}</span>
+            </template>
+          </blockquote>
+          <blockquote v-else class="mt-0 border-l-2 py-0 pl-3 text-sm leading-relaxed italic">
+            {{ details.quote }}
+          </blockquote>
+          <PassageResizeHandle
+            v-model:height="passageHeight"
+            :min="PASSAGE_MIN"
+            :max="PASSAGE_MAX"
+            testid="citation-passage-grip"
+            label="Resize the passage"
+          />
         </div>
       </PopoverContent>
     </Popover>

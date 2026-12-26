@@ -35,15 +35,15 @@ const badge = computed(() => (props.kind === '' ? '' : kindName(props.kind)))
 
 <template>
   <header
-    class="bg-background flex flex-col gap-2 border-b pb-3 shadow-sm"
+    class="flex flex-col gap-1.5 border-b pb-2 shadow-sm"
     data-testid="item-header"
   >
-    <div class="flex items-start gap-2" data-header-row="title">
+    <div class="flex items-center gap-2" data-header-row="title">
       <h2 class="min-w-0 flex-1 text-base leading-snug font-semibold">{{ title }}</h2>
-      <div class="flex shrink-0 flex-col items-end gap-1">
+      <div class="flex shrink-0 items-center gap-1">
         <span
           v-if="badge"
-          class="inline-flex items-center rounded-full border px-2 py-0.5 text-[0.7rem] leading-none font-medium"
+          class="inline-flex h-7 items-center rounded-full border px-2 text-[0.7rem] leading-none font-medium"
           :class="kindBadgeClass(kind)"
           data-testid="item-header-kind"
         >{{ badge }}</span>
@@ -86,7 +86,7 @@ const badge = computed(() => (props.kind === '' ? '' : kindName(props.kind)))
       <span class="font-medium">Cited for:</span> {{ citedFor }}
     </p>
 
-    <div class="flex flex-wrap items-center gap-1" data-header-row="actions">
+    <div class="flex flex-nowrap items-center gap-1" data-header-row="actions">
       <slot name="actions" />
     </div>
   </header>

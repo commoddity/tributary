@@ -43,9 +43,10 @@ describe('CitationPopover', () => {
     await wrapper.get('button').trigger('click')
     await flushPromises()
 
-    const scroller = document.body.querySelector('.overflow-y-auto')
+    const scroller = document.body.querySelector('[data-testid="citation-passage"]')
     expect(scroller).toBeTruthy()
-    expect(scroller!.className).toContain('max-h-[min(')
+    expect(scroller!.className).toContain('overflow-y-auto')
+    expect((scroller as HTMLElement).style.height).not.toBe('')
 
     wrapper.unmount()
   })
@@ -99,7 +100,6 @@ describe('CitationPopover', () => {
     const card = document.body.querySelector('[data-slot="popover-content"]')
     expect(region).toBeTruthy()
     expect(region!.className).toContain('overflow-y-auto')
-    expect(region!.className).toContain('max-h-[')
     expect(region!.className).toContain('min-h-0')
     expect(card!.className).toContain('max-h-(--reka-popover-content-available-height)')
     expect(card!.className).toContain('overflow-hidden')
@@ -108,7 +108,7 @@ describe('CitationPopover', () => {
     wrapper.unmount()
   })
 
-  it('is frosted glass and twenty per cent wider', async () => {
+  it('is frosted glass, with only the passage opaque', async () => {
     setToken('dev')
     stubFetch()
     const wrapper = mount(CitationPopover, {
@@ -119,9 +119,9 @@ describe('CitationPopover', () => {
     await flushPromises()
 
     const card = document.body.querySelector('[data-slot="popover-content"]')
-    expect(card!.className).toContain('bg-popover/85')
+    expect(card!.className).toContain('bg-popover/80')
     expect(card!.className).toContain('backdrop-blur-2xl')
-    expect(card!.className).toContain('w-[28.8rem]')
+    expect(card!.className).toContain('w-[32rem]')
     wrapper.unmount()
   })
 
@@ -137,13 +137,12 @@ describe('CitationPopover', () => {
 
     const region = document.body.querySelector('[data-testid="citation-passage"]')
     expect(region!.className).toContain('bg-popover')
-    expect(region!.className.split(/\s+/)).not.toContain('bg-popover/85')
+    expect(region!.className.split(/\s+/)).not.toContain('bg-popover/80')
     expect(region!.className).not.toContain('backdrop-blur')
-    expect(region!.className).toContain('-mx-4')
     wrapper.unmount()
   })
 
-  it('drops the section path, the summary and the Reproducing line from its header', async () => {
+  it('drops the summary and the Reproducing line, and shows the chapter title', async () => {
     setToken('dev')
     stubFetch()
     const wrapper = mount(CitationPopover, {
@@ -164,8 +163,7 @@ describe('CitationPopover', () => {
     await flushPromises()
 
     const card = document.body.querySelector('[data-slot="popover-content"]')
-    expect(card!.textContent).not.toContain('Part I')
-    expect(card!.textContent).not.toContain('Chapter 2')
+    expect(card!.textContent).toContain('Part I › Chapter 2')
     expect(card!.textContent).not.toContain('An abstract the popover used to print.')
     expect(card!.textContent).not.toContain('Reproducing')
     expect(card!.textContent).not.toContain('Some Reproduced Book')
@@ -275,7 +273,75 @@ describe('CitationPopover', () => {
     second.unmount()
   })
 
-  it('renders the claim and the publication line, and no chapter path', async () => {
+  it('opens with an opaque CITATION strip in the display face', async () => {
+    setToken('dev')
+    stubFetch()
+    const wrapper = mount(CitationPopover, {
+      props: { citation, label: '[5]' },
+      attachTo: document.body,
+    })
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+
+    const strip = document.body.querySelector('[data-testid="citation-strip"]')
+    expect(strip?.textContent?.trim()).toBe('Citation')
+    expect(strip?.className).toContain('font-display')
+    expect(strip?.className).toContain('uppercase')
+    const band = strip?.parentElement as HTMLElement
+    expect(band.className).toContain('bg-popover')
+    expect(band.className).not.toContain('bg-popover/80')
+    wrapper.unmount()
+  })
+
+  it('keeps every action on one non-wrapping row', async () => {
+    setToken('dev')
+    stubFetch()
+    const wrapper = mount(CitationPopover, {
+      props: {
+        citation: {
+          ...citation,
+          kind: 'book',
+          source_link: 'https://example.test/river.epub',
+          source_url: 'https://example.test/river',
+        },
+        label: '[5]',
+      },
+      attachTo: document.body,
+    })
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+
+    const row = document.body.querySelector('[data-testid="citation-actions"]')
+    expect(row?.className).toContain('flex-nowrap')
+    expect(row?.className).not.toContain('flex-wrap')
+    for (const control of [...row!.querySelectorAll('button, a')]) {
+      expect((control as HTMLElement).className).toContain('shrink-0')
+    }
+    wrapper.unmount()
+  })
+
+  it('puts the kind badge and the favourite on one row at one height', async () => {
+    setToken('dev')
+    stubFetch()
+    const wrapper = mount(CitationPopover, {
+      props: { citation: { ...citation, kind: 'book' }, label: '[5]' },
+      attachTo: document.body,
+    })
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+
+    const titleRow = document.body.querySelector('[data-header-row="title"]')
+    const badge = titleRow?.querySelector('[data-testid="item-header-kind"]') as HTMLElement
+    const favourite = titleRow?.querySelector('[data-testid="item-header-favourite"]') as HTMLElement
+    expect(badge).toBeTruthy()
+    expect(favourite).toBeTruthy()
+    expect(badge.className).toContain('h-7')
+    expect(favourite.className).toContain('h-7')
+    expect(favourite.parentElement).toBe(badge.parentElement)
+    wrapper.unmount()
+  })
+
+  it('renders the claim, the publication line and the chapter path', async () => {
     setToken('dev')
     stubFetch()
     const wrapper = mount(CitationPopover, {
@@ -294,8 +360,7 @@ describe('CitationPopover', () => {
     await flushPromises()
 
     const card = document.body.querySelector('[data-slot="popover-content"]')
-    expect(card!.textContent).not.toContain('Part I')
-    expect(card!.textContent).not.toContain('Chapter 2')
+    expect(card!.textContent).toContain('Part I › Chapter 2')
     const claim = document.body.querySelector('[data-testid="citation-claim"]')
     expect(claim?.textContent).toContain('The state is the product of society.')
     expect(card!.textContent).toContain('Public Domain Shelf')
