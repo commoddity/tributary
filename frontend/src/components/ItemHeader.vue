@@ -73,6 +73,10 @@ const badge = computed(() => (props.kind === '' ? '' : kindName(props.kind)))
       <span v-if="date" class="text-muted-foreground">{{ date }}</span>
     </p>
 
+    <div v-if="$slots.subheader" data-header-row="subheader">
+      <slot name="subheader" />
+    </div>
+
     <p
       v-if="citedFor"
       class="text-muted-foreground rounded-md border px-2 py-1 text-xs"

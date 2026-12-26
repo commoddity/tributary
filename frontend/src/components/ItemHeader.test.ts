@@ -74,6 +74,27 @@ describe('ItemHeader', () => {
     expect(root.classes()).toContain('shadow-sm')
   })
 
+  it('renders a subheader between the author/date row and the cited-for row', () => {
+    const wrapper = mount(ItemHeader, {
+      props: full,
+      slots: { subheader: '<nav data-testid="chapter-nav">Chapter 1</nav>' },
+    })
+    expect(rows(wrapper)).toEqual([
+      'title',
+      'publication',
+      'author-date',
+      'subheader',
+      'cited-for',
+      'actions',
+    ])
+    expect(wrapper.get('[data-header-row="subheader"]').text()).toBe('Chapter 1')
+  })
+
+  it('reserves no space when the subheader slot is empty', () => {
+    const wrapper = mount(ItemHeader, { props: full })
+    expect(rows(wrapper)).toEqual(['title', 'publication', 'author-date', 'cited-for', 'actions'])
+  })
+
   it('renders no favourite control when the caller has none to offer', () => {
     const wrapper = mount(ItemHeader, {
       props: { title: 'River Notes', kind: 'article', showFavourite: false },
