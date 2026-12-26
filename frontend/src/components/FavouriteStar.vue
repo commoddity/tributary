@@ -29,6 +29,6 @@ const emit = defineEmits<{ click: [] }>()
       class="size-3.5"
       :class="active ? 'fill-amber-500/70 text-amber-600' : ''"
     />
-    <span v-if="!compact">{{ active ? 'Favourited' : 'Favourite' }}</span>
+    <span v-if="!compact">Favourite</span>
   </button>
 </template>

@@ -6,18 +6,18 @@ import { describe, expect, it } from 'vitest'
 import FavouriteStar from './FavouriteStar.vue'
 
 describe('FavouriteStar', () => {
-  it('reads Favourite until the work is favourited, then Favourited', () => {
+  it('reads Favourite in both states', () => {
     const idle = mount(FavouriteStar)
     expect(idle.text()).toBe('Favourite')
     const active = mount(FavouriteStar, { props: { active: true } })
-    expect(active.text()).toBe('Favourited')
+    expect(active.text()).toBe('Favourite')
   })
 
   it('keeps one width in both states, so favouriting does not grow the control', () => {
     const idle = mount(FavouriteStar).get('button')
     const active = mount(FavouriteStar, { props: { active: true } }).get('button')
     expect(idle.text()).toBe('Favourite')
-    expect(active.text()).toBe('Favourited')
+    expect(active.text()).toBe('Favourite')
     for (const button of [idle, active]) {
       expect(button.classes()).toContain('shrink-0')
       expect(button.classes()).toContain('justify-center')
