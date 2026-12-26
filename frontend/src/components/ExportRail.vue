@@ -37,7 +37,7 @@ async function exportKind(kind: ExportKind) {
 <template>
   <aside
     v-if="jobId !== ''"
-    class="sticky top-0 hidden shrink-0 flex-col items-center gap-1 self-start rounded-full border bg-background/85 p-1 shadow-sm backdrop-blur lg:flex"
+    class="hidden flex-col items-center gap-1 rounded-full border bg-background/85 p-1 shadow-sm backdrop-blur lg:flex"
     aria-label="Export the thread"
     data-testid="export-rail"
   >

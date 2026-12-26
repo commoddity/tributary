@@ -110,8 +110,8 @@ onBeforeUnmount(() => {
 
 <template>
   <nav
-    v-if="lines.length > 1"
-    class="sticky top-0 hidden max-h-[70vh] w-6 shrink-0 flex-col items-center gap-1.5 self-start overflow-y-auto py-4 lg:flex"
+    v-if="lines.length > 0"
+    class="hidden max-h-[70vh] w-6 flex-col items-center gap-1.5 overflow-y-auto py-2 lg:flex"
     aria-label="Research turns"
     data-testid="turns-navigator"
   >

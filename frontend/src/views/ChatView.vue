@@ -327,7 +327,7 @@ const {
              it into place. A boolean: the component's runtime prop is `Object | Boolean`
              even though its types also allow the string `"instant"`, so the string warns
              in the console and is not worth carrying. -->
-        <div class="flex min-h-0 h-full flex-1">
+        <div class="relative flex min-h-0 h-full flex-1">
         <Conversation
           class="min-h-0 h-full min-w-0 flex-1"
           :initial="messages.length !== 0"
@@ -465,7 +465,7 @@ const {
               </template>
             </NewResearchSession>
           </div>
-          <ConversationContent v-else class="mx-auto w-full max-w-3xl">
+          <ConversationContent v-else class="mx-auto w-full max-w-[55rem]">
             <!-- The sequential top-down flow sits in the transcript scroll area, so completed
                  phases scroll with history as the next phase opens below them. -->
             <PhaseSection
@@ -645,12 +645,14 @@ const {
           </ConversationContent>
         </Conversation>
         <TurnsNavigator
-          v-if="turns.length > 1"
+          v-if="turns.length > 0"
           :turns="turns"
+          class="absolute top-16 left-1"
           @scroll-to="scrollToTurn"
         />
         <ExportRail
           :job-id="latestReportJobId"
+          class="absolute top-1/2 right-3 -translate-y-1/2"
           @failed="(message) => raise(new Error(message), message)"
         />
         </div>
@@ -670,7 +672,7 @@ const {
            composer while it is open, so that dock rises above the blur with the header. -->
       <div
         v-if="messages.length > 0"
-        class="relative mx-auto w-full max-w-3xl shrink-0 px-4 pb-4"
+        class="relative mx-auto w-full max-w-[55rem] shrink-0 px-4 pb-4"
         :class="dockOpen ? 'z-40' : 'z-20'"
         :style="(continueSidebarOpen && dockOpen && dockContext === 'continue') || (dockOpen && dockContext === 'setup' && sourceOpen)
           ? { '--continue-overlay-right': `${sourceOpen ? sideWidth('right') : 0}px` }
