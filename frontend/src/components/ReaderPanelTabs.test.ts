@@ -52,7 +52,7 @@ function jsonResponse(body: unknown, status = 200) {
   })
 }
 
-function stubFetch(overrides: { browse?: unknown; favourites?: unknown } = {}) {
+function stubFetch(overrides: { browse?: unknown; favourites?: unknown; document?: unknown } = {}) {
   const requests: { url: string; method: string; body?: string }[] = []
   vi.stubGlobal(
     'fetch',
@@ -66,7 +66,7 @@ function stubFetch(overrides: { browse?: unknown; favourites?: unknown } = {}) {
         if (method === 'GET') return jsonResponse(overrides.favourites ?? { ...browsePage, documents: [] })
         return jsonResponse({ ok: true })
       }
-      return jsonResponse(documentJson)
+      return jsonResponse(overrides.document ?? documentJson)
     }),
   )
   return requests
@@ -124,9 +124,77 @@ describe('ReaderPanelTabs', () => {
     const dialog = document.body.querySelector('[data-testid="reader-fullscreen-dialog"]')
     expect(dialog).not.toBeNull()
     expect(dialog?.textContent).toContain('River Notes')
-    expect(document.body.querySelector('[data-testid="reader-fullscreen-close"]')).not.toBeNull()
-    const body = document.body.querySelector('[data-testid="reader-fullscreen-body"]')
-    expect(body?.className).toContain('max-w-3xl')
+    expect(document.body.querySelector('[data-slot="dialog-close"]')).not.toBeNull()
+    expect(dialog?.className).toContain('max-w-3xl')
+    wrapper.unmount()
+  })
+
+  it('is a chat-width rounded panel over the blurred app, with no Read/Close row', async () => {
+    stubFetch()
+    const wrapper = mount(ReaderPanelTabs, { props, attachTo: document.body })
+    await flushPromises()
+    await wrapper.get('[data-testid="reader-fullscreen-toggle"]').trigger('click')
+    await flushPromises()
+
+    const dialog = document.body.querySelector('[data-testid="reader-fullscreen-dialog"]') as HTMLElement
+    expect(dialog.className).toContain('max-w-3xl')
+    expect(dialog.className).toContain('rounded-xl')
+    expect(dialog.className).toContain('border')
+    expect(dialog.className).toContain('h-[calc(100dvh-2rem)]')
+    expect(dialog.className).not.toContain('w-screen')
+    expect(dialog.className).not.toContain('rounded-none')
+
+    const overlay = document.body.querySelector('[data-slot="dialog-overlay"]') as HTMLElement
+    expect(overlay.className).toContain('backdrop-blur')
+
+    expect(dialog.textContent).toContain('River Notes')
+    const row = [...dialog.querySelectorAll('p')].find((p) => p.textContent?.trim() === 'Read')
+    expect(row).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('closes the full-screen panel from its X and from Escape', async () => {
+    stubFetch()
+    const wrapper = mount(ReaderPanelTabs, { props, attachTo: document.body })
+    await flushPromises()
+    await wrapper.get('[data-testid="reader-fullscreen-toggle"]').trigger('click')
+    await flushPromises()
+
+    const close = document.body.querySelector('[data-slot="dialog-close"]') as HTMLElement
+    expect(close).toBeTruthy()
+    close.click()
+    await flushPromises()
+    expect(document.body.querySelector('[data-testid="reader-fullscreen-dialog"]')).toBeNull()
+
+    await wrapper.get('[data-testid="reader-fullscreen-toggle"]').trigger('click')
+    await flushPromises()
+    expect(document.body.querySelector('[data-testid="reader-fullscreen-dialog"]')).not.toBeNull()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await flushPromises()
+    expect(document.body.querySelector('[data-testid="reader-fullscreen-dialog"]')).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('renders the shared item header and the chapter selector inside the full-screen panel', async () => {
+    stubFetch({
+      document: {
+        ...documentJson,
+        sections: [
+          { ordinal: 0, path: ['Part I', 'Chapter 1'], title: 'Chapter 1' },
+          { ordinal: 1, path: ['Part I', 'Chapter 2'], title: 'Chapter 2' },
+        ],
+      },
+    })
+    const wrapper = mount(ReaderPanelTabs, { props, attachTo: document.body })
+    await flushPromises()
+    await wrapper.get('[data-testid="reader-fullscreen-toggle"]').trigger('click')
+    await flushPromises()
+
+    const dialog = document.body.querySelector('[data-testid="reader-fullscreen-dialog"]') as HTMLElement
+    expect(dialog.querySelector('[data-testid="item-header"]')).toBeTruthy()
+    expect(dialog.querySelector('[data-testid="reader-chapter-nav"]')).toBeTruthy()
+    const body = dialog.querySelector('[data-testid="reader-fullscreen-body"]') as HTMLElement
+    expect(body.className).not.toContain('overflow-y-auto')
     wrapper.unmount()
   })
 
