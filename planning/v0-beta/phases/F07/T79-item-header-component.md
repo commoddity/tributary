@@ -1,6 +1,6 @@
 # T79 — Shared Item Header component and citation popup
 
-**Status**: Pending
+**Status**: InProgress
 **Feature**: F07
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T74
@@ -25,6 +25,8 @@ summary and Reproducing lines, and the claim travels into the reader URL query p
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-24 | created | — | Pending | stub from the confirmed F07 intent | |
+| 2026-12-26 | planned | Pending | Planned | execution plan with the shared header props, claim param and passage grip | |
+| 2026-12-26 | started | Planned | InProgress | executing the plan | |
 
 ## Requirements
 
@@ -78,3 +80,167 @@ summary and Reproducing lines, and the claim travels into the reader URL query p
 
 - Follow `vue.mdc` and `security.mdc`; client fetches stay relative `/v1`.
 - No API, OpenAPI or schema changes.
+
+## Execution plan (filled by /task-1-plan)
+
+**Date:** 2026-12-26
+**Codebase snapshot:** `65d37a47` (main, after the floor refresh)
+**Stage:** v0-beta (`planning/ACTIVE`)
+**Feature:** F07
+**Task:** T79
+**Behavior change:** yes
+**Irreversible:** no
+
+### Context for executor
+
+Build one shared `frontend/src/components/ItemHeader.vue` and make
+`CitationPopover.vue` use it, so T80/T81 can reuse the same header above the reader
+panel and the full-screen reader. Today `CitationPopover.vue` renders its own ad-hoc
+header (section path, title, authors/date, Reproducing, Cited for, summary, source +
+kind badge) inside a frosted popover with a scrollable opaque passage and an
+icon-only action row. `FavouriteStar.vue` says `Save`/`Saved` with `yellow-400`.
+`citation-display.ts` already single-sources link policy through `citationDetails` /
+`citationActions` and `ACTION_LABELS`.
+
+Invariants:
+- `vue.mdc`: no `tailwind.config.js`; Chivo weights are already shifted; keep client
+  fetches relative `/v1`; run `yarn build` after any CSS edit.
+- `security.mdc`: safe URLs come from `citationDetails`; never build an href by hand.
+- `comments.mdc`: no comment inside a function body; comment only an exported
+  identifier contract, a file purpose, or a direct URL.
+- The action row order is fixed by intent decision 3: Show in Context (popover only),
+  Show Full Screen, Show Original, Download Book.
+
+Binding choices recorded here (the intent leaves them open):
+1. `ItemHeader.vue` takes a **presentational props shape** (`title`, `kind`, `badge`,
+   `publication`, `authors`, `date`, `citedFor`, `favourite` state) plus named slots
+   for the action row, so the popover, reader panel and full-screen reader pass their
+   own actions while the rows themselves stay one implementation. It does not import
+   `CitationPopover` or the reader.
+2. Favourite wording is `Favourite` / `Favourited` in `FavouriteStar.vue` itself, so
+   every usage inherits it; `compact` mode keeps the icon only and keeps its existing
+   `aria-label` contract.
+3. The claim travels as reader query param `claim`. `reader-url.ts` writes it in
+   `documentReaderPath` when `citation.claim` is non-empty and parses it in
+   `parseReaderLocation`. It is cleared by simply not carrying it on a Browse/Favourites
+   open (`/read/{id}` built by `openBrowsedDocument`), which is already the code path.
+4. The passage window's drag line reuses the `ComposerGrip` pattern (pointer capture,
+   `role="separator"`, arrow/Home/End keys) but as its own small component
+   `PassageResizeHandle.vue`, because the popover grip grows the box upward from a
+   bottom edge while the composer grip grows downward.
+5. "Show Full Screen" from the popover is wired through a new `fullscreen` emit that
+   the containing view already has machinery for (T81 builds the modal); in T79 the
+   emit exists and the button renders, and the view opens the full-screen reader it
+   already has (`ReaderPanelTabs` `reader-fullscreen-toggle` path). T81 restyles that
+   modal.
+
+### Reality check
+
+- `CitationPopover.vue` today: section path, title, authors/date, Reproducing, Cited
+  for, summary in one `pr-32` block; frosted surface `bg-popover/85 backdrop-blur-2xl`;
+  opaque scrollable passage with `max-h-[min(50vh,22rem)]`; icon action row at the
+  bottom; favourite + external link in an absolutely positioned top-right column.
+- `FavouriteStar.vue` is used by `CitationPopover.vue`, `ReaderPanelTabs.vue`
+  (twice), `ReaderFavouritesTab.vue` and `DocumentCard.vue`; changing wording there
+  updates all of them.
+- `reader-url.ts` has `documentReaderPath` (writes `chunk_id`, `section`, `char_*`,
+  `*_ms`) and `parseReaderLocation`; there is no `claim` param yet.
+- `citationActions(details)` returns `external`, `download`, then `expand`; the
+  popover maps `expand` to the `open` emit.
+- `useChatDataLoaders.openSource` already calls `setRightCollapsed(false)` and
+  `openSourceHref(href)`; the Read-tab forcing is `ReaderPanelTabs`'s
+  `watch(props.documentId)` which calls `selectTab('read')` on a document change. It
+  does **not** fire when the same document is reopened from another tab, so the
+  explicit `setReaderTab('read')` in decision 21 is still required.
+
+### Steps
+
+1. Add failing tests first:
+   - `frontend/src/components/ItemHeader.test.ts`: five rows in order, absent rows
+     omit without reserved space, row 3 joins author and date, cited-for bordered
+     panel, action slot order/visibility, favourite amber class and
+     `Favourite`/`Favourited` wording, bottom border + shadow class.
+   - `frontend/src/components/CitationPopover.test.ts` additions: no section path, no
+     summary, no Reproducing line; header above the passage; passage area opaque
+     `bg-popover` full width; drag handle present with `role="separator"` and changes
+     the passage height on keyboard/pointer; nothing renders below the scrollable
+     area; `Show in Context` emits `open` and closes the popover; `Show Full Screen`
+     emits `fullscreen` and closes.
+   - `frontend/src/lib/reader-url.test.ts`: `claim` round-trips through
+     `documentReaderPath`/`parseReaderLocation`, absent when empty, and a Browse open
+     (`/read/{id}`) carries none.
+   - `frontend/src/components/ReaderPanelTabs.test.ts`: a citation open calls
+     `setReaderTab('read')` even when the saved tab is `browse`.
+   → verify: `yarn vitest run src/components/ItemHeader.test.ts
+   src/components/CitationPopover.test.ts src/lib/reader-url.test.ts
+   src/components/ReaderPanelTabs.test.ts` fails for the intended reasons (missing
+   component, missing emit, missing param).
+
+2. Create `frontend/src/components/ItemHeader.vue` with the five rows and a
+   `#actions` slot; rows 1/2/3/4 render only when their content is non-empty; row 5
+   renders the slot; the root carries `border-b shadow-sm`.
+   → verify: `ItemHeader.test.ts` passes.
+
+3. Create `frontend/src/components/PassageResizeHandle.vue` (pointer capture,
+   `role="separator"`, `aria-orientation="horizontal"`, arrow/Home/End keys,
+   min/max props) and wire it to the passage box height in `CitationPopover.vue`.
+   → verify: the drag/keyboard assertions in `CitationPopover.test.ts` pass.
+
+4. Rewrite `CitationPopover.vue`'s header to use `ItemHeader` above the passage,
+   remove the section path, summary and Reproducing lines, keep the frosted modal
+   surface with the opaque full-width passage, move Show in Context into the header
+   action row, add Show Full Screen and Download Book (confirmation dialog), and
+   render nothing below the passage.
+   → verify: `CitationPopover.test.ts` passes in full.
+
+5. Update `FavouriteStar.vue` to amber (`amber-400`/`amber-500`) with
+   `Favourite`/`Favourited`, keeping `compact` and the `aria-label` contract; update
+   any test that asserted `Save`/`Saved` or `yellow-400`.
+   → verify: `yarn vitest run src/components` passes; `yarn typecheck` clean.
+
+6. Add `claim` to `reader-url.ts` and force the Read tab on a citation open:
+   `reader-url.ts` writes/parses `claim`; `useChatDataLoaders.openSource` calls
+   `setReaderTab('read')` before `openSourceHref`; `openBrowsedDocument` does not.
+   → verify: `reader-url.test.ts` and `ReaderPanelTabs.test.ts` pass.
+
+7. Wire the popover's `fullscreen` emit in the views that host it
+   (`ChatView.vue`, `CitedAnswer`/`SourcesModal` hosts, `ReadView.vue`) to open the
+   existing full-screen reader and close the popover.
+   → verify: `make verify` green; `yarn build` clean.
+
+### Tests to add
+- `frontend/src/components/ItemHeader.test.ts` (new)
+- `frontend/src/components/CitationPopover.test.ts` (extended)
+- `frontend/src/lib/reader-url.test.ts` (extended; create if absent)
+- `frontend/src/components/ReaderPanelTabs.test.ts` (extended)
+- `frontend/src/components/FavouriteStar.test.ts` (new, wording + amber)
+
+### Commit subjects
+1. `V0B F07 T79 S1 Add the shared item header component.`
+2. `V0B F07 T79 S2 Rebuild the citation popup on the shared header.`
+3. `V0B F07 T79 S3 Make the favourite star amber and say Favourite.`
+4. `V0B F07 T79 S4 Carry the citation claim into the reader URL.`
+
+### Verify commands
+- `yarn --cwd frontend vitest run src/components src/lib/reader-url.test.ts`
+- `yarn --cwd frontend typecheck`
+- `make verify`
+
+### Risks / pitfalls
+- `CitationPopover` is portalled into `#sources-modal-content` in `SourcesModal`; the
+  resize handle and the full-screen emit must keep working inside that portal, and a
+  body-level dialog would lose focus. Do not move the popover out of the portal.
+- The popover is height-bounded by `--reka-popover-content-available-height`; a
+  resizable passage must shrink, not push the action row out (`min-h-0` on the flex
+  child).
+- `FavouriteStar`'s `compact` mode is used in the popover's corner column; keep it
+  icon-only there.
+- Do not add a comment inside a function body (comment lint refuses it).
+
+### Pause points
+- none
+
+### Out of scope
+- The reader panel header rewrite (T80), the full-screen modal restyle (T81).
+- Any API/OpenAPI/schema change; the claim is already in `CitationPayload`.
+- Making the shared header fetch document metadata (the reader panel does that in T80).
