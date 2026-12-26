@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { BookOpenIcon, DownloadIcon, ExternalLinkIcon, Maximize2Icon, XIcon } from '@lucide/vue'
+import { BookOpenIcon, DownloadIcon, ExternalLinkIcon, Maximize2Icon, MoveIcon, XIcon } from '@lucide/vue'
 
 import DownloadDialog from '@/components/DownloadDialog.vue'
 import ItemHeader from '@/components/ItemHeader.vue'
@@ -183,7 +183,10 @@ function requestDownload() {
           data-testid="citation-strip"
           @pointerdown="gripDown"
         >
-          <span class="font-display text-[0.7rem] tracking-[0.18em] uppercase">Citation {{ label }}</span>
+          <span class="flex min-w-0 items-center gap-1.5">
+            <MoveIcon aria-hidden="true" class="text-muted-foreground size-3 shrink-0" data-testid="citation-move-icon" />
+            <span class="font-display text-[0.7rem] tracking-[0.18em] uppercase">Citation {{ label }}</span>
+          </span>
           <button
             type="button"
             class="text-muted-foreground hover:bg-background hover:text-foreground -mr-1 cursor-pointer rounded-md p-1 transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"

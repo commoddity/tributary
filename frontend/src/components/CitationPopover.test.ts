@@ -314,9 +314,12 @@ describe('CitationPopover', () => {
     expect(band.className).toContain('cursor-move')
     expect(band.className).toContain('bg-muted/80')
     expect(band.className).toContain('hover:bg-muted')
-    const label = band.querySelector('span')
+    const label = [...band.querySelectorAll('span')].find((el) => el.className.includes('font-display'))
     expect(label?.className).toContain('font-display')
     expect(label?.className).toContain('uppercase')
+    const icon = band.querySelector('[data-testid="citation-move-icon"]')
+    expect(icon).not.toBeNull()
+    expect(icon!.compareDocumentPosition(label!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     wrapper.unmount()
   })
 
