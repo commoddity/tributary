@@ -130,6 +130,7 @@ const {
   openPlanDockFor,
   openRightBrowseFor,
   openSource,
+  openSourceFullscreen,
   phaseWord,
   pinnedQuestion,
   pinnedQuestionMessage,
@@ -947,6 +948,7 @@ const {
       :open="sourcesOpen"
       @update:open="sourcesOpen = $event"
       @open-source="openSource"
+      @open-source-fullscreen="openSourceFullscreen"
     />
   </ChatChrome>
 </template>

@@ -292,6 +292,7 @@ export function useChatView(props: ChatViewProps) {
     loadSuggestions,
     startScreenSettled,
     openSource,
+    openSourceFullscreen,
     openBrowsedDocument,
   } = useChatDataLoaders({
     researchMethods,
@@ -748,6 +749,7 @@ export function useChatView(props: ChatViewProps) {
     openPlanDockFor,
     openRightBrowseFor,
     openSource,
+    openSourceFullscreen,
     phaseWord,
     pinnedQuestion,
     pinnedQuestionMessage,

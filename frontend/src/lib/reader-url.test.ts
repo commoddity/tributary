@@ -146,3 +146,24 @@ describe('sourceHref', () => {
     expect(sourceHref(missingId)).toBeNull();
   });
 });
+
+describe('the citation claim', () => {
+  it('travels on the reader path and comes back out of it', () => {
+    const citation: CitationPayload = { ...bookCitation, claim: 'a methodology would be independent of time and place' };
+    const href = readerHref(citation)!;
+    expect(href).toContain('claim=a+methodology+would+be+independent+of+time+and+place');
+    expect(parseReaderLocation(href).claim).toBe('a methodology would be independent of time and place');
+  });
+
+  it('is absent when the citation carries none, so a Browse open never inherits one', () => {
+    const href = readerHref(bookCitation)!;
+    expect(href).not.toContain('claim=');
+    expect(parseReaderLocation(href).claim).toBeUndefined();
+    expect(parseReaderLocation('/read/42').claim).toBeUndefined();
+  });
+
+  it('trims a blank claim away rather than writing an empty parameter', () => {
+    const href = readerHref({ ...bookCitation, claim: '   ' })!;
+    expect(href).not.toContain('claim=');
+  });
+});

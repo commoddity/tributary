@@ -8,7 +8,7 @@ import ReaderBrowseTab from '@/components/ReaderBrowseTab.vue'
 import ReaderFavouritesTab from '@/components/ReaderFavouritesTab.vue'
 import FavouriteStar from '@/components/FavouriteStar.vue'
 import { useFavourites } from '@/composables/useFavourites'
-import { useReaderTab, type ReaderTab } from '@/composables/useReaderTab'
+import { readerFullscreenRequest, useReaderTab, type ReaderTab } from '@/composables/useReaderTab'
 import type { BrowseDocument } from '@/lib/api'
 
 const props = defineProps<{
@@ -83,11 +83,30 @@ function onToggleRead() {
 }
 
 const fullscreenOpen = ref(false)
+const fullscreenPending = ref(false)
 
 function openFullscreen() {
   if (props.documentId === null) return
   fullscreenOpen.value = true
 }
+
+watch(readerFullscreenRequest, () => {
+  if (props.documentId === null) {
+    fullscreenPending.value = true
+    return
+  }
+  fullscreenOpen.value = true
+})
+
+watch(
+  () => props.documentId,
+  (id) => {
+    if (id !== null && fullscreenPending.value) {
+      fullscreenPending.value = false
+      fullscreenOpen.value = true
+    }
+  },
+)
 </script>
 
 <template>

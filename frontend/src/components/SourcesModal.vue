@@ -17,6 +17,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'update:open', value: boolean): void
   (e: 'open-source', citation: CitationPayload): void
+  (e: 'open-source-fullscreen', citation: CitationPayload): void
 }>()
 
 const works = computed(() => citedWorks(props.citations))
@@ -29,6 +30,11 @@ const worksLabel = computed(() => {
 function openSource(citation: CitationPayload) {
   emit('update:open', false)
   emit('open-source', citation)
+}
+
+function openSourceFullscreen(citation: CitationPayload) {
+  emit('update:open', false)
+  emit('open-source-fullscreen', citation)
 }
 </script>
 
@@ -79,6 +85,7 @@ function openSource(citation: CitationPayload) {
                   :label="`[${citation.n}]`"
                   portal-to="#sources-modal-content"
                   @open="openSource(citation)"
+                  @fullscreen="openSourceFullscreen(citation)"
                 />
               </div>
             </li>

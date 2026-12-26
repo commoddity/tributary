@@ -250,4 +250,6 @@ Binding choices recorded here (the intent leaves them open):
 | S | Subject | SHA |
 | --- | ------- | --- |
 | 1 | V0B F07 T79 S1 Record the task plan and the planned status. | 81250707 |
-| 2 | V0B F07 T79 S2 Add the shared item header and the amber favourite. | — |
+| 2 | V0B F07 T79 S2 Add the shared item header and the amber favourite. | 7f3d10a3 |
+| 3 | V0B F07 T79 S3 Rebuild the citation popup on the shared header. | — |
+| 4 | V0B F07 T79 S4 Carry the citation claim into the reader URL. | — |

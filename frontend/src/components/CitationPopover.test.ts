@@ -143,7 +143,139 @@ describe('CitationPopover', () => {
     wrapper.unmount()
   })
 
-  it('renders the chapter, the claim and the publication line', async () => {
+  it('drops the section path, the summary and the Reproducing line from its header', async () => {
+    setToken('dev')
+    stubFetch()
+    const wrapper = mount(CitationPopover, {
+      props: {
+        citation: {
+          ...citation,
+          kind: 'book',
+          summary: 'An abstract the popover used to print.',
+          reproduced_work: 'Some Reproduced Book',
+          reproduced_authors: ['Someone Else'],
+          locator: { document_id: 42, section_path: ['Part I', 'Chapter 2'], char_start: 10, char_end: 60 },
+        },
+        label: '[5]',
+      },
+      attachTo: document.body,
+    })
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+
+    const card = document.body.querySelector('[data-slot="popover-content"]')
+    expect(card!.textContent).not.toContain('Part I')
+    expect(card!.textContent).not.toContain('Chapter 2')
+    expect(card!.textContent).not.toContain('An abstract the popover used to print.')
+    expect(card!.textContent).not.toContain('Reproducing')
+    expect(card!.textContent).not.toContain('Some Reproduced Book')
+    wrapper.unmount()
+  })
+
+  it('renders the shared item header above the passage, with nothing below it', async () => {
+    setToken('dev')
+    stubFetch()
+    const wrapper = mount(CitationPopover, {
+      props: { citation: { ...citation, claim: 'The state is the product of society.' }, label: '[5]' },
+      attachTo: document.body,
+    })
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+
+    const card = document.body.querySelector('[data-slot="popover-content"]')!
+    const header = card.querySelector('[data-testid="item-header"]')
+    const passage = card.querySelector('[data-testid="citation-passage"]')
+    expect(header).toBeTruthy()
+    expect(passage).toBeTruthy()
+    expect(header!.compareDocumentPosition(passage!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(header!.textContent).toContain('River Notes')
+    expect(header!.textContent).toContain('Cited for')
+    expect(card.lastElementChild?.getAttribute('data-testid')).toBe('citation-passage')
+    wrapper.unmount()
+  })
+
+  it('offers Show in Context, Show Full Screen, Show Original and Download Book in that order', async () => {
+    setToken('dev')
+    stubFetch()
+    const wrapper = mount(CitationPopover, {
+      props: {
+        citation: {
+          ...citation,
+          kind: 'book',
+          source_link: 'https://example.test/river.epub',
+          source_url: 'https://example.test/river',
+        },
+        label: '[5]',
+      },
+      attachTo: document.body,
+    })
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+
+    const actions = [...document.body.querySelectorAll('[data-testid="citation-actions"] button, [data-testid="citation-actions"] a')]
+    expect(actions.map((button) => button.getAttribute('aria-label'))).toEqual([
+      'Show in context',
+      'Show full screen',
+      'Open the original page',
+      'Download the book',
+    ])
+    wrapper.unmount()
+  })
+
+  it('resizes the passage window from a drag line on its bottom edge', async () => {
+    setToken('dev')
+    stubFetch()
+    const wrapper = mount(CitationPopover, {
+      props: { citation, label: '[5]' },
+      attachTo: document.body,
+    })
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+
+    const handle = document.body.querySelector('[data-testid="citation-passage-grip"]')
+    expect(handle).toBeTruthy()
+    expect(handle!.getAttribute('role')).toBe('separator')
+    const before = handle!.getAttribute('aria-valuenow')
+    handle!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
+    await flushPromises()
+    expect(handle!.getAttribute('aria-valuenow')).not.toBe(before)
+    wrapper.unmount()
+  })
+
+  it('closes once Show in Context or Show Full Screen opens something else', async () => {
+    setToken('dev')
+    stubFetch()
+    const wrapper = mount(CitationPopover, {
+      props: { citation, label: '[5]' },
+      attachTo: document.body,
+    })
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+
+    const context = [...document.body.querySelectorAll('[data-testid="citation-actions"] button')]
+      .find((button) => button.getAttribute('aria-label') === 'Show in context')
+    context!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await flushPromises()
+    expect(wrapper.emitted('open')).toHaveLength(1)
+    expect(document.body.querySelector('[data-slot="popover-content"]')).toBeNull()
+    wrapper.unmount()
+
+    const second = mount(CitationPopover, {
+      props: { citation, label: '[5]' },
+      attachTo: document.body,
+    })
+    await second.get('button').trigger('click')
+    await flushPromises()
+    const full = [...document.body.querySelectorAll('[data-testid="citation-actions"] button')]
+      .find((button) => button.getAttribute('aria-label') === 'Show full screen')
+    full!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await flushPromises()
+    expect(second.emitted('fullscreen')).toHaveLength(1)
+    expect(document.body.querySelector('[data-slot="popover-content"]')).toBeNull()
+    second.unmount()
+  })
+
+  it('renders the claim and the publication line, and no chapter path', async () => {
     setToken('dev')
     stubFetch()
     const wrapper = mount(CitationPopover, {
@@ -162,9 +294,8 @@ describe('CitationPopover', () => {
     await flushPromises()
 
     const card = document.body.querySelector('[data-slot="popover-content"]')
-    expect(card!.textContent).toContain('Part I')
-    expect(card!.textContent).toContain('Chapter 2')
-    expect(card!.textContent).toContain('Part I › Chapter 2')
+    expect(card!.textContent).not.toContain('Part I')
+    expect(card!.textContent).not.toContain('Chapter 2')
     const claim = document.body.querySelector('[data-testid="citation-claim"]')
     expect(claim?.textContent).toContain('The state is the product of society.')
     expect(card!.textContent).toContain('Public Domain Shelf')
