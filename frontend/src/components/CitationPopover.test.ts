@@ -341,6 +341,46 @@ describe('CitationPopover', () => {
     wrapper.unmount()
   })
 
+  it('does not repeat the work title as a chapter line above it', async () => {
+    setToken('dev')
+    stubFetch()
+    const wrapper = mount(CitationPopover, {
+      props: {
+        citation: {
+          ...citation,
+          kind: 'article',
+          locator: { document_id: 42, section_path: ['River Notes'], char_start: 10, char_end: 60 },
+        },
+        label: '[5]',
+      },
+      attachTo: document.body,
+    })
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+
+    const card = document.body.querySelector('[data-testid="citation-panel"]')
+    expect(card!.querySelector('[data-testid="citation-chapter"]')).toBeNull()
+    expect(card!.querySelectorAll('h2')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('tints the Cited for panel blue', async () => {
+    setToken('dev')
+    stubFetch()
+    const wrapper = mount(CitationPopover, {
+      props: { citation: { ...citation, claim: 'The state is the product of society.' }, label: '[5]' },
+      attachTo: document.body,
+    })
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+
+    const claim = document.body.querySelector('[data-testid="citation-claim"]') as HTMLElement
+    expect(claim.className).toContain('bg-blue-50/70')
+    expect(claim.className).toContain('border-blue-300/70')
+    expect(claim.className).toContain('dark:bg-blue-950/35')
+    wrapper.unmount()
+  })
+
   it('renders the claim, the publication line and the chapter path', async () => {
     setToken('dev')
     stubFetch()

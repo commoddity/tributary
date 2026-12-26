@@ -30,7 +30,13 @@ const emit = defineEmits<{
 
 const details = computed(() => citationDetails(props.citation))
 
-const chapter = computed(() => details.value.sectionPath.join(' › '))
+/** The chapter path, unless it merely repeats the work's own title. */
+const chapter = computed(() => {
+  const path = details.value.sectionPath.join(' › ').trim()
+  if (path === '') return ''
+  if (path.toLowerCase() === details.value.title.trim().toLowerCase()) return ''
+  return path
+})
 
 const { isFavourite, toggle, busy } = useFavourites()
 const citationId = computed(() => props.citation.document_id ?? null)

@@ -48,6 +48,13 @@ describe('ItemHeader', () => {
     expect(row.text()).toContain('17 March 2026')
   })
 
+  it('tints the cited-for panel blue', () => {
+    const wrapper = mount(ItemHeader, { props: full })
+    const row = wrapper.get('[data-header-row="cited-for"]')
+    expect(row.classes()).toContain('bg-blue-50/70')
+    expect(row.classes()).toContain('border-blue-300/70')
+  })
+
   it('wraps the cited-for note in a bordered panel', () => {
     const wrapper = mount(ItemHeader, { props: full })
     const row = wrapper.get('[data-header-row="cited-for"]')

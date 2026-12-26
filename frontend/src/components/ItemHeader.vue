@@ -79,7 +79,7 @@ const badge = computed(() => (props.kind === '' ? '' : kindName(props.kind)))
 
     <p
       v-if="citedFor"
-      class="text-muted-foreground rounded-md border px-2 py-1 text-xs"
+      class="rounded-md border border-blue-300/70 bg-blue-50/70 px-2 py-1 text-xs text-blue-950 dark:border-blue-800/60 dark:bg-blue-950/35 dark:text-blue-100"
       data-header-row="cited-for"
       data-testid="citation-claim"
     >
