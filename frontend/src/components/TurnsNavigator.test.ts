@@ -90,6 +90,16 @@ describe('TurnsNavigator', () => {
     expect(rail.classes()).toContain('lg:flex')
   })
 
+  it('positions itself on the left of the chat, not after it', () => {
+    anchor('phase-job-a-plan')
+    anchor('phase-job-a-report')
+    const wrapper = mount(TurnsNavigator, { props: { turns: [turns[0]!] } })
+    const rail = wrapper.get('[data-testid="turns-navigator"]')
+    expect(rail.classes()).toContain('absolute')
+    expect(rail.classes()).toContain('left-1')
+    expect(rail.classes()).not.toContain('right-0')
+  })
+
   it('asks the view to scroll to the anchor it was clicked for', async () => {
     anchor('phase-job-a-plan')
     anchor('phase-job-a-report')

@@ -648,12 +648,10 @@ const {
         <TurnsNavigator
           v-if="turns.length > 0"
           :turns="turns"
-          class="absolute top-16 left-1"
           @scroll-to="scrollToTurn"
         />
         <ExportRail
           :job-id="latestReportJobId"
-          class="absolute top-1/2 right-3 -translate-y-1/2"
           @failed="(message) => raise(new Error(message), message)"
         />
         </div>
