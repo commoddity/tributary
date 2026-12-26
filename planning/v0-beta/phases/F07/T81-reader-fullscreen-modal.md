@@ -1,6 +1,6 @@
 # T81 — Full-screen reader modal
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F07
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T80
@@ -22,18 +22,20 @@ Escape or using the header X closes it; the text scrolls inside the fixed-tall p
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-24 | created | — | Pending | stub from the confirmed F07 intent | |
 | 2026-12-26 | planned | Pending | Planned | execution plan for the chat-width panel and the removed row | |
+| 2026-12-26 | started | Planned | InProgress | executing the plan | |
+| 2026-12-26 | completed | InProgress | Done | verify green; chat-width rounded panel, no Read/Close row | |
 
 ## Requirements
 
-- [ ] The full-screen `Dialog` in `frontend/src/components/ReaderPanelTabs.vue` renders
+- [x] The full-screen `Dialog` in `frontend/src/components/ReaderPanelTabs.vue` renders
       a `max-w-3xl` rounded bordered panel, fixed tall (`calc(100dvh - 2rem)`) with
       internal scroll, centred over the existing faded blur overlay.
-- [ ] The redundant Read/Close top row is removed; outside-click, Escape and the header
+- [x] The redundant Read/Close top row is removed; outside-click, Escape and the header
       X close the modal.
-- [ ] The panel renders the shared Item Header above the text, with the book chapter
+- [x] The panel renders the shared Item Header above the text, with the book chapter
       selector present for books and absent for non-books.
-- [ ] No content renders below the scrollable passage inside the modal.
-- [ ] `ReaderPanelTabs.test.ts` covers the chat-width rounded panel, the blurred
+- [x] No content renders below the scrollable passage inside the modal.
+- [x] `ReaderPanelTabs.test.ts` covers the chat-width rounded panel, the blurred
       overlay, close by outside-click/Escape/X and the absence of the Read/Close row;
       `make verify-all` green.
 
@@ -137,5 +139,26 @@ Binding choices:
 
 | S | Subject | SHA |
 | --- | ------- | --- |
-| 1 | V0B F07 T81 S1 Make the full-screen reader a chat-width panel. | — |
+| 1 | V0B F07 T81 S1 Make the full-screen reader a chat-width panel. | cfa9be84 |
 | 2 | V0B F07 T81 S2 Record close-out for the full-screen reader. | — |
+
+## Files Modified
+
+- `frontend/src/components/ReaderPanelTabs.vue`, `ReaderPanelTabs.test.ts`
+
+## Learnings
+
+- `DialogContent` already renders a close X (`data-slot="dialog-close"`); adding a
+  second X produced two close controls and a duplicate `data-testid` attribute, which
+  is a template parse error rather than a lint finding.
+- `overlay-class` on `DialogContent` reaches the overlay, but a `data-testid` placed on
+  `DialogContent` lands on the content because `$attrs` are bound there; select the
+  overlay with `[data-slot="dialog-overlay"]` instead.
+
+## Manual test
+
+1. `cd frontend && corepack yarn dev`, sign in, open a citation in the right panel, and press its full-screen button.
+2. Success: a rounded bordered panel about chat width, centred over a blurred app, filling most of the viewport height with the passage scrolling inside it.
+3. Success: no "Read" / "Close" row at the top; the shared header shows the title, badge, publication and author · date, and the close X sits top right.
+4. Open a book citation full screen. Success: the chapter selector is inside the panel under the header.
+5. Close with the X, then reopen and press Escape, then reopen and click outside. Success: all three close the panel.
