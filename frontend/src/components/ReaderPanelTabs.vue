@@ -1,14 +1,13 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { watch } from 'vue'
 import { BookOpenIcon, Maximize2Icon } from '@lucide/vue'
 
 import ReaderPanel from '@/components/ReaderPanel.vue'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import ReaderBrowseTab from '@/components/ReaderBrowseTab.vue'
 import ReaderFavouritesTab from '@/components/ReaderFavouritesTab.vue'
 import FavouriteStar from '@/components/FavouriteStar.vue'
 import { useFavourites } from '@/composables/useFavourites'
-import { readerFullscreenRequest, useReaderTab, type ReaderTab } from '@/composables/useReaderTab'
+import { requestReaderFullscreen, useReaderTab, type ReaderTab } from '@/composables/useReaderTab'
 import type { BrowseDocument } from '@/lib/api'
 
 const props = defineProps<{
@@ -84,31 +83,10 @@ function onToggleRead() {
   void toggle(props.documentId)
 }
 
-const fullscreenOpen = ref(false)
-const fullscreenPending = ref(false)
-
 function openFullscreen() {
   if (props.documentId === null) return
-  fullscreenOpen.value = true
+  requestReaderFullscreen()
 }
-
-watch(readerFullscreenRequest, () => {
-  if (props.documentId === null) {
-    fullscreenPending.value = true
-    return
-  }
-  fullscreenOpen.value = true
-})
-
-watch(
-  () => props.documentId,
-  (id) => {
-    if (id !== null && fullscreenPending.value) {
-      fullscreenPending.value = false
-      fullscreenOpen.value = true
-    }
-  },
-)
 </script>
 
 <template>
@@ -235,39 +213,4 @@ watch(
     />
   </div>
 
-  <Dialog :open="fullscreenOpen" @update:open="fullscreenOpen = $event">
-    <DialogContent
-      class="flex h-[calc(100dvh-2rem)] max-h-[calc(100dvh-2rem)] w-[min(100vw-2rem,48rem)] max-w-3xl flex-col gap-0 overflow-hidden rounded-xl border p-0 sm:max-w-3xl"
-      overlay-class="bg-background/80 backdrop-blur-md"
-      data-testid="reader-fullscreen-dialog"
-    >
-      <DialogTitle class="sr-only">Read passage full screen</DialogTitle>
-      <DialogDescription class="sr-only">The cited passage, with its work's details and actions.</DialogDescription>
-      <div
-        class="flex h-full min-h-0 w-full flex-col px-4 py-4 sm:px-6"
-        data-testid="reader-fullscreen-body"
-      >
-        <ReaderPanel
-          :document-id="documentId"
-          :chunk-id="chunkId"
-          :section-path="sectionPath"
-          :char-start="charStart"
-          :char-end="charEnd"
-          :start-ms="startMs"
-          :claim="claim"
-          :navigation="navigation"
-          @navigate="emit('navigate', $event)"
-        >
-          <template #header-action>
-            <FavouriteStar
-              :active="isCurrentFavourite"
-              :label="isCurrentFavourite ? 'Remove from favourites' : 'Save to favourites'"
-              testid="reader-fullscreen-favourite-toggle"
-              @click="onToggleRead"
-            />
-          </template>
-        </ReaderPanel>
-      </div>
-    </DialogContent>
-  </Dialog>
 </template>

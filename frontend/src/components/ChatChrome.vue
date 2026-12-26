@@ -22,6 +22,7 @@ import UsageModal from '@/components/UsageModal.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import { branding } from '@/lib/branding'
 import ReaderPanel from '@/components/ReaderPanelTabs.vue'
+import ReaderFullscreen from '@/components/ReaderFullscreen.vue'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Loader } from '@/components/ai-elements/loader'
@@ -471,6 +472,7 @@ onBeforeUnmount(() => {
       </aside>
     </div>
     <slot />
+    <ReaderFullscreen />
     <UsageModal
       :open="usageOpen"
       :subject="subject"
