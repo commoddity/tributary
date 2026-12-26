@@ -5,32 +5,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import TurnsNavigator from './TurnsNavigator.vue'
 
-type ObserverCallback = (entries: IntersectionObserverEntry[]) => void
+let log: HTMLElement
 
-let observers: { callback: ObserverCallback; elements: Element[] }[] = []
+function stubLog() {
+  const root = document.createElement('div')
+  root.setAttribute('role', 'log')
+  log = document.createElement('div')
+  log.style.overflow = 'auto'
+  log.getBoundingClientRect = () => ({ top: 0, bottom: 600, height: 600, left: 0, right: 0, width: 0, x: 0, y: 0, toJSON() {} }) as DOMRect
+  root.appendChild(log)
+  document.body.appendChild(root)
+}
 
-function stubObserver() {
-  observers = []
-  class FakeObserver {
-    callback: ObserverCallback
-    elements: Element[] = []
-    constructor(callback: ObserverCallback) {
-      this.callback = callback
-      observers.push(this)
-    }
-    observe(element: Element) {
-      this.elements.push(element)
-    }
-    unobserve() {}
-    disconnect() {}
-    takeRecords() {
-      return []
-    }
-    root = null
-    rootMargin = ''
-    thresholds = []
-  }
-  vi.stubGlobal('IntersectionObserver', FakeObserver)
+function placeAnchor(section: HTMLElement, top: number) {
+  section.getBoundingClientRect = () => ({ top, bottom: top + 400, height: 400, left: 0, right: 0, width: 0, x: 0, y: 0, toJSON() {} }) as DOMRect
+}
+
+function scrollLog() {
+  log.dispatchEvent(new Event('scroll'))
 }
 
 const turns = [
@@ -43,14 +35,14 @@ function anchor(id: string) {
   section.id = id
   section.setAttribute('data-phase', id.endsWith('plan') ? 'plan' : 'report')
   section.setAttribute('data-job-id', id.replace(/^phase-/, '').replace(/-(plan|report)$/, ''))
-  document.body.appendChild(section)
+  log.appendChild(section)
   return section
 }
 
 describe('TurnsNavigator', () => {
   beforeEach(() => {
     document.body.innerHTML = ''
-    stubObserver()
+    stubLog()
   })
 
   afterEach(() => {
@@ -143,38 +135,30 @@ describe('TurnsNavigator', () => {
   })
 
   it('steps to the next and previous anchor with the chevrons', async () => {
-    anchor('phase-job-a-plan')
-    anchor('phase-job-a-report')
+    const first = anchor('phase-job-a-plan')
+    const second = anchor('phase-job-a-report')
+    placeAnchor(first, -900)
+    placeAnchor(second, 10)
     const wrapper = mount(TurnsNavigator, {
       props: { turns: [{ jobId: 'job-a' }, { jobId: 'job-b' }] },
       attachTo: document.body,
     })
     await flushPromises()
 
-    const observer = observers[0]!
-    observer.callback([
-      { target: document.getElementById('phase-job-a-report')!, isIntersecting: true, boundingClientRect: { top: 10 } } as unknown as IntersectionObserverEntry,
-    ])
-    await flushPromises()
-
     await wrapper.get('[data-testid="turns-navigator-next"]').trigger('click')
     expect(wrapper.emitted('scroll-to')?.at(-1)).toEqual(['job-b', 'plan'])
 
     await wrapper.get('[data-testid="turns-navigator-prev"]').trigger('click')
-    expect(wrapper.emitted('scroll-to')?.at(-1)).toEqual(['job-a', 'plan'])
+    expect(wrapper.emitted('scroll-to')?.at(-1)).toEqual(['job-a', 'report'])
     wrapper.unmount()
   })
 
   it('disables the chevrons at the ends of the rail', async () => {
-    anchor('phase-job-a-plan')
-    anchor('phase-job-a-report')
+    const first = anchor('phase-job-a-plan')
+    const second = anchor('phase-job-a-report')
+    placeAnchor(first, 10)
+    placeAnchor(second, 500)
     const wrapper = mount(TurnsNavigator, { props: { turns: [{ jobId: 'job-a' }] } })
-    await flushPromises()
-
-    const observer = observers[0]!
-    observer.callback([
-      { target: document.getElementById('phase-job-a-plan')!, isIntersecting: true, boundingClientRect: { top: 10 } } as unknown as IntersectionObserverEntry,
-    ])
     await flushPromises()
 
     expect(wrapper.get('[data-testid="turns-navigator-prev"]').attributes('disabled')).toBeDefined()
@@ -190,23 +174,60 @@ describe('TurnsNavigator', () => {
     expect(wrapper.emitted('scroll-to')?.[0]).toEqual(['job-a', 'report'])
   })
 
-  it('highlights the anchor the reader is nearest as the transcript moves', async () => {
+  it('highlights the section the reader has scrolled into, not the first one still on screen', async () => {
     const first = anchor('phase-job-a-plan')
     const second = anchor('phase-job-a-report')
+    placeAnchor(first, 20)
+    placeAnchor(second, 400)
     const wrapper = mount(TurnsNavigator, { props: { turns: [turns[0]!] } })
     await flushPromises()
+    expect(wrapper.get('[data-active="true"]').attributes('data-anchor')).toBe('phase-job-a-plan')
 
-    const observer = observers[0]!
-    observer.callback([
-      { target: second, isIntersecting: true, boundingClientRect: { top: 10 } } as unknown as IntersectionObserverEntry,
-    ])
+    placeAnchor(first, -500)
+    placeAnchor(second, 60)
+    scrollLog()
     await flushPromises()
     expect(wrapper.get('[data-active="true"]').attributes('data-anchor')).toBe('phase-job-a-report')
 
-    observer.callback([
-      { target: first, isIntersecting: true, boundingClientRect: { top: 4 } } as unknown as IntersectionObserverEntry,
-    ])
+    placeAnchor(first, 10)
+    placeAnchor(second, 900)
+    scrollLog()
     await flushPromises()
     expect(wrapper.get('[data-active="true"]').attributes('data-anchor')).toBe('phase-job-a-plan')
+    wrapper.unmount()
+  })
+
+  it('listens to the element that scrolls, not the log wrapper around it', async () => {
+    const first = anchor('phase-job-a-plan')
+    const second = anchor('phase-job-a-report')
+    placeAnchor(first, 20)
+    placeAnchor(second, 400)
+    const wrapper = mount(TurnsNavigator, { props: { turns: [turns[0]!] } })
+    await flushPromises()
+
+    placeAnchor(first, -500)
+    placeAnchor(second, 60)
+    document.querySelector('[role="log"]')!.dispatchEvent(new Event('scroll'))
+    await flushPromises()
+    expect(wrapper.get('[data-active="true"]').attributes('data-anchor')).toBe('phase-job-a-plan')
+
+    scrollLog()
+    await flushPromises()
+    expect(wrapper.get('[data-active="true"]').attributes('data-anchor')).toBe('phase-job-a-report')
+    wrapper.unmount()
+  })
+
+  it('highlights a line the moment it is clicked', async () => {
+    const first = anchor('phase-job-a-plan')
+    const second = anchor('phase-job-a-report')
+    placeAnchor(first, 10)
+    placeAnchor(second, 500)
+    const wrapper = mount(TurnsNavigator, { props: { turns: [turns[0]!] } })
+    await flushPromises()
+    expect(wrapper.get('[data-active="true"]').attributes('data-anchor')).toBe('phase-job-a-plan')
+
+    await wrapper.findAll('[data-testid="turns-navigator-line"]')[1]!.trigger('click')
+    expect(wrapper.get('[data-active="true"]').attributes('data-anchor')).toBe('phase-job-a-report')
+    wrapper.unmount()
   })
 })

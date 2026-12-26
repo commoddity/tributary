@@ -172,7 +172,7 @@ describe('TranscriptEdges scroll helpers', () => {
 
   it('lands an anchor clear of the transcript top fade, not under it', () => {
     vi.stubGlobal('ResizeObserver', ResizeObserverStub)
-    setScroll(0)
+    setScroll(0, 2400, 600)
     const target = document.createElement('section')
     target.id = 'phase-job-1-report'
     target.getBoundingClientRect = () => rect(900, 1300)
@@ -186,9 +186,39 @@ describe('TranscriptEdges scroll helpers', () => {
     wrapper.unmount()
   })
 
+  it('follows a target that moves while the glide is still running', () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+    setScroll(0, 2400, 600)
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      frames.push(cb)
+      return frames.length
+    })
+    vi.stubGlobal('cancelAnimationFrame', () => {})
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    let top = 900
+    const target = document.createElement('section')
+    target.id = 'phase-job-1-report'
+    target.getBoundingClientRect = () => {
+      const visible = top - scroller.scrollTop
+      return rect(visible, visible + 400)
+    }
+    scroller.appendChild(target)
+
+    const wrapper = mount(TranscriptEdges)
+    const api = wrapper.vm as unknown as FlowApi
+
+    api.scrollToAnchor('phase-job-1-report')
+    top = 1200
+    frames.at(-1)!(performance.now() + 10000)
+    expect(scroller.scrollTop).toBe(1200 - 40)
+    wrapper.unmount()
+    vi.unstubAllGlobals()
+  })
+
   it('eases an anchor scroll instead of assigning the final position at once', () => {
     vi.stubGlobal('ResizeObserver', ResizeObserverStub)
-    setScroll(0)
+    setScroll(0, 2400, 600)
     const frames: FrameRequestCallback[] = []
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
       frames.push(cb)

@@ -71,51 +71,57 @@ const lines = computed<Line[]>(() => {
 
 const active = ref('')
 
-let observer: IntersectionObserver | null = null
-const tops = new Map<Element, number>()
+const READING_LINE_SHARE = 0.35
 
-function pickActive() {
-  let best = ''
-  let bestTop = Number.POSITIVE_INFINITY
-  for (const [element, top] of tops) {
-    if (top < bestTop) {
-      bestTop = top
-      best = element.id
-    }
-  }
-  if (best !== '') {
-    active.value = best
-  }
+let scroller: HTMLElement | null = null
+let detachScroll: (() => void) | undefined
+let measureFrame: number | undefined
+
+function transcriptScroller(): HTMLElement | null {
+  const root = document.querySelector<HTMLElement>('[role="log"]')
+  if (root === null) return null
+  const inner = root.querySelector<HTMLElement>('div[style*="overflow"]')
+  return inner ?? root
 }
 
-function observe() {
-  observer?.disconnect()
-  tops.clear()
-  if (typeof IntersectionObserver === 'undefined') {
-    return
+function readingLineTop(box: DOMRect): number {
+  return box.top + box.height * READING_LINE_SHARE
+}
+
+function measure() {
+  const box = scroller?.getBoundingClientRect()
+  if (!scroller || !box) return
+  const line = readingLineTop(box)
+  let current = ''
+  for (const entry of lines.value) {
+    const element = document.getElementById(entry.anchor)
+    if (element === null) continue
+    if (element.getBoundingClientRect().top <= line) current = entry.anchor
   }
-  observer = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) {
-          tops.set(entry.target, entry.boundingClientRect.top)
-        } else {
-          tops.delete(entry.target)
-        }
-      }
-      pickActive()
-    },
-    { rootMargin: '-10% 0px -70% 0px' },
-  )
-  for (const line of lines.value) {
-    const element = document.getElementById(line.anchor)
-    if (element) {
-      observer.observe(element)
-    }
-  }
+  if (current === '') current = lines.value[0]?.anchor ?? ''
+  if (current !== '' && current !== active.value) active.value = current
+}
+
+function scheduleMeasure() {
+  measure()
+  if (measureFrame !== undefined || typeof requestAnimationFrame !== 'function') return
+  measureFrame = requestAnimationFrame(() => {
+    measureFrame = undefined
+    measure()
+  })
+}
+
+function attach() {
+  detachScroll?.()
+  detachScroll = undefined
+  scroller = transcriptScroller()
+  scroller?.addEventListener('scroll', scheduleMeasure, { passive: true })
+  detachScroll = () => scroller?.removeEventListener('scroll', scheduleMeasure)
+  measure()
 }
 
 function scrollTo(line: Line) {
+  active.value = line.anchor
   emit('scroll-to', line.jobId, line.phase)
 }
 
@@ -135,17 +141,21 @@ function step(delta: -1 | 1) {
 
 onMounted(async () => {
   await nextTick()
-  observe()
+  attach()
 })
 
 watch(lines, async () => {
   await nextTick()
-  observe()
+  attach()
 })
 
 onBeforeUnmount(() => {
-  observer?.disconnect()
-  observer = null
+  detachScroll?.()
+  detachScroll = undefined
+  if (measureFrame !== undefined && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(measureFrame)
+    measureFrame = undefined
+  }
 })
 </script>
 

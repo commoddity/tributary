@@ -19,7 +19,8 @@ function theHeadScrollTop(head: HTMLElement): number {
   const scroller = scrollRef.value
   if (!scroller) return 0
   const offset = head.getBoundingClientRect().top - scroller.getBoundingClientRect().top
-  return Math.max(0, offset + scroller.scrollTop)
+  const max = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+  return Math.min(max, Math.max(0, offset + scroller.scrollTop))
 }
 
 function pinRevealHead() {
@@ -51,7 +52,7 @@ function scrollToTop() {
 /** pinElementTop positions the scroller so `target` sits at its top edge,
  * keeping the view fixed on that element while content below resizes. */
 const ANCHOR_TOP_CLEARANCE_PX = 40
-const ANCHOR_EASE_MS = 520
+const ANCHOR_EASE_MS = 780
 
 let anchorFrame: number | undefined
 
@@ -69,29 +70,26 @@ function prefersReducedMotion(): boolean {
 
 /** glideTo eases the scroller to `top` on an ease-in-out curve. The platform's
  * `behavior: 'smooth'` uses its own curve, which reads as a snap-and-stop here. */
-function glideTo(scroller: HTMLElement, top: number) {
+function glideTo(scroller: HTMLElement, targetOf: () => number) {
   if (anchorFrame !== undefined && typeof cancelAnimationFrame === 'function') {
     cancelAnimationFrame(anchorFrame)
     anchorFrame = undefined
   }
   if (prefersReducedMotion() || typeof requestAnimationFrame !== 'function') {
-    scroller.scrollTop = top
+    scroller.scrollTop = targetOf()
     return
   }
   const from = scroller.scrollTop
-  const distance = top - from
-  if (Math.abs(distance) < 1) {
-    scroller.scrollTop = top
-    return
-  }
   const started = performance.now()
   const tick = (now: number) => {
     const progress = Math.min(1, (now - started) / ANCHOR_EASE_MS)
-    scroller.scrollTop = from + distance * easeInOut(progress)
+    const top = targetOf()
+    scroller.scrollTop = from + (top - from) * easeInOut(progress)
     if (progress < 1) {
       anchorFrame = requestAnimationFrame(tick)
       return
     }
+    scroller.scrollTop = targetOf()
     anchorFrame = undefined
   }
   anchorFrame = requestAnimationFrame(tick)
@@ -105,12 +103,12 @@ function scrollToAnchor(id: string, behavior: 'smooth' | 'instant' = 'smooth'): 
   const target = scroller?.querySelector<HTMLElement>(`[id="${id}"]`) ?? document.getElementById(id)
   if (!scroller || target === null) return false
   stopScroll()
-  const top = Math.max(0, theHeadScrollTop(target) - ANCHOR_TOP_CLEARANCE_PX)
+  const targetOf = () => Math.max(0, theHeadScrollTop(target) - ANCHOR_TOP_CLEARANCE_PX)
   if (behavior === 'instant') {
-    scroller.scrollTop = top
+    scroller.scrollTop = targetOf()
     return true
   }
-  glideTo(scroller, top)
+  glideTo(scroller, targetOf)
   return true
 }
 
