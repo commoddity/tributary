@@ -189,6 +189,21 @@ describe('ReaderPanelTabs', () => {
     reopened.unmount()
   })
 
+  it('offers Show Full Screen as a labelled control in the side panel', async () => {
+    localStorage.setItem('tributary.reader.tab', 'read')
+    stubFetch()
+    const wrapper = mount(ReaderPanelTabs, { props })
+    await flushPromises()
+    await flushPromises()
+
+    const toggle = wrapper.get('[data-testid="reader-fullscreen-toggle"]')
+    expect(toggle.text()).toContain('Show Full Screen')
+    expect(toggle.attributes('aria-label')).toBe('Show full screen')
+    expect(toggle.find('svg').exists()).toBe(true)
+    expect(toggle.classes()).toContain('rounded-full')
+    wrapper.unmount()
+  })
+
   it('passes the citation claim to the reader and drops it on a browse open', async () => {
     localStorage.setItem('tributary.reader.tab', 'read')
     stubFetch()

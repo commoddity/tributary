@@ -158,13 +158,14 @@ function openFullscreen() {
           <template #header-action>
             <button
               type="button"
-              class="hover:bg-muted inline-flex size-7 shrink-0 items-center justify-center rounded-full border focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
-              aria-label="Open passage full screen"
-              title="Open passage full screen"
+              class="border-border bg-muted/60 hover:bg-muted inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2 text-xs font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+              aria-label="Show full screen"
+              title="Show full screen"
               data-testid="reader-fullscreen-toggle"
               @click="openFullscreen"
             >
               <Maximize2Icon aria-hidden="true" class="size-3.5" />
+              <span>Show Full Screen</span>
             </button>
           </template>
         </ReaderPanel>

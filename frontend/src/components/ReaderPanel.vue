@@ -468,6 +468,7 @@ watch(
       </template>
       <template #actions>
         <span class="flex flex-nowrap items-center gap-1">
+          <slot name="header-action" />
           <button
             v-if="downloadUrl"
             type="button"
