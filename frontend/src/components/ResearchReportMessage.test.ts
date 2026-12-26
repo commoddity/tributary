@@ -101,6 +101,24 @@ describe('ResearchReportMessage', () => {
     expect(wrapper.get('[data-testid="research-report-continues"]').text()).toContain('Why?')
   })
 
+  it('lays a structured continuation out as bullets, untruncated', () => {
+    const summary = 'The evidence explains the conflict as a struggle over state power and resources, shaped by rivalry and foreign backers, with colonial divide-and-rule and centre-periphery extraction offered as deeper causes.'
+    const wrapper = mountReport({
+      payload: {
+        ...payload,
+        continues: 'This report continues an earlier one on: Why?',
+        continuation: { question: 'Why?', summary },
+      },
+      citations,
+      content: 'x [1].',
+    })
+    const banner = wrapper.get('[data-testid="research-report-continues"]')
+    expect(banner.get('[data-testid="research-report-continues-label"]').text()).toContain('Continued question')
+    expect(banner.findAll('li')).toHaveLength(2)
+    expect(banner.get('[data-testid="research-report-continues-question"]').text()).toContain('Why?')
+    expect(banner.get('[data-testid="research-report-continues-summary"]').text()).toContain(summary)
+  })
+
   it('says nothing about continuing on a first report', () => {
     const wrapper = mountReport({ payload, citations, content: 'x [1].' })
     expect(wrapper.find('[data-testid="research-report-continues"]').exists()).toBe(false)

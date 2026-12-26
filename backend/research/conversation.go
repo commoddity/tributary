@@ -313,10 +313,18 @@ type reportPayload struct {
 	// a first report. The server composes it from the parent's own row and report, so
 	// the thread cannot describe the link differently from the export.
 	Continues string `json:"continues,omitempty"`
+	// Continuation carries the same link in parts, so the chat can lay the parent's
+	// question and conclusion out as lines instead of one clipped paragraph.
+	Continuation *continuationPayload `json:"continuation,omitempty"`
 	// Compiled marks a report that merges every earlier report in the thread. Its
 	// exports are the thread's, not one job's.
 	Compiled bool `json:"compiled,omitempty"`
 	Revision int  `json:"revision,omitempty"`
+}
+
+type continuationPayload struct {
+	Question string `json:"question"`
+	Summary  string `json:"summary,omitempty"`
 }
 
 type reportSectionPayload struct {
@@ -381,6 +389,10 @@ func (s *Service) reportTurn(ctx context.Context, job store.ResearchJob, rep rep
 	if job.FollowUpOf != uuid.Nil {
 		if c := s.continuationOf(ctx, job); c != nil {
 			payload.Continues = report.Report{Question: job.Question, Continues: c}.Preamble()
+			payload.Continuation = &continuationPayload{
+				Question: strings.TrimSpace(c.Question),
+				Summary:  strings.TrimSpace(c.Summary),
+			}
 		}
 	}
 	for _, section := range rep.Sections {
@@ -678,7 +690,6 @@ func (s *Service) noteRewrite(_ context.Context, job store.ResearchJob, notes []
 	s.progressFact(job, Writing, RewriteSentence(notes))
 }
 
-// noteFailure records in the thread that a job stopped, and why.
 func (s *Service) noteFailure(ctx context.Context, job store.ResearchJob, reason string) {
 	if s.Conversations == nil {
 		return

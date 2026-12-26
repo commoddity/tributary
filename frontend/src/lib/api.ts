@@ -140,6 +140,8 @@ export type ResearchTurnPayload = {
     none_reason?: string;
   };
   continues?: string;
+  /** The same continuation in parts, so the chat can lay it out as lines. */
+  continuation?: { question: string; summary?: string };
   /** True on a report that merges every earlier report in the thread. */
   compiled?: boolean;
   /** Which write produced this report. Above one, the turn replaced an earlier revision. */

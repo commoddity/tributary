@@ -4,6 +4,7 @@ import { computed, ref, toRef } from 'vue'
 import CitedAnswer from '@/components/CitedAnswer.vue'
 import ComparisonView from '@/components/ComparisonView.vue'
 import SectionHeading from '@/components/SectionHeading.vue'
+import ContradictionPairs from '@/components/ContradictionPairs.vue'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { ChevronDownIcon } from '@lucide/vue'
@@ -99,11 +100,26 @@ const { revealing } = useTopDownReveal(
          thread otherwise open the same way, and a reader who scrolls back cannot
          tell that the second answers a narrower question than the first. -->
     <div
-      v-if="payload.continues"
+      v-if="payload.continuation || payload.continues"
       class="border-border bg-muted/40 rounded-md border-l-2 px-3 py-2 text-sm"
       data-testid="research-report-continues"
     >
-      {{ payload.continues }}
+      <p class="text-muted-foreground text-xs font-medium tracking-[0.14em] uppercase" data-testid="research-report-continues-label">
+        Continued question
+      </p>
+      <template v-if="payload.continuation">
+        <ul class="mt-1 flex list-disc flex-col gap-1 pl-4">
+          <li data-testid="research-report-continues-question">
+            <span class="text-muted-foreground">It continues an earlier answer on</span>
+            <span class="font-medium"> {{ payload.continuation.question }}</span>
+          </li>
+          <li v-if="payload.continuation.summary" data-testid="research-report-continues-summary">
+            <span class="text-muted-foreground">That answer concluded:</span>
+            {{ payload.continuation.summary }}
+          </li>
+        </ul>
+      </template>
+      <p v-else>{{ payload.continues }}</p>
     </div>
 
     <p
@@ -210,6 +226,20 @@ const { revealing } = useTopDownReveal(
       The report has no sections yet.
     </p>
     </div>
+
+    <SectionHeading
+      v-if="contradictions.length > 0"
+      title="Where the sources disagree"
+      note="Left open on purpose: the passages conflict and neither settles the other."
+      data-testid="research-report-disagreements-heading"
+    >
+      <ContradictionPairs
+        class="mt-2"
+        :contradictions="contradictions"
+        :citations="citations"
+        @open="(citation: CitationPayload) => emit('open', citation)"
+      />
+    </SectionHeading>
 
     <div v-if="contradictions.length > 0 || questions.length > 0" class="flex flex-col gap-4">
     <TooltipProvider v-if="gapCount > 0" :ignore-non-keyboard-focus="true">
