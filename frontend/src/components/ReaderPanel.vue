@@ -88,16 +88,9 @@ function relative(value: number | undefined, base: number): number | undefined {
   return value === undefined ? undefined : Math.max(0, value - base)
 }
 
-const contextLead = 2000
-
-/** Start the page a little before the cited span so it is visible at all. */
+/** Load the work from its start, so the reader never opens on a truncated opening. */
 function fetchOffset(): number | undefined {
-  const start = props.charStart
-  if (start === undefined || !Number.isFinite(start)) {
-    return undefined
-  }
-  const offset = Math.max(0, start - contextLead)
-  return offset > 0 ? offset : undefined
+  return undefined
 }
 
 const maxLoadPages = 40
@@ -386,7 +379,7 @@ async function load(resetJump = true) {
     }
     const mark = passage.value?.querySelector('mark')
     if (mark && typeof mark.scrollIntoView === 'function') {
-      mark.scrollIntoView({ block: 'nearest' })
+      mark.scrollIntoView({ block: 'center' })
     } else if (readerBody.value) {
       readerBody.value.scrollTop = 0
     }

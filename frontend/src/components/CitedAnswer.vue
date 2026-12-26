@@ -18,6 +18,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   open: [citation: CitationPayload]
+  fullscreen: [citation: CitationPayload]
   'show-sources': []
   'reveal-tick': []
   'reveal-done': []
@@ -32,6 +33,7 @@ const context: CitationContext = {
     return props.citations
   },
   open: (citation) => emit('open', citation),
+  fullscreen: (citation) => emit('fullscreen', citation),
 }
 
 provide(citationContextKey, context)

@@ -110,6 +110,17 @@ describe('ReaderFullscreen', () => {
     wrapper.unmount()
   })
 
+  it('opens with a READER strip in the display face', async () => {
+    const wrapper = mount(ReaderFullscreen, { attachTo: document.body })
+    open()
+    await flushPromises()
+    const strip = dialog()?.querySelector('[data-testid="reader-strip"]')
+    expect(strip?.textContent?.trim()).toBe('Reader')
+    expect(strip?.className).toContain('font-display')
+    expect(strip?.className).toContain('uppercase')
+    wrapper.unmount()
+  })
+
   it('closes the side panel as soon as it opens', async () => {
     const wrapper = mount(ReaderFullscreen, { attachTo: document.body })
     open()

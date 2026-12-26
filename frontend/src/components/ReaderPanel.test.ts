@@ -186,7 +186,7 @@ describe('ReaderPanel', () => {
     expect(header.text()).toContain('A. Example')
     const anchor = wrapper.findAll('a').find((item) => item.text() === 'Show Original')
     expect(anchor?.attributes('href')).toBe(content.deep_link)
-    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: 'center' })
     expect(wrapper.html()).not.toMatch(/<script/i)
     expect(wrapper.find('audio').exists()).toBe(false)
     expect(wrapper.find('video').exists()).toBe(false)
@@ -500,6 +500,42 @@ describe('ReaderPanel', () => {
     const wrapper = mount(ReaderPanel, { props: { ...spanProps, startMs: 12000 } })
     await flushPromises()
     expect(wrapper.get('audio').attributes('src')).toMatch(/\/ep\.mp3$/)
+  })
+
+  it('loads the work from its start, not from just before the highlight', async () => {
+    const content = {
+      document_id: 42,
+      section: ['Part I', 'Chapter 2'],
+      offset: 0,
+      text: 'alpha beta gamma delta',
+      paragraph_starts: [0, 10],
+      truncated: false,
+    }
+    stubFetch(content)
+    const wrapper = mount(ReaderPanel, {
+      props: { ...spanProps, charStart: 9000, charEnd: 9010 },
+    })
+    await flushPromises()
+    const contentUrl = requests.map((r) => r.url).find((url) => url.includes('/content'))
+    expect(contentUrl).toBeTruthy()
+    expect(new URL(contentUrl!, 'http://local').searchParams.get('offset')).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('centres the cited passage in the reading view', async () => {
+    const content = {
+      document_id: 42,
+      section: ['Part I', 'Chapter 2'],
+      offset: 0,
+      text: 'alpha beta gamma delta',
+      paragraph_starts: [0, 10],
+      truncated: false,
+    }
+    stubFetch(content)
+    const wrapper = mount(ReaderPanel, { props: spanProps })
+    await flushPromises()
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: 'center' })
+    wrapper.unmount()
   })
 
   it('puts the favourite beside the type badge, not in the action row', async () => {

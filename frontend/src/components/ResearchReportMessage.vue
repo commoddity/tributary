@@ -28,6 +28,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   open: [citation: CitationPayload]
   'show-sources': []
+  fullscreen: [citation: CitationPayload]
   'open-continue': []
   'reveal-tick': []
   'reveal-done': []
@@ -198,6 +199,7 @@ const { revealing } = useTopDownReveal(
       :content="content"
       :citations="citations"
       @open="(citation: CitationPayload) => emit('open', citation)"
+        @fullscreen="(citation: CitationPayload) => emit('fullscreen', citation)"
       @show-sources="emit('show-sources')"
     />
 
@@ -209,6 +211,7 @@ const { revealing } = useTopDownReveal(
         :content="prose"
         :citations="citations"
         @open="(citation: CitationPayload) => emit('open', citation)"
+        @fullscreen="(citation: CitationPayload) => emit('fullscreen', citation)"
         @show-sources="emit('show-sources')"
       />
       <ComparisonView
@@ -216,18 +219,21 @@ const { revealing } = useTopDownReveal(
         :payload="payload"
         :citations="citations"
         @open="(citation: CitationPayload) => emit('open', citation)"
+        @fullscreen="(citation: CitationPayload) => emit('fullscreen', citation)"
       />
       <TimelineView
         v-else-if="view === 'timeline'"
         :payload="payload"
         :citations="citations"
         @open="(citation: CitationPayload) => emit('open', citation)"
+        @fullscreen="(citation: CitationPayload) => emit('fullscreen', citation)"
       />
       <SimpleRetrievalView
         v-else-if="view === 'simple'"
         :payload="payload"
         :citations="citations"
         @open="(citation: CitationPayload) => emit('open', citation)"
+        @fullscreen="(citation: CitationPayload) => emit('fullscreen', citation)"
       />
     </template>
 
@@ -247,6 +253,7 @@ const { revealing } = useTopDownReveal(
         :contradictions="contradictions"
         :citations="citations"
         @open="(citation: CitationPayload) => emit('open', citation)"
+        @fullscreen="(citation: CitationPayload) => emit('fullscreen', citation)"
       />
     </SectionHeading>
 

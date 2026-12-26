@@ -12,10 +12,11 @@ const emit = defineEmits<{
 }>()
 
 const { location, close } = useSourcePane()
-const { isCurrentFavourite, toggle, busy } = useFavourites()
 
 /** The reader the modal is showing: captured on open, because opening closes the pane. */
 const shown = ref<ReturnType<typeof useSourcePane>['location']['value']>(null)
+
+const { isCurrentFavourite, toggle, busy } = useFavourites(() => shown.value?.documentId ?? null)
 
 function onToggleRead() {
   const id = shown.value?.documentId ?? null
@@ -39,8 +40,11 @@ watch(readerFullscreenOpen, (open) => {
     >
       <DialogTitle class="sr-only">Read passage full screen</DialogTitle>
       <DialogDescription class="sr-only">The cited passage, with its work's details and actions.</DialogDescription>
+      <div class="bg-popover flex shrink-0 items-center justify-between px-4 py-1.5">
+        <span class="font-display text-[0.7rem] tracking-[0.18em] uppercase" data-testid="reader-strip">Reader</span>
+      </div>
       <div
-        class="flex h-full min-h-0 w-full flex-col px-4 py-4 sm:px-6"
+        class="flex h-full min-h-0 w-full flex-col px-4 pt-3 pb-4 sm:px-6"
         data-testid="reader-fullscreen-body"
       >
         <ReaderPanel

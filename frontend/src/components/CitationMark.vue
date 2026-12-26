@@ -37,10 +37,13 @@ function open() {
 }
 
 function openFullScreen() {
-  if (citation.value && context) {
-    context.open(citation.value)
-    requestReaderFullscreen()
+  if (!citation.value || !context) return
+  if (context.fullscreen) {
+    context.fullscreen(citation.value)
+    return
   }
+  context.open(citation.value)
+  requestReaderFullscreen()
 }
 </script>
 

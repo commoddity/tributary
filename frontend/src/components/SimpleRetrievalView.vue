@@ -26,6 +26,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   open: [citation: CitationPayload]
+  fullscreen: [citation: CitationPayload]
 }>()
 
 const context: CitationContext = {
@@ -33,6 +34,7 @@ const context: CitationContext = {
     return props.citations
   },
   open: (citation) => emit('open', citation),
+  fullscreen: (citation) => emit('fullscreen', citation),
 }
 provide(citationContextKey, context)
 

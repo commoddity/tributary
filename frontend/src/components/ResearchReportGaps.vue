@@ -62,6 +62,7 @@ function disagreementHeading(item: ReportContradiction): string {
 const emit = defineEmits<{
   'toggle-aim': [aim: string]
   open: [citation: CitationPayload]
+  fullscreen: [citation: CitationPayload]
 }>()
 
 const context: CitationContext = {
@@ -69,6 +70,7 @@ const context: CitationContext = {
     return props.citations
   },
   open: (citation) => emit('open', citation),
+  fullscreen: (citation) => emit('fullscreen', citation),
 }
 provide(citationContextKey, context)
 
