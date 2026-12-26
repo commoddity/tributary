@@ -5,7 +5,6 @@ import { BookOpenIcon, Maximize2Icon } from '@lucide/vue'
 import ReaderPanel from '@/components/ReaderPanel.vue'
 import ReaderBrowseTab from '@/components/ReaderBrowseTab.vue'
 import ReaderFavouritesTab from '@/components/ReaderFavouritesTab.vue'
-import FavouriteStar from '@/components/FavouriteStar.vue'
 import { useFavourites } from '@/composables/useFavourites'
 import { requestReaderFullscreen, useReaderTab, type ReaderTab } from '@/composables/useReaderTab'
 import type { BrowseDocument } from '@/lib/api'
@@ -152,27 +151,21 @@ function openFullscreen() {
           :start-ms="startMs"
           :claim="claim"
           :navigation="navigation"
+          :favourite="isCurrentFavourite"
           @navigate="emit('navigate', $event)"
+          @favourite="onToggleRead"
         >
           <template #header-action>
-            <span class="flex items-center gap-1">
-              <FavouriteStar
-                :active="isCurrentFavourite"
-                :label="isCurrentFavourite ? 'Remove from favourites' : 'Save to favourites'"
-                testid="reader-favourite-toggle"
-                @click="onToggleRead"
-              />
-              <button
-                type="button"
-                class="hover:bg-muted inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium"
-                aria-label="Open passage full screen"
-                title="Open passage full screen"
-                data-testid="reader-fullscreen-toggle"
-                @click="openFullscreen"
-              >
-                <Maximize2Icon aria-hidden="true" class="size-3.5" />
-              </button>
-            </span>
+            <button
+              type="button"
+              class="hover:bg-muted inline-flex size-7 shrink-0 items-center justify-center rounded-full border focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+              aria-label="Open passage full screen"
+              title="Open passage full screen"
+              data-testid="reader-fullscreen-toggle"
+              @click="openFullscreen"
+            >
+              <Maximize2Icon aria-hidden="true" class="size-3.5" />
+            </button>
           </template>
         </ReaderPanel>
       </template>

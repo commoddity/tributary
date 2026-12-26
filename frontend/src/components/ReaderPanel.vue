@@ -2,6 +2,8 @@
 import { computed, nextTick, ref, watch } from 'vue'
 
 import MediaElement from '@/components/MediaElement.vue'
+import { DownloadIcon, ExternalLinkIcon } from '@lucide/vue'
+
 import ExternalLinkButton from '@/components/ExternalLinkButton.vue'
 import DownloadDialog from '@/components/DownloadDialog.vue'
 import ItemHeader from '@/components/ItemHeader.vue'
@@ -23,10 +25,13 @@ const props = defineProps<{
   claim?: string
   /** "external" means a host deep-links on navigate; otherwise the panel loads locally. */
   navigation?: 'external' | 'local'
+  /** favourite is the work's saved state, rendered beside its type badge. */
+  favourite?: boolean
 }>()
 
 const emit = defineEmits<{
   navigate: [sectionPath: string[]]
+  favourite: []
 }>()
 
 const status = ref('')
@@ -422,8 +427,9 @@ watch(
       :authors="byline"
       :date="formatDate(meta.published_at)"
       :cited-for="(claim ?? '').trim()"
-      :show-favourite="false"
+      :favourite="favourite ?? false"
       class="sticky top-0 z-10 -mx-4 px-4 pt-1 pb-3"
+      @favourite="emit('favourite')"
     >
       <template #subheader>
         <div
@@ -468,27 +474,29 @@ watch(
         </div>
       </template>
       <template #actions>
-        <span class="flex flex-wrap items-center gap-1">
-          <slot name="header-action" />
+        <span class="flex flex-nowrap items-center gap-1">
           <button
             v-if="downloadUrl"
             type="button"
-            class="border-border bg-muted/60 hover:bg-muted inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+            class="border-border bg-muted/60 hover:bg-muted inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2 text-xs font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
             :aria-label="downloadActionLabel(meta.kind)"
             data-testid="reader-download"
             @click="confirmDownload = true"
           >
-            {{ downloadActionLabel(meta.kind) }}
+            <DownloadIcon aria-hidden="true" class="size-3.5" />
+            <span>Download</span>
           </button>
           <a
             v-if="articleUrl"
             :href="articleUrl"
             target="_blank"
             rel="noopener noreferrer"
-            class="border-border bg-muted/60 hover:bg-muted inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+            class="border-border bg-muted/60 hover:bg-muted inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2 text-xs font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+            aria-label="Open the original page"
             data-testid="reader-original"
           >
-            {{ downloadUrl ? 'Publisher page' : 'Open the full article' }}
+            <ExternalLinkIcon aria-hidden="true" class="size-3.5" />
+            <span>Show Original</span>
           </a>
         </span>
       </template>

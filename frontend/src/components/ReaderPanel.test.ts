@@ -184,7 +184,7 @@ describe('ReaderPanel', () => {
     const header = wrapper.get('[data-testid="item-header"]')
     expect(header.text()).toContain('River Notes')
     expect(header.text()).toContain('A. Example')
-    const anchor = wrapper.findAll('a').find((item) => item.text() === 'Open the full article')
+    const anchor = wrapper.findAll('a').find((item) => item.text() === 'Show Original')
     expect(anchor?.attributes('href')).toBe(content.deep_link)
     expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
     expect(wrapper.html()).not.toMatch(/<script/i)
@@ -275,7 +275,7 @@ describe('ReaderPanel', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('This passage was shortened.')
     expect(wrapper.get('mark').text()).toBe('alpha beta')
-    const href = wrapper.findAll('a').find((item) => item.text() === 'Open the full article')?.attributes('href')
+    const href = wrapper.findAll('a').find((item) => item.text() === 'Show Original')?.attributes('href')
     expect(href).toBe('https://example.com/river')
     expect(href).not.toBe('/read/42')
     expect(wrapper.find('audio').exists()).toBe(false)
@@ -500,6 +500,68 @@ describe('ReaderPanel', () => {
     const wrapper = mount(ReaderPanel, { props: { ...spanProps, startMs: 12000 } })
     await flushPromises()
     expect(wrapper.get('audio').attributes('src')).toMatch(/\/ep\.mp3$/)
+  })
+
+  it('puts the favourite beside the type badge, not in the action row', async () => {
+    const content = {
+      document_id: 42,
+      section: ['Part I', 'Chapter 2'],
+      offset: 0,
+      text: 'alpha beta gamma delta',
+      paragraph_starts: [0, 10],
+      truncated: false,
+    }
+    stubFetch(content)
+    const wrapper = mount(ReaderPanel, { props: { ...spanProps, favourite: true } })
+    await flushPromises()
+
+    const titleRow = wrapper.get('[data-header-row="title"]')
+    const star = titleRow.find('[data-testid="item-header-favourite"]')
+    expect(star.exists()).toBe(true)
+    expect(titleRow.find('[data-testid="item-header-kind"]').exists()).toBe(true)
+    expect(star.element.parentElement).toBe(
+      titleRow.get('[data-testid="item-header-kind"]').element.parentElement,
+    )
+    expect(wrapper.get('[data-header-row="actions"]').find('[data-testid="item-header-favourite"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('emits favourite when the header star is pressed', async () => {
+    const content = {
+      document_id: 42,
+      section: ['Part I', 'Chapter 2'],
+      offset: 0,
+      text: 'alpha beta gamma delta',
+      paragraph_starts: [0, 10],
+      truncated: false,
+    }
+    stubFetch(content)
+    const wrapper = mount(ReaderPanel, { props: spanProps })
+    await flushPromises()
+    await wrapper.get('[data-testid="item-header-favourite"]').trigger('click')
+    expect(wrapper.emitted('favourite')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('offers Show Original with an external-link icon, like the citation popup', async () => {
+    const content = {
+      document_id: 42,
+      section: ['Part I', 'Chapter 2'],
+      offset: 0,
+      text: 'alpha beta gamma delta',
+      paragraph_starts: [0, 10],
+      truncated: false,
+    }
+    stubFetch(content)
+    const wrapper = mount(ReaderPanel, { props: spanProps })
+    await flushPromises()
+
+    const original = wrapper.get('[data-testid="reader-original"]')
+    expect(original.text()).toBe('Show Original')
+    expect(original.find('svg').exists()).toBe(true)
+    expect(original.attributes('aria-label')).toBe('Open the original page')
+    expect(original.classes()).toContain('rounded-full')
+    wrapper.unmount()
   })
 
   it('renders the shared item header once, with no duplicate title or byline', async () => {

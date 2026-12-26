@@ -95,6 +95,21 @@ describe('ReaderFullscreen', () => {
     wrapper.unmount()
   })
 
+  it('shows the favourite beside the type badge and Show Original in the actions', async () => {
+    const wrapper = mount(ReaderFullscreen, { attachTo: document.body })
+    open()
+    await flushPromises()
+
+    const panel = dialog() as HTMLElement
+    const titleRow = panel.querySelector('[data-header-row="title"]') as HTMLElement
+    expect(titleRow.querySelector('[data-testid="item-header-favourite"]')).not.toBeNull()
+    expect(titleRow.querySelector('[data-testid="item-header-kind"]')).not.toBeNull()
+    const original = panel.querySelector('[data-testid="reader-original"]') as HTMLElement
+    expect(original.textContent?.trim()).toBe('Show Original')
+    expect(original.querySelector('svg')).not.toBeNull()
+    wrapper.unmount()
+  })
+
   it('closes the side panel as soon as it opens', async () => {
     const wrapper = mount(ReaderFullscreen, { attachTo: document.body })
     open()

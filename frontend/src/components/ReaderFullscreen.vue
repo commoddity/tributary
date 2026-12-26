@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 
-import FavouriteStar from '@/components/FavouriteStar.vue'
 import ReaderPanel from '@/components/ReaderPanel.vue'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { useFavourites } from '@/composables/useFavourites'
@@ -52,17 +51,10 @@ watch(readerFullscreenOpen, (open) => {
           :char-end="shown?.charEnd"
           :start-ms="shown?.startMs"
           :claim="shown?.claim"
+          :favourite="isCurrentFavourite"
           @navigate="emit('navigate', $event)"
-        >
-          <template #header-action>
-            <FavouriteStar
-              :active="isCurrentFavourite"
-              :label="isCurrentFavourite ? 'Remove from favourites' : 'Save to favourites'"
-              testid="reader-fullscreen-favourite-toggle"
-              @click="onToggleRead"
-            />
-          </template>
-        </ReaderPanel>
+          @favourite="onToggleRead"
+        />
       </div>
     </DialogContent>
   </Dialog>
