@@ -136,4 +136,38 @@ describe('CitedAnswer works read', () => {
     const wrapper = mount(CitedAnswer, { props: { content: 'An answer with no marker.', citations: [] } })
     expect(wrapper.find('[data-testid="works-read"]').exists()).toBe(false)
   })
+
+  it('draws a two-line disagreement as the report\'s green and red pair', async () => {
+    const wrapper = mount(CitedAnswer, {
+      props: {
+        content:
+          'The rate falls [1].\n\nDisagreement A: need supplants distribution by labour [2]\nDisagreement B: work is the sole distributive method [3]',
+        citations: [...citations, { n: 3, quote: 'third quote', title: 'Field Notes' }],
+      },
+      attachTo: document.body,
+    })
+    await flushPromises()
+
+    const pairs = wrapper.findAll('[data-testid="contradiction-pair"]')
+    expect(pairs).toHaveLength(1)
+    expect(pairs[0]!.text()).toContain('need supplants distribution by labour')
+    expect(pairs[0]!.text()).toContain('work is the sole distributive method')
+    expect(wrapper.find('[data-testid="research-notes"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('keeps a single-line disagreement as prose', async () => {
+    const wrapper = mount(CitedAnswer, {
+      props: {
+        content: 'The rate falls [1].\n\nDisagreement: the sides differ [2].',
+        citations,
+      },
+      attachTo: document.body,
+    })
+    await flushPromises()
+
+    expect(wrapper.findAll('[data-testid="contradiction-pair"]')).toHaveLength(0)
+    expect(wrapper.get('[data-testid="research-notes"]').text()).toContain('Disagreement.')
+    wrapper.unmount()
+  })
 })

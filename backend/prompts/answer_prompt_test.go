@@ -47,3 +47,16 @@ func TestAnswerPrompt_lengthIsEarned(t *testing.T) {
 		t.Error("the prompt does not say length must be earned by the passages")
 	}
 }
+
+func TestAnswerPrompt_asksForTwoCitedSidesWhenTheSourcesDisagree(t *testing.T) {
+	var l Loader
+	body, err := l.Text("clarify_answer.prompt")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	for _, want := range []string{"Disagreement A:", "Disagreement B:", "different works"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the answer prompt does not mention %q", want)
+		}
+	}
+}

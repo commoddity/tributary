@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { splitResearchNotes } from './research-notes'
+import { readDisagreementPairs, splitResearchNotes } from './research-notes'
 
 describe('splitResearchNotes', () => {
   it('leaves an answer that does not end in a note', () => {
@@ -37,5 +37,68 @@ describe('splitResearchNotes', () => {
       { kind: 'limit', text: 'nothing here dates the first use [3].' },
       { kind: 'limit', text: reduced },
     ])
+  })
+
+  it('reads a two-line disagreement as one pair with a side on each', () => {
+    const got = splitResearchNotes(
+      'The rate falls [1].\n\nDisagreement A: need supplants distribution by labour [2]\nDisagreement B: work is the sole distributive method [3]',
+    )
+    expect(got.notes).toEqual([
+      { kind: 'disagreement', side: 'a', text: 'need supplants distribution by labour [2]' },
+      { kind: 'disagreement', side: 'b', text: 'work is the sole distributive method [3]' },
+    ])
+  })
+})
+
+describe('readDisagreementPairs', () => {
+  const pair = splitResearchNotes(
+    'Body [1].\n\nDisagreement A: need supplants labour [2]\nDisagreement B: work is the sole method [3]',
+  ).notes
+
+  it('builds the same contradiction a report carries', () => {
+    const got = readDisagreementPairs(pair)
+    expect(got.rest).toEqual([])
+    expect(got.pairs).toEqual([
+      {
+        claim_a: 'need supplants labour',
+        evidence_a: 2,
+        extra_a: [],
+        claim_b: 'work is the sole method',
+        evidence_b: 3,
+        extra_b: [],
+        note: '',
+      },
+    ])
+  })
+
+  it('keeps every citation on a side, not just the first', () => {
+    const notes = splitResearchNotes(
+      'Body [1].\n\nDisagreement A: need supplants labour [2][4]\nDisagreement B: work is the sole method [3]',
+    ).notes
+    const [built] = readDisagreementPairs(notes).pairs
+    expect(built?.extra_a).toEqual([4])
+  })
+
+  it('leaves a pair resting on identical passages as prose', () => {
+    const notes = splitResearchNotes(
+      'Body [1].\n\nDisagreement A: it rose [2]\nDisagreement B: it fell [2]',
+    ).notes
+    const got = readDisagreementPairs(notes)
+    expect(got.pairs).toEqual([])
+    expect(got.rest).toHaveLength(2)
+  })
+
+  it('leaves an uncited side as prose', () => {
+    const notes = splitResearchNotes(
+      'Body [1].\n\nDisagreement A: it rose\nDisagreement B: it fell [3]',
+    ).notes
+    expect(readDisagreementPairs(notes).pairs).toEqual([])
+  })
+
+  it('leaves a lone single-line disagreement as prose', () => {
+    const notes = splitResearchNotes('Body [1].\n\nDisagreement: the sides differ [2]').notes
+    const got = readDisagreementPairs(notes)
+    expect(got.pairs).toEqual([])
+    expect(got.rest).toHaveLength(1)
   })
 })

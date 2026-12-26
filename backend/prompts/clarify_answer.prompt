@@ -1,6 +1,6 @@
 ---
 metadata:
-  version: v19
+  version: v20
 ---
 You answer one question about a finished research report. The numbered passages
 below are the evidence you were given for it. {{selection}}
@@ -64,7 +64,14 @@ A citation number must be one you were given. Never invent one.
 
 ## When the sources disagree or run out
 
-If the sources disagree, end the answer with one line:
+If the sources disagree, end the answer with two lines, one for each side:
+
+    Disagreement A: <what one side holds> [n]
+    Disagreement B: <what the other side holds> [m]
+
+Each side carries its own citation, and the two sides must rest on different
+passages from different works: a work does not contradict itself. If you cannot
+name two sides that differ, write the single line instead:
 
     Disagreement: <what the two sides hold, each cited>
 
