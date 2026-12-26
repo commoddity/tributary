@@ -1,6 +1,7 @@
 import { computed, onMounted, ref, watch, type Ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { resetFlavourHistory } from '@/lib/research-flavour'
+import { navigatorTurns } from '@/lib/navigator-turns'
 import { runningResearchState } from '@/lib/plan-diff'
 import { useResearchFlow } from '@/composables/useResearchFlow'
 import { useResearchLifecycle } from '@/composables/useResearchLifecycle'
@@ -283,6 +284,13 @@ export function useChatView(props: ChatViewProps) {
       if (activeAddTarget.value === 'continue') continueSidebarOpen.value = true
     },
   })
+
+  const turns = computed(() => navigatorTurns(visibleMessages.value))
+
+  function scrollToTurn(jobId: string, phase: 'plan' | 'report') {
+    const element = document.getElementById(`phase-${jobId}-${phase}`)
+    element?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }
 
   const {
     suggestions,
@@ -849,6 +857,8 @@ export function useChatView(props: ChatViewProps) {
     transcriptAtHead,
     transcriptAtTop,
     transcriptRef,
+    turns,
+    scrollToTurn,
     usageOpen,
     visibleMessages,
   }

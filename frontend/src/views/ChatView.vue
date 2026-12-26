@@ -33,6 +33,7 @@ import ResearchPlanCard from '@/components/ResearchPlanCard.vue'
 import ResearchReportMessage from '@/components/ResearchReportMessage.vue'
 import ResearchStatus from '@/components/ResearchStatus.vue'
 import PhaseSection from '@/components/PhaseSection.vue'
+import TurnsNavigator from '@/components/TurnsNavigator.vue'
 import ResearchFlowStack from '@/components/ResearchFlowStack.vue'
 import PromptLockOverlay from '@/components/PromptLockOverlay.vue'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -230,6 +231,8 @@ const {
   transcriptAtHead,
   transcriptAtTop,
   transcriptRef,
+  turns,
+  scrollToTurn,
   usageOpen,
   visibleMessages,
 } = useChatView(props)
@@ -328,8 +331,9 @@ const {
              it into place. A boolean: the component's runtime prop is `Object | Boolean`
              even though its types also allow the string `"instant"`, so the string warns
              in the console and is not worth carrying. -->
+        <div class="flex min-h-0 h-full flex-1">
         <Conversation
-          class="min-h-0 h-full flex-1"
+          class="min-h-0 h-full min-w-0 flex-1"
           :initial="messages.length !== 0"
           resize="instant"
         >
@@ -644,6 +648,12 @@ const {
             </template>
           </ConversationContent>
         </Conversation>
+        <TurnsNavigator
+          v-if="turns.length > 1"
+          :turns="turns"
+          @scroll-to="scrollToTurn"
+        />
+        </div>
         <!-- Softens the last lines as they leave the scroll box. Stays inside
              the transcript, so the composer card is never under the fade. -->
         <div
