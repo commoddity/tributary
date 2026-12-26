@@ -1,6 +1,6 @@
 # T89 — Simple-retrieval follow-up search repair
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F07
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T88
@@ -40,53 +40,55 @@ No web search or egress is added.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-25 | created | — | Pending | stub from the amended F07 intent | |
 | 2026-12-26 | planned | Pending | Planned | execution plan for cleaning, rewrite, trail, retries and citation shape | |
+| 2026-12-26 | started | Planned | InProgress | executing the plan | |
+| 2026-12-26 | completed | InProgress | Done | verify green; cleaned/rewritten queries, parent anchor, bounded retries, search trail, distinct passages | |
 
 ## Requirements
 
-- [ ] Strip the UI staging boilerplate (`Please address these open questions:\n- …`
+- [x] Strip the UI staging boilerplate (`Please address these open questions:\n- …`
   and `Resolve these disagreements from the earlier report:\n- …` blocks) before
   building any search query while keeping `job.Question` intact for the judge/writer
   prompts (`simpleContinuationBlock`) and the report's `Question`.
-- [ ] Add a query-rewrite step for simple retrieval (utility model, no thinking, low
+- [x] Add a query-rewrite step for simple retrieval (utility model, no thinking, low
   temperature, extractive): turn the cleaned question — first ask or follow-up — into
   2–3 focused search queries that approach the topic differently, deterministic in
   tests (focused fake model), never putting conversational framing or "does not
   provide" negation phrasing into the query.
-- [ ] For a follow-up (`job.FollowUpOf`), anchor on the parent report's cited works
+- [x] For a follow-up (`job.FollowUpOf`), anchor on the parent report's cited works
   via `parentReport`/`citedTitles`: search those works first (by title/document ids)
   and let their passages be eligible evidence and citable, then search the rewritten
   questions.
-- [ ] When a search's judge keeps no candidate, run bounded reformulation retries (up
+- [x] When a search's judge keeps no candidate, run bounded reformulation retries (up
   to two further searches with different query terms; stop as soon as a candidate is
   kept), and only then conclude nothing answers.
-- [ ] Record the search trail for the job: each query run, how many hits it returned,
+- [x] Record the search trail for the job: each query run, how many hits it returned,
   how many candidates the judge kept, and whether a query came from the rewrite, a
   parent-work anchor or a retry. Persist it through the existing evidence/trace
   storage or one nullable report column; expose it in the report payload for T89's
   tests and the debug bundle.
-- [ ] Phrase a no-answer report from that trail (e.g. name the queries tried and say
+- [x] Phrase a no-answer report from that trail (e.g. name the queries tried and say
   no passage answered) instead of the flat "The corpus does not cover this question."
   when the system did not run the searches to know it; keep the existing message only
   for a genuinely searched, exhausted trail or state it with the queries named.
-- [ ] Shape the trail so v1 F01's web leg can append web queries and results to the
+- [x] Shape the trail so v1 F01's web leg can append web queries and results to the
   same record and reuse the same honest no-answer semantics.
-- [ ] Keep more than one passage per work eligible when a work has several relevant
+- [x] Keep more than one passage per work eligible when a work has several relevant
   hits (e.g. sibling chunks kept as `Same document as [n], a different passage`), so
   the writer can cite distinct passages rather than reusing one marker; note this in
   simple retrieval's per-document dedupe (`simpleCandidates` currently keeps only
   `hit.ChunkIDs[0]` per document).
-- [ ] Make work explanations vary in sentence count with relevance and evidence: one
+- [x] Make work explanations vary in sentence count with relevance and evidence: one
   sentence when a single point answers, two or three only when the work contributes
   several distinct points — never a uniform two-sentence template. Update
   `research_write_simple.prompt` and its prompt test so the instruction is explicit
   and testable.
-- [ ] Never repeat the same citation marker on consecutive sentences within one work's
+- [x] Never repeat the same citation marker on consecutive sentences within one work's
   explanation. A single passage is cited once for the claim it carries; where multiple
   sentences need citations, each cites a distinct passage id (a different passage of
   the same work), and a sentence that adds no new claim does not re-cite the same
   passage. Enforce this in code after marker rewriting (deterministic dedupe/merge or
   guard for identical consecutive markers in the rendered block), and prompt for it.
-- [ ] Tests: boilerplate never reaches a `search.SearchRequest.Query`; the rewrite
+- [x] Tests: boilerplate never reaches a `search.SearchRequest.Query`; the rewrite
   produces focused queries; a follow-up searches and can cite the parent's works; a
   judge-empty result triggers retries; the trail records query/hits/kept; a no-answer
   report names the searched queries; a work with one kept passage cites it at most once
@@ -255,7 +257,38 @@ Binding choices:
 
 | S | Subject | SHA |
 | --- | ------- | --- |
-| 1 | V0B F07 T89 S1 Clean and rewrite the simple-retrieval search query. | — |
-| 2 | V0B F07 T89 S2 Record the simple-retrieval search trail. | — |
-| 3 | V0B F07 T89 S3 Keep several passages per cited work. | — |
-| 4 | V0B F07 T89 S4 Record close-out for the simple-retrieval search repair. | — |
+| 1 | V0B F07 T89 S1 Clean and rewrite the simple-retrieval search query. | 2cb999ac |
+| 2 | V0B F07 T89 S2 Record the simple-retrieval search trail. | 38da7f34 |
+| 3 | V0B F07 T89 S3 Keep several passages per cited work. | 60000a69 |
+| 4 | V0B F07 T89 S4 Add the search trail to the schema reference. | 25b89f55 |
+| 5 | V0B F07 T89 S5 Record close-out for the simple-retrieval search repair. | — |
+
+## Files Modified
+
+- `backend/research/simple_query.go` (new), `simple_query_test.go` (new)
+- `backend/research/simple.go`, `simple_test.go`
+- `backend/report/report.go` (`SearchTrailEntry`, `Report.SearchTrail`)
+- `backend/database/migrations/00038_research_report_search_trail.sql` (new)
+- `backend/database/queries/research_reports.sql`, `backend/database/sqlc/*`, `backend/database/store/research_reports.go`
+- `backend/prompts/research_write_simple.prompt` (v10)
+- `docs/src/content/docs/reference/schema.md` (generated)
+
+## Learnings
+
+- A test that stubs one model for both the judge and a new rewrite must distinguish the
+  two prompts by a marker; otherwise the fake returns judge JSON to the rewrite and the
+  test passes for the wrong reason.
+- `simpleCandidates` deduplicated by title, so two passages of one work were only
+  possible when they shared a `DocumentID`; a fixture with two document ids is a
+  different work and is correctly dropped.
+- The comment-debt file caps a per-file count: adding an exported type's doc comment to a
+  listed file fails the gate, and the fix is deleting an unexported doc comment in that
+  same file, never raising the number.
+
+## Manual test
+
+1. `cd frontend && corepack yarn dev`, sign in, run a simple-retrieval question, then use Continue report → Clarify with a staged open question.
+2. Success: the follow-up is answered rather than returning a flat "The corpus does not cover this question."
+3. If nothing answers, the report names the queries it tried instead of asserting the corpus lacks the topic.
+4. Success: each work's explanation is one to three sentences as the evidence warrants, and no `[n]` marker repeats on two consecutive sentences.
+5. `docker compose --env-file .env exec -T db psql -U tributary -d tributary -c "select search_trail from research_reports order by created_at desc limit 1;"` Success: a JSON array with `query`, `hits`, `kept` and `source` per search.
