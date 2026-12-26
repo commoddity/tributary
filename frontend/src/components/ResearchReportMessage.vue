@@ -161,6 +161,7 @@ const { revealing } = useTopDownReveal(
     <SectionHeading
       :title="reportHeading"
       :note="reportNote"
+      large
       data-testid="research-report-heading"
     >
       <div

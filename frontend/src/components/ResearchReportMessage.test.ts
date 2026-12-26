@@ -526,4 +526,36 @@ describe('ResearchReportMessage reveal', () => {
     expect(pointer.classes()).toContain('opacity-50')
     expect(pointer.attributes('disabled')).toBeDefined()
   })
+
+  it('sizes the report heading as the answer title, not as a section label', async () => {
+    const wrapper = mount(ResearchReportMessage, {
+      props: { payload: { job_id: 'job-1', sections: [] }, citations: [] },
+    })
+    await flushPromises()
+
+    const title = wrapper.get('[data-testid="research-report-heading"] h3')
+    expect(title.classes()).toContain('text-2xl')
+    expect(title.classes()).not.toContain('text-xs')
+    wrapper.unmount()
+  })
+
+  it('keeps a section heading inside the report small', async () => {
+    const wrapper = mount(ResearchReportMessage, {
+      props: {
+        payload: {
+          job_id: 'job-1',
+          sections: [],
+          contradictions: [
+            { claim_a: 'It rose.', evidence_a: 1, claim_b: 'It fell.', evidence_b: 2, note: 'Both survive.' },
+          ],
+        },
+        citations: [],
+      },
+    })
+    await flushPromises()
+
+    const title = wrapper.get('[data-testid="research-report-disagreements-heading"] h3')
+    expect(title.classes()).toContain('text-xs')
+    wrapper.unmount()
+  })
 })
