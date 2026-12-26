@@ -77,6 +77,9 @@ type Section struct {
 	Lens    string
 	Blocks  []Block
 	Partial bool
+	// Level is the heading depth a combined document gives a section: 0 in a
+	// single report, 1 for a turn's chapter and 2 for the sections under it.
+	Level int
 }
 
 // Contradiction is two claims, each with the sources on its side. A claim can
@@ -363,7 +366,7 @@ func (r Report) Markdown() string {
 		b.WriteString("\n\n")
 	}
 	for _, section := range r.Sections {
-		b.WriteString("## ")
+		b.WriteString(headingMarkers(section.Level))
 		b.WriteString(section.Title)
 		b.WriteString("\n\n")
 		writeBlocks(&b, section.Blocks)
@@ -413,7 +416,17 @@ func (r Report) Markdown() string {
 	return b.String()
 }
 
-// writeBlocks renders paragraphs whose markers are already in the prose.
+func headingMarkers(level int) string {
+	switch level {
+	case 1:
+		return "## "
+	case 2:
+		return "### "
+	default:
+		return "## "
+	}
+}
+
 func writeBlocks(b *strings.Builder, blocks []Block) {
 	for _, block := range blocks {
 		b.WriteString(block.Text)
