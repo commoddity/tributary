@@ -20,7 +20,7 @@ describe('CitedAnswer', () => {
       },
     })
     expect(wrapper.findComponent(MessageResponse).exists()).toBe(true)
-    expect(wrapper.get('[data-testid="works-read"]').text()).toContain('River Notes')
+    expect(wrapper.get('[data-testid="works-read"]').text()).toContain('Cited 2 works')
   })
 
   it('lifts a trailing limit out of the argument', async () => {
@@ -99,23 +99,23 @@ describe('CitedAnswer works read', () => {
     source_name: 'Shelf',
   }))
 
-  it('lists one work per row instead of one joined line', () => {
-    const wrapper = mount(CitedAnswer, { props: { content: 'An answer [1].', citations: many } })
-    const rows = wrapper.findAll('[data-testid="works-read"] li')
-    expect(rows).toHaveLength(17)
-    expect(rows[0]?.text()).toContain('Work Number 1')
-  })
-
-  it('counts the works and is collapsed by default', () => {
+  it('opens the sources modal instead of expanding an inline list', async () => {
     const wrapper = mount(CitedAnswer, { props: { content: 'An answer [1].', citations: many } })
     const block = wrapper.get('[data-testid="works-read"]')
-    expect(block.element.tagName.toLowerCase()).toBe('details')
-    expect((block.element as HTMLDetailsElement).open).toBe(false)
+    expect(block.element.tagName.toLowerCase()).not.toBe('details')
+    expect(block.findAll('li')).toHaveLength(0)
     expect(block.text()).toContain('Cited 17 works')
+    await block.get('button').trigger('click')
+    expect(wrapper.emitted('show-sources')).toHaveLength(1)
   })
 
   it('says "work" in the singular for one source', () => {
     const wrapper = mount(CitedAnswer, { props: { content: 'An answer [1].', citations: [many[0]!] } })
     expect(wrapper.get('[data-testid="works-read"]').text()).toContain('Cited 1 work')
+  })
+
+  it('renders no trigger when the answer cites nothing', () => {
+    const wrapper = mount(CitedAnswer, { props: { content: 'An answer with no marker.', citations: [] } })
+    expect(wrapper.find('[data-testid="works-read"]').exists()).toBe(false)
   })
 })

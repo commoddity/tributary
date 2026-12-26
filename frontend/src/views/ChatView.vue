@@ -631,6 +631,7 @@ const {
                       :citations="message.citations"
                       :reveal="shouldRevealTurn(message)"
                       @open="openSource"
+                      @show-sources="sourcesOpen = true"
                       @reveal-tick="onRevealTick(message)"
                       @reveal-done="onRevealDone(message)"
                     />
@@ -934,6 +935,7 @@ const {
     <!-- The thread's one source list, opened by the button under the pinned question. -->
     <SourcesModal
       :citations="conversationSources"
+      :question="pinnedQuestion"
       :open="sourcesOpen"
       @update:open="sourcesOpen = $event"
       @open-source="openSource"

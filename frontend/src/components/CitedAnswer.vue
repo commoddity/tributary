@@ -5,6 +5,7 @@ import { MessageResponse } from '@/components/ai-elements/message'
 import { useTopDownReveal } from '@/composables/useTopDownReveal'
 import type { CitationPayload } from '@/lib/api'
 import { citationContextKey, type CitationContext } from '@/lib/citation-context'
+import SourcesButton from '@/components/SourcesButton.vue'
 import { worksRead } from '@/lib/citation-display'
 import { linkCitationMarkers } from '@/lib/citation-markdown'
 import { splitResearchNotes } from '@/lib/research-notes'
@@ -17,6 +18,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   open: [citation: CitationPayload]
+  'show-sources': []
   'reveal-tick': []
   'reveal-done': []
 }>()
@@ -53,21 +55,9 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="root" class="min-w-0" :class="revealing ? 'answer-reveal' : ''">
-    <details
-      v-if="works.length > 0"
-      data-testid="works-read"
-      class="border-border bg-muted/40 mb-4 rounded-lg border px-3 py-2"
-    >
-      <summary class="text-muted-foreground cursor-pointer text-xs font-medium select-none">
-        Cited {{ works.length }} {{ works.length === 1 ? 'work' : 'works' }}
-      </summary>
-      <ul class="text-muted-foreground mt-2 flex flex-col gap-1 text-xs">
-        <li v-for="work in works" :key="work" class="flex gap-1.5">
-          <span aria-hidden="true">·</span>
-          <span class="min-w-0">{{ work }}</span>
-        </li>
-      </ul>
-    </details>
+    <div v-if="works.length > 0" class="mb-4" data-testid="works-read">
+      <SourcesButton :citations="citations" variant="cited" @show="emit('show-sources')" />
+    </div>
     <MessageResponse :content="linked" />
 
     <div

@@ -26,6 +26,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   open: [citation: CitationPayload]
+  'show-sources': []
   'open-continue': []
   'reveal-tick': []
   'reveal-done': []
@@ -172,6 +173,7 @@ const { revealing } = useTopDownReveal(
       :content="content"
       :citations="citations"
       @open="(citation: CitationPayload) => emit('open', citation)"
+      @show-sources="emit('show-sources')"
     />
 
     <!-- A shaped view draws the sections itself, so only the words outside them
@@ -182,6 +184,7 @@ const { revealing } = useTopDownReveal(
         :content="prose"
         :citations="citations"
         @open="(citation: CitationPayload) => emit('open', citation)"
+        @show-sources="emit('show-sources')"
       />
       <ComparisonView
         v-if="view === 'comparison'"
