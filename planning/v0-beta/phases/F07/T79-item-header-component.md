@@ -251,5 +251,8 @@ Binding choices recorded here (the intent leaves them open):
 | --- | ------- | --- |
 | 1 | V0B F07 T79 S1 Record the task plan and the planned status. | 81250707 |
 | 2 | V0B F07 T79 S2 Add the shared item header and the amber favourite. | 7f3d10a3 |
-| 3 | V0B F07 T79 S3 Rebuild the citation popup on the shared header. | — |
-| 4 | V0B F07 T79 S4 Carry the citation claim into the reader URL. | — |
+| 3 | V0B F07 T79 S3 Rebuild the citation popup on the shared header. | afd8d10e |
+
+S3 carries the citation claim into the reader URL and forces the Read tab on a
+citation open, because both are part of the same open path the popover rebuild
+touched; the planned S4 would have committed the same files twice.
