@@ -143,6 +143,16 @@ describe('useChatDataLoaders', () => {
     expect(localStorage.getItem('tributary.reader.tab')).toBe('read')
   })
 
+  it('opens full screen without opening the side panel', () => {
+    localStorage.setItem('tributary.reader.tab', 'browse')
+    const deps = makeDeps()
+    const loaders = useChatDataLoaders(deps)
+    loaders.openSourceFullscreen({ n: 1, quote: 'q', kind: 'book', document_id: 7 })
+    expect(deps.openSourceHref).toHaveBeenCalledWith('/read/7')
+    expect(deps.setRightCollapsed).not.toHaveBeenCalled()
+    expect(localStorage.getItem('tributary.reader.tab')).toBe('read')
+  })
+
   it('leaves the saved tab alone when a work opens from Browse or Favourites', () => {
     localStorage.setItem('tributary.reader.tab', 'favourites')
     const deps = makeDeps()

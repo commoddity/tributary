@@ -157,6 +157,7 @@ function requestDownload() {
         align="start"
         :side-offset="6"
         :collision-padding="12"
+        position-strategy="fixed"
         update-position-strategy="always"
         :portal-to="portalTo"
       >

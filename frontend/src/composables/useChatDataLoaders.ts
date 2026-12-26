@@ -84,7 +84,6 @@ export function useChatDataLoaders(deps: {
     if (href === null) {
       return
     }
-    setRightCollapsed(false)
     setReaderTab('read')
     openSourceHref(href)
     requestReaderFullscreen()
