@@ -1,0 +1,187 @@
+package research
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/commoddity/tributary/backend/model"
+	"github.com/commoddity/tributary/backend/prompts"
+)
+
+const stagedOpenQuestions = "Please address these open questions:\n- Does framing shape belief?\n- Did wartime cues dominate?\n"
+
+const stagedDisagreements = "Resolve these disagreements from the earlier report:\n- Whether the effect is framing or prior belief\n- Which evidence settles it\n"
+
+func TestCleanSimpleQuestionStripsTheStagingBoilerplate(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{
+			name: "open questions block",
+			in:   stagedOpenQuestions,
+			want: "Does framing shape belief? Did wartime cues dominate?",
+		},
+		{
+			name: "disagreement block",
+			in:   stagedDisagreements,
+			want: "Whether the effect is framing or prior belief Which evidence settles it",
+		},
+		{
+			name: "both blocks",
+			in:   stagedOpenQuestions + "\n" + stagedDisagreements,
+			want: "Does framing shape belief? Did wartime cues dominate? Whether the effect is framing or prior belief Which evidence settles it",
+		},
+		{
+			name: "a plain question is untouched",
+			in:   "What does the corpus say about unequal exchange?",
+			want: "What does the corpus say about unequal exchange?",
+		},
+		{
+			name: "a header with no bullets",
+			in:   "Please address these open questions:",
+			want: "",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := cleanSimpleQuestion(tt.in); got != tt.want {
+				t.Fatalf("cleanSimpleQuestion(%q) = %q, want %q", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
+type rewriteModel struct {
+	response string
+	prompts  []string
+}
+
+func (m *rewriteModel) Generate(_ context.Context, req model.GenerateRequest) (model.GenerateResponse, error) {
+	if len(req.Messages) > 0 {
+		m.prompts = append(m.prompts, req.Messages[0].Content)
+	}
+	return model.GenerateResponse{Text: m.response, Provider: "fake", Model: "fake"}, nil
+}
+
+func (m *rewriteModel) Stream(context.Context, model.GenerateRequest) (model.Stream, error) {
+	return nil, model.ErrNotConfigured
+}
+
+func TestRewriteSimpleQueriesAsksForFocusedQueries(t *testing.T) {
+	m := &rewriteModel{response: `{"queries":["framing effects on belief","prior beliefs wartime cues","experimental evidence framing"]}`}
+	queries, err := rewriteSimpleQueries(context.Background(), m, prompts.Loader{}, "Does framing shape belief?")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(queries) != 3 {
+		t.Fatalf("queries = %v, want three", queries)
+	}
+	if len(m.prompts) != 1 || !strings.Contains(m.prompts[0], simpleQueryRewriteMarker) {
+		t.Fatalf("the rewrite prompt does not carry its marker: %q", m.prompts)
+	}
+	if strings.Contains(strings.Join(queries, " "), "Does framing shape belief") {
+		t.Fatalf("the raw question was used as a query: %v", queries)
+	}
+}
+
+func TestRewriteSimpleQueriesDropsNegationAndFraming(t *testing.T) {
+	m := &rewriteModel{response: `{"queries":["framing effects on belief","the corpus does not cover framing","Please address these open questions about framing","prior beliefs and wartime cues"]}`}
+	queries, err := rewriteSimpleQueries(context.Background(), m, prompts.Loader{}, "Does framing shape belief?")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, query := range queries {
+		lower := strings.ToLower(query)
+		for _, banned := range []string{"does not cover", "please address", "the corpus does not"} {
+			if strings.Contains(lower, banned) {
+				t.Fatalf("query %q still carries %q", query, banned)
+			}
+		}
+	}
+	if len(queries) != 2 {
+		t.Fatalf("queries = %v, want the two usable ones", queries)
+	}
+}
+
+func TestRewriteSimpleQueriesFallsBackToTheCleanedQuestion(t *testing.T) {
+	m := &rewriteModel{response: `{"queries":[]}`}
+	queries, err := rewriteSimpleQueries(context.Background(), m, prompts.Loader{}, "Does framing shape belief?")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(queries) != 1 || queries[0] != "Does framing shape belief?" {
+		t.Fatalf("queries = %v, want the cleaned question", queries)
+	}
+}
+
+func TestRewriteSimpleQueriesCapsAtThree(t *testing.T) {
+	m := &rewriteModel{response: `{"queries":["a","b","c","d","e"]}`}
+	queries, err := rewriteSimpleQueries(context.Background(), m, prompts.Loader{}, "q")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(queries) != 3 {
+		t.Fatalf("queries = %v, want three", queries)
+	}
+}
+
+func TestSimpleNotCoveredFromNamesTheQueriesTried(t *testing.T) {
+	trail := []searchTrailEntry{
+		{Query: "framing effects on belief", Hits: 4, Kept: 0, Source: "rewrite"},
+		{Query: "prior beliefs wartime cues", Hits: 2, Kept: 0, Source: "retry"},
+	}
+	got := simpleNotCoveredFrom(trail)
+	for _, want := range []string{"framing effects on belief", "prior beliefs wartime cues"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("no-answer sentence %q does not name %q", got, want)
+		}
+	}
+	if strings.Contains(got, "does not cover this question") {
+		t.Fatalf("the flat sentence survived a searched trail: %q", got)
+	}
+}
+
+func TestSimpleNotCoveredFromKeepsTheFlatSentenceForAnEmptyTrail(t *testing.T) {
+	if got := simpleNotCoveredFrom(nil); got != simpleNotCovered {
+		t.Fatalf("empty trail = %q, want %q", got, simpleNotCovered)
+	}
+}
+
+func TestDedupeAdjacentMarkersDropsARepeatedSentenceMarker(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{
+			name: "the same marker on two consecutive sentences keeps one",
+			in:   "The mechanism is unequal exchange [1]. It runs through prices [1].",
+			want: "The mechanism is unequal exchange [1]. It runs through prices.",
+		},
+		{
+			name: "distinct markers both survive",
+			in:   "The mechanism is unequal exchange [1]. It runs through prices [2].",
+			want: "The mechanism is unequal exchange [1]. It runs through prices [2].",
+		},
+		{
+			name: "a marker followed by two keeps both",
+			in:   "It is a different claim [1][2]. It runs through prices [2].",
+			want: "It is a different claim [1][2]. It runs through prices [2].",
+		},
+		{
+			name: "a single sentence is untouched",
+			in:   "One point, cited once [1].",
+			want: "One point, cited once [1].",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := dedupeAdjacentMarkers(tt.in); got != tt.want {
+				t.Fatalf("dedupeAdjacentMarkers(%q) = %q, want %q", tt.in, got, tt.want)
+			}
+		})
+	}
+}
