@@ -88,24 +88,15 @@ describe('TurnsNavigator', () => {
     expect(labels[1]).toContain('A struggle over state power and resources.')
   })
 
-  it('magnifies the hovered line and its neighbours, like a dock', async () => {
+  it('keeps a plain hover state with no size change', () => {
     anchor('phase-job-a-plan')
     anchor('phase-job-a-report')
-    const wrapper = mount(TurnsNavigator, {
-      props: { turns: [{ jobId: 'job-a' }, { jobId: 'job-b' }, { jobId: 'job-c' }] },
-    })
-    const line = (index: number) => wrapper.findAll('[data-testid="turns-navigator-line"]')[index]!
-    expect(line(2).attributes('style')).toContain('scale(1)')
-
-    await line(2).trigger('mouseenter')
-    expect(line(2).attributes('style')).toContain('scale(2.1)')
-    expect(line(1).attributes('style')).toContain('scale(1.55)')
-    expect(line(3).attributes('style')).toContain('scale(1.55)')
-    expect(line(0).attributes('style')).toContain('scale(1.2)')
-    expect(line(5).attributes('style')).toContain('scale(1)')
-
-    await line(2).trigger('mouseleave')
-    expect(line(2).attributes('style')).toContain('scale(1)')
+    const wrapper = mount(TurnsNavigator, { props: { turns: [turns[0]!] } })
+    for (const line of wrapper.findAll('[data-testid="turns-navigator-line"]')) {
+      expect(line.classes()).toContain('hover:bg-foreground/40')
+      expect(line.attributes('style')).toBeUndefined()
+      expect(line.classes().join(' ')).not.toContain('scale')
+    }
   })
 
   it('renders no rail when there is nothing to navigate', () => {

@@ -68,18 +68,6 @@ const lines = computed<Line[]>(() => {
   return out
 })
 
-/** hovered is the line under the pointer, which the dock magnification centres on. */
-const hovered = ref(-1)
-
-function magnification(index: number): number {
-  if (hovered.value < 0) return 1
-  const distance = Math.abs(index - hovered.value)
-  if (distance === 0) return 2.1
-  if (distance === 1) return 1.55
-  if (distance === 2) return 1.2
-  return 1
-}
-
 const active = ref('')
 
 let observer: IntersectionObserver | null = null
@@ -154,22 +142,17 @@ onBeforeUnmount(() => {
       aria-label="Research turns"
       data-testid="turns-navigator"
     >
-      <Tooltip v-for="(line, index) in lines" :key="line.anchor">
+      <Tooltip v-for="line in lines" :key="line.anchor">
         <TooltipTrigger as-child>
           <button
             type="button"
-            class="hover:bg-foreground/40 focus-visible:ring-ring/50 h-2 w-9 shrink-0 rounded-full transition-[transform,background-color] duration-150 ease-out will-change-transform focus-visible:ring-2 focus-visible:outline-none motion-reduce:transition-colors"
+            class="hover:bg-foreground/40 focus-visible:ring-ring/50 h-2 w-9 shrink-0 rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none"
             :class="active === line.anchor ? 'bg-foreground' : 'bg-foreground/20'"
-            :style="{ transform: `scale(${magnification(index)})` }"
             :data-anchor="line.anchor"
             :data-active="active === line.anchor ? 'true' : 'false'"
             :aria-label="line.detail"
             :aria-current="active === line.anchor ? 'location' : undefined"
             data-testid="turns-navigator-line"
-            @mouseenter="hovered = index"
-            @mouseleave="hovered = -1"
-            @focus="hovered = index"
-            @blur="hovered = -1"
             @click="scrollTo(line)"
           />
         </TooltipTrigger>
