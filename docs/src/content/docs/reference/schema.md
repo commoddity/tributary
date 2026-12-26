@@ -249,6 +249,7 @@ erDiagram
         string prompt_review
         string created_at
         string glossary
+        string search_trail
     }
     research_suggestions {
         int id PK
