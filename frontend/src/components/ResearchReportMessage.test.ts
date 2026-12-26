@@ -72,6 +72,32 @@ describe('ResearchReportMessage', () => {
     )
   })
 
+  it('formats contradictions as green and red claim panels', () => {
+    const wrapper = mountReport({
+      payload: {
+        ...payload,
+        contradictions: [
+          {
+            claim_a: 'Distribution follows work.',
+            evidence_a: 1,
+            claim_b: 'Distribution follows need.',
+            evidence_b: 1,
+          },
+        ],
+      },
+      citations,
+      content: 'x [1].',
+    })
+    const heading = wrapper.get('[data-testid="research-report-disagreements-heading"]')
+    expect(heading.text()).toContain('Where the sources disagree')
+    const pairs = wrapper.findAll('[data-testid="contradiction-pair"]')
+    expect(pairs).toHaveLength(1)
+    expect(pairs[0]!.text()).toContain('Distribution follows work.')
+    expect(pairs[0]!.text()).toContain('Distribution follows need.')
+    expect(pairs[0]!.html()).toContain('border-emerald')
+    expect(pairs[0]!.html()).toContain('border-red')
+  })
+
   it('does not print a partial-report banner', () => {
     const wrapper = mountReport({ payload: { ...payload, partial: true }, citations, content: 'x [1].' })
     expect(wrapper.text()).not.toContain('cut short')
