@@ -21,7 +21,6 @@ import ThemeToggle from '@/components/ThemeToggle.vue'
 import UsageModal from '@/components/UsageModal.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import { branding } from '@/lib/branding'
-import PanelResizer from '@/components/PanelResizer.vue'
 import ReaderPanel from '@/components/ReaderPanelTabs.vue'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -79,7 +78,6 @@ const emit = defineEmits<{
   choose: [id: string]
   archive: [id: string, archived: boolean]
   remove: [id: string]
-  resizeRight: [width: number]
   openDocument: [doc: { id: number }]
   addWork: [title: string, kind?: string]
   excludeWork: [title: string]
@@ -493,13 +491,6 @@ onBeforeUnmount(() => {
       @update:open="pendingDelete = $event ? pendingDelete : null"
       @confirm="pendingDelete && emit('remove', pendingDelete.id); pendingDelete = null"
       @cancel="pendingDelete = null"
-    />
-    <PanelResizer
-      v-if="sourceOpen"
-      side="right"
-      :width="rightWidth"
-      @resize="(w) => emit('resizeRight', w)"
-      @resize-end="(w) => emit('resizeRight', w)"
     />
     <div
       class="relative h-full min-h-0 shrink-0 overflow-hidden transition-[width] duration-300 ease-out motion-reduce:transition-none"

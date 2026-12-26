@@ -196,7 +196,6 @@ const {
   scopeTo,
   scopeWorkKinds,
   scopeWorks,
-  setWidth,
   shouldRevealTurn,
   showResearchStatus,
   sideWidth,
@@ -265,7 +264,6 @@ const {
     @choose="chooseConversation"
     @archive="toggleArchive"
     @remove="removeChat"
-    @resize-right="(w) => setWidth('right', w)"
     @open-document="openBrowsedDocument"
     @add-work="addWorkFromSidebar"
     @exclude-work="stagePlanExclusion"
