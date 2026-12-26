@@ -525,9 +525,8 @@ watch(
   </div>
 </template>
 
-<style scoped>
-[data-testid='plan-diagram'],
-[data-testid='research-plan-graph'] {
+<style>
+:root {
   --plan-edge: var(--muted-foreground);
 }
 </style>
