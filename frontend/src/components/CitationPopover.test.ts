@@ -135,10 +135,12 @@ describe('CitationPopover', () => {
     await wrapper.get('button').trigger('click')
     await flushPromises()
 
-    const region = document.body.querySelector('[data-testid="citation-passage"]')
-    expect(region!.className).toContain('bg-popover')
-    expect(region!.className.split(/\s+/)).not.toContain('bg-popover/80')
-    expect(region!.className).not.toContain('backdrop-blur')
+    const region = document.body.querySelector('[data-testid="citation-passage"]') as HTMLElement
+    const band = region.parentElement as HTMLElement
+    expect(band.className).toContain('bg-popover')
+    expect(band.className.split(/\s+/)).not.toContain('bg-popover/80')
+    expect(band.className).not.toContain('backdrop-blur')
+    expect(region.className).not.toContain('backdrop-blur')
     wrapper.unmount()
   })
 
@@ -188,7 +190,7 @@ describe('CitationPopover', () => {
     expect(header!.compareDocumentPosition(passage!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(header!.textContent).toContain('River Notes')
     expect(header!.textContent).toContain('Cited for')
-    expect(passage!.parentElement?.lastElementChild?.getAttribute('data-testid')).toBe('citation-passage')
+    expect(passage!.parentElement?.lastElementChild?.getAttribute('data-testid')).toBe('citation-passage-grip')
     wrapper.unmount()
   })
 
@@ -243,6 +245,47 @@ describe('CitationPopover', () => {
     close.click()
     await flushPromises()
     expect(document.body.querySelector('[data-testid="citation-panel"]')).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('keeps the drag handle outside the scrollable passage', async () => {
+    setToken('dev')
+    stubFetch()
+    const wrapper = mount(CitationPopover, {
+      props: { citation, label: '[5]' },
+      attachTo: document.body,
+    })
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+
+    const region = document.body.querySelector('[data-testid="citation-passage"]') as HTMLElement
+    const grip = document.body.querySelector('[data-testid="citation-passage-grip"]') as HTMLElement
+    expect(region.className).toContain('overflow-y-auto')
+    expect(region.contains(grip)).toBe(false)
+    expect(grip.parentElement).toBe(region.parentElement)
+    wrapper.unmount()
+  })
+
+  it('cannot expand past the passage content, and caps a long one', async () => {
+    setToken('dev')
+    stubFetch()
+    const wrapper = mount(CitationPopover, {
+      props: { citation, label: '[5]' },
+      attachTo: document.body,
+    })
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+
+    const grip = document.body.querySelector('[data-testid="citation-passage-grip"]') as HTMLElement
+    const max = Number(grip.getAttribute('aria-valuemax'))
+    expect(Number.isFinite(max)).toBe(true)
+    expect(max).toBeLessThanOrEqual(640)
+
+    const region = document.body.querySelector('[data-testid="citation-passage"]') as HTMLElement
+    Object.defineProperty(region, 'scrollHeight', { value: 120, configurable: true })
+    grip.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+    await flushPromises()
+    expect(Number(grip.getAttribute('aria-valuemax'))).toBeLessThanOrEqual(640)
     wrapper.unmount()
   })
 

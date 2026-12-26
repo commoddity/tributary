@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { BookOpenIcon, DownloadIcon, ExternalLinkIcon, Maximize2Icon, MoveIcon, XIcon } from '@lucide/vue'
 
 import DownloadDialog from '@/components/DownloadDialog.vue'
@@ -85,9 +85,32 @@ async function loadContext() {
 }
 
 const PASSAGE_MIN = 96
-const PASSAGE_MAX = 640
+/** PASSAGE_CAP is the tallest the window grows for a long passage. */
+const PASSAGE_CAP = 640
 
+const passageScroller = ref<HTMLElement | null>(null)
+const passageContent = ref(0)
 const passageHeight = ref(320)
+
+/** passageMax is the content's own height, so a short excerpt cannot be over-expanded. */
+const passageMax = computed(() => {
+  const cap = Math.min(PASSAGE_CAP, Math.round(window.innerHeight * 0.6))
+  if (passageContent.value === 0) return cap
+  return Math.max(PASSAGE_MIN, Math.min(cap, passageContent.value))
+})
+
+async function measurePassage() {
+  await nextTick()
+  const el = passageScroller.value
+  if (el === null) {
+    passageContent.value = 0
+    return
+  }
+  passageContent.value = el.scrollHeight
+  if (passageHeight.value > passageMax.value) {
+    passageHeight.value = passageMax.value
+  }
+}
 
 const excerptParagraphs = computed<ParagraphParts[] | null>(() => {
   if (contextText.value === '') return null
@@ -109,6 +132,10 @@ const excerptParagraphs = computed<ParagraphParts[] | null>(() => {
 })
 
 const hasPassage = computed(() => excerptParagraphs.value !== null || details.value.quote !== '')
+
+watch([excerptParagraphs, hasPassage], () => {
+  void measurePassage()
+})
 
 const triggerLabel = computed(() => {
   const parts = [details.value.authors, details.value.source, details.value.title].filter((p) => p !== '')
@@ -289,9 +316,10 @@ function requestDownload() {
           </ItemHeader>
         </div>
 
+        <div v-if="hasPassage" class="bg-popover flex min-h-0 shrink-0 flex-col border-t">
         <div
-          v-if="hasPassage"
-          class="bg-popover min-h-0 shrink overflow-y-auto border-t px-4"
+          ref="passageScroller"
+          class="min-h-0 overflow-y-auto px-4"
           :style="{ height: `${passageHeight}px` }"
           data-testid="citation-passage"
         >
@@ -317,13 +345,14 @@ function requestDownload() {
           <blockquote v-else class="mt-0 border-l-2 py-0 pl-3 text-sm leading-relaxed italic">
             {{ details.quote }}
           </blockquote>
-          <PassageResizeHandle
-            v-model:height="passageHeight"
-            :min="PASSAGE_MIN"
-            :max="PASSAGE_MAX"
-            testid="citation-passage-grip"
-            label="Resize the passage"
-          />
+        </div>
+        <PassageResizeHandle
+          v-model:height="passageHeight"
+          :min="PASSAGE_MIN"
+          :max="passageMax"
+          testid="citation-passage-grip"
+          label="Resize the passage"
+        />
         </div>
       </div>
       </template>
