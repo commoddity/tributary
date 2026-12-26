@@ -1,6 +1,6 @@
 # T80 — Reader panel header cleaned up with the shared Item Header
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F07
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T79
@@ -23,22 +23,24 @@ the Cited for panel until a work opens from Browse or Favourites.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-24 | created | — | Pending | stub from the confirmed F07 intent | |
 | 2026-12-26 | planned | Pending | Planned | execution plan with the subheader slot, claim prop and action row | |
+| 2026-12-26 | started | Planned | InProgress | executing the plan | |
+| 2026-12-26 | completed | InProgress | Done | verify green; reader header is the shared one; Contents gone; claim threaded | |
 
 ## Requirements
 
-- [ ] `frontend/src/components/ReaderPanel.vue` replaces its header body with the
+- [x] `frontend/src/components/ReaderPanel.vue` replaces its header body with the
       shared Item Header; duplicate title and meta lines are removed; the `Contents`
       text is gone.
-- [ ] The book chapter selector (`reader-chapter-nav`) remains beneath the header for
+- [x] The book chapter selector (`reader-chapter-nav`) remains beneath the header for
       books in the reader panel; the reading label and nested section path lines are
       not duplicated.
-- [ ] The Cited for panel renders from the claim query param in the reader location
+- [x] The Cited for panel renders from the claim query param in the reader location
       and clears when a document opens from Browse or Favourites.
-- [ ] The action row shows Show Full Screen, Show Original and Download Book where
+- [x] The action row shows Show Full Screen, Show Original and Download Book where
       applicable (no Show in Context); Download Book keeps its confirmation dialog.
-- [ ] A clear bottom border and drop shadow separate the header from the scrollable
+- [x] A clear bottom border and drop shadow separate the header from the scrollable
       passage; nothing renders below the scrollable passage.
-- [ ] Tests in `ReaderPanel.test.ts` and `ReaderPanelTabs.test.ts` cover the single
+- [x] Tests in `ReaderPanel.test.ts` and `ReaderPanelTabs.test.ts` cover the single
       header, removed duplicates, conditional chapter selector and claim handling;
       `make verify-all` green.
 
@@ -167,6 +169,37 @@ Binding choices:
 
 | S | Subject | SHA |
 | --- | ------- | --- |
-| 1 | V0B F07 T80 S1 Add the subheader slot to the shared item header. | — |
-| 2 | V0B F07 T80 S2 Rebuild the reader header on the shared item header. | — |
-| 3 | V0B F07 T80 S3 Carry the citation claim into the reader panel. | — |
+| 1 | V0B F07 T80 S1 Add the subheader slot to the shared item header. | 94e6bb2b |
+| 2 | V0B F07 T80 S2 Rebuild the reader header on the shared item header. | 14374fc7 |
+| 3 | V0B F07 T80 S3 Record close-out for the reader panel header. | — |
+
+S2 also carries the citation claim through the panel, `/read` and `ChatChrome`,
+because the header is the only place the claim renders; a separate slice would
+have committed the same files twice.
+
+## Files Modified
+
+- `frontend/src/components/ItemHeader.vue`, `ItemHeader.test.ts` (subheader slot)
+- `frontend/src/components/ReaderPanel.vue`, `ReaderPanel.test.ts`
+- `frontend/src/components/ReaderPanelTabs.vue`, `ReaderPanelTabs.test.ts`
+- `frontend/src/components/ChatChrome.vue` (`ReaderLocation.claim`)
+- `frontend/src/views/ReadView.vue`
+
+## Learnings
+
+- Removing the `Contents` list and the reading-label line from `ReaderPanel.vue` left
+  `kindBadge`, `activeSection`, `panelActions`, `citationActions` and `kindName` unused;
+  `make web-lint` names each one, and `yarn typecheck` stays quiet, so lint is the gate
+  that catches a half-removed header.
+- The reader kind badge test id is now `item-header-kind`, shared with the popover; a
+  test asserting `reader-kind-badge` fails rather than silently passing on a stale
+  component.
+
+## Manual test
+
+1. `cd frontend && corepack yarn dev`, sign in, open a conversation, click a citation's Show in Context.
+2. Success: the right panel's Read tab shows one title, one byline line ("Author · Date"), the publication line, and a bordered "Cited for" panel; there is no second title and no `Contents` control.
+3. Open a book citation. Success: the chapter selector with previous/next arrows sits directly under the header, and the passage below scrolls independently of it.
+4. Click a citation for an article. Success: no chapter selector, and the action row offers Show Full Screen and, where present, Show Original and Download Book.
+5. Switch the right panel to Search / Browse, open a work from the results, and return to Read. Success: no "Cited for" panel (a browse open carries no claim).
+6. Visit `/read/42?claim=The+state+is+the+product+of+society.` directly. Success: the reader shows the Cited for panel with that sentence.
