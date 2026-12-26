@@ -15,22 +15,11 @@ const FloorFile = "backend/evals/floor.yaml"
 
 // FloorHeader is the explanation written above a recorded floor.
 const FloorHeader = `# The recorded state of the four key dimensions.
-#
-# Updated only when a measured change is accepted, never edited to match a number
-# that came out low. ` + "`tributary eval floor check`" + ` compares a stored label against
-# this record; ` + "`tributary eval floor gap`" + ` names the controls standing between the
-# figure here and its target.
-#
-# Two figures per dimension, and they are not interchangeable:
-#
-#   instrument  the judge's own sensitivity — the share of deliberately broken
-#               reports it fails. This is what "can we trust the ruler" means.
-#   product     the share of real reports that passed. This is what "is the app
-#               still good" means, and it only counts where the instrument is
-#               validated.
-#
-# A floor on an unvalidated dimension is refused, because it would claim a
-# measurement that cannot be trusted.
+# It follows a measurement and is never edited to match a wanted number.
+# ` + "`tributary eval floor check`" + ` compares a stored label against this record; ` + "`floor gap`" + `
+# names the controls standing between a figure and its target.
+# ` + "`instrument`" + ` is the judge's sensitivity, ` + "`product`" + ` the share of real reports that
+# passed, which counts only where the instrument validated.
 `
 
 // FloorFromLabel derives a floor record from one stored controls label.

@@ -1,72 +1,77 @@
 # The recorded state of the four key dimensions.
+# It follows a measurement and is never edited to match a wanted number.
+# `tributary eval floor check` compares a stored label against this record; `floor gap`
+# names the controls standing between a figure and its target.
+# `instrument` is the judge's sensitivity, `product` the share of real reports that
+# passed, which counts only where the instrument validated.
 version: 1
-recorded_at: "2026-12-10T17:28:08Z"
+recorded_at: "2026-12-26T00:09:26Z"
 instrument:
     judge_provider: deepseek
     judge_model: deepseek-flash
     prompt_versions:
         eval_claim.prompt: v2
-        eval_judge.prompt: v10
-        eval_reading.prompt: v3
+        eval_judge.prompt: v12
+        eval_reading.prompt: v4
     controls_digest: c0ab374ec8da890e
 dimensions:
     - dimension: dialectical_structure
-      label: post-fix
+      label: post-v12
       instrument:
         sensitivity: 1
-        min_sensitivity: null
-        stability_kappa: 0.55
-        off_target: 0.22
-        status: 'unvalidated: stability kappa 0.55 is below 0.60'
+        min_sensitivity: 1
+        stability_kappa: 0.78
+        off_target: 0.08
+        status: validated
       product:
-        pass_rate: 0.7857142857142857
+        pass_rate: 0.7142857142857143
         answers: 14
-        note: measured under v10/v2; 10 of 14 reports pass, so this is a quality claim for the first time
+        note: 10 of 14 pass under v12/v4, so this is a quality claim rather than a saturated one
       target:
         sensitivity: 1
         note: 12 of 12 by-construction controls are caught at sample 12
     - dimension: sense_accuracy
-      label: post-fix
+      label: post-v12
       instrument:
         sensitivity: 0.4
         min_sensitivity: null
-        stability_kappa: 0.83
-        off_target: 0.1
+        stability_kappa: 0.94
+        off_target: 0.06
         status: 'unvalidated: sensitivity 0.00 by construction, 0.40 confirmed'
       product:
         pass_rate: 0.8571428571428571
         answers: 14
-        note: 11 of 14 pass under v10/v2; unvalidated because the off-target rate is 0.25
+        note: 12 of 14 pass under v12/v4; unvalidated because the confirmed sensitivity is 0.40
       target:
         sensitivity: 0.8
-        note: 3 of 5 confirmed rewrites caught. Off-target 0.25 means other dimensions' controls fail this one too, so the construct is not isolated yet
+        note: 2 of 5 confirmed rewrites caught. Off-target 0.06 means other dimensions' controls mostly stay clear, so the construct is isolated but still under-sensitive
     - dimension: analytic_depth
-      label: post-fix
+      label: post-v12
       instrument:
         sensitivity: 1
         min_sensitivity: 1
-        stability_kappa: 0.82
+        stability_kappa: 0.74
         off_target: 0.06
         status: validated
       product:
         pass_rate: 0.5714285714285714
         answers: 14
-        note: 7 of 14 pass under v10/v2. The six failures are all unmet AD-R1-n per-question targets, not the report-level fault
+        note: 8 of 14 pass under v12/v4. The six failures are all unmet AD-R1-n per-question targets, not the report-level fault
       target:
         sensitivity: 1
-        note: 9 of 12 confirmed controls caught. Sensitivity is stable (kappa 0.82); the misses are strip_causal, not label_only
+        note: 6 of 6 confirmed controls caught. Sensitivity is stable (kappa 0.74)
     - dimension: citation_mechanics
-      label: post-fix
+      label: post-v12
       instrument:
         sensitivity: 1
         min_sensitivity: 1
         stability_kappa: 1
-        off_target: 0.02
+        off_target: 0.07
         status: validated
       product:
-        pass_rate: 0.6428571428571429
+        pass_rate: 0.8571428571428571
         answers: 14
-        note: 9 of 14 pass. Counted in code, so the figure is exact rather than judged
+        note: 12 of 14 pass. Counted in code, so the figure is exact rather than judged
       target:
         sensitivity: 1
         note: 12 of 12 lead_with_marker controls caught. Kappa is 1.00 because a deterministic count cannot disagree with itself
