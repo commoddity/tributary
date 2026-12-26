@@ -130,6 +130,18 @@ describe('NewResearchSession', () => {
     zero.unmount()
   })
 
+  it('draws the examples from whichever method actually has a pool', () => {
+    const wrapper = mountSession({ pools: { 'build-a-timeline': [{ question: 'How did the timeline run?' }] } })
+    const panel = wrapper.get('[data-testid="examples-panel"]')
+    expect(panel.text()).toContain('How did the timeline run?')
+    expect(wrapper.findAll('[data-testid="suggestion-bubble"]').length).toBeGreaterThan(0)
+  })
+
+  it('draws no examples panel when no method has a pool', () => {
+    const wrapper = mountSession({ pools: {} })
+    expect(wrapper.find('[data-testid="examples-panel"]').exists()).toBe(false)
+  })
+
   it('puts the prompt under the examples, below its own rule and heading', () => {
     const wrapper = mount(NewResearchSession, {
       props: { pools },

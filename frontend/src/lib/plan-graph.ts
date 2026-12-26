@@ -90,12 +90,24 @@ type PreparedConcept = {
 }
 
 function prepareConcepts(concepts: PlanConcept[]): PreparedConcept[] {
-  return concepts.map((concept, index) => ({
-    id: concept.id && concept.id !== '' ? concept.id : `auto-${index + 1}`,
-    term: (concept.term ?? '').trim(),
-    gloss: (concept.gloss ?? '').trim() || (concept.sense ?? '').trim(),
-    sense: (concept.sense ?? '').trim(),
-  }))
+  const seen = new Set<string>()
+  return concepts.map((concept, index) => {
+    let id = concept.id && concept.id !== '' ? concept.id : `auto-${index + 1}`
+    if (seen.has(id)) {
+      let suffix = 2
+      while (seen.has(`${id}-${suffix}`)) {
+        suffix++
+      }
+      id = `${id}-${suffix}`
+    }
+    seen.add(id)
+    return {
+      id,
+      term: (concept.term ?? '').trim(),
+      gloss: (concept.gloss ?? '').trim() || (concept.sense ?? '').trim(),
+      sense: (concept.sense ?? '').trim(),
+    }
+  })
 }
 
 export async function buildPlanDiagram(

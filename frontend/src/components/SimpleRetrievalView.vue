@@ -8,6 +8,7 @@ import ExternalLinkButton from '@/components/ExternalLinkButton.vue'
 import SectionHeading from '@/components/SectionHeading.vue'
 import type { CitationPayload, ResearchTurnPayload } from '@/lib/api'
 import { formatAuthors, formatDate, isFileLink } from '@/lib/citation-display'
+import { kindBadgeClass, kindName } from '@/lib/kind-label'
 import { citationContextKey, citeHref, type CitationContext } from '@/lib/citation-context'
 import { linkCitationMarkers } from '@/lib/citation-markdown'
 import {
@@ -115,6 +116,14 @@ function sideMarkers(primary: number, extra?: number[]): number[] {
                 <span class="font-medium" data-testid="simple-item-title">{{ item.title }}</span>
               </span>
               <span class="flex shrink-0 items-center gap-2">
+                <span
+                  v-if="item.citation?.kind"
+                  class="inline-flex items-center rounded-full border px-2 py-0.5 text-[0.7rem] leading-none font-medium"
+                  :class="kindBadgeClass(item.citation.kind)"
+                  data-testid="simple-item-kind"
+                >
+                  {{ kindName(item.citation.kind) }}
+                </span>
                 <span
                   v-if="itemDate(item)"
                   class="border-border bg-muted text-muted-foreground inline-flex items-center rounded-full border px-2 py-0.5 text-[0.7rem] leading-none font-medium tabular-nums"

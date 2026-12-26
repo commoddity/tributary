@@ -118,6 +118,16 @@ describe('SimpleRetrievalView', () => {
     wrapper.unmount()
   })
 
+  it('shows the book or article badge beside the date', async () => {
+    const wrapper = await mountView()
+    const badges = wrapper.findAll('[data-testid="simple-item-kind"]')
+    expect(badges.length).toBeGreaterThan(0)
+    expect(['Book', 'Article']).toContain(badges[0]!.text())
+    const row = badges[0]!.element.parentElement
+    expect(row?.querySelector('[data-testid="simple-item-date"]')).not.toBeNull()
+    wrapper.unmount()
+  })
+
   it('shows the publication date in an outlined bubble when known', async () => {
     const wrapper = await mountView()
     const dates = wrapper.findAll('[data-testid="simple-item-date"]')
