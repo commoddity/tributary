@@ -205,6 +205,47 @@ describe('SourcesModal', () => {
     wrapper.unmount()
   })
 
+  it('opens with a Citations for: strip above the question', async () => {
+    const wrapper = await mountModal(true, { question: 'Where does the mechanism sit?' })
+    const strip = document.body.querySelector('[data-testid="sources-modal-strip"]')
+    expect(strip?.textContent?.trim()).toBe('Citations for:')
+    expect(strip?.className).toContain('font-display')
+    expect(strip?.className).toContain('uppercase')
+    const header = document.body.querySelector('[data-testid="sources-modal-header"]')
+    expect(header?.textContent).toContain('Where does the mechanism sit?')
+    expect(
+      strip!.compareDocumentPosition(header!.querySelector('h2')!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    wrapper.unmount()
+  })
+
+  it('filters the list by kind, with All selected by default', async () => {
+    const wrapper = await mountModal(true, {
+      citations: [
+        { n: 1, quote: 'a', title: 'First Essay', kind: 'article', authors: ['A'] },
+        { n: 2, quote: 'b', title: 'First Book', kind: 'book', authors: ['B'] },
+      ],
+    })
+
+    expect(document.body.querySelector('[data-testid="sources-modal-tab-all"]')?.getAttribute('aria-selected')).toBe('true')
+    expect(document.body.querySelectorAll('[data-testid="sources-modal-group"]')).toHaveLength(2)
+
+    ;(document.body.querySelector('[data-testid="sources-modal-tab-book"]') as HTMLElement).click()
+    await flushPromises()
+    let groups = [...document.body.querySelectorAll('[data-testid="sources-modal-group"]')]
+    expect(groups.map((group) => group.getAttribute('data-kind'))).toEqual(['book'])
+
+    ;(document.body.querySelector('[data-testid="sources-modal-tab-article"]') as HTMLElement).click()
+    await flushPromises()
+    groups = [...document.body.querySelectorAll('[data-testid="sources-modal-group"]')]
+    expect(groups.map((group) => group.getAttribute('data-kind'))).toEqual(['article'])
+
+    ;(document.body.querySelector('[data-testid="sources-modal-tab-all"]') as HTMLElement).click()
+    await flushPromises()
+    expect(document.body.querySelectorAll('[data-testid="sources-modal-group"]')).toHaveLength(2)
+    wrapper.unmount()
+  })
+
   it('closes from its own close control', async () => {
     const wrapper = await mountModal(true)
     const close = document.body.querySelector<HTMLButtonElement>('[data-testid="sources-modal-close"]')

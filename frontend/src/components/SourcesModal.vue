@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
 import type { CitationPayload } from '@/lib/api'
 import { citedWorks, type CitedWork } from '@/lib/citation-display'
@@ -23,6 +23,14 @@ const emit = defineEmits<{
   (e: 'open-source', citation: CitationPayload): void
   (e: 'open-source-fullscreen', citation: CitationPayload): void
 }>()
+
+const kind = ref<'all' | 'book' | 'article'>('all')
+
+const tabs: { key: 'all' | 'book' | 'article'; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'book', label: 'Books' },
+  { key: 'article', label: 'Articles' },
+]
 
 const works = computed(() => citedWorks(props.citations))
 const stats = computed(() => sourceStats(works.value))
@@ -56,6 +64,10 @@ const groups = computed<Group[]>(() => {
     .map(([kind, groupWorks]) => ({ kind, label: labelOf(kind), works: groupWorks }))
     .sort((a, b) => groupRank(a.kind) - groupRank(b.kind))
 })
+
+const visibleGroups = computed(() =>
+  kind.value === 'all' ? groups.value : groups.value.filter((group) => group.kind === kind.value),
+)
 
 const worksLabel = computed(() => {
   const n = stats.value.works
@@ -105,17 +117,36 @@ function openSourceFullscreen(citation: CitationPayload) {
           class="bg-zinc-950/55 text-zinc-100 ring-white/10 data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 relative flex max-h-[85vh] w-[min(90vw,64rem)] flex-col gap-3 rounded-xl p-6 shadow-2xl ring-1 backdrop-blur-2xl duration-100 outline-none"
           data-testid="sources-modal"
         >
-          <DialogHeader data-testid="sources-modal-header">
-            <DialogTitle v-if="question" class="text-base leading-snug font-semibold">{{ question }}</DialogTitle>
-            <DialogTitle v-else class="sr-only">Sources</DialogTitle>
-            <DialogDescription class="text-zinc-400">
-              <span data-testid="sources-modal-stats">{{ statsLine }}</span>
-            </DialogDescription>
-          </DialogHeader>
+          <div class="bg-popover -mx-6 -mt-6 flex shrink-0 flex-col gap-1 rounded-t-xl px-6 py-3">
+            <DialogHeader data-testid="sources-modal-header">
+              <p class="font-display text-[0.7rem] tracking-[0.18em] uppercase" data-testid="sources-modal-strip">Citations for:</p>
+              <DialogTitle v-if="question" class="text-base leading-snug font-semibold">{{ question }}</DialogTitle>
+              <DialogTitle v-else class="sr-only">Citations</DialogTitle>
+              <DialogDescription class="text-zinc-400">
+                <span data-testid="sources-modal-stats">{{ statsLine }}</span>
+              </DialogDescription>
+            </DialogHeader>
+          </div>
+
+          <div class="flex shrink-0 gap-1 border-b" role="tablist" aria-label="Citation kinds">
+            <button
+              v-for="tab in tabs"
+              :key="tab.key"
+              type="button"
+              role="tab"
+              :aria-selected="kind === tab.key"
+              :data-testid="`sources-modal-tab-${tab.key}`"
+              class="rounded-t-md px-3 py-2 text-sm"
+              :class="kind === tab.key ? 'border-b-2 border-foreground font-medium' : 'text-muted-foreground hover:text-foreground'"
+              @click="kind = tab.key"
+            >
+              {{ tab.label }}
+            </button>
+          </div>
 
           <div class="-mr-2 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-2" data-testid="sources-modal-list">
             <section
-              v-for="group in groups"
+              v-for="group in visibleGroups"
               :key="group.kind"
               :data-kind="group.kind"
               data-testid="sources-modal-group"
