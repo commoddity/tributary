@@ -365,6 +365,33 @@ describe('ReaderPanelTabs', () => {
     wrapper.unmount()
   })
 
+  it('sorts favourites into books and articles', async () => {
+    const mixed = {
+      documents: [
+        { id: 7, title: 'An Essay', authors: ['C'], kind: 'article', source_name: 'S', published_at: '1950-01-01T00:00:00Z', date_precision: 'year' },
+        { id: 8, title: 'A Book', authors: ['D'], kind: 'book', source_name: 'S', published_at: '1912-01-01T00:00:00Z', date_precision: 'year' },
+        { id: 9, title: 'Another Essay', authors: ['E'], kind: 'article', source_name: 'S', published_at: '1960-01-01T00:00:00Z', date_precision: 'year' },
+      ],
+      total: 3,
+      page: 1,
+      per_page: 32,
+    }
+    stubFetch({ favourites: mixed })
+    const wrapper = mount(ReaderPanelTabs, { props })
+    await flushPromises()
+    await wrapper.get('[data-testid="reader-tab-favourites"]').trigger('click')
+    await flushPromises()
+
+    const groups = wrapper.findAll('[data-testid="favourites-kind-group"]')
+    expect(groups.map((group) => group.attributes('data-kind'))).toEqual(['book', 'article'])
+    expect(groups[0]!.text()).toContain('A Book')
+    expect(groups[1]!.text()).toContain('An Essay')
+    expect(groups[1]!.text()).toContain('Another Essay')
+    expect(wrapper.findAll('[data-testid="favourites-kind-heading"]').map((h) => h.text()))
+      .toEqual(['Books', 'Articles'])
+    wrapper.unmount()
+  })
+
   it('unfavourites in one click, without a confirmation dialog', async () => {
     const requests = stubFetch({ favourites: browsePage })
     const wrapper = mount(ReaderPanelTabs, { props })

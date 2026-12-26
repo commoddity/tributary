@@ -6,6 +6,7 @@ import DocumentCard from '@/components/DocumentCard.vue'
 import DocumentSortSelect from '@/components/DocumentSortSelect.vue'
 import { APIError, listFavourites, type BrowseDocument, type BrowseSort } from '@/lib/api'
 import { useFavourites } from '@/composables/useFavourites'
+import { kindLabel } from '@/lib/kind-label'
 
 const props = withDefaults(
   defineProps<{
@@ -75,6 +76,35 @@ const offPageAdded = computed(() =>
 )
 /** restDocs are the favourite documents not yet staged. */
 const restDocs = computed(() => documents.value.filter((doc) => !isAdded(doc.title)))
+
+const KIND_ORDER = ['book', 'article']
+
+function kindRank(kind: string | undefined): number {
+  const at = KIND_ORDER.indexOf((kind ?? '').trim().toLowerCase())
+  return at >= 0 ? at : KIND_ORDER.length
+}
+
+/** restGroups lists the favourites by kind, books before articles, then the rest. */
+const restGroups = computed(() => {
+  const groups = new Map<string, BrowseDocument[]>()
+  for (const doc of restDocs.value) {
+    const kind = (doc.kind ?? '').trim().toLowerCase()
+    const key = kind === '' ? 'other' : kind
+    const bucket = groups.get(key)
+    if (bucket) {
+      bucket.push(doc)
+    } else {
+      groups.set(key, [doc])
+    }
+  }
+  return [...groups.entries()]
+    .map(([kind, docs]) => ({
+      kind,
+      label: kind === 'other' ? 'Other' : kindLabel(kind),
+      docs,
+    }))
+    .sort((a, b) => kindRank(a.kind) - kindRank(b.kind))
+})
 
 const countLabel = computed(() => {
   const n = total.value ?? 0
@@ -256,27 +286,35 @@ onBeforeUnmount(() => {
           </div>
         </section>
         <div class="flex flex-col gap-1.5" data-testid="favourites-results-list">
-          <span
-            v-if="addedDocs.length > 0 || offPageAdded.length > 0"
-            class="text-muted-foreground text-[0.65rem] font-medium tracking-[0.1em] uppercase"
+          <section
+            v-for="group in restGroups"
+            :key="group.kind"
+            class="flex flex-col gap-1.5"
+            :data-kind="group.kind"
+            data-testid="favourites-kind-group"
           >
-            Favourites
-          </span>
-          <DocumentCard
-            v-for="doc in restDocs"
-            :key="doc.id"
-            :document="doc"
-            removable
-            :can-add="addTarget !== ''"
-            :added="false"
-            :excluded="isExcluded(doc.title)"
-            :include-mode="addTarget === 'setup'"
-            :hide-exclude="addTarget === 'setup'"
-            @open="open"
-            @remove="askRemove"
-            @add="(d) => emit('addWork', d.title, d.kind)"
-            @exclude="(d) => emit('excludeWork', d.title)"
-          />
+            <span
+              class="text-muted-foreground text-[0.65rem] font-medium tracking-[0.1em] uppercase"
+              data-testid="favourites-kind-heading"
+            >
+              {{ group.label }}
+            </span>
+            <DocumentCard
+              v-for="doc in group.docs"
+              :key="doc.id"
+              :document="doc"
+              removable
+              :can-add="addTarget !== ''"
+              :added="false"
+              :excluded="isExcluded(doc.title)"
+              :include-mode="addTarget === 'setup'"
+              :hide-exclude="addTarget === 'setup'"
+              @open="open"
+              @remove="askRemove"
+              @add="(d) => emit('addWork', d.title, d.kind)"
+              @exclude="(d) => emit('excludeWork', d.title)"
+            />
+          </section>
         </div>
       </div>
 
