@@ -186,3 +186,69 @@ func TestCompileIdentifierIsStable(t *testing.T) {
 		t.Fatalf("identifier = %q", got)
 	}
 }
+
+func TestCombineGivesEachTurnAChapter(t *testing.T) {
+	turns := []Turn{
+		{
+			Question: "Where does the mechanism sit?",
+			Summary:  "It sits in unequal exchange [1].",
+			Sections: []Section{{Title: "Unequal exchange", Blocks: []Block{
+				{Text: "Prices are the mechanism [1].", Footnotes: []int{1}},
+			}}},
+			Sources: []Source{{ChunkID: 11, DocumentID: 7, Title: "River Notes", Quote: "Prices.", N: 1}},
+		},
+		{
+			Question: "And what about finance capital?",
+			Summary:  "Finance capital is not the mechanism [1].",
+			Sections: []Section{{Title: "Finance capital", Blocks: []Block{
+				{Text: "It is a different claim [1].", Footnotes: []int{1}},
+			}}},
+			Sources: []Source{{ChunkID: 11, DocumentID: 7, Title: "River Notes", Quote: "Prices.", N: 1}},
+		},
+	}
+	combined := Combine(turns)
+
+	var chapters []Section
+	for _, section := range combined.Sections {
+		if section.Level == 1 {
+			chapters = append(chapters, section)
+		}
+	}
+	if len(chapters) != 2 {
+		t.Fatalf("chapters = %d, want one per turn: %+v", len(chapters), combined.Sections)
+	}
+	if !strings.HasPrefix(chapters[0].Title, "Turn 1 — ") {
+		t.Fatalf("first chapter = %q, want it to open with the turn", chapters[0].Title)
+	}
+	for _, section := range combined.Sections {
+		if section.Level == 0 && !strings.HasPrefix(section.Title, "Turn 1 — ") && !strings.HasPrefix(section.Title, "Turn 2 — ") {
+			t.Fatalf("section %q has no level, so it would print beside its chapter", section.Title)
+		}
+	}
+
+	md := combined.Markdown()
+	for _, want := range []string{
+		"## Turn 1 — Where does the mechanism sit?",
+		"### Unequal exchange",
+		"## Turn 2 — And what about finance capital?",
+		"### Finance capital",
+	} {
+		if !strings.Contains(md, want) {
+			t.Fatalf("combined markdown is missing %q:\n%s", want, md)
+		}
+	}
+	if strings.Contains(md, "Turn 1 · Unequal exchange") {
+		t.Fatalf("a section still carries the flat prefix:\n%s", md)
+	}
+
+	page := combined.PrintHTML()
+	for _, want := range []string{"<h2", "Turn 1 — Where does the mechanism sit?", "<h3", "Unequal exchange"} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("print page is missing %q", want)
+		}
+	}
+
+	if len(combined.Sources) != 1 {
+		t.Fatalf("sources = %d, want one shared entry for one passage", len(combined.Sources))
+	}
+}

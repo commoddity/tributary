@@ -37,22 +37,26 @@ func Combine(turns []Turn) Report {
 	seen := make(map[int]bool)
 	for i, part := range turns {
 		heading := fmt.Sprintf("Turn %d — %s", i+1, strings.TrimSpace(part.Question))
+		chapter := Section{Title: heading, Level: 1}
 		if body := strings.TrimSpace(part.Summary); body != "" {
-			out.Sections = append(out.Sections, Section{Title: heading, Blocks: []Block{{Text: body}}})
+			chapter.Blocks = []Block{{Text: body}}
 		}
+		out.Sections = append(out.Sections, chapter)
 		for _, section := range part.Sections {
 			out.Sections = append(out.Sections, Section{
 				ID:     section.ID,
 				Kind:   section.Kind,
-				Title:  fmt.Sprintf("Turn %d · %s", i+1, section.Title),
+				Title:  section.Title,
 				Lens:   section.Lens,
 				Blocks: section.Blocks,
+				Level:  2,
 			})
 		}
 		if len(part.Synthesis) > 0 {
 			out.Sections = append(out.Sections, Section{
-				Title:  fmt.Sprintf("Turn %d · Synthesis", i+1),
+				Title:  "Synthesis",
 				Blocks: part.Synthesis,
+				Level:  2,
 			})
 		}
 		for _, src := range part.Sources {

@@ -50,12 +50,11 @@ describe('PinnedQuestion', () => {
     expect(wrapper.emitted('show-sources')).toHaveLength(1)
   })
 
-  it('gives the source button a little more room below than above', () => {
+  it('keeps the source button inside the collapsible body, so collapsing leaves the strip', () => {
     const wrapper = mountQuestion()
     const body = wrapper.get('#pinned-question-body')
-    expect(body.html()).toContain('pb-1')
-    const row = wrapper.get('[data-testid="view-sources-button"]').element.parentElement
-    expect(row?.className ?? '').not.toContain('pb-3')
+    expect(body.find('[data-testid="view-sources-button"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="view-sources-button"]').element.closest('.grid')).not.toBeNull()
   })
 
   it('keeps its rule when collapsed', () => {

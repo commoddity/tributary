@@ -51,6 +51,14 @@ export function setReaderTab(tab: ReaderTab): void {
   readerTabRequest.value = { tab, seq: readerTabRequest.value.seq + 1 }
 }
 
+/** Shared full-screen request, so a citation popover can open the reader large. */
+export const readerFullscreenRequest = ref(0)
+
+/** Ask the reader panel to open its full-screen view. */
+export function requestReaderFullscreen(): void {
+  readerFullscreenRequest.value += 1
+}
+
 /** Reactive shared tab state for a panel instance. */
 export function useReaderTab(documentOpen = true) {
   const activeTab = ref<ReaderTab>(initialReaderTab(documentOpen))

@@ -36,6 +36,10 @@ func (s *Store) SaveReport(ctx context.Context, jobID uuid.UUID, revision int, r
 	if err != nil {
 		return err
 	}
+	searchTrail, err := json.Marshal(rep.SearchTrail)
+	if err != nil {
+		return err
+	}
 	questions, err := json.Marshal(rep.OpenQuestions)
 	if err != nil {
 		return err
@@ -49,6 +53,7 @@ func (s *Store) SaveReport(ctx context.Context, jobID uuid.UUID, revision int, r
 		Sections: sections, Synthesis: synthesis, Contradictions: contradictions,
 		Glossary: glossary, OpenQuestions: questions, Sources: sources, Markdown: rep.Markdown(),
 		Partial: rep.Partial, PromptWrite: writeVersion, PromptReview: reviewVersion,
+		SearchTrail: searchTrail,
 	})
 }
 
@@ -73,6 +78,7 @@ func (s *Store) LatestReport(ctx context.Context, jobID uuid.UUID) (report.Repor
 		{row.Glossary, &rep.Glossary},
 		{row.OpenQuestions, &rep.OpenQuestions},
 		{row.Sources, &rep.Sources},
+		{row.SearchTrail, &rep.SearchTrail},
 	} {
 		if len(target.raw) == 0 {
 			continue

@@ -3,12 +3,12 @@ import { ref, watch } from 'vue'
 import { BookOpenIcon, Maximize2Icon } from '@lucide/vue'
 
 import ReaderPanel from '@/components/ReaderPanel.vue'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import ReaderBrowseTab from '@/components/ReaderBrowseTab.vue'
 import ReaderFavouritesTab from '@/components/ReaderFavouritesTab.vue'
 import FavouriteStar from '@/components/FavouriteStar.vue'
 import { useFavourites } from '@/composables/useFavourites'
-import { useReaderTab, type ReaderTab } from '@/composables/useReaderTab'
+import { readerFullscreenRequest, useReaderTab, type ReaderTab } from '@/composables/useReaderTab'
 import type { BrowseDocument } from '@/lib/api'
 
 const props = defineProps<{
@@ -18,6 +18,8 @@ const props = defineProps<{
   charStart?: number
   charEnd?: number
   startMs?: number
+  /** The claim the passage was quoted for, carried in the reader URL. */
+  claim?: string
   navigation?: 'external' | 'local'
   /** addTarget names the active context the + button on cards adds a work to. */
   addTarget?: 'setup' | 'plan' | 'continue' | ''
@@ -83,11 +85,30 @@ function onToggleRead() {
 }
 
 const fullscreenOpen = ref(false)
+const fullscreenPending = ref(false)
 
 function openFullscreen() {
   if (props.documentId === null) return
   fullscreenOpen.value = true
 }
+
+watch(readerFullscreenRequest, () => {
+  if (props.documentId === null) {
+    fullscreenPending.value = true
+    return
+  }
+  fullscreenOpen.value = true
+})
+
+watch(
+  () => props.documentId,
+  (id) => {
+    if (id !== null && fullscreenPending.value) {
+      fullscreenPending.value = false
+      fullscreenOpen.value = true
+    }
+  },
+)
 </script>
 
 <template>
@@ -151,6 +172,7 @@ function openFullscreen() {
           :char-start="charStart"
           :char-end="charEnd"
           :start-ms="startMs"
+          :claim="claim"
           :navigation="navigation"
           @navigate="emit('navigate', $event)"
         >
@@ -215,27 +237,16 @@ function openFullscreen() {
 
   <Dialog :open="fullscreenOpen" @update:open="fullscreenOpen = $event">
     <DialogContent
-      class="flex h-dvh max-h-dvh w-screen max-w-none flex-col gap-0 rounded-none p-0 sm:max-w-none"
+      class="flex h-[calc(100dvh-2rem)] max-h-[calc(100dvh-2rem)] w-[min(100vw-2rem,48rem)] max-w-3xl flex-col gap-0 overflow-hidden rounded-xl border p-0 sm:max-w-3xl"
       overlay-class="bg-background/80 backdrop-blur-md"
       data-testid="reader-fullscreen-dialog"
     >
       <DialogTitle class="sr-only">Read passage full screen</DialogTitle>
+      <DialogDescription class="sr-only">The cited passage, with its work's details and actions.</DialogDescription>
       <div
-        class="mx-auto flex h-full min-h-0 w-full max-w-3xl flex-col overflow-y-auto px-4 py-4 sm:px-6"
+        class="flex h-full min-h-0 w-full flex-col px-4 py-4 sm:px-6"
         data-testid="reader-fullscreen-body"
       >
-        <div class="mb-2 flex shrink-0 items-center justify-between gap-2">
-          <p class="text-muted-foreground text-xs tracking-[0.12em] uppercase">Read</p>
-          <button
-            type="button"
-            class="hover:bg-muted inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium"
-            aria-label="Close full screen reader"
-            data-testid="reader-fullscreen-close"
-            @click="fullscreenOpen = false"
-          >
-            Close
-          </button>
-        </div>
         <ReaderPanel
           :document-id="documentId"
           :chunk-id="chunkId"
@@ -243,6 +254,7 @@ function openFullscreen() {
           :char-start="charStart"
           :char-end="charEnd"
           :start-ms="startMs"
+          :claim="claim"
           :navigation="navigation"
           @navigate="emit('navigate', $event)"
         >

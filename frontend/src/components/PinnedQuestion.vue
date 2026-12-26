@@ -63,15 +63,11 @@ function toggle() {
         <div class="overflow-hidden">
           <div id="pinned-question-body">
             <p class="px-4 pt-2 pb-1 text-sm text-balance">{{ question }}</p>
+            <div class="flex justify-center px-4 pt-1 pb-2">
+              <SourcesButton :citations="citations" @show="emit('show-sources')" />
+            </div>
           </div>
         </div>
-      </div>
-      <!-- Outside the collapsible body: the source list is a way into the evidence, not
-           part of the question, so collapsing the question must not take it away. It sat
-           inside the fold once, and collapsing the header hid the thread's only route to
-           its sources. -->
-      <div class="flex justify-center px-4 pt-2 pb-2">
-        <SourcesButton :citations="citations" @show="emit('show-sources')" />
       </div>
     </div>
   </div>

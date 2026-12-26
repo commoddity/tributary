@@ -114,28 +114,6 @@ function job(overrides: Partial<ResearchJob> = {}): ResearchJob {
 }
 
 describe('useResearchActions', () => {
-  it('compiles a thread when there is a latest report job', async () => {
-    compileResearchMock.mockResolvedValue(job())
-    const { actions, deps } = makeDeps({ latestReportJobId: ref('job-1') })
-    await actions.compileThread()
-    expect(compileResearchMock).toHaveBeenCalledWith('job-1')
-    expect(deps.loadConversation).toHaveBeenCalledWith('conv-1', { force: true })
-    expect(actions.compiling.value).toBe(false)
-  })
-
-  it('does not compile without a report job', async () => {
-    const { actions } = makeDeps()
-    await actions.compileThread()
-    expect(compileResearchMock).not.toHaveBeenCalled()
-  })
-
-  it('runs a report export and clears the exporting flag', async () => {
-    const { actions, deps } = makeDeps()
-    await actions.runExport({ job_id: 'job-1' } as never, 'epub')
-    expect(actions.exporting.value).toBe(false)
-    expect(deps.raise).not.toHaveBeenCalled()
-  })
-
   it('asks clarification and keeps server-stored turns', async () => {
     clarifyResearchMock.mockImplementation(
       async (_id: string, _q: string, onEvent: (ev: { event: string; data: Record<string, unknown> }) => void) => {

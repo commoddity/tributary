@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/model"
 	"github.com/commoddity/tributary/backend/reading"
@@ -102,9 +104,11 @@ func simpleRetrievalKinds(scope []string) []string {
 	return out
 }
 
+const simplePassagesPerWork = 2
+
 func simpleCandidates(hits []search.Hit, allowed map[string]bool) []simpleCandidate {
 	out := make([]simpleCandidate, 0, len(hits))
-	seenDoc := make(map[int64]bool, len(hits))
+	seenDoc := make(map[int64]int, len(hits))
 	seenTitle := make(map[string]bool, len(hits))
 	for _, hit := range hits {
 		if len(hit.ChunkIDs) == 0 || hit.DocumentID == 0 {
@@ -114,26 +118,31 @@ func simpleCandidates(hits []search.Hit, allowed map[string]bool) []simpleCandid
 		if len(allowed) > 0 && !allowed[kind] {
 			continue
 		}
-		if seenDoc[hit.DocumentID] {
+		if seenDoc[hit.DocumentID] >= simplePassagesPerWork {
 			continue
 		}
 		key := workDedupeKey(hit.Title, hit.Authors)
-		if key != "" && seenTitle[key] {
+		if key != "" && seenTitle[key] && seenDoc[hit.DocumentID] == 0 {
 			continue
 		}
-		seenDoc[hit.DocumentID] = true
-		if key != "" {
-			seenTitle[key] = true
+		for index, chunkID := range hit.ChunkIDs {
+			if index >= simplePassagesPerWork || seenDoc[hit.DocumentID] >= simplePassagesPerWork {
+				break
+			}
+			seenDoc[hit.DocumentID]++
+			if key != "" {
+				seenTitle[key] = true
+			}
+			out = append(out, simpleCandidate{
+				ChunkID: chunkID, DocumentID: hit.DocumentID, Kind: kind,
+				Title: hit.Title, Authors: hit.Authors, PublishedAt: hit.PublishedAt,
+				SourceName: hit.SourceName, DeepLink: hit.DeepLink, SourceLink: hit.SourceLink,
+				SectionPath: hit.SectionPath, Locator: hit.Locator, Quote: hit.Passage,
+				ReproducedWork:    hit.ReproducedWork,
+				ReproducedAuthors: append([]string(nil), hit.ReproducedAuthors...),
+				Score:             hit.Score,
+			})
 		}
-		out = append(out, simpleCandidate{
-			ChunkID: hit.ChunkIDs[0], DocumentID: hit.DocumentID, Kind: kind,
-			Title: hit.Title, Authors: hit.Authors, PublishedAt: hit.PublishedAt,
-			SourceName: hit.SourceName, DeepLink: hit.DeepLink, SourceLink: hit.SourceLink,
-			SectionPath: hit.SectionPath, Locator: hit.Locator, Quote: hit.Passage,
-			ReproducedWork:    hit.ReproducedWork,
-			ReproducedAuthors: append([]string(nil), hit.ReproducedAuthors...),
-			Score:             hit.Score,
-		})
 	}
 	return out
 }
@@ -297,7 +306,7 @@ func (s *Service) writeSimpleAnswer(ctx context.Context, job store.ResearchJob, 
 		var text string
 		for _, work := range draft.Works {
 			if work.ChunkID == cand.ChunkID {
-				text = strings.TrimSpace(rewriteIDs(work.Text, c))
+				text = strings.TrimSpace(dedupeAdjacentMarkers(rewriteIDs(work.Text, c)))
 				break
 			}
 		}
@@ -323,34 +332,110 @@ func (s *Service) writeSimpleAnswer(ctx context.Context, job store.ResearchJob, 
 	return rep, nil
 }
 
-func (s *Service) retrieveSimpleCandidates(ctx context.Context, job store.ResearchJob) ([]simpleCandidate, error) {
-	if s.Harvest.Retriever == nil {
-		return nil, nil
-	}
-	kinds := simpleRetrievalKinds(job.Scope.Kinds)
-	if len(kinds) == 0 {
-		return nil, nil
-	}
-	req := search.SearchRequest{
-		Query: job.Question, ProseOnly: true, Limit: simpleCandidateLimit, Kinds: kinds,
+func (s *Service) simpleSearchRequest(job store.ResearchJob, query string, kinds []string) search.SearchRequest {
+	return search.SearchRequest{
+		Query: query, ProseOnly: true, Limit: simpleCandidateLimit, Kinds: kinds,
 		MaxPerDocument: search.MaxPerDocumentUnlimited,
 		ExcludeNews:    newsExcluded(job.Scope), NewsOnly: newsOnly(job.Scope),
 		PublishedAfter: job.Scope.PublishedAfter, PublishedBefore: job.Scope.PublishedBefore,
 	}
+}
+
+func (s *Service) searchAndJudgeSimple(ctx context.Context, job store.ResearchJob, req search.SearchRequest) ([]simpleCandidate, int, error) {
 	resp, err := s.Harvest.Retriever.Search(ctx, req)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	allowed := make(map[string]bool, len(kinds))
-	for _, kind := range kinds {
+	allowed := make(map[string]bool, len(req.Kinds))
+	for _, kind := range req.Kinds {
 		allowed[kind] = true
 	}
 	candidates := simpleCandidates(resp.Hits, allowed)
 	kept, err := s.judgeSimpleCandidates(ctx, job, candidates)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	return rankSimpleCandidates(kept), nil
+	return kept, len(resp.Hits), nil
+}
+
+func (s *Service) parentWorkIDs(ctx context.Context, job store.ResearchJob) []int64 {
+	parent := s.parentReport(ctx, job)
+	if parent == nil || len(parent.Works) == 0 || s.Writer.Store == nil {
+		return nil
+	}
+	rep, err := s.Writer.Store.LatestReport(ctx, job.FollowUpOf)
+	if err != nil {
+		return nil
+	}
+	wanted := make(map[string]bool, len(parent.Works))
+	for _, title := range parent.Works {
+		wanted[strings.ToLower(strings.TrimSpace(title))] = true
+	}
+	seen := make(map[int64]bool, len(rep.Sources))
+	out := make([]int64, 0, len(rep.Sources))
+	for _, src := range rep.Sources {
+		if src.DocumentID == 0 || seen[src.DocumentID] {
+			continue
+		}
+		if !wanted[strings.ToLower(strings.TrimSpace(src.Title))] {
+			continue
+		}
+		seen[src.DocumentID] = true
+		out = append(out, src.DocumentID)
+	}
+	return out
+}
+
+func (s *Service) retrieveSimpleTrail(ctx context.Context, job store.ResearchJob) ([]simpleCandidate, []searchTrailEntry, error) {
+	if s.Harvest.Retriever == nil {
+		return nil, nil, nil
+	}
+	kinds := simpleRetrievalKinds(job.Scope.Kinds)
+	if len(kinds) == 0 {
+		return nil, nil, nil
+	}
+	cleaned := cleanSimpleQuestion(job.Question)
+	if cleaned == "" {
+		cleaned = strings.TrimSpace(job.Question)
+	}
+	var trail []searchTrailEntry
+	var kept []simpleCandidate
+
+	if job.FollowUpOf != uuid.Nil {
+		if ids := s.parentWorkIDs(ctx, job); len(ids) > 0 {
+			req := s.simpleSearchRequest(job, cleaned, kinds)
+			req.DocumentIDs = ids
+			got, hits, err := s.searchAndJudgeSimple(ctx, job, req)
+			if err != nil {
+				return nil, trail, err
+			}
+			trail = append(trail, searchTrailEntry{Query: cleaned, Hits: hits, Kept: len(got), Source: trailSourceParentWork})
+			kept = append(kept, got...)
+		}
+	}
+
+	queries, err := rewriteSimpleQueries(ctx, s.Model, s.Loader, cleaned)
+	if err != nil {
+		return nil, trail, err
+	}
+
+	for index, query := range queries {
+		if len(kept) > 0 {
+			break
+		}
+		source := trailSourceRewrite
+		if index >= simpleRetryLimit {
+			source = trailSourceRetry
+		}
+		got, hits, err := s.searchAndJudgeSimple(ctx, job, s.simpleSearchRequest(job, query, kinds))
+		if err != nil {
+			return nil, trail, err
+		}
+		trail = append(trail, searchTrailEntry{Query: query, Hits: hits, Kept: len(got), Source: source})
+		kept = append(kept, got...)
+	}
+
+	return rankSimpleCandidates(kept), trail, nil
 }
 
 func (s *Service) simpleRetrievalStep(ctx context.Context, job store.ResearchJob) (StepResult, error) {
@@ -360,7 +445,7 @@ func (s *Service) simpleRetrievalStep(ctx context.Context, job store.ResearchJob
 	if s.Writer.Store == nil {
 		return StepResult{}, fmt.Errorf("research: writer is not configured")
 	}
-	kept, err := s.retrieveSimpleCandidates(ctx, job)
+	kept, trail, err := s.retrieveSimpleTrail(ctx, job)
 	if err != nil {
 		return StepResult{}, err
 	}
@@ -374,9 +459,14 @@ func (s *Service) simpleRetrievalStep(ctx context.Context, job store.ResearchJob
 	}
 	if len(rep.Sections) == 0 {
 		rep = report.Report{
-			Question: job.Question, Method: job.Method, Summary: simpleNotCovered,
+			Question: job.Question, Method: job.Method, Summary: simpleNotCoveredFrom(trail),
 			GeneratedAt: time.Now().UTC(), Continues: s.continuationOf(ctx, job),
 		}
+	}
+	for _, entry := range trail {
+		rep.SearchTrail = append(rep.SearchTrail, report.SearchTrailEntry{
+			Query: entry.Query, Hits: entry.Hits, Kept: entry.Kept, Source: entry.Source,
+		})
 	}
 	writeVersion, _ := s.Loader.Version(simpleWritePromptFile)
 	if err := s.Writer.Store.SaveReport(ctx, job.ID, 1, rep, writeVersion, ""); err != nil {

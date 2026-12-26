@@ -178,12 +178,10 @@ describe('ReaderPanel', () => {
     }
     expect(wrapper.text()).toContain('River Notes')
     expect(wrapper.text()).toContain('A. Example')
-    expect(wrapper.text()).toContain('book')
+    expect(wrapper.text()).toContain('Book')
     expect(wrapper.text()).toContain('Public Domain Shelf')
     expect(wrapper.text()).toContain('1912')
-    expect(wrapper.get('header').text()).toContain('Part I')
-    expect(wrapper.get('header').text()).toContain('Chapter 2')
-    const header = wrapper.get('header')
+    const header = wrapper.get('[data-testid="item-header"]')
     expect(header.text()).toContain('River Notes')
     expect(header.text()).toContain('A. Example')
     const anchor = wrapper.findAll('a').find((item) => item.text() === 'Open the full article')
@@ -459,8 +457,8 @@ describe('ReaderPanel', () => {
     })
     const wrapper = mount(ReaderPanel, { props: { ...spanProps, startMs: 30000 } })
     await flushPromises()
-    const anchor = wrapper.get('a')
-    expect(anchor.text()).toBe('Open video')
+    const anchor = wrapper.findAll('a').find((link) => link.text() === 'Open video')!
+    expect(anchor).toBeTruthy()
     expect(anchor.attributes('target')).toBe('_blank')
     expect(anchor.attributes('rel')).toBe('noopener noreferrer')
     expect(anchor.attributes('href')).toBe('https://vimeo.com/12345#t=30')
@@ -477,7 +475,8 @@ describe('ReaderPanel', () => {
     const wrapper = mount(ReaderPanel, { props: { ...spanProps, startMs: 12000 } })
     await flushPromises()
     expect(wrapper.find('audio').exists()).toBe(false)
-    expect(wrapper.get('a').attributes('href')).toBe('http://cdn.example.com/ep.mp3#t=12')
+    const link = wrapper.findAll('a').find((item) => (item.attributes('href') ?? '').startsWith('http://cdn.example.com'))
+    expect(link?.attributes('href')).toBe('http://cdn.example.com/ep.mp3#t=12')
   })
 
   it('renders nothing for a javascript media URL', async () => {
@@ -501,6 +500,117 @@ describe('ReaderPanel', () => {
     const wrapper = mount(ReaderPanel, { props: { ...spanProps, startMs: 12000 } })
     await flushPromises()
     expect(wrapper.get('audio').attributes('src')).toMatch(/\/ep\.mp3$/)
+  })
+
+  it('renders the shared item header once, with no duplicate title or byline', async () => {
+    const content = {
+      document_id: 42,
+      section: ['Part I', 'Chapter 2'],
+      offset: 0,
+      text: 'alpha beta gamma delta',
+      paragraph_starts: [0, 10],
+      truncated: false,
+    }
+    stubFetch(content)
+    const wrapper = mount(ReaderPanel, { props: spanProps })
+    await flushPromises()
+
+    const header = wrapper.get('[data-testid="item-header"]')
+    expect(header.findAll('h2')).toHaveLength(1)
+    expect(header.get('h2').text()).toBe('River Notes')
+    expect(header.get('[data-header-row="author-date"]').text()).toContain('A. Example')
+    expect(header.get('[data-header-row="author-date"]').text()).toContain('January 1, 1912')
+    expect(wrapper.findAll('[data-testid="item-header"]')).toHaveLength(1)
+    expect(header.classes()).toContain('border-b')
+    expect(header.classes()).toContain('shadow-sm')
+  })
+
+  it('drops the Contents control and keeps the chapter nav for a book', async () => {
+    const withChapters = {
+      ...documentJson,
+      sections: [
+        { ordinal: 0, path: ['Part I', 'Chapter 1'], title: 'Chapter 1' },
+        { ordinal: 1, path: ['Part I', 'Chapter 2'], title: 'Chapter 2' },
+      ],
+    }
+    requests.length = 0
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const path = new URL(String(url), 'http://local').pathname
+      if (path.endsWith('/content')) {
+        return jsonResponse({
+          document_id: 42,
+          section: ['Part I', 'Chapter 2'],
+          offset: 0,
+          text: 'second chapter text',
+          truncated: false,
+          deep_link: '',
+        })
+      }
+      return jsonResponse(withChapters)
+    }))
+    const wrapper = mount(ReaderPanel, { props: spanProps })
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('Contents')
+    expect(wrapper.find('[data-testid="reader-contents"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="reader-chapter-nav"]').exists()).toBe(true)
+  })
+
+  it('keeps no chapter nav for an article', async () => {
+    const article = { ...documentJson, kind: 'article', sections: undefined }
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const path = new URL(String(url), 'http://local').pathname
+      if (path.endsWith('/content')) {
+        return jsonResponse({
+          document_id: 42,
+          section: ['Part I', 'Chapter 2'],
+          offset: 0,
+          text: 'article text',
+          truncated: false,
+          deep_link: '',
+        })
+      }
+      return jsonResponse(article)
+    }))
+    const wrapper = mount(ReaderPanel, { props: spanProps })
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="reader-chapter-nav"]').exists()).toBe(false)
+  })
+
+  it('shows the Cited for panel from the claim prop', async () => {
+    const content = {
+      document_id: 42,
+      section: ['Part I', 'Chapter 2'],
+      offset: 0,
+      text: 'alpha beta gamma delta',
+      paragraph_starts: [0, 10],
+      truncated: false,
+    }
+    stubFetch(content)
+    const wrapper = mount(ReaderPanel, {
+      props: { ...spanProps, claim: 'The state is the product of society.' },
+    })
+    await flushPromises()
+
+    const claim = wrapper.get('[data-testid="citation-claim"]')
+    expect(claim.text()).toContain('The state is the product of society.')
+    expect(claim.classes()).toContain('border')
+  })
+
+  it('renders no Cited for panel without a claim', async () => {
+    const content = {
+      document_id: 42,
+      section: ['Part I', 'Chapter 2'],
+      offset: 0,
+      text: 'alpha beta gamma delta',
+      paragraph_starts: [0, 10],
+      truncated: false,
+    }
+    stubFetch(content)
+    const wrapper = mount(ReaderPanel, { props: spanProps })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="citation-claim"]').exists()).toBe(false)
   })
 
   it('lists a book contents and jumps to a section', async () => {
@@ -532,14 +642,12 @@ describe('ReaderPanel', () => {
     }))
     const wrapper = mount(ReaderPanel, { props: spanProps })
     await flushPromises()
-    const toggle = wrapper.findAll('button').find((button) => button.text() === 'Contents')
-    expect(toggle).toBeTruthy()
-    expect(wrapper.find('[data-testid="reader-contents"]').text()).not.toContain('Chapter 1')
-    await toggle!.trigger('click')
-    expect(wrapper.find('[data-testid="reader-contents"]').text()).toContain('Part I › Chapter 1')
-    const second = wrapper.findAll('[data-testid="reader-contents"] button')
-      .find((button) => button.text().includes('Chapter 2'))
-    await second!.trigger('click')
+    const nav = wrapper.get('[data-testid="reader-chapter-nav"]')
+    expect(nav.findAll('option').map((option) => option.text())).toEqual([
+      'Part I › Chapter 1',
+      'Part I › Chapter 2',
+    ])
+    await wrapper.get('[data-testid="reader-chapter-select"]').setValue('1')
     await flushPromises()
     expect(wrapper.emitted('navigate')?.[0]).toEqual([['Part I', 'Chapter 2']])
     const contentRequests = requests.filter((r) => r.url.includes('/content'))
@@ -620,9 +728,9 @@ describe('ReaderPanel', () => {
     })
     const wrapper = mount(ReaderPanel, { props: spanProps })
     await flushPromises()
-    const header = wrapper.get('header')
-    expect(header.text()).toContain('Part I')
-    expect(header.text()).toContain('Chapter 2')
-    expect(header.text()).not.toContain('Part I › Chapter 2 · ')
+    const header = wrapper.get('[data-testid="item-header"]')
+    expect(header.text()).not.toContain('Part I')
+    expect(header.text()).not.toContain('Chapter 2')
+    expect(wrapper.find('[data-testid="reader-chapter-nav"]').exists()).toBe(false)
   })
 })

@@ -1,0 +1,93 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+
+import FavouriteStar from '@/components/FavouriteStar.vue'
+import { kindBadgeClass, kindName } from '@/lib/kind-label'
+
+const props = withDefaults(
+  defineProps<{
+    title: string
+    kind?: string
+    publication?: string
+    authors?: string
+    date?: string
+    citedFor?: string
+    favourite?: boolean
+    showFavourite?: boolean
+  }>(),
+  {
+    kind: '',
+    publication: '',
+    authors: '',
+    date: '',
+    citedFor: '',
+    favourite: false,
+    showFavourite: true,
+  },
+)
+
+const emit = defineEmits<{
+  favourite: []
+}>()
+
+const badge = computed(() => (props.kind === '' ? '' : kindName(props.kind)))
+</script>
+
+<template>
+  <header
+    class="bg-background flex flex-col gap-2 border-b pb-3 shadow-sm"
+    data-testid="item-header"
+  >
+    <div class="flex items-start gap-2" data-header-row="title">
+      <h2 class="min-w-0 flex-1 text-base leading-snug font-semibold">{{ title }}</h2>
+      <div class="flex shrink-0 flex-col items-end gap-1">
+        <span
+          v-if="badge"
+          class="inline-flex items-center rounded-full border px-2 py-0.5 text-[0.7rem] leading-none font-medium"
+          :class="kindBadgeClass(kind)"
+          data-testid="item-header-kind"
+        >{{ badge }}</span>
+        <FavouriteStar
+          v-if="showFavourite"
+          :active="favourite"
+          :label="favourite ? 'Remove from favourites' : 'Save to favourites'"
+          testid="item-header-favourite"
+          @click="emit('favourite')"
+        />
+      </div>
+    </div>
+
+    <p
+      v-if="publication"
+      class="text-muted-foreground text-xs"
+      data-header-row="publication"
+    >{{ publication }}</p>
+
+    <p
+      v-if="authors || date"
+      class="text-sm"
+      data-header-row="author-date"
+    >
+      <span v-if="authors" class="font-medium">{{ authors }}</span>
+      <span v-if="authors && date" class="text-muted-foreground" aria-hidden="true"> · </span>
+      <span v-if="date" class="text-muted-foreground">{{ date }}</span>
+    </p>
+
+    <div v-if="$slots.subheader" data-header-row="subheader">
+      <slot name="subheader" />
+    </div>
+
+    <p
+      v-if="citedFor"
+      class="text-muted-foreground rounded-md border px-2 py-1 text-xs"
+      data-header-row="cited-for"
+      data-testid="citation-claim"
+    >
+      <span class="font-medium">Cited for:</span> {{ citedFor }}
+    </p>
+
+    <div class="flex flex-wrap items-center gap-1" data-header-row="actions">
+      <slot name="actions" />
+    </div>
+  </header>
+</template>

@@ -5,6 +5,7 @@ import { orderMethods } from '@/lib/method-label'
 import { listMethods, listSuggestions, type ResearchMethod, type SuggestionPools } from '@/lib/research'
 import type { NewsMode } from '@/lib/scope-summary'
 import { sourceHref } from '@/lib/reader-url'
+import { requestReaderFullscreen, setReaderTab } from '@/composables/useReaderTab'
 
 export function useChatDataLoaders(deps: {
   researchMethods: Ref<ResearchMethod[]>
@@ -73,8 +74,20 @@ export function useChatDataLoaders(deps: {
     const href = sourceHref(citation)
     if (href !== null) {
       setRightCollapsed(false)
+      setReaderTab('read')
       openSourceHref(href)
     }
+  }
+
+  function openSourceFullscreen(citation: CitationPayload) {
+    const href = sourceHref(citation)
+    if (href === null) {
+      return
+    }
+    setRightCollapsed(false)
+    setReaderTab('read')
+    openSourceHref(href)
+    requestReaderFullscreen()
   }
 
   function openBrowsedDocument(doc: { id: number }) {
@@ -91,6 +104,7 @@ export function useChatDataLoaders(deps: {
     loadSuggestions,
     startScreenSettled,
     openSource,
+    openSourceFullscreen,
     openBrowsedDocument,
   }
 }

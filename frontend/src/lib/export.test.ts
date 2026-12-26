@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setToken } from './api'
-import { downloadExport, exportURL, filenameFrom } from './export'
+import { compileExportURL, downloadExport, exportURL, filenameFrom } from './export'
 
 const realCreate = URL.createObjectURL
 const realRevoke = URL.revokeObjectURL
@@ -33,6 +33,14 @@ describe('filenameFrom', () => {
 
   it('returns null when the header is absent', () => {
     expect(filenameFrom(null)).toBeNull()
+  })
+})
+
+describe('compileExportURL', () => {
+  it('points at the thread document rather than one turn', () => {
+    expect(compileExportURL('job-1', 'markdown')).toBe('/v1/research/job-1/compile.md')
+    expect(compileExportURL('job-1', 'html')).toBe('/v1/research/job-1/compile.html')
+    expect(compileExportURL('job-1', 'epub')).toBe('/v1/research/job-1/compile.epub')
   })
 })
 

@@ -1,6 +1,7 @@
 import { computed, onMounted, ref, watch, type Ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { resetFlavourHistory } from '@/lib/research-flavour'
+import { navigatorTurns } from '@/lib/navigator-turns'
 import { runningResearchState } from '@/lib/plan-diff'
 import { useResearchFlow } from '@/composables/useResearchFlow'
 import { useResearchLifecycle } from '@/composables/useResearchLifecycle'
@@ -284,6 +285,13 @@ export function useChatView(props: ChatViewProps) {
     },
   })
 
+  const turns = computed(() => navigatorTurns(visibleMessages.value))
+
+  function scrollToTurn(jobId: string, phase: 'plan' | 'report') {
+    const element = document.getElementById(`phase-${jobId}-${phase}`)
+    element?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }
+
   const {
     suggestions,
     startReady,
@@ -292,6 +300,7 @@ export function useChatView(props: ChatViewProps) {
     loadSuggestions,
     startScreenSettled,
     openSource,
+    openSourceFullscreen,
     openBrowsedDocument,
   } = useChatDataLoaders({
     researchMethods,
@@ -501,9 +510,6 @@ export function useChatView(props: ChatViewProps) {
   })
 
   const {
-    compiling,
-    runExport,
-    compileThread,
     askClarification,
     askResearch,
     startResearch,
@@ -568,7 +574,6 @@ export function useChatView(props: ChatViewProps) {
   })
 
   const {
-    compileState,
     startPlaceholder,
     firstTurnRequirement,
     startScopeLine,
@@ -686,9 +691,6 @@ export function useChatView(props: ChatViewProps) {
     clarifyTooltip,
     clarifying,
     clearStaged,
-    compileState,
-    compileThread,
-    compiling,
     composerDraft,
     composerHint,
     composerLocked,
@@ -748,6 +750,7 @@ export function useChatView(props: ChatViewProps) {
     openPlanDockFor,
     openRightBrowseFor,
     openSource,
+    openSourceFullscreen,
     phaseWord,
     pinnedQuestion,
     pinnedQuestionMessage,
@@ -794,7 +797,6 @@ export function useChatView(props: ChatViewProps) {
     revealProgress,
     rightWidth,
     routeConversationId,
-    runExport,
     runningPlan,
     runningQuestions,
     runningRevision,
@@ -846,7 +848,10 @@ export function useChatView(props: ChatViewProps) {
     transcriptAtBottom,
     transcriptAtHead,
     transcriptAtTop,
+    raise,
     transcriptRef,
+    turns,
+    scrollToTurn,
     usageOpen,
     visibleMessages,
   }

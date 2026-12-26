@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { ref } from 'vue'
 
@@ -131,6 +133,22 @@ describe('useChatDataLoaders', () => {
     loaders.openSource({ n: 1, quote: 'q', kind: 'book', document_id: 7 })
     expect(deps.setRightCollapsed).toHaveBeenCalledWith(false)
     expect(deps.openSourceHref).toHaveBeenCalledWith('/read/7')
+  })
+
+  it('forces the reader onto its Read tab when a citation opens it', () => {
+    localStorage.setItem('tributary.reader.tab', 'browse')
+    const deps = makeDeps()
+    const loaders = useChatDataLoaders(deps)
+    loaders.openSource({ n: 1, quote: 'q', kind: 'book', document_id: 7 })
+    expect(localStorage.getItem('tributary.reader.tab')).toBe('read')
+  })
+
+  it('leaves the saved tab alone when a work opens from Browse or Favourites', () => {
+    localStorage.setItem('tributary.reader.tab', 'favourites')
+    const deps = makeDeps()
+    const loaders = useChatDataLoaders(deps)
+    loaders.openBrowsedDocument({ id: 42 })
+    expect(localStorage.getItem('tributary.reader.tab')).toBe('favourites')
   })
 
   it('opens a browsed document by id', () => {

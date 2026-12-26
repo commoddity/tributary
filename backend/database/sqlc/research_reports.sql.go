@@ -14,14 +14,16 @@ import (
 const insertResearchReport = `-- name: InsertResearchReport :exec
 INSERT INTO research_reports (
   job_id, revision, summary, sections, synthesis, contradictions,
-  glossary, open_questions, sources, markdown, partial, prompt_write, prompt_review
+  glossary, open_questions, sources, markdown, partial, prompt_write, prompt_review,
+  search_trail
 ) VALUES (
   $1, $2, $3,
   $4::jsonb, $5::jsonb,
   $6::jsonb, $7::jsonb,
   $8::jsonb,
   $9::jsonb, $10, $11,
-  $12, $13
+  $12, $13,
+  $14::jsonb
 )
 ON CONFLICT (job_id, revision) DO UPDATE SET
   summary = EXCLUDED.summary,
@@ -34,7 +36,8 @@ ON CONFLICT (job_id, revision) DO UPDATE SET
   markdown = EXCLUDED.markdown,
   partial = EXCLUDED.partial,
   prompt_write = EXCLUDED.prompt_write,
-  prompt_review = EXCLUDED.prompt_review
+  prompt_review = EXCLUDED.prompt_review,
+  search_trail = EXCLUDED.search_trail
 `
 
 type InsertResearchReportParams struct {
@@ -51,6 +54,7 @@ type InsertResearchReportParams struct {
 	Partial        bool
 	PromptWrite    string
 	PromptReview   string
+	SearchTrail    []byte
 }
 
 func (q *Queries) InsertResearchReport(ctx context.Context, arg InsertResearchReportParams) error {
@@ -68,13 +72,14 @@ func (q *Queries) InsertResearchReport(ctx context.Context, arg InsertResearchRe
 		arg.Partial,
 		arg.PromptWrite,
 		arg.PromptReview,
+		arg.SearchTrail,
 	)
 	return err
 }
 
 const latestResearchReport = `-- name: LatestResearchReport :one
 SELECT revision, summary, sections, synthesis, contradictions, glossary, open_questions,
-  sources, markdown, partial, created_at
+  sources, markdown, partial, search_trail, created_at
 FROM research_reports
 WHERE job_id = $1
 ORDER BY revision DESC
@@ -92,6 +97,7 @@ type LatestResearchReportRow struct {
 	Sources        []byte
 	Markdown       string
 	Partial        bool
+	SearchTrail    []byte
 	CreatedAt      pgtype.Timestamptz
 }
 
@@ -111,6 +117,7 @@ func (q *Queries) LatestResearchReport(ctx context.Context, jobID pgtype.UUID) (
 		&i.Sources,
 		&i.Markdown,
 		&i.Partial,
+		&i.SearchTrail,
 		&i.CreatedAt,
 	)
 	return i, err

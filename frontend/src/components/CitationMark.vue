@@ -4,6 +4,7 @@ import { computed, inject } from 'vue'
 import CitationPopover from '@/components/CitationPopover.vue'
 import type { CitationPayload } from '@/lib/api'
 import { citationContextKey, citeNumber } from '@/lib/citation-context'
+import { requestReaderFullscreen } from '@/composables/useReaderTab'
 
 defineOptions({ inheritAttrs: false })
 
@@ -34,10 +35,23 @@ function open() {
     context.open(citation.value)
   }
 }
+
+function openFullScreen() {
+  if (citation.value && context) {
+    context.open(citation.value)
+    requestReaderFullscreen()
+  }
+}
 </script>
 
 <template>
-  <CitationPopover v-if="citation" :citation="citation" :label="label" @open="open" />
+  <CitationPopover
+    v-if="citation"
+    :citation="citation"
+    :label="label"
+    @open="open"
+    @fullscreen="openFullScreen"
+  />
   <!--
     A marker with no matching citation still renders, but muted. That is the
     honest state: the answer cited something the passage set does not contain,
