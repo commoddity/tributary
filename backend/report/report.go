@@ -204,9 +204,19 @@ type Report struct {
 	// Unanswered names the sub-questions the harvest could not fill. A report
 	// that silently drops one of six questions reads as a complete answer to a
 	// narrower question than the one that was asked.
-	Unanswered  []string
+	Unanswered []string
+	// SearchTrail is what a simple-retrieval answer actually searched, in order.
+	SearchTrail []SearchTrailEntry
 	GeneratedAt time.Time
 	Scope       *Scope
+}
+
+// SearchTrailEntry is one query a simple-retrieval answer ran and what it returned.
+type SearchTrailEntry struct {
+	Query  string `json:"query"`
+	Hits   int    `json:"hits"`
+	Kept   int    `json:"kept"`
+	Source string `json:"source"`
 }
 
 // Scope is a report's statement of what was asked for, not what was measured.
@@ -332,7 +342,6 @@ func (r Report) FootnoteOf(n int) (Source, bool) {
 	return Source{}, false
 }
 
-// gapped is true when the source numbers are not 1..N in list order.
 func (r Report) gapped() bool {
 	for i := range r.Sources {
 		if r.numberAt(i) != i+1 {

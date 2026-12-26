@@ -270,6 +270,7 @@ type ResearchReport struct {
 	PromptReview   string
 	CreatedAt      pgtype.Timestamptz
 	Glossary       []byte
+	SearchTrail    []byte
 }
 
 type ResearchSuggestion struct {
