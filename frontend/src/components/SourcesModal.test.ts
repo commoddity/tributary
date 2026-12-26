@@ -106,7 +106,7 @@ describe('SourcesModal', () => {
   it('is wide and reads as frosted glass', async () => {
     const wrapper = await mountModal(true)
     expect(modal()?.className).toContain('w-[min(90vw,64rem)]')
-    expect(modal()?.className).toContain('backdrop-blur-xl')
+    expect(modal()?.className).toContain('backdrop-blur-2xl')
     wrapper.unmount()
   })
 
@@ -168,8 +168,8 @@ describe('SourcesModal', () => {
 
   it('is dark frosted glass with fully opaque cards', async () => {
     const wrapper = await mountModal(true)
-    expect(modal()?.className).toContain('bg-zinc-950/70')
-    expect(modal()?.className).toContain('backdrop-blur-xl')
+    expect(modal()?.className).toContain('bg-zinc-950/55')
+    expect(modal()?.className).toContain('backdrop-blur-2xl')
     const card = document.body.querySelector<HTMLElement>('[data-testid="work-card"]')
     expect(card?.className).toContain('bg-background')
     expect(card?.className).not.toContain('backdrop-blur')

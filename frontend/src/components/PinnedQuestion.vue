@@ -31,12 +31,12 @@ function toggle() {
 
 <template>
   <div class="mx-auto w-full max-w-[55rem] px-4 pt-2" data-testid="research-question">
-    <div class="border-border bg-muted/40 rounded-lg border text-center">
+    <div class="border-border bg-muted/40 overflow-hidden rounded-lg border text-center">
       <!-- The header is the collapse control. Collapsing keeps the question one click
            away while giving the report the vertical space the card takes. -->
       <button
         type="button"
-        class="flex w-full items-center justify-center gap-1.5 rounded-t-lg px-4 pt-3 pb-2"
+        class="flex w-full items-center justify-center gap-1.5 px-4 pt-3 pb-2"
         :aria-expanded="expanded"
         aria-controls="pinned-question-body"
         :style="headerTint"
@@ -52,10 +52,9 @@ function toggle() {
           :class="collapsed ? '-rotate-90' : ''"
         />
       </button>
-      <!-- The rule is outside the fold, so the header keeps its bottom edge whether the
-           question is showing or not. Inside it, collapsing took the line away and left
-           the header's text sitting against the source button. -->
-      <div class="border-border border-t" />
+      <!-- Inside the fold: collapsed, the tinted header already ends the card, so a
+           rule here would double the container's own bottom border. -->
+      <div v-if="expanded" class="border-border border-t" />
       <div
         class="grid transition-[grid-template-rows,opacity] duration-200 ease-out"
         :class="collapsed ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100'"

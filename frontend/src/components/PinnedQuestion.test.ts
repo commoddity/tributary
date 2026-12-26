@@ -57,14 +57,24 @@ describe('PinnedQuestion', () => {
     expect(wrapper.get('[data-testid="view-sources-button"]').element.closest('.grid')).not.toBeNull()
   })
 
-  it('keeps its rule when collapsed', () => {
-    for (const collapsed of [false, true]) {
-      const wrapper = mountQuestion({ collapsed })
-      const rules = wrapper.findAll('.border-t')
-      expect(rules.length).toBeGreaterThan(0)
-      const inFold = rules.some((rule) => rule.element.closest('.grid') !== null)
-      expect(inFold).toBe(false)
-    }
+  it('clips the tinted header to the container corners when collapsed', () => {
+    const wrapper = mountQuestion({ collapsed: true })
+    const card = wrapper.get('[data-testid="research-question"] > div')
+    expect(card.classes()).toContain('overflow-hidden')
+  })
+
+  it('draws no second border under the header when collapsed', () => {
+    const wrapper = mountQuestion({ collapsed: true })
+    expect(wrapper.findAll('.border-t')).toHaveLength(0)
+    const expanded = mountQuestion({ collapsed: false })
+    expect(expanded.findAll('.border-t').length).toBeGreaterThan(0)
+  })
+
+  it('draws the rule only while the question is open', () => {
+    const open = mountQuestion({ collapsed: false })
+    expect(open.findAll('.border-t').length).toBeGreaterThan(0)
+    const shut = mountQuestion({ collapsed: true })
+    expect(shut.findAll('.border-t')).toHaveLength(0)
   })
 
   it('names the method in the question header and tints only the header', () => {

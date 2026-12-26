@@ -101,7 +101,7 @@ function openSourceFullscreen(citation: CitationPayload) {
       >
         <DialogContent
           id="sources-modal-content"
-          class="bg-zinc-950/70 text-zinc-100 ring-white/10 data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 relative flex max-h-[85vh] w-[min(90vw,64rem)] flex-col gap-3 rounded-xl p-6 shadow-2xl ring-1 backdrop-blur-xl duration-100 outline-none"
+          class="bg-zinc-950/55 text-zinc-100 ring-white/10 data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 relative flex max-h-[85vh] w-[min(90vw,64rem)] flex-col gap-3 rounded-xl p-6 shadow-2xl ring-1 backdrop-blur-2xl duration-100 outline-none"
           data-testid="sources-modal"
         >
           <DialogHeader data-testid="sources-modal-header">
