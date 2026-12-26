@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 
-import { PANEL_BOUNDS, PANEL_STORAGE_KEYS, usePanelLayout } from './usePanelLayout'
+import { PANEL_BOUNDS, PANEL_STORAGE_KEYS, rightPanelWidth, usePanelLayout } from './usePanelLayout'
 
 beforeEach(() => localStorage.clear())
 
@@ -46,19 +46,22 @@ describe('usePanelLayout', () => {
     expect(localStorage.getItem(PANEL_STORAGE_KEYS.rightCollapsed)).toBe('true')
   })
 
-  it('remembers each panel\'s width, clamped to its bounds', async () => {
+  it("remembers the left panel's width, clamped to its bounds", async () => {
     const first = usePanelLayout()
     first.setWidth('left', 10)
     await nextTick()
     first.setWidth('left', 9999)
-    first.setWidth('right', 10)
     await nextTick()
     expect(localStorage.getItem(PANEL_STORAGE_KEYS.leftWidth)).toBe(String(PANEL_BOUNDS.left.max))
-    expect(localStorage.getItem(PANEL_STORAGE_KEYS.rightWidth)).toBe(String(PANEL_BOUNDS.right.min))
 
     const second = usePanelLayout()
     expect(second.leftWidth.value).toBe(PANEL_BOUNDS.left.max)
-    expect(second.rightWidth.value).toBe(PANEL_BOUNDS.right.min)
+  })
+
+  it('keeps no stored width for the right panel', async () => {
+    const { rightWidth } = usePanelLayout()
+    expect(localStorage.getItem(PANEL_STORAGE_KEYS.rightWidth)).toBeNull()
+    expect(rightWidth.value).toBeGreaterThan(0)
   })
 
   it('toggles against what is stored, so a reopened panel stays open', async () => {
@@ -101,5 +104,34 @@ describe('usePanelLayout', () => {
     } finally {
       Storage.prototype.setItem = set
     }
+  })
+})
+
+describe('rightPanelWidth', () => {
+  const wide = { viewport: 2200, leftWidth: 256, leftCollapsed: false }
+  const narrow = { viewport: 1024, leftWidth: 256, leftCollapsed: false }
+
+  it('clamps to the maximum on a wide viewport', () => {
+    expect(rightPanelWidth(wide)).toBe(PANEL_BOUNDS.right.max)
+  })
+
+  it('clamps to the minimum when the viewport cannot spare the width', () => {
+    expect(rightPanelWidth(narrow)).toBe(PANEL_BOUNDS.right.min)
+  })
+
+  it('gives back the space a collapsed left panel frees', () => {
+    const open = rightPanelWidth({ viewport: 1400, leftWidth: 256, leftCollapsed: false })
+    const collapsed = rightPanelWidth({ viewport: 1400, leftWidth: 256, leftCollapsed: true })
+    expect(collapsed).toBeGreaterThan(open)
+  })
+
+  it('shrinks as the left panel widens', () => {
+    const narrowLeft = rightPanelWidth({ viewport: 1500, leftWidth: 180, leftCollapsed: false })
+    const wideLeft = rightPanelWidth({ viewport: 1500, leftWidth: 256, leftCollapsed: false })
+    expect(wideLeft).toBeLessThan(narrowLeft)
+  })
+
+  it('never falls below the minimum, however small the viewport', () => {
+    expect(rightPanelWidth({ viewport: 320, leftWidth: 256, leftCollapsed: false })).toBe(PANEL_BOUNDS.right.min)
   })
 })
