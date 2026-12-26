@@ -17,8 +17,8 @@ const emit = defineEmits<{ click: [] }>()
 <template>
   <button
     type="button"
-    class="hover:bg-muted inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium disabled:opacity-40"
-    :class="active ? 'border-amber-400/60 text-amber-700 dark:text-amber-300' : ''"
+    class="hover:bg-muted inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-full border px-2 text-xs font-medium disabled:opacity-40"
+    :class="active ? 'border-amber-500/40 text-amber-700 dark:text-amber-300' : ''"
     :aria-label="label ?? (active ? 'Remove from favourites' : 'Save to favourites')"
     :aria-pressed="active"
     :data-testid="testid"
@@ -27,7 +27,7 @@ const emit = defineEmits<{ click: [] }>()
     <StarIcon
       aria-hidden="true"
       class="size-3.5"
-      :class="active ? 'fill-amber-400 text-amber-500' : ''"
+      :class="active ? 'fill-amber-500/70 text-amber-600' : ''"
     />
     <span v-if="!compact">{{ active ? 'Favourited' : 'Favourite' }}</span>
   </button>

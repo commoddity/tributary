@@ -433,7 +433,7 @@ describe('ReaderPanelTabs', () => {
     wrapper.unmount()
   })
 
-  it('prompts before removing a favourite', async () => {
+  it('unfavourites in one click, without a confirmation dialog', async () => {
     const requests = stubFetch({ favourites: browsePage })
     const wrapper = mount(ReaderPanelTabs, { props })
     await flushPromises()
@@ -442,10 +442,7 @@ describe('ReaderPanelTabs', () => {
     expect(wrapper.find('[data-testid="favourites-list"]').exists()).toBe(true)
     await wrapper.get('[data-testid="document-card-remove"]').trigger('click')
     await flushPromises()
-    expect(document.querySelector('[data-testid="favourite-remove-prompt"]')).not.toBeNull()
-    expect(requests.some((r) => r.method === 'DELETE')).toBe(false)
-    ;(document.querySelector('[data-testid="favourite-remove-confirm"]') as HTMLElement).click()
-    await flushPromises()
+    expect(document.querySelector('[data-testid="favourite-remove-prompt"]')).toBeNull()
     expect(requests.some((r) => r.method === 'DELETE')).toBe(true)
   })
 })

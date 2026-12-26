@@ -5,7 +5,6 @@ import { SearchIcon } from '@lucide/vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import DocumentCard from '@/components/DocumentCard.vue'
 import DocumentSortSelect from '@/components/DocumentSortSelect.vue'
-import FavouriteRemovePrompt from '@/components/FavouriteRemovePrompt.vue'
 import Loader from '@/components/ai-elements/loader/Loader.vue'
 import { restoreBrowseState, useBrowseState, type BrowseKind } from '@/composables/useBrowseState'
 import { APIError, listDocuments, type BrowseDocument } from '@/lib/api'
@@ -412,7 +411,6 @@ onBeforeUnmount(() => {
           the active plan, follow-up, or setup; staged works turn green and appear immediately.
         </template>
       </div>
-      <FavouriteRemovePrompt />
     </div>
 
     <div class="min-h-0 flex-1 overflow-y-auto px-4 py-3" data-testid="browse-scroll">

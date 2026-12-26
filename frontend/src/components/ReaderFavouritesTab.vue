@@ -4,7 +4,6 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import DocumentCard from '@/components/DocumentCard.vue'
 import DocumentSortSelect from '@/components/DocumentSortSelect.vue'
-import FavouriteRemovePrompt from '@/components/FavouriteRemovePrompt.vue'
 import { APIError, listFavourites, type BrowseDocument, type BrowseSort } from '@/lib/api'
 import { useFavourites } from '@/composables/useFavourites'
 
@@ -169,7 +168,6 @@ onBeforeUnmount(() => {
         <p class="text-muted-foreground text-xs" data-testid="favourites-count">{{ countLabel }}</p>
         <DocumentSortSelect v-model="sort" />
       </div>
-      <FavouriteRemovePrompt />
       <div
         v-if="addTarget !== ''"
         class="rounded-md border px-2.5 py-2 text-[0.7rem] leading-snug"
