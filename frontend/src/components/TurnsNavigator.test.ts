@@ -120,8 +120,8 @@ describe('TurnsNavigator', () => {
     anchor('phase-job-a-report')
     const wrapper = mount(TurnsNavigator, { props: { turns: [turns[0]!] } })
     const rail = wrapper.get('[data-testid="turns-navigator"]')
-    expect(rail.classes()).toContain('absolute')
-    expect(rail.classes()).toContain('left-1')
+    expect(rail.classes()).toContain('fixed')
+    expect(rail.attributes('style')).toContain('left:')
     expect(rail.classes()).not.toContain('right-0')
   })
 

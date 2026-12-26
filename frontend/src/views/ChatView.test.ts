@@ -216,6 +216,55 @@ describe('ChatView', () => {
     wrapper.unmount()
   })
 
+  it('enables the other method segments once their pools arrive', async () => {
+    stubStorage()
+    let suggestionReads = 0
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const target = String(url)
+      if (target.startsWith('/v1/runtime')) return runtimeResponse()
+      if (target.startsWith('/v1/facets')) return facetsResponse()
+      if (target.startsWith('/v1/research/suggestions')) {
+        suggestionReads += 1
+        const pools = suggestionReads === 1
+          ? { 'literature-review': [{ question: 'What subjects are in the corpus?' }] }
+          : {
+              'literature-review': [{ question: 'What subjects are in the corpus?' }],
+              'compare-sources': [{ question: 'Which account leaves out the years?' }],
+              'build-a-timeline': [{ question: 'How did the harbour change after 1960?' }],
+              'simple-retrieval': [{ question: 'How did the river valley change after the dam?' }],
+            }
+        return new Response(JSON.stringify({ pools }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.startsWith('/v1/research/methods')) {
+        return new Response(JSON.stringify({
+          methods: [
+            { name: 'literature-review', description: 'Survey the range of positions.', works_mode: 'add' },
+            { name: 'compare-sources', description: 'Set sources beside each other.', works_mode: 'filter' },
+            { name: 'build-a-timeline', description: 'Order by period.', needs_range: true },
+            { name: 'simple-retrieval', description: 'Answer directly from the corpus.' },
+          ],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    expect(wrapper.get('[data-testid="example-method-compare-sources"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="example-method-build-a-timeline"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="example-method-simple-retrieval"]').attributes('disabled')).toBeDefined()
+
+    await vi.waitFor(() => {
+      expect(wrapper.get('[data-testid="example-method-compare-sources"]').attributes('disabled')).toBeUndefined()
+    }, { timeout: 6_000 })
+    expect(wrapper.get('[data-testid="example-method-build-a-timeline"]').attributes('disabled')).toBeUndefined()
+    expect(wrapper.get('[data-testid="example-method-simple-retrieval"]').attributes('disabled')).toBeUndefined()
+
+    await wrapper.get('[data-testid="example-method-compare-sources"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('[data-testid="suggestion-bubble"]').map((bubble) => bubble.find('span').text()))
+      .toContain('Which account leaves out the years?')
+    wrapper.unmount()
+  })
+
   it('prompts before switching the method when the draft is dirty', async () => {
     stubStorage()
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
@@ -304,6 +353,47 @@ describe('ChatView', () => {
     await flushPromises()
     expect(wrapper.get('[data-testid="scope-panel-method-label"]').text()).toBe('Compare Sources')
     expect(document.querySelector('[data-testid="switch-method-confirm"]')).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('clears a comparison example\'s works when the method switches to literature review', async () => {
+    stubStorage()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const target = String(url)
+      if (target.startsWith('/v1/runtime')) return runtimeResponse()
+      if (target.startsWith('/v1/research/suggestions')) {
+        return new Response(JSON.stringify({
+          pools: {
+            'literature-review': [{ question: 'What subjects are in the corpus?' }],
+            'compare-sources': [{ question: 'Which account leaves out the years?', works: [{ title: 'A Work', authors: ['A Author'], year: 1900, kind: 'book' }, { title: 'B Work', authors: ['B Author'], year: 1901, kind: 'book' }] }],
+          },
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.startsWith('/v1/research/methods')) {
+        return new Response(JSON.stringify({
+          methods: [
+            { name: 'literature-review', description: 'Survey the range of positions.', works_mode: 'add' },
+            { name: 'compare-sources', description: 'Set sources beside each other.', works_mode: 'filter' },
+          ],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    await wrapper.get('[data-testid="example-method-compare-sources"]').trigger('click')
+    await flushPromises()
+    await wrapper.findAll('[data-testid="suggestion-bubble"]')[0]!.trigger('click')
+    await flushPromises()
+
+    await wrapper.get('[data-testid="example-method-literature-review"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="scope-panel-method-label"]').text()).toBe('Literature Review')
+
+    await wrapper.get('[data-testid="scope-panel-toggle"]').trigger('click')
+    await flushPromises()
+    expect(document.querySelector('[data-testid="scope-panel-float"]')).not.toBeNull()
+    expect(document.querySelector('[data-testid="scope-works"]')).not.toBeNull()
+    expect(document.querySelector('[data-testid="scope-works-chosen"]')).toBeNull()
     wrapper.unmount()
   })
 
@@ -402,15 +492,21 @@ describe('ChatView', () => {
       await flushPromises()
     }
     await pick('simple-retrieval')
-    expect(placeholder()).toBe('What question do you want answered from the corpus?')
+    expect(placeholder()).toBe(
+      'Describe the question you would like answered: what do you want to retrieve, look up or find in the corpus...',
+    )
     await wrapper.get('[data-testid="scope-panel-toggle"]').trigger('click')
     await flushPromises()
     await pick('compare-sources')
-    expect(placeholder()).toBe('What claim or question do you want to compare across sources?')
+    expect(placeholder()).toBe(
+      'Describe the comparison you would like to begin: what do you want to compare, contrast or set beside other sources...',
+    )
     await wrapper.get('[data-testid="scope-panel-toggle"]').trigger('click')
     await flushPromises()
     await pick('build-a-timeline')
-    expect(placeholder()).toBe('How did a concept, idea or practice change over time?')
+    expect(placeholder()).toBe(
+      'Describe the timeline you would like to begin: what do you want to trace, order or follow over time...',
+    )
     wrapper.unmount()
   })
 
@@ -1354,6 +1450,19 @@ describe('ChatView', () => {
     expect(modal).not.toBeNull()
     expect(modal?.textContent).toContain('Usage and limits')
     expect(modal?.textContent).toContain('Settings')
+    expect(modal?.querySelector('[data-testid="theme-toggle"]')).not.toBeNull()
+    wrapper.unmount()
+  })
+
+  it('keeps the theme selector out of the right capsule', async () => {
+    stubStorage()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (String(url).startsWith('/v1/runtime')) return runtimeResponse()
+      if (String(url).startsWith('/v1/facets')) return facetsResponse()
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    expect(wrapper.get('[data-testid="app-chrome-right"]').find('[data-testid="theme-toggle"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
@@ -1387,12 +1496,19 @@ describe('ChatView', () => {
     }))
     const wrapper = await mountChat()
     expect(wrapper.find('[data-testid="brand-wide"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="brand-icon"]').classes()).toContain('opacity-0')
     await wrapper.get('[data-testid="sidebar-toggle"]').trigger('click')
-    expect(wrapper.find('[data-testid="brand-wide"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="brand-icon"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="brand-wide"]').classes()).toContain('opacity-0')
+    expect(wrapper.get('[data-testid="brand-icon"]').classes()).toContain('opacity-100')
+    expect(wrapper.get('[data-testid="brand-icon"]').classes()).toContain('duration-500')
+    expect(wrapper.get('[data-testid="brand-icon"]').classes()).toContain('ease-in-out')
     await wrapper.get('[data-testid="brand-icon"]').trigger('click')
-    expect(wrapper.find('[data-testid="brand-wide"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="brand-wide"]').classes()).toContain('opacity-100')
+    expect(wrapper.get('[data-testid="brand-icon"]').classes()).toContain('opacity-0')
     expect(wrapper.find('aside[aria-label="Conversations"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="brand-wide"]').trigger('click')
+    expect(wrapper.find('aside[aria-label="Conversations"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="brand-icon"]').classes()).toContain('opacity-100')
     wrapper.unmount()
   })
 
@@ -2034,6 +2150,54 @@ describe('ChatView', () => {
       wrapper.unmount()
     })
 
+    it('opens the matching modify section from the plan card and the strip', async () => {
+      stubStorage()
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target.startsWith('/v1/facets')) return facetsResponse()
+        if (target === '/v1/research/job-1') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'awaiting_review',
+            method: 'literature-review', conversation_id: 'c1', plan_revision: 1,
+            plan: {
+              version: 'v1', method: 'literature-review', concepts: planPayload.concepts, relations: [],
+              sub_questions: planPayload.sub_questions,
+            },
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/conversations/c1')) return researchThread(planPayload)
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-plan-modify-questions"]').exists()).toBe(true)
+      })
+      expect(wrapper.get('[data-testid="research-plan-modify-strip"]').text()).toContain('or')
+      expect(wrapper.get('[data-testid="research-plan-modify-prompt"]').text()).toBe('Modify')
+
+      await wrapper.get('[data-testid="research-plan-modify-questions"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="plan-section-questions"]').attributes('data-state')).toBe('open')
+      expect(wrapper.get('[data-testid="plan-section-change"]').attributes('data-state')).toBe('closed')
+
+      await wrapper.get('[data-testid="research-plan-modify-close"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="research-plan-modify-ideas"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="plan-section-ideas"]').attributes('data-state')).toBe('open')
+
+      await wrapper.get('[data-testid="research-plan-modify-close"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="research-plan-modify-prompt"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="plan-section-change"]').attributes('data-state')).toBe('open')
+      expect(wrapper.get('[data-testid="research-plan-instruction"]').exists()).toBe(true)
+      wrapper.unmount()
+    })
+
     it('writes an added question and omits a removed one through the plan endpoint', async () => {
       stubStorage()
       const bodies: Record<string, unknown>[] = []
@@ -2440,6 +2604,8 @@ describe('ChatView', () => {
       await vi.waitFor(() => {
         expect(wrapper.find('[data-testid="research-report"]').exists()).toBe(true)
       })
+      expect(wrapper.get('[data-testid="research-plan-fold-trigger"]').attributes('aria-expanded')).toBe('false')
+      expect(wrapper.get('[data-testid="research-plan-fold"]').classes()).not.toContain('is-open')
 
       const clarifyAction = wrapper.find('[data-testid="follow-up-action-further"]')
       expect(clarifyAction?.attributes('aria-checked')).toBe('true')

@@ -247,7 +247,7 @@ stored key is refused with `400 key_missing` on metered operations (clarify send
 ## The admin screen
 
 An operator holding `admin:manage` opens the admin panel as a centred modal from the
-shield button in the right capsule or the Settings menu (and `/admin` redirects to
+outlined **ADMIN** button at the bottom of the page, aligned with the right capsule, or the Settings menu (and `/admin` redirects to
 `/?admin=1`): users with their role, today's usage, daily quick and research limits
 and month-to-date spend, an invite form with an optional DeepSeek API key and label, a
 key column showing metadata (`label` and `last4`), a replace-key action per user, a

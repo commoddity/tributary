@@ -4,7 +4,7 @@ description: How an admin invites people, sets limits, and manages instance bran
 ---
 
 An operator holding `admin:manage` opens the admin panel as a centred modal from the
-shield button in the floating right capsule or the Settings menu; `/admin` redirects
+outlined **ADMIN** button below the floating right capsule or the Settings menu; `/admin` redirects
 to `/?admin=1` and opens the same modal. Any other session sees no admin trigger, and
 the API answers 403 for any route under `/v1/admin/`.
 

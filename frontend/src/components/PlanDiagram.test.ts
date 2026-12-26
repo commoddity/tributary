@@ -78,4 +78,20 @@ describe('PlanDiagram', () => {
     expect(document.body.querySelector('[data-testid="g-modal"]') ?? document.body.querySelector('[role="dialog"]')).not.toBeNull()
     wrapper.unmount()
   })
+
+  it('shows a tooltip when a node in the large view is hovered', async () => {
+    const wrapper = await mountDiagram()
+    const expand = document.body.querySelector('[data-testid="g-expand"]') as HTMLElement
+    expand.click()
+    await flushPromises()
+    await flushPromises()
+    const modalNode = document.body.querySelector('[data-diagram-node="modal-a"]') as HTMLElement
+    expect(modalNode).not.toBeNull()
+    modalNode.dispatchEvent(new MouseEvent('mouseenter'))
+    await flushPromises()
+    const tooltip = document.body.querySelector('[data-testid="g-tooltip"]')
+    expect(tooltip).not.toBeNull()
+    expect(tooltip!.textContent).toContain('why a')
+    wrapper.unmount()
+  })
 })

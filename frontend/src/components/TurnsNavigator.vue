@@ -12,9 +12,13 @@ export type NavigatorTurn = {
   summary?: string
 }
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   turns: NavigatorTurn[]
-}>()
+  /** left is the rail's inset from the viewport, tracking the open conversations panel. */
+  left?: string
+}>(), {
+  left: '0.5rem',
+})
 
 const emit = defineEmits<{
   'scroll-to': [jobId: string, phase: 'plan' | 'report']
@@ -163,7 +167,8 @@ onBeforeUnmount(() => {
   <TooltipProvider :ignore-non-keyboard-focus="true">
     <nav
       v-if="lines.length > 0"
-      class="absolute top-1/2 left-1 hidden max-h-[70vh] w-12 -translate-y-1/2 flex-col items-center justify-center gap-2 overflow-y-auto py-2 lg:flex"
+      class="fixed top-1/2 z-30 hidden max-h-[70vh] w-12 -translate-y-1/2 flex-col items-center justify-center gap-2 overflow-y-auto py-2 transition-[left] duration-500 ease-in-out motion-reduce:transition-none lg:flex"
+      :style="{ left: props.left }"
       aria-label="Research turns"
       data-testid="turns-navigator"
     >

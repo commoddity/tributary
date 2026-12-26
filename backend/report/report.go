@@ -65,8 +65,8 @@ type Block struct {
 
 // GlossaryEntry is one plain definition for an unfamiliar term.
 type GlossaryEntry struct {
-	Term       string
-	Definition string
+	Term       string `json:"term"`
+	Definition string `json:"definition"`
 }
 
 // Section is one part of the report.

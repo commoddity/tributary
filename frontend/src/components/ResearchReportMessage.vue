@@ -6,8 +6,6 @@ import ComparisonView from '@/components/ComparisonView.vue'
 import SectionHeading from '@/components/SectionHeading.vue'
 import ContradictionPairs from '@/components/ContradictionPairs.vue'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { ChevronDownIcon } from '@lucide/vue'
 import SimpleRetrievalView from '@/components/SimpleRetrievalView.vue'
 import TimelineView from '@/components/TimelineView.vue'
 import { useTopDownReveal } from '@/composables/useTopDownReveal'
@@ -37,8 +35,6 @@ const emit = defineEmits<{
 
 const sections = computed(() => props.payload.sections ?? [])
 const contradictions = computed(() => props.payload.contradictions ?? [])
-const glossary = computed(() => props.payload.glossary ?? [])
-
 const questions = computed(() => props.payload.open_questions ?? [])
 
 const isContinuation = computed(() => Boolean(props.payload.continuation || props.payload.continues))
@@ -129,33 +125,7 @@ const { revealing } = useTopDownReveal(
     </div>
 
     <div class="flex flex-col gap-4">
-    <Collapsible
-      v-if="glossary.length > 0"
-      class="border-border rounded-md border text-sm"
-      data-testid="research-report-glossary"
-    >
-      <CollapsibleTrigger
-        class="group flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs font-medium"
-        data-testid="research-report-glossary-trigger"
-      >
-        <span>Terms ({{ glossary.length }})</span>
-        <ChevronDownIcon
-          aria-hidden="true"
-          class="size-3.5 shrink-0 transition-transform duration-200 group-data-[state=open]:rotate-180 motion-reduce:transition-none"
-        />
-      </CollapsibleTrigger>
-      <CollapsibleContent
-        class="data-[state=open]:animate-collapsible-down data-[state=closed]:animate-collapsible-up overflow-hidden motion-reduce:animate-none"
-      >
-        <ul class="border-border flex list-disc flex-col gap-1 border-t px-3 py-2 pl-6 text-sm" data-testid="research-report-glossary-list" data-reveal-skip="true">
-          <li v-for="entry in glossary" :key="entry.term">
-            <span class="font-medium">{{ entry.term }}</span>
-            <span class="text-muted-foreground"> — {{ entry.definition }}</span>
-          </li>
-        </ul>
-      </CollapsibleContent>
-    </Collapsible>
-<!-- The report itself needs a heading of its own: the cited-works block sits
+    <!-- The report itself needs a heading of its own: the cited-works block sits
          directly above the prose, so without one the first thing under the plan
          card looks like a source list rather than the start of an answer. -->
     <SectionHeading

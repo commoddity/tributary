@@ -8,7 +8,7 @@ import ResearchWorkRow from '@/components/ResearchWorkRow.vue'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { ChevronDownIcon, Trash2Icon } from '@lucide/vue'
+import { CheckIcon, ChevronDownIcon, Trash2Icon } from '@lucide/vue'
 import { useTopDownReveal } from '@/composables/useTopDownReveal'
 import { relationWords } from '@/lib/plan-graph'
 import { planSourceCount } from '@/lib/plan-diff'
@@ -87,8 +87,10 @@ const props = withDefaults(
   locked?: boolean
   /** workKinds maps staged titles to their corpus media kind, so a pending addition lands in the right group. */
   workKinds?: Record<string, string>
+  /** collapsible folds a finished report's plan to its header, closed until the reader opens it. */
+  collapsible?: boolean
 }>(),
-  { editable: true, glossary: () => [] },
+  { editable: true, glossary: () => [], collapsible: false },
 )
 
 const emit = defineEmits<{
@@ -97,6 +99,7 @@ const emit = defineEmits<{
   'update:focusOnly': [value: boolean]
   excludeWork: [title: string]
   browseWorks: []
+  modifySection: [section: 'questions' | 'ideas']
   'reveal-tick': []
   'reveal-done': []
   'reveal-progress': [value: number]
@@ -104,6 +107,7 @@ const emit = defineEmits<{
 
 const PLAN_INTRO =
   'Read the plan below before anything is retrieved, and tell me if it points the wrong way.'
+const PLAN_COMPLETE = 'This plan is complete and can no longer be modified.'
 const glossaryEntries = computed(() => props.glossary ?? [])
 const planGuideItems = [
   'What I will investigate — the sub-questions the research will answer.',
@@ -146,7 +150,34 @@ watch(guideOpen, (value) => {
   }
 })
 
+const FOLD_OPEN_KEY = 'tributary.plan.finished_open'
+
+function readFinishedOpen(): boolean {
+  try {
+    return localStorage.getItem(FOLD_OPEN_KEY) === 'true'
+  } catch {
+    return false
+  }
+}
+
+const foldOpen = ref(readFinishedOpen())
+
+watch(foldOpen, (value) => {
+  try {
+    localStorage.setItem(FOLD_OPEN_KEY, String(value))
+  } catch {
+    return
+  }
+})
+
+function toggleFold() {
+  foldOpen.value = !foldOpen.value
+}
+
 const lock = computed(() => props.spent === true || props.failed === true || props.locked === true)
+const canModify = computed(() => props.editable === true && !lock.value)
+const modifyButtonClass =
+  'shrink-0 rounded-md border border-blue-300/70 bg-blue-50 px-2 py-0.5 text-[0.7rem] font-medium tracking-[0.12em] text-blue-700 uppercase hover:bg-blue-100 dark:border-blue-400/40 dark:bg-blue-500/15 dark:text-blue-300 dark:hover:bg-blue-500/25'
 
 function askRemove(title: string) {
   if (lock.value) return
@@ -386,20 +417,24 @@ const suggestionOther = computed<ResearchWork[]>(() =>
   }),
 )
 
+const planSettled = computed(() => props.spent === true)
 const hasSuggestionsSection = computed(
   () =>
-    suggestionWorks.value.length > 0 ||
-    Boolean(props.focusSuggestions?.loading) ||
-    Boolean(props.focusSuggestions?.none_reason),
+    !planSettled.value &&
+    (suggestionWorks.value.length > 0 ||
+      Boolean(props.focusSuggestions?.loading) ||
+      Boolean(props.focusSuggestions?.none_reason)),
 )
-const hasSourcesSection = computed(
+const hasChosenFocusWorks = computed(
   () =>
     heldWorks.value.length > 0 ||
     removedWorks.value.length > 0 ||
     addedWorks.value.length > 0 ||
     backgroundWorks.value.length > 0 ||
-    excludedEntries.value.length > 0 ||
-    hasSuggestionsSection.value,
+    excludedEntries.value.length > 0,
+)
+const hasSourcesSection = computed(
+  () => hasChosenFocusWorks.value || hasSuggestionsSection.value || planSettled.value,
 )
 
 function pendingFocus(title: string): boolean {
@@ -451,13 +486,51 @@ const graphVisible = computed(() => !revealing.value)
 <template>
   <section
     ref="root"
-    class="border-border rounded-lg border p-4"
     data-testid="research-plan"
-    :inert="lock ? true : undefined"
+    :inert="lock && !collapsible ? true : undefined"
     :data-locked="lock ? 'true' : undefined"
-    :class="revealing ? 'answer-reveal' : ''"
+    :class="[
+      revealing ? 'answer-reveal' : '',
+      collapsible ? 'overflow-hidden rounded-lg' : 'border-border rounded-lg border p-4',
+    ]"
   >
-    <div>
+    <button
+      v-if="collapsible"
+      type="button"
+      class="flex w-full items-start gap-2 border-emerald-300/70 bg-emerald-50/50 p-4 text-left text-emerald-950 dark:border-emerald-700/60 dark:bg-emerald-950/30 dark:text-emerald-100"
+      :class="foldOpen ? 'rounded-t-lg border' : 'rounded-lg border'"
+      :aria-expanded="foldOpen"
+      aria-controls="research-plan-fold"
+      data-testid="research-plan-fold-trigger"
+      @click="toggleFold"
+    >
+      <span
+        class="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-emerald-50"
+        aria-hidden="true"
+        data-testid="research-plan-fold-check"
+      >
+        <CheckIcon class="size-3" aria-hidden="true" />
+      </span>
+      <span class="min-w-0 flex-1">
+        <h2 class="font-display text-sm tracking-[0.18em] uppercase">Research Plan</h2>
+        <p class="mt-1 text-xs italic text-emerald-950/80 dark:text-emerald-100/80">
+          {{ PLAN_INTRO }}
+        </p>
+        <p
+          class="mt-1 text-xs italic text-emerald-950/80 dark:text-emerald-100/80"
+          data-testid="research-plan-fold-complete"
+        >
+          {{ PLAN_COMPLETE }}
+        </p>
+      </span>
+      <ChevronDownIcon
+        aria-hidden="true"
+        class="mt-0.5 size-3.5 shrink-0 transition-transform duration-500 ease-in-out motion-reduce:transition-none"
+        :class="foldOpen ? 'rotate-180' : ''"
+        data-testid="research-plan-fold-chevron"
+      />
+    </button>
+    <div v-else>
       <h2 class="font-display text-sm tracking-[0.18em] uppercase">Research Plan</h2>
       <p class="text-muted-foreground mt-1 text-xs italic">
         {{ PLAN_INTRO }}
@@ -496,6 +569,18 @@ const graphVisible = computed(() => !revealing.value)
       </Collapsible>
     </div>
 
+    <div
+      :id="collapsible ? 'research-plan-fold' : undefined"
+      :class="collapsible ? ['plan-accordion', foldOpen ? 'is-open' : ''] : undefined"
+      :inert="collapsible && !foldOpen ? true : undefined"
+      :data-testid="collapsible ? 'research-plan-fold' : undefined"
+    >
+    <div :class="collapsible ? 'plan-accordion-inner' : undefined">
+    <div
+      :class="collapsible ? 'border-border rounded-b-lg border-x border-b p-4' : undefined"
+      :data-testid="collapsible ? 'research-plan-fold-body' : undefined"
+    >
+
     <div v-if="glossaryEntries.length > 0" class="mt-4" data-testid="research-plan-glossary">
       <SectionHeading title="Key terms" note="Terms the plan uses that may be unfamiliar." />
       <ul class="mt-2 flex list-disc flex-col gap-1.5 pl-5 text-sm">
@@ -507,7 +592,18 @@ const graphVisible = computed(() => !revealing.value)
     </div>
 
     <div class="mt-4">
-      <SectionHeading title="What I will investigate" />
+      <SectionHeading title="What I will investigate">
+        <template v-if="canModify" #action>
+          <button
+            type="button"
+            :class="modifyButtonClass"
+            data-testid="research-plan-modify-questions"
+            @click="emit('modifySection', 'questions')"
+          >
+            Modify
+          </button>
+        </template>
+      </SectionHeading>
       <ol
         class="mt-2 flex list-decimal flex-col gap-3 pl-5 text-sm"
         data-testid="research-plan-questions"
@@ -527,7 +623,18 @@ const graphVisible = computed(() => !revealing.value)
     </div>
 
     <div v-if="ideas.length > 0" class="mt-6">
-      <SectionHeading title="The ideas in play" note="Each term is what the plan means by it here." />
+      <SectionHeading title="The ideas in play" note="Each term is what the plan means by it here.">
+        <template v-if="canModify" #action>
+          <button
+            type="button"
+            :class="modifyButtonClass"
+            data-testid="research-plan-modify-ideas"
+            @click="emit('modifySection', 'ideas')"
+          >
+            Modify
+          </button>
+        </template>
+      </SectionHeading>
       <ul class="mt-2 flex list-disc flex-col gap-1.5 pl-5 text-sm" data-testid="research-plan-concepts">
         <li v-for="concept in ideas" :key="concept.term + (concept.sense ?? '')">
           <span class="font-medium">{{ concept.term }}</span>
@@ -579,12 +686,21 @@ const graphVisible = computed(() => !revealing.value)
           data-testid="research-plan-suggestions"
         >
           <div
-            class="border-border bg-card flex shrink-0 flex-col gap-3 rounded-t-lg p-3"
+            class="border-border bg-card flex shrink-0 flex-col gap-3 p-3"
+            :class="planSettled ? 'rounded-lg' : 'rounded-t-lg'"
             data-testid="research-plan-focus-header"
           >
             <div class="flex flex-col gap-0.5">
-              <h3 class="font-display text-xs tracking-[0.14em] uppercase">Focus Works (optional)</h3>
-              <p class="text-muted-foreground text-xs italic">Works selected for this plan, and suggestions from the library.</p>
+              <h3 class="font-display text-xs tracking-[0.14em] uppercase">
+                {{ planSettled ? 'Focus Works' : 'Focus Works (optional)' }}
+              </h3>
+              <p class="text-muted-foreground text-xs italic">
+                {{
+                  planSettled
+                    ? 'Works selected for this plan.'
+                    : 'Works selected for this plan, and suggestions from the library.'
+                }}
+              </p>
               <p
                 v-if="sourceCount > 0"
                 class="text-muted-foreground text-[0.68rem]"
@@ -611,11 +727,13 @@ const graphVisible = computed(() => !revealing.value)
             </div>
 
             <p
+              v-if="!planSettled"
               class="text-muted-foreground text-xs font-semibold"
               data-testid="research-plan-suggestions-subtitle"
             >Adding focus works is optional: without them, the research agent searches the whole corpus; adding them ensures specific works are included.</p>
 
             <Collapsible
+              v-if="!planSettled"
               v-model:open="rulesOpen"
               :disabled="lock"
               class="rounded-md border border-blue-300/70 bg-blue-50/70 text-blue-950 dark:border-blue-800/60 dark:bg-blue-950/35 dark:text-blue-100"
@@ -934,6 +1052,13 @@ const graphVisible = computed(() => !revealing.value)
               </ul>
             </div>
             <p
+              v-if="planSettled && !hasChosenFocusWorks"
+              class="text-muted-foreground text-xs italic"
+              data-testid="research-plan-no-focus-works"
+            >
+              No focus works
+            </p>
+            <p
               v-if="backgroundWorks.length > 0"
               class="text-muted-foreground text-xs italic"
               data-testid="research-plan-missing-works"
@@ -946,6 +1071,7 @@ const graphVisible = computed(() => !revealing.value)
           </div>
 
           <div
+            v-if="!planSettled"
             class="border-border flex flex-col gap-2 border-t px-3 pt-3 pb-3"
             data-testid="research-plan-suggestions-body"
           >
@@ -1102,5 +1228,38 @@ const graphVisible = computed(() => !revealing.value)
     >
       This plan has been approved, so these controls no longer apply.
     </p>
+    </div>
+    </div>
+    </div>
   </section>
 </template>
+
+<style scoped>
+.plan-accordion {
+  display: grid;
+  grid-template-rows: 0fr;
+  overflow: hidden;
+  opacity: 0;
+  overflow-anchor: none;
+  transition:
+    grid-template-rows 500ms ease-in-out,
+    opacity 500ms ease-in-out;
+}
+
+.plan-accordion.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.plan-accordion-inner {
+  min-height: 0;
+  overflow: hidden;
+  overflow-anchor: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plan-accordion {
+    transition: none;
+  }
+}
+</style>

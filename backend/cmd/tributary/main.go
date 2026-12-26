@@ -159,7 +159,7 @@ func newWebSession(cfg config.Config, handler slog.Handler) (*websession.Handler
 		ClientSecret: cfg.WebAuth.ClientSecret,
 		Audience:     cfg.WebAuth.Audience,
 		RedirectURI:  cfg.WebAuth.RedirectURI,
-		Scope:        "openid profile offline_access",
+		Scope:        "openid profile email offline_access",
 	}, httpClient, nil)
 	if err != nil {
 		return nil, err

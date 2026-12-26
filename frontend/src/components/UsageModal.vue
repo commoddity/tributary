@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
+import ThemeToggle from '@/components/ThemeToggle.vue'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -30,7 +31,7 @@ const emit = defineEmits<{
 const identity = computed(() => {
   const mail = (props.email ?? '').trim()
   if (mail !== '') return mail
-  return props.subject !== '' ? props.subject : 'Not signed in.'
+  return 'Signed in.'
 })
 
 const tab = ref<'settings' | 'usage'>('settings')
@@ -93,6 +94,10 @@ watch(
       <div v-if="tab === 'settings'" data-testid="usage-settings-panel" class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
         <p class="text-muted-foreground text-xs">Signed in as</p>
         <p class="truncate text-sm" data-testid="usage-subject">{{ identity }}</p>
+        <div class="flex items-center justify-between gap-3">
+          <p class="text-sm">Theme</p>
+          <ThemeToggle />
+        </div>
         <Button v-if="onSignOut" type="button" variant="outline" size="sm" data-testid="usage-sign-out" @click="onSignOut">
           Sign out
         </Button>

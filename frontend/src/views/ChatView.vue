@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed, nextTick, ref, watch } from 'vue'
 import { CornerDownLeftIcon } from '@lucide/vue'
 
 import AnswerWaiting from '@/components/AnswerWaiting.vue'
@@ -38,6 +39,7 @@ import ExportRail from '@/components/ExportRail.vue'
 import ResearchFlowStack from '@/components/ResearchFlowStack.vue'
 import PromptLockOverlay from '@/components/PromptLockOverlay.vue'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { CAPSULE_INSET } from '@/composables/usePanelLayout'
 import { useChatView } from '@/views/useChatView'
 
 const props = withDefaults(defineProps<{
@@ -240,6 +242,30 @@ const {
   usageOpen,
   visibleMessages,
 } = useChatView(props)
+
+const planModifySection = ref<'change' | 'questions' | 'ideas'>('change')
+
+function openPlanModify(section: 'change' | 'questions' | 'ideas') {
+  planModifySection.value = section
+  dockOpen.value = true
+  void nextTick(() => {
+    document.querySelector('[data-testid="research-plan-modify-strip"]')?.scrollIntoView?.({
+      behavior: 'smooth',
+      block: 'nearest',
+    })
+  })
+}
+
+watch(dockOpen, (open) => {
+  if (!open) planModifySection.value = 'change'
+})
+
+const turnsRailLeft = computed(() =>
+  `${(leftCollapsed.value ? 0 : leftWidth.value) + CAPSULE_INSET}px`,
+)
+const exportRailRight = computed(() =>
+  `${(sourceOpen.value ? rightWidth.value : 0) + CAPSULE_INSET}px`,
+)
 </script>
 
 <template>
@@ -537,6 +563,7 @@ const {
                     :relations="message.payload.relations ?? []"
                     :glossary="message.payload.glossary ?? []"
                     :spent="planSpent(message.payload)"
+                    :collapsible="planSpent(message.payload)"
                     :failed="planStopped(message.payload)"
                     :locked="planLocked(message.payload)"
                     :pending-added="isActivePlan(message.payload) ? planStagedPendingAdded : []"
@@ -552,6 +579,7 @@ const {
                     @reveal-done="onRevealDone(message)"
                     @reveal-progress="(value: number) => onRevealProgress(message, value)"
                     @browse-works="openRightBrowseFor('plan')"
+                    @modify-section="openPlanModify"
                   />
                   </PhaseSection>
                   <template
@@ -659,10 +687,12 @@ const {
         <TurnsNavigator
           v-if="turns.length > 0"
           :turns="turns"
+          :left="turnsRailLeft"
           @scroll-to="scrollToTurn"
         />
         <ExportRail
           :job-id="latestReportJobId"
+          :right="exportRailRight"
           @failed="(message) => raise(new Error(message), message)"
         />
         </div>
@@ -756,6 +786,7 @@ const {
           :staged-exclusions="planStagedExcluded"
           :staged-focus-only="planStagedFocusOnly"
           :busy="streaming"
+          :focus-section="planModifySection"
           :reserve-right="sourceOpen && dockOpen && dockContext === 'plan' ? sideWidth('right') : 0"
           @start="(focus) => submitPlanResearch(activePlan!.payload!.job_id, (activePlan!.payload?.sub_questions ?? []).length, focus)"
           @modify="(change) => applyPlanChange(activePlan!.payload!.job_id, change)"

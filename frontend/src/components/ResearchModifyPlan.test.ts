@@ -90,7 +90,27 @@ describe('ResearchModifyPlan strip', () => {
     expect(el('research-plan-modify-summary').textContent).toBe('2 questions')
     expect(strip.contains(el('research-plan-modify-apply'))).toBe(false)
     expect(strip.contains(el('research-plan-start'))).toBe(true)
+    expect(strip.contains(el('research-plan-modify-prompt'))).toBe(true)
+    expect(el('research-plan-modify-prompt').textContent?.trim()).toBe('Modify')
+    expect(strip.textContent).toContain('or')
     expect(has('research-plan-modify-apply')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('opens the free-text section from the strip modify button', async () => {
+    const wrapper = mountPlan({ ...plan, open: false })
+    await click('research-plan-modify-prompt')
+    expect(wrapper.emitted('update:open')?.[0]).toEqual([true])
+    expect(el('plan-section-change').getAttribute('data-state')).toBe('open')
+    wrapper.unmount()
+  })
+
+  it('opens the requested section when the panel is asked for one', async () => {
+    const wrapper = mountPlan({ ...plan, open: false, focusSection: 'questions' })
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+    expect(el('plan-section-questions').getAttribute('data-state')).toBe('open')
+    expect(el('plan-section-change').getAttribute('data-state')).toBe('closed')
     wrapper.unmount()
   })
 

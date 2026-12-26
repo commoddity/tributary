@@ -2693,7 +2693,7 @@ paths:
         - {name: limit, in: query, schema: {type: integer}}
       responses:
         "200":
-          description: Conversation summaries. Each item includes id, title, created_at, updated_at, and archived. Title is the first question, shortened.
+          description: Conversation summaries. Each item includes id, title, created_at, updated_at, and archived. Title is the first question.
           content:
             application/json:
               schema: {type: object}

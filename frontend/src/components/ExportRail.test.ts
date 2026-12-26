@@ -25,6 +25,8 @@ describe('ExportRail', () => {
     const rail = wrapper.get('[data-testid="export-rail"]')
     expect(rail.classes()).toContain('hidden')
     expect(rail.classes()).toContain('lg:flex')
+    expect(rail.classes()).toContain('fixed')
+    expect(rail.attributes('style')).toContain('right:')
   })
 
   it('renders nothing while the thread has no finished report', () => {

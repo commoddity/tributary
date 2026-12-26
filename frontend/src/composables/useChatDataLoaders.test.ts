@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { ref } from 'vue'
 
 const listFacets = vi.fn()
@@ -44,6 +44,10 @@ describe('useChatDataLoaders', () => {
     listFacets.mockReset()
     listMethods.mockReset()
     listSuggestions.mockReset()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   it('defaults scopeMethod to literature-review when offered', async () => {
@@ -125,6 +129,43 @@ describe('useChatDataLoaders', () => {
     const loaders = useChatDataLoaders(deps)
     await expect(loaders.startScreenSettled()).rejects.toThrow('down')
     expect(loaders.startReady.value).toBe(true)
+  })
+
+  it('reloads suggestions until every offered method has a pool', async () => {
+    vi.useFakeTimers()
+    listSuggestions
+      .mockResolvedValueOnce({
+        'literature-review': [{ question: 'What subjects are in the corpus?' }],
+      })
+      .mockResolvedValueOnce({
+        'literature-review': [{ question: 'What subjects are in the corpus?' }],
+        'compare-sources': [{ question: 'Which account leaves out the years?' }],
+        'build-a-timeline': [{ question: 'How did the harbour change after 1960?' }],
+        'simple-retrieval': [{ question: 'How did the river valley change after the dam?' }],
+      })
+    listFacets.mockResolvedValue({ counts: { documents: 0 }, kinds: [] })
+    const deps = makeDeps()
+    const loaders = useChatDataLoaders(deps)
+    try {
+      await loaders.startScreenSettled()
+      expect(loaders.suggestions.value['compare-sources']).toBeUndefined()
+      expect(listSuggestions).toHaveBeenCalledTimes(1)
+
+      await vi.advanceTimersByTimeAsync(4_000)
+      expect(listSuggestions).toHaveBeenCalledTimes(2)
+      expect(loaders.suggestions.value['compare-sources']).toEqual([
+        { question: 'Which account leaves out the years?' },
+      ])
+      expect(loaders.suggestions.value['build-a-timeline']?.[0]?.question)
+        .toBe('How did the harbour change after 1960?')
+      expect(loaders.suggestions.value['simple-retrieval']?.[0]?.question)
+        .toBe('How did the river valley change after the dam?')
+
+      await vi.advanceTimersByTimeAsync(4_000)
+      expect(listSuggestions).toHaveBeenCalledTimes(2)
+    } finally {
+      loaders.stopSuggestionPoll()
+    }
   })
 
   it('opens a source citation and expands a collapsed pane', () => {

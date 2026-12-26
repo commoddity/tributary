@@ -5,10 +5,14 @@ import { BookOpenIcon, FileDownIcon, PrinterIcon } from '@lucide/vue'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { compileExportURL, downloadExport, type ExportKind } from '@/lib/export'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   /** jobId is the newest finished report's job, whose thread the export combines. */
   jobId: string
-}>()
+  /** right is the rail's inset from the viewport, tracking the open source panel. */
+  right?: string
+}>(), {
+  right: '0.5rem',
+})
 
 const emit = defineEmits<{
   failed: [message: string]
@@ -38,7 +42,8 @@ async function exportKind(kind: ExportKind) {
 <template>
   <aside
     v-if="jobId !== ''"
-    class="absolute top-1/2 right-3 hidden -translate-y-1/2 flex-col items-center gap-1 rounded-full border bg-background/85 p-1 shadow-sm backdrop-blur lg:flex"
+    class="fixed top-1/2 z-30 hidden -translate-y-1/2 flex-col items-center gap-1 rounded-full border bg-background/85 p-1 shadow-sm backdrop-blur transition-[right] duration-500 ease-in-out motion-reduce:transition-none lg:flex"
+    :style="{ right: props.right }"
     aria-label="Export the thread"
     data-testid="export-rail"
   >

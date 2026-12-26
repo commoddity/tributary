@@ -10,11 +10,16 @@ defineProps<{
 
 <template>
   <div class="border-t-2 border-foreground/25 pt-4">
-    <h3
-      class="font-display tracking-[0.14em] uppercase"
-      :class="large ? 'text-2xl' : 'text-xs'"
-    >{{ title }}</h3>
-    <p v-if="note" class="text-muted-foreground mt-1 text-xs italic">{{ note }}</p>
+    <div class="flex items-start justify-between gap-3">
+      <div class="min-w-0 flex-1">
+        <h3
+          class="font-display tracking-[0.14em] uppercase"
+          :class="large ? 'text-2xl' : 'text-xs'"
+        >{{ title }}</h3>
+        <p v-if="note" class="text-muted-foreground mt-1 text-xs italic">{{ note }}</p>
+      </div>
+      <slot name="action" />
+    </div>
     <slot />
   </div>
 </template>

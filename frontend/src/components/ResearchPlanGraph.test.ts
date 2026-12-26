@@ -70,15 +70,15 @@ describe('ResearchPlanGraph', () => {
   it('shows a tooltip with the concept sense and dims unrelated nodes on hover', async () => {
     const wrapper = await mountGraph()
     await wrapper.find('[data-diagram-node="c1"]').trigger('mouseenter')
-    const tooltip = wrapper.find('[data-testid="research-plan-graph-tooltip"]')
-    expect(tooltip.exists()).toBe(true)
-    expect(tooltip.text()).toContain('taking resources out')
+    const tooltip = document.body.querySelector('[data-testid="research-plan-graph-tooltip"]')
+    expect(tooltip).not.toBeNull()
+    expect(tooltip!.textContent).toContain('taking resources out')
     const unrelated = wrapper.find('[data-diagram-node="c3"]').element as HTMLElement
     expect(unrelated.style.opacity).toBe('0.2')
     const related = wrapper.find('[data-diagram-node="c2"]').element as HTMLElement
     expect(related.style.opacity).toBe('1')
     await wrapper.find('[data-diagram-node="c1"]').trigger('mouseleave')
-    expect(wrapper.find('[data-testid="research-plan-graph-tooltip"]').exists()).toBe(false)
+    expect(document.body.querySelector('[data-testid="research-plan-graph-tooltip"]')).toBeNull()
     wrapper.unmount()
   })
 
@@ -134,8 +134,34 @@ describe('ResearchPlanGraph', () => {
     const label = wrapper.find('[data-diagram-label]')
     expect(label.exists()).toBe(true)
     await label.trigger('mouseenter')
-    const tooltip = wrapper.find('[data-testid="research-plan-graph-tooltip"]')
-    expect(tooltip.text()).toMatch(/extraction turns|export orientation/)
+    const tooltip = document.body.querySelector('[data-testid="research-plan-graph-tooltip"]')
+    expect(tooltip!.textContent).toMatch(/extraction turns|export orientation/)
+    wrapper.unmount()
+  })
+
+  it('shows the same hover tooltip on the expanded diagram', async () => {
+    const wrapper = await mountGraph()
+    await wrapper.find('[data-testid="research-plan-graph-expand"]').trigger('click')
+    await flushPromises()
+    const node = document.body.querySelector('[data-diagram-node="modal-c1"]') as HTMLElement
+    expect(node).not.toBeNull()
+    node.dispatchEvent(new MouseEvent('mouseenter'))
+    await flushPromises()
+    const tooltip = document.body.querySelector('[data-testid="research-plan-graph-tooltip"]')
+    expect(tooltip).not.toBeNull()
+    expect(tooltip!.textContent).toContain('taking resources out')
+    const unrelated = document.body.querySelector('[data-diagram-node="modal-c3"]') as HTMLElement
+    expect(unrelated.style.opacity).toBe('0.2')
+    node.dispatchEvent(new MouseEvent('mouseleave'))
+    await flushPromises()
+    expect(document.body.querySelector('[data-testid="research-plan-graph-tooltip"]')).toBeNull()
+
+    const label = document.body.querySelector('[data-diagram-label^="modal-"]') as HTMLElement
+    expect(label).not.toBeNull()
+    label.dispatchEvent(new MouseEvent('mouseenter'))
+    await flushPromises()
+    const edgeTooltip = document.body.querySelector('[data-testid="research-plan-graph-tooltip"]')
+    expect(edgeTooltip!.textContent).toMatch(/extraction turns|export orientation/)
     wrapper.unmount()
   })
 })

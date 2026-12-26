@@ -15,9 +15,12 @@ export function startPlaceholderFor(method: string): string {
   const placeholders: Record<string, string> = {
     'literature-review':
       'Describe the research plan you would like to begin: what do you want to learn, research, analyze, retrieve or deconstruct...',
-    'simple-retrieval': 'What question do you want answered from the corpus?',
-    'compare-sources': 'What claim or question do you want to compare across sources?',
-    'build-a-timeline': 'How did a concept, idea or practice change over time?',
+    'simple-retrieval':
+      'Describe the question you would like answered: what do you want to retrieve, look up or find in the corpus...',
+    'compare-sources':
+      'Describe the comparison you would like to begin: what do you want to compare, contrast or set beside other sources...',
+    'build-a-timeline':
+      'Describe the timeline you would like to begin: what do you want to trace, order or follow over time...',
   }
   return placeholders[method] ?? placeholders['literature-review']!
 }
@@ -108,10 +111,8 @@ export function useChatComposer(deps: {
 
   function applyScopeMethod(method: string) {
     scopeMethod.value = method
-    if (!methodOffersWorksFor(method)) {
-      scopeWorks.value = []
-      scopeFocusOnly.value = false
-    }
+    scopeWorks.value = []
+    scopeFocusOnly.value = false
     adoptStatedPeriod(method, '')
     clearComposerForMethodSwitch()
   }

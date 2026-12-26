@@ -29,7 +29,7 @@ The flag is read at startup and does all three of these or none of them:
   `research_trace` table;
 - `GET /v1/conversations/{id}/debug.json` is served (it answers 404 when the
   flag is off);
-- the **DEBUG** button appears in the floating right capsule, left of the theme toggle.
+- the outlined **DEBUG** button appears at the bottom of the page, aligned with the left capsule.
 
 It is reported to the browser as `debug.research_export` on `GET /v1/runtime`, so
 the app shows the button only on an instance that also serves the route.

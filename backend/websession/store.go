@@ -155,6 +155,9 @@ func (s *Store) AccessToken(ctx context.Context, id string) (string, error) {
 	if fresh.RefreshToken == "" {
 		fresh.RefreshToken = sess.Tokens.RefreshToken
 	}
+	if fresh.IDToken == "" {
+		fresh.IDToken = sess.Tokens.IDToken
+	}
 	sess.Tokens = fresh
 	return fresh.AccessToken, nil
 }

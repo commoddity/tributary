@@ -9,6 +9,7 @@ import {
   placeDisagreements,
   proseWithoutSections,
   readDisagreements,
+  readGlossary,
   reportView,
   simpleRetrievalGroups,
   type ReportSection,
@@ -320,5 +321,23 @@ describe('simpleRetrievalGroups', () => {
     const grouped = simpleRetrievalGroups([sections[1]!], refs)
     expect(grouped.books).toEqual([])
     expect(grouped.articles).toHaveLength(1)
+  })
+})
+
+describe('readGlossary', () => {
+  it('reads both the wire names and the older Go field names', () => {
+    expect(
+      readGlossary([
+        { term: 'value', definition: 'a relation' },
+        { Term: 'Gotha programme', Definition: 'The 1875 draft.' },
+      ]),
+    ).toEqual([
+      { term: 'value', definition: 'a relation' },
+      { term: 'Gotha programme', definition: 'The 1875 draft.' },
+    ])
+  })
+
+  it('drops an entry that names neither a term nor a definition', () => {
+    expect(readGlossary([{ Term: '', Definition: '' }])).toEqual([])
   })
 })

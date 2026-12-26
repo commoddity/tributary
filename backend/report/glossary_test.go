@@ -3,10 +3,28 @@ package report
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/json"
 	"io"
 	"strings"
 	"testing"
 )
+
+func TestGlossaryEntryMarshalsWithWireNames(t *testing.T) {
+	raw, err := json.Marshal(GlossaryEntry{Term: "FRELIMO", Definition: "The Mozambique Liberation Front."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(raw) != `{"term":"FRELIMO","definition":"The Mozambique Liberation Front."}` {
+		t.Fatalf("glossary json = %s", raw)
+	}
+	var got GlossaryEntry
+	if err := json.Unmarshal([]byte(`{"Term":"FRELIMO","Definition":"The Mozambique Liberation Front."}`), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Term != "FRELIMO" || got.Definition != "The Mozambique Liberation Front." {
+		t.Fatalf("legacy keys did not unmarshal: %+v", got)
+	}
+}
 
 func TestGlossaryRendersBeforeSourcesInEveryFormat(t *testing.T) {
 	r := sample()

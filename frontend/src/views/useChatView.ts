@@ -1,4 +1,4 @@
-import { computed, onMounted, ref, watch, type Ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch, type Ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { resetFlavourHistory } from '@/lib/research-flavour'
 import { navigatorTurns } from '@/lib/navigator-turns'
@@ -298,6 +298,7 @@ export function useChatView(props: ChatViewProps) {
     loadMethods,
     loadSuggestions,
     startScreenSettled,
+    stopSuggestionPoll,
     openSource,
     openSourceFullscreen,
     openBrowsedDocument,
@@ -314,6 +315,9 @@ export function useChatView(props: ChatViewProps) {
     openSourceHref: open,
   })
 
+  onUnmounted(() => {
+    stopSuggestionPoll()
+  })
 
   const {
     stagedPulse,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { PlusIcon, Trash2Icon } from '@lucide/vue'
 
 import PlanSection from '@/components/PlanSection.vue'
@@ -58,6 +58,8 @@ const props = withDefaults(defineProps<{
   stagedFocusOnly?: boolean | null
   /** open mirrors the panel's state, so the view can disable the composer beside it. */
   open?: boolean
+  /** focusSection is the block the panel opens on: the free-text prompt, the questions, or the ideas. */
+  focusSection?: 'change' | 'questions' | 'ideas'
   /** reserveRight is the right sidebar width the floating panel must stay left of. */
   reserveRight?: number
 }>(), {
@@ -73,6 +75,7 @@ const props = withDefaults(defineProps<{
   stagedExclusions: () => [],
   stagedFocusOnly: null,
   open: false,
+  focusSection: 'change',
   reserveRight: 0,
 })
 
@@ -126,6 +129,13 @@ watch(
 )
 
 watch(
+  () => props.focusSection,
+  () => {
+    if (expanded.value) resetToPrompt()
+  },
+)
+
+watch(
   () => props.busy,
   (busy) => {
     if (busy) expanded.value = false
@@ -148,10 +158,35 @@ function closePanel() {
  * and five expanded forms at once is the wall it was. */
 type SectionName = 'change' | 'questions' | 'ideas'
 const openingSection: SectionName = 'change'
-const openSection = ref<SectionName | ''>(openingSection)
+
+function requestedSection(): SectionName {
+  const named = props.focusSection
+  if (named === 'questions' || named === 'ideas') return named
+  return openingSection
+}
+
+const openSection = ref<SectionName | ''>(props.open ? requestedSection() : openingSection)
+
+function revealOpenSection() {
+  void nextTick(() => {
+    const name = openSection.value
+    if (name === '') return
+    document.querySelector(`[data-testid="plan-section-${name}"]`)?.scrollIntoView?.({
+      block: 'nearest',
+    })
+  })
+}
 
 function resetToPrompt() {
+  openSection.value = requestedSection()
+  revealOpenSection()
+}
+
+function openPrompt() {
+  if (props.busy) return
   openSection.value = openingSection
+  if (!expanded.value) setOpen(true)
+  revealOpenSection()
 }
 
 function chooseSection(name: string) {
@@ -571,6 +606,17 @@ function confirmStartDiscarding() {
     </template>
 
     <template #actions>
+      <Button
+        type="button"
+        size="sm"
+        class="border border-blue-300/70 bg-blue-50 text-blue-700 hover:bg-blue-100 dark:border-blue-400/40 dark:bg-blue-500/15 dark:text-blue-300 dark:hover:bg-blue-500/25"
+        :disabled="busy"
+        data-testid="research-plan-modify-prompt"
+        @click.stop="openPrompt"
+      >
+        Modify
+      </Button>
+      <span class="text-muted-foreground text-xs">or</span>
       <!-- Start is disabled, not merely dimmed, while something else is running: a
            control that only looks disabled fires when the reader reaches it. -->
       <Button

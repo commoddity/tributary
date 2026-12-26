@@ -99,6 +99,26 @@ describe('App', () => {
     wrapper.unmount()
   })
 
+  it('eases the side panels open and closed', async () => {
+    stubFetch(false)
+    const wrapper = await mountApp('/')
+    for (const id of ['sidebar-slot', 'source-slot', 'app-chrome-left', 'app-chrome-right']) {
+      const classes = wrapper.get(`[data-testid="${id}"]`).classes()
+      expect(classes).toContain('duration-500')
+      expect(classes).toContain('ease-in-out')
+      expect(classes).not.toContain('duration-300')
+      expect(classes).not.toContain('ease-out')
+    }
+    expect(wrapper.get('[data-testid="chat-column"]').classes()).toContain('duration-500')
+    expect(wrapper.get('[data-testid="chat-column"]').classes()).toContain('ease-in-out')
+    for (const id of ['brand-wide', 'brand-icon']) {
+      const classes = wrapper.get(`[data-testid="${id}"]`).classes()
+      expect(classes).toContain('duration-500')
+      expect(classes).toContain('ease-in-out')
+    }
+    wrapper.unmount()
+  })
+
   it('has no global app header or Search and Research nav', async () => {
     stubFetch(false)
     const wrapper = await mountApp('/')
@@ -118,6 +138,14 @@ describe('App', () => {
     await flushPromises()
     await flushPromises()
     expect(adminWrapper.find('[data-testid="admin-open"]').exists()).toBe(true)
+    expect(adminWrapper.get('[data-testid="app-chrome-right"]').find('[data-testid="admin-open"]').exists()).toBe(false)
+    const adminChrome = adminWrapper.get('[data-testid="app-chrome-admin"]')
+    expect(adminChrome.find('[data-testid="admin-open"]').exists()).toBe(true)
+    expect(adminChrome.classes()).toContain('fixed')
+    expect(adminChrome.classes().some((c) => c.includes('border-blue-'))).toBe(true)
+    expect(adminChrome.classes().some((c) => c.startsWith('bg-blue-600'))).toBe(false)
+    expect(adminChrome.attributes('style')).toContain('right:')
+    expect(adminChrome.classes()).toContain('bottom-2')
     adminWrapper.unmount()
   })
 
@@ -139,17 +167,20 @@ describe('App', () => {
     await flushPromises()
     expect(wrapper.find('[data-testid="app-chrome-left"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="app-chrome-right"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="app-chrome-admin"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
-  it('places the debug button in its own capsule beside the left capsule', async () => {
+  it('places the debug button at the bottom, aligned with the left capsule', async () => {
     stubFetch(true)
     const wrapper = await mountApp('/?conversation_id=conv-1')
     const capsule = wrapper.get('[data-testid="app-chrome-debug"]')
     expect(capsule.find('[data-testid="debug-export"]').exists()).toBe(true)
     expect(capsule.classes()).toContain('fixed')
-    expect(capsule.classes().some((c) => c.startsWith('bg-stop/'))).toBe(true)
+    expect(capsule.classes().some((c) => c.includes('border-stop'))).toBe(true)
+    expect(capsule.classes().some((c) => c.startsWith('bg-stop/8'))).toBe(false)
     expect(capsule.attributes('style')).toContain('left:')
+    expect(capsule.classes()).toContain('bottom-2')
     wrapper.unmount()
   })
 

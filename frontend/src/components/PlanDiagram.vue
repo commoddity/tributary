@@ -131,10 +131,26 @@ function observeContainer() {
   observers.push(observer)
 }
 
+function diagramRoot(): Element | Document | null {
+  if (modalOpen.value) {
+    return document.querySelector(`[data-testid="${props.testid}-modal"]`)
+  }
+  return measureEl.value
+}
+
+function diagramLabel(id: string): HTMLElement | null {
+  const root = diagramRoot()
+  if (!root) return null
+  const key = modalOpen.value ? `modal-${id}` : id
+  return root.querySelector<HTMLElement>(`[data-diagram-label="${key}"]`)
+}
+
 function showTooltip(title: string, detail: string, anchor?: HTMLElement | null) {
   const rect = anchor?.getBoundingClientRect()
-  const x = rect ? rect.left + rect.width / 2 : (measureEl.value?.getBoundingClientRect().left ?? 0) + 120
-  const y = rect ? rect.top : (measureEl.value?.getBoundingClientRect().top ?? 0)
+  const root = diagramRoot()
+  const fallback = root instanceof HTMLElement ? root.getBoundingClientRect() : measureEl.value?.getBoundingClientRect()
+  const x = rect ? rect.left + rect.width / 2 : (fallback?.left ?? 0) + 120
+  const y = rect ? rect.top : (fallback?.top ?? 0)
   tooltip.value = {
     x,
     y,
@@ -162,16 +178,14 @@ function enterEdge(id: string, el?: HTMLElement | null) {
   hoveredId.value = id
   const edge = edgeInputById.value.get(id)
   if (edge && edge.detail) {
-    const labelEl = measureEl.value?.querySelector<HTMLElement>(`[data-diagram-label="${id}"]`)
-    showTooltip(edge.label, edge.detail, labelEl ?? el)
+    showTooltip(edge.label, edge.detail, diagramLabel(id) ?? el)
   } else {
     tooltip.value = null
   }
 }
 
 function enterEdgeHit(id: string) {
-  const labelEl = measureEl.value?.querySelector<HTMLElement>(`[data-diagram-label="${id}"]`)
-  enterEdge(id, labelEl)
+  enterEdge(id, diagramLabel(id))
 }
 
 type EdgeHitRect = { left: number; top: number; width: number; height: number }
@@ -466,7 +480,7 @@ watch(
                 height: `${edgeHitRect(edge)?.height ?? 0}px`,
               }"
               :data-diagram-edge-area="`modal-${edge.id}`"
-              @mouseenter="enterEdge(edge.id, $event.currentTarget as HTMLElement)"
+              @mouseenter="enterEdgeHit(edge.id)"
               @mouseleave="clearHover"
             />
             <div
@@ -480,6 +494,7 @@ watch(
                 top: `${edge.labelRect?.y ?? 0}px`,
                 width: `${edge.labelRect?.width ?? 0}px`,
                 height: `${edge.labelRect?.height ?? 0}px`,
+                opacity: edgeDimmed(edge) ? 0.2 : 1,
               }"
               :data-diagram-label="`modal-${edge.id}`"
               @mouseenter="enterEdge(edge.id, $event.currentTarget as HTMLElement)"
@@ -497,7 +512,10 @@ watch(
                 top: `${node.y}px`,
                 width: `${node.width}px`,
                 height: `${node.height}px`,
+                opacity: nodeDimmed(node.id) ? 0.2 : 1,
               }"
+              @mouseenter="enterNode(node.id, $event.currentTarget as HTMLElement)"
+              @mouseleave="clearHover"
             >
               <span class="text-[11px] leading-[14px] font-medium">{{ nodeInputById.get(node.id)?.title ?? node.id }}</span>
               <span
@@ -512,16 +530,18 @@ watch(
       </DialogContent>
     </Dialog>
 
-    <div
-      v-if="tooltip"
-      class="bg-popover text-popover-foreground border-border pointer-events-none fixed z-50 max-w-xs -translate-x-1/2 -translate-y-full rounded-md border px-2 py-1 text-xs shadow-md"
-      :style="{ left: `${tooltip.x}px`, top: `${tooltip.y - 6}px` }"
-      :data-testid="`${testid}-tooltip`"
-      role="tooltip"
-    >
-      <p class="font-medium">{{ tooltip.title }}</p>
-      <p class="text-muted-foreground mt-0.5">{{ tooltip.detail }}</p>
-    </div>
+    <Teleport to="body">
+      <div
+        v-if="tooltip"
+        class="bg-popover text-popover-foreground border-border pointer-events-none fixed z-[60] max-w-xs -translate-x-1/2 -translate-y-full rounded-md border px-2 py-1 text-xs shadow-md"
+        :style="{ left: `${tooltip.x}px`, top: `${tooltip.y - 6}px` }"
+        :data-testid="`${testid}-tooltip`"
+        role="tooltip"
+      >
+        <p class="font-medium">{{ tooltip.title }}</p>
+        <p class="text-muted-foreground mt-0.5">{{ tooltip.detail }}</p>
+      </div>
+    </Teleport>
   </div>
 </template>
 

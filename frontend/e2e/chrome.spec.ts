@@ -100,6 +100,10 @@ test('floating capsules toggle the sidebar and source panel with no side rails',
   await page.getByTestId('brand-icon').click()
   await expect(page.locator('aside[aria-label="Conversations"]')).toBeVisible()
   await expect(page.getByTestId('brand-wide')).toBeVisible()
+  await page.getByTestId('brand-wide').click()
+  await expect(page.locator('aside[aria-label="Conversations"]')).toHaveCount(0)
+  await page.getByTestId('brand-icon').click()
+  await expect(page.locator('aside[aria-label="Conversations"]')).toBeVisible()
 
   const source = page.locator('aside[aria-label="Source"]')
   const sourceShownInitially = await source.isVisible()

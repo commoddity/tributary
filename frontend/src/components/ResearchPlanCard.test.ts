@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import ResearchPlanCard from './ResearchPlanCard.vue'
+import planCardSource from './ResearchPlanCard.vue?raw'
 
 // The card renders the plan diagram, whose renderer observes its width with a
 // ResizeObserver that jsdom does not implement.
@@ -187,13 +188,27 @@ describe('ResearchPlanCard', () => {
       'How the ideas connect',
     ])
     for (const heading of headings) {
-      expect(heading.element.parentElement?.className).toContain('border-t')
+      expect(heading.element.closest('.border-t-2')?.className).toContain('border-t')
     }
   })
 
   it('hides the controls once the plan is no longer editable', () => {
     const wrapper = mount(ResearchPlanCard, { props: { ...plan, editable: false } })
     expect(wrapper.find('[data-testid="research-plan-modify"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="research-plan-modify-questions"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="research-plan-modify-ideas"]').exists()).toBe(false)
+  })
+
+  it('offers a modify button on the questions and ideas headings', async () => {
+    const wrapper = mount(ResearchPlanCard, { props: { ...plan, concepts: [plan.concepts[1]!] } })
+    const questions = wrapper.get('[data-testid="research-plan-modify-questions"]')
+    const ideas = wrapper.get('[data-testid="research-plan-modify-ideas"]')
+    expect(questions.text()).toBe('Modify')
+    expect(ideas.text()).toBe('Modify')
+    await questions.trigger('click')
+    expect(wrapper.emitted('modifySection')?.[0]).toEqual(['questions'])
+    await ideas.trigger('click')
+    expect(wrapper.emitted('modifySection')?.[1]).toEqual(['ideas'])
   })
 
   it('says the plan is spent rather than leaving dead controls', () => {
@@ -308,6 +323,47 @@ describe('ResearchPlanCard', () => {
     }
     expect(wrapper.find('[data-testid="research-plan-works"] button').exists()).toBe(false)
     expect(wrapper.find('[data-testid="research-plan-card-browse-works"]').exists()).toBe(false)
+  })
+
+  it('keeps chosen focus works and drops suggestions once the plan is spent', () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: {
+        ...plan,
+        spent: true,
+        works: [{ title: 'Critique of the Gotha Programme', author: 'Karl Marx', year: 1891, in_corpus: true, kind: 'book' }],
+        focusSuggestions: {
+          books: [{ title: 'Political Economy', author: 'Economics Institute', year: 1919, in_corpus: true, kind: 'book' }],
+          articles: [{ title: 'A Suggested Article', in_corpus: true, kind: 'article' }],
+        },
+      },
+    })
+    expect(wrapper.get('[data-testid="research-plan-works"]').text()).toContain('Critique of the Gotha Programme')
+    expect(wrapper.find('[data-testid="research-plan-suggestions-body"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="research-plan-suggestions-heading"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="research-plan-suggestion-books"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Political Economy')
+    expect(wrapper.text()).not.toContain('A Suggested Article')
+    expect(wrapper.find('[data-testid="research-plan-card-browse-works"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="research-plan-rules"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('says No focus works on a spent plan that named none', () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: {
+        ...plan,
+        spent: true,
+        works: [],
+        focusSuggestions: {
+          books: [{ title: 'Political Economy', in_corpus: true, kind: 'book' }],
+          articles: [],
+        },
+      },
+    })
+    expect(wrapper.get('[data-testid="research-plan-no-focus-works"]').text()).toContain('No focus works')
+    expect(wrapper.find('[data-testid="research-plan-suggestions-body"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Political Economy')
+    wrapper.unmount()
   })
 
   it('offers add-works and removal controls on an active plan, with confirmation', async () => {
@@ -902,6 +958,78 @@ describe('ResearchPlanCard pending addition grouping', () => {
     expect(header.find('[data-testid="research-plan-rules"]').exists()).toBe(true)
     await button.trigger('click')
     expect(wrapper.emitted('browseWorks')).toHaveLength(1)
+    wrapper.unmount()
+  })
+})
+
+describe('ResearchPlanCard finished-report fold', () => {
+  it('starts closed as the plan header, with the completed green checkmark', () => {
+    const wrapper = mount(ResearchPlanCard, { props: { ...plan, spent: true, collapsible: true } })
+    const trigger = wrapper.get('[data-testid="research-plan-fold-trigger"]')
+    expect(trigger.attributes('aria-expanded')).toBe('false')
+    expect(trigger.text()).toContain('Research Plan')
+    expect(trigger.text()).toContain('Read the plan below before anything is retrieved')
+    expect(trigger.get('[data-testid="research-plan-fold-complete"]').text()).toContain(
+      'This plan is complete and can no longer be modified.',
+    )
+    expect(trigger.classes().some((name) => name.includes('emerald'))).toBe(true)
+    expect(wrapper.get('[data-testid="research-plan-fold-check"]').exists()).toBe(true)
+    const fold = wrapper.get('[data-testid="research-plan-fold"]')
+    expect(fold.classes()).toContain('plan-accordion')
+    expect(fold.classes()).not.toContain('is-open')
+    expect(fold.attributes('inert')).toBeDefined()
+    wrapper.unmount()
+  })
+
+  it('opens and closes the finished plan with the same accordion motion', async () => {
+    expect(planCardSource).toContain('grid-template-rows 500ms ease-in-out')
+    expect(planCardSource).toContain('opacity 500ms ease-in-out')
+    const wrapper = mount(ResearchPlanCard, { props: { ...plan, spent: true, collapsible: true } })
+    const fold = wrapper.get('[data-testid="research-plan-fold"]')
+    expect(fold.classes()).toContain('plan-accordion')
+    expect(fold.classes()).not.toContain('is-open')
+    await wrapper.get('[data-testid="research-plan-fold-trigger"]').trigger('click')
+    expect(fold.classes()).toContain('is-open')
+    await wrapper.get('[data-testid="research-plan-fold-trigger"]').trigger('click')
+    expect(fold.classes()).not.toContain('is-open')
+    wrapper.unmount()
+  })
+
+  it('keeps the header green when open and leaves the plan body unpainted', async () => {
+    const wrapper = mount(ResearchPlanCard, { props: { ...plan, spent: true, collapsible: true } })
+    const trigger = wrapper.get('[data-testid="research-plan-fold-trigger"]')
+    await trigger.trigger('click')
+    expect(trigger.attributes('aria-expanded')).toBe('true')
+    expect(trigger.classes().some((name) => name.includes('emerald'))).toBe(true)
+    expect(trigger.classes()).toContain('rounded-t-lg')
+    expect(trigger.classes()).toContain('border')
+    expect(trigger.classes()).not.toContain('rounded-lg')
+    expect(trigger.classes()).not.toContain('rounded-b-lg')
+    expect(wrapper.get('[data-testid="research-plan-fold"]').classes()).toContain('is-open')
+    const body = wrapper.get('[data-testid="research-plan-fold-body"]')
+    expect(body.classes().some((name) => name.includes('emerald'))).toBe(false)
+    expect(body.get('[data-testid="research-plan-questions"]').text()).toContain(
+      'Which chapters describe the colonial economy?',
+    )
+    await trigger.trigger('click')
+    expect(trigger.attributes('aria-expanded')).toBe('false')
+    expect(wrapper.get('[data-testid="research-plan-fold"]').classes()).not.toContain('is-open')
+    wrapper.unmount()
+  })
+
+  it('does not fold a plan that is still waiting for review', () => {
+    const wrapper = mount(ResearchPlanCard, { props: plan })
+    expect(wrapper.find('[data-testid="research-plan-fold-trigger"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="research-plan-fold-complete"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Read the plan below before anything is retrieved')
+    expect(wrapper.get('[data-testid="research-plan-questions"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('leaves a spent plan open when the running flow already collapsed it', () => {
+    const wrapper = mount(ResearchPlanCard, { props: { ...plan, spent: true } })
+    expect(wrapper.find('[data-testid="research-plan-fold-trigger"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="research-plan-questions"]').exists()).toBe(true)
     wrapper.unmount()
   })
 })

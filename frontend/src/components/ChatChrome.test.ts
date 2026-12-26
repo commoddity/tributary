@@ -1,0 +1,52 @@
+// @vitest-environment jsdom
+
+import { mount } from '@vue/test-utils'
+import { describe, expect, it } from 'vitest'
+
+import ChatChrome from './ChatChrome.vue'
+
+const question = 'What did the Critique of the Gotha Programme propose about distribution under socialism, and how does that differ from the later party programme?'
+
+function mountChrome() {
+  return mount(ChatChrome, {
+    props: {
+      leftCollapsed: false,
+      leftWidth: 256,
+      rightWidth: 320,
+      sourceOpen: false,
+      conversations: [{
+        id: 'abc',
+        title: question,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-02T00:00:00Z',
+      }],
+      listLoading: false,
+      listError: '',
+      usageOpen: false,
+      adminOpen: false,
+      readerLocation: null,
+      addTarget: '',
+      addedTitles: [],
+      excludedTitles: [],
+      sidebarRelevanceQuery: '',
+    },
+  })
+}
+
+describe('ChatChrome', () => {
+  it('puts the full first question on a conversation tooltip', () => {
+    const wrapper = mountChrome()
+    const row = wrapper.findAll('button').find((button) => button.text() === question)
+    expect(row).toBeTruthy()
+    expect(row?.attributes('title')).toBe(question)
+    expect(row?.classes()).toContain('truncate')
+    wrapper.unmount()
+  })
+
+  it('closes the conversations panel when the full brand mark is clicked', async () => {
+    const wrapper = mountChrome()
+    await wrapper.get('[data-testid="brand-wide"]').trigger('click')
+    expect(wrapper.emitted('update:leftCollapsed')).toEqual([[true]])
+    wrapper.unmount()
+  })
+})

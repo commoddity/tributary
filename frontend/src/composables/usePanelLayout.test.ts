@@ -2,7 +2,19 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 
-import { PANEL_BOUNDS, PANEL_STORAGE_KEYS, rightPanelWidth, usePanelLayout } from './usePanelLayout'
+import {
+  CAPSULE_MARGIN,
+  CHAT_COLUMN,
+  LEFT_CAPSULE,
+  PANEL_BOUNDS,
+  PANEL_STORAGE_KEYS,
+  RIGHT_CAPSULE,
+  capsuleQuestionGaps,
+  chatColumnPads,
+  leftPanelWidth,
+  rightPanelWidth,
+  usePanelLayout,
+} from './usePanelLayout'
 
 beforeEach(() => localStorage.clear())
 
@@ -61,7 +73,7 @@ describe('usePanelLayout', () => {
   it('keeps no stored width for the right panel', async () => {
     const { rightWidth } = usePanelLayout()
     expect(localStorage.getItem(PANEL_STORAGE_KEYS.rightWidth)).toBeNull()
-    expect(rightWidth.value).toBeGreaterThan(0)
+    expect(rightWidth.value).toBeGreaterThanOrEqual(0)
   })
 
   it('toggles against what is stored, so a reopened panel stays open', async () => {
@@ -108,30 +120,133 @@ describe('usePanelLayout', () => {
 })
 
 describe('rightPanelWidth', () => {
-  const wide = { viewport: 2200, leftWidth: 256, leftCollapsed: false }
-  const narrow = { viewport: 1024, leftWidth: 256, leftCollapsed: false }
+  const capsules = { leftCapsuleWidth: LEFT_CAPSULE, rightCapsuleWidth: RIGHT_CAPSULE }
+  const wide = { viewport: 2200, leftWidth: 256, leftCollapsed: false, ...capsules }
+  it('sizes the chat column to the 55rem research question measure', () => {
+    expect(CHAT_COLUMN).toBe(880)
+  })
+
+  it('keeps half the former gap between a capsule and the question', () => {
+    expect(CAPSULE_MARGIN).toBe(8)
+  })
 
   it('clamps to the maximum on a wide viewport', () => {
     expect(rightPanelWidth(wide)).toBe(PANEL_BOUNDS.right.max)
   })
 
-  it('clamps to the minimum when the viewport cannot spare the width', () => {
-    expect(rightPanelWidth(narrow)).toBe(PANEL_BOUNDS.right.min)
+  it('keeps the full question measure when the viewport can spare it', () => {
+    const input = { viewport: 1920, leftWidth: 256, leftCollapsed: false, ...capsules }
+    const width = rightPanelWidth(input)
+    const pads = chatColumnPads({ leftCollapsed: false, ...capsules })
+    expect(input.leftWidth + pads.left + CHAT_COLUMN + pads.right + width).toBeLessThanOrEqual(input.viewport)
+  })
+
+  it('keeps a usable right panel on a laptop by letting the question shrink', () => {
+    const input = { viewport: 1440, leftWidth: 256, leftCollapsed: false, ...capsules }
+    expect(rightPanelWidth(input)).toBe(PANEL_BOUNDS.right.min)
   })
 
   it('gives back the space a collapsed left panel frees', () => {
-    const open = rightPanelWidth({ viewport: 1400, leftWidth: 256, leftCollapsed: false })
-    const collapsed = rightPanelWidth({ viewport: 1400, leftWidth: 256, leftCollapsed: true })
+    const open = rightPanelWidth({ viewport: 1600, leftWidth: 256, leftCollapsed: false, ...capsules })
+    const collapsed = rightPanelWidth({ viewport: 1600, leftWidth: 256, leftCollapsed: true, ...capsules })
     expect(collapsed).toBeGreaterThan(open)
   })
 
   it('shrinks as the left panel widens', () => {
-    const narrowLeft = rightPanelWidth({ viewport: 1500, leftWidth: 180, leftCollapsed: false })
-    const wideLeft = rightPanelWidth({ viewport: 1500, leftWidth: 256, leftCollapsed: false })
+    const narrowLeft = rightPanelWidth({ viewport: 1700, leftWidth: 180, leftCollapsed: false, ...capsules })
+    const wideLeft = rightPanelWidth({ viewport: 1700, leftWidth: 256, leftCollapsed: false, ...capsules })
     expect(wideLeft).toBeLessThan(narrowLeft)
   })
 
-  it('never falls below the minimum, however small the viewport', () => {
-    expect(rightPanelWidth({ viewport: 320, leftWidth: 256, leftCollapsed: false })).toBe(PANEL_BOUNDS.right.min)
+  it('widens the left panel when the right panel is closed and the viewport can spare it', () => {
+    const both = leftPanelWidth({
+      viewport: 1920,
+      rightCollapsed: false,
+      preferred: 256,
+      ...capsules,
+    })
+    const leftOnly = leftPanelWidth({
+      viewport: 1920,
+      rightCollapsed: true,
+      preferred: 256,
+      ...capsules,
+    })
+    expect(both).toBe(256)
+    expect(leftOnly).toBeGreaterThan(both)
+  })
+
+  it('keeps three quarters of the left-only width and leaves the both-open width alone', () => {
+    const both = leftPanelWidth({
+      viewport: 1920,
+      rightCollapsed: false,
+      preferred: 256,
+      ...capsules,
+    })
+    const leftOnly = leftPanelWidth({
+      viewport: 1920,
+      rightCollapsed: true,
+      preferred: 256,
+      ...capsules,
+    })
+    expect(both).toBe(256)
+    expect(leftOnly).toBe(360)
+  })
+
+  it('never opens wider than the space beside the capsule lanes', () => {
+    const width = rightPanelWidth({ viewport: 320, leftWidth: 256, leftCollapsed: false, ...capsules })
+    expect(width).toBe(0)
+  })
+})
+
+describe('capsuleQuestionGaps', () => {
+  const capsules = { leftCapsuleWidth: LEFT_CAPSULE, rightCapsuleWidth: RIGHT_CAPSULE }
+
+  function gaps(input: {
+    viewport: number
+    leftWidth: number
+    leftCollapsed: boolean
+    rightOpen: boolean
+  }) {
+    const rightWidth = input.rightOpen
+      ? rightPanelWidth({
+          viewport: input.viewport,
+          leftWidth: input.leftWidth,
+          leftCollapsed: input.leftCollapsed,
+          ...capsules,
+        })
+      : 0
+    return capsuleQuestionGaps({
+      ...input,
+      ...capsules,
+      rightWidth,
+      questionWidth: CHAT_COLUMN,
+    })
+  }
+
+  it.each([
+    { name: 'left only', leftCollapsed: false, rightOpen: false },
+    { name: 'right only', leftCollapsed: true, rightOpen: true },
+    { name: 'both', leftCollapsed: false, rightOpen: true },
+    { name: 'neither', leftCollapsed: true, rightOpen: false },
+  ])('keeps the same gap on both sides when $name', ({ leftCollapsed, rightOpen }) => {
+    const result = gaps({
+      viewport: 1920,
+      leftWidth: 256,
+      leftCollapsed,
+      rightOpen,
+    })
+    expect(result.left).toBe(result.right)
+    expect(result.left).toBeGreaterThanOrEqual(CAPSULE_MARGIN)
+  })
+
+  it('keeps equal gaps on a laptop when both panels are open', () => {
+    const result = gaps({
+      viewport: 1440,
+      leftWidth: 256,
+      leftCollapsed: false,
+      rightOpen: true,
+    })
+    expect(result.left).toBe(result.right)
+    expect(result.left).toBeGreaterThanOrEqual(CAPSULE_MARGIN)
   })
 })

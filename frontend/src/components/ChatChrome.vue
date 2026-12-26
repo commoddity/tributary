@@ -16,9 +16,13 @@ import {
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import DebugExportButton from '@/components/DebugExportButton.vue'
 import SettingsMenu from '@/components/SettingsMenu.vue'
-import ThemeToggle from '@/components/ThemeToggle.vue'
 import UsageModal from '@/components/UsageModal.vue'
 import AdminModal from '@/components/AdminModal.vue'
+import {
+  LEFT_CAPSULE,
+  RIGHT_CAPSULE,
+  chatColumnPads,
+} from '@/composables/usePanelLayout'
 import { branding } from '@/lib/branding'
 import ReaderPanel from '@/components/ReaderPanelTabs.vue'
 import ReaderFullscreen from '@/components/ReaderFullscreen.vue'
@@ -91,16 +95,19 @@ const emit = defineEmits<{
 
 const isAdmin = computed(() => props.isAdmin ?? (props.permissions ?? []).includes('admin:manage'))
 const rightCapsule = ref<HTMLElement | null>(null)
-const rightCapsuleWidth = ref(0)
+const rightCapsuleWidth = ref(RIGHT_CAPSULE)
+const rightCapsuleHeight = ref(40)
 let rightCapsuleObserver: ResizeObserver | null = null
 const leftCapsule = ref<HTMLElement | null>(null)
-const leftCapsuleWidth = ref(0)
+const leftCapsuleWidth = ref(LEFT_CAPSULE)
+const leftCapsuleHeight = ref(40)
 let leftCapsuleObserver: ResizeObserver | null = null
 
 function measureRightCapsule() {
   const rect = rightCapsule.value?.getBoundingClientRect()
   if (rect && rect.width > 0) {
     rightCapsuleWidth.value = rect.width
+    rightCapsuleHeight.value = rect.height
   }
 }
 
@@ -108,16 +115,25 @@ function measureLeftCapsule() {
   const rect = leftCapsule.value?.getBoundingClientRect()
   if (rect && rect.width > 0) {
     leftCapsuleWidth.value = rect.width
+    leftCapsuleHeight.value = rect.height
   }
 }
 
-const debugLeft = computed(() => {
-  const base = props.leftCollapsed
+const chatColumnPad = computed(() => chatColumnPads({
+  leftCollapsed: props.leftCollapsed,
+  leftCapsuleWidth: leftCapsuleWidth.value,
+  rightCapsuleWidth: rightCapsuleWidth.value,
+}))
+
+const leftCapsuleLeft = computed(() =>
+  props.leftCollapsed
     ? 'calc(2.75rem + 1rem)'
-    : `calc(min(${props.leftWidth}px, 100vw) + 0.5rem)`
-  const width = leftCapsuleWidth.value > 0 ? leftCapsuleWidth.value : 84
-  return `calc(${base} + ${width}px + 0.25rem)`
-})
+    : `calc(min(${props.leftWidth}px, 100vw) + 0.5rem)`,
+)
+
+const rightCapsuleRight = computed(() =>
+  `calc(0.5rem + ${props.sourceOpen ? `min(${props.rightWidth}px, 100vw)` : '0px'})`,
+)
 
 function conversationBucket(updatedAt: string, startToday: number) {
   const date = new Date(updatedAt)
@@ -195,22 +211,27 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="relative flex min-h-0 flex-1">
-    <router-link
-      v-if="!leftCollapsed"
-      to="/"
-      class="fixed top-2 left-0 z-40 inline-flex h-10 items-center justify-center transition-[width] duration-300 ease-out motion-reduce:transition-none"
-      :style="{ width: `min(${leftWidth}px, 100vw)` }"
-      aria-label="Tributary"
+    <button
+      type="button"
+      class="fixed top-2 left-0 z-40 inline-flex h-10 items-center justify-center overflow-hidden transition-[width,opacity] duration-500 ease-in-out motion-reduce:transition-none"
+      :class="leftCollapsed ? 'pointer-events-none opacity-0' : 'opacity-100'"
+      :style="{ width: leftCollapsed ? '0px' : `min(${leftWidth}px, 100vw)` }"
+      :aria-hidden="leftCollapsed ? true : undefined"
+      :tabindex="leftCollapsed ? -1 : undefined"
+      aria-label="Hide conversations"
       data-testid="brand-wide"
+      @click="emit('update:leftCollapsed', true)"
     >
       <img :src="branding.full" alt="" class="h-[1.875rem] w-auto max-w-full px-3 brightness-0 dark:invert" />
-    </router-link>
+    </button>
     <button
-      v-else
       type="button"
-      class="fixed top-2 left-2 z-40 inline-flex size-11 shrink-0 items-center justify-center rounded-full pl-1"
+      class="fixed top-2 left-2 z-40 inline-flex size-11 shrink-0 items-center justify-center rounded-full pl-1 transition-opacity duration-500 ease-in-out motion-reduce:transition-none"
+      :class="leftCollapsed ? 'opacity-100' : 'pointer-events-none opacity-0'"
       aria-label="Show conversations"
       :aria-expanded="false"
+      :aria-hidden="leftCollapsed ? undefined : true"
+      :tabindex="leftCollapsed ? 0 : -1"
       data-testid="brand-icon"
       @click="emit('update:leftCollapsed', false)"
     >
@@ -222,8 +243,8 @@ onBeforeUnmount(() => {
     </button>
     <div
       ref="leftCapsule"
-      class="bg-background fixed top-2 z-40 flex items-center gap-1 rounded-full border px-1.5 py-1 shadow-sm transition-[left] duration-300 ease-out motion-reduce:transition-none"
-      :style="{ left: leftCollapsed ? 'calc(2.75rem + 1rem)' : `calc(min(${leftWidth}px, 100vw) + 0.5rem)` }"
+      class="bg-background fixed top-2 z-40 flex items-center gap-1 rounded-full border px-1.5 py-1 shadow-sm transition-[left] duration-500 ease-in-out motion-reduce:transition-none"
+      :style="{ left: leftCapsuleLeft }"
       data-testid="app-chrome-left"
     >
       <TooltipProvider :ignore-non-keyboard-focus="true">
@@ -263,8 +284,8 @@ onBeforeUnmount(() => {
     </div>
     <div
       ref="rightCapsule"
-      class="bg-background fixed top-2 z-40 flex items-center gap-1 rounded-full border px-1.5 py-1 shadow-sm transition-[right] duration-300 ease-out motion-reduce:transition-none"
-      :style="{ right: `calc(0.5rem + ${sourceOpen ? `min(${rightWidth}px, 100vw)` : '0px'})` }"
+      class="bg-background fixed top-2 z-40 flex items-center gap-1 rounded-full border px-1.5 py-1 shadow-sm transition-[right] duration-500 ease-in-out motion-reduce:transition-none"
+      :style="{ right: rightCapsuleRight }"
       data-testid="app-chrome-right"
     >
       <TooltipProvider :ignore-non-keyboard-focus="true">
@@ -289,14 +310,6 @@ onBeforeUnmount(() => {
         <Tooltip>
           <TooltipTrigger as-child>
             <span class="inline-flex">
-              <ThemeToggle />
-            </span>
-          </TooltipTrigger>
-          <TooltipContent side="bottom">Toggle light and dark theme</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger as-child>
-            <span class="inline-flex">
               <SettingsMenu
                 v-if="subject"
                 :disabled="!subject"
@@ -306,16 +319,30 @@ onBeforeUnmount(() => {
           </TooltipTrigger>
           <TooltipContent side="bottom">Settings</TooltipContent>
         </Tooltip>
-        <Tooltip v-if="isAdmin">
+      </TooltipProvider>
+    </div>
+    <div
+      v-if="isAdmin"
+      class="fixed bottom-2 z-40 flex items-center rounded-full border border-blue-500/70 bg-blue-500/10 shadow-sm backdrop-blur-sm transition-[right] duration-500 ease-in-out motion-reduce:transition-none"
+      :style="{
+        right: rightCapsuleRight,
+        width: `${rightCapsuleWidth}px`,
+        height: `${rightCapsuleHeight}px`,
+      }"
+      data-testid="app-chrome-admin"
+    >
+      <TooltipProvider :ignore-non-keyboard-focus="true">
+        <Tooltip>
           <TooltipTrigger as-child>
             <button
               type="button"
-              class="hover:bg-blue-500/25 inline-flex size-8 items-center justify-center rounded-full bg-blue-500/15 text-blue-600 dark:bg-blue-400/20 dark:text-blue-300"
+              class="inline-flex h-full w-full items-center justify-center gap-1.5 rounded-full px-3 text-xs font-medium tracking-wide text-blue-600 hover:bg-blue-500/15 dark:text-blue-300"
               aria-label="Admin view"
               data-testid="admin-open"
               @click="emit('update:adminOpen', true)"
             >
-              <ShieldCheckIcon aria-hidden="true" class="size-4" />
+              <ShieldCheckIcon aria-hidden="true" class="size-3.5" />
+              ADMIN
             </button>
           </TooltipTrigger>
           <TooltipContent side="bottom">Admin view</TooltipContent>
@@ -324,14 +351,18 @@ onBeforeUnmount(() => {
     </div>
     <div
       v-if="debugExportOn"
-      class="bg-stop/80 fixed top-2 z-40 flex h-[2.625rem] items-center rounded-full shadow-sm backdrop-blur-sm transition-[left] duration-300 ease-out motion-reduce:transition-none"
-      :style="{ left: debugLeft }"
+      class="fixed bottom-2 z-40 flex items-center rounded-full border border-stop/70 bg-stop/10 shadow-sm backdrop-blur-sm transition-[left] duration-500 ease-in-out motion-reduce:transition-none"
+      :style="{
+        left: leftCapsuleLeft,
+        width: `${leftCapsuleWidth}px`,
+        height: `${leftCapsuleHeight}px`,
+      }"
       data-testid="app-chrome-debug"
     >
       <TooltipProvider :ignore-non-keyboard-focus="true">
         <Tooltip>
           <TooltipTrigger as-child>
-            <span class="inline-flex h-full">
+            <span class="inline-flex h-full w-full">
               <DebugExportButton :conversation-id="routeConversationId" />
             </span>
           </TooltipTrigger>
@@ -340,7 +371,7 @@ onBeforeUnmount(() => {
       </TooltipProvider>
     </div>
     <div
-      class="relative min-h-0 shrink-0 overflow-hidden transition-[width] duration-300 ease-out motion-reduce:transition-none"
+      class="relative min-h-0 shrink-0 overflow-hidden transition-[width] duration-500 ease-in-out motion-reduce:transition-none"
       :class="leftCollapsed ? '' : 'border-r'"
       :style="{ width: leftCollapsed ? '0px' : `${leftWidth}px` }"
       data-testid="sidebar-slot"
@@ -456,7 +487,13 @@ onBeforeUnmount(() => {
       </Collapsible>
       </aside>
     </div>
-    <slot />
+    <div
+      class="flex min-h-0 min-w-0 flex-1 flex-col transition-[padding] duration-500 ease-in-out motion-reduce:transition-none"
+      :style="{ paddingLeft: `${chatColumnPad.left}px`, paddingRight: `${chatColumnPad.right}px` }"
+      data-testid="chat-column"
+    >
+      <slot />
+    </div>
     <ReaderFullscreen />
     <UsageModal
       :open="usageOpen"
@@ -481,7 +518,7 @@ onBeforeUnmount(() => {
       @cancel="pendingDelete = null"
     />
     <div
-      class="relative h-full min-h-0 shrink-0 overflow-hidden transition-[width] duration-300 ease-out motion-reduce:transition-none"
+      class="relative h-full min-h-0 shrink-0 overflow-hidden transition-[width] duration-500 ease-in-out motion-reduce:transition-none"
       :style="{ width: sourceOpen ? `min(${rightWidth}px, 100vw)` : '0px' }"
       data-testid="source-slot"
     >
