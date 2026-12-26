@@ -13,6 +13,7 @@ export type TranscriptControl = {
   restorePosition: (position: { atBottom: boolean; scrollTop: number }) => void
   scrollToBottom: (behavior?: ScrollBehavior) => void
   pinRevealHead: () => void
+  scrollToAnchor: (id: string) => boolean
 }
 
 export function useChatTranscriptScroll(deps: {

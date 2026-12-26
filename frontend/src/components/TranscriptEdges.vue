@@ -50,6 +50,16 @@ function scrollToTop() {
 
 /** pinElementTop positions the scroller so `target` sits at its top edge,
  * keeping the view fixed on that element while content below resizes. */
+/** scrollToAnchor moves the transcript to an element by id, releasing the stick lock first. */
+function scrollToAnchor(id: string): boolean {
+  const scroller = scrollRef.value
+  const target = scroller?.querySelector<HTMLElement>(`[id="${id}"]`) ?? document.getElementById(id)
+  if (!scroller || target === null) return false
+  stopScroll()
+  scroller.scrollTop = theHeadScrollTop(target)
+  return true
+}
+
 function pinElementTop(target: HTMLElement | null) {
   stopScroll()
   const scroller = scrollRef.value
@@ -209,6 +219,7 @@ defineExpose({
   scrollToFlowTop,
   pinFlowTop,
   pinElementTop,
+  scrollToAnchor,
   ensureInView,
   ensureFlowPanelInView,
   pauseAutoScroll,

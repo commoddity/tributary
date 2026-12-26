@@ -285,8 +285,10 @@ export function useChatView(props: ChatViewProps) {
   const turns = computed(() => navigatorTurns(visibleMessages.value))
 
   function scrollToTurn(jobId: string, phase: 'plan' | 'report') {
-    const element = document.getElementById(`phase-${jobId}-${phase}`)
-    element?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    const id = `phase-${jobId}-${phase}`
+    const control = transcriptRef.value
+    if (control?.scrollToAnchor(id)) return
+    document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
   }
 
   const {

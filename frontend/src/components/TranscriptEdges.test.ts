@@ -59,6 +59,7 @@ type FlowApi = {
   pauseAutoScroll: () => void
   holdAutoScroll: () => void
   releaseAutoScroll: () => void
+  scrollToAnchor: (id: string) => boolean
 }
 
 class TriggerableResizeObserver extends ResizeObserverStub {
@@ -146,6 +147,26 @@ describe('TranscriptEdges scroll helpers', () => {
     api.pinFlowTop()
     expect(scroller.scrollTop).toBe(280)
     expect(stopScroll).toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('scrolls to an anchor after releasing the stick lock, and reports a missing one', () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+    setScroll(0)
+    const target = document.createElement('section')
+    target.id = 'phase-job-1-report'
+    target.getBoundingClientRect = () => rect(900, 1300)
+    scroller.appendChild(target)
+
+    const wrapper = mount(TranscriptEdges)
+    const api = wrapper.vm as unknown as FlowApi
+
+    stopScroll.mockClear()
+    expect(api.scrollToAnchor('phase-job-1-report')).toBe(true)
+    expect(stopScroll).toHaveBeenCalled()
+    expect(scroller.scrollTop).toBeGreaterThan(0)
+
+    expect(api.scrollToAnchor('phase-missing')).toBe(false)
     wrapper.unmount()
   })
 

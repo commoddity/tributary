@@ -159,13 +159,13 @@ onBeforeUnmount(() => {
     >
       <button
         type="button"
-        class="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 inline-flex size-6 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none disabled:opacity-30"
+        class="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 inline-flex size-8 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none disabled:opacity-30"
         :disabled="!canStep || activeIndex <= 0"
         aria-label="Previous section"
         data-testid="turns-navigator-prev"
         @click="step(-1)"
       >
-        <ChevronUpIcon aria-hidden="true" class="size-3.5" />
+        <ChevronUpIcon aria-hidden="true" class="size-[1.4rem]" />
       </button>
       <Tooltip v-for="line in lines" :key="line.anchor">
         <TooltipTrigger as-child>
@@ -188,13 +188,13 @@ onBeforeUnmount(() => {
       </Tooltip>
       <button
         type="button"
-        class="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 inline-flex size-6 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none disabled:opacity-30"
+        class="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 inline-flex size-8 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none disabled:opacity-30"
         :disabled="!canStep || activeIndex >= lines.length - 1"
         aria-label="Next section"
         data-testid="turns-navigator-next"
         @click="step(1)"
       >
-        <ChevronDownIcon aria-hidden="true" class="size-3.5" />
+        <ChevronDownIcon aria-hidden="true" class="size-[1.4rem]" />
       </button>
     </nav>
   </TooltipProvider>
