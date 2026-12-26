@@ -109,6 +109,15 @@ describe('TurnsNavigator', () => {
     expect(rail.classes()).not.toContain('right-0')
   })
 
+  it('is vertically centred, matching the export rail', () => {
+    anchor('phase-job-a-plan')
+    anchor('phase-job-a-report')
+    const wrapper = mount(TurnsNavigator, { props: { turns: [turns[0]!] } })
+    const rail = wrapper.get('[data-testid="turns-navigator"]')
+    expect(rail.classes()).toContain('top-1/2')
+    expect(rail.classes()).toContain('-translate-y-1/2')
+  })
+
   it('asks the view to scroll to the anchor it was clicked for', async () => {
     anchor('phase-job-a-plan')
     anchor('phase-job-a-report')

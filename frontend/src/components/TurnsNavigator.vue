@@ -114,7 +114,7 @@ onBeforeUnmount(() => {
   <TooltipProvider :ignore-non-keyboard-focus="true">
     <nav
       v-if="lines.length > 0"
-      class="absolute top-16 left-1 hidden max-h-[70vh] w-12 flex-col items-center justify-center gap-2 overflow-y-auto py-2 lg:flex"
+      class="absolute top-1/2 left-1 hidden max-h-[70vh] w-12 -translate-y-1/2 flex-col items-center justify-center gap-2 overflow-y-auto py-2 lg:flex"
       aria-label="Research turns"
       data-testid="turns-navigator"
     >
