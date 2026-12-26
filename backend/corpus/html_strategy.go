@@ -53,6 +53,7 @@ type HTMLPage struct {
 	// <main>. Zero on a page that returns 200 with an empty body container,
 	// which is the signature of client-side rendering.
 	ParagraphsInArticle int
+	ArticleParagraphs   []string
 }
 
 // Bytes is the fetched size, for diagnostics.
@@ -71,6 +72,7 @@ func analyseHTML(item Item, raw []byte, fetcher fragmentFetcher) *HTMLPage {
 	collectChrome(doc, &chrome)
 	page.Chrome = chrome.String()
 	page.ParagraphsInArticle = countArticleParagraphs(doc)
+	page.ArticleParagraphs = collectArticleParagraphs(doc)
 
 	removeElements(doc)
 	var buf bytes.Buffer
@@ -139,6 +141,73 @@ func countArticleParagraphs(n *html.Node) int {
 		}
 	}
 	return 0
+}
+
+func collectArticleParagraphs(n *html.Node) []string {
+	if n.Type == html.ElementNode && (n.Data == "article" || n.Data == "main") {
+		var out []string
+		var walk func(*html.Node)
+		walk = func(cur *html.Node) {
+			if cur.Type == html.ElementNode && cur.Data == "p" {
+				if text := nodeText(cur); text != "" {
+					out = append(out, text)
+				}
+			}
+			for c := cur.FirstChild; c != nil; c = c.NextSibling {
+				walk(c)
+			}
+		}
+		walk(n)
+		return out
+	}
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if got := collectArticleParagraphs(c); len(got) > 0 {
+			return got
+		}
+	}
+	return nil
+}
+
+func restoreTruncatedTail(text string, page *HTMLPage) string {
+	lines := strings.Split(text, "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		tail := strings.TrimSpace(lines[i])
+		if tail == "" {
+			continue
+		}
+		if full, ok := continuedParagraph(tail, page.ArticleParagraphs); ok {
+			lines[i] = full
+			return strings.Join(lines, "\n")
+		}
+		return text
+	}
+	return text
+}
+
+const minTruncatedTailLetters = 24
+
+func continuedParagraph(tail string, paragraphs []string) (string, bool) {
+	key := paragraphKey(tail)
+	if len(key) < minTruncatedTailLetters {
+		return "", false
+	}
+	for _, p := range paragraphs {
+		pk := paragraphKey(p)
+		if pk != key && strings.HasPrefix(pk, key) {
+			return p, true
+		}
+	}
+	return "", false
+}
+
+func paragraphKey(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(s) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
 
 func countTag(n *html.Node, tag string) int {
@@ -297,7 +366,7 @@ func (p HTMLPipeline) Parse(ctx context.Context, page *HTMLPage) (string, []stri
 			attempts = append(attempts, Attempt{Strategy: s.Name(), Err: err.Error()})
 			continue
 		}
-		text = strings.TrimSpace(text)
+		text = restoreTruncatedTail(strings.TrimSpace(text), page)
 		gate := p.Gate
 		v := gate.Check(text, page)
 		attempts = append(attempts, Attempt{
