@@ -119,7 +119,7 @@ describe('CitationPopover', () => {
     await flushPromises()
 
     const card = document.body.querySelector('[data-slot="popover-content"]')
-    expect(card!.className).toContain('bg-popover/80')
+    expect(card!.className).toContain('bg-popover/60')
     expect(card!.className).toContain('backdrop-blur-2xl')
     expect(card!.className).toContain('w-[32rem]')
     wrapper.unmount()
@@ -284,7 +284,7 @@ describe('CitationPopover', () => {
     await flushPromises()
 
     const strip = document.body.querySelector('[data-testid="citation-strip"]')
-    expect(strip?.textContent?.trim()).toBe('Citation')
+    expect(strip?.textContent?.trim()).toBe('Citation [5]')
     expect(strip?.className).toContain('font-display')
     expect(strip?.className).toContain('uppercase')
     const band = strip?.parentElement as HTMLElement

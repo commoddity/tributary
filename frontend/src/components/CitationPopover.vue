@@ -153,14 +153,15 @@ function requestDownload() {
         </button>
       </PopoverTrigger>
       <PopoverContent
-        class="relative flex max-h-(--reka-popover-content-available-height) w-[32rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden bg-popover/80 p-0 text-popover-foreground shadow-2xl backdrop-blur-2xl"
+        class="relative flex max-h-(--reka-popover-content-available-height) w-[32rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden bg-popover/60 p-0 text-popover-foreground shadow-2xl backdrop-blur-2xl"
         align="start"
         :side-offset="6"
         :collision-padding="12"
+        update-position-strategy="always"
         :portal-to="portalTo"
       >
         <div class="bg-popover flex shrink-0 items-center justify-between px-4 py-1.5">
-          <span class="font-display text-[0.7rem] tracking-[0.18em] uppercase" data-testid="citation-strip">Citation</span>
+          <span class="font-display text-[0.7rem] tracking-[0.18em] uppercase" data-testid="citation-strip">Citation {{ label }}</span>
           <button
             type="button"
             class="text-muted-foreground hover:bg-muted hover:text-foreground rounded-md p-1 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
