@@ -34,7 +34,7 @@ func (r Report) PrintHTML() string {
 		fmt.Fprintf(&b, "<p class=\"summary\">%s</p>\n", html.EscapeString(r.Summary))
 	}
 	for _, section := range r.Sections {
-		fmt.Fprintf(&b, "<section>\n<h2>%s</h2>\n", html.EscapeString(section.Title))
+		fmt.Fprintf(&b, "<section>\n<%s>%s</%s>\n", headingTag(section.Level), html.EscapeString(section.Title), headingTag(section.Level))
 		writeHTMLBlocks(&b, section.Blocks)
 		b.WriteString("</section>\n")
 	}
@@ -95,11 +95,11 @@ func (r Report) PrintHTML() string {
 
 const printCSS = `
 :root { color-scheme: light; }
-body { font-family: Georgia, "Times New Roman", serif; font-size: 12pt; line-height: 1.6; margin: 0; color: #111; }
+body { font-family: Georgia, "Times New Roman", serif; font-size: 13pt; line-height: 1.65; margin: 0; color: #111; }
 main { max-width: 42rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
-h1 { font-size: 1.8rem; line-height: 1.2; margin: 0 0 1.1rem; break-after: avoid; page-break-after: avoid; }
-h2 { font-size: 1.25rem; line-height: 1.3; margin: 1.9rem 0 0.65rem; break-after: avoid; page-break-after: avoid; }
-h3 { font-size: 1.05rem; line-height: 1.35; margin: 1.3rem 0 0.5rem; break-after: avoid; page-break-after: avoid; }
+h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 1.2rem; break-after: avoid; page-break-after: avoid; }
+h2 { font-size: 1.35rem; line-height: 1.3; margin: 2.1rem 0 0.7rem; break-after: avoid; page-break-after: avoid; }
+h3 { font-size: 1.12rem; line-height: 1.35; margin: 1.5rem 0 0.55rem; break-after: avoid; page-break-after: avoid; }
 p { margin: 0 0 1rem; orphans: 3; widows: 3; }
 li { orphans: 3; widows: 3; }
 a { color: inherit; }
@@ -125,6 +125,17 @@ a { color: inherit; }
   .endnotes a { overflow-wrap: anywhere; }
 }
 `
+
+func headingTag(level int) string {
+	switch level {
+	case 1:
+		return "h2"
+	case 2:
+		return "h3"
+	default:
+		return "h2"
+	}
+}
 
 // writeHTMLBlocks renders paragraphs whose markers are already in the prose.
 func writeHTMLBlocks(b *strings.Builder, blocks []Block) {
