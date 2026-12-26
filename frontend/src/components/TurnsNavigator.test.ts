@@ -67,7 +67,7 @@ describe('TurnsNavigator', () => {
       .toEqual(['phase-job-a-plan', 'phase-job-a-report', 'phase-job-b-plan', 'phase-job-b-report'])
   })
 
-  it('labels each line with its turn and phase', () => {
+  it('gives each line an accessible name for its tooltip', () => {
     anchor('phase-job-a-plan')
     anchor('phase-job-a-report')
     const wrapper = mount(TurnsNavigator, { props: { turns: [turns[0]!] } })

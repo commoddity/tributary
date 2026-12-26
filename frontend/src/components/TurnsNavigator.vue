@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+
 export type NavigatorTurn = {
   jobId: string
   planTitle?: string
@@ -109,25 +111,29 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <nav
-    v-if="lines.length > 0"
-    class="hidden max-h-[70vh] w-6 flex-col items-center gap-1.5 overflow-y-auto py-2 lg:flex"
-    aria-label="Research turns"
-    data-testid="turns-navigator"
-  >
-    <button
-      v-for="line in lines"
-      :key="line.anchor"
-      type="button"
-      class="hover:bg-foreground/40 focus-visible:ring-ring/50 h-0.5 w-4 shrink-0 rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none"
-      :class="active === line.anchor ? 'bg-foreground' : 'bg-foreground/20'"
-      :data-anchor="line.anchor"
-      :data-active="active === line.anchor ? 'true' : 'false'"
-      :aria-label="line.label"
-      :aria-current="active === line.anchor ? 'location' : undefined"
-      :title="line.label"
-      data-testid="turns-navigator-line"
-      @click="scrollTo(line)"
-    />
-  </nav>
+  <TooltipProvider :ignore-non-keyboard-focus="true">
+    <nav
+      v-if="lines.length > 0"
+      class="hidden max-h-[70vh] w-8 flex-col items-center justify-center gap-2 overflow-y-auto py-2 lg:flex"
+      aria-label="Research turns"
+      data-testid="turns-navigator"
+    >
+      <Tooltip v-for="line in lines" :key="line.anchor">
+        <TooltipTrigger as-child>
+          <button
+            type="button"
+            class="hover:bg-foreground/40 focus-visible:ring-ring/50 h-1 w-6 shrink-0 rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none"
+            :class="active === line.anchor ? 'bg-foreground' : 'bg-foreground/20'"
+            :data-anchor="line.anchor"
+            :data-active="active === line.anchor ? 'true' : 'false'"
+            :aria-label="line.label"
+            :aria-current="active === line.anchor ? 'location' : undefined"
+            data-testid="turns-navigator-line"
+            @click="scrollTo(line)"
+          />
+        </TooltipTrigger>
+        <TooltipContent side="right">{{ line.label }}</TooltipContent>
+      </Tooltip>
+    </nav>
+  </TooltipProvider>
 </template>

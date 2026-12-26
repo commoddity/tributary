@@ -41,7 +41,7 @@ describe('ExportRail', () => {
       'Download as Markdown',
     ])
     for (const button of buttons) {
-      expect(button.attributes('title')).toBeTruthy()
+      expect(button.attributes('aria-label')).toBeTruthy()
     }
   })
 
