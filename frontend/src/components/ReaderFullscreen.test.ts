@@ -121,6 +121,22 @@ describe('ReaderFullscreen', () => {
     wrapper.unmount()
   })
 
+  it('centres the close control in the strip, not floating at the panel edge', async () => {
+    const wrapper = mount(ReaderFullscreen, { attachTo: document.body })
+    open()
+    await flushPromises()
+
+    const panel = dialog() as HTMLElement
+    const strip = panel.querySelector('[data-testid="reader-strip"]')
+    const close = panel.querySelector('[data-testid="reader-fullscreen-close"]') as HTMLElement
+    expect(strip).not.toBeNull()
+    expect(close).not.toBeNull()
+    expect(strip!.parentElement?.contains(close)).toBe(true)
+    expect(close.className).toContain('size-6')
+    expect(panel.querySelector('[data-slot="dialog-close"]')).toBeNull()
+    wrapper.unmount()
+  })
+
   it('closes the side panel as soon as it opens', async () => {
     const wrapper = mount(ReaderFullscreen, { attachTo: document.body })
     open()
@@ -135,7 +151,7 @@ describe('ReaderFullscreen', () => {
     open()
     await flushPromises()
 
-    const close = document.body.querySelector('[data-slot="dialog-close"]') as HTMLElement
+    const close = document.body.querySelector('[data-testid="reader-fullscreen-close"]') as HTMLElement
     expect(close).toBeTruthy()
     close.click()
     await flushPromises()
