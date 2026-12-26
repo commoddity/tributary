@@ -395,6 +395,10 @@ export function useChatView(props: ChatViewProps) {
     focusWorks,
     focusOnly,
     continueSidebarOpen,
+    editedQuestions,
+    dismissedQuestions,
+    editOpenQuestion,
+    dismissOpenQuestion,
     latestReportJobId,
     followUpReport,
     latestReportMethod,
@@ -419,6 +423,7 @@ export function useChatView(props: ChatViewProps) {
     closeSource: () => {
       rightCollapsed.value = true
     },
+    raise: (message) => showToast({ message }),
   })
 
   watch(hideScopeStrip, (hidden) => {
@@ -700,6 +705,10 @@ export function useChatView(props: ChatViewProps) {
     confirmSwitchMethod,
     continueDockDisabled,
     continueSidebarOpen,
+    editedQuestions,
+    dismissedQuestions,
+    editOpenQuestion,
+    dismissOpenQuestion,
     conversationId,
     conversationSources,
     conversations,

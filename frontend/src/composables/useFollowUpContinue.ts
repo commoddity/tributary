@@ -1,6 +1,7 @@
 import { computed, ref, watch, type Ref } from 'vue'
 
 import { useOwnedPanel } from '@/composables/useOwnedPanel'
+import { saveOpenQuestionEdits } from '@/lib/research'
 
 import { continueReportConfig } from '@/lib/continue-modal-config'
 import { aimKind } from '@/lib/follow-up-aims'
@@ -21,6 +22,8 @@ export function useFollowUpContinue(deps: {
   /** sourceOpen is the right reader panel, which this modal may open and must close. */
   sourceOpen: Ref<boolean>
   closeSource: () => void
+  /** raise surfaces a failed save to the reader. */
+  raise?: (message: string) => void
 }) {
   const { messages, hidden, activePlan, dockOpen, sourceOpen, closeSource } = deps
 
@@ -30,6 +33,8 @@ export function useFollowUpContinue(deps: {
   const focusOnly = ref(false)
   const continueSidebarOpen = ref(false)
   const savedContinueOpen = ref(false)
+  const editedQuestions = ref<Record<string, string>>({})
+  const dismissedQuestions = ref<string[]>([])
 
   const { claim: claimPanel, release: releasePanel } = useOwnedPanel({
     panelOpen: sourceOpen,
@@ -60,7 +65,17 @@ export function useFollowUpContinue(deps: {
   const latestReportMethod = computed(() => followUpReport.value?.method ?? '')
   const isSimpleRetrievalReport = computed(() => latestReportMethod.value === 'simple-retrieval')
 
-  const stillOpen = computed(() => followUpReport.value?.open_questions ?? [])
+  const stillOpen = computed(() => {
+    const payload = followUpReport.value
+    const edited = payload?.open_questions_edited ?? {}
+    const dismissed = payload?.open_questions_dismissed ?? []
+    return (payload?.open_questions ?? [])
+      .filter((question) => !dismissed.includes(question))
+      .map((question) => edited[question] ?? question)
+  })
+
+  /** The report's own question list, before any reader edit. */
+  const originalOpenQuestions = computed(() => followUpReport.value?.open_questions ?? [])
   const reportGaps = computed(() => followUpReport.value?.contradictions ?? [])
 
   const dockContext = computed<'none' | 'setup' | 'plan' | 'continue'>(() => {
@@ -82,6 +97,38 @@ export function useFollowUpContinue(deps: {
     }
     return []
   })
+
+  async function persistOpenQuestions() {
+    const job = latestReportJobId.value
+    if (job === '') return
+    try {
+      const saved = await saveOpenQuestionEdits(job, {
+        edited: editedQuestions.value,
+        dismissed: dismissedQuestions.value,
+      })
+      editedQuestions.value = saved.edited
+      dismissedQuestions.value = saved.dismissed
+    } catch {
+      deps.raise?.('The question change could not be saved.')
+    }
+  }
+
+  function editOpenQuestion(from: string, to: string) {
+    const trimmed = to.trim()
+    if (trimmed === '') return
+    editedQuestions.value = { ...editedQuestions.value, [from]: trimmed }
+    aims.value = aims.value.map((aim) => (aim === from ? trimmed : aim))
+    void persistOpenQuestions()
+  }
+
+  function dismissOpenQuestion(question: string) {
+    dismissedQuestions.value = [...new Set([...dismissedQuestions.value, question])]
+    const next = { ...editedQuestions.value }
+    delete next[question]
+    editedQuestions.value = next
+    aims.value = aims.value.filter((aim) => aim !== question && aim !== next[question])
+    void persistOpenQuestions()
+  }
 
   function aimsBlock(): string {
     const disagreements = aims.value.filter((aim) => aimKind(aim) === 'disagreement')
@@ -188,6 +235,11 @@ export function useFollowUpContinue(deps: {
     focusOnly,
     continueSidebarOpen,
     openContinuePanel,
+    editedQuestions,
+    dismissedQuestions,
+    originalOpenQuestions,
+    editOpenQuestion,
+    dismissOpenQuestion,
     savedContinueOpen,
     latestReportJobId,
     followUpReport,

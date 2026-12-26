@@ -569,6 +569,25 @@ export async function clearResearchCheckpoint(id: string): Promise<void> {
     throw await readError(res)
   }
 }
+/** OpenQuestionEdits is what a reader changed about a report's open questions. */
+export type OpenQuestionEdits = {
+  edited: Record<string, string>
+  dismissed: string[]
+}
+
+/** saveOpenQuestionEdits records a reader's edits and returns what the server kept. */
+export async function saveOpenQuestionEdits(id: string, edits: OpenQuestionEdits): Promise<OpenQuestionEdits> {
+  const res = await fetch(`/v1/research/${encodeURIComponent(id)}/open-questions`, {
+    method: 'PATCH',
+    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify(edits),
+  })
+  if (!res.ok) {
+    throw await readError(res)
+  }
+  return (await res.json()) as OpenQuestionEdits
+}
+
 /** moveSubQuestion reorders a list and returns a new one. */
 export function moveSubQuestion<T>(list: T[], from: number, to: number): T[] {
   if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) {

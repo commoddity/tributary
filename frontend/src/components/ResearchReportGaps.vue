@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, provide } from 'vue'
+import { computed, provide, ref } from 'vue'
+import { PencilIcon, Trash2Icon } from '@lucide/vue'
 
 import CitationMark from '@/components/CitationMark.vue'
 import type { CitationPayload } from '@/lib/api'
@@ -19,14 +20,49 @@ const props = withDefaults(
     sections?: ReportSection[]
     stagedAims?: string[]
     aimLimit?: number
+    /** edited maps an original question to the reader's rewrite. */
+    editedQuestions?: Record<string, string>
+    /** dismissed lists questions the reader removed from future work. */
+    dismissedQuestions?: string[]
   }>(),
   {
     method: undefined,
     sections: () => [],
     stagedAims: () => [],
     aimLimit: FOLLOW_UP_AIMS_MAX,
+    editedQuestions: () => ({}),
+    dismissedQuestions: () => [],
   },
 )
+
+const visibleQuestions = computed(() =>
+  props.questions.filter((question) => !props.dismissedQuestions.includes(question)),
+)
+
+function shownQuestion(question: string): string {
+  return props.editedQuestions[question] ?? question
+}
+
+const editing = ref<string | null>(null)
+const draft = ref('')
+
+function startEdit(question: string) {
+  editing.value = question
+  draft.value = shownQuestion(question)
+}
+
+function cancelEdit() {
+  editing.value = null
+  draft.value = ''
+}
+
+function commitEdit(question: string) {
+  const next = draft.value.trim()
+  editing.value = null
+  draft.value = ''
+  if (next === '' || next === shownQuestion(question)) return
+  emit('edit-question', question, next)
+}
 
 const config = computed(() => continueReportConfig(props.method))
 
@@ -63,6 +99,8 @@ const emit = defineEmits<{
   'toggle-aim': [aim: string]
   open: [citation: CitationPayload]
   fullscreen: [citation: CitationPayload]
+  'edit-question': [from: string, to: string]
+  'dismiss-question': [question: string]
 }>()
 
 const context: CitationContext = {
@@ -197,7 +235,7 @@ const stagedDisagreementCount = computed(
     </section>
 
     <section
-      v-if="questions.length > 0"
+      v-if="visibleQuestions.length > 0"
       class="rounded-lg border border-border bg-muted/30 px-3 py-2.5"
       data-testid="research-report-still-open"
     >
@@ -205,14 +243,14 @@ const stagedDisagreementCount = computed(
         <h3 class="font-display text-xs tracking-[0.14em] uppercase">{{ config.openQuestionsHeading }}</h3>
         <span
           class="rounded-full border border-border bg-background px-2 py-0.5 text-[11px] font-medium"
-        >{{ questions.length }}</span>
+        >{{ visibleQuestions.length }}</span>
       </div>
       <p class="text-muted-foreground mt-1 text-xs italic">
         {{ config.openQuestionsNote }}
       </p>
       <ul class="mt-3 flex flex-col gap-2 text-sm" data-testid="research-report-open-questions">
         <li
-          v-for="question in questions"
+          v-for="question in visibleQuestions"
           :key="question"
           class="flex cursor-pointer items-start justify-between gap-2 rounded-md border px-3 py-2 transition-colors"
           :class="
@@ -228,22 +266,71 @@ const stagedDisagreementCount = computed(
           @keydown.enter.prevent="toggleQuestion(question)"
           @keydown.space.prevent="toggleQuestion(question)"
         >
-          <span class="min-w-0">{{ question }}</span>
-          <button
-            type="button"
-            class="shrink-0 rounded-full border px-2 py-0.5 text-[11px] whitespace-nowrap transition-colors"
-            :class="
-              isStaged(question)
-                ? 'border-emerald-400 bg-emerald-100 text-emerald-800 dark:border-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-100'
-                : 'border-border text-muted-foreground hover:bg-muted hover:text-foreground'
-            "
-            :aria-pressed="isStaged(question)"
-            :disabled="aimCapReached(question)"
-            data-testid="research-report-open-question-toggle"
-            @click.stop="toggleQuestion(question)"
-          >
-            {{ isStaged(question) ? '✓ Added to research' : '+ Add to next research turn' }}
-          </button>
+          <div v-if="editing === question" class="flex min-w-0 flex-1 flex-col gap-1.5" @click.stop @keydown.stop>
+            <textarea
+              v-model="draft"
+              rows="2"
+              class="bg-background w-full resize-y rounded-md border px-2 py-1 text-sm"
+              aria-label="Rewrite this open question"
+              data-testid="research-report-open-question-draft"
+              @keydown.esc.prevent="cancelEdit"
+              @keydown.enter.exact.prevent="commitEdit(question)"
+            />
+            <div class="flex items-center gap-1">
+              <button
+                type="button"
+                class="rounded-full border border-emerald-400 bg-emerald-100 px-2 py-0.5 text-[11px] whitespace-nowrap text-emerald-800 dark:border-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-100"
+                data-testid="research-report-open-question-save"
+                @click.stop="commitEdit(question)"
+              >
+                Save
+              </button>
+              <button
+                type="button"
+                class="border-border text-muted-foreground hover:bg-muted hover:text-foreground rounded-full border px-2 py-0.5 text-[11px] whitespace-nowrap"
+                data-testid="research-report-open-question-cancel"
+                @click.stop="cancelEdit"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+          <span v-else class="min-w-0">{{ shownQuestion(question) }}</span>
+          <div class="flex shrink-0 items-center gap-1" @click.stop @keydown.stop>
+            <button
+              type="button"
+              class="border-border text-muted-foreground hover:bg-muted hover:text-foreground rounded-full border p-1 transition-colors"
+              :aria-label="`Rewrite this open question`"
+              data-testid="research-report-open-question-edit"
+              @click.stop="startEdit(question)"
+            >
+              <PencilIcon aria-hidden="true" class="size-3.5" />
+            </button>
+            <button
+              type="button"
+              class="rounded-full border border-red-300/70 p-1 text-red-600 transition-colors hover:bg-red-50 hover:text-red-700 dark:border-red-800/60 dark:text-red-400 dark:hover:bg-red-950/40"
+              :aria-label="`Remove this open question from future work`"
+              data-testid="research-report-open-question-dismiss"
+              @click.stop="emit('dismiss-question', question)"
+            >
+              <Trash2Icon aria-hidden="true" class="size-3.5" />
+            </button>
+            <button
+              type="button"
+              class="shrink-0 rounded-full border px-2 py-0.5 text-[11px] whitespace-nowrap transition-colors"
+              :class="
+                isStaged(question)
+                  ? 'border-emerald-400 bg-emerald-100 text-emerald-800 dark:border-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-100'
+                  : 'border-border text-muted-foreground hover:bg-muted hover:text-foreground'
+              "
+              :aria-pressed="isStaged(question)"
+              :disabled="aimCapReached(question)"
+              data-testid="research-report-open-question-toggle"
+              @click.stop="toggleQuestion(question)"
+            >
+              {{ isStaged(question) ? '✓ Added to research' : '+ Add to next research turn' }}
+            </button>
+          </div>
         </li>
       </ul>
       <p

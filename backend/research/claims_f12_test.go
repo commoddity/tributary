@@ -33,6 +33,10 @@ func (r *recordingReports) LatestReport(context.Context, uuid.UUID) (report.Repo
 	return report.Report{}, nil
 }
 
+func (r *recordingReports) SetReportOpenQuestions(context.Context, uuid.UUID, []byte, []byte) error {
+	return nil
+}
+
 func TestTheWriterIsNotSentThePlansWorksAsArgument(t *testing.T) {
 	withWork := samplePlan()
 	withWork.Concepts = append(withWork.Concepts, Concept{

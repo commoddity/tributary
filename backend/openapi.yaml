@@ -2122,6 +2122,78 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+  /v1/research/{id}/open-questions:
+    patch:
+      summary: Record a reader's edits to a report's still-open questions.
+      description: |
+        A reader can rewrite an open question before carrying it into the next
+        research turn, or remove it from future work. Both are keyed by the
+        original question text, so the stored record keeps what the report
+        actually asked and an edit cannot silently replace a different line.
+
+        `edited` maps an original question to its replacement. A key that is not
+        one of the report's own open questions, or a replacement that is empty or
+        identical to the original, is dropped rather than refused: the panel sends
+        its whole state, and a stale entry should not fail the save. `dismissed`
+        lists questions removed from future work; dismissing a question also drops
+        any edit recorded for it.
+
+        The response is the state the server kept, so the client renders what was
+        stored rather than what it hoped to store.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                edited:
+                  type: object
+                  additionalProperties: {type: string}
+                  description: Original question text to its replacement.
+                dismissed:
+                  type: array
+                  items: {type: string}
+                  description: Original questions removed from future work.
+      responses:
+        "200":
+          description: The edits the server kept.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  edited:
+                    type: object
+                    additionalProperties: {type: string}
+                  dismissed:
+                    type: array
+                    items: {type: string}
+        "400":
+          description: The request body is not valid JSON.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: No such job for this caller, or the job has no report yet.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
   /v1/research/{id}/plan:
     patch:
       summary: Replace the plan of a job awaiting review.

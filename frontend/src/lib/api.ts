@@ -119,6 +119,10 @@ export type ResearchTurnPayload = {
     note: string;
   }[];
   open_questions?: string[];
+  /** A reader's rewrite of an open question, keyed by the original text. */
+  open_questions_edited?: Record<string, string>;
+  /** Open questions a reader removed from future work. */
+  open_questions_dismissed?: string[];
   exports?: Record<string, string>;
   failed?: boolean;
   scoped?: boolean;

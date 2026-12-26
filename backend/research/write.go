@@ -224,6 +224,12 @@ type ReportStore interface {
 	LatestReport(ctx context.Context, jobID uuid.UUID) (report.Report, error)
 }
 
+// OpenQuestionStore is the extra capability the continue panel needs. A store
+// without it still writes reports; only saving a reader's question edits needs it.
+type OpenQuestionStore interface {
+	SetReportOpenQuestions(ctx context.Context, jobID uuid.UUID, edited, dismissed []byte) error
+}
+
 func evidenceBlock(ctx context.Context, rows []store.EvidenceRow, d WriteDeps) string {
 	var b strings.Builder
 	firstByDoc := make(map[int64]int64, len(rows))

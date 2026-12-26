@@ -294,16 +294,18 @@ func planSummary(question string, plan Plan) string {
 
 // reportPayload is what the chat view renders for the finished report.
 type reportPayload struct {
-	JobID          string                 `json:"job_id"`
-	Partial        bool                   `json:"partial"`
-	Unanswered     []string               `json:"unanswered,omitempty"`
-	Summary        string                 `json:"summary"`
-	Sections       []reportSectionPayload `json:"sections"`
-	Synthesis      []reportBlockPayload   `json:"synthesis"`
-	Contradictions []reportContradiction  `json:"contradictions"`
-	Glossary       []report.GlossaryEntry `json:"glossary,omitempty"`
-	OpenQuestions  []string               `json:"open_questions"`
-	Exports        map[string]string      `json:"exports"`
+	JobID                  string                 `json:"job_id"`
+	Partial                bool                   `json:"partial"`
+	Unanswered             []string               `json:"unanswered,omitempty"`
+	Summary                string                 `json:"summary"`
+	Sections               []reportSectionPayload `json:"sections"`
+	Synthesis              []reportBlockPayload   `json:"synthesis"`
+	Contradictions         []reportContradiction  `json:"contradictions"`
+	Glossary               []report.GlossaryEntry `json:"glossary,omitempty"`
+	OpenQuestions          []string               `json:"open_questions"`
+	OpenQuestionsEdited    map[string]string      `json:"open_questions_edited,omitempty"`
+	OpenQuestionsDismissed []string               `json:"open_questions_dismissed,omitempty"`
+	Exports                map[string]string      `json:"exports"`
 	// Method and Works are what a follow-up inherits. They are true forever once the
 	// report is written, so the follow-up panel reads them here rather than fetching
 	// the job it is continuing.
@@ -372,8 +374,10 @@ func (s *Service) reportTurn(ctx context.Context, job store.ResearchJob, rep rep
 		JobID: job.ID.String(), Partial: rep.Partial, Unanswered: rep.Unanswered,
 		Revision: job.ReviewRounds + 1,
 		Summary:  rep.Summary, OpenQuestions: rep.OpenQuestions,
-		Glossary: rep.Glossary,
-		Method:   job.Method,
+		OpenQuestionsEdited:    rep.OpenQuestionsEdited,
+		OpenQuestionsDismissed: rep.OpenQuestionsDismissed,
+		Glossary:               rep.Glossary,
+		Method:                 job.Method,
 		Exports: map[string]string{
 			"markdown": fmt.Sprintf("/v1/research/%s/export.md", job.ID),
 			"html":     fmt.Sprintf("/v1/research/%s/export.html", job.ID),
@@ -477,16 +481,18 @@ func shiftReportFootnotes(payload reportPayload, offset int) reportPayload {
 	}
 	out := reportPayload{
 		JobID: payload.JobID, Partial: payload.Partial, Unanswered: payload.Unanswered,
-		Summary:        shiftMarkers(payload.Summary, offset),
-		OpenQuestions:  payload.OpenQuestions,
-		Glossary:       payload.Glossary,
-		Exports:        payload.Exports,
-		Method:         payload.Method,
-		Works:          payload.Works,
-		Continues:      payload.Continues,
-		Sections:       make([]reportSectionPayload, 0, len(payload.Sections)),
-		Synthesis:      make([]reportBlockPayload, 0, len(payload.Synthesis)),
-		Contradictions: make([]reportContradiction, 0, len(payload.Contradictions)),
+		Summary:                shiftMarkers(payload.Summary, offset),
+		OpenQuestions:          payload.OpenQuestions,
+		OpenQuestionsEdited:    payload.OpenQuestionsEdited,
+		OpenQuestionsDismissed: payload.OpenQuestionsDismissed,
+		Glossary:               payload.Glossary,
+		Exports:                payload.Exports,
+		Method:                 payload.Method,
+		Works:                  payload.Works,
+		Continues:              payload.Continues,
+		Sections:               make([]reportSectionPayload, 0, len(payload.Sections)),
+		Synthesis:              make([]reportBlockPayload, 0, len(payload.Synthesis)),
+		Contradictions:         make([]reportContradiction, 0, len(payload.Contradictions)),
 	}
 	for _, section := range payload.Sections {
 		blocks := make([]reportBlockPayload, 0, len(section.Blocks))

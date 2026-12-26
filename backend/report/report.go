@@ -206,9 +206,11 @@ type Report struct {
 	// narrower question than the one that was asked.
 	Unanswered []string
 	// SearchTrail is what a simple-retrieval answer actually searched, in order.
-	SearchTrail []SearchTrailEntry
-	GeneratedAt time.Time
-	Scope       *Scope
+	SearchTrail            []SearchTrailEntry
+	OpenQuestionsEdited    map[string]string
+	OpenQuestionsDismissed []string
+	GeneratedAt            time.Time
+	Scope                  *Scope
 }
 
 // SearchTrailEntry is one query a simple-retrieval answer ran and what it returned.

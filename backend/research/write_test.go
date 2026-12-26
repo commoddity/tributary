@@ -2,6 +2,7 @@ package research
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -246,6 +247,12 @@ func (m *reportMem) SaveReport(_ context.Context, _ uuid.UUID, _ int, rep report
 
 func (m *reportMem) LatestReport(context.Context, uuid.UUID) (report.Report, error) {
 	return m.last, nil
+}
+
+func (m *reportMem) SetReportOpenQuestions(_ context.Context, _ uuid.UUID, edited, dismissed []byte) error {
+	_ = json.Unmarshal(edited, &m.last.OpenQuestionsEdited)
+	_ = json.Unmarshal(dismissed, &m.last.OpenQuestionsDismissed)
+	return nil
 }
 
 // requestModel records the request and answers with a fixed text.

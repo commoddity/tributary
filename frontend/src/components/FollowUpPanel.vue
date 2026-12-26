@@ -20,6 +20,10 @@ const props = withDefaults(
     method?: string
     /** sections let a timeline name each side of a disagreement by its period. */
     sections?: ReportSection[]
+    /** editedQuestions maps an original open question to the reader's rewrite. */
+    editedQuestions?: Record<string, string>
+    /** dismissedQuestions lists the questions removed from future work. */
+    dismissedQuestions?: string[]
     /** aims is the shared staged follow-up aims, lifted to the view from the report cards. */
     aims?: string[]
     /** citations are the newest report's citations, so claim markers resolve. */
@@ -62,6 +66,8 @@ const emit = defineEmits<{
   (e: 'browse-works'): void
   /** Save and close closes the panel, keeping the staged aims and focus works. */
   (e: 'save-close'): void
+  (e: 'edit-question', from: string, to: string): void
+  (e: 'dismiss-question', question: string): void
 }>()
 
 const expanded = ref(props.open)
@@ -184,7 +190,11 @@ function setFocusOnly(value: boolean) {
         :sections="sections"
         :staged-aims="aims"
         :aim-limit="AIMS_MAX"
+        :edited-questions="editedQuestions"
+        :dismissed-questions="dismissedQuestions"
         @toggle-aim="toggleAim"
+        @edit-question="(from, to) => emit('edit-question', from, to)"
+        @dismiss-question="(question) => emit('dismiss-question', question)"
         @open="(citation) => emit('open-citation', citation)"
       />
 

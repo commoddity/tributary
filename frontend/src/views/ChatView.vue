@@ -80,6 +80,10 @@ const {
   confirmSwitchMethod,
   continueDockDisabled,
   continueSidebarOpen,
+  editedQuestions,
+  dismissedQuestions,
+  editOpenQuestion,
+  dismissOpenQuestion,
   conversationId,
   conversationSources,
   conversations,
@@ -777,6 +781,10 @@ const {
             :sections="followUpReport?.sections ?? []"
             :contradictions="reportGaps"
             :open-questions="stillOpen"
+            :edited-questions="editedQuestions"
+            :dismissed-questions="dismissedQuestions"
+            @edit-question="editOpenQuestion"
+            @dismiss-question="dismissOpenQuestion"
             :aims="aims"
             :citations="reportCitations"
             :focus-works="focusWorks"
