@@ -421,3 +421,44 @@ func TestTheReportTurnAndTheFinalReportAgree(t *testing.T) {
 		t.Fatalf("final = %q, want the newest revision", final.Summary)
 	}
 }
+
+func TestTheSearchTrailRoundTripsThroughTheReport(t *testing.T) {
+	ctx := context.Background()
+	st := testStore
+	restore := allowUsage(t, st)
+	defer restore()
+	owner := "search-trail-" + uuid.NewString()
+	t.Cleanup(func() {
+		_, _ = st.ExecForTest(ctx, "DELETE FROM usage_reservations WHERE subject = $1", owner)
+		_, _ = st.ExecForTest(ctx, "DELETE FROM conversations WHERE owner_subject = $1", owner)
+	})
+
+	job, err := st.CreateResearchJob(ctx, owner, "q", "simple-retrieval", uuid.Nil, nil, 1, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := report.Report{
+		Summary: "no passage answered",
+		SearchTrail: []report.SearchTrailEntry{
+			{Query: "framing effects on belief", Hits: 4, Kept: 0, Source: "rewrite"},
+			{Query: "prior beliefs and wartime cues", Hits: 2, Kept: 1, Source: "retry"},
+		},
+	}
+	if err := st.SaveReport(ctx, job.ID, 1, saved, "", ""); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+
+	got, err := st.LatestReport(ctx, job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.SearchTrail) != 2 {
+		t.Fatalf("trail = %+v, want the two entries it was saved with", got.SearchTrail)
+	}
+	if got.SearchTrail[0].Query != "framing effects on belief" || got.SearchTrail[0].Hits != 4 {
+		t.Fatalf("first entry = %+v", got.SearchTrail[0])
+	}
+	if got.SearchTrail[1].Source != "retry" || got.SearchTrail[1].Kept != 1 {
+		t.Fatalf("second entry = %+v", got.SearchTrail[1])
+	}
+}
