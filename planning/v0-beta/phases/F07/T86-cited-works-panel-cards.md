@@ -1,6 +1,6 @@
 # T86 — Cited works panel cards
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F07
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T85
@@ -27,36 +27,38 @@ inside its collapsible body so collapsing leaves only the method colour strip.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-24 | created | — | Pending | stub from the confirmed F07 intent | |
 | 2026-12-26 | planned | Pending | Planned | execution plan for the card, the modal and the moved trigger | |
+| 2026-12-26 | started | Planned | InProgress | executing the plan | |
+| 2026-12-26 | completed | InProgress | Done | verify green; card, grouped frosted modal, moved pinned trigger | |
 
 ## Requirements
 
-- [ ] Extract one shared narrow bordered work card component (condensed Item Header:
+- [x] Extract one shared narrow bordered work card component (condensed Item Header:
       type badge, title, author, publication, date; absent fields omitted, no reserved
       space) and use it in both the report's `Cited N works` panel and the Sources
       modal; the whole card is clickable/keyboard-accessible and opens the work in the
       right-side reader panel via the existing `openSource`/reader route path.
-- [ ] Extract/standardise one shared source-trigger button component and style across
+- [x] Extract/standardise one shared source-trigger button component and style across
       the research view (same pill border, icon and uppercase label treatment as the
       current `SourcesButton.vue`) used by every entry point that opens the Sources
       modal, so the modal and the way to open it are consistent across the app.
-- [ ] `frontend/src/components/CitedAnswer.vue` replaces its plain bullet list in
+- [x] `frontend/src/components/CitedAnswer.vue` replaces its plain bullet list in
       `[data-testid="works-read"]` with the shared source-trigger button (adapted
       `Cited N works` label/count) that opens the shared Sources modal instead of an
       inline `<details>` expansion; no inline card list remains there.
-- [ ] `frontend/src/components/SourcesModal.vue` becomes a dark frosted-glass modal
+- [x] `frontend/src/components/SourcesModal.vue` becomes a dark frosted-glass modal
       with fully opaque work cards (space around and between cards stays frosted
       glass), grouped Books at the top and Articles below while preserving citation
       order and each work's `[n]` `CitationPopover` passage triggers; clicking a card
       opens the work in the reader.
-- [ ] The modal header combines the thread question/topic title line with a stats
+- [x] The modal header combines the thread question/topic title line with a stats
       summary: total works, kind breakdown, publication date range and unique author
       count.
-- [ ] In `frontend/src/components/PinnedQuestion.vue`, the `View all Sources` button
+- [x] In `frontend/src/components/PinnedQuestion.vue`, the `View all Sources` button
       moves inside the collapsible question body so when the panel is collapsed all
       that remains visible is the method colour strip; it uses the shared
       source-trigger style and opens the same Sources modal. Absent fields and missing
       `document_id` are handled gracefully.
-- [ ] Component tests cover the shared card, condensed metadata rows and omitted
+- [x] Component tests cover the shared card, condensed metadata rows and omitted
       fields, narrow bordered opaque styling over the frosted modal, Books/Articles
       grouping, passage popovers, click-to-open reader, modal header summary, the
       shared source-trigger button style used by every modal entry point, `Cited N
@@ -202,7 +204,39 @@ Binding choices:
 
 | S | Subject | SHA |
 | --- | ------- | --- |
-| 1 | V0B F07 T86 S1 Add the narrow cited-work card. | — |
-| 2 | V0B F07 T86 S2 Open the sources modal from the cited works panel. | — |
-| 3 | V0B F07 T86 S3 Rebuild the sources modal over frosted glass. | — |
+| 1 | V0B F07 T86 S1 Add the narrow cited-work card. | 31719e28 |
+| 2 | V0B F07 T86 S2 Open the sources modal from the cited works panel. | fcf26af6 |
+| 3 | V0B F07 T86 S3 Rebuild the sources modal over frosted glass. | 7272a4a9 |
 | 4 | V0B F07 T86 S4 Record close-out for the cited works cards. | — |
+
+## Files Modified
+
+- `frontend/src/components/WorkCard.vue` (new), `WorkCard.test.ts` (new)
+- `frontend/src/lib/source-stats.ts` (new), `source-stats.test.ts` (new)
+- `frontend/src/components/SourcesButton.vue` (`variant`), `CitedAnswer.vue`, `CitedAnswer.test.ts`
+- `frontend/src/components/SourcesModal.vue`, `SourcesModal.test.ts`
+- `frontend/src/components/PinnedQuestion.vue`, `PinnedQuestion.test.ts`
+- `frontend/src/components/ResearchReportMessage.vue`, `frontend/src/views/ChatView.vue`
+
+## Learnings
+
+- A card that is itself clickable and contains the `[n]` popover buttons must be a
+  `role="button"` div with the inner triggers' container stopping `click`/`keydown`;
+  a real `<button>` cannot legally contain the popover buttons and the inner click
+  bubbles to the card.
+- `SourcesModal.test.ts` selected passage triggers by `[data-testid="source-work-numbers"] button`;
+  the rebuild had to keep that wrapper span around the slot or the existing selectors
+  silently found nothing.
+- The pinned question's comment argued for keeping the sources button outside the fold;
+  reversing a documented decision means deleting the comment in the same diff, or the
+  next reader re-litigates it.
+
+## Manual test
+
+1. `cd frontend && corepack yarn dev`, sign in, open a conversation with a completed research report.
+2. Click the "Cited N works" button at the top of the report. Success: a dark frosted modal opens, headed by the thread question and a line reading e.g. "7 works · 5 books, 2 articles · 1912–1950 · 6 authors".
+3. Success: works appear as narrow bordered opaque cards, Books above Articles, each card showing badge, title, author, publication and date, with its `[n]` passage links.
+4. Click a card. Success: the modal closes and the work opens in the right reader panel on the Read tab.
+5. Click a `[n]` inside a card. Success: the citation popover opens over the modal without closing it.
+6. Collapse the pinned question at the top of the chat. Success: only the method colour strip remains; expanding it shows the question and the "View all Sources (N)" button again.
+7. Click "View all Sources (N)" in the pinned question. Success: the same modal opens.
