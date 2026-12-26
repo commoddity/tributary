@@ -266,6 +266,35 @@ describe('CitationPopover', () => {
     wrapper.unmount()
   })
 
+  it('never lets the passage cover the action row', async () => {
+    setToken('dev')
+    stubFetch()
+    const wrapper = mount(CitationPopover, {
+      props: { citation, label: '[5]' },
+      attachTo: document.body,
+    })
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+
+    const card = document.body.querySelector('[data-testid="citation-panel"]') as HTMLElement
+    const actions = card.querySelector('[data-testid="citation-actions"]') as HTMLElement
+    const passage = card.querySelector('[data-testid="citation-passage"]') as HTMLElement
+    expect(actions).not.toBeNull()
+    expect(passage).not.toBeNull()
+
+    const actionsBottom = actions.getBoundingClientRect().bottom
+    const passageTop = passage.getBoundingClientRect().top
+    expect(passageTop).toBeGreaterThanOrEqual(actionsBottom)
+
+    const grip = card.querySelector('[data-testid="citation-passage-grip"]') as HTMLElement
+    grip.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+    await flushPromises()
+    expect(passage.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      actions.getBoundingClientRect().bottom,
+    )
+    wrapper.unmount()
+  })
+
   it('cannot expand past the passage content, and caps a long one', async () => {
     setToken('dev')
     stubFetch()

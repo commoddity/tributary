@@ -91,17 +91,32 @@ const PASSAGE_CAP = 640
 const passageScroller = ref<HTMLElement | null>(null)
 const passageContent = ref(0)
 const passageHeight = ref(320)
+/** room is how much height the panel has left for the passage after its own header. */
+const room = ref(0)
 
-/** passageMax is the content's own height, so a short excerpt cannot be over-expanded. */
+/** passageMax never exceeds the panel's own space, so the passage cannot cover the actions. */
 const passageMax = computed(() => {
-  const cap = Math.min(PASSAGE_CAP, Math.round(window.innerHeight * 0.6))
+  const viewportCap = Math.min(PASSAGE_CAP, Math.round(window.innerHeight * 0.6))
+  const available = room.value > 0 ? room.value : viewportCap
+  const cap = Math.max(PASSAGE_MIN, Math.min(viewportCap, available))
   if (passageContent.value === 0) return cap
   return Math.max(PASSAGE_MIN, Math.min(cap, passageContent.value))
 })
 
+const passageBlock = ref<HTMLElement | null>(null)
+
 async function measurePassage() {
   await nextTick()
   const el = passageScroller.value
+  const panel = passageBlock.value?.parentElement?.parentElement ?? null
+  if (panel !== null) {
+    const used = Array.from(panel.children)
+      .filter((child) => child !== passageBlock.value)
+      .reduce((total, child) => total + child.getBoundingClientRect().height, 0)
+    const grip = passageBlock.value?.querySelector('[data-testid="citation-passage-grip"]')
+    const gripHeight = grip instanceof HTMLElement ? grip.getBoundingClientRect().height : 0
+    room.value = Math.max(0, panel.getBoundingClientRect().height - used - gripHeight)
+  }
   if (el === null) {
     passageContent.value = 0
     return
@@ -316,7 +331,7 @@ function requestDownload() {
           </ItemHeader>
         </div>
 
-        <div v-if="hasPassage" class="bg-popover flex min-h-0 shrink-0 flex-col border-t">
+        <div v-if="hasPassage" ref="passageBlock" class="bg-popover flex min-h-0 shrink-0 flex-col border-t">
         <div
           ref="passageScroller"
           class="min-h-0 overflow-y-auto px-4"
