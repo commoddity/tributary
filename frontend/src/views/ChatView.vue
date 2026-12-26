@@ -326,7 +326,7 @@ const {
         <div
           v-if="!transcriptAtTop && !transcriptAtHead"
           aria-hidden="true"
-          class="plan-scroll-fade-down pointer-events-none absolute inset-x-0 top-0 z-10 h-16"
+          class="plan-scroll-fade-down pointer-events-none absolute inset-x-0 top-0 z-10 h-8"
           data-testid="transcript-fade-top"
         />
         <!-- A thread opens at its newest turn, instantly-ish; the empty state does not
@@ -671,7 +671,7 @@ const {
         <div
           v-if="!transcriptAtBottom"
           aria-hidden="true"
-          class="plan-scroll-fade-up pointer-events-none absolute inset-x-0 bottom-0 z-10 h-16"
+          class="plan-scroll-fade-up pointer-events-none absolute inset-x-0 bottom-0 z-10 h-8"
           data-testid="transcript-fade-bottom"
         />
       </div>
@@ -682,7 +682,7 @@ const {
            composer while it is open, so that dock rises above the blur with the header. -->
       <div
         v-if="messages.length > 0"
-        class="relative mx-auto mt-2 w-full max-w-[55rem] shrink-0 px-4 pt-1 pb-4"
+        class="relative mx-auto w-full max-w-[55rem] shrink-0 px-4 pt-1 pb-4"
         :class="dockOpen ? 'z-40' : 'z-20'"
         :style="dockOpen && sourceOpen && (dockContext === 'continue' || dockContext === 'setup')
           ? { '--continue-overlay-right': `${sideWidth('right')}px` }
