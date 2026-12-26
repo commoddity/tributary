@@ -50,13 +50,67 @@ function scrollToTop() {
 
 /** pinElementTop positions the scroller so `target` sits at its top edge,
  * keeping the view fixed on that element while content below resizes. */
-/** scrollToAnchor moves the transcript to an element by id, releasing the stick lock first. */
-function scrollToAnchor(id: string): boolean {
+const ANCHOR_TOP_CLEARANCE_PX = 40
+const ANCHOR_EASE_MS = 520
+
+let anchorFrame: number | undefined
+
+function easeInOut(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  )
+}
+
+/** glideTo eases the scroller to `top` on an ease-in-out curve. The platform's
+ * `behavior: 'smooth'` uses its own curve, which reads as a snap-and-stop here. */
+function glideTo(scroller: HTMLElement, top: number) {
+  if (anchorFrame !== undefined && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(anchorFrame)
+    anchorFrame = undefined
+  }
+  if (prefersReducedMotion() || typeof requestAnimationFrame !== 'function') {
+    scroller.scrollTop = top
+    return
+  }
+  const from = scroller.scrollTop
+  const distance = top - from
+  if (Math.abs(distance) < 1) {
+    scroller.scrollTop = top
+    return
+  }
+  const started = performance.now()
+  const tick = (now: number) => {
+    const progress = Math.min(1, (now - started) / ANCHOR_EASE_MS)
+    scroller.scrollTop = from + distance * easeInOut(progress)
+    if (progress < 1) {
+      anchorFrame = requestAnimationFrame(tick)
+      return
+    }
+    anchorFrame = undefined
+  }
+  anchorFrame = requestAnimationFrame(tick)
+}
+
+/** scrollToAnchor eases the transcript to an element by id, leaving enough clearance
+ * that the target's top border lands below the transcript's top fade (32px) rather
+ * than inside it, where it would read as dimmed rather than drawn. */
+function scrollToAnchor(id: string, behavior: 'smooth' | 'instant' = 'smooth'): boolean {
   const scroller = scrollRef.value
   const target = scroller?.querySelector<HTMLElement>(`[id="${id}"]`) ?? document.getElementById(id)
   if (!scroller || target === null) return false
   stopScroll()
-  scroller.scrollTop = theHeadScrollTop(target)
+  const top = Math.max(0, theHeadScrollTop(target) - ANCHOR_TOP_CLEARANCE_PX)
+  if (behavior === 'instant') {
+    scroller.scrollTop = top
+    return true
+  }
+  glideTo(scroller, top)
   return true
 }
 
@@ -314,6 +368,10 @@ function attach() {
 watch([scrollRef, contentRef], attach, { immediate: true })
 
 onBeforeUnmount(() => {
+  if (anchorFrame !== undefined && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(anchorFrame)
+    anchorFrame = undefined
+  }
   clearHoldTimers()
   removeScroll?.()
   removeLock?.()

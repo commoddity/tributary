@@ -59,7 +59,7 @@ type FlowApi = {
   pauseAutoScroll: () => void
   holdAutoScroll: () => void
   releaseAutoScroll: () => void
-  scrollToAnchor: (id: string) => boolean
+  scrollToAnchor: (id: string, behavior?: 'smooth' | 'instant') => boolean
 }
 
 class TriggerableResizeObserver extends ResizeObserverStub {
@@ -162,12 +162,56 @@ describe('TranscriptEdges scroll helpers', () => {
     const api = wrapper.vm as unknown as FlowApi
 
     stopScroll.mockClear()
-    expect(api.scrollToAnchor('phase-job-1-report')).toBe(true)
+    expect(api.scrollToAnchor('phase-job-1-report', 'instant')).toBe(true)
     expect(stopScroll).toHaveBeenCalled()
     expect(scroller.scrollTop).toBeGreaterThan(0)
 
     expect(api.scrollToAnchor('phase-missing')).toBe(false)
     wrapper.unmount()
+  })
+
+  it('lands an anchor clear of the transcript top fade, not under it', () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+    setScroll(0)
+    const target = document.createElement('section')
+    target.id = 'phase-job-1-report'
+    target.getBoundingClientRect = () => rect(900, 1300)
+    scroller.appendChild(target)
+
+    const wrapper = mount(TranscriptEdges)
+    const api = wrapper.vm as unknown as FlowApi
+
+    api.scrollToAnchor('phase-job-1-report', 'instant')
+    expect(scroller.scrollTop).toBe(900 - 40)
+    wrapper.unmount()
+  })
+
+  it('eases an anchor scroll instead of assigning the final position at once', () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+    setScroll(0)
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      frames.push(cb)
+      return frames.length
+    })
+    vi.stubGlobal('cancelAnimationFrame', () => {})
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    const target = document.createElement('section')
+    target.id = 'phase-job-1-report'
+    target.getBoundingClientRect = () => rect(900, 1300)
+    scroller.appendChild(target)
+
+    const wrapper = mount(TranscriptEdges)
+    const api = wrapper.vm as unknown as FlowApi
+
+    expect(api.scrollToAnchor('phase-job-1-report')).toBe(true)
+    expect(frames.length).toBeGreaterThan(0)
+    expect(scroller.scrollTop).toBe(0)
+
+    frames[0]!(performance.now() + 1000)
+    expect(scroller.scrollTop).toBeGreaterThan(0)
+    wrapper.unmount()
+    vi.unstubAllGlobals()
   })
 
   it('re-stops stick-to-bottom on content resizes while scroll is held', () => {
