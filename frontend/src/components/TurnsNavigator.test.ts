@@ -67,12 +67,45 @@ describe('TurnsNavigator', () => {
       .toEqual(['phase-job-a-plan', 'phase-job-a-report', 'phase-job-b-plan', 'phase-job-b-report'])
   })
 
-  it('gives each line an accessible name for its tooltip', () => {
+  it('describes what each anchor actually opens', () => {
     anchor('phase-job-a-plan')
     anchor('phase-job-a-report')
-    const wrapper = mount(TurnsNavigator, { props: { turns: [turns[0]!] } })
+    const wrapper = mount(TurnsNavigator, {
+      props: {
+        turns: [
+          {
+            jobId: 'job-a',
+            question: 'What are the causes of the conflict in Sudan?',
+            summary: 'A struggle over state power and resources.',
+          },
+        ],
+      },
+    })
     const labels = wrapper.findAll('[data-testid="turns-navigator-line"]').map((line) => line.attributes('aria-label'))
-    expect(labels).toEqual(['Plan — turn 1', 'Report — turn 1'])
+    expect(labels[0]).toContain('The plan this turn proposed')
+    expect(labels[0]).toContain('What are the causes of the conflict in Sudan?')
+    expect(labels[1]).toContain('The report this turn wrote')
+    expect(labels[1]).toContain('A struggle over state power and resources.')
+  })
+
+  it('magnifies the hovered line and its neighbours, like a dock', async () => {
+    anchor('phase-job-a-plan')
+    anchor('phase-job-a-report')
+    const wrapper = mount(TurnsNavigator, {
+      props: { turns: [{ jobId: 'job-a' }, { jobId: 'job-b' }, { jobId: 'job-c' }] },
+    })
+    const line = (index: number) => wrapper.findAll('[data-testid="turns-navigator-line"]')[index]!
+    expect(line(2).attributes('style')).toContain('scale(1)')
+
+    await line(2).trigger('mouseenter')
+    expect(line(2).attributes('style')).toContain('scale(2.1)')
+    expect(line(1).attributes('style')).toContain('scale(1.55)')
+    expect(line(3).attributes('style')).toContain('scale(1.55)')
+    expect(line(0).attributes('style')).toContain('scale(1.2)')
+    expect(line(5).attributes('style')).toContain('scale(1)')
+
+    await line(2).trigger('mouseleave')
+    expect(line(2).attributes('style')).toContain('scale(1)')
   })
 
   it('renders no rail when there is nothing to navigate', () => {

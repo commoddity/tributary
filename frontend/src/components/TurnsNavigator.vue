@@ -5,8 +5,10 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 
 export type NavigatorTurn = {
   jobId: string
-  planTitle?: string
-  reportTitle?: string
+  /** question is what this turn asked, so its tooltip names the section it opens. */
+  question?: string
+  /** summary is what its report concluded, shown under the report line's tooltip. */
+  summary?: string
 }
 
 const props = defineProps<{
@@ -22,27 +24,61 @@ type Line = {
   phase: 'plan' | 'report'
   anchor: string
   label: string
+  detail: string
+}
+
+const SHORT_QUESTION = 120
+
+function clip(text: string, limit: number): string {
+  const trimmed = text.trim()
+  if (trimmed.length <= limit) return trimmed
+  return `${trimmed.slice(0, limit).trimEnd()}…`
 }
 
 const lines = computed<Line[]>(() => {
   const out: Line[] = []
   props.turns.forEach((turn, index) => {
     const n = index + 1
+    const question = (turn.question ?? '').trim()
+    const summary = (turn.summary ?? '').trim()
+    const shortQuestion = question === '' ? '' : clip(question, SHORT_QUESTION)
     out.push({
       jobId: turn.jobId,
       phase: 'plan',
       anchor: `phase-${turn.jobId}-plan`,
       label: `Plan — turn ${n}`,
+      detail:
+        shortQuestion === ''
+          ? 'The research plan this turn proposed, with its questions and focus works.'
+          : `The plan this turn proposed: ${shortQuestion}`,
     })
     out.push({
       jobId: turn.jobId,
       phase: 'report',
       anchor: `phase-${turn.jobId}-report`,
       label: `Report — turn ${n}`,
+      detail:
+        summary !== ''
+          ? `The report this turn wrote. It concluded: ${clip(summary, SHORT_QUESTION)}`
+          : shortQuestion === ''
+            ? 'The report this turn wrote from the passages it read.'
+            : `The report this turn wrote, answering: ${shortQuestion}`,
     })
   })
   return out
 })
+
+/** hovered is the line under the pointer, which the dock magnification centres on. */
+const hovered = ref(-1)
+
+function magnification(index: number): number {
+  if (hovered.value < 0) return 1
+  const distance = Math.abs(index - hovered.value)
+  if (distance === 0) return 2.1
+  if (distance === 1) return 1.55
+  if (distance === 2) return 1.2
+  return 1
+}
 
 const active = ref('')
 
@@ -118,21 +154,29 @@ onBeforeUnmount(() => {
       aria-label="Research turns"
       data-testid="turns-navigator"
     >
-      <Tooltip v-for="line in lines" :key="line.anchor">
+      <Tooltip v-for="(line, index) in lines" :key="line.anchor">
         <TooltipTrigger as-child>
           <button
             type="button"
-            class="hover:bg-foreground/40 focus-visible:ring-ring/50 h-2 w-9 shrink-0 rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none"
+            class="hover:bg-foreground/40 focus-visible:ring-ring/50 h-2 w-9 shrink-0 rounded-full transition-[transform,background-color] duration-150 ease-out will-change-transform focus-visible:ring-2 focus-visible:outline-none motion-reduce:transition-colors"
             :class="active === line.anchor ? 'bg-foreground' : 'bg-foreground/20'"
+            :style="{ transform: `scale(${magnification(index)})` }"
             :data-anchor="line.anchor"
             :data-active="active === line.anchor ? 'true' : 'false'"
-            :aria-label="line.label"
+            :aria-label="line.detail"
             :aria-current="active === line.anchor ? 'location' : undefined"
             data-testid="turns-navigator-line"
+            @mouseenter="hovered = index"
+            @mouseleave="hovered = -1"
+            @focus="hovered = index"
+            @blur="hovered = -1"
             @click="scrollTo(line)"
           />
         </TooltipTrigger>
-        <TooltipContent side="right">{{ line.label }}</TooltipContent>
+        <TooltipContent side="right" class="max-w-72">
+          <p class="leading-snug font-medium">{{ line.label }}</p>
+          <p class="text-background/70 text-xs leading-snug">{{ line.detail }}</p>
+        </TooltipContent>
       </Tooltip>
     </nav>
   </TooltipProvider>
