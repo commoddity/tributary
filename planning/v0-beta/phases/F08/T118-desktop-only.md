@@ -28,7 +28,8 @@ a frame of the desktop layout and a desktop never renders the notice.
 ## Requirements
 
 - [ ] A phone-sized viewport with a coarse pointer shows the notice and nothing else; the
-      session, the runtime and the branding are not fetched.
+      session and the runtime are not fetched. The branding is, because the notice shows
+      the instance's own wordmark.
 - [ ] A narrow desktop window (fine pointer) shows the app, unchanged.
 - [ ] Rotating a phone or resizing a desktop window switches the view without a reload.
 - [ ] The notice uses the instance's branding and the app's own tokens, and carries no
@@ -71,7 +72,7 @@ Key paths: `frontend/src/lib/desktop-only.ts` (new), `frontend/src/lib/desktop-o
 
 Invariants:
 - The check runs before the session and runtime fetches; a phone must not start a sign-in
-  redirect it cannot complete.
+  redirect it cannot complete. Branding loads first so the notice carries the wordmark.
 - A fine pointer always gets the app, whatever the width: a small laptop window is a
   desktop.
 - The notice is reachable by a screen reader (`role="status"`) and carries the wordmark.
@@ -122,3 +123,5 @@ Invariants:
 
 | S | Subject | SHA |
 | - | ------- | --- |
+| S1 | V0B F08 T118 S1 Decide a phone from its pointer and its width. | — |
+| S2 | V0B F08 T118 S2 Show a desktop-only notice instead of the app on a phone. | — |

@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 
 import ChatRuntimeBanner from '@/components/ChatRuntimeBanner.vue'
+import DesktopOnlyNotice from '@/components/DesktopOnlyNotice.vue'
 import Toast from '@/components/ui/toast/Toast.vue'
 import SignInView from '@/components/SignInView.vue'
 import { authGate } from '@/lib/auth-gate'
 import { loadBranding } from '@/lib/branding'
 import { getRuntime, type ChatRuntime } from '@/lib/api'
+import { phoneNow, watchPhoneViewport } from '@/lib/desktop-only'
 import { noticeFor } from '@/lib/errors'
 import { session } from '@/lib/session'
 import type { Auth } from '@/lib/session'
@@ -18,10 +20,15 @@ const runtimeError = ref('')
 const auth = ref<Auth | null>(null)
 const configured = ref(false)
 const ready = ref(false)
+const phone = ref(phoneNow(window.matchMedia.bind(window)))
+let stopPhoneWatch: (() => void) | null = null
 
 // Sign-in completes on the API, not here: the callback path belongs to the Go
 // service, so the shell has no route to special-case and no code to exchange.
 const view = computed(() => {
+  if (phone.value) {
+    return 'desktop-only'
+  }
   if (!ready.value) {
     return 'loading'
   }
@@ -44,11 +51,23 @@ const chromeProps = computed(() => ({
 
 onMounted(() => {
   void loadBranding()
+  stopPhoneWatch = watchPhoneViewport(window.matchMedia.bind(window), (isPhone) => {
+    phone.value = isPhone
+  })
+  if (phone.value) {
+    ready.value = true
+    return
+  }
   void (async () => {
     auth.value = await session()
     configured.value = auth.value !== null
     ready.value = true
   })()
+})
+
+onUnmounted(() => {
+  stopPhoneWatch?.()
+  stopPhoneWatch = null
 })
 
 // Load the runtime whenever the app becomes visible, not only at mount: signing
@@ -128,7 +147,9 @@ async function signOut() {
 
 <template>
   <div class="flex h-dvh flex-col">
-    <p v-if="view === 'loading'" class="text-muted-foreground px-3 py-6 text-sm" role="status">Loading…</p>
+    <DesktopOnlyNotice v-if="view === 'desktop-only'" />
+
+    <p v-else-if="view === 'loading'" class="text-muted-foreground px-3 py-6 text-sm" role="status">Loading…</p>
 
     <main v-else-if="view === 'unconfigured'" class="mx-auto max-w-md px-4 py-16 text-sm" role="status">
       <p class="font-medium">Sign-in is not configured.</p>
