@@ -28,6 +28,7 @@ type SiteMeta struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	ImagePath   string `json:"image_path"`
+	Indexable   bool   `json:"indexable"`
 }
 
 // MetaFor resolves the served identity from a stored branding row, or from the
@@ -37,6 +38,7 @@ func MetaFor(b store.InstanceBranding) SiteMeta {
 		Name:        strings.TrimSpace(b.SiteName),
 		Description: strings.TrimSpace(b.SiteDescription),
 		ImagePath:   "/v1/branding/favicon",
+		Indexable:   b.Indexable,
 	}
 	if meta.Name == "" {
 		meta.Name = DefaultSiteName
@@ -62,4 +64,14 @@ func ValidateSiteText(name, description string) error {
 		return errTooLong("site description", MaxSiteDescriptionChars)
 	}
 	return nil
+}
+
+// RobotsFor is the body of robots.txt. A non-indexable instance refuses every
+// path rather than listing a few: a partial list still lets a crawler walk the
+// rest, and a beta instance is meant to be unfindable.
+func RobotsFor(indexable bool) string {
+	if indexable {
+		return "User-agent: *\nAllow: /\n"
+	}
+	return "User-agent: *\nDisallow: /\n"
 }

@@ -133,6 +133,7 @@ type InstanceBranding struct {
 	SiteDescription    string
 	OgImage            []byte
 	OgContentType      pgtype.Text
+	Indexable          bool
 }
 
 type Message struct {

@@ -68,6 +68,7 @@ type Handlers struct {
 	PublicFavicon http.Handler
 	PublicMeta    http.Handler
 	PublicOGImage http.Handler
+	PublicRobots  http.Handler
 	PutAdmin      http.Handler
 	DelAdmin      http.Handler
 }
@@ -84,6 +85,7 @@ func New(d Deps) Handlers {
 		PublicFavicon: http.HandlerFunc(h.getFavicon),
 		PublicMeta:    http.HandlerFunc(h.getMeta),
 		PublicOGImage: http.HandlerFunc(h.getOGImage),
+		PublicRobots:  http.HandlerFunc(h.getRobots),
 		PutAdmin:      http.HandlerFunc(h.putLogo),
 		DelAdmin:      http.HandlerFunc(h.deleteLogo),
 	}
@@ -96,6 +98,7 @@ type uploadBody struct {
 	OGImage         *string `json:"og_image"`
 	SiteName        *string `json:"site_name"`
 	SiteDescription *string `json:"site_description"`
+	Indexable       *bool   `json:"indexable"`
 }
 
 const maxUploadBodyBytes = 3 * MaxLogoBytes * 2
@@ -170,6 +173,15 @@ func (h *handler) getOGImage(w http.ResponseWriter, r *http.Request) {
 	writeImage(w, "image/svg+xml", defaultFavicon)
 }
 
+func (h *handler) getRobots(w http.ResponseWriter, r *http.Request) {
+	b := h.readBranding(r.Context())
+	body := RobotsFor(b.Indexable)
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(body))
+}
+
 func (h *handler) readBranding(ctx context.Context) store.InstanceBranding {
 	if h.store == nil {
 		return store.InstanceBranding{}
@@ -206,7 +218,8 @@ func (h *handler) putLogo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.FullLogo == nil && body.IconLogo == nil && body.FaviconLogo == nil &&
-		body.OGImage == nil && body.SiteName == nil && body.SiteDescription == nil {
+		body.OGImage == nil && body.SiteName == nil && body.SiteDescription == nil &&
+		body.Indexable == nil {
 		writeError(w, http.StatusBadRequest, "invalid_body", "send at least one branding field")
 		return
 	}
@@ -264,6 +277,9 @@ func (h *handler) putLogo(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.SiteDescription != nil {
 		next.SiteDescription = strings.TrimSpace(*body.SiteDescription)
+	}
+	if body.Indexable != nil {
+		next.Indexable = *body.Indexable
 	}
 	if err := h.store.SaveInstanceBranding(r.Context(), next); err != nil {
 		h.log.ErrorContext(r.Context(), "branding", "outcome", "error", "operation", "save_logo", "error_class", "internal")

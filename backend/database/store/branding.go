@@ -28,6 +28,7 @@ type InstanceBranding struct {
 	OGImage         *BrandingLogo
 	SiteName        string
 	SiteDescription string
+	Indexable       bool
 	UpdatedAt       time.Time
 }
 
@@ -45,6 +46,7 @@ func (s *Store) GetInstanceBranding(ctx context.Context) (InstanceBranding, erro
 		Icon:            BrandingLogo{Data: row.IconLogo, ContentType: row.IconContentType},
 		SiteName:        row.SiteName,
 		SiteDescription: row.SiteDescription,
+		Indexable:       row.Indexable,
 		UpdatedAt:       row.UpdatedAt.Time,
 	}
 	if len(row.FaviconLogo) > 0 && row.FaviconContentType.Valid {
@@ -67,6 +69,7 @@ func (s *Store) SaveInstanceBranding(ctx context.Context, b InstanceBranding) er
 		IconContentType: b.Icon.ContentType,
 		SiteName:        b.SiteName,
 		SiteDescription: b.SiteDescription,
+		Indexable:       b.Indexable,
 	}
 	if b.Favicon != nil {
 		params.FaviconLogo = b.Favicon.Data

@@ -124,6 +124,7 @@ erDiagram
         string site_description
         string og_image
         string og_content_type
+        boolean indexable
     }
     message_citations {
         string message_id PK, FK

@@ -201,3 +201,75 @@ func TestSiteNameIsTrimmed(t *testing.T) {
 		t.Fatalf("site name = %q, want it trimmed", st.saved.SiteName)
 	}
 }
+
+func TestRobotsRefusesEveryPathWhenNotIndexable(t *testing.T) {
+	srv := newServer(t, &fakeStore{empty: true})
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/robots.txt", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "Disallow: /") {
+		t.Fatalf("robots.txt does not refuse every path:\n%s", body)
+	}
+	if strings.Contains(body, "Allow: /") {
+		t.Fatalf("robots.txt still allows a path:\n%s", body)
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/plain") {
+		t.Fatalf("content type = %q", ct)
+	}
+}
+
+func TestRobotsAllowsEverythingWhenIndexable(t *testing.T) {
+	st := &fakeStore{saved: &store.InstanceBranding{
+		Full:      store.BrandingLogo{Data: pngBytes(), ContentType: "image/png"},
+		Icon:      store.BrandingLogo{Data: []byte(monochromeSVG), ContentType: "image/svg+xml"},
+		Indexable: true,
+	}}
+	srv := newServer(t, st)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/robots.txt", nil))
+	if !strings.Contains(rec.Body.String(), "Allow: /") {
+		t.Fatalf("an indexable instance still refuses:\n%s", rec.Body.String())
+	}
+}
+
+func TestMetaReportsTheIndexableSetting(t *testing.T) {
+	srv := newServer(t, &fakeStore{empty: true})
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/branding/meta", nil))
+	var body struct {
+		Indexable bool `json:"indexable"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Indexable {
+		t.Fatal("a fresh instance reports itself as indexable")
+	}
+}
+
+func TestBrandingTogglesIndexable(t *testing.T) {
+	st := &fakeStore{saved: &store.InstanceBranding{
+		Full: store.BrandingLogo{Data: pngBytes(), ContentType: "image/png"},
+		Icon: store.BrandingLogo{Data: []byte(monochromeSVG), ContentType: "image/svg+xml"},
+	}}
+	srv := newServer(t, st)
+
+	body, _ := json.Marshal(map[string]any{"indexable": true})
+	req := httptest.NewRequest(http.MethodPut, "/v1/admin/branding/logo", strings.NewReader(string(body)))
+	req.Header.Set("Authorization", "Bearer admin-token")
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
+	}
+	if !st.saved.Indexable {
+		t.Fatal("the indexable setting was not stored")
+	}
+	if st.saved.Full.ContentType != "image/png" {
+		t.Fatalf("toggling the setting dropped the logo: %q", st.saved.Full.ContentType)
+	}
+}

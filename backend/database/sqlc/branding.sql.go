@@ -24,7 +24,7 @@ func (q *Queries) DeleteInstanceBranding(ctx context.Context) error {
 const getInstanceBranding = `-- name: GetInstanceBranding :one
 SELECT id, full_logo, full_content_type, icon_logo, icon_content_type,
        favicon_logo, favicon_content_type, site_name, site_description,
-       og_image, og_content_type, updated_at
+       og_image, og_content_type, indexable, updated_at
 FROM instance_branding
 WHERE id = 1
 `
@@ -41,6 +41,7 @@ type GetInstanceBrandingRow struct {
 	SiteDescription    string
 	OgImage            []byte
 	OgContentType      pgtype.Text
+	Indexable          bool
 	UpdatedAt          pgtype.Timestamptz
 }
 
@@ -59,6 +60,7 @@ func (q *Queries) GetInstanceBranding(ctx context.Context) (GetInstanceBrandingR
 		&i.SiteDescription,
 		&i.OgImage,
 		&i.OgContentType,
+		&i.Indexable,
 		&i.UpdatedAt,
 	)
 	return i, err
@@ -68,13 +70,13 @@ const upsertInstanceBranding = `-- name: UpsertInstanceBranding :exec
 INSERT INTO instance_branding (
   id, full_logo, full_content_type, icon_logo, icon_content_type,
   favicon_logo, favicon_content_type, site_name, site_description,
-  og_image, og_content_type, updated_at
+  og_image, og_content_type, indexable, updated_at
 ) VALUES (
   1, $1, $2,
   $3, $4,
   $5, $6,
   $7, $8,
-  $9, $10, now()
+  $9, $10, $11, now()
 )
 ON CONFLICT (id) DO UPDATE SET
   full_logo = EXCLUDED.full_logo,
@@ -87,6 +89,7 @@ ON CONFLICT (id) DO UPDATE SET
   site_description = EXCLUDED.site_description,
   og_image = EXCLUDED.og_image,
   og_content_type = EXCLUDED.og_content_type,
+  indexable = EXCLUDED.indexable,
   updated_at = now()
 `
 
@@ -101,6 +104,7 @@ type UpsertInstanceBrandingParams struct {
 	SiteDescription    string
 	OgImage            []byte
 	OgContentType      pgtype.Text
+	Indexable          bool
 }
 
 func (q *Queries) UpsertInstanceBranding(ctx context.Context, arg UpsertInstanceBrandingParams) error {
@@ -115,6 +119,7 @@ func (q *Queries) UpsertInstanceBranding(ctx context.Context, arg UpsertInstance
 		arg.SiteDescription,
 		arg.OgImage,
 		arg.OgContentType,
+		arg.Indexable,
 	)
 	return err
 }
