@@ -132,11 +132,28 @@ serving other sites. Measure the idle footprint and leave a multiple of it:
 | `web` | ~16 MiB | 128 MiB |
 | `auth` | ~63 MiB | 256 MiB |
 
-Set `memswap_limit` equal to `mem_limit` so the cap is real rather than a hint, add a
-swap file so a spike slows the box instead of killing the proxy, and cap container logs
-by size: the default log driver grows without bound, and the disk is shared. If the host
-also runs a database of its own, that is the component to watch — it is the one that
-scales with the corpus.
+Set `memswap_limit` equal to `mem_limit` so the cap is real rather than a hint, and cap
+container logs by size: the default log driver grows without bound, and the disk is
+shared. If the host also runs a database of its own, that is the component to watch — it
+is the one that scales with the corpus.
+
+**Assume the host has no swap.** Many small hosts do not, and a host that forbids a swap
+file will not gain one because a deployment wants a cushion. Without swap there is no
+slowdown phase: memory pressure is an out-of-memory kill, decided at once. Three
+consequences shape the sizing:
+
+- **A container over its own cap is killed inside its cgroup**, which is contained and
+  visible: `docker inspect` reports `OOMKilled`, and `restart: unless-stopped` brings it
+  back. Read the restart count as the symptom.
+- **Host-wide pressure picks a victim globally**, and the shared ingress is a candidate.
+  That takes down every site on the machine, not just this deployment, which is why the
+  caps are the only real protection rather than a nicety.
+- **Nothing large belongs on the host.** A build step, a database, an index rebuild or a
+  dump is the most likely source of a spike, so the deployment pulls images rather than
+  building them, and the database lives elsewhere.
+
+Treat the first `OOMKilled` as the signal to enlarge the host. A swap file is not the
+fix, and a host that refuses one is telling you it was never the plan.
 
 The API exposes an opt-in profiling listener for exactly this measurement:
 
@@ -279,7 +296,9 @@ that serves every other site on the machine.
 - [ ] The database port is reachable from this host's containers, and the firewall
       allows it from the Docker bridge range only.
 - [ ] The forward's listener address has been checked with `ss -tln` rather than assumed.
-- [ ] A swap file exists, and `docker info` reports the log driver the compose file sets.
+- [ ] Every service carries a memory cap with an equal swap limit, and `docker info`
+      reports the log driver the compose file sets. A host without swap needs no swap
+      file: the caps are the protection.
 
 ## What this shape costs
 
