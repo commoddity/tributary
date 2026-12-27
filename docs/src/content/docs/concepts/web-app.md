@@ -71,6 +71,19 @@ page, so a preview never records a failure.
 The preview image falls back to the uploaded full logo, then to the bundled mark, so a
 minimal setup still previews with the instance's own mark.
 
+### The bundle carries no product name
+
+Everything the browser downloads is public: a visitor can read the JavaScript, and an
+asset filename is in the HTML. So the product's name is kept out of the bundle entirely —
+storage keys are `ui.…`, the bundled marks are `brand-full.svg` and `brand-icon.svg`, the
+session cookies are `session`, `auth_state` and `auth_return`, and an instance that sets no
+site name is labelled `Research`.
+
+The name belongs in this repository, the README and these pages. It does not belong in
+something a visitor downloads, because a string in the bundle is a direct link from a
+deployment back to this repository. `make lint-web-bundle` reads `frontend/dist` after the
+build and fails if the name reappears anywhere in it.
+
 ### Keeping the site out of search results
 
 An instance is **not indexable by default**. Until an operator ticks "Let search engines
