@@ -42,8 +42,8 @@ to open the same modal. It has a left section nav (Users, Invites, Settings, Spe
 Branding) with inline per-section feedback. Beta feedback appears as a disabled
 placeholder marked available after F10.
 
-An admin can upload a full-width logo, an icon-only logo and a favicon (PNG, WebP, ICO
-or SVG, up to 256 KiB each). The set is stored in the database so backups cover it,
+An admin can upload a full-width logo, an icon-only logo, a favicon and a link-preview
+image (PNG, WebP, JPEG, ICO or SVG, up to 256 KiB each). The set is stored in the database so backups cover it,
 served publicly from `GET /v1/branding/logo` and `GET /v1/branding/favicon`, and used on
 the sign-in screen, the floating left capsule and the browser tab. Without an upload, or
 after clearing it, the web app and the tab fall back to the bundled Tributary SVGs.
