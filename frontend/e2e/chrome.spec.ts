@@ -120,7 +120,7 @@ test('capsules stay clickable above the research setup blur', async ({ page }) =
   await expect(page.getByTestId('scope-panel-float')).toBeVisible()
   await expect(page.getByTestId('app-chrome-right')).toBeVisible()
 
-  await page.getByTestId('usage-open').click()
+  await page.getByTestId('settings-menu-trigger').click()
   await expect(page.getByTestId('usage-modal')).toBeVisible()
   await expect(page.getByRole('tab')).toHaveCount(0)
   await expect(page.getByTestId('usage-role')).toHaveText('Admin')

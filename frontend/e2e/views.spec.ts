@@ -354,9 +354,10 @@ test('a simple-retrieval answer draws books and articles lists with links and ci
   await expect(view.getByTestId('simple-group-heading')).toHaveText(['Books', 'Articles'])
   await expect(view.getByTestId('simple-item')).toHaveCount(2)
 
-  const bookTitle = view.getByTestId('simple-group-books').getByTestId('simple-item-title')
-  await expect(bookTitle).toHaveText('A Study')
-  await expect(bookTitle).toHaveAttribute('href', /^\/read\/101/)
+  const bookCard = view.getByTestId('simple-group-books').getByTestId('simple-item-card')
+  await expect(bookCard.getByTestId('simple-item-title')).toHaveText('A Study')
+  await bookCard.getByTestId('simple-item-context').click()
+  await expect(page.locator('aside[aria-label="Source"]')).toBeVisible()
   const canonical = view.getByTestId('simple-group-books').getByTestId('simple-item-canonical')
   await expect(canonical).toHaveAttribute('href', 'https://example.test/study')
   await expect(canonical).toHaveAttribute('target', '_blank')
