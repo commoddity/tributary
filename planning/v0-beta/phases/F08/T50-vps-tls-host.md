@@ -134,3 +134,5 @@ Invariants:
 | S | Subject | SHA |
 | - | ------- | --- |
 | S1 | V0B F08 T50 S1 Record the VPS TLS host plan. | 7f9de6c6 |
+| S2 | V0B F08 T50 S2 Report the running version from the readiness probe. | 0e5cc43e |
+| S3 | V0B F08 T50 S3 Add the tracked VPS deployment file and example environment. | — |

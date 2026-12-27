@@ -43,6 +43,11 @@ DOCUMENTATION_DOMAINS = (
     "example.net",
     "example.test",
 )
+PRIVATE_RANGES = (
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("172.16.0.0/12"),
+    ipaddress.ip_network("192.168.0.0/16"),
+)
 DOCUMENTATION_ADDRESSES = (
     ipaddress.ip_network("192.0.2.0/24"),
     ipaddress.ip_network("198.51.100.0/24"),
@@ -58,7 +63,7 @@ THIRD_PARTY_HOSTS = frozenset(
         "api.deepseek.com",
     }
 )
-LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "0.0.0.0"})
+LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "0.0.0.0", "host.docker.internal"})
 
 KEY_SUFFIXES = (".pem", ".key", ".p12", ".pfx")
 KEY_NAMES = re.compile(r"^id_(rsa|dsa|ecdsa|ed25519)")
@@ -66,7 +71,7 @@ KEY_HEADER = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")
 
 URL_AUTHORITY = re.compile(r"[a-z][a-z0-9+.-]*://([^/\s\"'`]+)", re.IGNORECASE)
 SSH_TARGET = re.compile(r"(?<![\w./$-])[\w.-]+@([A-Za-z0-9][A-Za-z0-9.-]*\.[A-Za-z]{2,})")
-IPV4 = re.compile(r"(?<![\w.])(\d{1,3}(?:\.\d{1,3}){3})(?![\w.])")
+IPV4 = re.compile(r"(?<![\w.])(\d{1,3}(?:\.\d{1,3}){3})(?:/(\d{1,2}))?(?![\w.])")
 MARKDOWN_LINK = re.compile(r"\]\([^)]*\)")
 AUTOLINK = re.compile(r"<(?:https?|mailto):[^>]*>")
 
@@ -76,7 +81,9 @@ def connection_targets(text: str, prose: bool = False) -> list[str]:
         text = AUTOLINK.sub(" ", MARKDOWN_LINK.sub("] ", text))
     tokens = [match.group(1) for match in URL_AUTHORITY.finditer(text)]
     tokens.extend(match.group(1) for match in SSH_TARGET.finditer(text))
-    tokens.extend(match.group(1) for match in IPV4.finditer(text))
+    for match in IPV4.finditer(text):
+        prefix = match.group(2)
+        tokens.append(f"{match.group(1)}/{prefix}" if prefix else match.group(1))
     return tokens
 
 
@@ -98,6 +105,14 @@ def allowed(host: str) -> bool:
         return True
     if host in LOOPBACK_HOSTS or host in THIRD_PARTY_HOSTS:
         return True
+    if "/" in host:
+        try:
+            network = ipaddress.ip_network(host, strict=False)
+        except ValueError:
+            return False
+        if network.is_loopback or network.is_private or network.is_link_local:
+            return True
+        return any(network.subnet_of(doc) or network == doc for doc in DOCUMENTATION_ADDRESSES)
     if "." not in host:
         return True
     for domain in DOCUMENTATION_DOMAINS:
@@ -171,6 +186,8 @@ def selftest() -> int:
         ("an allowed provider", "https://api.deepinfra.com/v1/openai"),
         ("a placeholder in angle brackets", "issuer: https://<auth-host>/"),
         ("a compose service name", "http://api:8080"),
+        ("the host gateway name", "postgres://user:pw@host.docker.internal:5432/db"),
+        ("a private cidr range", "trusted_proxy_cidrs=172.16.0.0/12"),
         ("a password placeholder", "postgres://user:<password>@127.0.0.1:5432/db"),
     ]
     rejected = [
