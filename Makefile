@@ -38,7 +38,7 @@ help:
 	@echo "  make lint-e2e-live      - live-stack specs listed in playwright.config.ts"
 	@echo "  make lint-release       - workflow pinning, permissions and release config"
 	@echo "  make lint-deploy-hosts  - deployment files carry placeholders, never a host or a key"
-	@echo "  make lint-deploy        - the deploy command resolves, orders and refuses offline"
+	@echo "  make lint-deploy        - the deploy command resolves, orders and refuses offline, and the ingress limits hold"
 	@echo "  make lint-ingest        - the schedule runs on the state host, never on the edge"
 	@echo "  make lint-backup        - both databases and the auth master key travel together"
 	@echo "  make vet                - go vet ./..."
@@ -114,6 +114,7 @@ lint-deploy-hosts:
 lint-deploy:
 	@sh scripts/test-deploy.sh
 	@sh scripts/test-deploy-verify.sh
+	@sh scripts/test-nginx-limits.sh
 
 lint-ingest:
 	@sh scripts/test-ingest-schedule.sh

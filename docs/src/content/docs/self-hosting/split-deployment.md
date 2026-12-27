@@ -287,6 +287,78 @@ Success is a working instance, not a running container: `/readyz` reports the de
 version and the sign-in that uses the restored account succeeds. A restore that skips
 the key fails at step 4 with an auth server that cannot decrypt its own grants.
 
+## Branding the auth pages
+
+The hosted login pages can match the app: the app's dark page behind a panel in the
+app's card colour, white text, a white wordmark and the app's body face. One tracked
+script applies it, and the values live in `docker/deploy/auth-branding.json`:
+
+```bash
+AUTH_BASE=https://auth.example.test \
+AUTH_CLIENT_ID=... AUTH_CLIENT_SECRET=... \
+APP_ORIGIN=https://app.example.test \
+scripts/auth-branding.sh
+```
+
+The client is an M2M application holding `read:branding`, `update:branding` and
+`create:branding`; the tracked seed grants them to `tributary-admin`. `DRY_RUN=1`
+prints every write instead of sending it.
+
+Three properties make it safe to re-run after a deploy:
+
+- **It reads before it writes.** A second run finds the branding and the theme
+  already matching and sends no write, so a deploy cannot accumulate a theme per
+  release. It finishes by reading the branding back and failing if the server does
+  not hold what the file asks for.
+- **The images are the app's own routes.** The wordmark, the favicon and the body
+  face are `/v1/branding/logo`, `/v1/branding/favicon` and `/fonts/…` on `APP_ORIGIN`,
+  requested with `tone=dark` so the mark is white on the dark panel. There is no
+  second upload to keep in step with the admin panel.
+- **One font, not two.** The auth server's hosted login applies a single family to
+  the whole page and cannot give the heading its own, so the panel uses Chivo
+  throughout and the heading is distinguished by size and weight. The wordmark is an
+  image, so it keeps the display face.
+
+The login heading and description are set through custom text, because the auth
+server's layout hard-codes the subtitle colour and it is illegible on a dark panel.
+Clear the overrides with `PUT {}` on `/api/v2/prompts/login/custom-text/en` to
+return to the built-in wording.
+
+## Stopping a sign-in flood
+
+Two layers, and neither replaces the other. The ingress refuses a burst from one
+address before the request reaches the auth process, which makes a scripted flood
+cheap to answer; the auth server counts failures per identity and locks the
+account out, which is what stops a slow guess spread over days.
+
+The ingress half is tracked, in two files, because `limit_req_zone` belongs in
+`http {}` and a zone declared in a `server {}` block is a configuration error:
+
+| File | Include it from | Holds |
+| --- | --- | --- |
+| `docker/deploy/nginx/limits.conf` | the `http {}` block | the zones, and the two `*_status 429` lines |
+| `docker/deploy/nginx/site-limits.conf` | each `server {}` block | the limited locations |
+
+| Zone | Rate | Applied to | Why this number |
+| --- | --- | --- | --- |
+| `auth_login` | 12r/m, burst 8 | `/u/`, `/oauth/token` | A person retypes a password a few times; a loop is refused |
+| `auth_api` | 120r/m, burst 40 | `/api/v2/` | The console and the Management API are chattier, and stay behind the console host |
+| `app_auth` | 60r/m, burst 20 | `/v1/auth/` | The browser's own session and callback routes |
+
+`limit_conn` caps the connections one address may hold, so a flood cannot also
+exhaust the connection table. Both limits answer `429` with a `Retry-After`, and
+every limited location sets that header itself: `add_header` is inherited only
+when the child block has none.
+
+The auth server's half is already on and needs no file: ten failed sign-ins block
+that identity for thirty days, and its Authentication API routes carry a
+per-address token bucket. Raise the ingress numbers only with the auth server's
+policy in view, or the outer wall becomes the looser one.
+
+`make lint-deploy` reads both files and refuses a loosened login rate, a location
+naming an undeclared zone, a limited location without its `Retry-After`, and any
+file that names a host, a certificate or an address.
+
 ## Operator checklist, once per host
 
 These are not part of a deploy. A version bump must never be able to restart the proxy
@@ -306,6 +378,12 @@ that serves every other site on the machine.
 - [ ] Every service carries a memory cap with an equal swap limit, and `docker info`
       reports the log driver the compose file sets. A host without swap needs no swap
       file: the caps are the protection.
+- [ ] `scripts/auth-branding.sh` has been run once against the auth host, and the
+      login page shows the dark panel with the instance's own wordmark.
+- [ ] `docker/deploy/nginx/limits.conf` is included from `http {}` and
+      `site-limits.conf` from each `server {}`, and `nginx -t` passes after the reload.
+      A limited route answers `429` with `Retry-After` under a short loop from one
+      address.
 
 ## What this shape costs
 

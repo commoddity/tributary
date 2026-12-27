@@ -79,3 +79,8 @@ tenants:
           - read:users_app_metadata
           - update:users_app_metadata
           - create:user_tickets
+          # Branding: what scripts/auth-branding.sh needs to apply the instance's
+          # dark theme to the hosted login pages.
+          - read:branding
+          - update:branding
+          - create:branding
