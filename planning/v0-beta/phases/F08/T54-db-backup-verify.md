@@ -1,4 +1,4 @@
-# T54 — Back up and non-destructively verify the home database
+# T54 — Back up and non-destructively verify the home databases
 
 **Status**: Pending
 **Feature**: F08
@@ -10,28 +10,34 @@
 **Irreversible**: no
 ## Description
 
-Path: the home database is protected by a local backup-and-verify system. A daily
-`pg_dump` of `tributary-prod-db` goes to a gitignored local directory (never pushed),
-keeping 7 daily plus 4 weekly backups with retention cleanup; a non-destructive verify
-restores the dump into a throwaway ParadeDB container, runs COUNT/smoke queries and
-destroys it; status file and log are updated and a failed verify exits non-zero.
+Path: both home databases are protected by a local backup-and-verify system. A daily
+`pg_dump` of the corpus database and the auth database goes to a gitignored local
+directory (never pushed), keeping 7 daily plus 4 weekly backups with retention cleanup,
+bundled with the auth master key without which the auth dump is unreadable. A
+non-destructive verify restores the dumps into a throwaway ParadeDB container, runs
+COUNT/smoke queries and destroys it; status file and log are updated and a failed verify
+exits non-zero.
 
 ## Status History
 
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-16 | created | — | Pending | stub from the confirmed F08 intent | |
+| 2026-12-27 | revised | Pending | Pending | cover both databases and the auth master key; extend the existing tool | |
 
 ## Requirements
 
-- [ ] A daily `pg_dump` of `tributary-prod-db` writes to a gitignored local directory,
+- [ ] A daily `pg_dump` of both home databases writes to a gitignored local directory,
       keeps 7 daily plus 4 weekly backups, and cleans up past retention.
-- [ ] A non-destructive verify restores the dump into a throwaway ParadeDB container,
+- [ ] The backup bundle carries the auth master key, and the documentation states that a
+      database dump without it cannot be restored into a working auth server.
+- [ ] A non-destructive verify restores the dumps into a throwaway ParadeDB container,
       runs COUNT/smoke queries, destroys it, updates the status file and log, and exits
       non-zero on failure.
 - [ ] The restore into a fresh volume is documented and produces a working instance.
-- [ ] Tests cover the backup/retention/verify scripts, including a non-destructive verify
-      against a throwaway container; no upload to GitHub and no notification system.
+- [ ] Tests cover the backup/retention/verify configuration, including a non-destructive
+      verify against a throwaway container; no upload to GitHub and no notification
+      system.
 - [ ] `make verify` green; backups never write to tracked paths or push anything.
 
 ## Verification
@@ -44,9 +50,9 @@ destroys it; status file and log are updated and a failed verify exits non-zero.
 
 - Never delete the `tributary-prod-db` volume or the legacy `docker/compose/data/`
   directory; use a throwaway container for verification.
-- Follow `local-stack.mdc` and `database.mdc`; the backup directory stays gitignored
-  and is never pushed. `pg_dump` runs against the live database without stopping it;
-  restore verification uses a fresh throwaway container so production is untouched.
+- The existing local backup tool already dumps, verifies into a throwaway container and
+  prunes; this task adds the second database target and the master key to the bundle
+  rather than building a second implementation.
 - Required reading before starting F08 and especially database optimization:
   1. [ParadeDB performance tuning overview](https://www.paradedb.com/docs/operate/performance-tuning/overview)
   2. [ParadeDB relevance tuning](https://www.paradedb.com/docs/reference/full-text/relevance-tuning)

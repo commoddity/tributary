@@ -3,32 +3,36 @@
 **Status**: Pending
 **Feature**: F08
 **Parent INDEX**: [INDEX.md](../INDEX.md)
-**Depends-on**: T52
+**Depends-on**: T115
 **Next**: T54
 **Layer**: L6
 **Behavior change**: yes
 **Irreversible**: no
 ## Description
 
-Path: the home-server backend runs `tributary-cli import sync` on a schedule to keep
-the DB fresh, unattended, with the import source (`src`) as the only fetch-egress
-process. The VPS schedules no import, and `tributary serve` keeps its no-fetch
-property and no exec path to the importer.
+Path: the home side runs `tributary-cli import sync` on a schedule to keep the DB fresh,
+unattended, with the import source as the only fetch-egress process. The VPS schedules
+no import, and `tributary serve` keeps its no-fetch property and no exec path to the
+importer. The CLI already holds an exclusive OS lock on its state directory, so the
+schedule needs supervision and logging, not a second locking layer.
 
 ## Status History
 
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-16 | created | — | Pending | stub from the confirmed F08 intent | |
+| 2026-12-27 | revised | Pending | Pending | the CLI's existing run lock is the run lock | |
 
 ## Requirements
 
-- [ ] Only the home-server backend runs the scheduled `tributary-cli import sync`;
-      the VPS runs no import schedule.
-- [ ] The schedule is unattended with a run lock and logs its outcome; `src` remains
-      the only fetch-egress process and `tributary serve` keeps its no-fetch property.
+- [ ] Only the home side runs the scheduled `tributary-cli import sync`; the VPS runs no
+      import schedule.
+- [ ] The schedule is unattended, holds the CLI's existing exclusive run lock so two runs
+      cannot interleave, and logs each run's outcome with counts and duration.
+- [ ] The import source remains the only fetch-egress process and `tributary serve` keeps
+      its no-fetch property.
 - [ ] The API has no network egress or exec path to the importer.
-- [ ] Tests cover the schedule/run-lock behavior with fakes; `make verify` green.
+- [ ] Tests cover the run-lock and schedule behaviour with fakes; `make verify` green.
 
 ## Verification
 
@@ -38,10 +42,8 @@ property and no exec path to the importer.
 ## Notes
 
 - Follow `local-stack.mdc` and `ingest.mdc`; never touch other projects' containers.
-- The CLI side has the cron/every support; this task is the stack-managed schedule.
-- Keep the schedule offline/egress-free except for the import source, hold a run lock
-  so overlapping runs cannot interleave, log each run's outcome, and leave the VPS
-  with no import schedule.
+- The CLI side already has the cron/every support and the state lock; this task is the
+  supervised schedule around it.
 - Required reading before starting F08 and especially database optimization:
   1. [ParadeDB performance tuning overview](https://www.paradedb.com/docs/operate/performance-tuning/overview)
   2. [ParadeDB relevance tuning](https://www.paradedb.com/docs/reference/full-text/relevance-tuning)

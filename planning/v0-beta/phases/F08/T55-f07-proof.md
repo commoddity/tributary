@@ -10,32 +10,34 @@
 **Irreversible**: no
 ## Description
 
-Path: the beta instance runs publicly on the VPS with TLS. HTTPS sign-in works with an
+Path: the beta instance runs publicly with TLS. HTTPS sign-in works with an
 admin-created user; a query, a research report and a clarification work against the real
-corpus over the tunnel; the session survives an API restart; the backup/verify passes
-and a restore into a fresh volume yields a working instance. Docs describe the VPS
-topology (no alternate home-API path).
+corpus over the tunnel; the session survives an API restart; the backup/verify passes and
+a restore into a fresh volume yields a working instance. The VPS API is profiled under
+representative load and its memory evidence recorded. Docs describe the split topology
+(no alternate home-API path).
 
 ## Status History
 
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-16 | created | — | Pending | stub from the confirmed F08 intent | |
+| 2026-12-27 | revised | Pending | Pending | add the VPS profiling evidence and the split-topology docs | |
 
 ## Requirements
 
 - [ ] The HTTPS URL serves the web app, API and auth; sign-in works with an
-      admin-created user; a query, a research report and a clarification work against
-      the real corpus over the tunnel.
+      admin-created user; a query, a research report and a clarification work against the
+      real corpus over the tunnel.
 - [ ] Session state survives an API restart; backup/verify passes; a restore into a fresh
       volume produces a working instance.
-- [ ] The API profiling surface is flag-enabled and disabled by default, loopback-only
-      or bind-restricted (never through public ingress), verified with default-off
-      absence and enabled capture checks, and used under representative load to tune
-      the VPS API; profile logs contain no secrets or PII.
-- [ ] Only the home-server backend runs the scheduled ingest; the tunnel sidecar
-      reconnects and its failure is visible.
-- [ ] Docs describe the VPS topology; no page documents the alternate home-API path; no
+- [ ] The API profiling surface is flag-enabled and disabled by default, loopback-only or
+      bind-restricted (never through public ingress), verified with default-off absence
+      and enabled capture checks, and used under representative load to tune the VPS API;
+      profile logs contain no secrets or PII.
+- [ ] Only the home side runs the scheduled ingest; the tunnel sidecar reconnects and its
+      failure is visible.
+- [ ] Docs describe the split topology; no page documents the alternate home-API path; no
       corpus specifics or secrets appear in tracked files.
 - [ ] `make verify-all` green; gaps found while walking the path are fixed here.
 
@@ -48,12 +50,8 @@ topology (no alternate home-API path).
 ## Notes
 
 - Auth configuration changes pause for an explicit human yes.
-- Do not touch other projects' containers on the VPS or home server.
-- Proof covers the full beta path: HTTPS sign-in with an admin-created user, query,
-  research and clarification over the tunnel, session survival across an API restart,
-  tunnel reconnection after failure, unattended home-only scheduled ingest, backup and
-  non-destructive verify pass, and restore into a fresh volume. Record only sanitized
-  evidence; never paste secrets or corpus specifics into tracked files.
+- The VPS API is the one process whose memory has never been measured under load, and it
+  runs on the constrained host; its profile is the evidence behind the caps.
 - Required reading before starting F08 and especially database optimization:
   1. [ParadeDB performance tuning overview](https://www.paradedb.com/docs/operate/performance-tuning/overview)
   2. [ParadeDB relevance tuning](https://www.paradedb.com/docs/reference/full-text/relevance-tuning)
