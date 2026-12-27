@@ -78,10 +78,7 @@ func recolourSVG(data []byte, tone Tone) ([]byte, bool) {
 }
 
 func readSVG(data []byte) ([]svgToken, bool) {
-	dec := xml.NewDecoder(bytes.NewReader(data))
-	dec.Strict = false
-	dec.Entity = map[string]string{}
-	dec.CharsetReader = latin1Reader
+	dec := svgDecoder(data)
 	var tokens []svgToken
 	for {
 		tok, err := dec.RawToken()

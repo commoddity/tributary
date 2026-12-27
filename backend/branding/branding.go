@@ -324,9 +324,7 @@ func validICO(data []byte) bool {
 }
 
 func sanitizeSVG(data []byte) ([]byte, bool) {
-	dec := xml.NewDecoder(bytes.NewReader(data))
-	dec.Strict = false
-	dec.Entity = map[string]string{}
+	dec := svgDecoder(data)
 	var out bytes.Buffer
 	enc := xml.NewEncoder(&out)
 	sawRoot := false
@@ -385,6 +383,14 @@ func sanitizeSVG(data []byte) ([]byte, bool) {
 		return nil, false
 	}
 	return out.Bytes(), true
+}
+
+func svgDecoder(data []byte) *xml.Decoder {
+	dec := xml.NewDecoder(bytes.NewReader(data))
+	dec.Strict = false
+	dec.Entity = map[string]string{}
+	dec.CharsetReader = latin1Reader
+	return dec
 }
 
 func normalizeName(n xml.Name) string {

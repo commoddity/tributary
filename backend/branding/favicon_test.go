@@ -231,6 +231,36 @@ func TestBrandingRefusesAFaviconWithoutALogoPair(t *testing.T) {
 	}
 }
 
+func TestBrandingAcceptsAnSVGThatDeclaresANonUTF8Charset(t *testing.T) {
+	tests := []struct {
+		name string
+		svg  string
+	}{
+		{
+			name: "iso-8859-1",
+			svg:  `<?xml version="1.0" encoding="iso-8859-1"?><svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h10"/></svg>`,
+		},
+		{
+			name: "windows-1252",
+			svg:  `<?xml version="1.0" encoding="windows-1252"?><svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h10"/></svg>`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ct, out, err := branding.ValidateAndSanitize([]byte(tt.svg))
+			if err != nil {
+				t.Fatalf("an exported SVG was refused: %v", err)
+			}
+			if ct != "image/svg+xml" {
+				t.Fatalf("content type = %q", ct)
+			}
+			if !strings.Contains(string(out), "<svg") {
+				t.Fatalf("the sanitized output lost its root: %s", out)
+			}
+		})
+	}
+}
+
 func TestBrandingAcceptsICO(t *testing.T) {
 	ico := []byte{0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x10, 0x10, 0x00, 0x00, 0x01, 0x00, 0x20, 0x00, 0x02, 0x00, 0x00, 0x00, 0x16, 0x00, 0x00, 0x00, 0xff, 0xff}
 	ct, _, err := branding.ValidateAndSanitize(ico)
