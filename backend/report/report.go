@@ -149,25 +149,46 @@ type Continuation struct {
 	Summary string
 }
 
-// Preamble is the sentence that marks this report as a continuation, followed by
-// the scope line, or empty when it has neither.
+// Preamble is the continuation list that marks this report as a follow-up,
+// followed by the scope line, or empty when it has neither.
 func (r Report) Preamble() string {
 	var parts []string
 	if r.Continues != nil && strings.TrimSpace(r.Continues.Question) != "" {
 		var b strings.Builder
-		b.WriteString("This report continues an earlier one on: ")
-		b.WriteString(strings.TrimSpace(r.Continues.Question))
-		b.WriteString(". ")
-		if summary := stripMarkers(strings.TrimSpace(r.Continues.Summary)); summary != "" {
-			b.WriteString("That report concluded: ")
-			b.WriteString(clip(summary, 400))
+		b.WriteString("This report continues an earlier one.")
+		fmt.Fprintf(&b, "\n- Original question: %s", strings.TrimSpace(r.Continues.Question))
+		for _, item := range followUpAims(r.Question) {
+			fmt.Fprintf(&b, "\n- %s", item)
 		}
-		parts = append(parts, strings.TrimSpace(b.String()))
+		if summary := stripMarkers(strings.TrimSpace(r.Continues.Summary)); summary != "" {
+			fmt.Fprintf(&b, "\n- That report concluded: %s", clip(summary, 400))
+		}
+		parts = append(parts, b.String())
 	}
 	if line := r.ScopeLine(); line != "" {
 		parts = append(parts, line)
 	}
-	return strings.Join(parts, " ")
+	return strings.Join(parts, "\n")
+}
+
+func followUpAims(question string) []string {
+	var items []string
+	var plain []string
+	for _, raw := range strings.Split(strings.ReplaceAll(question, "\r\n", "\n"), "\n") {
+		line := strings.TrimSpace(raw)
+		if line == "" || line == "Resolve these disagreements from the earlier report:" || line == "Please address these open questions:" {
+			continue
+		}
+		if strings.HasPrefix(line, "- ") {
+			items = append(items, strings.TrimSpace(strings.TrimPrefix(line, "- ")))
+			continue
+		}
+		plain = append(plain, line)
+	}
+	if len(items) > 0 {
+		return items
+	}
+	return plain
 }
 
 // continuationMarker matches a citation marker carried over from a parent report.
@@ -361,7 +382,7 @@ func (r Report) Markdown() string {
 	b.WriteString("\n\n")
 	if preamble := r.Preamble(); preamble != "" {
 		b.WriteString("> ")
-		b.WriteString(preamble)
+		b.WriteString(strings.ReplaceAll(preamble, "\n", "\n> "))
 		b.WriteString("\n\n")
 	}
 	if r.Partial {

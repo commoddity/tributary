@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { BookOpenIcon, DownloadIcon, ExternalLinkIcon, Maximize2Icon, MoveIcon, XIcon } from '@lucide/vue'
 
 import DownloadDialog from '@/components/DownloadDialog.vue'
 import ItemHeader from '@/components/ItemHeader.vue'
-import PassageResizeHandle from '@/components/PassageResizeHandle.vue'
 import { useFavourites } from '@/composables/useFavourites'
 import FloatingPanel from '@/components/FloatingPanel.vue'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -84,49 +83,6 @@ async function loadContext() {
   }
 }
 
-const PASSAGE_MIN = 96
-/** PASSAGE_CAP is the tallest the window grows for a long passage. */
-const PASSAGE_CAP = 640
-
-const passageScroller = ref<HTMLElement | null>(null)
-const passageContent = ref(0)
-const passageHeight = ref(320)
-/** room is how much height the panel has left for the passage after its own header. */
-const room = ref(0)
-
-/** passageMax never exceeds the panel's own space, so the passage cannot cover the actions. */
-const passageMax = computed(() => {
-  const viewportCap = Math.min(PASSAGE_CAP, Math.round(window.innerHeight * 0.6))
-  const available = room.value > 0 ? room.value : viewportCap
-  const cap = Math.max(PASSAGE_MIN, Math.min(viewportCap, available))
-  if (passageContent.value === 0) return cap
-  return Math.max(PASSAGE_MIN, Math.min(cap, passageContent.value))
-})
-
-const passageBlock = ref<HTMLElement | null>(null)
-
-async function measurePassage() {
-  await nextTick()
-  const el = passageScroller.value
-  const panel = passageBlock.value?.parentElement?.parentElement ?? null
-  if (panel !== null) {
-    const used = Array.from(panel.children)
-      .filter((child) => child !== passageBlock.value)
-      .reduce((total, child) => total + child.getBoundingClientRect().height, 0)
-    const grip = passageBlock.value?.querySelector('[data-testid="citation-passage-grip"]')
-    const gripHeight = grip instanceof HTMLElement ? grip.getBoundingClientRect().height : 0
-    room.value = Math.max(0, panel.getBoundingClientRect().height - used - gripHeight)
-  }
-  if (el === null) {
-    passageContent.value = 0
-    return
-  }
-  passageContent.value = el.scrollHeight
-  if (passageHeight.value > passageMax.value) {
-    passageHeight.value = passageMax.value
-  }
-}
-
 const excerptParagraphs = computed<ParagraphParts[] | null>(() => {
   if (contextText.value === '') return null
   const text = contextText.value
@@ -147,10 +103,6 @@ const excerptParagraphs = computed<ParagraphParts[] | null>(() => {
 })
 
 const hasPassage = computed(() => excerptParagraphs.value !== null || details.value.quote !== '')
-
-watch([excerptParagraphs, hasPassage], () => {
-  void measurePassage()
-})
 
 const triggerLabel = computed(() => {
   const parts = [details.value.authors, details.value.source, details.value.title].filter((p) => p !== '')
@@ -331,43 +283,34 @@ function requestDownload() {
           </ItemHeader>
         </div>
 
-        <div v-if="hasPassage" ref="passageBlock" class="bg-popover flex min-h-0 shrink-0 flex-col border-t">
-        <div
-          ref="passageScroller"
-          class="min-h-0 overflow-y-auto px-4"
-          :style="{ height: `${passageHeight}px` }"
-          data-testid="citation-passage"
-        >
-          <blockquote v-if="excerptParagraphs && excerptParagraphs.length > 0" class="mt-0 border-l-2 py-0 pl-3 text-sm leading-relaxed">
-            <div v-if="excerptParagraphs.length > 1" class="space-y-2">
-              <p
-                v-for="(part, index) in excerptParagraphs"
-                :key="index"
-              ><span class="text-muted-foreground">{{ part.before }}</span><mark
-                  v-if="part.mark !== ''"
+        <div v-if="hasPassage" class="bg-popover flex min-h-0 flex-1 flex-col border-t">
+          <div
+            class="max-h-[min(60vh,40rem)] min-h-0 flex-1 overflow-y-auto px-4"
+            data-testid="citation-passage"
+          >
+            <blockquote v-if="excerptParagraphs && excerptParagraphs.length > 0" class="mt-0 border-l-2 py-0 pl-3 text-sm leading-relaxed">
+              <div v-if="excerptParagraphs.length > 1" class="space-y-2">
+                <p
+                  v-for="(part, index) in excerptParagraphs"
+                  :key="index"
+                ><span class="text-muted-foreground">{{ part.before }}</span><mark
+                    v-if="part.mark !== ''"
+                    class="bg-yellow-200/60 text-foreground dark:bg-yellow-500/25"
+                  >{{ part.mark }}</mark><span class="text-muted-foreground">{{ part.after }}</span></p>
+              </div>
+              <template v-else>
+                <span class="text-muted-foreground">{{ excerptParagraphs[0]!.before }}</span>
+                <mark
+                  v-if="excerptParagraphs[0]!.mark !== ''"
                   class="bg-yellow-200/60 text-foreground dark:bg-yellow-500/25"
-                >{{ part.mark }}</mark><span class="text-muted-foreground">{{ part.after }}</span></p>
-            </div>
-            <template v-else>
-              <span class="text-muted-foreground">{{ excerptParagraphs[0]!.before }}</span>
-              <mark
-                v-if="excerptParagraphs[0]!.mark !== ''"
-                class="bg-yellow-200/60 text-foreground dark:bg-yellow-500/25"
-              >{{ excerptParagraphs[0]!.mark }}</mark>
-              <span class="text-muted-foreground">{{ excerptParagraphs[0]!.after }}</span>
-            </template>
-          </blockquote>
-          <blockquote v-else class="mt-0 border-l-2 py-0 pl-3 text-sm leading-relaxed italic">
-            {{ details.quote }}
-          </blockquote>
-        </div>
-        <PassageResizeHandle
-          v-model:height="passageHeight"
-          :min="PASSAGE_MIN"
-          :max="passageMax"
-          testid="citation-passage-grip"
-          label="Resize the passage"
-        />
+                >{{ excerptParagraphs[0]!.mark }}</mark>
+                <span class="text-muted-foreground">{{ excerptParagraphs[0]!.after }}</span>
+              </template>
+            </blockquote>
+            <blockquote v-else class="mt-0 border-l-2 py-0 pl-3 text-sm leading-relaxed italic">
+              {{ details.quote }}
+            </blockquote>
+          </div>
         </div>
       </div>
       </template>

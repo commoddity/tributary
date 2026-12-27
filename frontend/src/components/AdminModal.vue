@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import DebugExportButton from '@/components/DebugExportButton.vue'
 import AdminView from '@/views/AdminView.vue'
 import {
   clearBrandingLogo,
@@ -15,7 +16,7 @@ import {
   setUserRole,
 } from '@/lib/admin'
 
-defineProps<{ open: boolean }>()
+defineProps<{ open: boolean; conversationId?: string }>()
 const emit = defineEmits<{ (e: 'update:open', value: boolean): void }>()
 </script>
 
@@ -42,6 +43,9 @@ const emit = defineEmits<{ (e: 'update:open', value: boolean): void }>()
         :save-branding="saveBrandingLogo"
         :clear-branding="clearBrandingLogo"
       />
+      <div class="flex justify-end border-t px-4 py-3" data-testid="admin-debug">
+        <DebugExportButton :conversation-id="conversationId ?? ''" />
+      </div>
     </DialogContent>
   </Dialog>
 </template>

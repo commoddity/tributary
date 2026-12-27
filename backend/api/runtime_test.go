@@ -14,14 +14,14 @@ import (
 	"github.com/commoddity/tributary/backend/server"
 )
 
-func getRuntimeBody(t *testing.T, debug api.DebugRuntime) map[string]any {
+func getRuntimeBody(t *testing.T) map[string]any {
 	t.Helper()
 	const token = "dev"
 	srv := server.New(server.Options{
 		Auth:    authtest.DevToken(token),
 		Handler: slog.NewJSONHandler(io.Discard, nil),
 	})
-	runtime := api.RuntimeDeps{Chat: model.ChatDescribe{Mode: "fake", Ready: true}, Debug: debug}
+	runtime := api.RuntimeDeps{Chat: model.ChatDescribe{Mode: "fake", Ready: true}}
 	server.Mount(srv, server.Deps{Runtime: &runtime})
 
 	req := httptest.NewRequest(http.MethodGet, "/v1/runtime", nil)
@@ -39,32 +39,16 @@ func getRuntimeBody(t *testing.T, debug api.DebugRuntime) map[string]any {
 }
 
 func TestGetRuntime_fakeChat(t *testing.T) {
-	body := getRuntimeBody(t, api.DebugRuntime{})
+	body := getRuntimeBody(t)
 	chat, _ := body["chat"].(map[string]any)
 	if chat["mode"] != "fake" {
 		t.Fatalf("mode %v", chat["mode"])
 	}
 }
 
-func TestGetRuntime_reportsTheDebugSwitch(t *testing.T) {
-	tests := []struct {
-		name  string
-		debug api.DebugRuntime
-		want  bool
-	}{
-		{name: "off", debug: api.DebugRuntime{ResearchExport: false}, want: false},
-		{name: "on", debug: api.DebugRuntime{ResearchExport: true}, want: true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			body := getRuntimeBody(t, tt.debug)
-			debug, ok := body["debug"].(map[string]any)
-			if !ok {
-				t.Fatalf("debug block missing: %v", body)
-			}
-			if got, _ := debug["research_export"].(bool); got != tt.want {
-				t.Fatalf("research_export = %v, want %v", debug["research_export"], tt.want)
-			}
-		})
+func TestGetRuntime_omitsTheDebugSwitch(t *testing.T) {
+	body := getRuntimeBody(t)
+	if _, ok := body["debug"]; ok {
+		t.Fatalf("runtime still reports a debug switch: %v", body)
 	}
 }

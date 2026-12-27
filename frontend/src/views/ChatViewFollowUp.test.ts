@@ -689,8 +689,87 @@ describe('ChatView follow-up', () => {
         continues: 'This report continues an earlier one on: Where does the mechanism sit?',
       })
       const banner = wrapper.get('[data-testid="research-report-continues"]')
-      expect(banner.text()).toContain('continues an earlier one')
+      expect(banner.findAll('li').length).toBeGreaterThan(0)
       expect(banner.text()).toContain('Where does the mechanism sit?')
+      wrapper.unmount()
+    })
+
+    it('shows a literature-review continue prompt as bullets and opens the working flow below it', async () => {
+      const asked = [
+        'Resolve these disagreements from the earlier report:',
+        '- Resolve the disagreement over Scale: It rose. (against It fell.)',
+        '',
+        'Please address these open questions:',
+        '- gap one',
+      ].join('\n')
+      let posted = false
+      stubStorage()
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+          posted = true
+          return new Response(JSON.stringify({
+            id: 'job-2', question: asked, state: 'planning',
+            method: 'literature-review', conversation_id: 'c1', plan: {},
+          }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target === '/v1/research/job-2') {
+          return new Response(JSON.stringify({
+            id: 'job-2', question: asked, state: 'planning',
+            method: 'literature-review', conversation_id: 'c1', plan: {},
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/research/job-2/events')) {
+          return new Response(new ReadableStream({ start() {} }), {
+            status: 200,
+            headers: { 'Content-Type': 'text/event-stream' },
+          })
+        }
+        if (target.includes('/v1/conversations/c1')) {
+          const thread = JSON.parse(await reportThread(1, {
+            contradictions: [
+              { claim_a: 'It rose.', evidence_a: 1, claim_b: 'It fell.', evidence_b: 2, note: 'Scale' },
+            ],
+          }).text()) as { messages: unknown[] }
+          if (posted) {
+            thread.messages.push({
+              id: 'm-follow',
+              role: 'user',
+              content: asked,
+              created_at: '2026-01-01T00:06:00Z',
+            })
+          }
+          return new Response(JSON.stringify(thread), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return listResponse()
+      }))
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-report"]').exists()).toBe(true)
+      })
+
+      await wrapper.get('[data-testid="research-report-gaps-pointer"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="follow-up-panel"] [data-testid="research-report-disagreement"]').trigger('click')
+      await wrapper.get('[data-testid="follow-up-panel"] [data-testid="research-report-open-question"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('form').trigger('submit')
+      await vi.waitFor(() => {
+        expect(wrapper.get('[data-testid="research-flow-area"]').attributes('data-job-id')).toBe('job-2')
+      })
+
+      const bubble = wrapper.findAll('.is-user').find((node) => node.text().includes('Resolve these disagreements'))
+      expect(bubble).toBeDefined()
+      const items = bubble!.findAll('li')
+      expect(items.length).toBeGreaterThanOrEqual(2)
+      expect(items[0]!.text()).toContain('Resolve the disagreement over Scale')
+      expect(bubble!.text()).not.toMatch(/report: - Resolve/)
+
+      const flow = wrapper.get('[data-testid="research-flow-area"]').element
+      const prompt = bubble!.element
+      expect(Boolean(prompt.compareDocumentPosition(flow) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
       wrapper.unmount()
     })
 

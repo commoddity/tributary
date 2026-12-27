@@ -23,11 +23,22 @@ export function agreementSubject(item: ReportContradiction): string {
   return short.length > 88 ? `${short.slice(0, 85).trimEnd()}…` : short
 }
 
+const reportedContradictionClaim =
+  /\b(reports?|reported|reporting|according to|as quoted by)\b|\bin\s+.+?(?:'s|’s)\s+view\b/i
+
+/** isReportedContradictionClaim reports whether a side only reports another view. */
+export function isReportedContradictionClaim(claim: string): boolean {
+  return reportedContradictionClaim.test(claim.replace(/\s+/g, ' ').trim())
+}
+
 /** disagreementAim turns a disagreement into the staged follow-up aim string. */
 export function disagreementAim(item: ReportContradiction): string {
   const subject = agreementSubject(item)
   const claimA = (item.claim_a ?? '').replace(/\s+/g, ' ').trim()
   const claimB = (item.claim_b ?? '').replace(/\s+/g, ' ').trim()
+  if (isReportedContradictionClaim(claimA) || isReportedContradictionClaim(claimB)) {
+    return `Check what each cited passage actually holds: ${claimA} (against ${claimB})`
+  }
   const lead = subject !== '' ? ` ${subject}` : ''
   return `${DISAGREEMENT_AIM_PREFIX}${lead}: ${claimA} (against ${claimB})`
 }

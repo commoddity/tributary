@@ -23,7 +23,7 @@ func (r Report) PrintHTML() string {
 	b.WriteString("<main>\n")
 	b.WriteString(r.buildFrontMatter().html())
 	if preamble := r.Preamble(); preamble != "" {
-		fmt.Fprintf(&b, "<p class=\"continues\">%s</p>\n", html.EscapeString(preamble))
+		b.WriteString(preambleHTML(preamble))
 	}
 	if r.Partial {
 		b.WriteString("<p class=\"partial\">Partial report: the job reached its budget before every section was finished.</p>\n")
@@ -177,6 +177,24 @@ func markersToAnchors(text string) string {
 
 // marker renders one endnote anchor. It carries no surrounding space: the
 // paragraph's own text supplies whatever gap the writer wrote.
+func preambleHTML(preamble string) string {
+	var b strings.Builder
+	b.WriteString("<div class=\"continues\">\n")
+	for _, line := range strings.Split(preamble, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		if strings.HasPrefix(line, "- ") {
+			fmt.Fprintf(&b, "<p>%s</p>\n", html.EscapeString(strings.TrimPrefix(line, "- ")))
+			continue
+		}
+		fmt.Fprintf(&b, "<p>%s</p>\n", html.EscapeString(line))
+	}
+	b.WriteString("</div>\n")
+	return b.String()
+}
+
 func marker(n int) string {
 	return fmt.Sprintf(`<a class="mark" href="#footnote-%d">[%d]</a>`, n, n)
 }

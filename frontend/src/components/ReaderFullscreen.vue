@@ -66,6 +66,7 @@ watch(readerFullscreenOpen, (open) => {
           :char-end="shown?.charEnd"
           :start-ms="shown?.startMs"
           :claim="shown?.claim"
+          :quote="shown?.quote"
           :favourite="isCurrentFavourite"
           @navigate="emit('navigate', $event)"
           @favourite="onToggleRead"

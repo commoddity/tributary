@@ -153,9 +153,9 @@ Return, in this order:
   lacked the evidence.
 - Quote a passage as evidence without its trace id.
 - Read the whole bundle into the conversation. Query it with `jq`.
-- Treat a missing trace as proof of a defect: a run made with
-  `debug.research_export` off has no trace, and the bundle's `meta.version`
-  then describes a different binary than the run.
+- Treat a missing trace as proof of a defect: a run from before traces were
+  always recorded has no trace, and the bundle's `meta.version` then describes
+  a different binary than the run.
 
 ## Common rationalizations
 

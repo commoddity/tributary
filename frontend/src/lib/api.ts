@@ -145,7 +145,7 @@ export type ResearchTurnPayload = {
   };
   continues?: string;
   /** The same continuation in parts, so the chat can lay it out as lines. */
-  continuation?: { question: string; summary?: string };
+  continuation?: { question: string; summary?: string; asked?: string };
   /** True on a report that merges every earlier report in the thread. */
   compiled?: boolean;
   /** Which write produced this report. Above one, the turn replaced an earlier revision. */
@@ -182,14 +182,8 @@ export type ChatRuntime = {
   ready: boolean;
 };
 
-/** DebugRuntime reports the debug switches this instance has turned on. */
-export type DebugRuntime = {
-  research_export: boolean;
-};
-
 export type RuntimeResponse = {
   chat: ChatRuntime;
-  debug?: DebugRuntime;
 };
 
 export class APIError extends Error {

@@ -49,4 +49,12 @@ describe('ChatChrome', () => {
     expect(wrapper.emitted('update:leftCollapsed')).toEqual([[true]])
     wrapper.unmount()
   })
+
+  it('leaves the chat column unpadded so the transcript scrollbar can sit on the pane edge', () => {
+    const wrapper = mountChrome()
+    const style = wrapper.get('[data-testid="chat-column"]').attributes('style') ?? ''
+    expect(style).not.toMatch(/padding-right/)
+    expect(style).not.toMatch(/padding-left/)
+    wrapper.unmount()
+  })
 })

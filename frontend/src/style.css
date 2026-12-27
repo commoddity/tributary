@@ -44,6 +44,10 @@ body {
   background: transparent;
 }
 
+[role="log"] > div > div {
+  scrollbar-gutter: auto !important;
+}
+
 .prose {
   max-width: none;
   overflow-wrap: anywhere;

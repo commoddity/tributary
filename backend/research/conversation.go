@@ -327,6 +327,7 @@ type reportPayload struct {
 type continuationPayload struct {
 	Question string `json:"question"`
 	Summary  string `json:"summary,omitempty"`
+	Asked    string `json:"asked,omitempty"`
 }
 
 type reportSectionPayload struct {
@@ -396,6 +397,7 @@ func (s *Service) reportTurn(ctx context.Context, job store.ResearchJob, rep rep
 			payload.Continuation = &continuationPayload{
 				Question: strings.TrimSpace(c.Question),
 				Summary:  strings.TrimSpace(c.Summary),
+				Asked:    strings.TrimSpace(job.Question),
 			}
 		}
 	}

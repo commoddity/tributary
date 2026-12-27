@@ -73,7 +73,8 @@ describe('ResearchPlanCard blue header and glossary', () => {
     expect(terms.text()).toContain('FRELIMO')
     expect(terms.text()).toContain('The Mozambique Liberation Front.')
     const full = wrapper.text()
-    expect(full.indexOf('Read the plan below')).toBeLessThan(full.indexOf('Key terms'))
+    expect(full.indexOf('This plan is complete and can no longer be modified.')).toBeLessThan(full.indexOf('Key terms'))
+    expect(full).not.toContain('Read the plan below')
     expect(full.indexOf('Key terms')).toBeLessThan(full.indexOf('What I will investigate'))
   })
 

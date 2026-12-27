@@ -102,6 +102,36 @@ func TestAssembleDropsContradictionWithVagueNoteOrSameEvidence(t *testing.T) {
 	}
 }
 
+func TestAssembleDropsAContradictionSideThatOnlyReportsAnotherView(t *testing.T) {
+	rows := []store.EvidenceRow{
+		{ChunkID: 11, DocumentID: 1, Title: "A Work", Authors: []string{"A. Writer"}, Quote: "The river rose."},
+		{ChunkID: 12, DocumentID: 2, Title: "B Work", Authors: []string{"B. Commentator"}, Quote: "B. Commentator reports C. Author's view that the river fell."},
+	}
+	draft := writeDraft{Summary: "It narrowed [11]."}
+	draft.Contradictions = append(draft.Contradictions,
+		draftContradiction{
+			ClaimA: "The river rose.", EvidenceA: []int64{11},
+			ClaimB: "B. Commentator reports C. Author's view that the river fell.", EvidenceB: []int64{12},
+			Note: "A. Writer and B. Commentator disagree.",
+		},
+		draftContradiction{
+			ClaimA: "The river rose.", EvidenceA: []int64{11},
+			ClaimB: "The river fell.", EvidenceB: []int64{12},
+			Note: "A. Writer and B. Commentator disagree.",
+		},
+	)
+	rep, err := assemble(store.ResearchJob{Question: "q", Method: "literature-review"}, samplePlan(), draft, sourcesOf(rows))
+	if err != nil {
+		t.Fatalf("assemble: %v", err)
+	}
+	if len(rep.Contradictions) != 1 {
+		t.Fatalf("contradictions = %+v, want only the asserted pair", rep.Contradictions)
+	}
+	if rep.Contradictions[0].ClaimB != "The river fell." {
+		t.Fatalf("kept the reported-speech side: %+v", rep.Contradictions[0])
+	}
+}
+
 func TestWriteRepairsUngroundedSpecific(t *testing.T) {
 	bad := `{"summary":"s","sections":[{"sub_question_id":"q1","title":"Argument","paragraphs":["The Act of 1945 raised the rate [11]."],"evidence":[[11]]}],"synthesis":{"paragraphs":[],"evidence":[]},"contradictions":[],"open_questions":[]}`
 	good := `{"summary":"s","sections":[{"sub_question_id":"q1","title":"Argument","paragraphs":["The Act of 1934 raised the rate [11]."],"evidence":[[11]]}],"synthesis":{"paragraphs":[],"evidence":[]},"contradictions":[],"open_questions":[]}`

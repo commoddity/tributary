@@ -122,9 +122,11 @@ test('capsules stay clickable above the research setup blur', async ({ page }) =
 
   await page.getByTestId('usage-open').click()
   await expect(page.getByTestId('usage-modal')).toBeVisible()
-  await page.getByTestId('usage-tab-usage').click()
+  await expect(page.getByRole('tab')).toHaveCount(0)
+  await expect(page.getByTestId('usage-role')).toHaveText('Admin')
   await expect(page.getByTestId('usage-quick')).toHaveText('2/5')
   await expect(page.getByTestId('usage-plans-all-time')).toHaveText('4')
+  await expect(page.getByTestId('theme-toggle')).toContainText(/Dark mode|Light mode/)
 })
 
 test('no capsules appear on the sign-in gate', async ({ page }) => {

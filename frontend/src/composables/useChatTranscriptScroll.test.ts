@@ -18,6 +18,7 @@ function control() {
     ensureFlowPanelInView: vi.fn(),
     pinFlowTop: vi.fn(),
     scrollToTop: vi.fn(),
+    scrollToFlowTop: vi.fn(),
     pauseAutoScroll: vi.fn(),
     restorePosition: vi.fn(),
     scrollToBottom: vi.fn(),
@@ -124,6 +125,23 @@ describe('useChatTranscriptScroll', () => {
     await nextTick()
     await Promise.resolve()
     expect(transcript.scrollToTop).toHaveBeenCalled()
+    expect(transcript.pauseAutoScroll).toHaveBeenCalled()
+  })
+
+  it('scrolls to the follow-up working panels when a later turn begins', async () => {
+    const { deps, transcript } = makeDeps({
+      messages: ref([
+        { id: 'm1', role: 'assistant', content: 'It narrowed.', kind: 'research_report' },
+        { id: 'm2', role: 'user', content: 'What remains?' },
+      ]),
+    })
+    useChatTranscriptScroll(deps as never)
+    deps.researchState.value = 'planning'
+    await nextTick()
+    await nextTick()
+    await Promise.resolve()
+    expect(transcript.scrollToFlowTop).toHaveBeenCalled()
+    expect(transcript.scrollToTop).not.toHaveBeenCalled()
     expect(transcript.pauseAutoScroll).toHaveBeenCalled()
   })
 

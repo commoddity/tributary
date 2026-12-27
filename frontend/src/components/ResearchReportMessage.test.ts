@@ -123,8 +123,13 @@ describe('ResearchReportMessage', () => {
       payload: { ...payload, continues: 'This report continues an earlier one on: Why?' },
       citations,
       content: 'x [1].',
+      asked: 'Please address these open questions:\n- What remains?',
     })
-    expect(wrapper.get('[data-testid="research-report-continues"]').text()).toContain('Why?')
+    const banner = wrapper.get('[data-testid="research-report-continues"]')
+    expect(banner.findAll('li').length).toBeGreaterThan(0)
+    expect(banner.get('[data-testid="research-report-continues-question"]').text()).toContain('Why?')
+    expect(banner.get('[data-testid="research-report-continues-asked"]').text()).toContain('What remains?')
+    expect(banner.text()).not.toContain('This report continues an earlier one on:')
   })
 
   it('lays a structured continuation out as bullets, untruncated', () => {
@@ -133,18 +138,28 @@ describe('ResearchReportMessage', () => {
       payload: {
         ...payload,
         continues: 'This report continues an earlier one on: Why?',
-        continuation: { question: 'Why?', summary },
+        continuation: {
+          question: 'Why?',
+          summary,
+          asked: 'Resolve these disagreements from the earlier report:\n- Resolve the disagreement over Scale: It rose. (against It fell.)\n\nPlease address these open questions:\n- What remains?',
+        },
       },
       citations,
       content: 'x [1].',
+      round: 2,
     })
     const heading = wrapper.get('[data-testid="research-report-heading"]')
-    expect(heading.text()).toContain('Continued question')
-    expect(heading.text()).toContain('continues the question above')
+    expect(heading.text()).toContain('Research report - Round two')
+    expect(heading.text()).not.toContain('Continued question')
+    expect(heading.text()).not.toContain('continues the question above')
     const banner = heading.get('[data-testid="research-report-continues"]')
-    expect(banner.findAll('li')).toHaveLength(2)
     expect(banner.get('[data-testid="research-report-continues-question"]').text()).toContain('Why?')
     expect(banner.get('[data-testid="research-report-continues-summary"]').text()).toContain(summary)
+    const asked = banner.findAll('[data-testid="research-report-continues-asked"]')
+    expect(asked).toHaveLength(2)
+    expect(asked[0]!.text()).toContain('Resolve the disagreement over Scale')
+    expect(asked[1]!.text()).toContain('What remains?')
+    expect(banner.findAll('li').length).toBeGreaterThanOrEqual(4)
   })
 
   it('says nothing about continuing on a first report', () => {
@@ -326,10 +341,12 @@ describe('ResearchReportMessage', () => {
     wrapper.unmount()
   })
 
-  it('shows each lens hint against its own section title', () => {
+  it('does not print suggested-lens hints on a continued report', () => {
     const wrapper = mountReport({
       payload: {
         ...payload,
+        continues: 'This report continues an earlier one on: Why?',
+        continuation: { question: 'Why?' },
         sections: [
           { title: 'The tension', lens: 'principal_tension', blocks: [{ text: 'x [1].', footnotes: [1] }] },
           { title: 'Unlabelled', blocks: [{ text: 'y [2].', footnotes: [2] }] },
@@ -340,10 +357,8 @@ describe('ResearchReportMessage', () => {
       citations,
       content: 'x [1].',
     })
-    const hints = wrapper.findAll('[data-testid="research-report-lens"]')
-    expect(hints).toHaveLength(1)
-    expect(hints[0]!.text()).toContain('The tension')
-    expect(hints[0]!.text()).toContain('principal tension')
+    expect(wrapper.find('[data-testid="research-report-lens"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('suggested lens')
   })
 
   it('keeps a comparison\'s disagreements in their columns rather than in a second list', () => {

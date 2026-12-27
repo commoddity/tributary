@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { ChatMessage } from '@/composables/useConversation'
-import { navigatorTurns } from './navigator-turns'
+import { navigatorTurns, turnStartJobByMessageId } from './navigator-turns'
 
 function message(
   kind: string,
@@ -48,5 +48,29 @@ describe('navigatorTurns', () => {
       message('research_plan', ''),
     ])
     expect(turns).toEqual([])
+  })
+
+  it('counts a running follow-up that has not written a plan turn yet', () => {
+    const turns = navigatorTurns(
+      [
+        message('research_plan', 'job-a', 'assistant', { question: 'Why?' }),
+        message('research_report', 'job-a', 'assistant', { summary: 'It narrowed.' }),
+      ],
+      { jobId: 'job-b', question: 'What remains?' },
+    )
+    expect(turns.map((turn) => turn.jobId)).toEqual(['job-a', 'job-b'])
+    expect(turns[1]!.question).toBe('What remains?')
+  })
+
+  it('names the user message that opened a follow-up with no plan turn', () => {
+    const starts = turnStartJobByMessageId([
+      message('chat', undefined, 'user'),
+      message('research_plan', 'job-a'),
+      message('research_report', 'job-a'),
+      { ...message('chat', undefined, 'user'), id: 'follow-up' },
+      message('research_report', 'job-b'),
+    ])
+    expect(starts.get('follow-up')).toBe('job-b')
+    expect(starts.get('chat-undefined')).toBe('job-a')
   })
 })

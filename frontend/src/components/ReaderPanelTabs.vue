@@ -18,6 +18,7 @@ const props = defineProps<{
   startMs?: number
   /** The claim the passage was quoted for, carried in the reader URL. */
   claim?: string
+  quote?: string
   navigation?: 'external' | 'local'
   /** addTarget names the active context the + button on cards adds a work to. */
   addTarget?: 'setup' | 'plan' | 'continue' | ''
@@ -150,6 +151,7 @@ function openFullscreen() {
           :char-end="charEnd"
           :start-ms="startMs"
           :claim="claim"
+          :quote="quote"
           :navigation="navigation"
           :favourite="isCurrentFavourite"
           @navigate="emit('navigate', $event)"

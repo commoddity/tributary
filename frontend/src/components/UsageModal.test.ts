@@ -53,22 +53,25 @@ describe('UsageModal', () => {
     wrapper.unmount()
   })
 
-  it('shows Settings and Usage tabs, limits with used/limit counts, and plan totals', async () => {
+  it('shows settings and usage together, with a Usage and limits section', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json(usage)))
     const wrapper = mount(UsageModal, {
-      props: { open: true, subject: 'user-1', email: 'reader@example.test', onSignOut: vi.fn() },
+      props: {
+        open: true,
+        subject: 'user-1',
+        email: 'reader@example.test',
+        permissions: ['chat:use', 'research:run'],
+        onSignOut: vi.fn(),
+      },
       attachTo: document.body,
     })
     await flushPromises()
 
-    expect(document.body.querySelectorAll('[role="tab"]')).toHaveLength(2)
-    expect(document.body.textContent).toContain('Settings')
-    expect(document.body.textContent).toContain('Usage')
+    expect(document.body.querySelectorAll('[role="tab"]')).toHaveLength(0)
+    expect(document.body.querySelector('[data-testid="usage-tab-settings"]')).toBeNull()
+    expect(document.body.querySelector('[data-testid="usage-tab-usage"]')).toBeNull()
     expect(document.body.querySelector('[data-testid="usage-subject"]')?.textContent).toContain('reader@example.test')
-
-    ;(document.body.querySelector('[data-testid="usage-tab-usage"]') as HTMLElement).click()
-    await flushPromises()
-
+    expect(document.body.querySelector('[data-testid="usage-limits-heading"]')?.textContent?.trim()).toBe('Usage and limits')
     expect(document.body.querySelector('[data-testid="usage-quick"]')?.textContent?.trim()).toBe('2/5')
     expect(document.body.querySelector('[data-testid="usage-research"]')?.textContent?.trim()).toBe('1/3')
     expect(document.body.querySelector('[data-testid="usage-plans-today"]')?.textContent?.trim()).toBe('1')
@@ -76,18 +79,52 @@ describe('UsageModal', () => {
     wrapper.unmount()
   })
 
-  it('puts the theme selector on the Settings tab', async () => {
+  it('badges an administrator as Admin', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(usage)))
+    const wrapper = mount(UsageModal, {
+      props: {
+        open: true,
+        email: 'admin@example.test',
+        permissions: ['chat:use', 'research:run', 'admin:manage'],
+        onSignOut: vi.fn(),
+      },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    expect(document.body.querySelector('[data-testid="usage-role"]')?.textContent?.trim()).toBe('Admin')
+    wrapper.unmount()
+  })
+
+  it('badges a beta tester as Beta tester', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(usage)))
+    const wrapper = mount(UsageModal, {
+      props: {
+        open: true,
+        email: 'reader@example.test',
+        permissions: ['chat:use', 'research:run'],
+        onSignOut: vi.fn(),
+      },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    expect(document.body.querySelector('[data-testid="usage-role"]')?.textContent?.trim()).toBe('Beta tester')
+    wrapper.unmount()
+  })
+
+  it('puts the theme selector on the account view with Dark mode or Light mode text', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json(usage)))
     const wrapper = mount(UsageModal, {
       props: { open: true, subject: 'user-1', onSignOut: vi.fn() },
       attachTo: document.body,
     })
     await flushPromises()
-    expect(document.body.querySelector('[data-testid="usage-settings-panel"] [data-testid="theme-toggle"]')).not.toBeNull()
+    const toggle = document.body.querySelector('[data-testid="theme-toggle"]')
+    expect(toggle).not.toBeNull()
+    expect(toggle?.textContent).toMatch(/Dark mode|Light mode/)
     wrapper.unmount()
   })
 
-  it('calls sign out from the Settings tab', async () => {
+  it('calls sign out from the account view', async () => {
     const onSignOut = vi.fn()
     vi.stubGlobal('fetch', vi.fn(async () => json(usage)))
     const wrapper = mount(UsageModal, {

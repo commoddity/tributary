@@ -32,6 +32,9 @@ export const LEFT_COLLAPSED_CAPSULE_LEFT = 60
 /** Breathing room between a capsule and the centred research question. */
 export const CAPSULE_MARGIN = 8
 
+/** Inline pad on the research question card (`px-4`), so a capsule can sit 8px from the card itself. */
+export const QUESTION_INLINE_PAD = 16
+
 /** Widest the conversations panel may grow when the source panel is closed. */
 export const LEFT_WIDE_MAX = 480
 
@@ -41,13 +44,18 @@ export const LEFT_ONLY_WIDTH_RATIO = 0.75
 export function leftCapsuleLane(input: {
   leftCollapsed: boolean
   leftCapsuleWidth: number
+  rightOpen?: boolean
 }): number {
   const start = input.leftCollapsed ? LEFT_COLLAPSED_CAPSULE_LEFT : CAPSULE_INSET
-  return start + input.leftCapsuleWidth + CAPSULE_MARGIN
+  const lane = start + input.leftCapsuleWidth + CAPSULE_MARGIN
+  if (!input.leftCollapsed && input.rightOpen) {
+    return lane - QUESTION_INLINE_PAD
+  }
+  return lane
 }
 
 export function rightCapsuleLane(rightCapsuleWidth: number): number {
-  return CAPSULE_INSET + rightCapsuleWidth + CAPSULE_MARGIN
+  return CAPSULE_INSET + rightCapsuleWidth + CAPSULE_MARGIN - QUESTION_INLINE_PAD
 }
 
 /** Pads that keep the centred question the same gap from both capsules. */
@@ -55,6 +63,7 @@ export function chatColumnPads(input: {
   leftCollapsed: boolean
   leftCapsuleWidth: number
   rightCapsuleWidth: number
+  rightOpen?: boolean
 }): { left: number; right: number } {
   return {
     left: leftCapsuleLane(input),
@@ -77,6 +86,7 @@ export function leftPanelWidth(input: {
   if (!input.rightCollapsed) return preferred
   const pads = chatColumnPads({
     leftCollapsed: false,
+    rightOpen: false,
     leftCapsuleWidth: input.leftCapsuleWidth ?? LEFT_CAPSULE,
     rightCapsuleWidth: input.rightCapsuleWidth ?? RIGHT_CAPSULE,
   })
@@ -96,6 +106,7 @@ export function rightPanelWidth(input: {
   const left = input.leftCollapsed ? 0 : input.leftWidth
   const pads = chatColumnPads({
     leftCollapsed: input.leftCollapsed,
+    rightOpen: true,
     leftCapsuleWidth: input.leftCapsuleWidth ?? LEFT_CAPSULE,
     rightCapsuleWidth: input.rightCapsuleWidth ?? RIGHT_CAPSULE,
   })

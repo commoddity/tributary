@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { h } from 'vue'
 
 import FloatingPanel from './FloatingPanel.vue'
@@ -27,6 +27,7 @@ function panel(): HTMLElement | null {
 }
 
 afterEach(() => {
+  vi.unstubAllGlobals()
   document.body.innerHTML = ''
 })
 
@@ -104,6 +105,47 @@ describe('FloatingPanel', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await flushPromises()
     expect(wrapper.emitted('update:open')?.at(-1)).toEqual([false])
+    wrapper.unmount()
+  })
+
+  it('keeps the whole panel on screen after its content grows', async () => {
+    const observers: Array<() => void> = []
+    vi.stubGlobal('ResizeObserver', class {
+      private readonly callback: () => void
+      constructor(callback: () => void) {
+        this.callback = callback
+      }
+      observe() {
+        observers.push(this.callback)
+      }
+      unobserve() {}
+      disconnect() {}
+    })
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 640 })
+    const anchor = document.createElement('button')
+    anchor.getBoundingClientRect = () => ({
+      top: 520, bottom: 540, left: 40, right: 80, width: 40, height: 20, x: 40, y: 520, toJSON() {},
+    }) as DOMRect
+    document.body.appendChild(anchor)
+
+    let height = 120
+    const wrapper = mount(FloatingPanel, {
+      props: { open: true, anchor, width: 400 },
+      slots: { default: '<p>body</p>' },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    const card = panel() as HTMLElement
+    Object.defineProperty(card, 'offsetHeight', { configurable: true, get: () => height })
+    Object.defineProperty(card, 'offsetWidth', { configurable: true, get: () => 400 })
+
+    height = 480
+    for (const notify of observers) notify()
+    await flushPromises()
+
+    const top = Number.parseInt(card.style.top, 10)
+    expect(top).toBeGreaterThanOrEqual(8)
+    expect(top + height).toBeLessThanOrEqual(640 - 8)
     wrapper.unmount()
   })
 

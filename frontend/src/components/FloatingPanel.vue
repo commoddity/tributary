@@ -65,16 +65,42 @@ async function placeAfterPaint() {
   })
 }
 
+let sizeObserver: ResizeObserver | undefined
+
+function keepOnScreen() {
+  if (!props.open || position.value === null) return
+  if (moved) {
+    position.value = clampToViewport(position.value.left, position.value.top)
+    return
+  }
+  place()
+}
+
+function watchPanelSize() {
+  sizeObserver?.disconnect()
+  sizeObserver = undefined
+  if (!panel.value || typeof ResizeObserver === 'undefined') return
+  sizeObserver = new ResizeObserver(keepOnScreen)
+  sizeObserver.observe(panel.value)
+}
+
+function stopWatchingPanelSize() {
+  sizeObserver?.disconnect()
+  sizeObserver = undefined
+}
+
 watch(
   () => props.open,
   async (open) => {
     if (!open) {
       position.value = null
       moved = false
+      stopWatchingPanelSize()
       return
     }
     moved = false
     await nextTick()
+    watchPanelSize()
     await placeAfterPaint()
   },
   { immediate: true },
@@ -188,6 +214,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('pointerup', onGripUp)
   window.removeEventListener('pointercancel', onGripUp)
   window.removeEventListener('blur', onGripUp)
+  stopWatchingPanelSize()
 })
 
 function teleportTarget(): HTMLElement | string {
@@ -212,7 +239,7 @@ const style = computed(() => {
     <div
       v-if="open"
       ref="panel"
-      class="bg-popover/80 text-popover-foreground fixed z-50 flex max-h-[min(80vh,44rem)] flex-col overflow-hidden rounded-xl border shadow-2xl backdrop-blur-2xl"
+      class="bg-popover/80 text-popover-foreground fixed z-50 flex max-h-[min(80vh,44rem,calc(100dvh-1rem))] flex-col overflow-hidden rounded-xl border shadow-2xl backdrop-blur-2xl"
       :style="style"
       role="dialog"
       :aria-label="label"

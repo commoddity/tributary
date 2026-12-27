@@ -11,6 +11,7 @@ import TimelineView from '@/components/TimelineView.vue'
 import { useTopDownReveal } from '@/composables/useTopDownReveal'
 import type { CitationPayload, ResearchTurnPayload } from '@/lib/api'
 import { proseWithoutSections, reportView } from '@/lib/report-view'
+import { parseContinuePrompt, parseContinuesSentence, researchReportHeading } from '@/lib/continue-prompt'
 
 const props = defineProps<{
   payload: ResearchTurnPayload
@@ -21,6 +22,10 @@ const props = defineProps<{
   reveal?: boolean
   /** Continue report is in Clarify mode, so the open-threads callout is inert. */
   continueDisabled?: boolean
+  /** round is this report's place in the thread, starting at 1. */
+  round?: number
+  /** asked is the follow-up question when the stored payload has no asked field. */
+  asked?: string
 }>()
 
 const emit = defineEmits<{
@@ -39,19 +44,15 @@ const questions = computed(() => props.payload.open_questions ?? [])
 
 const isContinuation = computed(() => Boolean(props.payload.continuation || props.payload.continues))
 
-const reportHeading = computed(() => {
-  if (props.payload.compiled) return 'Compiled report'
-  if (isContinuation.value) return 'Continued question'
-  return 'Research report'
-})
+const reportHeading = computed(() =>
+  researchReportHeading(props.round ?? (isContinuation.value ? 2 : 1), props.payload.compiled === true),
+)
 
 const reportNote = computed(() => {
   if (props.payload.compiled) {
     return 'Every report in this thread, in the order it was written, with one shared source list. Nothing here is new.'
   }
-  if (isContinuation.value) {
-    return 'This answer continues the question above rather than starting a new one. Every claim carries the number of the passage it rests on.'
-  }
+  if (isContinuation.value) return ''
   return 'Written from the evidence below. Every claim carries the number of the passage it rests on.'
 })
 
@@ -67,18 +68,29 @@ const gapSummary = computed(() => {
   return parts.join(' · ')
 })
 
-const LENS_SUGGESTIONS: Record<string, string> = {
-  principal_tension: 'A suggested lens for this follow-up: name the principal tension, without deciding it.',
-  both_sides: 'A suggested lens for this follow-up: give each side its own evidence and conditions.',
-  what_would_shift: 'A suggested lens for this follow-up: say what evidence would shift the balance.',
-  evidence_supports: 'A suggested lens for this follow-up: say what the evidence now supports.',
-  remains_to_test: 'A suggested lens for this follow-up: say what still remains to be tested.',
-}
+const continuationParts = computed(() => {
+  if (props.payload.continuation) {
+    return {
+      question: props.payload.continuation.question,
+      summary: props.payload.continuation.summary ?? '',
+      asked: props.payload.continuation.asked || props.asked || '',
+    }
+  }
+  const parsed = parseContinuesSentence(props.payload.continues ?? '')
+  if (parsed === null) return null
+  return { question: parsed.question, summary: parsed.summary, asked: props.asked ?? '' }
+})
 
-function lensHint(lens: string | undefined): string {
-  if (!lens) return ''
-  return LENS_SUGGESTIONS[lens] ?? ''
-}
+const askedBlocks = computed(() => parseContinuePrompt(continuationParts.value?.asked ?? ''))
+
+const askedItems = computed(() => {
+  const blocks = askedBlocks.value
+  if (blocks === null) {
+    const asked = (continuationParts.value?.asked ?? '').trim()
+    return asked === '' ? [] : [asked]
+  }
+  return blocks.flatMap((block) => (block.kind === 'list' ? block.items : [block.text]))
+})
 
 /** view is the shape the method asked for. A survey keeps the prose it has always had. */
 const view = computed(() => reportView(props.payload))
@@ -135,36 +147,29 @@ const { revealing } = useTopDownReveal(
       data-testid="research-report-heading"
     >
       <div
-        v-if="payload.continuation || payload.continues"
+        v-if="continuationParts"
         class="border-border bg-muted/40 mt-2 rounded-md border-l-2 px-3 py-2 text-sm"
         data-testid="research-report-continues"
       >
-        <template v-if="payload.continuation">
-          <ul class="flex list-disc flex-col gap-1 pl-4">
-            <li data-testid="research-report-continues-question">
-              <span class="text-muted-foreground">It continues an earlier answer on</span>
-              <span class="font-medium"> {{ payload.continuation.question }}</span>
-            </li>
-            <li v-if="payload.continuation.summary" data-testid="research-report-continues-summary">
-              <span class="text-muted-foreground">That answer concluded:</span>
-              {{ payload.continuation.summary }}
-            </li>
-          </ul>
-        </template>
-        <p v-else>{{ payload.continues }}</p>
+        <ul class="flex list-disc flex-col gap-1 pl-4">
+          <li data-testid="research-report-continues-question">
+            <span class="text-muted-foreground">Original question:</span>
+            <span class="font-medium"> {{ continuationParts.question }}</span>
+          </li>
+          <li
+            v-for="item in askedItems"
+            :key="item"
+            data-testid="research-report-continues-asked"
+          >
+            {{ item }}
+          </li>
+          <li v-if="continuationParts.summary" data-testid="research-report-continues-summary">
+            <span class="text-muted-foreground">That report concluded:</span>
+            {{ continuationParts.summary }}
+          </li>
+        </ul>
       </div>
     </SectionHeading>
-
-    <div v-if="sections.some((section) => lensHint(section.lens))" class="flex flex-col gap-1">
-      <p
-        v-for="section in sections.filter((item) => lensHint(item.lens))"
-        :key="section.title"
-        class="text-muted-foreground text-xs italic"
-        data-testid="research-report-lens"
-      >
-        <span class="font-medium not-italic">{{ section.title }}:</span> {{ lensHint(section.lens) }}
-      </p>
-    </div>
     <CitedAnswer
       v-if="view === 'prose' && content"
       :content="content"

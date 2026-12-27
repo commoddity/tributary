@@ -74,10 +74,23 @@ describe('TurnsNavigator', () => {
       },
     })
     const labels = wrapper.findAll('[data-testid="turns-navigator-line"]').map((line) => line.attributes('aria-label'))
+    expect(labels[0]).toContain('Research plan')
     expect(labels[0]).toContain('The plan this turn proposed')
     expect(labels[0]).toContain('What are the causes of the conflict in Sudan?')
+    expect(labels[1]).toContain('Research report')
     expect(labels[1]).toContain('The report this turn wrote')
     expect(labels[1]).toContain('A struggle over state power and resources.')
+  })
+
+  it('names report anchors the way the report heading does', () => {
+    anchor('phase-job-a-plan')
+    anchor('phase-job-a-report')
+    anchor('phase-job-b-plan')
+    anchor('phase-job-b-report')
+    const wrapper = mount(TurnsNavigator, { props: { turns } })
+    const tips = wrapper.findAll('[data-testid="turns-navigator-line"]')
+    expect(tips[1]!.attributes('data-label')).toBe('Research report')
+    expect(tips[3]!.attributes('data-label')).toBe('Research report - Round two')
   })
 
   it('keeps a plain hover state with no size change', () => {
@@ -95,6 +108,18 @@ describe('TurnsNavigator', () => {
     anchor('phase-job-a-plan')
     const wrapper = mount(TurnsNavigator, { props: { turns: [] } })
     expect(wrapper.find('[data-testid="turns-navigator"]').exists()).toBe(false)
+  })
+
+  it('fades the rail in rather than popping it onto the page', async () => {
+    anchor('phase-job-a-plan')
+    anchor('phase-job-a-report')
+    const wrapper = mount(TurnsNavigator, { props: { turns: [turns[0]!, turns[1]!] } })
+    const rail = wrapper.get('[data-testid="turns-navigator"]')
+    expect(rail.classes()).toContain('opacity-0')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="turns-navigator"]').classes()).toContain('opacity-100')
+    expect(rail.classes()).toContain('transition-[left,opacity]')
+    expect(rail.classes()).toContain('duration-500')
   })
 
   it('stays desktop-only so it cannot crowd a narrow viewport', () => {
@@ -214,6 +239,21 @@ describe('TurnsNavigator', () => {
     scrollLog()
     await flushPromises()
     expect(wrapper.get('[data-active="true"]').attributes('data-anchor')).toBe('phase-job-a-report')
+    wrapper.unmount()
+  })
+
+  it('treats a follow-up with no plan card as that turn\'s plan line', async () => {
+    const first = anchor('phase-job-a-plan')
+    const report = anchor('phase-job-a-report')
+    const start = anchor('phase-job-b-start')
+    const later = anchor('phase-job-b-report')
+    placeAnchor(first, -900)
+    placeAnchor(report, -400)
+    placeAnchor(start, 40)
+    placeAnchor(later, 500)
+    const wrapper = mount(TurnsNavigator, { props: { turns } })
+    await flushPromises()
+    expect(wrapper.get('[data-active="true"]').attributes('data-anchor')).toBe('phase-job-b-plan')
     wrapper.unmount()
   })
 

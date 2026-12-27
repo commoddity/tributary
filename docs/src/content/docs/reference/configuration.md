@@ -292,6 +292,8 @@ Two cheaper candidates were rejected: `mistralai/Mistral-Small-3.2-24B-Instruct-
 | `research.method_dirs` | empty |
 | `research.job_budget_usd` | `0.25` |
 | `research.lease_ttl` | `30s` |
+| `research.gap_round_cap` | `0` |
+| `research.rewrite_round_cap` | `1` |
 | `research.rerank` | `false` |
 | `research.temperature` | empty |
 | `research.writer_thinking` | `on` |
@@ -299,17 +301,11 @@ Two cheaper candidates were rejected: `mistralai/Mistral-Small-3.2-24B-Instruct-
 
 `research.method_dirs` is one comma-separated string of directories of extra [method documents](/tributary/reference/method-documents/). A YAML sequence is invalid. An empty string loads only the four methods shipped in the binary. Pieces are trimmed and empty pieces are dropped. A value that is only commas fails startup with `config: invalid research.method_dirs`, and the error does not include the value. A configured directory that does not exist fails `tributary serve` before it opens the database.
 
-`research.job_budget_usd` is from 0.05 to 2. It is reserved against the monthly cap when a job is created, and it is that job's spend ceiling. `research.lease_ttl` is a Go duration from `5s` to `120s`. It is how long a worker holds a claimed job, renewed every third of that while a step runs. `research.rerank` is `true` or `false` and defaults to `false`: research searches keep fused order instead of paying for the reranker, which cost about ten seconds per query on a real corpus. `research.temperature` is optional; empty leaves the model default, and a value must be between `0` and `2`. `research.writer_thinking` and `research.reviewer_thinking` are `on` or `off` (default `on`) and turn thinking off for the research writer and reviewer; a provider ignores `temperature` while thinking is on, so these toggles exist for isolated A/B runs. Any other value fails startup with `config: invalid <key>` and the error does not include the value. The [research](/tributary/concepts/research/) page describes the states and what happens when the budget is spent.
+`research.job_budget_usd` is from 0.05 to 2. It is reserved against the monthly cap when a job is created, and it is that job's spend ceiling. `research.lease_ttl` is a Go duration from `5s` to `120s`. It is how long a worker holds a claimed job, renewed every third of that while a step runs. `research.gap_round_cap` and `research.rewrite_round_cap` are integers from `0` to `5`. The gap cap defaults to `0`, so a default job does not harvest again after review gaps; the rewrite cap defaults to `1`. `research.rerank` is `true` or `false` and defaults to `false`: research searches keep fused order instead of paying for the reranker, which cost about ten seconds per query on a real corpus. `research.temperature` is optional; empty leaves the model default, and a value must be between `0` and `2`. `research.writer_thinking` and `research.reviewer_thinking` are `on` or `off` (default `on`) and turn thinking off for the research writer and reviewer; a provider ignores `temperature` while thinking is on, so these toggles exist for isolated A/B runs. Any other value fails startup with `config: invalid <key>` and the error does not include the value. The [research](/tributary/concepts/research/) page describes the states and what happens when the budget is spent.
 
 ## Debug
 
-| Key | Default |
-| --- | --- |
-| `debug.research_export` | `false` |
-
-`debug.research_export` is `true` or `false` and defaults to `false`. It turns on the [debug export](/tributary/reference/debug-export/): the research trace table, `GET /v1/conversations/{id}/debug.json` and the DEBUG button in the floating right capsule. Off, every trace call is a no-op and the route answers 404.
-
-This key has no environment override, like every other non-secret setting. Setting `TRIBUTARY_DEBUG__RESEARCH_EXPORT` fails startup with `config: TRIBUTARY_DEBUG__RESEARCH_EXPORT is not a secret: set debug.research_export in the config file`.
+Research traces are always recorded. The [debug export](/tributary/reference/debug-export/) route and the **DEBUG** button in the admin modal are available to a caller holding `admin:manage`. There is no `debug.research_export` key.
 
 ## Later sections
 

@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 
 import MediaElement from '@/components/MediaElement.vue'
-import { DownloadIcon, ExternalLinkIcon } from '@lucide/vue'
+import { ChevronDownIcon, DownloadIcon, ExternalLinkIcon } from '@lucide/vue'
 
 import ExternalLinkButton from '@/components/ExternalLinkButton.vue'
 import DownloadDialog from '@/components/DownloadDialog.vue'
@@ -10,6 +10,7 @@ import ItemHeader from '@/components/ItemHeader.vue'
 import YouTubePlayer from '@/components/YouTubePlayer.vue'
 import { APIError, getDocument, getDocumentContent, type ContentPage, type DocumentMeta } from '@/lib/api'
 import { citationDetails, downloadActionLabel, formatAuthors, formatDate } from '@/lib/citation-display'
+import { locate } from '@/lib/excerpt'
 import { splitParagraphs, splitParagraphsWithHighlight, type ParagraphParts } from '@/lib/highlight'
 import { citationPresentation } from '@/lib/links'
 import { startSecondsFromDeepLink, youtubeVideoId } from '@/lib/youtube'
@@ -23,6 +24,8 @@ const props = defineProps<{
   startMs?: number
   /** The claim the passage was quoted for, carried in the reader URL. */
   claim?: string
+  /** quote is the span the citation popover highlighted, carried in the reader URL. */
+  quote?: string
   /** "external" means a host deep-links on navigate; otherwise the panel loads locally. */
   navigation?: 'external' | 'local'
   /** favourite is the work's saved state, rendered beside its type badge. */
@@ -65,9 +68,34 @@ const hasCitationHighlight = computed(
     props.charEnd > props.charStart,
 )
 
+const quoteSpan = computed(() => {
+  if (!page.value) return null
+  const quote = (props.quote ?? '').trim()
+  if (quote === '') return null
+  const text = page.value.text
+  const base = page.value.offset
+  if (hasCitationHighlight.value) {
+    const from = relative(props.charStart, base) ?? 0
+    const to = relative(props.charEnd, base) ?? text.length
+    const span = locate(text.slice(from, to), quote)
+    if (span !== null) return { start: from + span.start, end: from + span.end }
+  }
+  return locate(text, quote)
+})
+
 const parts = computed<ParagraphParts[] | null>(() => {
   if (!page.value) {
     return null
+  }
+  if (quoteSpan.value !== null) {
+    return splitParagraphsWithHighlight(
+      page.value.text,
+      page.value.paragraph_starts,
+      quoteSpan.value.start,
+      quoteSpan.value.end,
+      false,
+      page.value.heading_starts,
+    )
   }
   if (!hasCitationHighlight.value) {
     return splitParagraphs(page.value.text, page.value.paragraph_starts, page.value.heading_starts)
@@ -440,17 +468,24 @@ watch(
           >
             &#8592;
           </button>
-          <select
-            class="bg-background min-w-0 flex-1 rounded-md border px-2 py-1 text-xs"
-            aria-label="Chapter"
-            data-testid="reader-chapter-select"
-            :value="String(activeSectionIndex)"
-            @change="selectChapter($event)"
-          >
-            <option v-for="(section, index) in contents" :key="section.ordinal" :value="String(index)">
-              {{ section.path.length ? section.path.join(' › ') : section.title }}
-            </option>
-          </select>
+          <div class="relative min-w-0 flex-1">
+            <select
+              class="bg-background w-full appearance-none rounded-md border py-1 pr-8 pl-2 text-xs"
+              aria-label="Chapter"
+              data-testid="reader-chapter-select"
+              :value="String(activeSectionIndex)"
+              @change="selectChapter($event)"
+            >
+              <option v-for="(section, index) in contents" :key="section.ordinal" :value="String(index)">
+                {{ section.path.length ? section.path.join(' › ') : section.title }}
+              </option>
+            </select>
+            <ChevronDownIcon
+              aria-hidden="true"
+              class="text-muted-foreground pointer-events-none absolute top-1/2 right-3 size-3.5 -translate-y-1/2"
+              data-testid="reader-chapter-chevron"
+            />
+          </div>
           <span class="text-muted-foreground shrink-0 text-xs tabular-nums" data-testid="reader-chapter-position">
             {{ chapterPosition }}
           </span>

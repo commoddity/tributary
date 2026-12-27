@@ -1449,8 +1449,9 @@ describe('ChatView', () => {
     const modal = document.body.querySelector('[data-testid="usage-modal"]')
     expect(modal).not.toBeNull()
     expect(modal?.textContent).toContain('Usage and limits')
-    expect(modal?.textContent).toContain('Settings')
-    expect(modal?.querySelector('[data-testid="theme-toggle"]')).not.toBeNull()
+    expect(modal?.querySelector('[role="tab"]')).toBeNull()
+    expect(modal?.querySelector('[data-testid="usage-role"]')?.textContent).toContain('Beta tester')
+    expect(modal?.querySelector('[data-testid="theme-toggle"]')?.textContent).toMatch(/Dark mode|Light mode/)
     wrapper.unmount()
   })
 

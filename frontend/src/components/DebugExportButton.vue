@@ -38,7 +38,7 @@ async function download() {
     type="button"
     variant="ghost"
     size="sm"
-    class="flex h-full w-full items-center justify-center gap-1.5 rounded-full border-transparent bg-transparent px-3 text-stop hover:bg-stop/15 hover:text-stop"
+    class="inline-flex items-center justify-center gap-1.5 rounded-full border border-stop/70 bg-stop/10 px-3 text-stop hover:bg-stop/15 hover:text-stop"
     :disabled="conversationId === '' || busy"
     :title="disabledReason || 'Download every prompt, query and passage this thread saw'"
     data-testid="debug-export"

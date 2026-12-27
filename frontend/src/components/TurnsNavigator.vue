@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ChevronDownIcon, ChevronUpIcon } from '@lucide/vue'
 
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { researchReportHeading, roundWord } from '@/lib/continue-prompt'
 
 export type NavigatorTurn = {
   jobId: string
@@ -51,7 +52,7 @@ const lines = computed<Line[]>(() => {
       jobId: turn.jobId,
       phase: 'plan',
       anchor: `phase-${turn.jobId}-plan`,
-      label: `Plan — turn ${n}`,
+      label: n <= 1 ? 'Research plan' : `Research plan - Round ${roundWord(n)}`,
       detail:
         shortQuestion === ''
           ? 'The research plan this turn proposed, with its questions and focus works.'
@@ -61,7 +62,7 @@ const lines = computed<Line[]>(() => {
       jobId: turn.jobId,
       phase: 'report',
       anchor: `phase-${turn.jobId}-report`,
-      label: `Report — turn ${n}`,
+      label: researchReportHeading(n),
       detail:
         summary !== ''
           ? `The report this turn wrote. It concluded: ${clip(summary, SHORT_QUESTION)}`
@@ -74,6 +75,7 @@ const lines = computed<Line[]>(() => {
 })
 
 const active = ref('')
+const revealed = ref(false)
 
 const READING_LINE_SHARE = 0.35
 
@@ -92,13 +94,23 @@ function readingLineTop(box: DOMRect): number {
   return box.top + box.height * READING_LINE_SHARE
 }
 
+function lineElement(entry: Line): HTMLElement | null {
+  const primary = document.getElementById(entry.anchor)
+  if (primary !== null) return primary
+  if (entry.phase !== 'plan') return null
+  return (
+    document.getElementById(`phase-${entry.jobId}-reading`) ??
+    document.getElementById(`phase-${entry.jobId}-start`)
+  )
+}
+
 function measure() {
   const box = scroller?.getBoundingClientRect()
   if (!scroller || !box) return
   const line = readingLineTop(box)
   let current = ''
   for (const entry of lines.value) {
-    const element = document.getElementById(entry.anchor)
+    const element = lineElement(entry)
     if (element === null) continue
     if (element.getBoundingClientRect().top <= line) current = entry.anchor
   }
@@ -145,6 +157,7 @@ function step(delta: -1 | 1) {
 
 onMounted(async () => {
   await nextTick()
+  revealed.value = true
   attach()
 })
 
@@ -167,7 +180,8 @@ onBeforeUnmount(() => {
   <TooltipProvider :ignore-non-keyboard-focus="true">
     <nav
       v-if="lines.length > 0"
-      class="fixed top-1/2 z-30 hidden max-h-[70vh] w-12 -translate-y-1/2 flex-col items-center justify-center gap-2 overflow-y-auto py-2 transition-[left] duration-500 ease-in-out motion-reduce:transition-none lg:flex"
+      class="fixed top-1/2 z-30 hidden max-h-[70vh] w-12 -translate-y-1/2 flex-col items-center justify-center gap-2 overflow-y-auto py-2 transition-[left,opacity] duration-500 ease-in-out motion-reduce:transition-none lg:flex"
+      :class="revealed ? 'opacity-100' : 'opacity-0'"
       :style="{ left: props.left }"
       aria-label="Research turns"
       data-testid="turns-navigator"
@@ -190,7 +204,8 @@ onBeforeUnmount(() => {
             :class="active === line.anchor ? 'bg-foreground' : 'bg-foreground/20'"
             :data-anchor="line.anchor"
             :data-active="active === line.anchor ? 'true' : 'false'"
-            :aria-label="line.detail"
+            :aria-label="`${line.label}. ${line.detail}`"
+            :data-label="line.label"
             :aria-current="active === line.anchor ? 'location' : undefined"
             data-testid="turns-navigator-line"
             @click="scrollTo(line)"

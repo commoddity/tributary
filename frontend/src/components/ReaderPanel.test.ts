@@ -145,6 +145,23 @@ describe('ReaderPanel', () => {
     expect(wrapper.text()).toContain('This passage was shortened.')
   })
 
+  it('highlights the citation quote rather than the wider locator span', async () => {
+    const content = {
+      document_id: 42,
+      section: ['Part I', 'Chapter 2'],
+      offset: 0,
+      text: 'alpha beta gamma delta epsilon',
+      truncated: false,
+    }
+    stubFetch(content)
+    const wrapper = mount(ReaderPanel, {
+      props: { ...spanProps, charStart: 0, charEnd: 30, quote: 'beta gamma' },
+    })
+    await flushPromises()
+    expect(wrapper.get('mark').text()).toBe('beta gamma')
+    wrapper.unmount()
+  })
+
   it('loads the document and content and marks the cited span', async () => {
     const content = {
       document_id: 42,
@@ -745,7 +762,11 @@ describe('ReaderPanel', () => {
       'Part I › Chapter 1',
       'Part I › Chapter 2',
     ])
-    await wrapper.get('[data-testid="reader-chapter-select"]').setValue('1')
+    const select = wrapper.get('[data-testid="reader-chapter-select"]')
+    expect(select.classes()).toContain('appearance-none')
+    expect(select.classes()).toContain('pr-8')
+    expect(wrapper.get('[data-testid="reader-chapter-chevron"]').classes()).toContain('right-3')
+    await select.setValue('1')
     await flushPromises()
     expect(wrapper.emitted('navigate')?.[0]).toEqual([['Part I', 'Chapter 2']])
     const contentRequests = requests.filter((r) => r.url.includes('/content'))

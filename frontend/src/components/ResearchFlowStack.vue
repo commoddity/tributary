@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { CheckIcon, ChevronDownIcon, CompassIcon } from '@lucide/vue'
+import { CheckIcon, ChevronDownIcon } from '@lucide/vue'
 
 import ResearchPlanCard from '@/components/ResearchPlanCard.vue'
 import ResearchTerminalPanel from '@/components/ResearchTerminalPanel.vue'
@@ -1142,25 +1142,25 @@ onBeforeUnmount(() => {
     <div v-if="planCompleted" class="flex flex-col gap-2">
       <button
         type="button"
-        class="research-flow-row research-flow-row-plan border-blue-300/70 bg-blue-50/50 dark:border-blue-700/60 dark:bg-blue-950/30 flex items-start gap-2 rounded-md border px-2.5 py-1.5 text-left text-xs"
+        class="research-flow-row research-flow-row-plan border-emerald-300/70 bg-emerald-50/50 dark:border-emerald-700/60 dark:bg-emerald-950/30 flex items-start gap-2 rounded-md border px-2.5 py-1.5 text-left text-xs"
         :aria-expanded="planExpanded"
         aria-controls="research-flow-plan-detail"
         data-testid="research-flow-collapsed-plan"
         @click="togglePlan"
       >
         <span
-          class="flex size-4 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white"
+          class="flex size-4 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-emerald-50"
           aria-hidden="true"
           data-testid="research-flow-plan-icon"
         >
-          <CompassIcon class="size-3" aria-hidden="true" />
+          <CheckIcon class="size-3" aria-hidden="true" />
         </span>
         <span class="min-w-0 flex-1 leading-snug break-words" data-testid="research-flow-plan-title">
           <span class="text-muted-foreground mr-1.5 tabular-nums" data-testid="research-flow-plan-number">1.</span>{{ planTitle }}
         </span>
         <ChevronDownIcon
           aria-hidden="true"
-          class="size-3.5 shrink-0 transition-transform duration-200"
+          class="size-4 shrink-0 text-emerald-800 transition-transform duration-200 dark:text-emerald-200"
           :class="planExpanded ? 'rotate-180' : ''"
           data-testid="research-flow-plan-chevron"
         />

@@ -113,7 +113,7 @@ func (r Report) reportXHTML() string {
 	b.WriteString(`</title><link rel="stylesheet" href="style.css" type="text/css"/></head>` + "\n<body>\n")
 	fmt.Fprintf(&b, "<h1>%s</h1>\n", html.EscapeString(r.Heading()))
 	if preamble := r.Preamble(); preamble != "" {
-		fmt.Fprintf(&b, "<p class=\"continues\">%s</p>\n", html.EscapeString(preamble))
+		b.WriteString(preambleHTML(preamble))
 	}
 	if r.Partial {
 		b.WriteString("<p class=\"partial\">Partial report: the job reached its budget before every section was finished.</p>\n")

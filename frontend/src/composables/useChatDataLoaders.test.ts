@@ -173,7 +173,7 @@ describe('useChatDataLoaders', () => {
     const loaders = useChatDataLoaders(deps)
     loaders.openSource({ n: 1, quote: 'q', kind: 'book', document_id: 7 })
     expect(deps.setRightCollapsed).toHaveBeenCalledWith(false)
-    expect(deps.openSourceHref).toHaveBeenCalledWith('/read/7')
+    expect(deps.openSourceHref).toHaveBeenCalledWith('/read/7?quote=q')
   })
 
   it('forces the reader onto its Read tab when a citation opens it', () => {
@@ -189,7 +189,7 @@ describe('useChatDataLoaders', () => {
     const deps = makeDeps()
     const loaders = useChatDataLoaders(deps)
     loaders.openSourceFullscreen({ n: 1, quote: 'q', kind: 'book', document_id: 7 })
-    expect(deps.openSourceHref).toHaveBeenCalledWith('/read/7')
+    expect(deps.openSourceHref).toHaveBeenCalledWith('/read/7?quote=q')
     expect(deps.setRightCollapsed).not.toHaveBeenCalled()
     expect(localStorage.getItem('tributary.reader.tab')).toBe('read')
   })

@@ -52,4 +52,4 @@ trace or bundle data is recorded in an `unavailable` list and never blocks submi
 
 - Follow `security.mdc` and `retrieval.mdc`: validate at the boundary, register the
   route family in `backend/api/openapi_test.go` and `backend/openapi.yaml`.
-- `beta.feedback` turns on trace capture independently of `debug.research_export`.
+- `beta.feedback` turns on trace capture; traces are also recorded for admin debug export.

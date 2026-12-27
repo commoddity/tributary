@@ -51,7 +51,7 @@ Invalid citations are dropped and logged at warning level with a short reason co
 
 ## The citation popover
 
-Clicking a chip opens a panel with the work's metadata, then the cited passage in its context. The passage occupies its own scrollable region below the metadata, so a long chapter cannot push the actions off the card. It is fetched lazily on first open from `/v1/documents/{id}/content`, asked for the cited section starting a little before the cited span.
+Clicking a chip opens a panel with the work's metadata, then the cited passage in its context. The whole card stays inside the viewport when it opens, including after the passage arrives and the card grows. The passage occupies its own scrollable region below the metadata, capped at a maximum height so a long chapter cannot push the actions off the card. A longer passage scrolls inside that cap. It is fetched lazily on first open from `/v1/documents/{id}/content`, asked for the cited section starting a little before the cited span.
 
 For a compilation or a reprint, the card names the work the section reproduces (`Reproducing <work>` with its authors) before the claim line. `Cited for:` names the claim this passage was quoted for, built from the server's facts rather than paraphrased by the client. The reader's contents control lists stored section titles in ordinal order and jumps to the chosen section.
 
@@ -61,7 +61,7 @@ The passage request sends a section **and** a document-absolute `char_start`. Th
 
 When the quote cannot be found verbatim — a paraphrase — the surrounding text is shown unmarked rather than falling back to the bare fragment. The context is what the reader opened the panel for.
 
-"Show in context" opens the reader at `/read/{document_id}` with the same locator, and lands on the same span.
+"Show in context" and "Show full screen" open the reader at `/read/{document_id}` with the same locator and the same quote, and highlight that quoted span rather than the wider chunk the locator names. A research report citation stores the passage the writer read, so that highlight covers the passage the report used.
 
 ## Marker numbers are per answer
 `n` is the passage's position in the context supplied for **one** answer. The same work cited by two answers can therefore be `[3]` in the first and `[7]` in the second, so the web app's conversation source list does not renumber its rows to a conversation-wide sequence. A list numbered 1..n invites the reader to match marker `[4]` in the prose to entry 4, and that entry is a different work whenever the answer cited fewer passages or the conversation holds more than one answer. The source list groups by work and shows every passage number that cites it, rather than renumbering.

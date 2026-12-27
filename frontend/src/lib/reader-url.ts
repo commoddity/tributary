@@ -43,6 +43,7 @@ function documentReaderPath(citation: CitationPayload): string | null {
   setFiniteParam(url, 'start_ms', locator?.start_ms);
   setFiniteParam(url, 'end_ms', locator?.end_ms);
   setTextParam(url, 'claim', citation.claim);
+  setTextParam(url, 'quote', citation.quote);
   return url.pathname + url.search;
 }
 
@@ -69,6 +70,7 @@ export function parseReaderLocation(href: string): {
   startMs?: number;
   endMs?: number;
   claim?: string;
+  quote?: string;
 } {
   let url: URL;
   try {
@@ -83,6 +85,7 @@ export function parseReaderLocation(href: string): {
       startMs: undefined,
       endMs: undefined,
       claim: undefined,
+      quote: undefined,
     };
   }
   const match = url.pathname.match(/\/read\/(\d+)\/?$/);
@@ -95,6 +98,7 @@ export function parseReaderLocation(href: string): {
   const startMs = parseOptionalInt(url.searchParams.get('start_ms'));
   const endMs = parseOptionalInt(url.searchParams.get('end_ms'));
   const claim = url.searchParams.get('claim')?.trim() ?? '';
+  const quote = url.searchParams.get('quote')?.trim() ?? '';
   return {
     documentId,
     chunkId,
@@ -104,6 +108,7 @@ export function parseReaderLocation(href: string): {
     startMs,
     endMs,
     claim: claim === '' ? undefined : claim,
+    quote: quote === '' ? undefined : quote,
   };
 }
 

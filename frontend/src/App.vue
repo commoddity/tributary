@@ -6,19 +6,16 @@ import Toast from '@/components/ui/toast/Toast.vue'
 import SignInView from '@/components/SignInView.vue'
 import { authGate } from '@/lib/auth-gate'
 import { loadBranding } from '@/lib/branding'
-import { getRuntime, type ChatRuntime, type DebugRuntime } from '@/lib/api'
+import { getRuntime, type ChatRuntime } from '@/lib/api'
 import { noticeFor } from '@/lib/errors'
 import { session } from '@/lib/session'
 import type { Auth } from '@/lib/session'
 
 const chatRuntime = ref<ChatRuntime | null>(null)
-const debugRuntime = ref<DebugRuntime | null>(null)
 const runtimeError = ref('')
 const auth = ref<Auth | null>(null)
 const configured = ref(false)
 const ready = ref(false)
-
-const debugExportOn = computed(() => debugRuntime.value?.research_export === true)
 
 // Sign-in completes on the API, not here: the callback path belongs to the Go
 // service, so the shell has no route to special-case and no code to exchange.
@@ -36,7 +33,6 @@ const chromeProps = computed(() => ({
   email: state.value && 'email' in state.value ? state.value.email : undefined,
   permissions: state.value && 'permissions' in state.value ? state.value.permissions : [],
   onSignOut: signOut,
-  debugExportOn: debugExportOn.value,
 }))
 
 onMounted(() => {
@@ -66,7 +62,6 @@ async function loadRuntime() {
   try {
     const body = await getRuntime()
     chatRuntime.value = body.chat ?? null
-    debugRuntime.value = body.debug ?? null
     runtimeError.value = ''
   } catch (err) {
     runtimeError.value = noticeFor(err, 'The API could not be reached, so chat is unavailable.').message

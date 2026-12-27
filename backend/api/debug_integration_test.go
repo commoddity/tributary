@@ -69,7 +69,7 @@ func TestDebugExportBundleFromTheRealStore(t *testing.T) {
 	svc := &research.Service{Engine: &research.Engine{}, Store: st}
 	chat := api.ClarifyDeps{
 		Store: st, Policy: policy.Settings{FullText: policy.All, QuoteWords: 60},
-		Prompts: prompts.Loader{}, Debug: svc, DebugEnabled: true,
+		Prompts: prompts.Loader{}, Debug: svc,
 	}
 	server.Mount(srv, server.Deps{Chat: &chat})
 
@@ -165,7 +165,6 @@ func TestDebugExportRefusesAnotherOwnersThread(t *testing.T) {
 	chat := api.ClarifyDeps{
 		Store: st, Policy: policy.Settings{FullText: policy.All, QuoteWords: 60},
 		Prompts: prompts.Loader{}, Debug: &research.Service{Engine: &research.Engine{}, Store: st},
-		DebugEnabled: true,
 	}
 	server.Mount(srv, server.Deps{Chat: &chat})
 

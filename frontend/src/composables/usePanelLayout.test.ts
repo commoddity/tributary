@@ -3,8 +3,10 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 
 import {
+  CAPSULE_INSET,
   CAPSULE_MARGIN,
   CHAT_COLUMN,
+  QUESTION_INLINE_PAD,
   LEFT_CAPSULE,
   PANEL_BOUNDS,
   PANEL_STORAGE_KEYS,
@@ -137,8 +139,31 @@ describe('rightPanelWidth', () => {
   it('keeps the full question measure when the viewport can spare it', () => {
     const input = { viewport: 1920, leftWidth: 256, leftCollapsed: false, ...capsules }
     const width = rightPanelWidth(input)
-    const pads = chatColumnPads({ leftCollapsed: false, ...capsules })
+    const pads = chatColumnPads({ leftCollapsed: false, rightOpen: true, ...capsules })
     expect(input.leftWidth + pads.left + CHAT_COLUMN + pads.right + width).toBeLessThanOrEqual(input.viewport)
+  })
+
+  it('lets the right panel take the question card inset so the capsule sits 8px from that card', () => {
+    const pads = chatColumnPads({ leftCollapsed: false, rightOpen: true, ...capsules })
+    expect(pads.right).toBe(CAPSULE_INSET + RIGHT_CAPSULE + CAPSULE_MARGIN - QUESTION_INLINE_PAD)
+    const narrowerPad = rightPanelWidth({ viewport: 1920, leftWidth: 256, leftCollapsed: false, ...capsules })
+    expect(narrowerPad).toBe(616)
+  })
+
+  it('lets the left capsule sit 8px from the question card when both panels are open', () => {
+    const pads = chatColumnPads({ leftCollapsed: false, rightOpen: true, ...capsules })
+    expect(pads.left).toBe(CAPSULE_INSET + LEFT_CAPSULE + CAPSULE_MARGIN - QUESTION_INLINE_PAD)
+  })
+
+  it('keeps the left-only pad and width when the source panel is closed', () => {
+    const pads = chatColumnPads({ leftCollapsed: false, rightOpen: false, ...capsules })
+    expect(pads.left).toBe(CAPSULE_INSET + LEFT_CAPSULE + CAPSULE_MARGIN)
+    expect(leftPanelWidth({
+      viewport: 1920,
+      rightCollapsed: true,
+      preferred: 256,
+      ...capsules,
+    })).toBe(360)
   })
 
   it('keeps a usable right panel on a laptop by letting the question shrink', () => {
@@ -228,25 +253,43 @@ describe('capsuleQuestionGaps', () => {
     { name: 'right only', leftCollapsed: true, rightOpen: true },
     { name: 'both', leftCollapsed: false, rightOpen: true },
     { name: 'neither', leftCollapsed: true, rightOpen: false },
-  ])('keeps the same gap on both sides when $name', ({ leftCollapsed, rightOpen }) => {
+  ])('keeps the capsule clear of the question when $name', ({ leftCollapsed, rightOpen }) => {
     const result = gaps({
       viewport: 1920,
       leftWidth: 256,
       leftCollapsed,
       rightOpen,
     })
-    expect(result.left).toBe(result.right)
-    expect(result.left).toBeGreaterThanOrEqual(CAPSULE_MARGIN)
+    const cardLeft = result.left + QUESTION_INLINE_PAD
+    const cardRight = result.right + QUESTION_INLINE_PAD
+    if (!leftCollapsed && rightOpen) {
+      expect(cardLeft).toBeGreaterThanOrEqual(CAPSULE_MARGIN)
+      expect(cardRight).toBeGreaterThanOrEqual(CAPSULE_MARGIN)
+    } else {
+      expect(result.left).toBeGreaterThanOrEqual(CAPSULE_MARGIN)
+      expect(result.right).toBeGreaterThanOrEqual(CAPSULE_MARGIN - QUESTION_INLINE_PAD)
+    }
   })
 
-  it('keeps equal gaps on a laptop when both panels are open', () => {
+  it('puts both capsules 8px from the question card when both panels are open', () => {
+    const result = gaps({
+      viewport: 1920,
+      leftWidth: 256,
+      leftCollapsed: false,
+      rightOpen: true,
+    })
+    expect(result.left + QUESTION_INLINE_PAD).toBe(CAPSULE_MARGIN)
+    expect(result.right + QUESTION_INLINE_PAD).toBe(CAPSULE_MARGIN)
+  })
+
+  it('keeps the left gap on a laptop when both panels are open', () => {
     const result = gaps({
       viewport: 1440,
       leftWidth: 256,
       leftCollapsed: false,
       rightOpen: true,
     })
-    expect(result.left).toBe(result.right)
-    expect(result.left).toBeGreaterThanOrEqual(CAPSULE_MARGIN)
+    expect(result.left + QUESTION_INLINE_PAD).toBeGreaterThanOrEqual(CAPSULE_MARGIN)
+    expect(result.right + QUESTION_INLINE_PAD).toBeGreaterThanOrEqual(CAPSULE_MARGIN)
   })
 })

@@ -9,6 +9,7 @@ export type TranscriptControl = {
   ensureFlowPanelInView: () => void
   pinFlowTop: () => void
   scrollToTop: () => void
+  scrollToFlowTop: () => void
   pauseAutoScroll: () => void
   restorePosition: (position: { atBottom: boolean; scrollTop: number }) => void
   scrollToBottom: (behavior?: ScrollBehavior) => void
@@ -62,10 +63,15 @@ export function useChatTranscriptScroll(deps: {
         ((state === 'harvesting' || state === 'writing' || state === 'reviewing') &&
           (previous === 'planning' || previous === 'awaiting_review'))
       if (!begun) return
+      const followUp = messages.value.some((message) => message.kind === 'research_report')
       void nextTick(() => {
-        transcriptRef.value?.scrollToTop()
+        if (followUp) transcriptRef.value?.scrollToFlowTop()
+        else transcriptRef.value?.scrollToTop()
         transcriptRef.value?.pauseAutoScroll()
-        requestAnimationFrame(() => transcriptRef.value?.scrollToTop())
+        requestAnimationFrame(() => {
+          if (followUp) transcriptRef.value?.scrollToFlowTop()
+          else transcriptRef.value?.scrollToTop()
+        })
       })
     },
   )

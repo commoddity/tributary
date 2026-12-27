@@ -1,48 +1,26 @@
 ---
 title: Debug export
-description: Export one conversation's whole research run as a JSON file, and the flag that turns it on.
+description: Export one conversation's whole research run as a JSON file. Administrators only.
 ---
 
-A research run keeps the evidence it used and the report it wrote. It does not
-keep the queries that found the evidence, the candidate window each query
-returned, or the answers the shortlist gave. When a run goes wrong those are the
-only records that say why, so this page describes the switch that keeps them and
-the route that exports them.
+A research run keeps the evidence it used and the report it wrote. It also
+keeps the queries that found the evidence, the candidate window each query
+returned, and the answers the shortlist gave. When a run goes wrong those are
+the records that say why, so this page describes the route that exports them.
 
-This is a development and operations tool. It is off by default and it is not
-part of what a reader uses.
+This is an operations tool for an administrator. A beta tester does not
+download a JSON dump: the instance records the run in the database against
+the tester's user id.
 
-## The flag
+## Who can export
 
-```yaml
-debug:
-  research_export: true
-```
+Every research step writes its prompts, queries and answers to the
+`research_trace` table. `GET /v1/conversations/{id}/debug.json` is served only
+to a caller holding `admin:manage`. Any other token answers 403.
 
-| Key | Default |
-| --- | --- |
-| `debug.research_export` | `false` |
-
-The flag is read at startup and does all three of these or none of them:
-
-- each research step writes its prompts, queries and answers to the
-  `research_trace` table;
-- `GET /v1/conversations/{id}/debug.json` is served (it answers 404 when the
-  flag is off);
-- the outlined **DEBUG** button appears at the bottom of the page, aligned with the left capsule.
-
-It is reported to the browser as `debug.research_export` on `GET /v1/runtime`, so
-the app shows the button only on an instance that also serves the route.
-
-There is no environment variable for it, and setting one fails startup rather than
-being ignored: `config: TRIBUTARY_DEBUG__RESEARCH_EXPORT is not a secret: set
-debug.research_export in the config file`. The flag is a development switch, so it
-belongs in the config file beside the corpus it describes, not in a deployment
-environment.
-
-Turn it off again when the diagnosis is done. The trace stores passages
-verbatim, which is the same corpus text a search API already returns, but it
-keeps them after the thread is deleted only for as long as the job row exists.
+An administrator opens the admin modal from the blue shield on the left of
+the left capsule. The **DEBUG** button sits at the bottom right of that modal
+and downloads the bundle for the open conversation.
 
 ## The bundle
 
@@ -52,8 +30,8 @@ curl -sS -H "Authorization: Bearer $TOKEN" \
   -o debug-$CONVERSATION_ID.json
 ```
 
-Or press **DEBUG** on the thread. The file is saved to your device; nothing is
-uploaded.
+Or press **DEBUG** in the admin modal on the thread. The file is saved to
+your device; nothing is uploaded.
 
 One JSON document, with the run in the order it happened:
 

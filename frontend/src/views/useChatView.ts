@@ -37,7 +37,6 @@ export type ChatViewProps = {
   subject?: string
   permissions?: string[]
   onSignOut?: () => void | Promise<void>
-  debugExportOn?: boolean
 }
 
 export function useChatView(props: ChatViewProps) {
@@ -282,13 +281,27 @@ export function useChatView(props: ChatViewProps) {
     },
   })
 
-  const turns = computed(() => navigatorTurns(visibleMessages.value))
+  const turns = computed(() => {
+    const liveId = researchJobId.value
+    const liveHasReport = visibleMessages.value.some(
+      (message) => message.kind === 'research_report' && message.payload?.job_id === liveId,
+    )
+    return navigatorTurns(
+      visibleMessages.value,
+      liveId !== '' && !liveHasReport ? { jobId: liveId, question: researchQuestion.value } : undefined,
+    )
+  })
 
   function scrollToTurn(jobId: string, phase: 'plan' | 'report') {
-    const id = `phase-${jobId}-${phase}`
+    const ids =
+      phase === 'report'
+        ? [`phase-${jobId}-report`]
+        : [`phase-${jobId}-plan`, `phase-${jobId}-reading`, `phase-${jobId}-start`]
     const control = transcriptRef.value
-    if (control?.scrollToAnchor(id)) return
-    document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    for (const id of ids) {
+      if (control?.scrollToAnchor(id)) return
+    }
+    document.getElementById(ids[0]!)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
   }
 
   const {

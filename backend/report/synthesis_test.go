@@ -21,6 +21,7 @@ func turn(question, summary string, numbers ...int) Turn {
 // A continuation must say it continues, and which report it extends.
 func TestAContinuationSaysWhatItExtends(t *testing.T) {
 	r := sample()
+	r.Question = "Please address these open questions:\n- Where does the money go?"
 	r.Continues = &Continuation{
 		Question: "Where does the mechanism sit?",
 		Summary:  "It sits in unequal exchange [3], not in finance capital.",
@@ -32,8 +33,14 @@ func TestAContinuationSaysWhatItExtends(t *testing.T) {
 	if !strings.Contains(preamble, "Where does the mechanism sit?") {
 		t.Fatalf("preamble does not name the earlier question: %q", preamble)
 	}
+	if !strings.Contains(preamble, "\n- ") {
+		t.Fatalf("preamble is not a bullet list: %q", preamble)
+	}
 	if !strings.Contains(preamble, "unequal exchange") {
 		t.Fatalf("preamble does not say what the earlier report concluded: %q", preamble)
+	}
+	if !strings.Contains(preamble, "Where does the money go?") {
+		t.Fatalf("preamble does not name the follow-up question: %q", preamble)
 	}
 	if strings.Contains(preamble, "[3]") {
 		t.Fatalf("the parent's marker leaked into the preamble: %q", preamble)

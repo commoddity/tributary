@@ -14,7 +14,6 @@ import {
 } from '@lucide/vue'
 
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
-import DebugExportButton from '@/components/DebugExportButton.vue'
 import SettingsMenu from '@/components/SettingsMenu.vue'
 import UsageModal from '@/components/UsageModal.vue'
 import AdminModal from '@/components/AdminModal.vue'
@@ -41,6 +40,7 @@ type ReaderLocation = {
   startMs?: number
   endMs?: number
   claim?: string
+  quote?: string
 } | null
 
 const props = withDefaults(defineProps<{
@@ -50,7 +50,6 @@ const props = withDefaults(defineProps<{
   isAdmin?: boolean
   permissions?: string[]
   onSignOut?: () => void | Promise<void>
-  debugExportOn?: boolean
   leftCollapsed: boolean
   leftWidth: number
   rightWidth: number
@@ -73,7 +72,6 @@ const props = withDefaults(defineProps<{
   isAdmin: undefined,
   permissions: () => [],
   onSignOut: undefined,
-  debugExportOn: false,
   conversationId: '',
   routeConversationId: '',
 })
@@ -96,18 +94,15 @@ const emit = defineEmits<{
 const isAdmin = computed(() => props.isAdmin ?? (props.permissions ?? []).includes('admin:manage'))
 const rightCapsule = ref<HTMLElement | null>(null)
 const rightCapsuleWidth = ref(RIGHT_CAPSULE)
-const rightCapsuleHeight = ref(40)
 let rightCapsuleObserver: ResizeObserver | null = null
 const leftCapsule = ref<HTMLElement | null>(null)
 const leftCapsuleWidth = ref(LEFT_CAPSULE)
-const leftCapsuleHeight = ref(40)
 let leftCapsuleObserver: ResizeObserver | null = null
 
 function measureRightCapsule() {
   const rect = rightCapsule.value?.getBoundingClientRect()
   if (rect && rect.width > 0) {
     rightCapsuleWidth.value = rect.width
-    rightCapsuleHeight.value = rect.height
   }
 }
 
@@ -115,12 +110,12 @@ function measureLeftCapsule() {
   const rect = leftCapsule.value?.getBoundingClientRect()
   if (rect && rect.width > 0) {
     leftCapsuleWidth.value = rect.width
-    leftCapsuleHeight.value = rect.height
   }
 }
 
 const chatColumnPad = computed(() => chatColumnPads({
   leftCollapsed: props.leftCollapsed,
+  rightOpen: props.sourceOpen,
   leftCapsuleWidth: leftCapsuleWidth.value,
   rightCapsuleWidth: rightCapsuleWidth.value,
 }))
@@ -248,6 +243,20 @@ onBeforeUnmount(() => {
       data-testid="app-chrome-left"
     >
       <TooltipProvider :ignore-non-keyboard-focus="true">
+        <Tooltip v-if="isAdmin">
+          <TooltipTrigger as-child>
+            <button
+              type="button"
+              class="inline-flex size-8 items-center justify-center rounded-full border border-blue-500/70 bg-blue-500/10 text-blue-600 hover:bg-blue-500/15 dark:text-blue-300"
+              aria-label="Admin view"
+              data-testid="admin-open"
+              @click="emit('update:adminOpen', true)"
+            >
+              <ShieldCheckIcon aria-hidden="true" class="size-4" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">Admin view</TooltipContent>
+        </Tooltip>
         <Tooltip>
           <TooltipTrigger as-child>
             <button
@@ -318,55 +327,6 @@ onBeforeUnmount(() => {
             </span>
           </TooltipTrigger>
           <TooltipContent side="bottom">Settings</TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
-    </div>
-    <div
-      v-if="isAdmin"
-      class="fixed bottom-2 z-40 flex items-center rounded-full border border-blue-500/70 bg-blue-500/10 shadow-sm backdrop-blur-sm transition-[right] duration-500 ease-in-out motion-reduce:transition-none"
-      :style="{
-        right: rightCapsuleRight,
-        width: `${rightCapsuleWidth}px`,
-        height: `${rightCapsuleHeight}px`,
-      }"
-      data-testid="app-chrome-admin"
-    >
-      <TooltipProvider :ignore-non-keyboard-focus="true">
-        <Tooltip>
-          <TooltipTrigger as-child>
-            <button
-              type="button"
-              class="inline-flex h-full w-full items-center justify-center gap-1.5 rounded-full px-3 text-xs font-medium tracking-wide text-blue-600 hover:bg-blue-500/15 dark:text-blue-300"
-              aria-label="Admin view"
-              data-testid="admin-open"
-              @click="emit('update:adminOpen', true)"
-            >
-              <ShieldCheckIcon aria-hidden="true" class="size-3.5" />
-              ADMIN
-            </button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom">Admin view</TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
-    </div>
-    <div
-      v-if="debugExportOn"
-      class="fixed bottom-2 z-40 flex items-center rounded-full border border-stop/70 bg-stop/10 shadow-sm backdrop-blur-sm transition-[left] duration-500 ease-in-out motion-reduce:transition-none"
-      :style="{
-        left: leftCapsuleLeft,
-        width: `${leftCapsuleWidth}px`,
-        height: `${leftCapsuleHeight}px`,
-      }"
-      data-testid="app-chrome-debug"
-    >
-      <TooltipProvider :ignore-non-keyboard-focus="true">
-        <Tooltip>
-          <TooltipTrigger as-child>
-            <span class="inline-flex h-full w-full">
-              <DebugExportButton :conversation-id="routeConversationId" />
-            </span>
-          </TooltipTrigger>
-          <TooltipContent side="bottom">Export debug bundle</TooltipContent>
         </Tooltip>
       </TooltipProvider>
     </div>
@@ -488,8 +448,11 @@ onBeforeUnmount(() => {
       </aside>
     </div>
     <div
-      class="flex min-h-0 min-w-0 flex-1 flex-col transition-[padding] duration-500 ease-in-out motion-reduce:transition-none"
-      :style="{ paddingLeft: `${chatColumnPad.left}px`, paddingRight: `${chatColumnPad.right}px` }"
+      class="flex min-h-0 min-w-0 flex-1 flex-col"
+      :style="{
+        '--chat-pad-left': `${chatColumnPad.left}px`,
+        '--chat-pad-right': `${chatColumnPad.right}px`,
+      }"
       data-testid="chat-column"
     >
       <slot />
@@ -499,10 +462,15 @@ onBeforeUnmount(() => {
       :open="usageOpen"
       :email="email"
       :subject="subject"
+      :permissions="permissions"
       :on-sign-out="onSignOut"
       @update:open="emit('update:usageOpen', $event)"
     />
-    <AdminModal :open="adminOpen" @update:open="emit('update:adminOpen', $event)" />
+    <AdminModal
+      :open="adminOpen"
+      :conversation-id="routeConversationId"
+      @update:open="emit('update:adminOpen', $event)"
+    />
     <ConfirmDialog
       :open="pendingDelete !== null"
       :title="pendingDelete ? `Delete ${conversationLabel(pendingDelete)}?` : 'Delete conversation?'"
@@ -538,6 +506,7 @@ onBeforeUnmount(() => {
             :char-end="readerLocation?.charEnd"
             :start-ms="readerLocation?.startMs"
             :claim="readerLocation?.claim"
+            :quote="readerLocation?.quote"
             :add-target="addTarget"
             :added-titles="addedTitles"
             :excluded-titles="excludedTitles"

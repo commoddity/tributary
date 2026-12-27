@@ -30,6 +30,7 @@ function navigate(sectionPath: string[]) {
       :char-end="parsed.charEnd"
       :start-ms="parsed.startMs"
       :claim="parsed.claim"
+      :quote="parsed.quote"
       navigation="external"
       @navigate="navigate"
     />

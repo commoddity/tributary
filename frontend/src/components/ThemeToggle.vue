@@ -24,13 +24,15 @@ function toggle() {
   <Button
     type="button"
     variant="ghost"
-    size="icon"
+    size="sm"
+    class="gap-1.5"
     :aria-label="label"
     :title="label"
     data-testid="theme-toggle"
     @click="toggle"
   >
-    <SunIcon v-if="dark" aria-hidden="true" />
-    <MoonIcon v-else aria-hidden="true" />
+    <SunIcon v-if="dark" aria-hidden="true" class="size-4" />
+    <MoonIcon v-else aria-hidden="true" class="size-4" />
+    {{ dark ? 'Dark mode' : 'Light mode' }}
   </Button>
 </template>

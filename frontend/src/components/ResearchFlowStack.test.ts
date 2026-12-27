@@ -209,7 +209,11 @@ describe('ResearchFlowStack', () => {
     })
     const planRow = wrapper.get('[data-testid="research-flow-collapsed-plan"]')
     expect(planRow.text()).toContain('Research plan exploring changed? — 2 questions')
+    expect(planRow.classes().some((name) => name.includes('emerald'))).toBe(true)
+    expect(planRow.classes().some((name) => name.includes('blue'))).toBe(false)
+    expect(planRow.get('[data-testid="research-flow-plan-icon"]').classes()).toContain('bg-emerald-600')
     expect(planRow.find('[data-testid="research-flow-plan-chevron"]').exists()).toBe(true)
+    expect(planRow.get('[data-testid="research-flow-plan-chevron"]').classes()).toContain('size-4')
     expect(wrapper.find('[data-testid="research-flow-plan-detail"]').exists()).toBe(false)
     await planRow.trigger('click')
     expect(planRow.attributes('aria-expanded')).toBe('true')
@@ -876,7 +880,7 @@ describe('ResearchFlowStack', () => {
     wrapper.unmount()
   })
 
-  it('numbers and tints completed phase cards, with the plan card blue and distinct', () => {
+  it('numbers and tints completed phase cards, with the plan card green and collapsible', () => {
     const wrapper = mount(ResearchFlowStack, {
       props: {
         state: 'done',
@@ -888,10 +892,14 @@ describe('ResearchFlowStack', () => {
     })
     const planRow = wrapper.get('[data-testid="research-flow-collapsed-plan"]')
     expect(planRow.classes()).toContain('research-flow-row-plan')
-    expect(planRow.find('[data-testid="research-flow-plan-icon"]').exists()).toBe(true)
+    expect(planRow.classes().some((name) => name.includes('emerald'))).toBe(true)
+    expect(planRow.classes().some((name) => name.includes('blue'))).toBe(false)
+    expect(planRow.get('[data-testid="research-flow-plan-icon"]').classes()).toContain('bg-emerald-600')
+    expect(planRow.find('[data-testid="research-flow-plan-chevron"]').classes()).toContain('size-4')
     expect(wrapper.get('[data-testid="research-flow-plan-number"]').text()).toBe('1.')
     const subOne = wrapper.get('[data-testid="research-flow-collapsed-sub-1"]')
     expect(subOne.classes()).toContain('research-flow-row-complete')
+    expect(subOne.find('[data-testid="research-flow-plan-chevron"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="research-flow-collapsed-number-sub-1"]').text()).toBe('2.')
     expect(wrapper.get('[data-testid="research-flow-collapsed-number-sub-2"]').text()).toBe('3.')
     const writeOne = wrapper.get('[data-testid="research-flow-collapsed-write-1"]')

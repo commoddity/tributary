@@ -497,8 +497,8 @@ const graphVisible = computed(() => !revealing.value)
     <button
       v-if="collapsible"
       type="button"
-      class="flex w-full items-start gap-2 border-emerald-300/70 bg-emerald-50/50 p-4 text-left text-emerald-950 dark:border-emerald-700/60 dark:bg-emerald-950/30 dark:text-emerald-100"
-      :class="foldOpen ? 'rounded-t-lg border' : 'rounded-lg border'"
+      class="plan-fold-header flex w-full items-start gap-2 border border-emerald-300/70 bg-emerald-50/50 p-4 text-left text-emerald-950 dark:border-emerald-700/60 dark:bg-emerald-950/30 dark:text-emerald-100"
+      :class="foldOpen ? 'is-open' : ''"
       :aria-expanded="foldOpen"
       aria-controls="research-plan-fold"
       data-testid="research-plan-fold-trigger"
@@ -513,9 +513,6 @@ const graphVisible = computed(() => !revealing.value)
       </span>
       <span class="min-w-0 flex-1">
         <h2 class="font-display text-sm tracking-[0.18em] uppercase">Research Plan</h2>
-        <p class="mt-1 text-xs italic text-emerald-950/80 dark:text-emerald-100/80">
-          {{ PLAN_INTRO }}
-        </p>
         <p
           class="mt-1 text-xs italic text-emerald-950/80 dark:text-emerald-100/80"
           data-testid="research-plan-fold-complete"
@@ -533,7 +530,7 @@ const graphVisible = computed(() => !revealing.value)
     <div v-else>
       <h2 class="font-display text-sm tracking-[0.18em] uppercase">Research Plan</h2>
       <p class="text-muted-foreground mt-1 text-xs italic">
-        {{ PLAN_INTRO }}
+        {{ spent || failed ? PLAN_COMPLETE : PLAN_INTRO }}
       </p>
       <Collapsible
         v-if="!spent && !failed"
@@ -1235,6 +1232,18 @@ const graphVisible = computed(() => !revealing.value)
 </template>
 
 <style scoped>
+.plan-fold-header {
+  border-radius: var(--radius);
+  transition:
+    border-bottom-left-radius 500ms ease-in-out,
+    border-bottom-right-radius 500ms ease-in-out;
+}
+
+.plan-fold-header.is-open {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
 .plan-accordion {
   display: grid;
   grid-template-rows: 0fr;
@@ -1258,6 +1267,7 @@ const graphVisible = computed(() => !revealing.value)
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .plan-fold-header,
   .plan-accordion {
     transition: none;
   }
