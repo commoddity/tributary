@@ -502,12 +502,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@lucide/vue@npm:^1.94.0":
-  version: 1.94.0
-  resolution: "@lucide/vue@npm:1.94.0"
+"@lucide/vue@npm:^1.96.0":
+  version: 1.96.0
+  resolution: "@lucide/vue@npm:1.96.0"
   peerDependencies:
     vue: ">=3.0.1"
-  checksum: 10c0/594bd25d890f3cb2bec0f53f52a6fb67c9e9df4b69d7bad0010dc392a343c5f01b941a2bfb0bce8a823da8cb0bdde0bc92fd4a4b3c5c05d96f625a5e43d66f29
+  checksum: 10c0/b4b4b12c614ab17c7a442b3529061cd5012221c3bb4caf5261fdac4efe882628f238676def64dc95d8a912fe6f8376cd8dbb4750f8fe8188e9adaec223ec3f5a
   languageName: node
   linkType: hard
 
@@ -959,13 +959,6 @@ __metadata:
     "@stream-markdown/core": "npm:2.3.0"
     shiki: "npm:^4.8.2"
   checksum: 10c0/017035ff7196bc8ba7d516cbd5a38ec5f140e91c684d1f64ac81efd435fceec28202e1ec9e6936b1da27657d60127e804bd88236b7d1ab6b284876b10577bd06
-  languageName: node
-  linkType: hard
-
-"@stream-markdown/core@npm:2.2.0":
-  version: 2.2.0
-  resolution: "@stream-markdown/core@npm:2.2.0"
-  checksum: 10c0/7e3377ca836fea7dd099f913ea5a53205a06e70810a5f91a36b421bdcf0aa380b08dd6e292c854f541446b9f1e2e9f54cb5fe55e5dc30d44973307d3b49031a8
   languageName: node
   linkType: hard
 
@@ -5952,7 +5945,7 @@ __metadata:
     "@fontsource-variable/chivo": "npm:^5.3.1"
     "@fontsource/aboreto": "npm:^5.3.1"
     "@internationalized/date": "npm:^3.12.4"
-    "@lucide/vue": "npm:^1.94.0"
+    "@lucide/vue": "npm:^1.96.0"
     "@playwright/test": "npm:1.66.1"
     "@stream-markdown/code": "npm:2.3.0"
     "@tailwindcss/vite": "npm:4.3.5"
