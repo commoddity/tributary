@@ -75,7 +75,10 @@ __pycache__/
 
 # --- evaluation outputs (private sets write here) ---
 backend/evals/out/
+
+# --- certificate material (local CA, server certs and their private keys) ---
 docker/auth/certs/
+/certs
 
 # --- scratch debugging harnesses ---
 # A throwaway page that mounts one component to measure it in a browser (label

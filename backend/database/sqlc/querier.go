@@ -72,6 +72,7 @@ type Querier interface {
 	DeleteDocument(ctx context.Context, id int64) error
 	DeleteDocumentTopicsByDocument(ctx context.Context, documentID int64) error
 	DeleteDocumentsByProvider(ctx context.Context, slug string) error
+	DeleteExpiredWebSessions(ctx context.Context, cutoff pgtype.Timestamptz) (int64, error)
 	DeleteInstanceBranding(ctx context.Context) error
 	DeleteMessageCitations(ctx context.Context, messageID pgtype.UUID) error
 	DeleteProviderBySlug(ctx context.Context, slug string) error
@@ -84,6 +85,7 @@ type Querier interface {
 	DeleteSourcesByProvider(ctx context.Context, slug string) error
 	DeleteStaleResearchSuggestions(ctx context.Context, fingerprint string) error
 	DeleteUsageReservation(ctx context.Context, requestID pgtype.UUID) error
+	DeleteWebSession(ctx context.Context, id string) error
 	// The people behind the corpus, most prolific first.
 	//
 	// `::text` is load-bearing: without it sqlc types the unnested column as `interface{}`.
@@ -111,12 +113,13 @@ type Querier interface {
 	GetEmbeddingState(ctx context.Context, id int64) (string, error)
 	GetIngestItemDocumentID(ctx context.Context, id int64) (pgtype.Int8, error)
 	GetIngestRun(ctx context.Context, id int64) (GetIngestRunRow, error)
-	GetInstanceBranding(ctx context.Context) (InstanceBranding, error)
+	GetInstanceBranding(ctx context.Context) (GetInstanceBrandingRow, error)
 	GetProviderKey(ctx context.Context, arg GetProviderKeyParams) (UserProviderKey, error)
 	GetProviderKeyMeta(ctx context.Context, arg GetProviderKeyMetaParams) (GetProviderKeyMetaRow, error)
 	GetReadingChunk(ctx context.Context, id int64) (GetReadingChunkRow, error)
 	GetResearchJob(ctx context.Context, id pgtype.UUID) (GetResearchJobRow, error)
 	GetUsageSettings(ctx context.Context) (UsageSetting, error)
+	GetWebSession(ctx context.Context, id string) (WebSession, error)
 	// The largest citation number already used anywhere in a conversation.
 	//
 	// Numbers are per conversation, not per answer. A reader following a citation
@@ -335,6 +338,7 @@ type Querier interface {
 	UpsertResearchEvidence(ctx context.Context, arg UpsertResearchEvidenceParams) error
 	UpsertSource(ctx context.Context, arg UpsertSourceParams) (int64, error)
 	UpsertTopic(ctx context.Context, arg UpsertTopicParams) (int64, error)
+	UpsertWebSession(ctx context.Context, arg UpsertWebSessionParams) error
 }
 
 var _ Querier = (*Queries)(nil)

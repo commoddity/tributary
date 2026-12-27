@@ -121,12 +121,14 @@ type IngestRunItem struct {
 }
 
 type InstanceBranding struct {
-	ID              int16
-	FullLogo        []byte
-	FullContentType string
-	IconLogo        []byte
-	IconContentType string
-	UpdatedAt       pgtype.Timestamptz
+	ID                 int16
+	FullLogo           []byte
+	FullContentType    string
+	IconLogo           []byte
+	IconContentType    string
+	UpdatedAt          pgtype.Timestamptz
+	FaviconLogo        []byte
+	FaviconContentType pgtype.Text
 }
 
 type Message struct {
@@ -385,4 +387,14 @@ type UserProviderKey struct {
 	Ciphertext []byte
 	CreatedAt  pgtype.Timestamptz
 	UpdatedAt  pgtype.Timestamptz
+}
+
+type WebSession struct {
+	ID                   string
+	Subject              string
+	AccessToken          string
+	AccessTokenExpiresAt pgtype.Timestamptz
+	RefreshNonce         []byte
+	RefreshCiphertext    []byte
+	CreatedAt            pgtype.Timestamptz
 }

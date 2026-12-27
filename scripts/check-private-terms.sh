@@ -10,8 +10,10 @@
 #   --staged          staged file contents and paths (lefthook pre-commit)
 #   --message FILE    a commit message file (lefthook commit-msg)
 #   --push            commits about to be pushed, read from stdin (lefthook pre-push)
-#   --all             working tree (tracked + untracked, not ignored), all paths,
-#                     and the full history of every ref
+#   --tree            working tree (tracked + untracked, not ignored) and its paths
+#   --all             --tree plus the full history of every ref; a manual audit
+#                     before a first push, never a gate, because history carries
+#                     the author identity and cannot be reworded
 set -euo pipefail
 
 root="$(git rev-parse --show-toplevel)"
@@ -86,20 +88,20 @@ case "${mode}" in
       fi
     done
     ;;
-  --all)
+  --tree | --all)
     git -C "${root}" ls-files -co --exclude-standard | scan_paths
     if git -C "${root}" grep --untracked -I -i -n -F -f "${terms}" >/dev/null 2>&1; then
       git -C "${root}" grep --untracked -I -i -n -F -f "${terms}" | sed 's|^|  |'
       report "working tree"
     fi
-    if git -C "${root}" rev-parse --verify HEAD >/dev/null 2>&1; then
+    if [[ "${mode}" == "--all" ]] && git -C "${root}" rev-parse --verify HEAD >/dev/null 2>&1; then
       if git -C "${root}" log --all -p --format='commit %H%n%B' | grep -i -F -f "${terms}" >/dev/null; then
         report "git history (run: git log --all -p | grep -i -F -f <list>)"
       fi
     fi
     ;;
   *)
-    echo "usage: $0 [--staged | --message FILE | --push | --all]" >&2
+    echo "usage: $0 [--staged | --message FILE | --push | --tree | --all]" >&2
     exit 2
     ;;
 esac

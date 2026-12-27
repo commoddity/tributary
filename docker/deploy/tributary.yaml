@@ -1,0 +1,33 @@
+# Non-secret settings for the VPS API. Mounted read-only at /config/tributary.yaml
+# and merged over the image's template.
+#
+# Nothing secret belongs here: the environment carries every credential, and a
+# value in this file is served to nobody but read by anyone who can see the repo.
+
+http:
+  listen: 0.0.0.0:8080
+  shutdown_timeout: 20s
+
+log:
+  level: info
+
+# The public instance takes no writes and serves no MCP: the ingest side owns the
+# only write route, on its own loopback listener.
+ingest:
+  accept_writes: false
+
+mcp:
+  accept_reads: false
+
+identity:
+  issuer: https://auth.example.test/
+  audience: https://api.example.test
+  jwks_cache_ttl: 10m
+  leeway: 30s
+
+web_auth:
+  issuer: https://auth.example.test/
+  client_id: tributary-web
+  audience: https://api.example.test
+  redirect_uri: https://app.example.test/v1/auth/callback
+  logout_redirect_uri: https://app.example.test/

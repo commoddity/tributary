@@ -19,6 +19,7 @@ function makeFulfill(options: Options) {
     cap: 20,
     fullLogo: null as Uint8Array | null,
     iconLogo: null as Uint8Array | null,
+    faviconLogo: null as Uint8Array | null,
   }
   async function fulfill(route: Route) {
     const req = route.request()
@@ -62,6 +63,15 @@ function makeFulfill(options: Options) {
       await route.fulfill(json({ conversations: [] }))
       return
     }
+    if (path === '/v1/branding/favicon') {
+      const bytes = state.faviconLogo
+      await route.fulfill({
+        status: 200,
+        contentType: 'image/svg+xml',
+        body: Buffer.from(bytes ?? '<svg xmlns="http://www.w3.org/2000/svg"></svg>'),
+      })
+      return
+    }
     if (path === '/v1/branding/logo') {
       const variant = url.searchParams.get('variant')
       const bytes = variant === 'icon' ? state.iconLogo : state.fullLogo
@@ -74,15 +84,24 @@ function makeFulfill(options: Options) {
     }
     if (path === '/v1/admin/branding/logo') {
       if (req.method() === 'PUT') {
-        const body = req.postDataJSON() as { full_logo: string; icon_logo: string }
-        state.fullLogo = new Uint8Array(Buffer.from(body.full_logo.split(',')[1] ?? '', 'base64'))
-        state.iconLogo = new Uint8Array(Buffer.from(body.icon_logo.split(',')[1] ?? '', 'base64'))
+        const body = req.postDataJSON() as {
+          full_logo?: string
+          icon_logo?: string
+          favicon_logo?: string
+        }
+        const decode = (value?: string) => new Uint8Array(Buffer.from(value?.split(',')[1] ?? '', 'base64'))
+        if (body.full_logo !== undefined) state.fullLogo = decode(body.full_logo)
+        if (body.icon_logo !== undefined) state.iconLogo = decode(body.icon_logo)
+        if (body.favicon_logo !== undefined) {
+          state.faviconLogo = body.favicon_logo === '' ? null : decode(body.favicon_logo)
+        }
         await route.fulfill({ status: 204, body: '' })
         return
       }
       if (req.method() === 'DELETE') {
         state.fullLogo = null
         state.iconLogo = null
+        state.faviconLogo = null
         await route.fulfill({ status: 204, body: '' })
         return
       }

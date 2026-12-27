@@ -22,8 +22,8 @@ COMPOSE ?= docker compose -f docker/compose/compose.yaml
 GOOS_LIST ?= linux darwin
 GOARCH_LIST ?= amd64 arm64
 
-.PHONY: help lint lint-comments lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live lint-release vet fmt test test-integration test-e2e web-test web-lint web-typecheck build build-binary build-all web-build verify verify-fast verify-all clean \
-	install-hooks docs samples-push check-private-terms stack-up stack-down dev-up dev-down sqlc sqlc-generate sqlc-check erd erd-check \
+.PHONY: help lint lint-comments lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live lint-release lint-deploy-hosts lint-deploy lint-ingest lint-backup vet fmt test test-integration test-e2e web-test web-lint web-typecheck build build-binary build-all web-build verify verify-fast verify-all clean \
+	install-hooks docs samples-push check-private-terms private-terms-history stack-up stack-down dev-up dev-down sqlc sqlc-generate sqlc-check erd erd-check \
 	auth-up auth-down auth-status auth-certs auth-trust-system quickstart \
 	db-create db-use db-list db-which db-count eval-retrieval eval-run eval-regression eval-floor
 
@@ -37,6 +37,10 @@ help:
 	@echo "  make lint-subject       - the commit-subject check still accepts and refuses"
 	@echo "  make lint-e2e-live      - live-stack specs listed in playwright.config.ts"
 	@echo "  make lint-release       - workflow pinning, permissions and release config"
+	@echo "  make lint-deploy-hosts  - deployment files carry placeholders, never a host or a key"
+	@echo "  make lint-deploy        - the deploy command resolves, orders and refuses offline, and the ingress limits hold"
+	@echo "  make lint-ingest        - the schedule runs on the state host, never on the edge"
+	@echo "  make lint-backup        - both databases and the auth master key travel together"
 	@echo "  make vet                - go vet ./..."
 	@echo "  make fmt                - go fmt ./... (+ goimports if installed)"
 	@echo "  make test               - unit tests: go test ./..."
@@ -102,6 +106,28 @@ lint-e2e-live:
 lint-release:
 	@python3 scripts/lint-release-config.py --selftest
 	@python3 scripts/lint-release-config.py
+
+lint-deploy-hosts:
+	@python3 scripts/check-deploy-hosts.py --selftest
+	@python3 scripts/check-deploy-hosts.py
+
+lint-deploy:
+	@sh scripts/test-deploy.sh
+	@sh scripts/test-deploy-verify.sh
+	@sh scripts/test-nginx-limits.sh
+	@bash scripts/test-auth-branding.sh
+
+lint-ingest:
+	@sh scripts/test-ingest-schedule.sh
+
+lint-backup:
+	@sh scripts/test-backup-contract.sh
+
+deploy:
+	@sh scripts/deploy.sh VERSION=$(VERSION)
+
+deploy-dry-run:
+	@sh scripts/deploy.sh --dry-run VERSION=$(VERSION)
 
 vet:
 	$(GO) vet $(GO_PKGS)
@@ -258,7 +284,7 @@ build-all:
 	  done; \
 	done
 
-verify: lint lint-comments lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live lint-release sqlc-check test web-lint web-typecheck web-test web-build build fixture-terms
+verify: lint lint-comments lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live lint-release lint-deploy-hosts lint-deploy lint-ingest lint-backup sqlc-check test web-lint web-typecheck web-test web-build build fixture-terms check-private-terms
 
 # What the pre-commit hook runs. It keeps the checks that catch the mistakes that
 # actually happen — the comment policy, import boundaries, generated-code drift, a
@@ -266,7 +292,7 @@ verify: lint lint-comments lint-boundaries lint-numerals lint-subject lint-guard
 # test, yarn build), which is 38s of the 55s. The full `verify` runs on push.
 # The comment and fixture-term scans are absent here because the hook runs their
 # --staged forms itself; running them --all again is the same work twice.
-verify-fast: lint lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live lint-release sqlc-check build web-typecheck
+verify-fast: lint lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live lint-release lint-deploy-hosts lint-deploy lint-ingest lint-backup sqlc-check build web-typecheck
 
 docs:
 	@if [ -f "$(DOCS_DIR)/package.json" ]; then \
@@ -600,6 +626,9 @@ samples-push:
 	$(GO) run $(CLI_PKG) push samples/
 
 check-private-terms:
+	scripts/check-private-terms.sh --tree
+
+private-terms-history:
 	scripts/check-private-terms.sh --all
 
 # fixture-terms keeps corpus vocabulary out of code, prompts and fixtures. The list

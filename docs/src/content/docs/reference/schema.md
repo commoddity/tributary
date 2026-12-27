@@ -118,6 +118,8 @@ erDiagram
         string icon_logo
         string icon_content_type
         string updated_at
+        string favicon_logo
+        string favicon_content_type
     }
     message_citations {
         string message_id PK, FK
@@ -351,6 +353,15 @@ erDiagram
         string ciphertext
         string created_at
         string updated_at
+    }
+    web_sessions {
+        string id PK
+        string subject
+        string access_token
+        string access_token_expires_at
+        string refresh_nonce
+        string refresh_ciphertext
+        string created_at
     }
     chunk_embeddings }o--|| chunks : ""
     chunk_embeddings }o--|| documents : ""

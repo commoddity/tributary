@@ -5,6 +5,9 @@ import "errors"
 // ErrUnavailable reports that the database could not be reached.
 var ErrUnavailable = errors.New("store: database unavailable")
 
+// ErrSessionNotFound reports a session id that has no row.
+var ErrSessionNotFound = errors.New("store: session not found")
+
 // ErrConversationNotFound reports a missing conversation for the owner.
 var ErrConversationNotFound = errors.New("store: conversation not found")
 

@@ -139,10 +139,25 @@ func parseServeArgs(args []string) (bool, string, error) {
 
 const jwksMinRefresh = 30 * time.Second
 
+// recentConversations adapts the store to the session handler's landing target.
+// A nil store yields nil, which leaves the shell on its default route.
+func recentConversations(st *store.Store) websession.RecentConversations {
+	if st == nil {
+		return nil
+	}
+	return conversationReader{st: st}
+}
+
+type conversationReader struct{ st *store.Store }
+
+func (c conversationReader) LatestConversationID(ctx context.Context, owner string) (string, error) {
+	return c.st.LatestConversationID(ctx, owner)
+}
+
 // newWebSession builds the browser session: one confidential OIDC client plus the
 // in-memory store its tokens live in. It returns nil handlers when the web app is
 // not configured, which leaves the bearer-token routes exactly as they were.
-func newWebSession(cfg config.Config, handler slog.Handler) (*websession.Handlers, error) {
+func newWebSession(cfg config.Config, handler slog.Handler, st *store.Store) (*websession.Handlers, error) {
 	if cfg.WebAuth.Issuer == "" || cfg.WebAuth.ClientID == "" {
 		return nil, nil
 	}
@@ -164,10 +179,18 @@ func newWebSession(cfg config.Config, handler slog.Handler) (*websession.Handler
 	if err != nil {
 		return nil, err
 	}
-	store := websession.New(websession.Settings{Refresher: client})
+	sessions := websession.SessionStore(websession.New(websession.Settings{Refresher: client}))
+	if st != nil {
+		sessions = websession.NewPostgres(websession.PostgresSettings{
+			Repository: store.SessionRepository{Store: st},
+			Refresher:  client,
+			CacheTTL:   cfg.WebAuth.SessionCacheTTL,
+		})
+	}
 	handlers, err := websession.NewHandlers(websession.HandlerConfig{
 		Client:     client,
-		Store:      store,
+		Store:      sessions,
+		Recent:     recentConversations(st),
 		Secure:     !websession.IsLoopback(cfg.WebAuth.RedirectURI),
 		PostLogout: cfg.WebAuth.LogoutRedirectURI,
 		Log:        logx.WithComponent(handler, "websession"),
@@ -263,7 +286,7 @@ func buildServer(
 	}
 	// The browser's session is built before the server so its middleware can be
 	// part of the server's own configuration.
-	webSession, err := newWebSession(cfg, handler)
+	webSession, err := newWebSession(cfg, handler, st)
 	if err != nil {
 		return nil, err
 	}
@@ -286,7 +309,10 @@ func buildServer(
 		Service: svc, MaxDocuments: cfg.MaxDocuments, MaxRequestBytes: cfg.MaxRequestBytes,
 		MaxDocumentBytes: cfg.MaxDocumentBytes, Log: logx.WithComponent(handler, "ingest"),
 	}
-	routes := server.Deps{Ingest: &ingestDeps}
+	routes := server.Deps{}
+	if cfg.AcceptWrites {
+		routes.Ingest = &ingestDeps
+	}
 	retriever, err := stack.NewRetriever(cfg, st, emb, handler)
 	if err != nil {
 		return nil, err
@@ -300,13 +326,15 @@ func buildServer(
 	if st != nil {
 		routes.Retrieval.Documents = st
 	}
-	routes.MCP = &mcp.Options{
-		Retriever:    retriever,
-		Policy:       policy.Settings{FullText: cfg.DisplayFullText, QuoteWords: cfg.DisplayQuoteWords},
-		Keep:         cfg.SearchKeep,
-		Name:         cfg.MCPName,
-		Instructions: cfg.MCPInstructions,
-		Log:          slog.New(handler),
+	if cfg.AcceptMCP {
+		routes.MCP = &mcp.Options{
+			Retriever:    retriever,
+			Policy:       policy.Settings{FullText: cfg.DisplayFullText, QuoteWords: cfg.DisplayQuoteWords},
+			Keep:         cfg.SearchKeep,
+			Name:         cfg.MCPName,
+			Instructions: cfg.MCPInstructions,
+			Log:          slog.New(handler),
+		}
 	}
 	var overrides usagepkg.Overrides = usagepkg.ConfigOverrides{
 		Limits: usagepkg.Limits{DailyQuick: cfg.UsageDailyQuick, DailyResearch: cfg.UsageDailyResearch},
@@ -314,9 +342,6 @@ func buildServer(
 
 	var invalidator *identity.Overrides
 
-	// The admin screen and the quota overrides both need the Management API.
-	// Without a client id and secret neither is wired, and the instance behaves
-	// exactly as before.
 	var mgmt *identity.Management
 	if cfg.ManagementClientID != "" && cfg.ManagementClientSecret != "" {
 		mgmtHTTP, err := identity.NewHTTPClient(cfg.IdentityCAFile)

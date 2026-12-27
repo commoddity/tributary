@@ -1,0 +1,79 @@
+# VPS deployment for Tributary: the stateless half of a split deployment.
+# Runs web, api and auth only; the database lives elsewhere and is reached
+# through a persistent reverse tunnel. Every image is digest-pinned and the
+# deploy command rewrites both digests from a release. Secrets arrive in an
+# untracked .env; this file names only what is not a secret.
+
+name: tributary
+
+services:
+  web:
+    image: ${WEB_IMAGE:?set WEB_IMAGE to a release digest}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      TRIBUTARY_API_ORIGIN: http://api:8080
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:5173/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    mem_limit: 128m
+    memswap_limit: 128m
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  api:
+    image: ${BACKEND_IMAGE:?set BACKEND_IMAGE to a release digest}
+    restart: unless-stopped
+    depends_on:
+      auth:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./tributary.yaml:/config/tributary.yaml:ro
+    environment:
+      TRIBUTARY_CONFIG: /config/tributary.yaml
+    healthcheck:
+      test: ["CMD", "/tributary", "health"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    mem_limit: 256m
+    memswap_limit: 256m
+    logging: *logging
+
+  auth:
+    image: ${AUTH_IMAGE:?set AUTH_IMAGE to a release digest}
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./seed.yaml:/seed/seed.yaml:ro
+      - ./auth-master.key:/secrets/master.key:ro
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "node -e \"fetch('http://127.0.0.1:8080/readyz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))\"",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    mem_limit: 256m
+    memswap_limit: 256m
+    logging: *logging

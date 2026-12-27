@@ -61,6 +61,20 @@ start.
 - **Depends on:** The MCP tool results and a client that can render them.
 - **How to start:** Add a presentation of the existing citation fields. Leave the tool names as they are.
 
+### Authorized MCP for specific users
+
+- **What:** A user grants an MCP client access to their own account, so the tools answer
+  with that user's permissions and limits instead of a shared machine client.
+- **Why:** The beta instance serves no MCP route at all. The only shape available today is
+  a machine-to-machine client holding `mcp:read`, which every MCP user would share, so a
+  read cannot be attributed to a person or counted against their limits.
+- **Depends on:** The per-user usage ledger and the admin view over it; the OAuth
+  authorization-code shape the browser sign-in already uses, extended to a third-party
+  client.
+- **How to start:** Keep the route absent on the public instance until a client can be
+  granted a person's own permissions; then mount it behind that grant and attribute every
+  read to a subject.
+
 ### Tuned convex fusion
 
 - **What:** Learned weights that merge BM25 and vector ranks, in place of reciprocal rank fusion.

@@ -6,9 +6,13 @@ export type GateInput = {
   configured: boolean
   /** The session state's kind. */
   state: 'signed-out' | 'signing-in' | 'signed-in' | 'expired' | 'forbidden' | 'limit'
+  /** Whether the API could be reached at all. An unreachable API is not a
+   *  signed-out browser: redirecting to the auth host cannot help, so it stays
+   *  on the sign-in view and reports the failure instead of looping. */
+  unreachable?: boolean
 }
 
-export type GateView = 'unconfigured' | 'sign-in' | 'app' | 'forbidden' | 'limit'
+export type GateView = 'unconfigured' | 'redirect' | 'sign-in' | 'app' | 'forbidden' | 'limit'
 
 /** authGate names the view the shell should render. */
 export function authGate(input: GateInput): GateView {
@@ -22,8 +26,13 @@ export function authGate(input: GateInput): GateView {
       return 'forbidden'
     case 'limit':
       return 'limit'
-    default:
-      // signed-out, signing-in and expired all lead back to the sign-in view.
+    case 'signing-in':
+      // The browser is already on its way to the auth host.
       return 'sign-in'
+    default:
+      // A reachable API that reports no session means the browser has no valid
+      // cookie, so the shell sends it to the auth host rather than showing a
+      // sign-in page of its own.
+      return input.unreachable ? 'sign-in' : 'redirect'
   }
 }

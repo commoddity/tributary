@@ -850,3 +850,56 @@ func TestRunConcurrentResultsMatchTheirBatch(t *testing.T) {
 		}
 	}
 }
+
+func TestFailureSummaryNamesTheStageAndReason(t *testing.T) {
+	res := Result{
+		Failed: 1,
+		Failures: []ItemFailure{{
+			Position:   1,
+			ExternalID: "pg-1",
+			Stage:      "load",
+			Message:    `unknown field "sections"`,
+		}},
+	}
+	got := res.FailureSummary()
+	for _, want := range []string{"item 1", "pg-1", "load", `unknown field "sections"`} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("failure summary %q missing %q", got, want)
+		}
+	}
+}
+
+func TestFailureSummaryIsEmptyWithoutFailures(t *testing.T) {
+	if got := (Result{Created: 1}).FailureSummary(); got != "" {
+		t.Fatalf("failure summary = %q, want empty", got)
+	}
+}
+
+func TestLoadFailureCountsTheItemItCouldNotRead(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "manifest.jsonl")
+	body := `{"provider":"sample","external_id":"x","sections":[]}` + "\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Run(t.Context(), RunOptions{
+		ManifestPath: path,
+		StatePath:    filepath.Join(dir, "state.json"),
+		CacheDir:     dir,
+		Kind:         contract.KindArticle,
+		ServerURL:    "http://127.0.0.1:1",
+		Now:          time.Now,
+	})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if res.Failed != 1 {
+		t.Fatalf("failed = %d, want 1", res.Failed)
+	}
+	if res.Attempted != 1 {
+		t.Fatalf("attempted = %d, want 1: a line that failed to load was still attempted", res.Attempted)
+	}
+	if len(res.Failures) != 1 || res.Failures[0].Stage != "load" {
+		t.Fatalf("failures = %+v, want one load-stage failure", res.Failures)
+	}
+}
