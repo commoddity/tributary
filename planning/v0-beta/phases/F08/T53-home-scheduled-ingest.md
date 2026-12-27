@@ -112,3 +112,57 @@ Invariants:
 | S | Subject | SHA |
 | - | ------- | --- |
 | S1 | V0B F08 T53 S1 Record the scheduled ingest plan. | adf3352b |
+| S2 | V0B F08 T53 S2 Run the ingest schedule on the state host. | 7c48e9b2 |
+| S3 | V0B F08 T53 S3 Document where the schedule runs. | aa7dce5d |
+| S4 | V0B F08 T53 S4 Record close-out for the scheduled ingest. | — |
+
+## Learnings
+
+- The importer ships as a **host binary**, not an image, so a schedule cannot be a
+  Compose service: there is no container to run it in. A systemd user unit is the
+  shape that fits, and the API image stays a single static binary.
+- `--every` makes `import sync` a long-running process, so a timer unit would start a
+  second copy while the first still holds the lock. `Type=simple` with `Restart=always`
+  is the correct pairing for a repeating schedule.
+- The run lock already exists inside `corpus.Run`, so the runner adds supervision and
+  nothing else. A second lock would deadlock against the first.
+- A check that reads the tracked files ("the edge config refuses writes", "the unit
+  repeats") is cheap and catches the case where a later edit turns the schedule back
+  into an edge service.
+
+## Manual test
+
+Local:
+
+```bash
+make lint-ingest
+systemd-analyze --user verify docker/deploy/tributary-ingest.service 2>/dev/null || echo "systemd-analyze unavailable"
+```
+
+Success: `test-ingest-schedule: clean (4 checks)`.
+
+Prove the edge cannot run it:
+
+```bash
+grep -n 'accept_writes' docker/deploy/tributary.yaml
+grep -rn 'ingest:' docker/deploy/*.compose.yaml docker/deploy/compose.yaml || echo "no ingest service on the edge"
+```
+
+Success: `accept_writes: false` and no ingest service.
+
+On the state host (operator steps):
+
+```bash
+cp docker/deploy/tributary-ingest.service ~/.config/systemd/user/
+mkdir -p ~/tributary-ingest && cp docker/deploy/ingest.env.example ~/tributary-ingest/ingest.env
+systemctl --user daemon-reload && systemctl --user enable --now tributary-ingest
+journalctl --user -u tributary-ingest -n 20
+```
+
+Success: the log shows `sync outcome=started`, then an `import outcome=completed` line
+with counts and duration for the first run.
+
+## Nothing to observe
+
+The unit's journal is the observation surface: one structured line per run with counts
+and duration, and a failed run exits non-zero into the restart policy.
