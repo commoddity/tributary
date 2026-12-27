@@ -38,11 +38,12 @@ the current UTC month.
 
 ## Branding
 
-An admin uploads both a full-width logo and an icon-only logo (PNG, WebP, or SVG, up
-to 256 KiB each). SVG uploads are sanitized with namespaces preserved. The pair is
-stored in Postgres, served publicly from `GET /v1/branding/logo?variant=full|icon`,
-and used on the sign-in screen and in the left capsule; clearing restores the bundled
-Tributary SVGs.
+An admin uploads a full-width logo, an icon-only logo and a favicon (PNG, WebP, ICO or
+SVG, up to 256 KiB each). SVG uploads are sanitized with namespaces preserved, and an
+exported SVG that declares a non-UTF-8 charset is accepted. The set is stored in
+Postgres, served publicly from `GET /v1/branding/logo?variant=full|icon` and
+`GET /v1/branding/favicon`, and used on the sign-in screen, in the left capsule and in
+the browser tab; clearing restores the bundled Tributary SVGs.
 
 ## Management client
 
