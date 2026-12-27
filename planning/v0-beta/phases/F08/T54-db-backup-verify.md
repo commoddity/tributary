@@ -115,3 +115,9 @@ Invariants:
 ### Out of scope
 - A second backup implementation.
 - A notification system.
+
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S1 | V0B F08 T54 S1 Record the backup contract plan. | a2d160e4 |

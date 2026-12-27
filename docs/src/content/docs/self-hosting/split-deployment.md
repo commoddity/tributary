@@ -216,6 +216,53 @@ everything.
 The edge runs **no** schedule, and `ingest.accept_writes: false` in its config means it
 would have nowhere to write one. `make lint-ingest` proves both facts.
 
+## Backing up both databases
+
+A split deployment keeps every piece of state in one Postgres instance, which makes the
+backup simple and one thing non-negotiable: the **auth master key** travels with the
+dump. The key seals the auth server's signing keys and client secrets, so a database
+dump without it restores into an auth server that cannot decrypt its own grants. That
+looks like a corrupt database and is not one.
+
+Two targets, one schedule, on the state host:
+
+| Target | Database | What it holds |
+| --- | --- | --- |
+| corpus | the main database | documents, chunks, embeddings, sessions, usage |
+| auth | `zeroauthy` | tenants, clients, users, roles, grants |
+
+The bundle also carries the config files and the master key, because the three are only
+useful together.
+
+- **Retention** is 7 daily plus 4 weekly, with the older dumps pruned on each run.
+- **The verify is non-destructive.** Each run restores the dumps into a throwaway
+  ParadeDB container, runs COUNT and smoke queries against it, and destroys it. The
+  production volume is never the target of a verify.
+- **A failed verify exits non-zero** and writes that to the status file and the log, so
+  a scheduled run that silently stopped working is visible.
+- **Dumps go to a gitignored local directory.** Nothing is uploaded, and nothing in the
+  dump directory is tracked.
+
+The edge is not backed up at all: it holds no state, so recreating a container rejoins
+the same database.
+
+### Restoring into a fresh volume
+
+Restore into a **fresh volume**, never over the live one. The order matters because the
+auth server cannot start before its database exists, and the key has to be in place
+before it can read that database.
+
+1. Create an empty volume for the database and start a ParadeDB container on it.
+2. Restore the corpus dump, then the auth dump, with `pg_restore`.
+3. Put the master key where the auth container reads it, with the same path it uses in
+   normal operation.
+4. Start the state side, then the edge.
+5. Check `/readyz` on both sides and sign in with an existing account.
+
+Success is a working instance, not a running container: `/readyz` reports the deployed
+version and the sign-in that uses the restored account succeeds. A restore that skips
+the key fails at step 4 with an auth server that cannot decrypt its own grants.
+
 ## Operator checklist, once per host
 
 These are not part of a deploy. A version bump must never be able to restart the proxy
