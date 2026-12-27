@@ -30,7 +30,9 @@ needs no prose, and a bullet that only restates its check is deleted.
 | A search is confined only by the reader's switch or a filter method | `TestAPlannerNamedWorkDoesNotScope`, `TestCompareSourcesConfinesItsOwnWorksWithoutASwitch` (unit); `TestASurveyNamingTwoHeldWorksStillSearchesTheLibrary` (`make test-integration`) |
 | Every route bound to the intended permission | `backend/cmd/tributary/routes_test.go` |
 | One server notice sentence per error code | `notice-for.test.ts` |
-| No private term in tree, message or history | `make check-private-terms` |
+| No private term in the tree or the staged content | `make check-private-terms` (in `make verify`), `scripts/check-private-terms.sh --message` |
+| No private term in history, checked before a first push | `make private-terms-history` (manual audit, never a gate) |
+| A deployment file carries no host-specific value and no private key | `scripts/check-deploy-hosts.py --selftest` (`make lint-deploy-hosts`, in `make verify` and `make verify-fast`) |
 | No corpus vocabulary in code or fixtures | `make fixture-terms` |
 | Every face the first screen draws is preloaded | `frontend/src/fonts.test.ts` |
 | The critical CSS copy matches the token | `frontend/src/style.test.ts` |

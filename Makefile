@@ -23,7 +23,7 @@ GOOS_LIST ?= linux darwin
 GOARCH_LIST ?= amd64 arm64
 
 .PHONY: help lint lint-comments lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live lint-release lint-deploy-hosts vet fmt test test-integration test-e2e web-test web-lint web-typecheck build build-binary build-all web-build verify verify-fast verify-all clean \
-	install-hooks docs samples-push check-private-terms stack-up stack-down dev-up dev-down sqlc sqlc-generate sqlc-check erd erd-check \
+	install-hooks docs samples-push check-private-terms private-terms-history stack-up stack-down dev-up dev-down sqlc sqlc-generate sqlc-check erd erd-check \
 	auth-up auth-down auth-status auth-certs auth-trust-system quickstart \
 	db-create db-use db-list db-which db-count eval-retrieval eval-run eval-regression eval-floor
 
@@ -605,6 +605,9 @@ samples-push:
 	$(GO) run $(CLI_PKG) push samples/
 
 check-private-terms:
+	scripts/check-private-terms.sh --tree
+
+private-terms-history:
 	scripts/check-private-terms.sh --all
 
 # fixture-terms keeps corpus vocabulary out of code, prompts and fixtures. The list
