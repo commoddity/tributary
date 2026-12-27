@@ -97,7 +97,7 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | T113 | F08 | [Refuse the public write surface](./F08/T113-public-write-surface.md) | ✅ | T52 | T115 | L3 | File-only `ingest.accept_writes`; ingest and `/mcp` absent on the VPS |
 | T115 | F08 | [Deploy both sides at one version in one command](./F08/T115-one-command-deploy.md) | ✅ | T113 | T53 | L6 | Release digests, both migrations, seam checks, rollback digests |
 | T53 | F08 | [Run the scheduled ingest on the home backend only](./F08/T53-home-scheduled-ingest.md) | ✅ | T115 | T54 | L6 | Home-only schedule; `tributary serve` stays no-fetch |
-| T54 | F08 | [Back up and non-destructively verify the home databases](./F08/T54-db-backup-verify.md) | Pending | T53 | T55 | L6 | Both databases plus the auth master key, throwaway restore verify |
+| T54 | F08 | [Back up and non-destructively verify the home databases](./F08/T54-db-backup-verify.md) | InProgress | T53 | T55 | L6 | Both databases plus the auth master key, throwaway restore verify |
 | T55 | F08 | [F08 proof](./F08/T55-f07-proof.md) | Pending | T54 | T90 | L8 | HTTPS sign-in, corpus calls over tunnel, restart, restore, VPS pprof |
 | T56 | F10 | [Beta-feedback config flag and beta-tester permission](./F10/T56-beta-feedback-flag-permission.md) | Pending | T49 | T57 | L3 | File-only `beta.feedback`; new `beta:feedback` permission (auth change, explicit yes) |
 | T57 | F10 | [Beta-feedback schema and versioned bad-reason lookup](./F10/T57-feedback-schema-lookup.md) | Pending | T56 | T58 | L3 | Feedback root snapshot, typed survey rows, citation ratings, seeded category lookup |

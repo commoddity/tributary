@@ -1,6 +1,6 @@
 # T54 — Back up and non-destructively verify the home databases
 
-**Status**: Pending
+**Status**: Planned
 **Feature**: F08
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T53
@@ -24,6 +24,7 @@ exits non-zero.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-16 | created | — | Pending | stub from the confirmed F08 intent | |
 | 2026-12-27 | revised | Pending | Pending | cover both databases and the auth master key; extend the existing tool | |
+| 2026-12-27 | planned | Pending | Planned | execution plan filled on v0b-F08-T54-db-backup-verify | |
 
 ## Requirements
 
@@ -60,3 +61,57 @@ exits non-zero.
   4. [ParadeDB faceted search and RAG](https://deepwiki.com/paradedb/sqlalchemy-paradedb/5.3-faceted-search-and-rag)
   5. [ParadeDB indexing and data-modeling strategies](https://medium.com/@firmanbrilian/indexing-and-data-modeling-strategies-in-paradedb-for-scalable-query-performance-ee9cbf022df6)
   6. [RAG parameter tuning](https://dev.to/wonderlab/rag-series-3-tuning-these-4-parameters-to-go-from-it-works-to-it-works-well-2kp6)
+
+## Execution plan (filled by /task-1-plan)
+
+**Date:** 2026-12-27
+**Codebase snapshot:** T53 closed. The operator runs a working backup tool (`backitup`) from the home stack directory: it dumps a target database, restores it into a throwaway ParadeDB container, runs COUNT/smoke queries, prunes 7 daily + 4 weekly, and writes a status file and log. Its config already names a `tributary` target with required extensions and tables, and carries a comment that `zeroauthy` becomes a second target once auth moved to Postgres. T51 moved sessions into the same instance, and the auth database is the `zeroauthy` one the intent describes.
+**Stage:** v0-beta (`planning/ACTIVE`)
+**Feature:** F08
+**Task:** T54
+**Behavior change:** yes
+**Irreversible:** no
+
+### Context for executor
+
+The backup tool exists and works; what F08 adds is the second database and the fact that the auth dump is unreadable without the master key. A second implementation would be a second thing to get wrong, so the tracked deliverable is the contract: a documented target list, the key in the bundle, and a check that the tracked documentation and the deployment config agree.
+
+Key paths: `docs/src/content/docs/self-hosting/split-deployment.md` (the backup section), `docker/deploy/.env.example` (the auth database URL and the key path it already names), `scripts/test-backup-contract.sh` (new check), `Makefile` (`lint-backup`).
+
+Invariants:
+- The dumps go to a gitignored local directory and are never pushed.
+- The bundle carries the auth master key; a database dump without it cannot be restored into a working auth server.
+- The verify is non-destructive: a throwaway container, never the production volume.
+- 7 daily plus 4 weekly, with retention cleanup and a non-zero exit on failure.
+- No notification system and no upload.
+
+### Steps
+
+1. **S1 — State the backup contract and check it.** Document both targets (corpus and auth), the key in the bundle, the retention, and the non-destructive verify. `scripts/test-backup-contract.sh` asserts the deployment config names a `zeroauthy` database and the master key path, and that the docs state the key requirement.
+   → verify: the check fails before the docs state the requirement, passes after; `make lint-backup` clean.
+
+2. **S2 — Record the restore procedure.** The docs gain a restore section: a fresh volume, the two dumps, the key, and the order. It names what success looks like.
+   → verify: `make docs` builds; the section names the key.
+
+### Tests to add
+- `scripts/test-backup-contract.sh`: the auth database is named, the key is named, and the docs state the key requirement.
+
+### Commit subjects
+1. `V0B F08 T54 S1 State the backup contract for both databases.`
+2. `V0B F08 T54 S2 Record the restore procedure.`
+
+### Verify commands
+- `sh scripts/test-backup-contract.sh`
+- `make verify`
+
+### Risks / pitfalls
+- A restore that forgets the key produces an auth server that cannot decrypt its own grants, which looks like a database problem and is not.
+- Restoring over the production database is destructive; the docs must say "fresh volume" and never "restore in place".
+- The dump directory must stay gitignored.
+
+### Pause points
+- **Pause — restoring over production.** A restore that drops the live database waits for an explicit yes.
+
+### Out of scope
+- A second backup implementation.
+- A notification system.
