@@ -13,7 +13,7 @@ import { noticeFor } from '@/lib/errors'
 import { session } from '@/lib/session'
 import type { Auth } from '@/lib/session'
 
-let redirectedToAuth = false
+const redirectMarker = 'auth.redirected'
 
 const chatRuntime = ref<ChatRuntime | null>(null)
 const runtimeError = ref('')
@@ -81,6 +81,7 @@ watch(
       return
     }
     if (v === 'app') {
+      clearRedirectMarker()
       if (!loadedRuntime) {
         loadedRuntime = true
         void loadRuntime()
@@ -107,14 +108,36 @@ function landOnConversation() {
 }
 
 // redirectToAuth sends a browser without a session to the auth server, the only
-// place a password is entered. return_to brings it back to the current path.
+// place a password is entered. The guard lives in sessionStorage, not a module
+// variable: a failed redirect returns here, and a variable would strand the reader.
 function redirectToAuth() {
-  if (redirectedToAuth) {
+  if (redirectAlreadySent()) {
     return
   }
-  redirectedToAuth = true
+  try {
+    sessionStorage.setItem(redirectMarker, '1')
+  } catch {
+    // Storage can be disabled; the redirect still happens once per load.
+  }
   const returnTo = window.location.pathname + window.location.search
   window.location.assign(`/v1/auth/login?return_to=${encodeURIComponent(returnTo)}`)
+}
+
+function redirectAlreadySent(): boolean {
+  try {
+    return sessionStorage.getItem(redirectMarker) === '1'
+  } catch {
+    return false
+  }
+}
+
+/** clearRedirectMarker lets a signed-in browser be redirected again later. */
+function clearRedirectMarker() {
+  try {
+    sessionStorage.removeItem(redirectMarker)
+  } catch {
+    // Nothing to clear.
+  }
 }
 
 async function loadRuntime() {
