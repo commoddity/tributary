@@ -304,6 +304,9 @@ async function openThread(page: Page) {
 
 test.use({ baseURL: 'http://127.0.0.1:4173', viewport: { width: 1280, height: 900 } })
 
+/** SHORT_VIEWPORT leaves the citation passage more than 80px of overflow to scroll. */
+const SHORT_VIEWPORT = 420
+
 test('a comparison draws a column per work and no axis', async ({ page }) => {
   await openThread(page)
 
@@ -384,7 +387,7 @@ test('a simple-retrieval answer draws books and articles lists with links and ci
   await expect(view.getByTestId('simple-item-explanation').first()).toContainText('One explains the river')
   const chips = view.locator('button[aria-label^="Citation "]')
   await expect(chips).toHaveCount(2)
-  await page.setViewportSize({ width: 1280, height: 560 })
+  await page.setViewportSize({ width: 1280, height: SHORT_VIEWPORT })
   await chips.first().click()
   const passage = page.getByTestId('citation-passage')
   await expect(passage).toBeVisible()
@@ -403,12 +406,14 @@ test('a simple-retrieval answer draws books and articles lists with links and ci
       actionsBottom: actionsBox.bottom,
       passageTop: passageBox.top,
       overflowY: getComputedStyle(region).overflowY,
-      canScroll: region.scrollHeight > region.clientHeight,
+      scrollHeight: region.scrollHeight,
+      clientHeight: region.clientHeight,
     }
   })
   expect(layout.headerHeight).toBeGreaterThan(40)
   expect(layout.actionsHeight).toBeGreaterThan(20)
   expect(layout.passageTop).toBeGreaterThanOrEqual(layout.actionsBottom)
   expect(layout.overflowY).toBe('auto')
-  expect(layout.canScroll).toBe(true)
+  expect(layout.scrollHeight).toBeGreaterThan(layout.clientHeight)
 })
+

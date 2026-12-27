@@ -34,6 +34,25 @@ export function signedInSession(options: FakeSessionOptions = {}): Auth {
   }
 }
 
+/** signedOutSession returns an Auth with no session, so App renders the gate. */
+export function signedOutSession(): Auth {
+  const state = reactive<AuthState>({ kind: 'signed-out' })
+  return {
+    state,
+    beginSignIn: async () => {},
+    signOut: async () => {},
+    refresh: async () => {},
+    hasPermission: () => false,
+  }
+}
+
+/** signOutForTest installs a signed-out session, so App renders the gate. */
+export function signOutForTest(): Auth {
+  const auth = signedOutSession()
+  installSession(auth)
+  return auth
+}
+
 /** signIn installs a signed-in session, so App renders the app not the gate. */
 export function signIn(options: FakeSessionOptions = {}): Auth {
   const auth = signedInSession(options)

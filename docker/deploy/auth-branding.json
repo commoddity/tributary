@@ -1,7 +1,7 @@
 {
   "branding": {
     "colors": {
-      "primary": "#fafafa",
+      "primary": "#e5e5e5",
       "page_background": "#1c1c20"
     }
   },
@@ -27,14 +27,14 @@
       "input_border": "#3a3a42",
       "input_filled_text": "#fafafa",
       "input_labels_placeholders": "#a1a1a1",
-      "links_focused_components": "#fafafa",
-      "primary_button": "#fafafa",
+      "links_focused_components": "#e5e5e5",
+      "primary_button": "#e5e5e5",
       "primary_button_label": "#171717",
       "secondary_button_border": "#3a3a42",
       "secondary_button_label": "#fafafa",
       "success": "#86e0a8",
       "widget_background": "#171717",
-      "widget_border": "#2a2a31"
+      "widget_border": "#262626"
     },
     "fonts": {
       "body_text": {

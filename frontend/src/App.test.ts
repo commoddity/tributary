@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { router } from '@/router'
 import { resetSession } from '@/lib/session'
-import { signIn } from '@/lib/session.fake'
+import { signIn, signOutForTest } from '@/lib/session.fake'
 import App from '@/App.vue'
 
 const realCreate = URL.createObjectURL
@@ -226,6 +226,23 @@ describe('App', () => {
     expect(URL.createObjectURL).toHaveBeenCalled()
     expect(click).toHaveBeenCalled()
     click.mockRestore()
+    wrapper.unmount()
+  })
+
+  it('never paints the app for a signed-out browser, only the redirect', async () => {
+    stubFetch()
+    signOutForTest()
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign, pathname: '/', search: '' })
+    await router.push('/')
+    await router.isReady()
+    const wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
+    await flushPromises()
+    await flushPromises()
+
+    expect(assign).toHaveBeenCalledWith(expect.stringContaining('/v1/auth/login?return_to='))
+    expect(wrapper.text()).not.toContain('START A NEW RESEARCH SESSION')
+    expect(wrapper.find('textarea[name="message"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
