@@ -129,3 +129,55 @@ Invariants:
 | S | Subject | SHA |
 | - | ------- | --- |
 | S1 | V0B F08 T115 S1 Record the one-command deploy plan. | a4c48049 |
+| S2 | V0B F08 T115 S2 Resolve, verify and deploy a release in one command. | 760cb2c5 |
+| S3 | V0B F08 T115 S3 Document the deploy order and its seams. | 07dc9bfc |
+| S4 | V0B F08 T115 S4 Record close-out for the one-command deploy. | — |
+
+## Learnings
+
+- A shell `run ... || stop` construct cannot see a failure when `run` returns 0 for a
+  dry run, so the failure path has to live inside the wrapper that runs the command.
+- A fixture that answers GET but not HEAD makes a header check fail for the fixture's
+  reason, not the code's. The fake has to answer the verb the check uses.
+- Parsing a JSON field with `sed` breaks on whitespace the producer chose; a
+  JSON-aware read is the same length and cannot be surprised by a space.
+- A test that asserts an ordered list of steps is what makes "deploy in the safe order"
+  a check rather than a comment: swapping two steps fails it immediately.
+- A shell test can prove its own refusals: weaken the code, watch the test fail, restore.
+  Without that step a green test may be asserting nothing.
+
+## Manual test
+
+Local, offline:
+
+```bash
+make lint-deploy
+make deploy-dry-run VERSION=v0.1.0
+```
+
+Success: `test-deploy: clean (6 cases)`, `test-deploy-verify: clean (3 cases)`, and a
+dry run that prints the resolved digests and every step in order, changing nothing.
+
+Prove the refusals:
+
+```bash
+tmp=$(mktemp -d)
+printf '## Container images\n\n| Image | Manifest-list digest |\n| --- | --- |\n' >"$tmp/body.md"
+DEPLOY_FIXTURE_DIR="$tmp" DEPLOY_BODY_FILE=body.md sh scripts/deploy.sh --dry-run VERSION=v0.1.0
+```
+
+Success: exit 1 with `the release body has no digest for the backend or the web app`.
+
+A real deploy (operator, needs both hosts configured):
+
+```bash
+DEPLOY_STATE_DIR=<state-host-dir> DEPLOY_EDGE_DIR=<edge-host-dir> make deploy VERSION=vX.Y.Z
+```
+
+Success: the last line names the version deployed on both sides, and both `/readyz`
+responses report it.
+
+## Nothing to observe
+
+The command's own output is the observation surface: one line per step, and a failure
+that names the side that moved.
