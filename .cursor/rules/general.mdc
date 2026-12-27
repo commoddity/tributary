@@ -46,7 +46,6 @@ the intent, follow the intent and fix the rule.
 header says `DO NOT EDIT`; the only path is edit `backend/database/queries/*.sql` or `backend/database/migrations/*.sql` → `make sqlc` →
 commit both. The same applies to any file carrying a generator's header. See `database.mdc`.
 - No test, lint or CI step calls a paid API (fakes only). Evals are manual with an explicit cost cap.
-- Code search: when `graphify-out/graph.json` exists, `GRAPHIFY_BACKEND=none graphify query` first; only `update .` and `query` subcommands are allowed.
 
 ## Commits
 
