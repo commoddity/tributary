@@ -70,3 +70,20 @@ page, so a preview never records a failure.
 
 The preview image falls back to the uploaded full logo, then to the bundled mark, so a
 minimal setup still previews with the instance's own mark.
+
+### Keeping the site out of search results
+
+An instance is **not indexable by default**. Until an operator ticks "Let search engines
+index this site", the deployment asks crawlers to stay away through every mechanism that
+exists, because each one alone is easy to ignore:
+
+| Signal | Where it is served | What it does |
+| --- | --- | --- |
+| `robots.txt` | `GET /robots.txt` | `Disallow: /` — refuses every path rather than listing a few, since a partial list still lets a crawler walk the rest |
+| robots meta tag | in the served HTML | `noindex, nofollow, noarchive, nosnippet, noimageindex` |
+| `X-Robots-Tag` | every response | the same directive as a header, so it covers an asset a crawler fetches directly |
+
+None of this is secrecy. A crawler that ignores `robots.txt` is not stopped by it, so treat
+the setting as "do not advertise" rather than "cannot be reached": an unguessable hostname
+and a sign-in wall are the things that actually keep a beta private. Turning the setting on
+removes all three signals at once, which is the point at which a site becomes discoverable.

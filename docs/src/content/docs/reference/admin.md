@@ -48,9 +48,14 @@ the browser tab; clearing restores the bundled Tributary SVGs.
 The same section sets the **site name**, a **description** and a **link-preview image**.
 A site name replaces the product's own name in the browser tab, the page title, the
 `og:` tags a link unfurler reads, and the wordmark's alt text. The preview image falls
-back to the full logo, then to the bundled mark. See
-[the web app](/tributary/concepts/web-app/#site-name-and-link-previews) for how the tags
-reach the served HTML.
+back to the full logo, then to the bundled mark.
+
+A **"Let search engines index this site"** checkbox controls whether the deployment asks
+crawlers to stay away. It is off by default: an unindexable instance serves a refusing
+`robots.txt`, a `noindex` robots meta tag, and an `X-Robots-Tag` header on every response.
+
+See [the web app](/tributary/concepts/web-app/#site-name-and-link-previews) for how the
+tags reach the served HTML.
 
 ## Management client
 

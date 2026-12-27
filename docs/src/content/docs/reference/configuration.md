@@ -228,7 +228,7 @@ The admin routes exist only when `identity.management_client_id` and
 | `PUT /v1/admin/users/{id}/roles` | `{role}`, one of `reader`, `researcher`, `admin`. Refuses to change the caller's own role: 403 `cannot_change_own_role`. |
 | `PUT /v1/admin/users/{id}/limits` | `{daily_quick, daily_research}`. Absent or zero means the instance default. Invalidates that user's cached limits, so the next request uses the new value. |
 | `PUT /v1/admin/settings` | `{daily_quick, daily_research, monthly_cap_usd}`. The limiter picks the change up without a restart. |
-| `PUT /v1/admin/branding/logo` | Any subset of `{full_logo, icon_logo, favicon_logo, og_image, site_name, site_description}`, each image a data URL of a PNG, WebP, JPEG, ICO or SVG up to 256 KiB. An omitted field keeps its stored value; an empty image field clears that image, and an empty `site_name` restores the product's name. `site_name` is at most 80 characters and `site_description` at most 300. SVG is sanitized; the full and icon variants are still required together the first time. |
+| `PUT /v1/admin/branding/logo` | Any subset of `{full_logo, icon_logo, favicon_logo, og_image, site_name, site_description}`, each image a data URL of a PNG, WebP, JPEG, ICO or SVG up to 256 KiB. An omitted field keeps its stored value; an empty image field clears that image, and an empty `site_name` restores the product's name. `site_name` is at most 80 characters and `site_description` at most 300. `indexable` is a boolean, false by default. SVG is sanitized; the full and icon variants are still required together the first time. |
 | `DELETE /v1/admin/branding/logo` | Clears the uploaded images so the bundled logo and favicon show. |
 
 An auth-server outage on a read answers 502 `identity_unavailable`; it never breaks chat,
@@ -245,6 +245,7 @@ because the limiter falls back to the configured limits.
 | `GET /v1/branding/favicon` | Public read that always answers: the stored favicon, else the bundled mark. Takes the same `tone` parameter. |
 | `GET /v1/branding/meta` | Public read that always answers: `{name, description, image_path}`, the instance's own or the product's. The web server writes these into the served HTML as `og:` tags; `image_path` is relative. |
 | `GET /v1/branding/og-image` | Public read: the uploaded link-preview image, else the uploaded full logo, else the bundled mark. |
+| `GET /robots.txt` | Public read. `Disallow: /` unless the instance is marked indexable, which serves `Allow: /`. |
 | `GET /v1/usage/me` | With a valid access token carrying `chat:use`, returns the caller's effective daily limits (`daily_quick_limit`, `daily_research_limit`), today's used counts (`daily_quick_used`, `daily_research_used`) and research plans made today and all time (`research_plans_today`, `research_plans_all_time`). No spend or cap figures are returned. |
 | `PUT /v1/documents` | Batch upsert. See [ingest API](/tributary/reference/ingest-api/). |
 | `DELETE /v1/documents` | Batch delete by provider and external id. |
