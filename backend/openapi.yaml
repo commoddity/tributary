@@ -960,6 +960,58 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+  /v1/branding/meta:
+    get:
+      security: []
+      summary: Serve the instance's own name and description.
+      description: |
+        Public read. Always answers: a stored site name and description when the instance
+        set them, else the product's own. `image_path` is relative because the API does not
+        know the public origin; the web server makes it absolute and writes it into the
+        served HTML as the Open Graph tags, which a crawler reads without running the app.
+      responses:
+        "200":
+          description: The served identity.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [name, description, image_path]
+                properties:
+                  name: {type: string}
+                  description: {type: string}
+                  image_path:
+                    type: string
+                    description: A path on this origin, e.g. `/v1/branding/og-image`.
+                  indexable:
+                    type: boolean
+                    description: False serves a refusing robots.txt, a noindex meta tag and an X-Robots-Tag header. Defaults to false.
+  /v1/branding/og-image:
+    get:
+      security: []
+      summary: Serve the image a link unfurler shows.
+      description: Public read. The uploaded Open Graph image, else the uploaded full logo, else the bundled mark.
+      responses:
+        "200":
+          description: The image bytes.
+          content:
+            image/png: {schema: {type: string, format: binary}}
+            image/webp: {schema: {type: string, format: binary}}
+            image/jpeg: {schema: {type: string, format: binary}}
+            image/svg+xml: {schema: {type: string, format: binary}}
+  /robots.txt:
+    get:
+      security: []
+      summary: Serve the crawler policy for the instance.
+      description: |
+        Public read. An instance that is not indexable answers `User-agent: *` and
+        `Disallow: /`, refusing every path rather than listing a few: a partial list still
+        lets a crawler walk the rest. An indexable instance allows everything.
+      responses:
+        "200":
+          description: The robots.txt body.
+          content:
+            text/plain: {schema: {type: string}}
   /v1/branding/logo:
     get:
       security: []
@@ -995,10 +1047,10 @@ paths:
     put:
       summary: Upload the instance logo set.
       description: |
-        Requires admin:manage. Send any subset of the three fields: an omitted field keeps its
-        stored value, and an empty `favicon_logo` clears the favicon. When neither logo field
+        Requires admin:manage. Send any subset of the fields: an omitted field keeps its
+        stored value, and an empty image field clears that image. When neither logo field
         is sent and no pair is stored yet, both are required. Each image must be PNG, WebP,
-        ICO or SVG within 256 KiB, and SVG is sanitized.
+        JPEG, ICO or SVG within 256 KiB, and SVG is sanitized.
       requestBody:
         required: true
         content:
@@ -1010,6 +1062,10 @@ paths:
                 full_logo: {type: string, description: Data URL of the full-width logo.}
                 icon_logo: {type: string, description: Data URL of the icon-only logo.}
                 favicon_logo: {type: string, description: Data URL of the favicon; an empty string clears it.}
+                og_image: {type: string, description: Data URL of the Open Graph image; an empty string clears it.}
+                site_name: {type: string, maxLength: 80, description: The instance's own name; an empty string restores the product's.}
+                site_description: {type: string, maxLength: 300, description: The instance's own description.}
+                indexable: {type: boolean, description: Whether search engines may index the site; false is the default.}
       responses:
         "204":
           description: The logo set was saved.

@@ -261,6 +261,17 @@ func TestBrandingAcceptsAnSVGThatDeclaresANonUTF8Charset(t *testing.T) {
 	}
 }
 
+func TestBrandingAcceptsJPEG(t *testing.T) {
+	jpeg := []byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00}
+	ct, _, err := branding.ValidateAndSanitize(jpeg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ct != "image/jpeg" {
+		t.Fatalf("content type = %q, want image/jpeg", ct)
+	}
+}
+
 func TestBrandingAcceptsICO(t *testing.T) {
 	ico := []byte{0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x10, 0x10, 0x00, 0x00, 0x01, 0x00, 0x20, 0x00, 0x02, 0x00, 0x00, 0x00, 0x16, 0x00, 0x00, 0x00, 0xff, 0xff}
 	ct, _, err := branding.ValidateAndSanitize(ico)
@@ -273,12 +284,12 @@ func TestBrandingAcceptsICO(t *testing.T) {
 }
 
 func TestBundledFaviconMatchesTheWebAsset(t *testing.T) {
-	web, err := os.ReadFile("../../frontend/src/assets/tributary-icon.svg")
+	web, err := os.ReadFile("../../frontend/src/assets/brand-icon.svg")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if string(branding.DefaultFavicon()) != string(web) {
-		t.Fatal("backend/branding/favicon-default.svg has drifted from frontend/src/assets/tributary-icon.svg")
+		t.Fatal("backend/branding/favicon-default.svg has drifted from frontend/src/assets/brand-icon.svg")
 	}
 }
 

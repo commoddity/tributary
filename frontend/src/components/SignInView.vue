@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { branding } from '@/lib/branding'
+import { branding, site } from '@/lib/branding'
 
 const props = defineProps<{
   onSignIn: () => void | Promise<void>
@@ -10,7 +10,7 @@ const props = defineProps<{
 <template>
   <main class="mx-auto flex max-w-md flex-col gap-4 px-4 py-16">
     <h1>
-      <img :src="branding.full" alt="Tributary" class="h-12 w-auto brightness-0 dark:invert" />
+      <img :src="branding.full" :alt="site.name" class="h-12 w-auto brightness-0 dark:invert" />
     </h1>
     <p class="text-muted-foreground text-sm leading-relaxed">
       Sign in to search the corpus and ask questions with cited answers.

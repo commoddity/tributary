@@ -5,7 +5,7 @@ export type ChatScrollPosition = {
   scrollTop: number
 }
 
-export const CHAT_SCROLL_STORAGE_KEY = 'tributary.chat.scroll'
+export const CHAT_SCROLL_STORAGE_KEY = 'ui.chat.scroll'
 
 type ChatScrollMap = Record<string, ChatScrollPosition>
 

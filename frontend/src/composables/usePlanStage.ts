@@ -25,7 +25,7 @@ const planStagedKinds = ref<Record<string, string>>({})
 
 
 function planStageKey(jobId: string): string {
-  return `tributary.plan_staged.${jobId}`
+  return `ui.plan_staged.${jobId}`
 }
 
 const planStagedPendingAdded = computed(() => {

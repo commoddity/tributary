@@ -13,7 +13,7 @@ function toggle() {
   document.documentElement.classList.toggle('dark', dark.value)
   document.documentElement.style.colorScheme = dark.value ? 'dark' : 'light'
   try {
-    localStorage.setItem('tributary.theme', dark.value ? 'dark' : 'light')
+    localStorage.setItem('theme', dark.value ? 'dark' : 'light')
   } catch {
     // Storage can be disabled; the switch still works for this page.
   }

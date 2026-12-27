@@ -3,8 +3,11 @@
 #
 #   AUTH_BASE=https://auth.example.test \
 #   AUTH_CLIENT_ID=... AUTH_CLIENT_SECRET=... \
-#   APP_ORIGIN=https://app.example.test \
+#   APP_ORIGIN=https://app.example.test SITE_NAME="The Instance's Own Name" \
 #   scripts/auth-branding.sh
+#
+# SITE_NAME is optional and renames the tenant, which is the line the auth pages
+# print above the form; without it the pages keep the name the seed gave them.
 #
 # The values live in docker/deploy/auth-branding.json; the wordmark, the favicon
 # and the body face are the app's own public routes, so no second copy is
@@ -21,6 +24,7 @@ APP_ORIGIN="${APP_ORIGIN:-https://app.example.test}"
 BRANDING_FILE="${BRANDING_FILE:-docker/deploy/auth-branding.json}"
 AUTH_CLIENT_ID="${AUTH_CLIENT_ID:-}"
 AUTH_CLIENT_SECRET="${AUTH_CLIENT_SECRET:-}"
+SITE_NAME="${SITE_NAME:-}"
 DRY_RUN="${DRY_RUN:-0}"
 
 if [[ -z "$AUTH_CLIENT_ID" || -z "$AUTH_CLIENT_SECRET" ]]; then
@@ -36,14 +40,14 @@ command -v python3 >/dev/null 2>&1 || {
 	exit 2
 }
 
-python3 - "$AUTH_BASE" "$APP_ORIGIN" "$BRANDING_FILE" "$AUTH_CLIENT_ID" "$AUTH_CLIENT_SECRET" "$DRY_RUN" <<'PY'
+python3 - "$AUTH_BASE" "$APP_ORIGIN" "$BRANDING_FILE" "$AUTH_CLIENT_ID" "$AUTH_CLIENT_SECRET" "$DRY_RUN" "$SITE_NAME" <<'PY'
 import json
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 
-base, app_origin, path, client_id, client_secret, dry_run = sys.argv[1:7]
+base, app_origin, path, client_id, client_secret, dry_run, site_name = sys.argv[1:8]
 base = base.rstrip("/")
 app_origin = app_origin.rstrip("/")
 dry_run = dry_run == "1"
@@ -132,6 +136,18 @@ else:
         if status not in (200, 201):
             fail("writing the branding", status, payload)
         print("auth-branding: branding written")
+
+if site_name.strip():
+    status, current_settings = call("GET", "/api/v2/tenants/settings", token=token)
+    if status == 200 and current_settings.get("friendly_name") == site_name.strip():
+        print("auth-branding: the tenant name already matches; nothing to write")
+    elif dry_run:
+        print("auth-branding: would rename the tenant to " + site_name.strip())
+    else:
+        status, payload = call("PATCH", "/api/v2/tenants/settings", {"friendly_name": site_name.strip()}, token=token)
+        if status != 200:
+            fail("renaming the tenant", status, payload)
+        print("auth-branding: tenant renamed to " + site_name.strip())
 
 desired_theme = dict(doc.get("theme", {}))
 status, current_theme = call("GET", "/api/v2/branding/themes/default", token=token)

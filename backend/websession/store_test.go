@@ -126,7 +126,7 @@ func TestLoginRedirectsWithPKCEAndRefusesAnOpenRedirect(t *testing.T) {
 	rec = httptest.NewRecorder()
 	h.Login(rec, httptest.NewRequest(http.MethodGet, "/v1/auth/login?return_to=https%3A%2F%2Fevil.example%2Fsteal", nil))
 	for _, c := range rec.Result().Cookies() {
-		if c.Name == "tributary_return" {
+		if c.Name == "auth_return" {
 			t.Fatalf("an absolute return_to was stored: %q", c.Value)
 		}
 	}

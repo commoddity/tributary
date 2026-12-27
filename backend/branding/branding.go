@@ -66,6 +66,9 @@ type handler struct {
 type Handlers struct {
 	PublicLogo    http.Handler
 	PublicFavicon http.Handler
+	PublicMeta    http.Handler
+	PublicOGImage http.Handler
+	PublicRobots  http.Handler
 	PutAdmin      http.Handler
 	DelAdmin      http.Handler
 }
@@ -80,15 +83,22 @@ func New(d Deps) Handlers {
 	return Handlers{
 		PublicLogo:    http.HandlerFunc(h.getLogo),
 		PublicFavicon: http.HandlerFunc(h.getFavicon),
+		PublicMeta:    http.HandlerFunc(h.getMeta),
+		PublicOGImage: http.HandlerFunc(h.getOGImage),
+		PublicRobots:  http.HandlerFunc(h.getRobots),
 		PutAdmin:      http.HandlerFunc(h.putLogo),
 		DelAdmin:      http.HandlerFunc(h.deleteLogo),
 	}
 }
 
 type uploadBody struct {
-	FullLogo    *string `json:"full_logo"`
-	IconLogo    *string `json:"icon_logo"`
-	FaviconLogo *string `json:"favicon_logo"`
+	FullLogo        *string `json:"full_logo"`
+	IconLogo        *string `json:"icon_logo"`
+	FaviconLogo     *string `json:"favicon_logo"`
+	OGImage         *string `json:"og_image"`
+	SiteName        *string `json:"site_name"`
+	SiteDescription *string `json:"site_description"`
+	Indexable       *bool   `json:"indexable"`
 }
 
 const maxUploadBodyBytes = 3 * MaxLogoBytes * 2
@@ -145,6 +155,47 @@ func (h *handler) getFavicon(w http.ResponseWriter, r *http.Request) {
 	writeImage(w, contentType, ApplyTone(data, contentType, tone))
 }
 
+func (h *handler) getMeta(w http.ResponseWriter, r *http.Request) {
+	meta := MetaFor(h.readBranding(r.Context()))
+	writeJSON(w, http.StatusOK, meta)
+}
+
+func (h *handler) getOGImage(w http.ResponseWriter, r *http.Request) {
+	b := h.readBranding(r.Context())
+	if b.OGImage != nil {
+		writeImage(w, b.OGImage.ContentType, b.OGImage.Data)
+		return
+	}
+	if len(b.Full.Data) > 0 {
+		writeImage(w, b.Full.ContentType, b.Full.Data)
+		return
+	}
+	writeImage(w, "image/svg+xml", defaultFavicon)
+}
+
+func (h *handler) getRobots(w http.ResponseWriter, r *http.Request) {
+	b := h.readBranding(r.Context())
+	body := RobotsFor(b.Indexable)
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(body))
+}
+
+func (h *handler) readBranding(ctx context.Context) store.InstanceBranding {
+	if h.store == nil {
+		return store.InstanceBranding{}
+	}
+	b, err := h.store.GetInstanceBranding(ctx)
+	if err == nil {
+		return b
+	}
+	if !errors.Is(err, store.ErrBrandingNotFound) {
+		h.log.ErrorContext(ctx, "branding", "outcome", "error", "operation", "get_branding", "error_class", "internal")
+	}
+	return store.InstanceBranding{}
+}
+
 func writeImage(w http.ResponseWriter, contentType string, data []byte) {
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -166,8 +217,15 @@ func (h *handler) putLogo(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_body", "body must be JSON")
 		return
 	}
-	if body.FullLogo == nil && body.IconLogo == nil && body.FaviconLogo == nil {
-		writeError(w, http.StatusBadRequest, "invalid_body", "send at least one of full_logo, icon_logo or favicon_logo")
+	if body.FullLogo == nil && body.IconLogo == nil && body.FaviconLogo == nil &&
+		body.OGImage == nil && body.SiteName == nil && body.SiteDescription == nil &&
+		body.Indexable == nil {
+		writeError(w, http.StatusBadRequest, "invalid_body", "send at least one branding field")
+		return
+	}
+	name, description := derefOr(body.SiteName, ""), derefOr(body.SiteDescription, "")
+	if err := ValidateSiteText(name, description); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_site_text", err.Error())
 		return
 	}
 
@@ -201,6 +259,27 @@ func (h *handler) putLogo(w http.ResponseWriter, r *http.Request) {
 			}
 			next.Favicon = &favicon
 		}
+	}
+	if body.OGImage != nil {
+		if *body.OGImage == "" {
+			next.OGImage = nil
+		} else {
+			og, err := decodeAndValidate(*body.OGImage)
+			if err != nil {
+				writeError(w, http.StatusBadRequest, "invalid_logo", "og_image: "+err.Error())
+				return
+			}
+			next.OGImage = &og
+		}
+	}
+	if body.SiteName != nil {
+		next.SiteName = strings.TrimSpace(*body.SiteName)
+	}
+	if body.SiteDescription != nil {
+		next.SiteDescription = strings.TrimSpace(*body.SiteDescription)
+	}
+	if body.Indexable != nil {
+		next.Indexable = *body.Indexable
 	}
 	if err := h.store.SaveInstanceBranding(r.Context(), next); err != nil {
 		h.log.ErrorContext(r.Context(), "branding", "outcome", "error", "operation", "save_logo", "error_class", "internal")
@@ -294,10 +373,12 @@ func ValidateAndSanitize(data []byte) (string, []byte, error) {
 		return "image/webp", data, nil
 	case validICO(data):
 		return "image/x-icon", data, nil
+	case len(data) >= 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF:
+		return "image/jpeg", data, nil
 	}
 	sanitized, ok := sanitizeSVG(data)
 	if !ok {
-		return "", nil, errors.New("logo must be PNG, WebP, ICO or SVG")
+		return "", nil, errors.New("logo must be PNG, WebP, JPEG, ICO or SVG")
 	}
 	return "image/svg+xml", sanitized, nil
 }

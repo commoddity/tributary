@@ -62,6 +62,9 @@ func newServer(t *testing.T, st branding.BrandingStore) *server.Server {
 	h := branding.New(branding.Deps{Store: st})
 	srv.HandlePublic("GET /v1/branding/logo", h.PublicLogo)
 	srv.HandlePublic("GET /v1/branding/favicon", h.PublicFavicon)
+	srv.HandlePublic("GET /v1/branding/meta", h.PublicMeta)
+	srv.HandlePublic("GET /v1/branding/og-image", h.PublicOGImage)
+	srv.HandlePublic("GET /robots.txt", h.PublicRobots)
 	srv.Handle("PUT /v1/admin/branding/logo", auth.AdminManage, h.PutAdmin)
 	srv.Handle("DELETE /v1/admin/branding/logo", auth.AdminManage, h.DelAdmin)
 	return srv

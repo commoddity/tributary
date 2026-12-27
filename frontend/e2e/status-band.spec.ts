@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Route } from '@playwright/test'
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test'
 
 function json(body: unknown) {
   return { status: 200, contentType: 'application/json', body: JSON.stringify(body) }
@@ -159,12 +159,16 @@ test('the detail line starts at the bar, not indented', async ({ page }) => {
   const bar = page.getByTestId('research-status')
   const detail = page.getByTestId('research-flow-status')
   await expect(detail).toBeVisible()
+  await expect.poll(() => detailOffsetFrom(bar, detail)).toBeGreaterThanOrEqual(0)
+})
+
+/** detailOffsetFrom polls the settled geometry; the band animates its height in. */
+async function detailOffsetFrom(bar: Locator, detail: Locator): Promise<number> {
   const barBox = await bar.boundingBox()
   const detailBox = await detail.boundingBox()
-  expect(barBox).not.toBeNull()
-  expect(detailBox).not.toBeNull()
-  expect(detailBox!.x).toBeGreaterThanOrEqual(barBox!.x)
-})
+  if (!barBox || !detailBox) return Number.NEGATIVE_INFINITY
+  return detailBox.x - barBox.x
+}
 
 test('no button in the running composer carries the display face', async ({ page }) => {
   await startResearch(page)

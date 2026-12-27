@@ -4,7 +4,7 @@ import type { BrowseDocument, BrowseSort } from '@/lib/api'
 
 export type BrowseKind = '' | 'article' | 'book'
 
-export const BROWSE_STATE_STORAGE_KEY = 'tributary.reader.browse'
+export const BROWSE_STATE_STORAGE_KEY = 'ui.reader.browse'
 
 function readKind(): BrowseKind {
   try {

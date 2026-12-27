@@ -296,7 +296,7 @@ script applies it, and the values live in `docker/deploy/auth-branding.json`:
 ```bash
 AUTH_BASE=https://auth.example.test \
 AUTH_CLIENT_ID=... AUTH_CLIENT_SECRET=... \
-APP_ORIGIN=https://app.example.test \
+APP_ORIGIN=https://app.example.test SITE_NAME="The Instance's Own Name" \
 scripts/auth-branding.sh
 ```
 
@@ -310,6 +310,10 @@ Three properties make it safe to re-run after a deploy:
   already matching and sends no write, so a deploy cannot accumulate a theme per
   release. It finishes by reading the branding back and failing if the server does
   not hold what the file asks for.
+- **`SITE_NAME` renames the tenant**, which is the line the auth pages print above the
+  form. It is read from the environment rather than the tracked JSON so a real name is
+  never committed; without it the pages keep the name the seed gave them. Set the same
+  name in the app's Branding section so the tab, the page title and the login page agree.
 - **The images are the app's own routes.** The wordmark, the favicon and the body
   face are `/v1/branding/logo`, `/v1/branding/favicon` and `/fonts/…` on `APP_ORIGIN`,
   requested with `tone=dark` so the mark is white on the dark panel. There is no
