@@ -133,6 +133,13 @@ export async function saveSettings(settings: AdminSettings): Promise<void> {
 export type BrandingPreview = {
   full: string | null
   icon: string | null
+  favicon: string | null
+}
+
+export type BrandingUpload = {
+  full?: string
+  icon?: string
+  favicon?: string
 }
 
 let brandingObjectUrls: string[] = []
@@ -144,8 +151,8 @@ export function revokeAdminBrandingPreviews(): void {
   brandingObjectUrls = []
 }
 
-async function loadBrandingBlob(variant: 'full' | 'icon'): Promise<string | null> {
-  const res = await fetch(`/v1/branding/logo?variant=${variant}`)
+async function loadBrandingBlob(path: string): Promise<string | null> {
+  const res = await fetch(path)
   if (!res.ok) {
     return null
   }
@@ -155,19 +162,27 @@ async function loadBrandingBlob(variant: 'full' | 'icon'): Promise<string | null
   return url
 }
 
-/** loadBrandingPreviews returns object URLs for the stored logo pair, or null variants when unset. */
+/** loadBrandingPreviews returns object URLs for the stored images, or null when unset. */
 export async function loadBrandingPreviews(): Promise<BrandingPreview> {
   revokeAdminBrandingPreviews()
-  const [full, icon] = await Promise.all([loadBrandingBlob('full'), loadBrandingBlob('icon')])
-  return { full, icon }
+  const [full, icon, favicon] = await Promise.all([
+    loadBrandingBlob('/v1/branding/logo?variant=full'),
+    loadBrandingBlob('/v1/branding/logo?variant=icon'),
+    loadBrandingBlob('/v1/branding/favicon'),
+  ])
+  return { full, icon, favicon }
 }
 
-/** saveBrandingLogo uploads both logo variants together. */
-export async function saveBrandingLogo(fullLogo: string, iconLogo: string): Promise<void> {
+/** saveBrandingLogo uploads the images that were chosen; an omitted one keeps its stored value. */
+export async function saveBrandingLogo(upload: BrandingUpload): Promise<void> {
+  const body: Record<string, string> = {}
+  if (upload.full !== undefined) body.full_logo = upload.full
+  if (upload.icon !== undefined) body.icon_logo = upload.icon
+  if (upload.favicon !== undefined) body.favicon_logo = upload.favicon
   const res = await fetch('/v1/admin/branding/logo', {
     method: 'PUT',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ full_logo: fullLogo, icon_logo: iconLogo }),
+    body: JSON.stringify(body),
   })
   if (!res.ok) await readJSON(res)
 }
