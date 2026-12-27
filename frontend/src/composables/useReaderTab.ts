@@ -2,8 +2,8 @@ import { ref, watch } from 'vue'
 
 export type ReaderTab = 'read' | 'browse' | 'favourites'
 
-export const READER_TAB_STORAGE_KEY = 'tributary.reader.tab'
-export const READER_DOCUMENT_STORAGE_KEY = 'tributary.reader.document'
+export const READER_TAB_STORAGE_KEY = 'ui.reader.tab'
+export const READER_DOCUMENT_STORAGE_KEY = 'ui.reader.document'
 
 /** First-open tab when the reader has no saved preference. */
 export const READER_DEFAULT_TAB: ReaderTab = 'browse'

@@ -47,8 +47,8 @@ const detail = computed(() => {
     return `This deployment runs a scripted model (${providerLabel.value}). Retrieval and citations are real; only generation is simulated. See the local auth and configuration pages for wiring a live provider.`
   }
   if (chat.mode === 'unconfigured' && chat.missing_api_keys?.length) {
-    const vars = chat.missing_api_keys.map((p) => `TRIBUTARY_MODELS__${p.toUpperCase()}_API_KEY`)
-    return `Set ${vars.join(' and ')} for the API, then restart it.`
+    const providers = chat.missing_api_keys.map((p) => p.toUpperCase()).join(' and ')
+    return `Set an API key for ${providers} on the server, then restart it.`
   }
   return 'Check the model chain in the API configuration.'
 })

@@ -678,7 +678,7 @@ describe('ResearchPlanCard rules callout', () => {
       props: { ...plan, works: [], scoped: false, expected: [], focusSuggestions: { books: [{ title: 'The Darker Nations', in_corpus: true, kind: 'book' }], articles: [] } },
     })
     await first.get('[data-testid="research-plan-rules-trigger"]').trigger('click')
-    expect(localStorage.getItem('tributary.plan.rules_open')).toBe('false')
+    expect(localStorage.getItem('ui.plan.rules_open')).toBe('false')
     first.unmount()
 
     const second = mount(ResearchPlanCard, {

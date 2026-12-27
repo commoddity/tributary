@@ -284,12 +284,12 @@ func TestBrandingAcceptsICO(t *testing.T) {
 }
 
 func TestBundledFaviconMatchesTheWebAsset(t *testing.T) {
-	web, err := os.ReadFile("../../frontend/src/assets/tributary-icon.svg")
+	web, err := os.ReadFile("../../frontend/src/assets/brand-icon.svg")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if string(branding.DefaultFavicon()) != string(web) {
-		t.Fatal("backend/branding/favicon-default.svg has drifted from frontend/src/assets/tributary-icon.svg")
+		t.Fatal("backend/branding/favicon-default.svg has drifted from frontend/src/assets/brand-icon.svg")
 	}
 }
 

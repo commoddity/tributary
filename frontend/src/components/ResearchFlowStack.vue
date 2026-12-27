@@ -556,7 +556,7 @@ const planCompleted = computed(
 const showsPlanRow = computed(() => methodShowsPlan(props.method || props.plan?.method))
 const planSlots = computed(() => (showsPlanRow.value ? 1 : 0))
 
-const PLAN_ROW_OPEN_KEY = 'tributary.plan.row_open'
+const PLAN_ROW_OPEN_KEY = 'ui.plan.row_open'
 
 function readPlanRowOpen(): boolean {
   try {

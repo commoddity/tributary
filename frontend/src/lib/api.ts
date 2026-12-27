@@ -1,4 +1,4 @@
-export const AUTH_TOKEN_KEY = 'tributary.auth_token';
+export const AUTH_TOKEN_KEY = 'ui.auth_token';
 
 export type CitationLocator = {
   start_ms?: number;

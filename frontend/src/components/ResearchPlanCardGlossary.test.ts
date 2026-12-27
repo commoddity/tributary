@@ -54,7 +54,7 @@ describe('ResearchPlanCard blue header and glossary', () => {
     expect(first.find('[data-testid="research-plan-guide-body"]').exists()).toBe(true)
     await trigger.trigger('click')
     expect(trigger.attributes('aria-expanded')).toBe('false')
-    expect(localStorage.getItem('tributary.plan.guide_open')).toBe('false')
+    expect(localStorage.getItem('ui.plan.guide_open')).toBe('false')
     first.unmount()
 
     const second = mount(ResearchPlanCard, { props: baseProps })

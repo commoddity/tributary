@@ -2,6 +2,8 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import bundledIcon from '@/assets/brand-icon.svg'
+import bundledFull from '@/assets/brand-full.svg'
 import { branding, loadBranding, revokeBrandingUrls } from './branding'
 
 afterEach(() => {
@@ -15,8 +17,8 @@ describe('loadBranding', () => {
 		const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 404 }))
 		const urls = await loadBranding(fetchMock)
 		expect(urls.bundled).toBe(true)
-		expect(urls.full).toMatch(/tributary\.svg/)
-		expect(urls.icon).toMatch(/tributary|svg/)
+		expect(urls.full).toBe(bundledFull)
+		expect(urls.icon).toBe(bundledIcon)
 	})
 
 	it('uses object URLs when the logo endpoint returns images', async () => {

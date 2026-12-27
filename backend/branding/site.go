@@ -8,8 +8,10 @@ import (
 	"github.com/commoddity/tributary/backend/database/store"
 )
 
-// DefaultSiteName is the product's name, served when an instance sets none.
-const DefaultSiteName = "Tributary"
+// DefaultSiteName is served when an instance sets no name of its own. It is a
+// neutral label rather than the product's name, so an unbranded instance carries
+// no hint of what it runs.
+const DefaultSiteName = "Research"
 
 // DefaultSiteDescription describes an instance that sets no description.
 const DefaultSiteDescription = "Search a corpus and ask questions with cited answers."

@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 
-import bundledIcon from '@/assets/tributary-icon.svg'
-import bundledFull from '@/assets/tributary.svg'
+import bundledIcon from '@/assets/brand-icon.svg'
+import bundledFull from '@/assets/brand-full.svg'
 
 export type BrandingUrls = {
 	full: string
@@ -15,7 +15,7 @@ export type SiteMeta = {
 	imagePath: string
 }
 
-export const defaultSiteName = 'Tributary'
+export const defaultSiteName = 'Research'
 
 export const branding = ref<BrandingUrls>({
 	full: bundledFull,
