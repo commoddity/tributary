@@ -86,6 +86,7 @@ const faviconPreview = ref('')
 const ogPreview = ref('')
 const siteNameInput = ref('')
 const siteDescriptionInput = ref('')
+const indexableInput = ref(false)
 
 const roles = ['reader', 'researcher', 'admin']
 
@@ -123,6 +124,7 @@ async function loadBrandingData() {
     branding.value = await props.loadBranding()
     siteNameInput.value = branding.value.siteName
     siteDescriptionInput.value = branding.value.siteDescription
+    indexableInput.value = branding.value.indexable
     brandingError.value = ''
   } catch {
     brandingError.value = 'Could not load the current branding.'
@@ -322,6 +324,9 @@ async function submitBranding() {
   if (description !== (branding.value?.siteDescription ?? '')) {
     upload.siteDescription = description
   }
+  if (indexableInput.value !== (branding.value?.indexable ?? false)) {
+    upload.indexable = indexableInput.value
+  }
   if (Object.keys(upload).length === 0) {
     brandingError.value = 'Choose an image, or change the site name or description.'
     return
@@ -394,6 +399,7 @@ async function clearBrandingForm() {
     ogPreview.value = ''
     siteNameInput.value = ''
     siteDescriptionInput.value = ''
+    indexableInput.value = false
     brandingStatus.value = 'Custom logo cleared.'
     await loadBrandingData()
   } catch {
@@ -747,6 +753,23 @@ onMounted(() => {
                 <span class="text-muted-foreground">What a search result or a link preview says about the site.</span>
               </label>
             </div>
+            <label class="border-border flex items-start gap-3 rounded-lg border p-3 text-xs">
+              <input
+                v-model="indexableInput"
+                data-testid="branding-indexable"
+                type="checkbox"
+                class="mt-0.5"
+              >
+              <span class="flex flex-col gap-1">
+                <span class="font-medium">Let search engines index this site</span>
+                <span class="text-muted-foreground">
+                  Off keeps the site out of search results: it serves a refusing
+                  <code>robots.txt</code>, a <code>noindex</code> robots meta tag, and an
+                  <code>X-Robots-Tag</code> header on every response. Turn it on only when the
+                  site should be discoverable.
+                </span>
+              </span>
+            </label>
             <div class="flex flex-wrap gap-4">
               <div class="flex flex-col gap-2 text-xs">
                 <label class="flex flex-col gap-1">

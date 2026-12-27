@@ -20,7 +20,14 @@ const FALLBACK_META = {
   name: 'Tributary',
   description: 'Search a corpus and ask questions with cited answers.',
   image_path: '/v1/branding/favicon',
+  indexable: false,
 };
+
+/** robotsDirective is the meta tag a crawler reads on a page it should skip. */
+export const noindexTag = '<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex" />';
+
+/** robotsHeader is the response header, which covers a response with no head. */
+export const noindexHeader = 'noindex, nofollow, noarchive, nosnippet, noimageindex';
 
 /** absoluteImage turns the API's relative path into a URL a crawler can fetch. */
 export function absoluteImage(imagePath, origin) {
@@ -60,10 +67,14 @@ export function metaTags(meta, origin) {
   return tags.join('\n    ');
 }
 
-/** renderShell writes the instance's own name and tags into the served HTML. */
+/**
+ * renderShell writes the instance's own name and tags into the served HTML, and a
+ * robots directive when the instance is not meant to be found.
+ */
 export function renderShell(html, meta, origin) {
   const name = meta?.name || FALLBACK_META.name;
-  const tags = metaTags(meta ?? FALLBACK_META, origin);
+  const resolved = meta ?? FALLBACK_META;
+  const tags = resolved.indexable === false ? `${noindexTag}\n    ${metaTags(resolved, origin)}` : metaTags(resolved, origin);
   const withTitle = TITLE.test(html)
     ? html.replace(TITLE, `<title>${escapeText(name)}</title>`)
     : html.replace(/<head>/i, `<head>\n    <title>${escapeText(name)}</title>`);

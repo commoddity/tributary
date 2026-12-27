@@ -200,7 +200,51 @@ describe('static server', () => {
       req.end();
     });
     expect(body).toBe('ok');
-    expect(seen).toEqual(['/v1/chat?q=1']);
+    expect(seen.filter((path) => path !== '/v1/branding/meta')).toEqual(['/v1/chat?q=1']);
+  });
+
+  it('sends the robots header on every response when the instance is not indexable', async () => {
+    root = await mkdtemp(path.join(tmpdir(), 'tributary-web-'));
+    await mkdir(path.join(root, 'assets'));
+    await writeFile(path.join(root, 'index.html'), '<html><head><title>Tributary</title></head><body></body></html>');
+    await writeFile(path.join(root, 'assets', 'app.js'), 'console.log(1)');
+    const fetchImpl = vi.fn(async () =>
+      new Response(JSON.stringify({ name: 'Field Notes', description: 'd', image_path: '/v1/branding/favicon', indexable: false }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    const server = start({ root, apiOrigin: 'http://127.0.0.1:9', port: 0, fetchImpl });
+    servers.push(server);
+    await once(server, 'listening');
+    const port = (server.address() as AddressInfo).port;
+
+    const page = await get(port, '/');
+    expect(page.headers['x-robots-tag']).toContain('noindex');
+    expect(page.body).toContain('name="robots"');
+    expect(page.body).toContain('noindex');
+
+    const asset = await get(port, '/assets/app.js');
+    expect(asset.headers['x-robots-tag']).toContain('noindex');
+  });
+
+  it('sends no robots header once the instance is indexable', async () => {
+    root = await mkdtemp(path.join(tmpdir(), 'tributary-web-'));
+    await writeFile(path.join(root, 'index.html'), '<html><head><title>x</title></head><body></body></html>');
+    const fetchImpl = vi.fn(async () =>
+      new Response(JSON.stringify({ name: 'N', description: 'd', image_path: '/v1/branding/favicon', indexable: true }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    const server = start({ root, apiOrigin: 'http://127.0.0.1:9', port: 0, fetchImpl });
+    servers.push(server);
+    await once(server, 'listening');
+    const port = (server.address() as AddressInfo).port;
+
+    const page = await get(port, '/');
+    expect(page.headers['x-robots-tag']).toBeUndefined();
+    expect(page.body).not.toContain('noindex');
   });
 
   it('rejects a malformed request target without exiting', async () => {

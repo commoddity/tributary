@@ -4,7 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { classify, pageCSP } from './spa-policy.mjs';
-import { originFor, renderShell } from './site-meta.mjs';
+import { noindexHeader, originFor, renderShell } from './site-meta.mjs';
 
 const types = {
   '.html': 'text/html; charset=utf-8',
@@ -37,6 +37,7 @@ export function start({ root, apiOrigin, port, host = '0.0.0.0', fetchImpl = fet
   const shell = { html: null, meta: null, readAt: 0, pending: null };
   const server = http.createServer((req, res) => {
     try {
+      void applyRobotsHeader(res);
       const requested = requestPath(req.url);
       if (!requested) {
         text(res, 400, 'bad request');
@@ -70,6 +71,14 @@ export function start({ root, apiOrigin, port, host = '0.0.0.0', fetchImpl = fet
     const bound = addr && typeof addr === 'object' ? addr.port : port;
     report('ok', { operation: 'listen', port: bound });
   });
+  // The header covers every response, including an asset a crawler fetches
+  // directly, and it is the one signal a crawler cannot ignore by skipping the
+  // head: a beta instance is meant to be unfindable, so it is sent on all of them.
+  async function applyRobotsHeader(res) {
+    const meta = await readMeta();
+    if (meta?.indexable === false) res.setHeader('X-Robots-Tag', noindexHeader);
+  }
+
   async function sendShell(res, req) {
     try {
       const [html, meta] = await Promise.all([readShell(), readMeta()]);

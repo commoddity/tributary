@@ -137,6 +137,7 @@ export type BrandingPreview = {
   ogImage: string | null
   siteName: string
   siteDescription: string
+  indexable: boolean
 }
 
 export type BrandingUpload = {
@@ -146,6 +147,7 @@ export type BrandingUpload = {
   ogImage?: string
   siteName?: string
   siteDescription?: string
+  indexable?: boolean
 }
 
 let brandingObjectUrls: string[] = []
@@ -181,26 +183,32 @@ export async function loadBrandingPreviews(): Promise<BrandingPreview> {
   return { full, icon, favicon, ogImage, ...meta }
 }
 
-async function readSiteMeta(): Promise<{ siteName: string; siteDescription: string }> {
+async function readSiteMeta(): Promise<{ siteName: string; siteDescription: string; indexable: boolean }> {
+  const fallback = { siteName: '', siteDescription: '', indexable: false }
   try {
     const res = await fetch('/v1/branding/meta')
-    if (!res.ok) return { siteName: '', siteDescription: '' }
-    const body = (await res.json()) as { name?: string; description?: string }
-    return { siteName: body.name ?? '', siteDescription: body.description ?? '' }
+    if (!res.ok) return fallback
+    const body = (await res.json()) as { name?: string; description?: string; indexable?: boolean }
+    return {
+      siteName: body.name ?? '',
+      siteDescription: body.description ?? '',
+      indexable: body.indexable ?? false,
+    }
   } catch {
-    return { siteName: '', siteDescription: '' }
+    return fallback
   }
 }
 
 /** saveBrandingLogo uploads what was chosen; an omitted field keeps its stored value. */
 export async function saveBrandingLogo(upload: BrandingUpload): Promise<void> {
-  const body: Record<string, string> = {}
+  const body: Record<string, string | boolean> = {}
   if (upload.full !== undefined) body.full_logo = upload.full
   if (upload.icon !== undefined) body.icon_logo = upload.icon
   if (upload.favicon !== undefined) body.favicon_logo = upload.favicon
   if (upload.ogImage !== undefined) body.og_image = upload.ogImage
   if (upload.siteName !== undefined) body.site_name = upload.siteName
   if (upload.siteDescription !== undefined) body.site_description = upload.siteDescription
+  if (upload.indexable !== undefined) body.indexable = upload.indexable
   const res = await fetch('/v1/admin/branding/logo', {
     method: 'PUT',
     headers: authHeaders({ 'Content-Type': 'application/json' }),

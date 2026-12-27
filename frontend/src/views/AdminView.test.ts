@@ -232,7 +232,7 @@ describe('AdminView provider keys', () => {
 describe('AdminView branding', () => {
   it('uploads both logo variants as data URLs', async () => {
     const saveBranding = vi.fn(async () => {})
-    const loadBranding = vi.fn(async () => ({ full: null, icon: null, favicon: null, ogImage: null, siteName: '', siteDescription: '' }))
+    const loadBranding = vi.fn(async () => ({ full: null, icon: null, favicon: null, ogImage: null, siteName: '', siteDescription: '', indexable: false }))
     const wrapper = mountAdmin({ saveBranding, loadBranding })
     await flushPromises()
     await wrapper.find('[data-testid="admin-nav-branding"]').trigger('click')
@@ -260,7 +260,7 @@ describe('AdminView branding', () => {
     const saveBranding = vi.fn(async () => {})
     const wrapper = mountAdmin({
       saveBranding,
-      loadBranding: async () => ({ full: 'blob:full', icon: 'blob:icon', favicon: null, ogImage: null, siteName: '', siteDescription: '' }),
+      loadBranding: async () => ({ full: 'blob:full', icon: 'blob:icon', favicon: null, ogImage: null, siteName: '', siteDescription: '', indexable: false }),
     })
     await flushPromises()
     await wrapper.find('[data-testid="admin-nav-branding"]').trigger('click')
@@ -283,7 +283,7 @@ describe('AdminView branding', () => {
     const saveBranding = vi.fn(async () => {})
     const wrapper = mountAdmin({
       saveBranding,
-      loadBranding: async () => ({ full: null, icon: null, favicon: null, ogImage: null, siteName: '', siteDescription: '' }),
+      loadBranding: async () => ({ full: null, icon: null, favicon: null, ogImage: null, siteName: '', siteDescription: '', indexable: false }),
     })
     await flushPromises()
     await wrapper.find('[data-testid="admin-nav-branding"]').trigger('click')
@@ -304,6 +304,7 @@ describe('AdminView branding', () => {
         ogImage: null,
         siteName: 'Old Name',
         siteDescription: 'Old description.',
+        indexable: false,
       }),
     })
     await flushPromises()
@@ -332,6 +333,55 @@ describe('AdminView branding', () => {
         ogImage: null,
         siteName: 'Field Notes',
         siteDescription: '',
+        indexable: false,
+      }),
+    })
+    await flushPromises()
+    await wrapper.find('[data-testid="admin-nav-branding"]').trigger('click')
+    await wrapper.find('[data-testid="branding-save"]').trigger('click')
+    await flushPromises()
+    expect(saveBranding).not.toHaveBeenCalled()
+  })
+
+  it('saves a changed indexable setting', async () => {
+    const saveBranding = vi.fn(async () => {})
+    const wrapper = mountAdmin({
+      saveBranding,
+      loadBranding: async () => ({
+        full: 'blob:full',
+        icon: 'blob:icon',
+        favicon: null,
+        ogImage: null,
+        siteName: '',
+        siteDescription: '',
+        indexable: false,
+      }),
+    })
+    await flushPromises()
+    await wrapper.find('[data-testid="admin-nav-branding"]').trigger('click')
+    await wrapper.find('[data-testid="branding-indexable"]').setValue(true)
+    await wrapper.find('[data-testid="branding-save"]').trigger('click')
+    await flushPromises()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    await flushPromises()
+    expect(saveBranding).toHaveBeenCalledTimes(1)
+    const [upload] = saveBranding.mock.calls[0]
+    expect(upload.indexable).toBe(true)
+    expect(upload.full).toBeUndefined()
+  })
+
+  it('sends nothing when the indexable setting did not change', async () => {
+    const saveBranding = vi.fn(async () => {})
+    const wrapper = mountAdmin({
+      saveBranding,
+      loadBranding: async () => ({
+        full: 'blob:full',
+        icon: 'blob:icon',
+        favicon: null,
+        ogImage: null,
+        siteName: '',
+        siteDescription: '',
+        indexable: false,
       }),
     })
     await flushPromises()
