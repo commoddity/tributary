@@ -142,7 +142,7 @@ const jwksMinRefresh = 30 * time.Second
 // newWebSession builds the browser session: one confidential OIDC client plus the
 // in-memory store its tokens live in. It returns nil handlers when the web app is
 // not configured, which leaves the bearer-token routes exactly as they were.
-func newWebSession(cfg config.Config, handler slog.Handler) (*websession.Handlers, error) {
+func newWebSession(cfg config.Config, handler slog.Handler, st *store.Store) (*websession.Handlers, error) {
 	if cfg.WebAuth.Issuer == "" || cfg.WebAuth.ClientID == "" {
 		return nil, nil
 	}
@@ -164,10 +164,17 @@ func newWebSession(cfg config.Config, handler slog.Handler) (*websession.Handler
 	if err != nil {
 		return nil, err
 	}
-	store := websession.New(websession.Settings{Refresher: client})
+	sessions := websession.SessionStore(websession.New(websession.Settings{Refresher: client}))
+	if st != nil {
+		sessions = websession.NewPostgres(websession.PostgresSettings{
+			Repository: store.SessionRepository{Store: st},
+			Refresher:  client,
+			CacheTTL:   cfg.WebAuth.SessionCacheTTL,
+		})
+	}
 	handlers, err := websession.NewHandlers(websession.HandlerConfig{
 		Client:     client,
-		Store:      store,
+		Store:      sessions,
 		Secure:     !websession.IsLoopback(cfg.WebAuth.RedirectURI),
 		PostLogout: cfg.WebAuth.LogoutRedirectURI,
 		Log:        logx.WithComponent(handler, "websession"),
@@ -263,7 +270,7 @@ func buildServer(
 	}
 	// The browser's session is built before the server so its middleware can be
 	// part of the server's own configuration.
-	webSession, err := newWebSession(cfg, handler)
+	webSession, err := newWebSession(cfg, handler, st)
 	if err != nil {
 		return nil, err
 	}

@@ -159,7 +159,7 @@ var allowed = map[string][]string{
 	"mcp":      {"name", "instructions"},
 	"identity": {"issuer", "audience", "jwks_cache_ttl", "leeway", "ca_file", "management_client_id", "connection", "ingest_client_id", "eval_client_id"},
 	"usage":    {"daily_quick", "daily_research", "monthly_cap_usd", "estimate_output_tokens"},
-	"web_auth": {"issuer", "client_id", "client_secret", "audience", "redirect_uri", "logout_redirect_uri"},
+	"web_auth": {"issuer", "client_id", "client_secret", "audience", "redirect_uri", "logout_redirect_uri", "session_cache_ttl"},
 	"models":   nil,
 }
 
@@ -241,6 +241,7 @@ var defaults = map[string]string{
 	"web_auth.audience":            "",
 	"web_auth.redirect_uri":        "",
 	"web_auth.logout_redirect_uri": "",
+	"web_auth.session_cache_ttl":   "",
 	"mcp.instructions":             "Search the corpus, then fetch a document by its id to read a page. Call expand with a chunk_id to read the surrounding section. Cite the title and the url returned by the tool. Verbatim text follows the server display policy and may be shorter than the stored passage.",
 }
 
@@ -623,6 +624,7 @@ type WebAuthConfig struct {
 	Audience          string
 	RedirectURI       string
 	LogoutRedirectURI string
+	SessionCacheTTL   time.Duration
 }
 
 // loadWebAuth reads the public browser sign-in settings. Every value is empty
@@ -650,10 +652,20 @@ func loadWebAuth(cfg *Config, values map[string]string) error {
 			return fmt.Errorf("config: invalid web_auth.%s", key)
 		}
 	}
+	var cacheTTL time.Duration
+	if raw := values["web_auth.session_cache_ttl"]; raw != "" {
+		parsed, err := time.ParseDuration(raw)
+		if err != nil {
+			return fmt.Errorf("config: invalid web_auth.session_cache_ttl")
+		}
+		cacheTTL = parsed
+	}
 	cfg.WebAuth = WebAuthConfig{
 		Issuer: issuer, ClientID: clientID, ClientSecret: values["web_auth.client_secret"],
-		Audience:    audience,
-		RedirectURI: redirect, LogoutRedirectURI: logout,
+		Audience:          audience,
+		RedirectURI:       redirect,
+		LogoutRedirectURI: logout,
+		SessionCacheTTL:   cacheTTL,
 	}
 	return nil
 }
