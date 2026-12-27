@@ -111,3 +111,68 @@ Invariants:
 | S | Subject | SHA |
 | - | ------- | --- |
 | S1 | V0B F08 T113 S1 Record the public write surface plan. | f4bae498 |
+| S2 | V0B F08 T113 S2 Refuse the write routes when the instance is read-only. | 65f903ce |
+| S3 | V0B F08 T113 S3 Turn the write surface off in the deployment config. | 609de925 |
+| S4 | V0B F08 T113 S4 Record close-out for the public write surface. | — |
+
+## Learnings
+
+- A new config key needs three places, not one: the defaults table, the
+  section's allowed-key list, and (when a struct field is compared) the expected
+  literal in the config test. Missing the section list fails at startup with
+  `unknown key`, which is the error a partially added key produces.
+- A `Config` literal in a test does not pick up defaults from the table, so a
+  boolean that defaults to true is false in every test literal. Either the test
+  sets it or the shape it exercises silently changes.
+- `make fmt` runs `goimports -w backend`, which rewrites imports in files this
+  slice never touched (including dropping an import from two integration tests).
+  Run it before starting a slice, or revert what it changes outside the slice.
+- A read-only instance is smaller than a refusing one: removing the route means
+  there is no body to parse and no permission to check.
+
+## Manual test
+
+Local:
+
+```bash
+go -C backend test ./cmd/tributary -run Route -v
+```
+
+Success: `TestRoutePermissions` and
+`TestRoutePermissionsRefuseTheWriteSurfaceWhenReadOnly` both pass.
+
+Prove the default is unchanged for development:
+
+```bash
+make dev-up
+curl -s -o /dev/null -w '%{http_code}\n' -X PUT http://127.0.0.1:8080/v1/documents
+```
+
+Success: `401` (the route exists and wants a token), not `404`.
+
+Prove the read-only shape:
+
+```bash
+cat > /tmp/readonly.yaml <<'EOF'
+ingest: {accept_writes: false}
+mcp: {accept_reads: false}
+EOF
+go -C backend run ./cmd/tributary serve --config /tmp/readonly.yaml &
+curl -s -o /dev/null -w '%{http_code}\n' -X PUT http://127.0.0.1:8080/v1/documents
+curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:8080/mcp
+```
+
+Success: both answer `404`: the routes do not exist on that instance.
+
+An environment variable cannot undo it:
+
+```bash
+TRIBUTARY_INGEST__ACCEPT_WRITES=true go -C backend run ./cmd/tributary serve --config /tmp/readonly.yaml
+```
+
+Success: startup fails with the channel rule naming the setting.
+
+## Nothing to observe
+
+The route table is the observation surface; a request to an absent route is a
+404 with the existing JSON error shape.
