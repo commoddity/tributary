@@ -84,3 +84,9 @@ tenants:
           - read:branding
           - update:branding
           - create:branding
+          # Prompts: the login and signup wording the applier sets as custom text.
+          - read:prompts
+          - update:prompts
+          # Grants: the applier reads the tenant's own client grants to report a
+          # missing scope instead of failing opaquely.
+          - read:client_grants
