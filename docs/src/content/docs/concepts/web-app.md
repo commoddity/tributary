@@ -51,3 +51,22 @@ after clearing it, the web app and the tab fall back to the bundled Tributary SV
 A browser tab cannot inherit the page's CSS, so a one-colour SVG is recoloured for the
 reader's colour scheme: black on light chrome, white on dark. A raster upload is served
 unchanged, because recolouring a photograph is not a decision the server may make.
+
+### Site name and link previews
+
+The same section sets the instance's own **site name**, a **description** and a
+**link-preview image**. An instance that sets a name shows none of the product's own name
+anywhere a visitor or a crawler can see it: the tab, the page title, the social preview,
+and the wordmark's alt text. An instance that sets nothing keeps the product's name, which
+is the correct default rather than a leak.
+
+The tags have to be in the served HTML. A link unfurler fetches the response and never
+runs the app, so `og:title` and `og:image` set by a script are invisible to it. The web
+server reads `GET /v1/branding/meta`, caches the answer for 30 seconds, and writes the
+tags into `index.html` as it serves it — escaping the name, and making the image path
+absolute from the request's `Host` and `X-Forwarded-Proto`, because the API does not know
+the public origin. An unreachable API serves the shell unchanged rather than an error
+page, so a preview never records a failure.
+
+The preview image falls back to the uploaded full logo, then to the bundled mark, so a
+minimal setup still previews with the instance's own mark.

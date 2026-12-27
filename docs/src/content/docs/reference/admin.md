@@ -45,6 +45,13 @@ Postgres, served publicly from `GET /v1/branding/logo?variant=full|icon` and
 `GET /v1/branding/favicon`, and used on the sign-in screen, in the left capsule and in
 the browser tab; clearing restores the bundled Tributary SVGs.
 
+The same section sets the **site name**, a **description** and a **link-preview image**.
+A site name replaces the product's own name in the browser tab, the page title, the
+`og:` tags a link unfurler reads, and the wordmark's alt text. The preview image falls
+back to the full logo, then to the bundled mark. See
+[the web app](/tributary/concepts/web-app/#site-name-and-link-previews) for how the tags
+reach the served HTML.
+
 ## Management client
 
 The backend calls the auth server's Management API, so it needs a machine-to-machine
