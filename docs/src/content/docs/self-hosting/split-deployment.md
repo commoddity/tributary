@@ -149,6 +149,35 @@ deliberate temporary step for a profiling session, never a permanent route.
 
 ## Deploying a version
 
+One command deploys one release to both halves:
+
+```bash
+make deploy VERSION=v0.1.0            # deploy
+make deploy-dry-run VERSION=v0.1.0    # print every action, change nothing
+```
+
+It reads the published release, verifies the CLI asset against `checksums.txt`, pins
+the three image digests, then walks the order below and stops at the first failure.
+
+| Step | Why it is in this position |
+| --- | --- |
+| Back up both databases | A migration that goes wrong is only recoverable from a dump taken first |
+| Migrate the corpus database | `serve` starts and answers `/healthz` even when the schema is behind, so the migration cannot wait for a health check to reveal it |
+| Migrate the auth database | zeroauthy's migrations are forward-only, so the pre-upgrade dump is the rollback |
+| Recreate the state host's API | The side with no users moves first |
+| Recreate the edge stack | Beta users see the new version only once the writer already agrees with the schema |
+| Check the seams | Both sides report the same version, the web app answers with its policy header, and the auth host's discovery names the expected issuer |
+
+A failure prints the side that moved and the digests to roll back to, so a half-deployed
+pair is never mistaken for a finished one. The command never touches the ingress, the
+certificates or a host setting: a version bump must not be able to restart the proxy that
+serves every other site on the machine.
+
+`/readyz` reporting a version is what makes the check meaningful. A release deployed
+without it would pass a health check while serving a schema it does not understand.
+
+
+
 One command deploys one release to both sides: it verifies the release artifacts, pins
 their digests, migrates both databases, recreates the state side then the public side,
 and proves the seams — container health, `/readyz` ok **and** reporting the deployed
