@@ -135,4 +135,62 @@ Invariants:
 | S | Subject | SHA |
 | - | ------- | --- |
 | S1 | V0B F08 T51 S1 Record the Postgres session plan. | 8e080edb |
-| S2 | V0B F08 T51 S2 Store a session's tokens in the database, sealed. | — |
+| S2 | V0B F08 T51 S2 Store a session's tokens in the database, sealed. | f0fdb852 |
+| S3 | V0B F08 T51 S3 Put the session store behind a backend interface. | e224c905 |
+| S4 | V0B F08 T51 S4 Wire the session store and record the decision. | 062b6c59 |
+| S5 | V0B F08 T51 S5 Record close-out for the Postgres session store. | — |
+
+## Learnings
+
+- A field comment is refused by the comment policy even when it explains a real
+  choice; the meaning has to move into the exported type's doc comment (three
+  lines) or into the name. `lint-comments.py` prints the exact category, so
+  running it on a candidate file before the write is faster than retrying the
+  edit.
+- `SessionStore` as an interface keeps the handlers ignorant of storage, but the
+  `Repository` seam has to live in `websession` and the sqlc-importing adapter in
+  `database/store`: a package that imports sqlc outside `store` is a boundary
+  failure, and a sentinel declared outside `errors.go` is another.
+- Exporting `TRIBUTARY_*` from a shell profile for an integration run leaks into
+  `make test` and makes CLI tests fail for an unrelated reason. Clear the
+  variables in the same command that sets them.
+- `websession` caching is only safe where one process serves browsers: with two
+  processes sharing the table, a cache in both needs cross-process invalidation.
+
+## Manual test
+
+Local stack:
+
+```bash
+make dev-up
+# sign in at http://127.0.0.1:5173/, then:
+docker compose -f docker/compose/compose.yaml restart tributary
+# reload the browser: still signed in
+```
+
+Success: the page reloads into the same conversation instead of the sign-in view.
+
+Prove the refresh token is sealed at rest:
+
+```bash
+docker compose -f docker/compose/compose.yaml exec -T db   psql -U tributary -d development -c   "SELECT id, subject, length(refresh_ciphertext) AS sealed_bytes FROM web_sessions;"
+```
+
+Success: one row per signed-in browser, and `sealed_bytes` is not zero.
+
+Prove the cache only where it is configured:
+
+```bash
+go -C backend test ./websession -run Postgres -v
+```
+
+Success: the four cache and refresh tests pass, including
+`TestPostgresStoreDropsTheCacheOnSignOut`.
+
+On the edge process, set `web_auth.session_cache_ttl: 30s` in the config file and
+confirm a sign-out still lands immediately (the delete evicts the entry).
+
+## Nothing to observe
+
+The session table is the observation surface; the API's existing structured log
+records a rejected session.
