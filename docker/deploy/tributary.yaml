@@ -11,6 +11,14 @@ http:
 log:
   level: info
 
+# The public instance takes no writes and serves no MCP: the ingest side owns the
+# only write route, on its own loopback listener.
+ingest:
+  accept_writes: false
+
+mcp:
+  accept_reads: false
+
 identity:
   issuer: https://auth.example.test/
   audience: https://api.example.test

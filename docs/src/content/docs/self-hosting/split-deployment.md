@@ -122,6 +122,25 @@ Three details decide whether it works:
   `clientspecified`, the client chooses and can name the bridge address. That is a host
   sshd setting, so it is an operator change, not part of a deploy.
 
+## The edge takes no writes
+
+The ingest side owns the only write route. The edge turns both off in its config
+file, so the route does not exist there at all:
+
+```yaml
+ingest:
+  accept_writes: false
+
+mcp:
+  accept_reads: false
+```
+
+Both keys are file-only, like every other non-secret setting: an environment
+variable cannot turn a write route back on in a process that was started without
+one. A token carrying `ingest:write` then has nothing to call on the public
+instance, which is a smaller surface than a route that parses a body and refuses
+it.
+
 ## The tunnel service, and what each setting prevents
 
 `docker/deploy/tunnel.compose.yaml` runs the forward as a container on the state
