@@ -12,6 +12,7 @@ export type ConversationRouteDeps = {
   researchState: Ref<string>
   submittedMethod: Ref<string>
   researchReviewRounds: Ref<number>
+  researchStartedAt: Ref<number>
   clearReportFinishing: () => void
   suppressExistingTurnReveals: () => void
   setLoadingThread: (loading: boolean) => void
@@ -33,6 +34,7 @@ export function useChatConversationRoute(deps: ConversationRouteDeps) {
     researchState,
     submittedMethod,
     researchReviewRounds,
+    researchStartedAt,
     clearReportFinishing,
     suppressExistingTurnReveals,
     setLoadingThread,
@@ -49,6 +51,7 @@ export function useChatConversationRoute(deps: ConversationRouteDeps) {
     researchState.value = ''
     submittedMethod.value = ''
     researchReviewRounds.value = 0
+    researchStartedAt.value = 0
     clearReportFinishing()
   }
 

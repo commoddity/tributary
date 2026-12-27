@@ -223,6 +223,11 @@ export const ACTION_LABELS: Record<CitationAction, { label: string; hint: string
   expand: { label: 'Show in context', hint: 'Opens the passage in the reading panel' },
 }
 
+/** The download action names the kind it downloads, so a book reads as a book. */
+export function downloadActionLabel(kind: string): string {
+  return kind.trim().toLowerCase() === 'book' ? 'Download the book' : 'Download the file'
+}
+
 export function citationReference(citation: CitationPayload): {
   byline: string
   title: string

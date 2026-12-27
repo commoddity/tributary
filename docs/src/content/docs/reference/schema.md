@@ -233,6 +233,7 @@ erDiagram
         string published_before
         boolean range_stated
         string news_mode
+        boolean fallback_pinned
     }
     research_reports {
         string job_id PK, FK
@@ -249,6 +250,9 @@ erDiagram
         string prompt_review
         string created_at
         string glossary
+        string search_trail
+        string open_questions_edited
+        string open_questions_dismissed
     }
     research_suggestions {
         int id PK

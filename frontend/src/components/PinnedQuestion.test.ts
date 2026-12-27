@@ -50,22 +50,31 @@ describe('PinnedQuestion', () => {
     expect(wrapper.emitted('show-sources')).toHaveLength(1)
   })
 
-  it('gives the source button a little more room below than above', () => {
+  it('keeps the source button inside the collapsible body, so collapsing leaves the strip', () => {
     const wrapper = mountQuestion()
     const body = wrapper.get('#pinned-question-body')
-    expect(body.html()).toContain('pb-1')
-    const row = wrapper.get('[data-testid="view-sources-button"]').element.parentElement
-    expect(row?.className ?? '').not.toContain('pb-3')
+    expect(body.find('[data-testid="view-sources-button"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="view-sources-button"]').element.closest('.grid')).not.toBeNull()
   })
 
-  it('keeps its rule when collapsed', () => {
-    for (const collapsed of [false, true]) {
-      const wrapper = mountQuestion({ collapsed })
-      const rules = wrapper.findAll('.border-t')
-      expect(rules.length).toBeGreaterThan(0)
-      const inFold = rules.some((rule) => rule.element.closest('.grid') !== null)
-      expect(inFold).toBe(false)
-    }
+  it('clips the tinted header to the container corners when collapsed', () => {
+    const wrapper = mountQuestion({ collapsed: true })
+    const card = wrapper.get('[data-testid="research-question"] > div')
+    expect(card.classes()).toContain('overflow-hidden')
+  })
+
+  it('draws no second border under the header when collapsed', () => {
+    const wrapper = mountQuestion({ collapsed: true })
+    expect(wrapper.findAll('.border-t')).toHaveLength(0)
+    const expanded = mountQuestion({ collapsed: false })
+    expect(expanded.findAll('.border-t').length).toBeGreaterThan(0)
+  })
+
+  it('draws the rule only while the question is open', () => {
+    const open = mountQuestion({ collapsed: false })
+    expect(open.findAll('.border-t').length).toBeGreaterThan(0)
+    const shut = mountQuestion({ collapsed: true })
+    expect(shut.findAll('.border-t')).toHaveLength(0)
   })
 
   it('names the method in the question header and tints only the header', () => {

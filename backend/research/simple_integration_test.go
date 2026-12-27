@@ -19,6 +19,7 @@ import (
 
 type simpleIntegrationModel struct {
 	plannerCalls int
+	rewriteCalls int
 	judgeCalls   int
 	writeCalls   int
 }
@@ -29,6 +30,9 @@ func (m *simpleIntegrationModel) Generate(_ context.Context, req model.GenerateR
 		prompt = req.Messages[0].Content
 	}
 	switch {
+	case strings.Contains(prompt, simpleQueryRewriteMarker):
+		m.rewriteCalls++
+		return model.GenerateResponse{Text: `{"queries":["sample text subject"]}`, Provider: "fake", Model: "fake"}, nil
 	case strings.Contains(prompt, "You judge whether each candidate passage"):
 		m.judgeCalls++
 		return model.GenerateResponse{Text: simpleJudgeAnswer(prompt), Provider: "fake", Model: "fake"}, nil

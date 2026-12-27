@@ -31,6 +31,7 @@ describe('useChatConversationRoute', () => {
       researchState: ref('writing'),
       submittedMethod: ref('method'),
       researchReviewRounds: ref(2),
+      researchStartedAt: ref(1_700_000_000_000),
       clearReportFinishing: vi.fn(),
       suppressExistingTurnReveals: vi.fn(),
       setLoadingThread: vi.fn(),
@@ -53,6 +54,7 @@ describe('useChatConversationRoute', () => {
     expect(deps.researchState.value).toBe('')
     expect(deps.submittedMethod.value).toBe('')
     expect(deps.researchReviewRounds.value).toBe(0)
+    expect(deps.researchStartedAt.value).toBe(0)
     expect(deps.clearReportFinishing).toHaveBeenCalled()
     expect(deps.setLoadingThread).toHaveBeenCalledWith(true)
     await Promise.resolve()

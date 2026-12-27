@@ -100,6 +100,10 @@ test('floating capsules toggle the sidebar and source panel with no side rails',
   await page.getByTestId('brand-icon').click()
   await expect(page.locator('aside[aria-label="Conversations"]')).toBeVisible()
   await expect(page.getByTestId('brand-wide')).toBeVisible()
+  await page.getByTestId('brand-wide').click()
+  await expect(page.locator('aside[aria-label="Conversations"]')).toHaveCount(0)
+  await page.getByTestId('brand-icon').click()
+  await expect(page.locator('aside[aria-label="Conversations"]')).toBeVisible()
 
   const source = page.locator('aside[aria-label="Source"]')
   const sourceShownInitially = await source.isVisible()
@@ -116,11 +120,13 @@ test('capsules stay clickable above the research setup blur', async ({ page }) =
   await expect(page.getByTestId('scope-panel-float')).toBeVisible()
   await expect(page.getByTestId('app-chrome-right')).toBeVisible()
 
-  await page.getByTestId('usage-open').click()
+  await page.getByTestId('settings-menu-trigger').click()
   await expect(page.getByTestId('usage-modal')).toBeVisible()
-  await page.getByTestId('usage-tab-usage').click()
+  await expect(page.getByRole('tab')).toHaveCount(0)
+  await expect(page.getByTestId('usage-role')).toHaveText('Admin')
   await expect(page.getByTestId('usage-quick')).toHaveText('2/5')
   await expect(page.getByTestId('usage-plans-all-time')).toHaveText('4')
+  await expect(page.getByTestId('theme-toggle')).toContainText(/Dark mode|Light mode/)
 })
 
 test('no capsules appear on the sign-in gate', async ({ page }) => {

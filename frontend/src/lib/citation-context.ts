@@ -5,6 +5,8 @@ import type { CitationPayload } from './api'
 export type CitationContext = {
   citations: CitationPayload[]
   open: (citation: CitationPayload) => void
+  /** fullscreen reads the citation without opening the side panel. */
+  fullscreen?: (citation: CitationPayload) => void
 }
 
 export const citationContextKey: InjectionKey<CitationContext> = Symbol('tributary-citations')

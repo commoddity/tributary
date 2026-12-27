@@ -306,3 +306,35 @@ func TestDeferStrategyAppliesUnifiedFloor(t *testing.T) {
 		}
 	}
 }
+
+func TestExtractionKeepsAClosingParagraphWhole(t *testing.T) {
+	const bio = "Gerald Horne holds the John J. and Rebecca Moores Chair of History and " +
+		"African American Studies at the University of Houston. He is the author of more " +
+		"than thirty books, including most recently The Apocalypse of Settler Colonialism."
+	raw := []byte(`<!doctype html><html><body><article>` +
+		strings.Repeat(`<p>`+strings.Repeat("The argument runs through the sources at length. ", 8)+`</p>`, 10) +
+		`<p>` + bio + `</p></article></body></html>`)
+	page := analyseHTML(Item{Title: "A Piece"}, raw, nil)
+	text, _, err := (HTMLPipeline{Strategies: DefaultHTMLStrategies, Gate: BodyGate{}}).Run(context.Background(), page)
+	if err != nil {
+		t.Fatalf("extract: %v", err)
+	}
+	if !strings.HasSuffix(text, bio) {
+		t.Fatalf("the closing paragraph is not whole:\n%s", text)
+	}
+}
+
+func TestRestoreTruncatedTailLeavesAWholeParagraphAlone(t *testing.T) {
+	const bio = "Gerald Horne holds the John J. and Rebecca Moores Chair of History."
+	page := &HTMLPage{ArticleParagraphs: []string{bio}}
+	if got := restoreTruncatedTail(bio, page); got != bio {
+		t.Fatalf("a whole paragraph was rewritten:\n%s", got)
+	}
+}
+
+func TestRestoreTruncatedTailIgnoresAMereCoincidenceOfOpeningWords(t *testing.T) {
+	page := &HTMLPage{ArticleParagraphs: []string{"Gerald Horne holds the John J. and Rebecca Moores Chair of History."}}
+	if got := restoreTruncatedTail("Gerald Horne holds", page); got != "Gerald Horne holds" {
+		t.Fatalf("a short fragment was treated as a cut-off paragraph:\n%s", got)
+	}
+}

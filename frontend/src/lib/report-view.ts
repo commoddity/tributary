@@ -1,7 +1,27 @@
 import type { CitationPayload, ResearchTurnPayload } from './api'
+import { shippedMethod } from './methods'
 
 export type ReportSection = NonNullable<ResearchTurnPayload['sections']>[number]
 export type ReportContradiction = NonNullable<ResearchTurnPayload['contradictions']>[number]
+export type ReportGlossaryEntry = { term: string; definition: string }
+
+type RawGlossaryEntry = {
+  term?: string
+  definition?: string
+  Term?: string
+  Definition?: string
+}
+
+export function readGlossary(entries: RawGlossaryEntry[] | undefined): ReportGlossaryEntry[] {
+  const out: ReportGlossaryEntry[] = []
+  for (const entry of entries ?? []) {
+    const term = (entry.term ?? entry.Term ?? '').trim()
+    const definition = (entry.definition ?? entry.Definition ?? '').trim()
+    if (term === '' && definition === '') continue
+    out.push({ term, definition })
+  }
+  return out
+}
 
 export type ReportView = 'comparison' | 'timeline' | 'simple' | 'prose'
 
@@ -32,10 +52,7 @@ export type Disagreement = {  work: string
  * merges several jobs. Not rendered by them. */
 export function reportView(payload: { method?: string; compiled?: boolean }): ReportView {
   if (payload.compiled) return 'prose'
-  if (payload.method === 'compare-sources') return 'comparison'
-  if (payload.method === 'build-a-timeline') return 'timeline'
-  if (payload.method === 'simple-retrieval') return 'simple'
-  return 'prose'
+  return shippedMethod(payload.method)?.reportView ?? 'prose'
 }
 
 /** columnWork is the label a section's column carries. */

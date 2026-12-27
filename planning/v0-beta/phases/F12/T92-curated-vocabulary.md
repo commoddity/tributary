@@ -16,7 +16,12 @@ relation hints in the database, and a new plan can be seeded from it so recurrin
 terms arrive with their distinct senses, historical period/stage annotations and
 possible relations instead of being re-invented per question. The repository must
 remain completely agnostic to vocabulary contents: nothing about any domain's
-terminology lives in code, prompts, schemas or fixtures. Workshoped 2026-12-25:
+terminology lives in code, prompts, schemas or fixtures. A later literature-review
+run planned a beneficiary concept the corpus could not name, then a follow-up
+copied a reported view into a glossary definition of the contested term. Sense
+splits the evidence already used in open questions — one term, several
+incompatible accounts — are the candidates a vocabulary is meant to seed.
+Workshoped 2026-12-25:
 three tables (terms → senses → relations), prompt-reference seeding of bounded
 matching candidates, CLI import plus config toggle, and a reusable
 `create-vocabulary` authoring skill with paired before/after evals on the
@@ -27,6 +32,7 @@ operator's corpus.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-25 | created | — | Pending | stub from the confirmed F12 intent; workshop pending | |
+| 2026-12-27 | amended | Pending | Pending | later run: invented beneficiary concept and a glossary that copied a reported view; seeding still optional and domain-agnostic | |
 
 ## Requirements
 
@@ -54,6 +60,14 @@ operator's corpus.
       ones (8 ideas / 6 relations, editable and removable by the reader); a
       vocabulary sense split yields two plan concepts (existing term+sense
       uniqueness).
+- [ ] The planner prompt tells the model that a matching vocabulary sense is a
+      candidate, not a finding: do not invent a beneficiary cohort the question
+      names unless a vocabulary sense or the question itself supplies it, and do
+      not copy a reported view into a concept gloss as if the cited work asserted
+      it. With no vocabulary rows the planner behaves as today.
+- [ ] Neutral fixture only: a synthetic term with two incompatible senses reaches
+      the plan prompt; the planner may emit two concepts. No domain term, author
+      or work appears in the fixture, prompt or test.
 - [ ] The plan and report record that concepts came from the vocabulary or were
       model-drafted only where useful for editing/debugging; no reader-facing
       domain leakage beyond the plan itself.

@@ -14,13 +14,18 @@
 Path: the writer and reviewer evidence block carries the full expanded passage
 from T90 instead of clipping every passage at `evidenceContextChars = 2000` in
 `backend/research/write.go`. With parent-section expansion that clip would discard
-the surrounding argument the expansion exists to supply.
+the surrounding argument the expansion exists to supply. A later literature-review
+run clipped several chunks over 2,000 characters; the chunk whose citation
+highlight mismatched the writer was under that clip, so the clip is a separate
+defect. After the clip is gone, the stored citation quote and the reader
+highlight still have to cover the unclipped passage the writer read.
 
 ## Status History
 
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-25 | created | — | Pending | stub from the confirmed F12 intent | |
+| 2026-12-27 | amended | Pending | Pending | later run: clip confirmed on other chunks; citation quote must follow the unclipped writer passage | |
 
 ## Requirements
 
@@ -35,10 +40,16 @@ the surrounding argument the expansion exists to supply.
 - [ ] `Write` and `Review` both use the same unclipped block; `reviewTokens` /
       `writeTokens` output budgets are adjusted if tests show truncation from the
       larger prompt; token/char budget behaviour is recorded in trace/debug.
+- [ ] `alignSourcesToWriter` stores the same unclipped passage as the citation
+      quote. The popover highlight covers that passage. Chunk id, locator and
+      `QuoteAppears` stay unchanged. If a whole-block budget later clips a row,
+      the stored quote is that same clipped text the writer saw, labelled in the
+      prompt as today.
 - [ ] Tests: a row whose expanded passage exceeds 2,000 characters appears in
-      full in the writer prompt and the reviewer prompt; an over-budget total
-      evidence block truncates by the documented rule without dropping all of a
-      later sub-question's evidence; existing evidence-shape tests updated.
+      full in the writer prompt and the reviewer prompt; the stored citation
+      quote equals that unclipped passage; an over-budget total evidence block
+      truncates by the documented rule without dropping all of a later
+      sub-question's evidence; existing evidence-shape tests updated.
 - [ ] Measure or estimate prompt growth in tests/debug notes (no paid calls);
       open-questions/no-answer behavior unchanged.
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
+import { ChevronDownIcon } from '@lucide/vue'
 
 import DateFieldButton from '@/components/DateFieldButton.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
@@ -463,6 +464,11 @@ function discard() {
 /** chooseMethod routes the picker: a draft while staging, the view's staged method in a thread. */
 function chooseMethod(name: string) {
   if (staging.value) {
+    if (name !== draftMethod.value) {
+      draftWorks.value = []
+      draftWorkKinds.value = {}
+      draftFocusOnly.value = false
+    }
     draftMethod.value = name
     return
   }
@@ -619,18 +625,25 @@ function chooseMethod(name: string) {
 
       <div class="flex flex-col gap-1.5" data-testid="scope-news">
         <label class="text-xs font-medium" for="scope-news-mode">News outlets</label>
-        <select
-          id="scope-news-mode"
-          class="border-input focus-visible:border-ring w-full rounded-md border bg-transparent px-2 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-50"
-          :value="shownNews"
-          :disabled="busy || !staging || newsDisabled"
-          data-testid="scope-news-select"
-          @change="draftNews = ($event.target as HTMLSelectElement).value as NewsMode"
-        >
-          <option value="all">All</option>
-          <option value="only">News only</option>
-          <option value="exclude">Exclude News</option>
-        </select>
+        <div class="relative w-1/2" data-testid="scope-news-field">
+          <select
+            id="scope-news-mode"
+            class="border-input focus-visible:border-ring w-full appearance-none rounded-md border bg-transparent py-1.5 pr-10 pl-2 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+            :value="shownNews"
+            :disabled="busy || !staging || newsDisabled"
+            data-testid="scope-news-select"
+            @change="draftNews = ($event.target as HTMLSelectElement).value as NewsMode"
+          >
+            <option value="all">All</option>
+            <option value="only">News only</option>
+            <option value="exclude">Exclude News</option>
+          </select>
+          <ChevronDownIcon
+            aria-hidden="true"
+            class="text-muted-foreground pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2"
+            data-testid="scope-news-chevron"
+          />
+        </div>
         <!-- One sentence that answers the choice just made, so the control explains
              itself rather than relying on the reader to infer it from a label. -->
         <p class="text-muted-foreground text-xs" data-testid="scope-news-hint">

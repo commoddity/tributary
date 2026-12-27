@@ -17,11 +17,13 @@ func (r Report) PrintHTML() string {
 	b.WriteString(html.EscapeString(r.Question))
 	b.WriteString("</title>\n<style>")
 	b.WriteString(printCSS)
-	b.WriteString("</style>\n</head>\n<body>\n<main>\n<h1>")
-	b.WriteString(html.EscapeString(r.Heading()))
-	b.WriteString("</h1>\n")
+	b.WriteString(sheetCSS())
+	b.WriteString("</style>\n</head>\n<body>\n")
+	b.WriteString(paginateInBrowserScript)
+	b.WriteString("<main>\n")
+	b.WriteString(r.buildFrontMatter().html())
 	if preamble := r.Preamble(); preamble != "" {
-		fmt.Fprintf(&b, "<p class=\"continues\">%s</p>\n", html.EscapeString(preamble))
+		b.WriteString(preambleHTML(preamble))
 	}
 	if r.Partial {
 		b.WriteString("<p class=\"partial\">Partial report: the job reached its budget before every section was finished.</p>\n")
@@ -30,21 +32,22 @@ func (r Report) PrintHTML() string {
 		fmt.Fprintf(&b, "<p class=\"partial\">The corpus did not yield a usable passage for: %s.</p>\n",
 			html.EscapeString(strings.Join(r.Unanswered, "; ")))
 	}
-	if r.Summary != "" {
-		fmt.Fprintf(&b, "<p class=\"summary\">%s</p>\n", html.EscapeString(r.Summary))
-	}
 	for _, section := range r.Sections {
-		fmt.Fprintf(&b, "<section>\n<h2>%s</h2>\n", html.EscapeString(section.Title))
+		id := ""
+		if section.Level <= 1 {
+			id = fmt.Sprintf(" id=\"%s\"", html.EscapeString(sectionAnchor(section.Title)))
+		}
+		fmt.Fprintf(&b, "<section%s>\n<%s>%s</%s>\n", id, headingTag(section.Level), html.EscapeString(section.Title), headingTag(section.Level))
 		writeHTMLBlocks(&b, section.Blocks)
 		b.WriteString("</section>\n")
 	}
 	if len(r.Synthesis) > 0 {
-		b.WriteString("<section>\n<h2>Synthesis</h2>\n")
+		b.WriteString("<section id=\"synthesis\">\n<h2>Synthesis</h2>\n")
 		writeHTMLBlocks(&b, r.Synthesis)
 		b.WriteString("</section>\n")
 	}
 	if len(r.Contradictions) > 0 {
-		b.WriteString("<section>\n<h2>Contradictions</h2>\n<ul>\n")
+		b.WriteString("<section id=\"contradictions\">\n<h2>Where the sources disagree</h2>\n<ul>\n")
 		for _, c := range r.Contradictions {
 			fmt.Fprintf(&b, "<li>%s Against: %s", citedHTMLClaim(c.ClaimA, c.EvidenceNumbersA()), citedHTMLClaim(c.ClaimB, c.EvidenceNumbersB()))
 			if c.Note != "" {
@@ -55,14 +58,14 @@ func (r Report) PrintHTML() string {
 		b.WriteString("</ul>\n</section>\n")
 	}
 	if len(r.OpenQuestions) > 0 {
-		b.WriteString("<section>\n<h2>Open questions</h2>\n<ul>\n")
+		b.WriteString("<section id=\"open-questions\">\n<h2>Open questions</h2>\n<ul>\n")
 		for _, q := range r.OpenQuestions {
 			fmt.Fprintf(&b, "<li>%s</li>\n", html.EscapeString(q))
 		}
 		b.WriteString("</ul>\n</section>\n")
 	}
 	if len(r.Glossary) > 0 {
-		b.WriteString("<section>\n<h2>Glossary</h2>\n<ul>\n")
+		b.WriteString("<section id=\"glossary\">\n<h2>Glossary</h2>\n<ul>\n")
 		for _, entry := range r.Glossary {
 			fmt.Fprintf(&b, "<li><strong>%s</strong>: %s</li>\n", html.EscapeString(entry.Term), html.EscapeString(entry.Definition))
 		}
@@ -74,7 +77,7 @@ func (r Report) PrintHTML() string {
 		if gapped {
 			tag, attr = "ul", ` class="numbered"`
 		}
-		fmt.Fprintf(&b, "<section class=\"endnotes\">\n<h2>Sources</h2>\n<%s%s>\n", tag, attr)
+		fmt.Fprintf(&b, "<section class=\"endnotes\" id=\"sources\">\n<h2>Sources</h2>\n<%s%s>\n", tag, attr)
 		for i, src := range r.Sources {
 			n := r.numberAt(i)
 			if gapped {
@@ -95,11 +98,11 @@ func (r Report) PrintHTML() string {
 
 const printCSS = `
 :root { color-scheme: light; }
-body { font-family: Georgia, "Times New Roman", serif; font-size: 12pt; line-height: 1.6; margin: 0; color: #111; }
+body { font-family: Georgia, "Times New Roman", serif; font-size: 13pt; line-height: 1.65; margin: 0; color: #111; }
 main { max-width: 42rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
-h1 { font-size: 1.8rem; line-height: 1.2; margin: 0 0 1.1rem; break-after: avoid; page-break-after: avoid; }
-h2 { font-size: 1.25rem; line-height: 1.3; margin: 1.9rem 0 0.65rem; break-after: avoid; page-break-after: avoid; }
-h3 { font-size: 1.05rem; line-height: 1.35; margin: 1.3rem 0 0.5rem; break-after: avoid; page-break-after: avoid; }
+h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 1.2rem; break-after: avoid; page-break-after: avoid; }
+h2 { font-size: 1.35rem; line-height: 1.3; margin: 2.1rem 0 0.7rem; break-after: avoid; page-break-after: avoid; }
+h3 { font-size: 1.12rem; line-height: 1.35; margin: 1.5rem 0 0.55rem; break-after: avoid; page-break-after: avoid; }
 p { margin: 0 0 1rem; orphans: 3; widows: 3; }
 li { orphans: 3; widows: 3; }
 a { color: inherit; }
@@ -107,24 +110,48 @@ a { color: inherit; }
 .partial { border: 1px solid #b00; color: #b00; padding: 0.5rem 0.75rem; break-inside: avoid; }
 .continues { border-left: 2px solid #999; padding-left: 0.75rem; font-style: italic; break-inside: avoid; }
 .summary { break-inside: avoid; }
+.cover { break-inside: avoid; margin-bottom: 1.5rem; }
+.kicker { font-size: 0.7rem; letter-spacing: 0.18em; text-transform: uppercase; color: #555; margin: 0 0 0.5rem; }
+.cover-title { font-family: Aboreto, Georgia, serif; font-size: 1.9rem; line-height: 1.15; margin: 0 0 0.6rem; }
+.cover-method { font-size: 0.95rem; margin: 0 0 0.4rem; }
+.cover-meta { font-size: 0.85rem; color: #444; margin: 0; }
+.abstract { break-inside: avoid; }
+.contents { break-after: page; page-break-after: always; }
+.contents ol { list-style: none; padding-left: 0; }
+.contents li { margin: 0.25rem 0; }
+.contents a { text-decoration: none; color: #111; }
 .endnotes { break-before: page; page-break-before: always; }
 .endnotes ol, .endnotes ul { padding-left: 1.5rem; font-size: 0.92rem; }
 .endnotes ul.numbered { list-style: none; padding-left: 0; }
 .endnotes .num { font-weight: 600; }
 .endnotes li { margin-bottom: 0.75rem; break-inside: avoid; page-break-inside: avoid; }
 @page {
-  margin: 2cm 2.2cm;
+  margin: 0;
+  size: A4;
 }
 @page {
   @bottom-center { content: counter(page); font-family: Georgia, "Times New Roman", serif; font-size: 9pt; color: #444; }
 }
 @media print {
-  main { max-width: none; padding: 0; }
+  main { max-width: none; padding: 0; margin: 0 auto; }
+  body { margin: 0; }
+  .sheet { margin: 0 auto; }
   a { text-decoration: none; }
   .partial { border-color: #000; color: #000; }
   .endnotes a { overflow-wrap: anywhere; }
 }
 `
+
+func headingTag(level int) string {
+	switch level {
+	case 1:
+		return "h2"
+	case 2:
+		return "h3"
+	default:
+		return "h2"
+	}
+}
 
 // writeHTMLBlocks renders paragraphs whose markers are already in the prose.
 func writeHTMLBlocks(b *strings.Builder, blocks []Block) {
@@ -150,6 +177,24 @@ func markersToAnchors(text string) string {
 
 // marker renders one endnote anchor. It carries no surrounding space: the
 // paragraph's own text supplies whatever gap the writer wrote.
+func preambleHTML(preamble string) string {
+	var b strings.Builder
+	b.WriteString("<div class=\"continues\">\n")
+	for _, line := range strings.Split(preamble, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		if strings.HasPrefix(line, "- ") {
+			fmt.Fprintf(&b, "<p>%s</p>\n", html.EscapeString(strings.TrimPrefix(line, "- ")))
+			continue
+		}
+		fmt.Fprintf(&b, "<p>%s</p>\n", html.EscapeString(line))
+	}
+	b.WriteString("</div>\n")
+	return b.String()
+}
+
 func marker(n int) string {
 	return fmt.Sprintf(`<a class="mark" href="#footnote-%d">[%d]</a>`, n, n)
 }

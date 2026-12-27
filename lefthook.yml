@@ -3,7 +3,6 @@
 # drift, except the commit subject, which only git can see.
 # pre-commit runs verify-fast (~13s) and pre-push the full `verify`: a gate slow
 # enough to look hung gets backgrounded, and two commits then race one index.
-# post-commit refreshes the local code graph. Do not install Graphify's own hooks.
 
 pre-commit:
   parallel: false
@@ -35,11 +34,3 @@ pre-push:
       run: make verify
       skip:
         - run: "printf '%s\n' {push_files} | scripts/changed-areas.sh --skip-when-irrelevant"
-
-post-commit:
-  commands:
-    graphify-update:
-      # The graph holds Go and TypeScript and nothing else. `glob` cannot filter a
-      # post-commit hook, because the index is empty by then, so the guard reads the
-      # commit itself; a docs or planning commit would otherwise pay 9s for nothing.
-      run: git show --name-only --format= HEAD | grep -qE '\.(go|ts|vue)$' && GRAPHIFY_BACKEND=none graphify update . || true

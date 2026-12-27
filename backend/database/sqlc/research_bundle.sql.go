@@ -14,30 +14,31 @@ import (
 const listConversationResearchJobs = `-- name: ListConversationResearchJobs :many
 SELECT id, owner_subject, question, state, method, plan, plan_revision, error,
   budget_usd, spend_usd, review_rounds, evidence_count, follow_up_of,
-  focus_works, focus_only, created_at, updated_at
+  focus_works, focus_only, fallback_pinned, created_at, updated_at
 FROM research_jobs
 WHERE conversation_id = $1
 ORDER BY created_at, id
 `
 
 type ListConversationResearchJobsRow struct {
-	ID            pgtype.UUID
-	OwnerSubject  string
-	Question      string
-	State         string
-	Method        string
-	Plan          []byte
-	PlanRevision  int32
-	Error         string
-	BudgetUsd     pgtype.Numeric
-	SpendUsd      pgtype.Numeric
-	ReviewRounds  int32
-	EvidenceCount int32
-	FollowUpOf    pgtype.UUID
-	FocusWorks    []string
-	FocusOnly     bool
-	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
+	ID             pgtype.UUID
+	OwnerSubject   string
+	Question       string
+	State          string
+	Method         string
+	Plan           []byte
+	PlanRevision   int32
+	Error          string
+	BudgetUsd      pgtype.Numeric
+	SpendUsd       pgtype.Numeric
+	ReviewRounds   int32
+	EvidenceCount  int32
+	FollowUpOf     pgtype.UUID
+	FocusWorks     []string
+	FocusOnly      bool
+	FallbackPinned bool
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
 }
 
 func (q *Queries) ListConversationResearchJobs(ctx context.Context, conversationID pgtype.UUID) ([]ListConversationResearchJobsRow, error) {
@@ -65,6 +66,7 @@ func (q *Queries) ListConversationResearchJobs(ctx context.Context, conversation
 			&i.FollowUpOf,
 			&i.FocusWorks,
 			&i.FocusOnly,
+			&i.FallbackPinned,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -123,7 +125,7 @@ func (q *Queries) ListResearchEvents(ctx context.Context, jobID pgtype.UUID) ([]
 
 const listResearchReports = `-- name: ListResearchReports :many
 SELECT revision, summary, sections, synthesis, contradictions, open_questions,
-  sources, markdown, partial, prompt_write, prompt_review, created_at
+  sources, markdown, partial, prompt_write, prompt_review, search_trail, created_at
 FROM research_reports
 WHERE job_id = $1
 ORDER BY revision
@@ -141,6 +143,7 @@ type ListResearchReportsRow struct {
 	Partial        bool
 	PromptWrite    string
 	PromptReview   string
+	SearchTrail    []byte
 	CreatedAt      pgtype.Timestamptz
 }
 
@@ -165,6 +168,7 @@ func (q *Queries) ListResearchReports(ctx context.Context, jobID pgtype.UUID) ([
 			&i.Partial,
 			&i.PromptWrite,
 			&i.PromptReview,
+			&i.SearchTrail,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err

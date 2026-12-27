@@ -33,6 +33,37 @@ func TestResearchWritePrompt_refusesInventedContradictions(t *testing.T) {
 	}
 }
 
+func TestResearchWritePrompt_refusesReportedSpeechContradictionSides(t *testing.T) {
+	var l Loader
+	body, err := l.Text("research_write.prompt")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	lower := strings.ToLower(body)
+	if strings.Contains(lower, "makes or reports") {
+		t.Error("the research write prompt still lets a reported view stand as a contradiction side")
+	}
+	for _, want := range []string{"actually makes", "only reports another author's view", "unless the passage endorses"} {
+		if !strings.Contains(lower, want) {
+			t.Errorf("the research write prompt does not mention %q", want)
+		}
+	}
+}
+
+func TestResearchReviewPrompt_refusesReportedSpeechAndCompatibleClaims(t *testing.T) {
+	var l Loader
+	body, err := l.Text("research_review.prompt")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	lower := strings.ToLower(body)
+	for _, want := range []string{"only reports another author's view", "can both be true", "unsupported"} {
+		if !strings.Contains(lower, want) {
+			t.Errorf("the research review prompt does not mention %q", want)
+		}
+	}
+}
+
 func TestResearchWritePrompt_refusesUnstatedCausalLinks(t *testing.T) {
 	var l Loader
 	body, err := l.Text("research_write.prompt")
@@ -97,6 +128,20 @@ func TestResearchWriteSimplePrompt_asksForACrossWorkRelation(t *testing.T) {
 	}
 	lower := strings.ToLower(body)
 	for _, want := range []string{"two or more works", "relates claims", "citation on each side", "how one claim bears on the other", "must join them"} {
+		if !strings.Contains(lower, want) {
+			t.Errorf("the simple write prompt does not mention %q", want)
+		}
+	}
+}
+
+func TestResearchWriteSimplePrompt_writesAPartialAnswerFromKeptPassages(t *testing.T) {
+	var l Loader
+	body, err := l.Text("research_write_simple.prompt")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	lower := strings.ToLower(body)
+	for _, want := range []string{"even when the answer is partial", "no kept passage bears on the question"} {
 		if !strings.Contains(lower, want) {
 			t.Errorf("the simple write prompt does not mention %q", want)
 		}

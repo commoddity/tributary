@@ -1,6 +1,7 @@
-import { computed, onMounted, ref, watch, type Ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch, type Ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { resetFlavourHistory } from '@/lib/research-flavour'
+import { navigatorTurns } from '@/lib/navigator-turns'
 import { runningResearchState } from '@/lib/plan-diff'
 import { useResearchFlow } from '@/composables/useResearchFlow'
 import { useResearchLifecycle } from '@/composables/useResearchLifecycle'
@@ -36,7 +37,6 @@ export type ChatViewProps = {
   subject?: string
   permissions?: string[]
   onSignOut?: () => void | Promise<void>
-  debugExportOn?: boolean
 }
 
 export function useChatView(props: ChatViewProps) {
@@ -102,6 +102,7 @@ export function useChatView(props: ChatViewProps) {
     reportFinishing,
     clearReportFinishing,
     startReportFinishing,
+    noteReportFlowSettled,
     revealBarVisible,
     turnRevealKeys,
     suppressExistingTurnReveals,
@@ -193,7 +194,7 @@ export function useChatView(props: ChatViewProps) {
   const {
     onTranscriptPosition,
     onFlowCollapseStart,
-    onFlowPhaseSettled,
+    onFlowPhaseSettled: settleFlowScroll,
     onFlowPlanToggle,
     restoreScrollFor,
     setLoadingThread,
@@ -211,6 +212,10 @@ export function useChatView(props: ChatViewProps) {
   })
   isLoadingThread = scrollIsLoadingThread
 
+  function onFlowPhaseSettled(): void {
+    settleFlowScroll()
+    if (researchState.value === 'done') noteReportFlowSettled()
+  }
 
   const questionCollapsed = ref(false)
 
@@ -219,9 +224,6 @@ export function useChatView(props: ChatViewProps) {
     void refreshConversations()
     void loadMethods()
     void startScreenSettled()
-    if (route.query.admin === '1' && isAdmin.value) {
-      adminOpen.value = true
-    }
   })
 
 
@@ -284,6 +286,31 @@ export function useChatView(props: ChatViewProps) {
     },
   })
 
+  const turns = computed(() => {
+    const liveId = researchJobId.value
+    const liveHasReport = visibleMessages.value.some(
+      (message) => message.kind === 'research_report' && message.payload?.job_id === liveId,
+    )
+    return navigatorTurns(
+      visibleMessages.value,
+      liveId !== '' && !liveHasReport
+        ? { jobId: liveId, question: researchQuestion.value, method: pinnedQuestionMethod.value }
+        : undefined,
+    )
+  })
+
+  function scrollToTurn(jobId: string, phase: 'plan' | 'report') {
+    const ids =
+      phase === 'report'
+        ? [`phase-${jobId}-report`]
+        : [`phase-${jobId}-plan`, `phase-${jobId}-reading`, `phase-${jobId}-start`]
+    const control = transcriptRef.value
+    for (const id of ids) {
+      if (control?.scrollToAnchor(id)) return
+    }
+    document.getElementById(ids[0]!)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }
+
   const {
     suggestions,
     startReady,
@@ -291,7 +318,9 @@ export function useChatView(props: ChatViewProps) {
     loadMethods,
     loadSuggestions,
     startScreenSettled,
+    stopSuggestionPoll,
     openSource,
+    openSourceFullscreen,
     openBrowsedDocument,
   } = useChatDataLoaders({
     researchMethods,
@@ -306,9 +335,13 @@ export function useChatView(props: ChatViewProps) {
     openSourceHref: open,
   })
 
+  onUnmounted(() => {
+    stopSuggestionPoll()
+  })
 
   const {
     stagedPulse,
+    stagedText,
     composerText,
     confirmSwitchMethod,
     composerDraft,
@@ -389,6 +422,9 @@ export function useChatView(props: ChatViewProps) {
     focusWorks,
     focusOnly,
     continueSidebarOpen,
+    editedQuestions,
+    dismissedQuestions,
+    editOpenQuestion,
     latestReportJobId,
     followUpReport,
     latestReportMethod,
@@ -400,6 +436,7 @@ export function useChatView(props: ChatViewProps) {
     addFocusWork,
     removeFocusWork,
     openContinueFromReport,
+    continueTarget,
     saveAndCloseContinue,
     continueDockDisabled,
     addTarget,
@@ -409,6 +446,11 @@ export function useChatView(props: ChatViewProps) {
     hidden: () => hideScopeStrip.value,
     activePlan,
     dockOpen,
+    sourceOpen,
+    closeSource: () => {
+      rightCollapsed.value = true
+    },
+    raise: (message) => showToast({ message }),
   })
 
   watch(hideScopeStrip, (hidden) => {
@@ -501,9 +543,6 @@ export function useChatView(props: ChatViewProps) {
   })
 
   const {
-    compiling,
-    runExport,
-    compileThread,
     askClarification,
     askResearch,
     startResearch,
@@ -568,7 +607,6 @@ export function useChatView(props: ChatViewProps) {
   })
 
   const {
-    compileState,
     startPlaceholder,
     firstTurnRequirement,
     startScopeLine,
@@ -643,6 +681,7 @@ export function useChatView(props: ChatViewProps) {
     researchState,
     submittedMethod,
     researchReviewRounds,
+    researchStartedAt,
     clearReportFinishing,
     suppressExistingTurnReveals,
     setLoadingThread,
@@ -677,6 +716,7 @@ export function useChatView(props: ChatViewProps) {
     addWorkFromSidebar,
     addedTitles,
     adminOpen,
+    isAdmin,
     aims,
     answerError,
     applyPlanChange,
@@ -686,9 +726,6 @@ export function useChatView(props: ChatViewProps) {
     clarifyTooltip,
     clarifying,
     clearStaged,
-    compileState,
-    compileThread,
-    compiling,
     composerDraft,
     composerHint,
     composerLocked,
@@ -696,6 +733,9 @@ export function useChatView(props: ChatViewProps) {
     confirmSwitchMethod,
     continueDockDisabled,
     continueSidebarOpen,
+    editedQuestions,
+    dismissedQuestions,
+    editOpenQuestion,
     conversationId,
     conversationSources,
     conversations,
@@ -745,9 +785,11 @@ export function useChatView(props: ChatViewProps) {
     onTranscriptUnlock,
     openBrowsedDocument,
     openContinueFromReport,
+    continueTarget,
     openPlanDockFor,
     openRightBrowseFor,
     openSource,
+    openSourceFullscreen,
     phaseWord,
     pinnedQuestion,
     pinnedQuestionMessage,
@@ -794,7 +836,6 @@ export function useChatView(props: ChatViewProps) {
     revealProgress,
     rightWidth,
     routeConversationId,
-    runExport,
     runningPlan,
     runningQuestions,
     runningRevision,
@@ -824,6 +865,8 @@ export function useChatView(props: ChatViewProps) {
     stagePlanFocusOnly,
     stageThreadMethod,
     stagedPulse,
+    stagedText,
+    composerText,
     startNew,
     startPlaceholder,
     startPromptHeight,
@@ -846,7 +889,10 @@ export function useChatView(props: ChatViewProps) {
     transcriptAtBottom,
     transcriptAtHead,
     transcriptAtTop,
+    raise,
     transcriptRef,
+    turns,
+    scrollToTurn,
     usageOpen,
     visibleMessages,
   }

@@ -16,13 +16,17 @@ evidence confirms, refutes, or cannot reach, with the relation's predicate and
 evidence ids visible, rather than being alluded to only in prose. The writer
 prompt already says "Every relation is a claim this report has to make or refute",
 but a review of a real report found only 2 of 6 predicates surfaced explicitly
-and `skeletonGaps` only detects a missing term, not an untested relation.
+and `skeletonGaps` only detects a missing term, not an untested relation. A later
+literature-review run left four plan relations untested after rewrite notes named
+them, and a follow-up planned a relation whose `why` was an inference from a
+reported view rather than a predicate a passage stated.
 
 ## Status History
 
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-25 | created | — | Pending | stub from the confirmed F12 intent | |
+| 2026-12-27 | amended | Pending | Pending | later run: untested relations survived rewrite; a why-clause inferred from reported speech must be not_reached unless a passage states the predicate | |
 
 ## Requirements
 
@@ -37,10 +41,15 @@ and `skeletonGaps` only detects a missing term, not an untested relation.
 - [ ] `skeletonGaps` detects an unanswered relation (missing disposition), not
       only missing terms, so the review loop can send it back; no false gap when
       evidence genuinely cannot reach a relation recorded as `not_reached`.
+- [ ] A relation whose `why` restates a reported view, or whose predicate no
+      cited passage states, is dispositioned `not_reached` and lands in
+      `open_questions` with what would settle it. The writer may not mark it
+      `confirmed` from a commentary that only reports another author's view.
 - [ ] Prompt tests and unit tests: relations block includes relation + why +
       required disposition; assembly keeps dispositions; `skeletonGaps` flags an
       unaddressed relation; `not_reached` lands in open questions; existing
-      skeleton tests updated.
+      skeleton tests updated. A fixture relation whose why is reported speech
+      and whose passages do not state the predicate is stored as `not_reached`.
 - [ ] Debug bundle / trace payload records the dispositions so a future evaluation
       can check relation coverage.
 

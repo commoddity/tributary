@@ -98,13 +98,17 @@ func TestACombinedReportKeepsTheKindOfEachSection(t *testing.T) {
 		Question: "How did the term change?",
 		Sections: []Section{{ID: "after independence", Kind: "period", Title: "What changed"}},
 	}})
-	if len(combined.Sections) != 1 {
-		t.Fatalf("sections = %d, want 1", len(combined.Sections))
+	if len(combined.Sections) != 2 {
+		t.Fatalf("sections = %d, want the turn's chapter and its one section", len(combined.Sections))
 	}
-	if combined.Sections[0].Kind != "period" {
-		t.Fatalf("the compiled section lost its kind: %q", combined.Sections[0].Kind)
+	chapter, section := combined.Sections[0], combined.Sections[1]
+	if chapter.Level != 1 || !strings.Contains(chapter.Title, "How did the term change?") {
+		t.Fatalf("the chapter is wrong: %+v", chapter)
 	}
-	if !strings.Contains(combined.Sections[0].Title, "What changed") {
-		t.Fatalf("the compiled section lost its title: %q", combined.Sections[0].Title)
+	if section.Kind != "period" {
+		t.Fatalf("the compiled section lost its kind: %q", section.Kind)
+	}
+	if !strings.Contains(section.Title, "What changed") {
+		t.Fatalf("the compiled section lost its title: %q", section.Title)
 	}
 }

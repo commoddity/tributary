@@ -107,9 +107,7 @@ Extract from every skill: frontmatter, path refs, tool allowances.
 - **Methodology v2:** hub missing `turboplan-methodology: 2` is `GAP`. Dialectic
   skill missing the `turboplan:disposition` marker is `GAP`. A sentence that
   only restates `make verify`, or a verify check whose failure text does not
-  name the fix, is `GAP` with a note. Do not delete it. Do not flag a missing committed `graphify-out/`.
-  Its absence from git is correct. A graph edge is not evidence that a latent
-  bug still applies.
+  name the fix, is `GAP` with a note. Do not delete it.
 
 ## Phase 4 — Contradictions
 

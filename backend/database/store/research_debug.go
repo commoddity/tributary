@@ -43,6 +43,7 @@ func (s *Store) ReportRevisions(ctx context.Context, jobID uuid.UUID) ([]ReportR
 			{row.Contradictions, &rep.Contradictions},
 			{row.OpenQuestions, &rep.OpenQuestions},
 			{row.Sources, &rep.Sources},
+			{row.SearchTrail, &rep.SearchTrail},
 		} {
 			if len(target.raw) == 0 {
 				continue
@@ -100,6 +101,7 @@ func (s *Store) ConversationResearchJobs(ctx context.Context, conversationID uui
 		job.FollowUpOf = parentJobOf(row.FollowUpOf)
 		job.FocusWorks = row.FocusWorks
 		job.FocusOnly = row.FocusOnly
+		job.FallbackPinned = row.FallbackPinned
 		out[i] = job
 	}
 	return out, nil

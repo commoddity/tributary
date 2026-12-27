@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
 
-import { METHOD_HUES, METHOD_ORDER, methodLabel, methodTint, orderMethods } from './method-label'
+import { METHOD_HUES, METHOD_ORDER, methodLabel, methodShowsPlan, methodTint, orderMethods } from './method-label'
 
 describe('methodLabel', () => {
   it('turns a slug into a phrase', () => {
@@ -83,5 +83,16 @@ describe('methodTint', () => {
   it('invents no fourth hue for a method it does not know', () => {
     expect(methodTint('systematic-review')).toBeUndefined()
     expect(methodTint('')).toBeUndefined()
+  })
+})
+
+describe('methodShowsPlan', () => {
+  it('hides the plan only for simple retrieval', () => {
+    expect(methodShowsPlan('simple-retrieval')).toBe(false)
+    expect(methodShowsPlan('literature-review')).toBe(true)
+    expect(methodShowsPlan('compare-sources')).toBe(true)
+    expect(methodShowsPlan('build-a-timeline')).toBe(true)
+    expect(methodShowsPlan('')).toBe(true)
+    expect(methodShowsPlan(undefined)).toBe(true)
   })
 })

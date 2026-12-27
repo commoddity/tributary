@@ -33,6 +33,10 @@ func (r readOnly) LatestReport(ctx context.Context, jobID uuid.UUID) (report.Rep
 	return r.inner.LatestReport(ctx, jobID)
 }
 
+func (r readOnly) SetReportOpenQuestions(context.Context, uuid.UUID, []byte, []byte) error {
+	return nil
+}
+
 // Replay re-runs the write step from a stored job's own plan and evidence.
 func Replay(ctx context.Context, in ReplayInput) (report.Report, error) {
 	if in.Deps.Model == nil || in.Deps.Store == nil {

@@ -104,6 +104,12 @@ export function exportURL(jobId: string, kind: ExportKind): string {
   return `/v1/research/${encodeURIComponent(jobId)}/export.${ext}`
 }
 
+/** compileExportURL is the thread's combined document in one format. */
+export function compileExportURL(jobId: string, kind: ExportKind): string {
+  const ext = kind === 'markdown' ? 'md' : kind
+  return `/v1/research/${encodeURIComponent(jobId)}/compile.${ext}`
+}
+
 /** contentTypeFor is the expected MIME type, used by tests and diagnostics. */
 export function contentTypeFor(kind: ExportKind): string {
   return contentTypes[kind]

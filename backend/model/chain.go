@@ -61,7 +61,7 @@ func (c *Chain) hopCaller(ctx context.Context, hop Hop) (Caller, error) {
 
 // Generate walks the chain for req.Role.
 func (c *Chain) Generate(ctx context.Context, req GenerateRequest) (GenerateResponse, error) {
-	hops := c.hops(req.Role)
+	hops, offset := c.hopsFor(ctx, req)
 	if len(hops) == 0 {
 		return GenerateResponse{}, ErrNotConfigured
 	}
@@ -88,6 +88,7 @@ func (c *Chain) Generate(ctx context.Context, req GenerateRequest) (GenerateResp
 		}
 		fail, why := c.shouldFailover(ctx, req, resp, err)
 		if fail {
+			c.noteSensitiveFailover(ctx, resp, err, why)
 			if err != nil {
 				lastErr = err
 			} else {
@@ -96,7 +97,7 @@ func (c *Chain) Generate(ctx context.Context, req GenerateRequest) (GenerateResp
 			continue
 		}
 		c.record(ctx, req.Role, resp, req, started)
-		resp.ProviderFallback = i > 0
+		resp.ProviderFallback = offset+i > 0
 		return resp, nil
 	}
 	if lastErr == nil {
@@ -107,7 +108,7 @@ func (c *Chain) Generate(ctx context.Context, req GenerateRequest) (GenerateResp
 
 // Stream applies failover only before the first token.
 func (c *Chain) Stream(ctx context.Context, req GenerateRequest) (Stream, error) {
-	hops := c.hops(req.Role)
+	hops, offset := c.hopsFor(ctx, req)
 	if len(hops) == 0 {
 		return nil, ErrNotConfigured
 	}
@@ -144,6 +145,7 @@ func (c *Chain) Stream(ctx context.Context, req GenerateRequest) (Stream, error)
 		}
 		fail, why := c.shouldFailover(ctx, req, peek, err)
 		if fail {
+			c.noteSensitiveFailover(ctx, peek, err, why)
 			if hop.Limit != nil {
 				hop.Limit.Release()
 			}
@@ -159,7 +161,7 @@ func (c *Chain) Stream(ctx context.Context, req GenerateRequest) (Stream, error)
 		}
 		wrapped := &chainStream{
 			ctx: ctx, head: first, headErr: err, inner: stream,
-			chain: c, role: req.Role, providerFallback: i > 0, started: started,
+			chain: c, role: req.Role, providerFallback: offset+i > 0, started: started,
 		}
 		return wrapped, nil
 	}
@@ -176,6 +178,24 @@ func (c *Chain) hops(role Role) []Hop {
 	return c.Chat
 }
 
+func (c *Chain) hopsFor(ctx context.Context, req GenerateRequest) ([]Hop, int) {
+	hops := c.hops(req.Role)
+	hold := FallbackHoldFromContext(ctx)
+	if hold != nil && hold.SkipPrimary(req) && len(hops) > 1 {
+		return hops[1:], 1
+	}
+	return hops, 0
+}
+
+func (c *Chain) noteSensitiveFailover(ctx context.Context, resp GenerateResponse, err error, why error) {
+	if !sensitiveFailover(resp, err, why) {
+		return
+	}
+	if hold := FallbackHoldFromContext(ctx); hold != nil {
+		hold.Pin()
+	}
+}
+
 func (c *Chain) minLen() int {
 	if c.minAnswerRunes > 0 {
 		return c.minAnswerRunes
@@ -190,6 +210,9 @@ func (c *Chain) shouldFailover(ctx context.Context, req GenerateRequest, resp Ge
 	if len(resp.ToolCalls) > 0 {
 		return false, nil
 	}
+	if blockedFinish(resp.FinishReason) {
+		return true, ErrRefused
+	}
 	if !req.AllowShort && len([]rune(strings.TrimSpace(resp.Text))) < c.minLen() {
 		return true, fmt.Errorf("near-empty answer")
 	}
@@ -203,6 +226,21 @@ func (c *Chain) shouldFailover(ctx context.Context, req GenerateRequest, resp Ge
 		}
 	}
 	return false, nil
+}
+
+func blockedFinish(reason string) bool {
+	switch strings.ToLower(strings.TrimSpace(reason)) {
+	case "blocked", "content_filter", "sensitive":
+		return true
+	}
+	return false
+}
+
+func sensitiveFailover(resp GenerateResponse, err error, why error) bool {
+	if blockedFinish(resp.FinishReason) {
+		return true
+	}
+	return errors.Is(err, ErrRefused) || errors.Is(why, ErrRefused)
 }
 
 func (c *Chain) record(ctx context.Context, role Role, resp GenerateResponse, req GenerateRequest, at time.Time) {

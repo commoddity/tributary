@@ -55,8 +55,8 @@ const containerXML = `<?xml version="1.0" encoding="UTF-8"?>
 </container>
 `
 
-const epubCSS = `body{font-family:Georgia,serif;line-height:1.5;margin:1rem}
-h1{font-size:1.4em}h2{font-size:1.1em;margin-top:1.5em}
+const epubCSS = `body{font-family:Georgia,serif;line-height:1.65;margin:1rem;font-size:1em}
+h1{font-size:1.6em;line-height:1.2}h2{font-size:1.3em;line-height:1.3;margin-top:1.8em}h3{font-size:1.1em;line-height:1.35;margin-top:1.4em}
 .mark{vertical-align:super;font-size:.7em;text-decoration:none}
 .partial{color:#b00}
 .continues{border-left:2px solid #999;padding-left:.75em;font-style:italic}
@@ -113,7 +113,7 @@ func (r Report) reportXHTML() string {
 	b.WriteString(`</title><link rel="stylesheet" href="style.css" type="text/css"/></head>` + "\n<body>\n")
 	fmt.Fprintf(&b, "<h1>%s</h1>\n", html.EscapeString(r.Heading()))
 	if preamble := r.Preamble(); preamble != "" {
-		fmt.Fprintf(&b, "<p class=\"continues\">%s</p>\n", html.EscapeString(preamble))
+		b.WriteString(preambleHTML(preamble))
 	}
 	if r.Partial {
 		b.WriteString("<p class=\"partial\">Partial report: the job reached its budget before every section was finished.</p>\n")

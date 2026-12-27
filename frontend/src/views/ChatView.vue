@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed, nextTick, ref, watch } from 'vue'
 import { CornerDownLeftIcon } from '@lucide/vue'
 
 import AnswerWaiting from '@/components/AnswerWaiting.vue'
@@ -33,21 +34,28 @@ import ResearchPlanCard from '@/components/ResearchPlanCard.vue'
 import ResearchReportMessage from '@/components/ResearchReportMessage.vue'
 import ResearchStatus from '@/components/ResearchStatus.vue'
 import PhaseSection from '@/components/PhaseSection.vue'
-import ResearchFlowStack from '@/components/ResearchFlowStack.vue'
+import TurnsNavigator from '@/components/TurnsNavigator.vue'
+import ExportRail from '@/components/ExportRail.vue'
+import ResearchFlowArea from '@/components/ResearchFlowArea.vue'
+import ContinuePrompt from '@/components/ContinuePrompt.vue'
 import PromptLockOverlay from '@/components/PromptLockOverlay.vue'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { CAPSULE_INSET } from '@/composables/usePanelLayout'
+import { methodShowsPlan } from '@/lib/method-label'
+import { turnStartJobByMessageId } from '@/lib/navigator-turns'
+import { researchFlowSlot } from '@/lib/research-flow-slot'
 import { useChatView } from '@/views/useChatView'
 
 const props = withDefaults(defineProps<{
   subject?: string
+  email?: string
   permissions?: string[]
   onSignOut?: () => void | Promise<void>
-  debugExportOn?: boolean
 }>(), {
   subject: undefined,
+  email: undefined,
   permissions: () => [],
   onSignOut: undefined,
-  debugExportOn: false,
 })
 
 const {
@@ -59,6 +67,7 @@ const {
   addWorkFromSidebar,
   addedTitles,
   adminOpen,
+  isAdmin,
   aims,
   answerError,
   applyPlanChange,
@@ -68,9 +77,6 @@ const {
   clarifyTooltip,
   clarifying,
   clearStaged,
-  compileState,
-  compileThread,
-  compiling,
   composerDraft,
   composerHint,
   composerLocked,
@@ -78,6 +84,9 @@ const {
   confirmSwitchMethod,
   continueDockDisabled,
   continueSidebarOpen,
+  editedQuestions,
+  dismissedQuestions,
+  editOpenQuestion,
   conversationId,
   conversationSources,
   conversations,
@@ -127,13 +136,16 @@ const {
   onTranscriptUnlock,
   openBrowsedDocument,
   openContinueFromReport,
+  continueTarget,
   openPlanDockFor,
   openRightBrowseFor,
   openSource,
+  openSourceFullscreen,
   phaseWord,
   pinnedQuestion,
   pinnedQuestionMessage,
   pinnedQuestionMethod,
+  raise,
   planFinishing,
   planLocked,
   planSpent,
@@ -176,7 +188,6 @@ const {
   revealProgress,
   rightWidth,
   routeConversationId,
-  runExport,
   runningPlan,
   runningQuestions,
   runningRevision,
@@ -194,7 +205,6 @@ const {
   scopeTo,
   scopeWorkKinds,
   scopeWorks,
-  setWidth,
   shouldRevealTurn,
   showResearchStatus,
   sideWidth,
@@ -206,6 +216,8 @@ const {
   stagePlanFocusOnly,
   stageThreadMethod,
   stagedPulse,
+  stagedText,
+  composerText,
   startNew,
   startPlaceholder,
   startPromptHeight,
@@ -229,9 +241,103 @@ const {
   transcriptAtHead,
   transcriptAtTop,
   transcriptRef,
+  turns,
+  scrollToTurn,
   usageOpen,
   visibleMessages,
 } = useChatView(props)
+
+const planModifySection = ref<'change' | 'questions' | 'ideas'>('change')
+
+function openPlanModify(section: 'change' | 'questions' | 'ideas') {
+  planModifySection.value = section
+  dockOpen.value = true
+  void nextTick(() => {
+    document.querySelector('[data-testid="research-plan-modify-strip"]')?.scrollIntoView?.({
+      behavior: 'smooth',
+      block: 'nearest',
+    })
+  })
+}
+
+watch(dockOpen, (open) => {
+  if (!open) planModifySection.value = 'change'
+})
+
+const chatPadStyle = {
+  paddingLeft: 'var(--chat-pad-left)',
+  paddingRight: 'var(--chat-pad-right)',
+}
+const turnsRailLeft = computed(() =>
+  `${(leftCollapsed.value ? 0 : leftWidth.value) + CAPSULE_INSET}px`,
+)
+const turnsRailVisible = computed(() => {
+  if (turns.value.length === 0 || reportFinishing.value) return false
+  return latestReportJobId.value !== ''
+})
+const flowSlot = computed(() =>
+  researchFlowSlot(visibleMessages.value, researchJobId.value, reportFinishing.value),
+)
+const selectedExample = computed(() => {
+  const staged = (stagedText.value ?? '').trim()
+  if (staged === '') return ''
+  return composerText.value.trim() === staged ? staged : ''
+})
+function showResearchPlanTurn(message: { kind?: string; payload?: { job_id?: string; method?: string } | null }): boolean {
+  const payload = message.payload
+  if (message.kind !== 'research_plan' || !payload) return false
+  if (!methodShowsPlan(payload.method || pinnedQuestionMethod.value)) return false
+  if ((flowStackVisible.value || planFinishing.value) && payload.job_id === researchJobId.value) return false
+  return true
+}
+const flowAreaProps = computed(() => ({
+  jobId: researchJobId.value,
+  state: planFinishing.value ? 'planning' : researchState.value || researchStatus.value,
+  finished: flowFinished.value,
+  total: flowSubQuestionTotal.value,
+  questions: flowQuestions.value,
+  plan: runningPlan.value,
+  facts: researchFacts.value,
+  revision: flowRevision.value,
+  statusDetail: planFinishing.value
+    ? 'Writing the plan for review'
+    : reportFinishing.value
+      ? 'The report is ready — bringing it into view'
+      : researchNarrationLive.value
+        ? narration.detail.value
+        : narrationDetailRaw.value,
+  statusFlavour: planFinishing.value
+    ? 'Setting out the plan before it opens'
+    : reportFinishing.value
+      ? 'Opening the finished research report'
+      : researchNarrationLive.value
+        ? narration.flavour.value
+        : narrationFlavour.value,
+  passages: flowPassages.value,
+  question: researchQuestion.value,
+  reportFinishing: reportFinishing.value,
+  method: pinnedQuestionMethod.value,
+}))
+const turnStartJobs = computed(() => turnStartJobByMessageId(visibleMessages.value))
+function askedBeforeReport(index: number): string {
+  for (let i = index - 1; i >= 0; i--) {
+    const message = visibleMessages.value[i]
+    if (message?.role === 'user') return message.content
+  }
+  return ''
+}
+function reportRound(jobId: string): number {
+  let round = 0
+  for (const message of visibleMessages.value) {
+    if (message.kind !== 'research_report' || !message.payload?.job_id) continue
+    round += 1
+    if (message.payload.job_id === jobId) return round
+  }
+  return Math.max(round, 1)
+}
+const exportRailRight = computed(() =>
+  `${(sourceOpen.value ? rightWidth.value : 0) + CAPSULE_INSET}px`,
+)
 </script>
 
 <template>
@@ -239,10 +345,11 @@ const {
     v-model:left-collapsed="leftCollapsed"
     v-model:usage-open="usageOpen"
     v-model:admin-open="adminOpen"
+    :is-admin="isAdmin"
     :subject="subject"
+    :email="email"
     :permissions="permissions"
     :on-sign-out="onSignOut"
-    :debug-export-on="debugExportOn"
     :left-width="leftWidth"
     :right-width="rightWidth"
     :source-open="sourceOpen"
@@ -261,7 +368,6 @@ const {
     @choose="chooseConversation"
     @archive="toggleArchive"
     @remove="removeChat"
-    @resize-right="(w) => setWidth('right', w)"
     @open-document="openBrowsedDocument"
     @add-work="addWorkFromSidebar"
     @exclude-work="stagePlanExclusion"
@@ -277,21 +383,22 @@ const {
           ? { '--continue-overlay-right': `${sideWidth('right')}px` }
           : undefined"
       >
-      <p v-if="loadError" role="alert" class="text-destructive px-4 pt-3 text-sm">
+      <p v-if="loadError" role="alert" class="text-destructive px-4 pt-3 text-sm" :style="chatPadStyle">
         {{ loadError }}
       </p>
       <!-- The question the thread answers, as a header rather than a sticky turn. It is
            outside the scroll box, so it is on screen from the first pixel of the report
            instead of only once the reader scrolls to the message that asked it. -->
-      <PinnedQuestion
-        v-if="pinnedQuestion !== ''"
-        :question="pinnedQuestion"
-        :citations="conversationSources"
-        :method="pinnedQuestionMethod"
-        :collapsed="questionCollapsed"
-        @update:collapsed="questionCollapsed = $event"
-        @show-sources="sourcesOpen = true"
-      />
+      <div v-if="pinnedQuestion !== ''" :style="chatPadStyle">
+        <PinnedQuestion
+          :question="pinnedQuestion"
+          :citations="conversationSources"
+          :method="pinnedQuestionMethod"
+          :collapsed="questionCollapsed"
+          @update:collapsed="questionCollapsed = $event"
+          @show-sources="sourcesOpen = true"
+        />
+      </div>
       <div class="relative min-h-0 flex-1">
         <!-- A thin progress track pins to the transcript's top edge while a plan or
              report reveals, so the reader can see how much reveal is left before the
@@ -317,7 +424,7 @@ const {
         <div
           v-if="!transcriptAtTop && !transcriptAtHead"
           aria-hidden="true"
-          class="plan-scroll-fade-down pointer-events-none absolute inset-x-0 top-0 z-10 h-16"
+          class="plan-scroll-fade-down pointer-events-none absolute inset-x-0 top-0 z-10 h-8"
           data-testid="transcript-fade-top"
         />
         <!-- A thread opens at its newest turn, instantly-ish; the empty state does not
@@ -327,8 +434,9 @@ const {
              it into place. A boolean: the component's runtime prop is `Object | Boolean`
              even though its types also allow the string `"instant"`, so the string warns
              in the console and is not worth carrying. -->
+        <div class="relative flex min-h-0 h-full flex-1">
         <Conversation
-          class="min-h-0 h-full flex-1"
+          class="min-h-0 h-full min-w-0 flex-1"
           :initial="messages.length !== 0"
           resize="instant"
         >
@@ -348,6 +456,10 @@ const {
                composer and everything below it while the reader watched. -->
           <div
             v-if="messages.length === 0 && startReady"
+            class="w-full"
+            :style="chatPadStyle"
+          >
+          <div
             class="mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-6xl items-center justify-center px-4 py-5"
           >
             <NewResearchSession
@@ -355,6 +467,7 @@ const {
               :counts="corpusCounts"
               :blurbs="methodBlurbs"
               :method="scopeMethod"
+              :selected-question="selectedExample"
               @stage="stageExample"
               @method="chooseExampleMethod"
             >
@@ -464,53 +577,42 @@ const {
               </template>
             </NewResearchSession>
           </div>
-          <ConversationContent v-else class="mx-auto w-full max-w-3xl">
-            <!-- The sequential top-down flow sits in the transcript scroll area, so completed
-                 phases scroll with history as the next phase opens below them. -->
-            <PhaseSection
-              v-if="flowStackVisible"
-              :phase="'reading'"
-              :job-id="researchJobId"
-              class="flex flex-col gap-2"
-              data-testid="research-flow-area"
-            >
-              <ResearchFlowStack
-                :state="planFinishing ? 'planning' : researchState || researchStatus"
-                :finished="flowFinished"
-                :total="flowSubQuestionTotal"
-                :questions="flowQuestions"
-                :plan="runningPlan"
-                :facts="researchFacts"
-                :revision="flowRevision"
-                :status-detail="planFinishing ? 'Writing the plan for review' : reportFinishing ? 'The report is ready — bringing it into view' : researchNarrationLive ? narration.detail.value : narrationDetailRaw"
-                :status-flavour="planFinishing ? 'Setting out the plan before it opens' : reportFinishing ? 'Opening the finished research report' : researchNarrationLive ? narration.flavour.value : narrationFlavour"
-                :passages="flowPassages"
-                :question="researchQuestion"
-                :report-finishing="reportFinishing"
-                :method="pinnedQuestionMethod"
+          </div>
+          <div v-else class="w-full" :style="chatPadStyle">
+          <ConversationContent class="mx-auto w-full max-w-[55rem]">
+            <ResearchFlowArea
+              v-if="flowStackVisible && flowSlot === 'start'"
+              v-bind="flowAreaProps"
+              @collapse-start="onFlowCollapseStart"
+              @phase-settled="onFlowPhaseSettled"
+              @plan-toggle="onFlowPlanToggle"
+            />
+            <template v-for="(message, index) in visibleMessages" :key="message.id || message.role + message.content">
+              <ResearchFlowArea
+                v-if="flowStackVisible && flowSlot === index"
+                v-bind="flowAreaProps"
                 @collapse-start="onFlowCollapseStart"
                 @phase-settled="onFlowPhaseSettled"
                 @plan-toggle="onFlowPlanToggle"
               />
-            </PhaseSection>
-            <template v-for="(message, index) in visibleMessages" :key="message.id || message.role + message.content">
               <!-- The promoted question lives in the header, not here, so it is not
                    printed twice. -->
               <Message
                 v-if="pinnedQuestionMessage === null || message !== pinnedQuestionMessage"
+                :id="turnStartJobs.get(message.id) ? `phase-${turnStartJobs.get(message.id)}-start` : undefined"
                 :from="message.role"
                 :data-turn-head="index === newestTurnHead ? 'true' : undefined"
                 :data-reveal-head="message.role === 'assistant' && shouldRevealTurn(message) ? 'true' : undefined"
               >
                 <div v-if="message.role === 'user'" class="flex flex-col items-end gap-1">
-                  <MessageContent>{{ message.content }}</MessageContent>
+                  <MessageContent><ContinuePrompt :content="message.content" /></MessageContent>
                 </div>
                 <div v-else class="flex min-w-0 flex-1 flex-col gap-2">
                   <!-- A plan turn and a report turn carry a payload the chat view
                        renders instead of prose, so the checkpoint and the report
                        read like the rest of the conversation. -->
                   <PhaseSection
-                    v-if="message.kind === 'research_plan' && message.payload && !((flowStackVisible || planFinishing) && message.payload.job_id === researchJobId)"
+                    v-if="message.payload && showResearchPlanTurn(message)"
                     :phase="'plan'"
                     :job-id="message.payload.job_id"
                     class="flex flex-col gap-2"
@@ -527,6 +629,7 @@ const {
                     :relations="message.payload.relations ?? []"
                     :glossary="message.payload.glossary ?? []"
                     :spent="planSpent(message.payload)"
+                    :collapsible="planSpent(message.payload)"
                     :failed="planStopped(message.payload)"
                     :locked="planLocked(message.payload)"
                     :pending-added="isActivePlan(message.payload) ? planStagedPendingAdded : []"
@@ -542,6 +645,7 @@ const {
                     @reveal-done="onRevealDone(message)"
                     @reveal-progress="(value: number) => onRevealProgress(message, value)"
                     @browse-works="openRightBrowseFor('plan')"
+                    @modify-section="openPlanModify"
                   />
                   </PhaseSection>
                   <template
@@ -559,8 +663,14 @@ const {
                     :citations="message.citations"
                     :content="message.content"
                     :continue-disabled="followUpAction === 'clarify'"
+                    :round="reportRound(message.payload.job_id)"
+                    :asked="askedBeforeReport(index)"
+                    :staged-aims="message.payload.job_id === latestReportJobId ? aims : []"
+                    :edited-questions="message.payload.job_id === latestReportJobId ? editedQuestions : undefined"
+                    :dismissed-questions="message.payload.job_id === latestReportJobId ? dismissedQuestions : undefined"
                     @open="openSource"
-                    @export="(kind) => runExport(message.payload!, kind)"
+                    @fullscreen="openSourceFullscreen"
+                    @show-sources="sourcesOpen = true"
                     @open-continue="openContinueFromReport"
                     @reveal-tick="onRevealTick(message)"
                     @reveal-done="onRevealDone(message)"
@@ -631,6 +741,8 @@ const {
                       :citations="message.citations"
                       :reveal="shouldRevealTurn(message)"
                       @open="openSource"
+                      @fullscreen="openSourceFullscreen"
+                      @show-sources="sourcesOpen = true"
                       @reveal-tick="onRevealTick(message)"
                       @reveal-done="onRevealDone(message)"
                     />
@@ -641,14 +753,34 @@ const {
                 </div>
               </Message>
             </template>
+            <ResearchFlowArea
+              v-if="flowStackVisible && flowSlot === 'end'"
+              v-bind="flowAreaProps"
+              @collapse-start="onFlowCollapseStart"
+              @phase-settled="onFlowPhaseSettled"
+              @plan-toggle="onFlowPlanToggle"
+            />
           </ConversationContent>
+          </div>
         </Conversation>
+        <TurnsNavigator
+          v-if="turnsRailVisible"
+          :turns="turns"
+          :left="turnsRailLeft"
+          @scroll-to="scrollToTurn"
+        />
+        <ExportRail
+          :job-id="latestReportJobId"
+          :right="exportRailRight"
+          @failed="(message) => raise(new Error(message), message)"
+        />
+        </div>
         <!-- Softens the last lines as they leave the scroll box. Stays inside
              the transcript, so the composer card is never under the fade. -->
         <div
           v-if="!transcriptAtBottom"
           aria-hidden="true"
-          class="plan-scroll-fade-up pointer-events-none absolute inset-x-0 bottom-0 z-10 h-16"
+          class="plan-scroll-fade-up pointer-events-none absolute inset-x-0 bottom-0 z-10 h-8"
           data-testid="transcript-fade-bottom"
         />
       </div>
@@ -659,10 +791,14 @@ const {
            composer while it is open, so that dock rises above the blur with the header. -->
       <div
         v-if="messages.length > 0"
-        class="relative mx-auto w-full max-w-3xl shrink-0 px-4 pb-4"
+        class="w-full shrink-0"
+        :style="chatPadStyle"
+      >
+      <div
+        class="relative mx-auto w-full max-w-[55rem] px-4 pt-1 pb-4"
         :class="dockOpen ? 'z-40' : 'z-20'"
-        :style="(continueSidebarOpen && dockOpen && dockContext === 'continue') || (dockOpen && dockContext === 'setup' && sourceOpen)
-          ? { '--continue-overlay-right': `${sourceOpen ? sideWidth('right') : 0}px` }
+        :style="dockOpen && sourceOpen && (dockContext === 'continue' || dockContext === 'setup')
+          ? { '--continue-overlay-right': `${sideWidth('right')}px` }
           : undefined"
         data-testid="composer-dock"
       >
@@ -733,6 +869,7 @@ const {
           :staged-exclusions="planStagedExcluded"
           :staged-focus-only="planStagedFocusOnly"
           :busy="streaming"
+          :focus-section="planModifySection"
           :reserve-right="sourceOpen && dockOpen && dockContext === 'plan' ? sideWidth('right') : 0"
           @start="(focus) => submitPlanResearch(activePlan!.payload!.job_id, (activePlan!.payload?.sub_questions ?? []).length, focus)"
           @modify="(change) => applyPlanChange(activePlan!.payload!.job_id, change)"
@@ -758,6 +895,8 @@ const {
             :sections="followUpReport?.sections ?? []"
             :contradictions="reportGaps"
             :open-questions="stillOpen"
+            :edited-questions="editedQuestions"
+            :dismissed-questions="dismissedQuestions"
             :aims="aims"
             :citations="reportCitations"
             :focus-works="focusWorks"
@@ -766,6 +905,8 @@ const {
             :disabled="continueDockDisabled"
             disabled-tip="Clarify only asks a question about the report; switch to Research more to choose aims or focus works"
             :reserve-right="sourceOpen && dockOpen && dockContext === 'continue' && continueSidebarOpen ? sideWidth('right') : 0"
+            :continue-target="continueTarget"
+            @edit-question="editOpenQuestion"
             @update:aims="aims = $event"
             @remove-work="removeFocusWork"
             @browse-works="openRightBrowseFor('continue')"
@@ -862,26 +1003,6 @@ const {
                       </TooltipContent>
                     </Tooltip>
                   </div>
-                  <!-- Absent until there is more than one report: compiling a single one
-                       would only add a copy of it. -->
-                  <Tooltip v-if="compileState > 1">
-                    <TooltipTrigger as-child>
-                      <span class="inline-flex" data-testid="compile-thread-trigger">
-                        <button
-                          type="button"
-                          :class="[actionPill, 'rounded-full border border-border hover:bg-muted disabled:pointer-events-none disabled:opacity-50']"
-                          :disabled="compiling || streaming"
-                          data-testid="compile-thread"
-                          @click="compileThread"
-                        >
-                          {{ compiling ? 'Compiling…' : `Compile all ${compileState} reports` }}
-                        </button>
-                      </span>
-                    </TooltipTrigger>
-                    <TooltipContent class="max-w-64" data-testid="compile-thread-tip">
-                      One document, every report in this thread, one shared source list. No new reading and no model call.
-                    </TooltipContent>
-                  </Tooltip>
                 </TooltipProvider>
               </div>
               <PromptInputSubmit
@@ -915,6 +1036,7 @@ const {
           @cancel="confirmCancelResearch = false"
         />
       </div>
+      </div>
     </section>
       <ConfirmDialog
         :open="resumeChoiceOpen"
@@ -944,9 +1066,11 @@ const {
     <!-- The thread's one source list, opened by the button under the pinned question. -->
     <SourcesModal
       :citations="conversationSources"
+      :question="pinnedQuestion"
       :open="sourcesOpen"
       @update:open="sourcesOpen = $event"
       @open-source="openSource"
+      @open-source-fullscreen="openSourceFullscreen"
     />
   </ChatChrome>
 </template>

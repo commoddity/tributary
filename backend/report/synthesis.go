@@ -33,26 +33,33 @@ func Combine(turns []Turn) Report {
 	if len(turns) == 0 {
 		return Report{}
 	}
-	out := Report{Question: "Every report in this thread"}
+	out := Report{Question: "Compiled report"}
 	seen := make(map[int]bool)
 	for i, part := range turns {
-		heading := fmt.Sprintf("Turn %d — %s", i+1, strings.TrimSpace(part.Question))
-		if body := strings.TrimSpace(part.Summary); body != "" {
-			out.Sections = append(out.Sections, Section{Title: heading, Blocks: []Block{{Text: body}}})
+		heading := strings.TrimSpace(part.Question)
+		if heading == "" {
+			heading = fmt.Sprintf("Question %d", i+1)
 		}
+		chapter := Section{Title: heading, Level: 1}
+		if body := strings.TrimSpace(part.Summary); body != "" {
+			chapter.Blocks = []Block{{Text: body}}
+		}
+		out.Sections = append(out.Sections, chapter)
 		for _, section := range part.Sections {
 			out.Sections = append(out.Sections, Section{
 				ID:     section.ID,
 				Kind:   section.Kind,
-				Title:  fmt.Sprintf("Turn %d · %s", i+1, section.Title),
+				Title:  section.Title,
 				Lens:   section.Lens,
 				Blocks: section.Blocks,
+				Level:  2,
 			})
 		}
 		if len(part.Synthesis) > 0 {
 			out.Sections = append(out.Sections, Section{
-				Title:  fmt.Sprintf("Turn %d · Synthesis", i+1),
+				Title:  "Synthesis",
 				Blocks: part.Synthesis,
+				Level:  2,
 			})
 		}
 		for _, src := range part.Sources {
@@ -82,8 +89,8 @@ func combineSummary(turns int) string {
 		return ""
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "This is every report in this thread, compiled in the order it was written: %d turns sharing one source list. ", turns)
-	b.WriteString("Nothing here is new. Each turn's findings and citations are the ones it reported, and a question a turn could not settle stays open below.")
+	fmt.Fprintf(&b, "This document collects %d answers written one after another, in the order they were produced, under one shared source list. ", turns)
+	b.WriteString("Nothing here is new: every finding and citation is the one its own answer reported, and a question an answer could not settle stays open at the end.")
 	return b.String()
 }
 

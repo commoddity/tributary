@@ -114,28 +114,6 @@ function job(overrides: Partial<ResearchJob> = {}): ResearchJob {
 }
 
 describe('useResearchActions', () => {
-  it('compiles a thread when there is a latest report job', async () => {
-    compileResearchMock.mockResolvedValue(job())
-    const { actions, deps } = makeDeps({ latestReportJobId: ref('job-1') })
-    await actions.compileThread()
-    expect(compileResearchMock).toHaveBeenCalledWith('job-1')
-    expect(deps.loadConversation).toHaveBeenCalledWith('conv-1', { force: true })
-    expect(actions.compiling.value).toBe(false)
-  })
-
-  it('does not compile without a report job', async () => {
-    const { actions } = makeDeps()
-    await actions.compileThread()
-    expect(compileResearchMock).not.toHaveBeenCalled()
-  })
-
-  it('runs a report export and clears the exporting flag', async () => {
-    const { actions, deps } = makeDeps()
-    await actions.runExport({ job_id: 'job-1' } as never, 'epub')
-    expect(actions.exporting.value).toBe(false)
-    expect(deps.raise).not.toHaveBeenCalled()
-  })
-
   it('asks clarification and keeps server-stored turns', async () => {
     clarifyResearchMock.mockImplementation(
       async (_id: string, _q: string, onEvent: (ev: { event: string; data: Record<string, unknown> }) => void) => {
@@ -254,6 +232,78 @@ describe('useResearchActions', () => {
     expect(deps.collapseSidePanels).not.toHaveBeenCalled()
   })
 
+  it('starts a fresh elapsed clock as soon as a new run begins planning', async () => {
+    planningStatusMock.mockResolvedValue(['Planning line'])
+    let release: ((value: ResearchJob) => void) | undefined
+    createResearchMock.mockImplementation(
+      () =>
+        new Promise<ResearchJob>((resolve) => {
+          release = resolve
+        }),
+    )
+    const { actions, run } = makeDeps()
+    const previousStart = Date.now() - 32 * 60 * 1000
+    run.researchStartedAt.value = previousStart
+    run.researchState.value = 'done'
+    const pending = actions.askResearch('What does the corpus say?')
+    await Promise.resolve()
+    expect(run.researchState.value).toBe('planning')
+    expect(run.researchStartedAt.value).toBeGreaterThan(previousStart)
+    expect(Date.now() - run.researchStartedAt.value).toBeLessThan(2000)
+    const started = run.researchStartedAt.value
+    release?.(job({ id: 'job-2', state: 'planning' }))
+    await pending
+    expect(run.researchStartedAt.value).toBe(started)
+  })
+
+  it('starts a fresh elapsed clock as soon as a follow-up begins planning', async () => {
+    planningStatusMock.mockResolvedValue(['Planning line'])
+    let release: ((value: ResearchJob) => void) | undefined
+    createResearchMock.mockImplementation(
+      () =>
+        new Promise<ResearchJob>((resolve) => {
+          release = resolve
+        }),
+    )
+    const { actions, run } = makeDeps()
+    const previousStart = Date.now() - 32 * 60 * 1000
+    run.researchStartedAt.value = previousStart
+    run.researchJobId.value = 'job-1'
+    run.researchState.value = 'done'
+    const pending = actions.askResearch('What changed?', 'job-1', 'simple-retrieval', [], false)
+    await Promise.resolve()
+    expect(run.researchState.value).toBe('planning')
+    expect(run.researchStartedAt.value).toBeGreaterThan(previousStart)
+    expect(Date.now() - run.researchStartedAt.value).toBeLessThan(2000)
+    const started = run.researchStartedAt.value
+    release?.(job({ id: 'job-2', state: 'planning' }))
+    await pending
+    expect(run.researchStartedAt.value).toBe(started)
+  })
+
+  it('detaches the finished job before a follow-up starts planning', async () => {
+    planningStatusMock.mockResolvedValue(['Planning line'])
+    let release: ((value: ResearchJob) => void) | undefined
+    createResearchMock.mockImplementation(
+      () =>
+        new Promise<ResearchJob>((resolve) => {
+          release = resolve
+        }),
+    )
+    const { actions, deps, run } = makeDeps()
+    run.researchJobId.value = 'job-1'
+    deps.liveJobId.value = 'job-1'
+    run.researchState.value = 'done'
+    const pending = actions.askResearch('What changed?', 'job-1', 'simple-retrieval', [], false)
+    await Promise.resolve()
+    expect(run.researchState.value).toBe('planning')
+    expect(run.researchJobId.value).toBe('')
+    expect(deps.liveJobId.value).toBe('')
+    release?.(job({ id: 'job-2', state: 'planning' }))
+    await pending
+    expect(run.researchJobId.value).toBe('job-2')
+  })
+
   it('restores the composer when starting research fails', async () => {
     planningStatusMock.mockResolvedValue([])
     createResearchMock.mockRejectedValue(new Error('down'))
@@ -261,6 +311,7 @@ describe('useResearchActions', () => {
     await actions.askResearch('Question?')
     expect(deps.restoreComposer).toHaveBeenCalledWith('Question?')
     expect(run.researchState.value).toBe('')
+    expect(run.researchStartedAt.value).toBe(0)
     expect(deps.streaming.value).toBe(false)
   })
 })

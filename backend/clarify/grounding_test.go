@@ -135,6 +135,29 @@ func TestVagueContradictionSubjectAndSameEvidence(t *testing.T) {
 	}
 }
 
+func TestReportedContradictionClaim(t *testing.T) {
+	tests := []struct {
+		name    string
+		claim   string
+		authors []string
+		want    bool
+	}{
+		{name: "reports another author's view", claim: "A. Commentator reports B. Author's view that the river rose.", authors: []string{"A. Commentator"}, want: true},
+		{name: "according to another author", claim: "According to B. Author, the river rose.", authors: []string{"A. Commentator"}, want: true},
+		{name: "named view of someone else", claim: "In B. Author's view the river rose.", authors: []string{"A. Commentator"}, want: true},
+		{name: "cited author asserts", claim: "A. Commentator argues that the river rose.", authors: []string{"A. Commentator"}, want: false},
+		{name: "plain claim", claim: "The river rose.", authors: []string{"A. Commentator"}, want: false},
+		{name: "cited author's own view", claim: "In A. Commentator's view the river rose.", authors: []string{"A. Commentator"}, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := ReportedContradictionClaim(tt.claim, tt.authors); got != tt.want {
+				t.Fatalf("ReportedContradictionClaim(%q) = %v, want %v", tt.claim, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestFormatPassagesLabelsSiblingChunks(t *testing.T) {
 	ps := []Passage{
 		{Number: 1, DocumentID: 7, Title: "One", Text: "First passage."},

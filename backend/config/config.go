@@ -121,7 +121,6 @@ type Config struct {
 	ResearchTemperature      *float64
 	ResearchWriterThinking   string
 	ResearchReviewerThinking string
-	DebugResearchExport      bool
 
 	WebAuth WebAuthConfig
 
@@ -154,7 +153,6 @@ var allowed = map[string][]string{
 	"reading":  {"transcript_pad"},
 	"chat":     {"context_budget_tokens", "min_passages"},
 	"research": {"method_dirs", "job_budget_usd", "lease_ttl", "gap_round_cap", "rewrite_round_cap", "rerank", "temperature", "writer_thinking", "reviewer_thinking"},
-	"debug":    {"research_export"},
 	"links":    {"deny_hosts"},
 	"display":  {"full_text", "quote_words"},
 	"rerank":   {"provider", "model", "base_url", "timeout", "max_doc_tokens", "max_query_tokens", "instruction"},
@@ -216,7 +214,6 @@ var defaults = map[string]string{
 	"research.temperature":         "",
 	"research.writer_thinking":     "on",
 	"research.reviewer_thinking":   "on",
-	"debug.research_export":        "false",
 	"reading.transcript_pad":       "120s",
 	"links.deny_hosts":             "",
 	"display.full_text":            string(policy.QuotesOnly),
@@ -449,9 +446,6 @@ func load(path string, environ []string) (Config, error) {
 		return Config{}, err
 	}
 	if err := loadResearch(&cfg, values); err != nil {
-		return Config{}, err
-	}
-	if err := loadDebug(&cfg, values); err != nil {
 		return Config{}, err
 	}
 	if err := loadDisplay(&cfg, values); err != nil {
@@ -844,15 +838,6 @@ func methodDirs(raw string) ([]string, error) {
 		return nil, fmt.Errorf("config: invalid research.method_dirs")
 	}
 	return out, nil
-}
-
-func loadDebug(cfg *Config, values map[string]string) error {
-	export, err := strconv.ParseBool(values["debug.research_export"])
-	if err != nil {
-		return fmt.Errorf("config: invalid debug.research_export")
-	}
-	cfg.DebugResearchExport = export
-	return nil
 }
 
 func loadLinks(cfg *Config, values map[string]string) error {

@@ -5,9 +5,6 @@ import { APIError, addFavourite, listFavourites, removeFavourite } from '@/lib/a
 const ids = ref<Set<number>>(new Set())
 const busy = ref(false)
 const error = ref('')
-/** The document whose removal is waiting for confirmation, shared by every star. */
-const pendingRemove = ref<{ id: number; title: string } | null>(null)
-
 let loaded = false
 
 async function refresh() {
@@ -24,44 +21,25 @@ function isFavourite(id: number | null | undefined): boolean {
   return id != null && ids.value.has(id)
 }
 
-async function toggle(id: number | null | undefined, title = '') {
+async function toggle(id: number | null | undefined, _title = '') {
   if (id == null || busy.value) return
-  if (ids.value.has(id)) {
-    pendingRemove.value = { id, title }
-    return
-  }
+  const removing = ids.value.has(id)
   busy.value = true
   error.value = ''
   try {
-    await addFavourite(id)
-    ids.value.add(id)
+    if (removing) {
+      await removeFavourite(id)
+      ids.value.delete(id)
+    } else {
+      await addFavourite(id)
+      ids.value.add(id)
+    }
     ids.value = new Set(ids.value)
   } catch (err) {
     error.value = err instanceof APIError ? err.message : 'Could not update favourites.'
   } finally {
     busy.value = false
   }
-}
-
-async function confirmRemove() {
-  const pending = pendingRemove.value
-  pendingRemove.value = null
-  if (pending == null || busy.value) return
-  busy.value = true
-  error.value = ''
-  try {
-    await removeFavourite(pending.id)
-    ids.value.delete(pending.id)
-    ids.value = new Set(ids.value)
-  } catch (err) {
-    error.value = err instanceof APIError ? err.message : 'Could not update favourites.'
-  } finally {
-    busy.value = false
-  }
-}
-
-function cancelRemove() {
-  pendingRemove.value = null
 }
 
 /** Drop an id locally after another component already removed it server-side. */
@@ -87,8 +65,5 @@ export function useFavourites(documentId?: () => number | null) {
     toggle,
     refresh,
     forget,
-    pendingRemove,
-    confirmRemove,
-    cancelRemove,
   }
 }

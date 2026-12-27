@@ -135,6 +135,12 @@ func newEvidenceMem() *evidenceMem {
 }
 
 func (m *evidenceMem) SaveEvidence(_ context.Context, _ uuid.UUID, e store.Evidence) error {
+	for i, row := range m.saved {
+		if row.SubQuestion == e.SubQuestion && row.ChunkID == e.ChunkID {
+			m.saved[i] = e
+			return nil
+		}
+	}
 	m.saved = append(m.saved, e)
 	return nil
 }
@@ -150,7 +156,11 @@ func (m *evidenceMem) CountEvidence(context.Context, uuid.UUID) (int, error) {
 	return len(m.saved), nil
 }
 func (m *evidenceMem) ListEvidence(context.Context, uuid.UUID) ([]store.EvidenceRow, error) {
-	return nil, nil
+	out := make([]store.EvidenceRow, len(m.saved))
+	for i, e := range m.saved {
+		out[i] = store.EvidenceRow(e)
+	}
+	return out, nil
 }
 
 func uuidMust(t *testing.T) uuid.UUID {

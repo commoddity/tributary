@@ -5,7 +5,6 @@ import { SearchIcon } from '@lucide/vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import DocumentCard from '@/components/DocumentCard.vue'
 import DocumentSortSelect from '@/components/DocumentSortSelect.vue'
-import FavouriteRemovePrompt from '@/components/FavouriteRemovePrompt.vue'
 import Loader from '@/components/ai-elements/loader/Loader.vue'
 import { restoreBrowseState, useBrowseState, type BrowseKind } from '@/composables/useBrowseState'
 import { APIError, listDocuments, type BrowseDocument } from '@/lib/api'
@@ -295,7 +294,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col" data-testid="browse-panel">
+  <div class="flex min-h-0 min-w-0 max-w-full flex-1 flex-col overflow-x-hidden" data-testid="browse-panel">
     <!-- Sticky filter header: only the card list scrolls beneath it. -->
     <div
       class="bg-background sticky top-0 z-10 flex shrink-0 flex-col gap-2 border-b px-4 pt-3 pb-2 shadow-[0_4px_8px_-6px_rgba(0,0,0,0.35)]"
@@ -412,10 +411,9 @@ onBeforeUnmount(() => {
           the active plan, follow-up, or setup; staged works turn green and appear immediately.
         </template>
       </div>
-      <FavouriteRemovePrompt />
     </div>
 
-    <div class="min-h-0 flex-1 overflow-y-auto px-4 py-3" data-testid="browse-scroll">
+    <div class="min-h-0 min-w-0 max-w-full flex-1 overflow-x-hidden overflow-y-auto px-4 py-3" data-testid="browse-scroll">
       <p v-if="error" role="alert" class="text-xs text-red-600">{{ error }}</p>
 
       <div class="flex flex-col gap-3" data-testid="browse-list">

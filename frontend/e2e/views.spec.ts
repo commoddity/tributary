@@ -276,6 +276,22 @@ async function fulfill(route: Route) {
         }),
       )
       return
+    case '/v1/documents/101/content':
+      await route.fulfill(
+        json({
+          document_id: 101,
+          section: null,
+          offset: 0,
+          text: Array.from({ length: 40 }, (_, index) =>
+            index === 8
+              ? 'A passage from the book.'
+              : `Surrounding sentence ${index + 1} keeps the citation popup passage long enough to scroll.`,
+          ).join(' '),
+          truncated: false,
+          deep_link: '',
+        }),
+      )
+      return
   }
   await route.fulfill(json({}))
 }
@@ -354,9 +370,10 @@ test('a simple-retrieval answer draws books and articles lists with links and ci
   await expect(view.getByTestId('simple-group-heading')).toHaveText(['Books', 'Articles'])
   await expect(view.getByTestId('simple-item')).toHaveCount(2)
 
-  const bookTitle = view.getByTestId('simple-group-books').getByTestId('simple-item-title')
-  await expect(bookTitle).toHaveText('A Study')
-  await expect(bookTitle).toHaveAttribute('href', /^\/read\/101/)
+  const bookCard = view.getByTestId('simple-group-books').getByTestId('simple-item-card')
+  await expect(bookCard.getByTestId('simple-item-title')).toHaveText('A Study')
+  await bookCard.getByTestId('simple-item-context').click()
+  await expect(page.locator('aside[aria-label="Source"]')).toBeVisible()
   const canonical = view.getByTestId('simple-group-books').getByTestId('simple-item-canonical')
   await expect(canonical).toHaveAttribute('href', 'https://example.test/study')
   await expect(canonical).toHaveAttribute('target', '_blank')
@@ -367,6 +384,31 @@ test('a simple-retrieval answer draws books and articles lists with links and ci
   await expect(view.getByTestId('simple-item-explanation').first()).toContainText('One explains the river')
   const chips = view.locator('button[aria-label^="Citation "]')
   await expect(chips).toHaveCount(2)
+  await page.setViewportSize({ width: 1280, height: 560 })
   await chips.first().click()
-  await expect(page.getByTestId('citation-passage')).toBeVisible()
+  const passage = page.getByTestId('citation-passage')
+  await expect(passage).toBeVisible()
+  await expect(page.getByTestId('citation-header')).toBeVisible()
+  await expect(page.getByTestId('citation-actions')).toBeVisible()
+  const layout = await page.evaluate(() => {
+    const header = document.querySelector('[data-testid="citation-header"]') as HTMLElement
+    const actions = document.querySelector('[data-testid="citation-actions"]') as HTMLElement
+    const region = document.querySelector('[data-testid="citation-passage"]') as HTMLElement
+    const headerBox = header.getBoundingClientRect()
+    const actionsBox = actions.getBoundingClientRect()
+    const passageBox = region.getBoundingClientRect()
+    return {
+      headerHeight: headerBox.height,
+      actionsHeight: actionsBox.height,
+      actionsBottom: actionsBox.bottom,
+      passageTop: passageBox.top,
+      overflowY: getComputedStyle(region).overflowY,
+      canScroll: region.scrollHeight > region.clientHeight,
+    }
+  })
+  expect(layout.headerHeight).toBeGreaterThan(40)
+  expect(layout.actionsHeight).toBeGreaterThan(20)
+  expect(layout.passageTop).toBeGreaterThanOrEqual(layout.actionsBottom)
+  expect(layout.overflowY).toBe('auto')
+  expect(layout.canScroll).toBe(true)
 })

@@ -2,10 +2,10 @@
 import { computed, provide } from 'vue'
 
 import { MessageResponse } from '@/components/ai-elements/message'
-import CitationMark from '@/components/CitationMark.vue'
+import ContradictionPairs from '@/components/ContradictionPairs.vue'
 import SectionHeading from '@/components/SectionHeading.vue'
 import type { CitationPayload, ResearchTurnPayload } from '@/lib/api'
-import { citationContextKey, citeHref, type CitationContext } from '@/lib/citation-context'
+import { citationContextKey, type CitationContext } from '@/lib/citation-context'
 import { linkCitationMarkers } from '@/lib/citation-markdown'
 import {
   groupByWork,
@@ -22,6 +22,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   open: [citation: CitationPayload]
+  fullscreen: [citation: CitationPayload]
 }>()
 
 const context: CitationContext = {
@@ -29,6 +30,7 @@ const context: CitationContext = {
     return props.citations
   },
   open: (citation) => emit('open', citation),
+  fullscreen: (citation) => emit('fullscreen', citation),
 }
 provide(citationContextKey, context)
 
@@ -41,10 +43,17 @@ const placement = computed(() =>
   ),
 )
 
-const openQuestions = computed(() => props.payload.open_questions ?? [])
-
 function disagreementsOf(column: WorkColumn) {
   return placement.value.byWork.get(column.work) ?? []
+}
+
+function contradictionsOf(column: WorkColumn) {
+  return disagreementsOf(column).flatMap((item) => {
+    const match = (props.payload.contradictions ?? []).find(
+      (pair) => pair.evidence_a === item.evidence && pair.evidence_b === item.otherEvidence,
+    )
+    return match ? [match] : []
+  })
 }
 
 /** Renders one section's paragraphs as markdown with its citation markers live. */
@@ -101,78 +110,19 @@ function titleOf(column: WorkColumn, section: ReportSection): string {
           </div>
         </div>
 
-        <ul
-          v-if="disagreementsOf(column).length > 0"
-          class="border-border mt-4 flex flex-col gap-2 border-t pt-3 text-sm"
+        <div
+          v-if="contradictionsOf(column).length > 0"
+          class="border-border mt-4 border-t pt-3 text-sm"
+          data-testid="comparison-disagreement"
         >
-          <li
-            v-for="(item, index) in disagreementsOf(column)"
-            :key="index"
-            data-testid="comparison-disagreement"
-            class="min-w-0"
-          >
-            <span class="text-muted-foreground block text-xs italic">
-              Where {{ column.work }} and {{ item.otherWork || 'an unnamed work' }} part:
-            </span>
-            <span class="block"
-              >{{ item.claim }}<CitationMark
-                v-for="n in item.evidenceNumbers"
-                :key="`a-${n}`"
-                :href="citeHref(n)"
-            /></span>
-            <span class="block">
-              {{ item.otherWork || 'That work' }} holds: {{ item.otherClaim
-              }}<CitationMark
-                v-for="n in item.otherEvidenceNumbers"
-                :key="`b-${n}`"
-                :href="citeHref(n)"
-              />
-            </span>
-            <span v-if="item.note" class="text-muted-foreground block text-xs italic">
-              {{ item.note }}
-            </span>
-          </li>
-        </ul>
+          <ContradictionPairs
+            :contradictions="contradictionsOf(column)"
+            :citations="citations"
+            @open="(citation: CitationPayload) => emit('open', citation)"
+            @fullscreen="(citation: CitationPayload) => emit('fullscreen', citation)"
+          />
+        </div>
       </section>
     </div>
-
-    <!-- A pair naming no work still has to be readable. It is printed here rather
-         than under a work, because filing it under one would attribute a claim
-         that work may never make. -->
-    <SectionHeading
-      v-if="placement.unplaced.length > 0"
-      title="Where the sources disagree"
-      note="Left open on purpose. These two sides could not be matched to a work in the comparison."
-    >
-      <ul
-        class="mt-2 flex flex-col gap-2 text-sm"
-        data-testid="comparison-unplaced-disagreements"
-      >
-        <li v-for="(item, index) in placement.unplaced" :key="index">
-          <span>{{ item.claim }}</span>
-          <CitationMark v-for="n in item.evidenceNumbers" :key="`a-${n}`" :href="citeHref(n)" />
-          <span> — against: {{ item.otherClaim }}</span>
-          <CitationMark
-            v-for="n in item.otherEvidenceNumbers"
-            :key="`b-${n}`"
-            :href="citeHref(n)"
-          />
-          <span v-if="item.note" class="text-muted-foreground block text-xs italic">{{ item.note }}</span>
-        </li>
-      </ul>
-    </SectionHeading>
-
-    <SectionHeading
-      v-if="openQuestions.length > 0"
-      title="Still open"
-      note="Questions this comparison could not settle with the works it read."
-      data-testid="comparison-open-questions-heading"
-    >
-      <ul class="mt-2 flex flex-col gap-1.5 text-sm" data-testid="comparison-open-questions">
-        <li v-for="(question, index) in openQuestions" :key="index">
-          {{ question }}
-        </li>
-      </ul>
-    </SectionHeading>
   </div>
 </template>

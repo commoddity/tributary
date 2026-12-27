@@ -21,6 +21,7 @@ func turn(question, summary string, numbers ...int) Turn {
 // A continuation must say it continues, and which report it extends.
 func TestAContinuationSaysWhatItExtends(t *testing.T) {
 	r := sample()
+	r.Question = "Please address these open questions:\n- Where does the money go?"
 	r.Continues = &Continuation{
 		Question: "Where does the mechanism sit?",
 		Summary:  "It sits in unequal exchange [3], not in finance capital.",
@@ -32,8 +33,14 @@ func TestAContinuationSaysWhatItExtends(t *testing.T) {
 	if !strings.Contains(preamble, "Where does the mechanism sit?") {
 		t.Fatalf("preamble does not name the earlier question: %q", preamble)
 	}
+	if !strings.Contains(preamble, "\n- ") {
+		t.Fatalf("preamble is not a bullet list: %q", preamble)
+	}
 	if !strings.Contains(preamble, "unequal exchange") {
 		t.Fatalf("preamble does not say what the earlier report concluded: %q", preamble)
+	}
+	if !strings.Contains(preamble, "Where does the money go?") {
+		t.Fatalf("preamble does not name the follow-up question: %q", preamble)
 	}
 	if strings.Contains(preamble, "[3]") {
 		t.Fatalf("the parent's marker leaked into the preamble: %q", preamble)
@@ -49,7 +56,7 @@ func TestAFirstReportHasNoPreamble(t *testing.T) {
 func TestAContinuationIsHeadedAsOne(t *testing.T) {
 	r := sample()
 	r.Continues = &Continuation{Question: "An earlier question?"}
-	if !strings.HasPrefix(r.Heading(), "Continuation: ") {
+	if !strings.HasPrefix(r.Heading(), "Continued: ") {
 		t.Fatalf("heading = %q", r.Heading())
 	}
 	md := r.Markdown()
@@ -102,9 +109,9 @@ func TestCombineKeepsEveryClaimAndMergesTheSources(t *testing.T) {
 	for _, want := range []string{
 		"Prices are the mechanism [1].",
 		"It is a different claim [1][2].",
-		"Turn 1 — Where does the mechanism sit?",
-		"Turn 2 — And what about finance capital?",
-		"2 turns sharing one source list",
+		"Where does the mechanism sit?",
+		"And what about finance capital?",
+		"This document collects 2 answers",
 	} {
 		if !strings.Contains(md, want) {
 			t.Fatalf("compiled markdown is missing %q:\n%s", want, md)
@@ -154,7 +161,7 @@ func TestCombineOfOneTurnHasNoCompileSummary(t *testing.T) {
 	if combined.Summary != "" {
 		t.Fatalf("a single-turn compile announced itself: %q", combined.Summary)
 	}
-	if combined.Question != "Every report in this thread" {
+	if combined.Question != "Compiled report" {
 		t.Fatalf("question = %q", combined.Question)
 	}
 }
@@ -184,5 +191,115 @@ func TestCompileIdentifierIsStable(t *testing.T) {
 	combined.GeneratedAt = when
 	if got := combined.Identifier(); !strings.HasPrefix(got, "urn:uuid:") {
 		t.Fatalf("identifier = %q", got)
+	}
+}
+
+func TestCombineGivesEachTurnAChapter(t *testing.T) {
+	turns := []Turn{
+		{
+			Question: "Where does the mechanism sit?",
+			Summary:  "It sits in unequal exchange [1].",
+			Sections: []Section{{Title: "Unequal exchange", Blocks: []Block{
+				{Text: "Prices are the mechanism [1].", Footnotes: []int{1}},
+			}}},
+			Sources: []Source{{ChunkID: 11, DocumentID: 7, Title: "River Notes", Quote: "Prices.", N: 1}},
+		},
+		{
+			Question: "And what about finance capital?",
+			Summary:  "Finance capital is not the mechanism [1].",
+			Sections: []Section{{Title: "Finance capital", Blocks: []Block{
+				{Text: "It is a different claim [1].", Footnotes: []int{1}},
+			}}},
+			Sources: []Source{{ChunkID: 11, DocumentID: 7, Title: "River Notes", Quote: "Prices.", N: 1}},
+		},
+	}
+	combined := Combine(turns)
+
+	var chapters []Section
+	for _, section := range combined.Sections {
+		if section.Level == 1 {
+			chapters = append(chapters, section)
+		}
+	}
+	if len(chapters) != 2 {
+		t.Fatalf("chapters = %d, want one per turn: %+v", len(chapters), combined.Sections)
+	}
+	if chapters[0].Title != "Where does the mechanism sit?" {
+		t.Fatalf("first chapter = %q, want the question it answers", chapters[0].Title)
+	}
+	for _, section := range combined.Sections {
+		if section.Level == 0 {
+			t.Fatalf("section %q has no level, so it would print beside its chapter", section.Title)
+		}
+	}
+
+	md := combined.Markdown()
+	for _, want := range []string{
+		"## Where does the mechanism sit?",
+		"### Unequal exchange",
+		"## And what about finance capital?",
+		"### Finance capital",
+	} {
+		if !strings.Contains(md, want) {
+			t.Fatalf("combined markdown is missing %q:\n%s", want, md)
+		}
+	}
+	if strings.Contains(md, "Turn 1") || strings.Contains(md, "Turn 2") {
+		t.Fatalf("the document still says \"turn\":\n%s", md)
+	}
+
+	page := combined.PrintHTML()
+	for _, want := range []string{"<h2", "Where does the mechanism sit?", "<h3", "Unequal exchange"} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("print page is missing %q", want)
+		}
+	}
+
+	if len(combined.Sources) != 1 {
+		t.Fatalf("sources = %d, want one shared entry for one passage", len(combined.Sources))
+	}
+}
+
+func TestACombinedReportOpensWithATitleAndItsSummary(t *testing.T) {
+	turns := []Turn{
+		{Question: "Where does the mechanism sit?", Summary: "In unequal exchange [1].", Sources: []Source{
+			{ChunkID: 11, DocumentID: 7, Title: "River Notes", Quote: "Prices.", N: 1},
+		}},
+		{Question: "And finance capital?", Summary: "It is not the mechanism [1].", Sources: []Source{
+			{ChunkID: 11, DocumentID: 7, Title: "River Notes", Quote: "Prices.", N: 1},
+		}},
+	}
+	combined := Combine(turns)
+	md := combined.Markdown()
+
+	titleAt := strings.Index(md, "# Compiled report")
+	summaryAt := strings.Index(md, "This document collects 2 answers")
+	firstChapter := strings.Index(md, "## Where does the mechanism sit?")
+	if titleAt < 0 || summaryAt < 0 || firstChapter < 0 {
+		t.Fatalf("combined markdown lacks a title, summary or chapter:\n%s", md)
+	}
+	if titleAt >= summaryAt || summaryAt >= firstChapter {
+		t.Fatalf("order is title=%d summary=%d chapter=%d, want title then summary then chapters", titleAt, summaryAt, firstChapter)
+	}
+	if strings.Contains(md, "turn") {
+		t.Fatalf("the document still says \"turn\":\n%s", md)
+	}
+}
+
+func TestACombinedReportPrintsTheGlossaryBeforeSources(t *testing.T) {
+	combined := Combine([]Turn{{
+		Question: "How did the term change?",
+		Glossary: []GlossaryEntry{{Term: "Swadeshi", Definition: "A boycott of foreign goods."}},
+		Sources:  []Source{{ChunkID: 11, DocumentID: 7, Title: "River Notes", Quote: "Prices.", N: 1}},
+	}})
+	md := combined.Markdown()
+	glossaryAt := strings.Index(md, "## Glossary")
+	sourcesAt := strings.Index(md, "## Sources")
+	summaryAt := strings.Index(md, "This document collects")
+	if glossaryAt < 0 || sourcesAt < 0 {
+		t.Fatalf("combined markdown lacks a glossary or a source list:\n%s", md)
+	}
+	if summaryAt >= glossaryAt || glossaryAt >= sourcesAt {
+		t.Fatalf("order is summary=%d glossary=%d sources=%d, want summary, glossary, sources", summaryAt, glossaryAt, sourcesAt)
 	}
 }

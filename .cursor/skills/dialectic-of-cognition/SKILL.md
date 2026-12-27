@@ -48,11 +48,7 @@ slice that deletes the comment, never left as prose.
 <!-- turboplan:disposition -->
 ## Disposition — before Mode A and Mode B
 
-Run this before Mode A. One candidate ends with one mechanism and one destination. The step is done when every candidate has a mechanism, a destination, and one of: an `EXTRACTED` edge, "graph absent", or "graph stale".
-
-Refresh the graph first when `graphify-out/graph.json` exists. If that file is older than the newest source file in the scan (`.cursor/`, `planning/`, and markdown excluded), run `GRAPHIFY_BACKEND=none graphify update .`. Code-only. If the update fails, record "graph stale" and do not invent edges. If the graph does not exist, record "graph absent" and continue. Do not run any other `graphify` subcommand.
-
-Query tokens must already be labels in the graph. If none match, say so and do not search with a synonym you made up. Lookups use `GRAPHIFY_BACKEND=none graphify query`.
+Run this before Mode A. One candidate ends with one mechanism and one destination. The step is done when every candidate has a mechanism and a destination.
 
 | What the session showed | Destination |
 | --- | --- |
@@ -68,14 +64,11 @@ The ladder, highest level first: a type that cannot express the bad state, then 
 check, then a test, then a symptom bullet, then prose. Take the highest rung that
 works and stop. Prose is for judgment a machine cannot settle.
 
-Graph evidence:
+Evidence:
 
-- An `EXTRACTED` edge may justify a pointer or a check, or fill a map gap Mode B may name.
-- An `INFERRED` or `AMBIGUOUS` edge is listed in the output and is not written into a spoke.
-- A problem class comes from the session, not from a community or a god node.
-- Read the target spoke before writing. If a row already covers that symptom, refine it. If a row tells the agent to do something the edge does not support, the rule wins, the edge is listed as a conflict, and that row does not change.
+- A problem class comes from the session.
+- Read the target spoke before writing. If a row already covers that symptom, refine it.
 - The only write that does not wait is a path in a spoke whose replacement file exists on disk. `STALE` and `GAP` are reported.
-- `graphify-out/reflections/LESSONS.md` may be read. It is not a problem class and it is not copied into a spoke.
 
 Encode, when the destination is a recognition row:
 
@@ -155,9 +148,7 @@ not opened, the entry stays unfinished.
 | ------ | --------------- |
 | “This bug is specific to one function, but the story is useful.” | Apply the class gate to a recognition class. If that class needs the name, it stays in the diff. A Mode B map entry may name the file. |
 | “I’ll write it up next session.” | This skill is the session’s write-up. Encode now or say the session was routine. |
-| "The graph inferred the call, so the spoke should say it." | `INFERRED` and `AMBIGUOUS` stay in the output. They are not encoded. |
 | "This mistake belongs in a rule." | If `make verify` or a test can refuse it, the destination is the check. |
-| "`LESSONS.md` already recorded it." | That file is navigation memory. A class still goes through symptom, cause, and fix, or the session was routine. |
 | “A new spoke is cleaner than editing the old entry.” | Refine the overlapping entry. Propose a split only past the size threshold. |
 | “The docs probably say this.” | Open the Docs URL. Until then the claim is unverified. |
 | “The rule bullet is enough; the docs page can wait.” | Update the page that states the old fact in this run. |
@@ -166,11 +157,9 @@ not opened, the entry stays unfinished.
 
 - A recognition class (Mode A) that names a file, function, class, variable, or endpoint
 - A second entry for a symptom the file already explains
-- Encoding from an `INFERRED` or `AMBIGUOUS` edge
 - A recognition row that dropped symptom, cause, or fix
 - Opening `debug.mdc`, `review.mdc`, or `decisions.mdc` during capture
 - Deleting a class or a steering line without a yes
-- Treating a missing graph as a reason to skip capture
 - A doc URL cited without opening it this session
 - A rule file edited outside this skill or `/task-3-complete`
 - Silence where the output should say the session was routine

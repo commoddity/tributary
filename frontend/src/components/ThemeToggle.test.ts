@@ -45,6 +45,15 @@ describe('ThemeToggle', () => {
     wrapper.unmount()
   })
 
+  it('shows Dark mode or Light mode as visible text', async () => {
+    const wrapper = mountToggle()
+    expect(wrapper.get('[data-testid="theme-toggle"]').text()).toContain('Light mode')
+
+    await wrapper.get('[data-testid="theme-toggle"]').trigger('click')
+    expect(wrapper.get('[data-testid="theme-toggle"]').text()).toContain('Dark mode')
+    wrapper.unmount()
+  })
+
   it('reads the theme the page loaded with', () => {
     document.documentElement.classList.add('dark')
     const wrapper = mountToggle()

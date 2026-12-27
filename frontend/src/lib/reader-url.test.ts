@@ -62,6 +62,7 @@ describe('readerHref', () => {
       charEnd: 5,
       startMs: 12000,
       endMs: 15000,
+      quote: 'q',
     });
   });
 
@@ -103,7 +104,7 @@ describe('readerHref', () => {
 
   it('returns a bare path when a book has no locator or chunk', () => {
     const href = readerHref({ n: 1, quote: 'q', kind: 'book', document_id: 7 });
-    expect(href).toBe('/read/7');
+    expect(href).toBe('/read/7?quote=q');
     expect(parseReaderLocation(href!)).toEqual({
       documentId: 7,
       chunkId: null,
@@ -112,6 +113,7 @@ describe('readerHref', () => {
       charEnd: undefined,
       startMs: undefined,
       endMs: undefined,
+      quote: 'q',
     });
   });
 });
@@ -144,5 +146,41 @@ describe('sourceHref', () => {
     expect(sourceHref({ ...bookCitation, document_id: 0 })).toBeNull();
     const { document_id: _id, ...missingId } = bookCitation;
     expect(sourceHref(missingId)).toBeNull();
+  });
+});
+
+describe('the citation quote', () => {
+  it('travels on the reader path so the reader can mark the same span as the popover', () => {
+    const citation: CitationPayload = { ...bookCitation, quote: 'beta gamma' }
+    const href = readerHref(citation)!
+    expect(href).toContain('quote=beta+gamma')
+    expect(parseReaderLocation(href).quote).toBe('beta gamma')
+  })
+
+  it('is absent when the citation carries none', () => {
+    const href = readerHref({ ...bookCitation, quote: '   ' })!
+    expect(href).not.toContain('quote=')
+    expect(parseReaderLocation(href).quote).toBeUndefined()
+  })
+})
+
+describe('the citation claim', () => {
+  it('travels on the reader path and comes back out of it', () => {
+    const citation: CitationPayload = { ...bookCitation, claim: 'a methodology would be independent of time and place' };
+    const href = readerHref(citation)!;
+    expect(href).toContain('claim=a+methodology+would+be+independent+of+time+and+place');
+    expect(parseReaderLocation(href).claim).toBe('a methodology would be independent of time and place');
+  });
+
+  it('is absent when the citation carries none, so a Browse open never inherits one', () => {
+    const href = readerHref(bookCitation)!;
+    expect(href).not.toContain('claim=');
+    expect(parseReaderLocation(href).claim).toBeUndefined();
+    expect(parseReaderLocation('/read/42').claim).toBeUndefined();
+  });
+
+  it('trims a blank claim away rather than writing an empty parameter', () => {
+    const href = readerHref({ ...bookCitation, claim: '   ' })!;
+    expect(href).not.toContain('claim=');
   });
 });
