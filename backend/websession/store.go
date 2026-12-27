@@ -29,6 +29,17 @@ type Refresher interface {
 	Refresh(ctx context.Context, refreshToken string) (Tokens, error)
 }
 
+// SessionStore is what the sign-in handlers need. Both the in-memory Store and
+// the database-backed Postgres satisfy it, so the handlers do not know which one
+// holds a session.
+type SessionStore interface {
+	Create(subject string, tokens Tokens) (string, error)
+	Get(id string) (Session, error)
+	Delete(id string)
+	Sweep() int
+	AccessToken(ctx context.Context, id string) (string, error)
+}
+
 // Store keeps sessions in memory, keyed by an unguessable id.
 type Store struct {
 	mu       sync.Mutex

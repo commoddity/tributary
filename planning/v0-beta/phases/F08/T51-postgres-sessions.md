@@ -135,3 +135,4 @@ Invariants:
 | S | Subject | SHA |
 | - | ------- | --- |
 | S1 | V0B F08 T51 S1 Record the Postgres session plan. | 8e080edb |
+| S2 | V0B F08 T51 S2 Store a session's tokens in the database, sealed. | — |

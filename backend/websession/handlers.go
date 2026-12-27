@@ -29,7 +29,7 @@ const (
 // HandlerConfig configures the sign-in routes.
 type HandlerConfig struct {
 	Client *Client
-	Store  *Store
+	Store  SessionStore
 	Log    *slog.Logger
 	// Secure marks the cookies Secure. Required whenever the app is served over
 	// HTTPS; false is only correct for a local http origin.
