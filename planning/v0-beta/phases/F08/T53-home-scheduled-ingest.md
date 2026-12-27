@@ -1,6 +1,6 @@
 # T53 — Run the scheduled ingest on the home backend only
 
-**Status**: Pending
+**Status**: Planned
 **Feature**: F08
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T115
@@ -22,6 +22,7 @@ schedule needs supervision and logging, not a second locking layer.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-16 | created | — | Pending | stub from the confirmed F08 intent | |
 | 2026-12-27 | revised | Pending | Pending | the CLI's existing run lock is the run lock | |
+| 2026-12-27 | planned | Pending | Planned | execution plan filled on v0b-F08-T53-home-scheduled-ingest | |
 
 ## Requirements
 
@@ -51,3 +52,57 @@ schedule needs supervision and logging, not a second locking layer.
   4. [ParadeDB faceted search and RAG](https://deepwiki.com/paradedb/sqlalchemy-paradedb/5.3-faceted-search-and-rag)
   5. [ParadeDB indexing and data-modeling strategies](https://medium.com/@firmanbrilian/indexing-and-data-modeling-strategies-in-paradedb-for-scalable-query-performance-ee9cbf022df6)
   6. [RAG parameter tuning](https://dev.to/wonderlab/rag-series-3-tuning-these-4-parameters-to-go-from-it-works-to-it-works-well-2kp6)
+
+## Execution plan (filled by /task-1-plan)
+
+**Date:** 2026-12-27
+**Codebase snapshot:** T115 closed. `corpus.Run` takes an exclusive `flock` on `<stateDir>/state.lock` on every run (`backend/corpus/lock.go`, called from `run.go`), so two runs cannot interleave; `corpus.Sync` schedules repeated runs with `RunOnce` and logs each outcome with counts and duration. `tributary-cli import sync <url> --every/--cron` is that surface. The edge config sets `ingest.accept_writes: false` (T113), so the edge cannot accept a write.
+**Stage:** v0-beta (`planning/ACTIVE`)
+**Feature:** F08
+**Task:** T53
+**Behavior change:** yes
+**Irreversible:** no
+
+### Context for executor
+
+The schedule is one long-running command on the state host, not a cron entry: `import sync` holds the run lock, keeps a watermark and a resume cursor, and logs each run. What is missing is (a) a supervised way to run it that survives a restart and (b) a check that the edge never gains a schedule.
+
+Key paths: `docker/deploy/ingest.compose.yaml` (new, the state host's runner), `docker/deploy/ingest.env.example` (new), `scripts/check-deploy-hosts.py` scope already covers `docker/deploy`, `docs/src/content/docs/self-hosting/split-deployment.md` (the ingest section), `Makefile` (a target to validate the ingest compose file).
+
+Invariants:
+- The runner publishes no port and accepts no inbound connection.
+- The only egress is the import source; `tributary serve` keeps no fetch path and no exec path to the importer.
+- The run lock is the CLI's own; the runner does not add a second one.
+- The edge has no ingest service at all, which is what `ingest.accept_writes: false` already guarantees on its side.
+- Every host in the tracked files is a placeholder.
+
+### Steps
+
+1. **S1 — Add the state host's ingest runner.** `docker/deploy/ingest.compose.yaml`: one service `ingest`, image pinned by digest, `restart: unless-stopped`, `mem_limit: 256m` with an equal swap limit, capped logs, no ports, and a command that runs `import sync` with `--every` and `--full-every`. `ingest.env.example` documents the export URL, the token, the state and cache paths, and the schedule. A check asserts the file has no `ports:` entry and no `db` service.
+   → verify: `docker compose -f docker/deploy/ingest.compose.yaml --env-file docker/deploy/ingest.env.example config -q` exits 0; `make lint-deploy-hosts` clean; a new case in `scripts/test-deploy.sh` (or a small dedicated check) fails if a `ports:` key appears.
+
+2. **S2 — Document the schedule and what it must not do.** The split-deployment page gains an ingest section: where the schedule runs, that it is the only fetch egress, that the edge has no schedule, and how to read a run's outcome from the log.
+   → verify: `make docs` builds; the page states the edge has no schedule.
+
+### Tests to add
+- A check that the ingest compose file publishes no port and defines no database service (extend `scripts/check-deploy-hosts.py` or a small `scripts/test-ingest-compose.sh`).
+
+### Commit subjects
+1. `V0B F08 T53 S1 Run the ingest schedule on the state host.`
+2. `V0B F08 T53 S2 Document where the schedule runs and what it must not do.`
+
+### Verify commands
+- `docker compose -f docker/deploy/ingest.compose.yaml --env-file docker/deploy/ingest.env.example config -q`
+- `make verify`
+
+### Risks / pitfalls
+- A second lock would deadlock against the CLI's own; the runner must not add one.
+- The ingest container needs the state and cache directories to persist, or every restart re-walks the export from the beginning.
+- The export token is a credential; it belongs in the untracked environment file.
+
+### Pause points
+- **Pause — a paid ingest run.** Starting the schedule against a real source spends money on embeddings; it waits for an explicit yes and a cost cap.
+
+### Out of scope
+- Running the schedule for real.
+- A second import source.
