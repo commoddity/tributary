@@ -72,6 +72,65 @@ describe('static server', () => {
     expect(missing.body).not.toContain('id="app"');
   });
 
+  it('writes the instance name and its tags into the served shell', async () => {
+    root = await mkdtemp(path.join(tmpdir(), 'tributary-web-'));
+    await writeFile(path.join(root, 'index.html'), '<html><head><title>Tributary</title></head><body><div id="app"></div></body></html>');
+    const fetchImpl = vi.fn(async () =>
+      new Response(
+        JSON.stringify({ name: 'Field Notes', description: 'A library.', image_path: '/v1/branding/og-image' }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    const server = start({ root, apiOrigin: 'http://127.0.0.1:9', port: 0, fetchImpl });
+    servers.push(server);
+    await once(server, 'listening');
+    const port = (server.address() as AddressInfo).port;
+
+    const page = await get(port, '/search');
+    expect(page.status).toBe(200);
+    expect(page.body).toContain('<title>Field Notes</title>');
+    expect(page.body).toContain('og:title" content="Field Notes"');
+    expect(page.body).toContain(`og:image" content="http://127.0.0.1:${port}/v1/branding/og-image"`);
+    expect(page.body).not.toContain('<title>Tributary</title>');
+  });
+
+  it('serves the shell unchanged when the API is unreachable', async () => {
+    root = await mkdtemp(path.join(tmpdir(), 'tributary-web-'));
+    await writeFile(path.join(root, 'index.html'), '<html><head><title>Tributary</title></head><body><div id="app"></div></body></html>');
+    const fetchImpl = vi.fn(async () => {
+      throw new Error('unreachable');
+    });
+    const server = start({ root, apiOrigin: 'http://127.0.0.1:9', port: 0, fetchImpl });
+    servers.push(server);
+    await once(server, 'listening');
+    const port = (server.address() as AddressInfo).port;
+
+    const page = await get(port, '/');
+    expect(page.status).toBe(200);
+    expect(page.body).toContain('id="app"');
+    expect(page.body).toContain('<title>Tributary</title>');
+  });
+
+  it('reads the identity once for a burst of page loads', async () => {
+    root = await mkdtemp(path.join(tmpdir(), 'tributary-web-'));
+    await writeFile(path.join(root, 'index.html'), '<html><head><title>Tributary</title></head><body></body></html>');
+    const fetchImpl = vi.fn(async () =>
+      new Response(JSON.stringify({ name: 'Field Notes', description: 'd', image_path: '/v1/branding/favicon' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    const server = start({ root, apiOrigin: 'http://127.0.0.1:9', port: 0, fetchImpl });
+    servers.push(server);
+    await once(server, 'listening');
+    const port = (server.address() as AddressInfo).port;
+
+    await get(port, '/');
+    await get(port, '/search');
+    await get(port, '/read/7');
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   it('forwards an SSE chunk before the upstream finishes', async () => {
     root = await mkdtemp(path.join(tmpdir(), 'tributary-web-'));
     await writeFile(path.join(root, 'index.html'), '<div id="app"></div>');
