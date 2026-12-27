@@ -194,7 +194,7 @@ verify-all: verify test-integration test-e2e
 
 # Pinned to the version named in the generated header. A different version
 # rewrites that header and reflows unrelated files, burying the real change.
-SQLC_VERSION ?= v1.31.1
+SQLC_VERSION ?= v1.32.0
 SQLC_BIN_DIR ?= /tmp/sqlc-bin
 
 # sqlc-generate is the sqlc binary step alone. sqlc-check runs it in a scratch
