@@ -19,11 +19,11 @@ import (
 
 const (
 	// CookieName holds the opaque session id. It is the only thing the browser has.
-	CookieName = "tributary_session"
+	CookieName = "session"
 	// stateCookie carries the CSRF state and PKCE verifier across the redirect.
-	stateCookie = "tributary_auth"
+	stateCookie = "auth_state"
 	// returnCookie carries the path the reader was on, so a refresh lands back there.
-	returnCookie = "tributary_return"
+	returnCookie = "auth_return"
 	stateTTL     = 10 * time.Minute
 )
 

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { classify, pageCSP } from './spa-policy.mjs';
+import { noindexHeader, originFor, renderShell } from './site-meta.mjs';
 
 const types = {
   '.html': 'text/html; charset=utf-8',
@@ -29,10 +30,14 @@ function report(outcome, fields) {
   console.error(JSON.stringify({ component: 'web', outcome, ...fields }));
 }
 
-export function start({ root, apiOrigin, port, host = '0.0.0.0' }) {
+const META_TTL_MS = 30_000;
+
+export function start({ root, apiOrigin, port, host = '0.0.0.0', fetchImpl = fetch, metaTtlMs = META_TTL_MS }) {
   const base = path.resolve(root);
+  const shell = { html: null, meta: null, readAt: 0, pending: null };
   const server = http.createServer((req, res) => {
     try {
+      void applyRobotsHeader(res);
       const requested = requestPath(req.url);
       if (!requested) {
         text(res, 400, 'bad request');
@@ -44,7 +49,7 @@ export function start({ root, apiOrigin, port, host = '0.0.0.0' }) {
         return;
       }
       if (kind === 'index') {
-        sendFile(res, path.join(base, 'index.html'));
+        void sendShell(res, req);
         return;
       }
       const file = path.resolve(base, requested.pathname.slice(1));
@@ -66,6 +71,62 @@ export function start({ root, apiOrigin, port, host = '0.0.0.0' }) {
     const bound = addr && typeof addr === 'object' ? addr.port : port;
     report('ok', { operation: 'listen', port: bound });
   });
+  // The header covers every response, including an asset a crawler fetches
+  // directly, and it is the one signal a crawler cannot ignore by skipping the
+  // head: a beta instance is meant to be unfindable, so it is sent on all of them.
+  async function applyRobotsHeader(res) {
+    const meta = await readMeta();
+    if (meta?.indexable === false) res.setHeader('X-Robots-Tag', noindexHeader);
+  }
+
+  async function sendShell(res, req) {
+    try {
+      const [html, meta] = await Promise.all([readShell(), readMeta()]);
+      const body = Buffer.from(renderShell(html, meta, originFor(req)), 'utf8');
+      res.setHeader('Content-Security-Policy', pageCSP);
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Content-Length', String(body.length));
+      res.writeHead(200);
+      res.end(body);
+    } catch (err) {
+      report('failed', { operation: 'shell', error: errorClass(err) });
+      if (!res.headersSent) text(res, 500, 'internal error');
+      else res.destroy();
+    }
+  }
+
+  async function readShell() {
+    if (shell.html !== null) return shell.html;
+    shell.html = await fs.promises.readFile(path.join(base, 'index.html'), 'utf8');
+    return shell.html;
+  }
+
+  // A crawler reads the first response, so a stale tag beats a slow one: the
+  // answer is cached, and an unreachable API serves the shell unchanged rather
+  // than an error page a link preview would record.
+  async function readMeta() {
+    const now = Date.now();
+    if (shell.meta !== null && now - shell.readAt < metaTtlMs) return shell.meta;
+    if (shell.pending) return shell.pending;
+    shell.pending = (async () => {
+      try {
+        const res = await fetchImpl(new URL('/v1/branding/meta', apiOrigin), {
+          signal: AbortSignal.timeout(2_000),
+        });
+        if (!res.ok) return shell.meta ?? null;
+        const meta = await res.json();
+        shell.meta = meta;
+        shell.readAt = Date.now();
+        return meta;
+      } catch {
+        return shell.meta ?? null;
+      } finally {
+        shell.pending = null;
+      }
+    })();
+    return shell.pending;
+  }
+
   server.listen(port, host);
   return server;
 }

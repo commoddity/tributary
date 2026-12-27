@@ -120,6 +120,11 @@ erDiagram
         string updated_at
         string favicon_logo
         string favicon_content_type
+        string site_name
+        string site_description
+        string og_image
+        string og_content_type
+        boolean indexable
     }
     message_citations {
         string message_id PK, FK

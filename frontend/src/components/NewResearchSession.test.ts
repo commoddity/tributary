@@ -303,7 +303,7 @@ describe('NewResearchSession', () => {
   it('remembers a panel that was put away, so the next visit keeps it shut', async () => {
     const first = mountSession()
     await first.get('[data-testid="examples-toggle"]').trigger('click')
-    expect(localStorage.getItem('tributary.examples_open')).toBe('false')
+    expect(localStorage.getItem('ui.examples_open')).toBe('false')
     first.unmount()
 
     const second = mountSession()
@@ -317,7 +317,7 @@ describe('NewResearchSession', () => {
     const toggle = () => first.get('[data-testid="examples-toggle"]')
     await toggle().trigger('click')
     await toggle().trigger('click')
-    expect(localStorage.getItem('tributary.examples_open')).toBe('true')
+    expect(localStorage.getItem('ui.examples_open')).toBe('true')
     first.unmount()
 
     const second = mountSession()

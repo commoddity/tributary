@@ -42,8 +42,8 @@ to open the same modal. It has a left section nav (Users, Invites, Settings, Spe
 Branding) with inline per-section feedback. Beta feedback appears as a disabled
 placeholder marked available after F10.
 
-An admin can upload a full-width logo, an icon-only logo and a favicon (PNG, WebP, ICO
-or SVG, up to 256 KiB each). The set is stored in the database so backups cover it,
+An admin can upload a full-width logo, an icon-only logo, a favicon and a link-preview
+image (PNG, WebP, JPEG, ICO or SVG, up to 256 KiB each). The set is stored in the database so backups cover it,
 served publicly from `GET /v1/branding/logo` and `GET /v1/branding/favicon`, and used on
 the sign-in screen, the floating left capsule and the browser tab. Without an upload, or
 after clearing it, the web app and the tab fall back to the bundled Tributary SVGs.
@@ -51,3 +51,52 @@ after clearing it, the web app and the tab fall back to the bundled Tributary SV
 A browser tab cannot inherit the page's CSS, so a one-colour SVG is recoloured for the
 reader's colour scheme: black on light chrome, white on dark. A raster upload is served
 unchanged, because recolouring a photograph is not a decision the server may make.
+
+### Site name and link previews
+
+The same section sets the instance's own **site name**, a **description** and a
+**link-preview image**. An instance that sets a name shows none of the product's own name
+anywhere a visitor or a crawler can see it: the tab, the page title, the social preview,
+and the wordmark's alt text. An instance that sets nothing keeps the product's name, which
+is the correct default rather than a leak.
+
+The tags have to be in the served HTML. A link unfurler fetches the response and never
+runs the app, so `og:title` and `og:image` set by a script are invisible to it. The web
+server reads `GET /v1/branding/meta`, caches the answer for 30 seconds, and writes the
+tags into `index.html` as it serves it — escaping the name, and making the image path
+absolute from the request's `Host` and `X-Forwarded-Proto`, because the API does not know
+the public origin. An unreachable API serves the shell unchanged rather than an error
+page, so a preview never records a failure.
+
+The preview image falls back to the uploaded full logo, then to the bundled mark, so a
+minimal setup still previews with the instance's own mark.
+
+### The bundle carries no product name
+
+Everything the browser downloads is public: a visitor can read the JavaScript, and an
+asset filename is in the HTML. So the product's name is kept out of the bundle entirely —
+storage keys are `ui.…`, the bundled marks are `brand-full.svg` and `brand-icon.svg`, the
+session cookies are `session`, `auth_state` and `auth_return`, and an instance that sets no
+site name is labelled `Research`.
+
+The name belongs in this repository, the README and these pages. It does not belong in
+something a visitor downloads, because a string in the bundle is a direct link from a
+deployment back to this repository. `make lint-web-bundle` reads `frontend/dist` after the
+build and fails if the name reappears anywhere in it.
+
+### Keeping the site out of search results
+
+An instance is **not indexable by default**. Until an operator ticks "Let search engines
+index this site", the deployment asks crawlers to stay away through every mechanism that
+exists, because each one alone is easy to ignore:
+
+| Signal | Where it is served | What it does |
+| --- | --- | --- |
+| `robots.txt` | `GET /robots.txt` | `Disallow: /` — refuses every path rather than listing a few, since a partial list still lets a crawler walk the rest |
+| robots meta tag | in the served HTML | `noindex, nofollow, noarchive, nosnippet, noimageindex` |
+| `X-Robots-Tag` | every response | the same directive as a header, so it covers an asset a crawler fetches directly |
+
+None of this is secrecy. A crawler that ignores `robots.txt` is not stopped by it, so treat
+the setting as "do not advertise" rather than "cannot be reached": an unguessable hostname
+and a sign-in wall are the things that actually keep a beta private. Turning the setting on
+removes all three signals at once, which is the point at which a site becomes discoverable.

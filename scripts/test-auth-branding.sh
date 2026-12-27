@@ -23,7 +23,7 @@ import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 LOG = sys.argv[1]
-state = {"branding": {}, "theme": None, "text": {}}
+state = {"branding": {}, "theme": None, "text": {}, "settings": {}}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -68,6 +68,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/v2/branding":
             self.reply(200, state["branding"])
             return
+        if self.path == "/api/v2/tenants/settings":
+            self.reply(200, state["settings"])
+            return
         if self.path == "/api/v2/branding/themes/default":
             if state["theme"] is None:
                 self.reply(404, {"error": "not_found"})
@@ -87,6 +90,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/v2/branding":
             state["branding"].update(body or {})
             self.reply(200, state["branding"])
+            return
+        if self.path == "/api/v2/tenants/settings":
+            state["settings"].update(body or {})
+            self.reply(200, state["settings"])
             return
         if self.path.startswith("/api/v2/branding/themes/"):
             state["theme"].update(body or {})
@@ -125,6 +132,7 @@ run() {
 		APP_ORIGIN=https://app.example.test \
 		AUTH_CLIENT_ID=fixture-client \
 		AUTH_CLIENT_SECRET=fixture-secret \
+		SITE_NAME="Fixture Instance" \
 		"$@" scripts/auth-branding.sh
 }
 
@@ -139,6 +147,7 @@ grep -q 'logo_url' "$tmp/log.jsonl" || fail "the wordmark URL was not sent"
 grep -q 'chivo-latin-wght-normal.woff2' "$tmp/log.jsonl" || fail "the body font URL was not sent"
 grep -q 'tone=dark' "$tmp/log.jsonl" || fail "the wordmark was not requested in its dark tone"
 grep -q '/api/v2/prompts/login/custom-text/en' "$tmp/log.jsonl" || fail "no login custom text"
+grep -q '"path": "/api/v2/tenants/settings", "body": {"friendly_name": "Fixture Instance"}' "$tmp/log.jsonl" || fail "the tenant was not renamed"
 
 if ! grep -q 'the server holds the branding' "$tmp/first.log"; then
 	fail "the first run did not report what the server holds"

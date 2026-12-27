@@ -1,10 +1,10 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 
 export const PANEL_STORAGE_KEYS = {
-  leftWidth: 'tributary.panel.left_width',
-  leftCollapsed: 'tributary.panel.left_collapsed',
-  rightWidth: 'tributary.panel.right_width',
-  rightCollapsed: 'tributary.panel.right_collapsed',
+  leftWidth: 'ui.panel.left_width',
+  leftCollapsed: 'ui.panel.left_collapsed',
+  rightWidth: 'ui.panel.right_width',
+  rightCollapsed: 'ui.panel.right_collapsed',
 } as const
 
 export type PanelSide = 'left' | 'right'

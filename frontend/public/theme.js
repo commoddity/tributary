@@ -1,7 +1,7 @@
 ;(function () {
   var stored = null
   try {
-    stored = localStorage.getItem('tributary.theme')
+    stored = localStorage.getItem('theme')
   } catch (e) {
   }
   var dark =

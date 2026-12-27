@@ -148,7 +148,7 @@ describe('useResearchScope', () => {
     scope.stagePlanAddition('New Book', 'Book')
     expect(scope.planStagedSources.value).toEqual(['New Book'])
     expect(scope.planStagedKinds.value).toEqual({ 'new book': 'book' })
-    const stored = localStorage.getItem('tributary.plan_staged.job-1')
+    const stored = localStorage.getItem('ui.plan_staged.job-1')
     expect(stored).toContain('New Book')
   })
 

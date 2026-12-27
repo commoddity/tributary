@@ -27,12 +27,12 @@ describe('ThemeToggle', () => {
 
     await wrapper.get('[data-testid="theme-toggle"]').trigger('click')
     expect(document.documentElement.classList.contains('dark')).toBe(true)
-    expect(localStorage.getItem('tributary.theme')).toBe('dark')
+    expect(localStorage.getItem('theme')).toBe('dark')
     expect(document.documentElement.style.colorScheme).toBe('dark')
 
     await wrapper.get('[data-testid="theme-toggle"]').trigger('click')
     expect(document.documentElement.classList.contains('dark')).toBe(false)
-    expect(localStorage.getItem('tributary.theme')).toBe('light')
+    expect(localStorage.getItem('theme')).toBe('light')
     wrapper.unmount()
   })
 
