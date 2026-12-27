@@ -378,8 +378,6 @@ that serves every other site on the machine.
 - [ ] Every service carries a memory cap with an equal swap limit, and `docker info`
       reports the log driver the compose file sets. A host without swap needs no swap
       file: the caps are the protection.
-- [ ] `scripts/auth-branding.sh` has been run once against the auth host, and the
-      login page shows the dark panel with the instance's own wordmark.
 - [ ] `docker/deploy/nginx/limits.conf` is included from `http {}` and
       `site-limits.conf` from each `server {}`, and `nginx -t` passes after the reload.
       A limited route answers `429` with `Retry-After` under a short loop from one

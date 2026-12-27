@@ -115,6 +115,7 @@ lint-deploy:
 	@sh scripts/test-deploy.sh
 	@sh scripts/test-deploy-verify.sh
 	@sh scripts/test-nginx-limits.sh
+	@bash scripts/test-auth-branding.sh
 
 lint-ingest:
 	@sh scripts/test-ingest-schedule.sh
