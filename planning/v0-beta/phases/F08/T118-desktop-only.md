@@ -123,5 +123,4 @@ Invariants:
 
 | S | Subject | SHA |
 | - | ------- | --- |
-| S1 | V0B F08 T118 S1 Decide a phone from its pointer and its width. | — |
-| S2 | V0B F08 T118 S2 Show a desktop-only notice instead of the app on a phone. | — |
+| S1 | V0B F08 T118 S1 Decide a phone from its pointer and its width. | e1383cb8 |
