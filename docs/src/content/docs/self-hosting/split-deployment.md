@@ -122,6 +122,86 @@ Three details decide whether it works:
   `clientspecified`, the client chooses and can name the bridge address. That is a host
   sshd setting, so it is an operator change, not part of a deploy.
 
+## The tunnel service, and what each setting prevents
+
+`docker/deploy/tunnel.compose.yaml` runs the forward as a container on the state
+host, under the `tunnel` profile. The image's entrypoint already passes
+`ExitOnForwardFailure=yes` and the server-alive options, so the compose file
+supplies the addresses and the key rather than the flags.
+
+Its health check (`docker/deploy/healthcheck-tunnel.sh`) reports three states
+rather than one, because "the ssh process is alive" and "the forward is bound"
+are different facts and only the second one is useful:
+
+| Exit | State | What it means |
+| --- | --- | --- |
+| 0 | client running, port bound | the far side can reach the database |
+| 2 | no client process | the container should restart; read its log |
+| 3 | client running, port not bound | a stale far-side session holds the port, or `GatewayPorts` refused the address |
+
+A check that only looks for the process reports success for a dead tunnel, which
+is the failure worth catching.
+
+## Operator steps for the far side
+
+Run these once on the public host. They are not part of a deploy, and the sshd
+change needs a deliberate decision: it affects every forward the machine accepts.
+
+1. **Let a forward choose its bind address.** In the host's `sshd_config`:
+
+   ```text
+   GatewayPorts clientspecified
+   ClientAliveInterval 30
+   ClientAliveCountMax 3
+   ```
+
+   Success: `sshd -T | grep -E 'gatewayports|clientalive'` reports
+   `gatewayports clientspecified` and the two client-alive values, after a reload.
+
+2. **Allow the forwarded port from the Docker bridge only.**
+
+   ```bash
+   sudo ufw allow from 172.16.0.0/12 to any port <tunnel-port> proto tcp
+   ```
+
+   Success: `sudo ufw status numbered` shows the rule scoped to `172.16.0.0/12`,
+   not `Anywhere`.
+
+3. **Confirm the bind address the tunnel should use.**
+
+   ```bash
+   ip -4 addr show docker0 | grep inet
+   ```
+
+   Success: one address in the bridge range. That address is `TUNNEL_BIND_IP` in
+   the untracked `tunnel.env`.
+
+4. **Start the tunnel on the state host, then check the listener on the far side.**
+
+   ```bash
+   docker compose -f tunnel.compose.yaml --env-file tunnel.env --profile tunnel up -d
+   ssh <user>@<public-host> 'ss -tln | grep <tunnel-port>'
+   ```
+
+   Success: the listener line names the bridge address, never `0.0.0.0`.
+
+5. **Prove the container's own view.** Its health check should report state 0:
+
+   ```bash
+   docker inspect --format '{{.State.Health.Status}}' <tunnel-container>
+   ```
+
+   Success: `healthy`.
+
+### After a reboot, when the forward will not bind
+
+A reboot kills the state host's client but the far side's sshd may not notice,
+and the stale session keeps holding the port. The new forward then exits with
+`remote port forwarding failed`, which the restart policy turns into a visible
+loop rather than a silent failure. Expire the stale session on the far side
+rather than killing processes by guesswork: with `ClientAliveInterval` set, sshd
+drops it within the configured window, and the tunnel's next restart succeeds.
+
 ## Size the containers to the host
 
 The public host is usually the constrained one, often without swap and often already
