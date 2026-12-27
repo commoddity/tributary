@@ -929,7 +929,7 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 			dropped++
 			continue
 		}
-		if err := d.Store.SaveEvidence(ctx, job.ID, evidenceOf(sub.ID, owner.hit, owner)); err != nil {
+		if err := d.saveKeptEvidence(ctx, job.ID, sub.ID, owner, texts); err != nil {
 			return kept, dropped, err
 		}
 		kept++
@@ -1380,6 +1380,68 @@ type evidenceItem struct {
 
 func quoteIn(quote, passage string) bool {
 	return reading.QuoteAppears(quote, passage)
+}
+
+func (d HarvestDeps) saveKeptEvidence(ctx context.Context, jobID uuid.UUID, sub string, owner attributed, texts map[int64]string) error {
+	e := evidenceOf(sub, owner.hit, owner)
+	passage := texts[owner.chunkID]
+	if strings.TrimSpace(passage) == "" {
+		passage = owner.hit.Passage
+	}
+	if rows, err := d.Store.ListEvidence(ctx, jobID); err == nil {
+		for _, row := range rows {
+			if row.SubQuestion == sub && row.ChunkID == e.ChunkID {
+				e.Quote = mergeHarvestQuote(passage, row.Quote, e.Quote)
+				if strings.TrimSpace(e.Note) == "" {
+					e.Note = row.Note
+				}
+				break
+			}
+		}
+	}
+	return d.Store.SaveEvidence(ctx, jobID, e)
+}
+
+func mergeHarvestQuote(passage, previous, next string) string {
+	previous = strings.TrimSpace(previous)
+	next = strings.TrimSpace(next)
+	if previous == "" {
+		return next
+	}
+	if next == "" {
+		return previous
+	}
+	if quoteIn(previous, next) {
+		return next
+	}
+	if quoteIn(next, previous) {
+		return previous
+	}
+	if start, end, ok := coveringSpan(passage, previous, next); ok {
+		return strings.TrimSpace(passage[start:end])
+	}
+	return previous + " " + next
+}
+
+func coveringSpan(passage, a, b string) (int, int, bool) {
+	passage = strings.TrimSpace(passage)
+	if passage == "" {
+		return 0, 0, false
+	}
+	aStart := strings.Index(passage, a)
+	bStart := strings.Index(passage, b)
+	if aStart < 0 || bStart < 0 {
+		return 0, 0, false
+	}
+	start := aStart
+	if bStart < start {
+		start = bStart
+	}
+	end := aStart + len(a)
+	if bEnd := bStart + len(b); bEnd > end {
+		end = bEnd
+	}
+	return start, end, true
 }
 
 func evidenceOf(sub string, hit search.Hit, item attributed) store.Evidence {

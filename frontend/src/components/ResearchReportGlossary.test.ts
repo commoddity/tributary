@@ -9,7 +9,7 @@ const citations = [
 ]
 
 describe('ResearchReportMessage glossary', () => {
-  it('renders a collapsed Terms (N) disclosure before the summary', async () => {
+  it('omits the Terms disclosure even when the report carries a glossary', () => {
     const wrapper = mount(ResearchReportMessage, {
       props: {
         payload: {
@@ -25,13 +25,10 @@ describe('ResearchReportMessage glossary', () => {
         content: 'It narrowed [1].',
       },
     })
-    const trigger = wrapper.get('[data-testid="research-report-glossary-trigger"]')
-    expect(trigger.text()).toContain('Terms (2)')
-    expect(wrapper.find('[data-testid="research-report-glossary-list"]').exists()).toBe(false)
-    await trigger.trigger('click')
-    const list = wrapper.get('[data-testid="research-report-glossary-list"]')
-    expect(list.text()).toContain('FRELIMO')
-    expect(list.text()).toContain('The Mozambique Liberation Front.')
+    expect(wrapper.find('[data-testid="research-report-glossary"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="research-report-glossary-trigger"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Terms (2)')
+    expect(wrapper.get('[data-testid="research-report-heading"]').exists()).toBe(true)
   })
 
   it('omits the Terms disclosure when the report has no glossary', () => {

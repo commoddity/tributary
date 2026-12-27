@@ -311,13 +311,15 @@ const panelMaxHeight = computed(() => {
       </div>
       <!-- When the view shows the summary beside the action instead, it renders this
            same string from the emitted value, so the sentence has one source. -->
-      <span
-        v-if="line !== '' && !externalLine"
-        class="text-muted-foreground pointer-events-none block text-xs leading-snug"
-        :data-testid="`${testid}-summary`"
-      >
-        {{ line }}
-      </span>
+      <slot name="summary">
+        <span
+          v-if="line !== '' && !externalLine"
+          class="text-muted-foreground pointer-events-none block text-xs leading-snug"
+          :data-testid="`${testid}-summary`"
+        >
+          {{ line }}
+        </span>
+      </slot>
     </div>
 
     <!-- Fixed to the strip's measured rect. `fixed` rather than absolute because a

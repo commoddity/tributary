@@ -314,6 +314,20 @@ describe('ResearchScopePanel', () => {
     wrapper.unmount()
   })
 
+  it('clears chosen works when the drafted method changes', async () => {
+    const wrapper = mountPanel({
+      method: 'compare-sources',
+      works: ['A Study of Uneven Growth', 'Economic Development'],
+    })
+    await openPanel(wrapper)
+    expect(body('scope-works-chosen')?.textContent).toContain('A Study of Uneven Growth')
+    expect(body('scope-works-chosen')?.textContent).toContain('Economic Development')
+
+    await chooseMethod('literature-review')
+    expect(body('scope-works-chosen')).toBeNull()
+    wrapper.unmount()
+  })
+
   it('offers the middle news answer the old switch could not express', async () => {
     const wrapper = mountPanel()
     await openPanel(wrapper)
@@ -323,6 +337,14 @@ describe('ResearchScopePanel', () => {
       'News only',
       'Exclude News',
     ])
+    const field = body('scope-news-field') as HTMLElement
+    expect(field.className).toContain('w-1/2')
+    const select = body('scope-news-select') as HTMLSelectElement
+    expect(select.className).toContain('w-full')
+    expect(select.className).toContain('appearance-none')
+    expect(select.className).toContain('pr-10')
+    const chevron = body('scope-news-chevron') as HTMLElement
+    expect(chevron.getAttribute('class')).toContain('right-3')
     wrapper.unmount()
   })
 

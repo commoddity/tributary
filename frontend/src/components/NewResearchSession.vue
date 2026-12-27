@@ -14,6 +14,8 @@ const props = defineProps<{
   blurbs?: Record<string, string>
   /** method is the setup's current method; when set the chosen segment follows it. */
   method?: string
+  /** selectedQuestion is the staged example still in the composer, so that bubble stays marked. */
+  selectedQuestion?: string
 }>()
 
 const counter = computed(() => {
@@ -132,6 +134,7 @@ function choose(method: string) {
   if (pool.length === 0) return
   const alreadyActive = active.value === method
   if (props.method === undefined) active.value = method
+  if (!alreadyActive) pickedQuestion.value = ''
   if (alreadyActive) {
     shown.value = { ...shown.value, [method]: drawFrom(pool, shown.value[method] ?? []) }
   } else {
@@ -148,10 +151,27 @@ watch(
     if (pool.length === 0) return
     active.value = method
     fill(method)
+    pickedQuestion.value = ''
   },
 )
 
 const current = computed<Suggestion[]>(() => shown.value[active.value] ?? [])
+
+const pickedQuestion = ref('')
+
+const selectedQuestion = computed(() => {
+  if (props.selectedQuestion !== undefined) return props.selectedQuestion.trim()
+  return pickedQuestion.value
+})
+
+function bubbleSelected(suggestion: Suggestion): boolean {
+  return selectedQuestion.value !== '' && selectedQuestion.value === suggestion.question
+}
+
+function bubbleStyle(suggestion: Suggestion) {
+  if (!bubbleSelected(suggestion)) return undefined
+  return methodTint(active.value)
+}
 
 /** EXAMPLES_OPEN_KEY defaults to open: a reader who has never seen the examples needs them. */
 const EXAMPLES_OPEN_KEY = 'tributary.examples_open'
@@ -188,11 +208,13 @@ watch(
     active.value = first ?? ''
     if (first && props.method && hasPool(props.method)) active.value = props.method
     if (active.value) fill(active.value)
+    pickedQuestion.value = ''
   },
   { immediate: true, deep: true },
 )
 
 function stage(suggestion: Suggestion) {
+  pickedQuestion.value = suggestion.question
   emit('stage', suggestion.question, active.value, (suggestion.works ?? []).map((work) => work.title))
 }
 </script>
@@ -360,7 +382,12 @@ function stage(suggestion: Suggestion) {
               v-for="suggestion in current"
               :key="suggestion.question"
               type="button"
-              class="border-border bg-background hover:bg-muted focus-visible:ring-ring/50 flex flex-col items-center justify-center gap-1.5 rounded-xl border px-4 py-3 text-center transition-colors focus-visible:ring-2 focus-visible:outline-none"
+              class="focus-visible:ring-ring/50 flex flex-col items-center justify-center gap-1.5 rounded-xl border px-4 py-3 text-center transition-colors focus-visible:ring-2 focus-visible:outline-none"
+              :class="bubbleSelected(suggestion)
+                ? 'font-medium'
+                : 'border-border bg-background hover:bg-muted'"
+              :style="bubbleStyle(suggestion)"
+              :aria-pressed="bubbleSelected(suggestion)"
               :title="pairTip(suggestion)"
               data-testid="suggestion-bubble"
               @click="stage(suggestion)"
@@ -372,7 +399,8 @@ function stage(suggestion: Suggestion) {
                    full titles cannot share a card with a question, and they are in the tooltip. -->
               <span
                 v-if="caption(suggestion) !== ''"
-                class="text-muted-foreground line-clamp-1 text-[0.7rem] leading-none tracking-wide"
+                class="line-clamp-1 text-[0.7rem] leading-none tracking-wide"
+                :class="bubbleSelected(suggestion) ? '' : 'text-muted-foreground'"
                 data-testid="suggestion-caption"
               >
                 {{ caption(suggestion) }}

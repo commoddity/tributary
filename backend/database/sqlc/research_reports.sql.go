@@ -14,14 +14,17 @@ import (
 const insertResearchReport = `-- name: InsertResearchReport :exec
 INSERT INTO research_reports (
   job_id, revision, summary, sections, synthesis, contradictions,
-  glossary, open_questions, sources, markdown, partial, prompt_write, prompt_review
+  glossary, open_questions, sources, markdown, partial, prompt_write, prompt_review,
+  search_trail, open_questions_edited, open_questions_dismissed
 ) VALUES (
   $1, $2, $3,
   $4::jsonb, $5::jsonb,
   $6::jsonb, $7::jsonb,
   $8::jsonb,
   $9::jsonb, $10, $11,
-  $12, $13
+  $12, $13,
+  $14::jsonb,
+  $15::jsonb, $16::jsonb
 )
 ON CONFLICT (job_id, revision) DO UPDATE SET
   summary = EXCLUDED.summary,
@@ -34,23 +37,29 @@ ON CONFLICT (job_id, revision) DO UPDATE SET
   markdown = EXCLUDED.markdown,
   partial = EXCLUDED.partial,
   prompt_write = EXCLUDED.prompt_write,
-  prompt_review = EXCLUDED.prompt_review
+  prompt_review = EXCLUDED.prompt_review,
+  search_trail = EXCLUDED.search_trail,
+  open_questions_edited = EXCLUDED.open_questions_edited,
+  open_questions_dismissed = EXCLUDED.open_questions_dismissed
 `
 
 type InsertResearchReportParams struct {
-	JobID          pgtype.UUID
-	Revision       int32
-	Summary        string
-	Sections       []byte
-	Synthesis      []byte
-	Contradictions []byte
-	Glossary       []byte
-	OpenQuestions  []byte
-	Sources        []byte
-	Markdown       string
-	Partial        bool
-	PromptWrite    string
-	PromptReview   string
+	JobID                  pgtype.UUID
+	Revision               int32
+	Summary                string
+	Sections               []byte
+	Synthesis              []byte
+	Contradictions         []byte
+	Glossary               []byte
+	OpenQuestions          []byte
+	Sources                []byte
+	Markdown               string
+	Partial                bool
+	PromptWrite            string
+	PromptReview           string
+	SearchTrail            []byte
+	OpenQuestionsEdited    []byte
+	OpenQuestionsDismissed []byte
 }
 
 func (q *Queries) InsertResearchReport(ctx context.Context, arg InsertResearchReportParams) error {
@@ -68,13 +77,17 @@ func (q *Queries) InsertResearchReport(ctx context.Context, arg InsertResearchRe
 		arg.Partial,
 		arg.PromptWrite,
 		arg.PromptReview,
+		arg.SearchTrail,
+		arg.OpenQuestionsEdited,
+		arg.OpenQuestionsDismissed,
 	)
 	return err
 }
 
 const latestResearchReport = `-- name: LatestResearchReport :one
 SELECT revision, summary, sections, synthesis, contradictions, glossary, open_questions,
-  sources, markdown, partial, created_at
+  sources, markdown, partial, search_trail, open_questions_edited, open_questions_dismissed,
+  created_at
 FROM research_reports
 WHERE job_id = $1
 ORDER BY revision DESC
@@ -82,17 +95,20 @@ LIMIT 1
 `
 
 type LatestResearchReportRow struct {
-	Revision       int32
-	Summary        string
-	Sections       []byte
-	Synthesis      []byte
-	Contradictions []byte
-	Glossary       []byte
-	OpenQuestions  []byte
-	Sources        []byte
-	Markdown       string
-	Partial        bool
-	CreatedAt      pgtype.Timestamptz
+	Revision               int32
+	Summary                string
+	Sections               []byte
+	Synthesis              []byte
+	Contradictions         []byte
+	Glossary               []byte
+	OpenQuestions          []byte
+	Sources                []byte
+	Markdown               string
+	Partial                bool
+	SearchTrail            []byte
+	OpenQuestionsEdited    []byte
+	OpenQuestionsDismissed []byte
+	CreatedAt              pgtype.Timestamptz
 }
 
 // The job's newest report revision. A review round's rewrite corrects the draft it
@@ -111,9 +127,31 @@ func (q *Queries) LatestResearchReport(ctx context.Context, jobID pgtype.UUID) (
 		&i.Sources,
 		&i.Markdown,
 		&i.Partial,
+		&i.SearchTrail,
+		&i.OpenQuestionsEdited,
+		&i.OpenQuestionsDismissed,
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const setResearchReportOpenQuestions = `-- name: SetResearchReportOpenQuestions :exec
+UPDATE research_reports AS r
+SET open_questions_edited = $1::jsonb,
+    open_questions_dismissed = $2::jsonb
+WHERE r.job_id = $3
+  AND r.revision = (SELECT max(inner_report.revision) FROM research_reports AS inner_report WHERE inner_report.job_id = $3)
+`
+
+type SetResearchReportOpenQuestionsParams struct {
+	OpenQuestionsEdited    []byte
+	OpenQuestionsDismissed []byte
+	JobID                  pgtype.UUID
+}
+
+func (q *Queries) SetResearchReportOpenQuestions(ctx context.Context, arg SetResearchReportOpenQuestionsParams) error {
+	_, err := q.db.Exec(ctx, setResearchReportOpenQuestions, arg.OpenQuestionsEdited, arg.OpenQuestionsDismissed, arg.JobID)
+	return err
 }
 
 const setResearchReportReviewVersion = `-- name: SetResearchReportReviewVersion :exec

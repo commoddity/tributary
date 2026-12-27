@@ -44,6 +44,10 @@ body {
   background: transparent;
 }
 
+[role="log"] > div > div {
+  scrollbar-gutter: auto !important;
+}
+
 .prose {
   max-width: none;
   overflow-wrap: anywhere;
@@ -364,23 +368,6 @@ body {
   animation: start-pulse 1.4s ease-in-out infinite;
 }
 
-/* A slow halo behind the open-threads callout, so it reads as live without competing
-   with the report prose. */
-.gaps-pulse {
-  animation: gaps-pulse 2.6s ease-in-out infinite;
-}
-
-@keyframes gaps-pulse {
-  0%, 100% {
-    box-shadow: 0 0 0 0 color-mix(in oklch, var(--color-sky-400) 0%, transparent);
-    border-color: color-mix(in oklch, var(--color-sky-300) 60%, transparent);
-  }
-  50% {
-    box-shadow: 0 0 0 2px color-mix(in oklch, var(--color-sky-400) 32%, transparent);
-    border-color: color-mix(in oklch, var(--color-sky-400) 85%, transparent);
-  }
-}
-
 /* A method switch swaps the blurb and the bubbles, and the key on each makes Vue remount
    them so this replays. Fade only: a rise into place read as a pop, and the reader is
    changing a selection, not receiving something new. */
@@ -450,7 +437,6 @@ body {
   .action-label-fade,
   .action-select-pop,
   .start-pulse,
-  .gaps-pulse,
   .example-swap,
   .plan-reveal-block,
   .reader-fade {
@@ -483,4 +469,10 @@ body {
   font-size: 1.125rem;
   font-weight: 700;
   line-height: 1.35;
+}
+
+[data-testid="reader-passage"],
+[data-testid="reader-passage"] p,
+[data-testid="reader-body"] {
+  overflow-wrap: anywhere;
 }

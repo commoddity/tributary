@@ -5,23 +5,31 @@ import { MessageResponse } from '@/components/ai-elements/message'
 import { useTopDownReveal } from '@/composables/useTopDownReveal'
 import type { CitationPayload } from '@/lib/api'
 import { citationContextKey, type CitationContext } from '@/lib/citation-context'
+import SourcesButton from '@/components/SourcesButton.vue'
 import { worksRead } from '@/lib/citation-display'
 import { linkCitationMarkers } from '@/lib/citation-markdown'
-import { splitResearchNotes } from '@/lib/research-notes'
+import { readDisagreementPairs, splitResearchNotes } from '@/lib/research-notes'
+import ContradictionPairs from '@/components/ContradictionPairs.vue'
 
 const props = defineProps<{
   content: string
   citations: CitationPayload[]
   reveal?: boolean
+  hideNotes?: boolean
 }>()
 
 const emit = defineEmits<{
   open: [citation: CitationPayload]
+  fullscreen: [citation: CitationPayload]
+  'show-sources': []
   'reveal-tick': []
   'reveal-done': []
 }>()
 
 const split = computed(() => splitResearchNotes(props.content))
+const disagreement = computed(() =>
+  props.hideNotes ? { pairs: [], rest: [] } : readDisagreementPairs(split.value.notes),
+)
 const linked = computed(() => linkCitationMarkers(split.value.body))
 const works = computed(() => worksRead(props.citations))
 
@@ -30,6 +38,7 @@ const context: CitationContext = {
     return props.citations
   },
   open: (citation) => emit('open', citation),
+  fullscreen: (citation) => emit('fullscreen', citation),
 }
 
 provide(citationContextKey, context)
@@ -53,33 +62,30 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="root" class="min-w-0" :class="revealing ? 'answer-reveal' : ''">
-    <details
-      v-if="works.length > 0"
-      data-testid="works-read"
-      class="border-border bg-muted/40 mb-4 rounded-lg border px-3 py-2"
-    >
-      <summary class="text-muted-foreground cursor-pointer text-xs font-medium select-none">
-        Cited {{ works.length }} {{ works.length === 1 ? 'work' : 'works' }}
-      </summary>
-      <ul class="text-muted-foreground mt-2 flex flex-col gap-1 text-xs">
-        <li v-for="work in works" :key="work" class="flex gap-1.5">
-          <span aria-hidden="true">·</span>
-          <span class="min-w-0">{{ work }}</span>
-        </li>
-      </ul>
-    </details>
+    <div v-if="works.length > 0" class="mb-4" data-testid="works-read">
+      <SourcesButton :citations="citations" @show="emit('show-sources')" />
+    </div>
     <MessageResponse :content="linked" />
 
+    <ContradictionPairs
+      v-if="disagreement.pairs.length > 0"
+      class="mt-3"
+      :contradictions="disagreement.pairs"
+      :citations="citations"
+      @open="(citation: CitationPayload) => emit('open', citation)"
+      @fullscreen="(citation: CitationPayload) => emit('fullscreen', citation)"
+    />
+
     <div
-      v-if="split.notes.length > 0"
+      v-if="disagreement.rest.length > 0"
       data-testid="research-notes"
-      class="border-border bg-muted/40 mt-4 space-y-2 rounded-md border px-3 py-2"
+      class="mt-3 space-y-2"
     >
       <MessageResponse
-        v-for="(note, index) in split.notes"
+        v-for="(note, index) in disagreement.rest"
         :key="index"
         :content="linkCitationMarkers(`${note.kind === 'limit' ? 'Limit' : 'Disagreement'}. ${note.text}`)"
-        class="text-sm"
+        class="text-muted-foreground text-sm italic"
       />
     </div>
   </div>

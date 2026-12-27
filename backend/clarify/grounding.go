@@ -41,6 +41,8 @@ var (
 	figureTokenPattern = regexp.MustCompile(`\b(\d{4}|\d[\d,]*\.\d+%?|\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?%)`)
 	// vagueContradictionSubject matches "the passages", "the corpus" and relatives.
 	vagueContradictionSubject = regexp.MustCompile(`(?i)\b(the|these|those|both)\s+(passages?|corpus|sources?|readings?|texts?)\b`)
+	reportedSpeechClaim       = regexp.MustCompile(`(?i)\b(reports?|reported|reporting|according to|as quoted by)\b`)
+	namedViewClaim            = regexp.MustCompile(`(?i)\bin\s+(.+?)(?:'s|’s)\s+view\b`)
 	// markerToken matches one bracketed citation marker.
 	markerToken = regexp.MustCompile(`\[\d{1,9}\]`)
 )
@@ -264,6 +266,36 @@ func VagueContradictionSubject(note string) bool {
 		return false
 	}
 	return vagueContradictionSubject.MatchString(trimmed) && !limitingSentence.MatchString(trimmed)
+}
+
+// ReportedContradictionClaim reports whether a contradiction side only reports
+// another author's view rather than asserting the claim itself.
+func ReportedContradictionClaim(claim string, authors []string) bool {
+	trimmed := strings.TrimSpace(claim)
+	if trimmed == "" {
+		return false
+	}
+	if reportedSpeechClaim.MatchString(trimmed) {
+		return true
+	}
+	match := namedViewClaim.FindStringSubmatch(trimmed)
+	if len(match) != 2 {
+		return false
+	}
+	name := strings.ToLower(strings.TrimSpace(match[1]))
+	if name == "" || name == "the author" || name == "the writer" || name == "the passage" || name == "the work" {
+		return false
+	}
+	for _, author := range authors {
+		folded := strings.ToLower(strings.TrimSpace(author))
+		if folded == "" {
+			continue
+		}
+		if strings.Contains(folded, name) || strings.Contains(name, folded) {
+			return false
+		}
+	}
+	return true
 }
 
 // SameEvidenceSides reports whether two contradiction sides cite identical

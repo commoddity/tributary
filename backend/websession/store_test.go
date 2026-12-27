@@ -132,6 +132,76 @@ func TestLoginRedirectsWithPKCEAndRefusesAnOpenRedirect(t *testing.T) {
 	}
 }
 
+func TestLoginAsksForTheEmailScope(t *testing.T) {
+	t.Parallel()
+	h := newHandlers(t, &fakeAuthServer{})
+	login := httptest.NewRecorder()
+	h.Login(login, httptest.NewRequest(http.MethodGet, "/v1/auth/login", nil))
+	scope := queryParam(t, login.Header().Get("Location"), "scope")
+	if !strings.Contains(scope, "email") {
+		t.Fatalf("scope %q does not ask for email", scope)
+	}
+}
+
+func TestSessionReportsTheEmailFromTheIDToken(t *testing.T) {
+	t.Parallel()
+	store := websession.New(websession.Settings{})
+	id, err := store.Create("auth0|reader", websession.Tokens{
+		AccessToken: "access",
+		IDToken:     fakeJWT(map[string]string{"email": "reader@example.test"}),
+		ExpiresAt:   time.Now().Add(time.Hour),
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	h := newHandlersWithStore(t, store, &fakeAuthServer{})
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/v1/auth/session", nil)
+	req.AddCookie(&http.Cookie{Name: websession.CookieName, Value: id})
+	h.Session(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		Email string `json:"email"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if body.Email != "reader@example.test" {
+		t.Fatalf("email %q, want reader@example.test", body.Email)
+	}
+}
+
+func TestStoreKeepsTheIDTokenWhenRefreshOmitsIt(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	store := websession.New(websession.Settings{
+		Refresher: &fakeRefresher{},
+		Now:       func() time.Time { return now },
+	})
+	idToken := fakeJWT(map[string]string{"email": "reader@example.test"})
+	id, err := store.Create("user-1", websession.Tokens{
+		AccessToken:  "old",
+		RefreshToken: "refresh-1",
+		IDToken:      idToken,
+		ExpiresAt:    now.Add(-time.Minute),
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if _, err := store.AccessToken(t.Context(), id); err != nil {
+		t.Fatalf("AccessToken: %v", err)
+	}
+	sess, err := store.Get(id)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if sess.Tokens.IDToken != idToken {
+		t.Fatal("refresh dropped the ID token that carries the email")
+	}
+}
+
 func TestCallbackSetsAnHttpOnlyLaxSessionAndLandsOnTheReturnPath(t *testing.T) {
 	t.Parallel()
 	srv := &fakeAuthServer{}
@@ -337,7 +407,7 @@ func (f *fakeAuthServer) client(t *testing.T) *websession.Client {
 		ClientSecret: "local-secret",
 		Audience:     "https://api.example.test",
 		RedirectURI:  "http://127.0.0.1:5173/v1/auth/callback",
-		Scope:        "openid profile offline_access",
+		Scope:        "openid profile email offline_access",
 	}, srv.Client(), nil)
 	if err != nil {
 		t.Fatalf("NewClient: %v", err)

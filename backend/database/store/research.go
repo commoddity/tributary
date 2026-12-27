@@ -55,8 +55,9 @@ type ResearchJob struct {
 	FocusWorks []string
 	// FocusOnly is the reader's choice to search only those works rather than those
 	// works as well as the corpus.
-	FocusOnly bool
-	Scope     JobScope
+	FocusOnly      bool
+	FallbackPinned bool
+	Scope          JobScope
 }
 
 // JobScope is a job's stored search ceiling. A harvest may narrow inside it and
@@ -261,6 +262,7 @@ func (s *Store) ClaimResearchJob(ctx context.Context, worker string, lease time.
 	job.FollowUpOf = parentJobOf(row.FollowUpOf)
 	job.FocusWorks = row.FocusWorks
 	job.FocusOnly = row.FocusOnly
+	job.FallbackPinned = row.FallbackPinned
 	job.Scope = jobScopeOf(row.IncludeJournalism, row.NewsMode, row.Kinds, row.PublishedAfter, row.PublishedBefore, row.RangeStated)
 	return job, true, nil
 }
@@ -282,6 +284,7 @@ func (s *Store) ClaimResearchJobByID(ctx context.Context, id uuid.UUID, worker s
 	job.FollowUpOf = parentJobOf(row.FollowUpOf)
 	job.FocusWorks = row.FocusWorks
 	job.FocusOnly = row.FocusOnly
+	job.FallbackPinned = row.FallbackPinned
 	job.Scope = jobScopeOf(row.IncludeJournalism, row.NewsMode, row.Kinds, row.PublishedAfter, row.PublishedBefore, row.RangeStated)
 	return job, true, nil
 }
@@ -582,8 +585,19 @@ func (s *Store) GetResearchJob(ctx context.Context, id uuid.UUID) (ResearchJob, 
 	job.FollowUpOf = parentJobOf(row.FollowUpOf)
 	job.FocusWorks = row.FocusWorks
 	job.FocusOnly = row.FocusOnly
+	job.FallbackPinned = row.FallbackPinned
 	job.Scope = jobScopeOf(row.IncludeJournalism, row.NewsMode, row.Kinds, row.PublishedAfter, row.PublishedBefore, row.RangeStated)
 	return job, nil
+}
+
+// SetResearchFallbackPinned records whether later calls on this job start on the fallback hop.
+func (s *Store) SetResearchFallbackPinned(ctx context.Context, id uuid.UUID, pinned bool) error {
+	if err := db.New(s.pool).SetResearchFallbackPinned(ctx, db.SetResearchFallbackPinnedParams{
+		ID: pgUUID(id), FallbackPinned: pinned,
+	}); err != nil {
+		return fmt.Errorf("store: set research fallback pin: %w", err)
+	}
+	return nil
 }
 
 // writeResearchEvent appends one transition and returns the sequence it used.

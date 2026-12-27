@@ -188,7 +188,12 @@ func TestDebugBundle_attributesTheSimplePromptsAndCarriesThem(t *testing.T) {
 		jobs:   []store.ResearchJob{job},
 		reports: []store.ReportRevision{{
 			Revision: 1, Markdown: "# a report", WriteVersion: "v2",
-			Report: report.Report{Summary: "a summary"},
+			Report: report.Report{
+				Summary: "a summary",
+				SearchTrail: []report.SearchTrailEntry{
+					{Query: "framing effects on belief", Hits: 4, Kept: 1, Source: "rewrite"},
+				},
+			},
 		}},
 	}}
 	svc := newBundleService(st)
@@ -203,6 +208,12 @@ func TestDebugBundle_attributesTheSimplePromptsAndCarriesThem(t *testing.T) {
 	}
 	if _, ok := got[writePromptFile]; ok {
 		t.Fatalf("simple-retrieval attributed its write to %s: %v", writePromptFile, got)
+	}
+	if len(bundle.Jobs[0].Reports) != 1 || len(bundle.Jobs[0].Reports[0].Report.SearchTrail) != 1 {
+		t.Fatalf("search trail = %+v, want the query the simple-retrieval report stored", bundle.Jobs[0].Reports)
+	}
+	if bundle.Jobs[0].Reports[0].Report.SearchTrail[0].Query != "framing effects on belief" {
+		t.Fatalf("search trail query = %q", bundle.Jobs[0].Reports[0].Report.SearchTrail[0].Query)
 	}
 	seen := map[string]bool{}
 	for _, p := range bundle.Prompts {

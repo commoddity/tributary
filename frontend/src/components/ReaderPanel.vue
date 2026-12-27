@@ -2,13 +2,16 @@
 import { computed, nextTick, ref, watch } from 'vue'
 
 import MediaElement from '@/components/MediaElement.vue'
+import { ChevronDownIcon, DownloadIcon, ExternalLinkIcon } from '@lucide/vue'
+
 import ExternalLinkButton from '@/components/ExternalLinkButton.vue'
 import DownloadDialog from '@/components/DownloadDialog.vue'
+import ItemHeader from '@/components/ItemHeader.vue'
 import YouTubePlayer from '@/components/YouTubePlayer.vue'
 import { APIError, getDocument, getDocumentContent, type ContentPage, type DocumentMeta } from '@/lib/api'
-import { citationActions, citationDetails, formatAuthors, formatDate, splitSectionPath } from '@/lib/citation-display'
+import { citationDetails, downloadActionLabel, formatAuthors, formatDate } from '@/lib/citation-display'
+import { locate } from '@/lib/excerpt'
 import { splitParagraphs, splitParagraphsWithHighlight, type ParagraphParts } from '@/lib/highlight'
-import { kindName, kindBadgeClass } from '@/lib/kind-label'
 import { citationPresentation } from '@/lib/links'
 import { startSecondsFromDeepLink, youtubeVideoId } from '@/lib/youtube'
 
@@ -19,12 +22,19 @@ const props = defineProps<{
   charStart?: number
   charEnd?: number
   startMs?: number
+  /** The claim the passage was quoted for, carried in the reader URL. */
+  claim?: string
+  /** quote is the span the citation popover highlighted, carried in the reader URL. */
+  quote?: string
   /** "external" means a host deep-links on navigate; otherwise the panel loads locally. */
   navigation?: 'external' | 'local'
+  /** favourite is the work's saved state, rendered beside its type badge. */
+  favourite?: boolean
 }>()
 
 const emit = defineEmits<{
   navigate: [sectionPath: string[]]
+  favourite: []
 }>()
 
 const status = ref('')
@@ -58,9 +68,34 @@ const hasCitationHighlight = computed(
     props.charEnd > props.charStart,
 )
 
+const quoteSpan = computed(() => {
+  if (!page.value) return null
+  const quote = (props.quote ?? '').trim()
+  if (quote === '') return null
+  const text = page.value.text
+  const base = page.value.offset
+  if (hasCitationHighlight.value) {
+    const from = relative(props.charStart, base) ?? 0
+    const to = relative(props.charEnd, base) ?? text.length
+    const span = locate(text.slice(from, to), quote)
+    if (span !== null) return { start: from + span.start, end: from + span.end }
+  }
+  return locate(text, quote)
+})
+
 const parts = computed<ParagraphParts[] | null>(() => {
   if (!page.value) {
     return null
+  }
+  if (quoteSpan.value !== null) {
+    return splitParagraphsWithHighlight(
+      page.value.text,
+      page.value.paragraph_starts,
+      quoteSpan.value.start,
+      quoteSpan.value.end,
+      false,
+      page.value.heading_starts,
+    )
   }
   if (!hasCitationHighlight.value) {
     return splitParagraphs(page.value.text, page.value.paragraph_starts, page.value.heading_starts)
@@ -81,16 +116,9 @@ function relative(value: number | undefined, base: number): number | undefined {
   return value === undefined ? undefined : Math.max(0, value - base)
 }
 
-const contextLead = 2000
-
-/** Start the page a little before the cited span so it is visible at all. */
+/** Load the work from its start, so the reader never opens on a truncated opening. */
 function fetchOffset(): number | undefined {
-  const start = props.charStart
-  if (start === undefined || !Number.isFinite(start)) {
-    return undefined
-  }
-  const offset = Math.max(0, start - contextLead)
-  return offset > 0 ? offset : undefined
+  return undefined
 }
 
 const maxLoadPages = 40
@@ -247,26 +275,6 @@ const showPlayer = computed(() => playable.value !== null || videoId.value !== '
 /** Authors for the panel header; empty when the document has none. */
 const byline = computed(() => formatAuthors(meta.value?.authors))
 
-/**
- * Kind, publication, and date on one quiet line. Each piece is optional so a
- * sparse document still reads cleanly.
- */
-const metaLine = computed(() => {
-  const current = meta.value
-  if (!current) return ''
-  const parts = [
-    current.kind.trim(),
-    (current.source?.name ?? '').trim(),
-    formatDate(current.published_at),
-  ].filter((part) => part !== '')
-  return parts.join(' · ')
-})
-
-/** Chapter/section path when the citation landed inside one. */
-const sectionPathParts = computed(() => splitSectionPath(activePath.value))
-
-/** The reader-facing media type, e.g. "Article" or "Book". */
-const kindBadge = computed(() => (meta.value ? kindName(meta.value.kind) : ''))
 
 /** Contents list for a book: section headings without any passage text. */
 const contents = computed(() => meta.value?.sections ?? [])
@@ -287,7 +295,6 @@ const activeSectionIndex = computed(() => {
   return found >= 0 ? found : 0
 })
 
-const activeSection = computed(() => contents.value[activeSectionIndex.value])
 
 const chapterPosition = computed(() => {
   if (!isBook.value) return ''
@@ -313,25 +320,6 @@ function stepChapter(delta: -1 | 1) {
   jumpToSection(section.path, section.ordinal)
 }
 
-const contentsOpen = ref(false)
-
-function contentsLabel(path: string[], title: string): string {
-  const parts = splitSectionPath(path)
-  return parts.length ? parts.join(' › ') : title
-}
-
-/** The name of the article or the book's current chapter. */
-const readingLabel = computed(() => {
-  const current = meta.value
-  if (!current) return ''
-  if (current.kind === 'book') {
-    const section = activeSection.value
-    if (!section) return sectionPathParts.value.join(' › ')
-    return contentsLabel(section.path, section.title)
-  }
-  return current.title
-})
-
 /** Jump to a section: the host updates the deep link, or the panel reloads locally. */
 const jumpOffset = ref<string[] | null>(null)
 
@@ -342,23 +330,6 @@ function jumpToSection(path: string[], ordinal?: number) {
   }
   void loadSection(path, ordinal)
 }
-
-/**
- * The panel's own actions, derived from the same rules the citation popover
- * uses so the two never disagree about whether a source is a file.
- */
-const panelActions = computed(() => {
-  const current = meta.value
-  if (!current) return []
-  const details = citationDetails({
-    n: 0,
-    quote: '',
-    kind: current.kind,
-    source_link: original.value ?? current.canonical_url ?? '',
-    source_url: current.source?.url,
-  })
-  return citationActions(details)
-})
 
 /** The downloadable file, when the document's link is an EPUB or PDF. */
 const downloadUrl = computed(() => {
@@ -436,7 +407,7 @@ async function load(resetJump = true) {
     }
     const mark = passage.value?.querySelector('mark')
     if (mark && typeof mark.scrollIntoView === 'function') {
-      mark.scrollIntoView({ block: 'nearest' })
+      mark.scrollIntoView({ block: 'center' })
     } else if (readerBody.value) {
       readerBody.value.scrollTop = 0
     }
@@ -469,108 +440,105 @@ watch(
   <div v-if="missingId" role="alert">No document id in this URL.</div>
   <p v-else-if="status" role="status">{{ status }}</p>
   <p v-else-if="error" role="alert">{{ error }}</p>
-  <div v-else-if="meta && page && parts" class="flex min-h-0 flex-1 flex-col">
-    <!-- Sticky: the reader scrolls a long passage and must still know what
-         they are reading. -->
-    <header class="bg-background sticky top-0 z-10 -mx-4 flex flex-col gap-1 border-b px-4 pt-1 pb-3">
-      <div class="flex items-start gap-2">
-        <h2 class="min-w-0 flex-1 text-base leading-snug font-semibold">{{ meta.title }}</h2>
-        <div class="flex flex-col items-end gap-1">
-          <span
-            v-if="kindBadge"
-            class="mt-0.5 inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[0.7rem] leading-none font-medium"
-            :class="kindBadgeClass(meta.kind)"
-            data-testid="reader-kind-badge"
+  <div
+    v-else-if="meta && page && parts"
+    class="flex min-h-0 min-w-0 max-w-full flex-1 flex-col overflow-x-hidden"
+    data-testid="reader-panel"
+  >
+    <ItemHeader
+      :title="meta.title"
+      :kind="meta.kind"
+      :publication="meta.source?.name ?? ''"
+      :authors="byline"
+      :date="formatDate(meta.published_at)"
+      :cited-for="(claim ?? '').trim()"
+      :favourite="favourite ?? false"
+      class="sticky top-0 z-10 -mx-4 px-4 pt-1 pb-3"
+      @favourite="emit('favourite')"
+    >
+      <template #subheader>
+        <div
+          v-if="isBook"
+          class="flex items-center gap-1"
+          data-testid="reader-chapter-nav"
+        >
+          <button
+            type="button"
+            class="hover:bg-muted rounded-md border px-2 py-1 text-xs leading-none disabled:opacity-40"
+            aria-label="Previous chapter"
+            :disabled="activeSectionIndex === 0"
+            data-testid="reader-chapter-prev"
+            @click="stepChapter(-1)"
           >
-            {{ kindBadge }}
-          </span>
-          <slot name="header-action" />
-        </div>
-      </div>
-      <p v-if="byline" class="text-sm">{{ byline }}</p>
-      <p v-if="metaLine" class="text-muted-foreground text-xs">{{ metaLine }}</p>
-      <div
-        v-if="isBook"
-        class="mt-1 flex items-center gap-1"
-        data-testid="reader-chapter-nav"
-      >
-        <button
-          type="button"
-          class="hover:bg-muted rounded-md border px-2 py-1 text-xs leading-none disabled:opacity-40"
-          aria-label="Previous chapter"
-          :disabled="activeSectionIndex === 0"
-          data-testid="reader-chapter-prev"
-          @click="stepChapter(-1)"
-        >
-          &#8592;
-        </button>
-        <select
-          class="bg-background min-w-0 flex-1 rounded-md border px-2 py-1 text-xs"
-          aria-label="Chapter"
-          data-testid="reader-chapter-select"
-          :value="String(activeSectionIndex)"
-          @change="selectChapter($event)"
-        >
-          <option v-for="(section, index) in contents" :key="section.ordinal" :value="String(index)">
-            {{ contentsLabel(section.path, section.title) }}
-          </option>
-        </select>
-        <span class="text-muted-foreground shrink-0 text-xs tabular-nums" data-testid="reader-chapter-position">
-          {{ chapterPosition }}
-        </span>
-        <button
-          type="button"
-          class="hover:bg-muted rounded-md border px-2 py-1 text-xs leading-none disabled:opacity-40"
-          aria-label="Next chapter"
-          :disabled="activeSectionIndex >= contents.length - 1"
-          data-testid="reader-chapter-next"
-          @click="stepChapter(1)"
-        >
-          &#8594;
-        </button>
-      </div>
-      <p
-        v-else-if="readingLabel"
-        class="text-muted-foreground text-xs"
-        data-testid="reader-work-name"
-      >
-        {{ readingLabel }}
-      </p>
-      <p v-if="!isBook && sectionPathParts.length > 0" class="text-muted-foreground flex flex-wrap items-center gap-1 text-xs">
-        <template v-for="(part, index) in sectionPathParts" :key="index">
-          <span v-if="index > 0" aria-hidden="true">›</span>
-          <span>{{ part }}</span>
-        </template>
-      </p>
-      <div v-if="contents.length > 0" class="mt-1" data-testid="reader-contents">
-        <button
-          type="button"
-          class="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs font-medium"
-          :aria-expanded="contentsOpen"
-          aria-controls="reader-contents-list"
-          @click="contentsOpen = !contentsOpen"
-        >
-          Contents
-        </button>
-        <ol
-          v-if="contentsOpen"
-          id="reader-contents-list"
-          class="mt-1 max-h-48 list-none overflow-y-auto rounded-md border p-1 text-xs"
-        >
-          <li v-for="section in contents" :key="section.ordinal">
-            <button
-              type="button"
-              class="hover:bg-muted w-full rounded px-2 py-1 text-left"
-              :aria-current="section.ordinal === activeSection?.ordinal ? 'true' : undefined"
-              @click="jumpToSection(section.path, section.ordinal)"
+            &#8592;
+          </button>
+          <div class="relative min-w-0 flex-1">
+            <select
+              class="bg-background w-full appearance-none rounded-md border py-1 pr-8 pl-2 text-xs"
+              aria-label="Chapter"
+              data-testid="reader-chapter-select"
+              :value="String(activeSectionIndex)"
+              @change="selectChapter($event)"
             >
-              {{ contentsLabel(section.path, section.title) }}
-            </button>
-          </li>
-        </ol>
-      </div>
-    </header>
-    <div ref="readerBody" class="min-h-0 flex-1 overflow-y-auto pt-3"><div class="flex flex-col gap-2">
+              <option v-for="(section, index) in contents" :key="section.ordinal" :value="String(index)">
+                {{ section.path.length ? section.path.join(' › ') : section.title }}
+              </option>
+            </select>
+            <ChevronDownIcon
+              aria-hidden="true"
+              class="text-muted-foreground pointer-events-none absolute top-1/2 right-3 size-3.5 -translate-y-1/2"
+              data-testid="reader-chapter-chevron"
+            />
+          </div>
+          <span class="text-muted-foreground shrink-0 text-xs tabular-nums" data-testid="reader-chapter-position">
+            {{ chapterPosition }}
+          </span>
+          <button
+            type="button"
+            class="hover:bg-muted rounded-md border px-2 py-1 text-xs leading-none disabled:opacity-40"
+            aria-label="Next chapter"
+            :disabled="activeSectionIndex >= contents.length - 1"
+            data-testid="reader-chapter-next"
+            @click="stepChapter(1)"
+          >
+            &#8594;
+          </button>
+        </div>
+      </template>
+      <template #actions>
+        <span class="flex min-w-0 flex-wrap items-center gap-1">
+          <slot name="header-action" />
+          <button
+            v-if="downloadUrl"
+            type="button"
+            class="border-border bg-muted/60 hover:bg-muted inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2 text-xs font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+            :aria-label="downloadActionLabel(meta.kind)"
+            data-testid="reader-download"
+            @click="confirmDownload = true"
+          >
+            <DownloadIcon aria-hidden="true" class="size-3.5" />
+            <span>Download</span>
+          </button>
+          <a
+            v-if="articleUrl"
+            :href="articleUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="border-border bg-muted/60 hover:bg-muted inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2 text-xs font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+            aria-label="Open the original page"
+            data-testid="reader-original"
+          >
+            <ExternalLinkIcon aria-hidden="true" class="size-3.5" />
+            <span>Show Original</span>
+          </a>
+        </span>
+      </template>
+    </ItemHeader>
+    <div
+      ref="readerBody"
+      class="min-h-0 min-w-0 max-w-full flex-1 overflow-x-hidden overflow-y-auto pt-3"
+      data-testid="reader-body"
+    ><div class="flex min-w-0 max-w-full flex-col gap-2">
       <MediaElement
         v-if="playable"
         ref="player"
@@ -591,49 +559,35 @@ watch(
         :href="openVideoHref"
         label="Open video"
       />
-      <div v-if="parts.length > 1" :key="chapterTransition" ref="passage" class="reader-fade space-y-3">
+      <div
+        v-if="parts.length > 1"
+        :key="chapterTransition"
+        ref="passage"
+        class="reader-fade min-w-0 max-w-full space-y-3 break-words"
+        data-testid="reader-passage"
+      >
         <p
           v-for="(part, index) in parts"
           :key="index"
           :class="part.heading
-            ? 'reader-heading pt-2 whitespace-pre-wrap'
-            : 'text-sm leading-relaxed whitespace-pre-wrap'"
+            ? 'reader-heading min-w-0 max-w-full pt-2 break-words whitespace-pre-wrap'
+            : 'min-w-0 max-w-full text-sm leading-relaxed break-words whitespace-pre-wrap'"
           :data-heading="part.heading ? 'true' : undefined"
-        >{{ part.before }}<mark v-if="part.mark !== ''" class="rounded bg-yellow-200/70 px-0.5 text-foreground dark:bg-yellow-500/30">{{ part.mark }}</mark>{{ part.after }}</p>
+        >{{ part.before }}<mark v-if="part.mark !== ''" class="rounded bg-yellow-200/70 px-0.5 break-words text-foreground dark:bg-yellow-500/30">{{ part.mark }}</mark>{{ part.after }}</p>
       </div>
       <p
         v-else
         :key="chapterTransition"
         ref="passage"
-        class="reader-fade"
+        class="reader-fade min-w-0 max-w-full break-words"
+        data-testid="reader-passage"
         :class="parts[0].heading
           ? 'reader-heading pt-2 whitespace-pre-wrap'
           : 'text-sm leading-relaxed whitespace-pre-wrap'"
         :data-heading="parts[0].heading ? 'true' : undefined"
-      >{{ parts[0].before }}<mark v-if="parts[0].mark !== ''" class="rounded bg-yellow-200/70 px-0.5 text-foreground dark:bg-yellow-500/30">{{ parts[0].mark }}</mark>{{ parts[0].after }}</p>
+      >{{ parts[0].before }}<mark v-if="parts[0].mark !== ''" class="rounded bg-yellow-200/70 px-0.5 break-words text-foreground dark:bg-yellow-500/30">{{ parts[0].mark }}</mark>{{ parts[0].after }}</p>
       <p v-if="page.truncated" class="text-muted-foreground text-xs">This passage was shortened.</p>      <button v-if="showPlayer" type="button" class="self-start text-sm underline" @click="playFromHere">Play from here</button>
     </div></div>
-    <!-- Sticky: the way out of the passage stays reachable however far the
-         reader has scrolled. -->
-    <footer
-      v-if="downloadUrl || articleUrl"
-      class="bg-background sticky bottom-0 z-10 -mx-4 mt-auto flex items-center gap-2 border-t px-4 py-2"
-    >
-      <button
-        v-if="downloadUrl"
-        type="button"
-        class="hover:bg-muted rounded-md border px-3 py-1.5 text-sm font-medium"
-        @click="confirmDownload = true"
-      >
-        Download {{ panelActions.includes('download') ? 'book' : 'file' }}
-      </button>
-      <ExternalLinkButton
-        v-if="articleUrl"
-        :href="articleUrl"
-        :label="downloadUrl ? 'Publisher page' : 'Open the full article'"
-      />
-    </footer>
-
     <DownloadDialog
       :open="confirmDownload"
       :title="meta.title"

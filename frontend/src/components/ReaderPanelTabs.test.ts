@@ -52,7 +52,7 @@ function jsonResponse(body: unknown, status = 200) {
   })
 }
 
-function stubFetch(overrides: { browse?: unknown; favourites?: unknown } = {}) {
+function stubFetch(overrides: { browse?: unknown; favourites?: unknown; document?: unknown } = {}) {
   const requests: { url: string; method: string; body?: string }[] = []
   vi.stubGlobal(
     'fetch',
@@ -66,7 +66,7 @@ function stubFetch(overrides: { browse?: unknown; favourites?: unknown } = {}) {
         if (method === 'GET') return jsonResponse(overrides.favourites ?? { ...browsePage, documents: [] })
         return jsonResponse({ ok: true })
       }
-      return jsonResponse(documentJson)
+      return jsonResponse(overrides.document ?? documentJson)
     }),
   )
   return requests
@@ -112,22 +112,7 @@ describe('ReaderPanelTabs', () => {
     expect(wrapper.find('[data-testid="reader-tab-read"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="reader-tab-browse"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="reader-tab-favourites"]').exists()).toBe(true)
-    expect(wrapper.get('[data-testid="reader-kind-badge"]').text()).toBe('Book')
-  })
-
-  it('opens the passage full screen with a close button and backdrop blur', async () => {
-    stubFetch()
-    const wrapper = mount(ReaderPanelTabs, { props, attachTo: document.body })
-    await flushPromises()
-    await wrapper.get('[data-testid="reader-fullscreen-toggle"]').trigger('click')
-    await flushPromises()
-    const dialog = document.body.querySelector('[data-testid="reader-fullscreen-dialog"]')
-    expect(dialog).not.toBeNull()
-    expect(dialog?.textContent).toContain('River Notes')
-    expect(document.body.querySelector('[data-testid="reader-fullscreen-close"]')).not.toBeNull()
-    const body = document.body.querySelector('[data-testid="reader-fullscreen-body"]')
-    expect(body?.className).toContain('max-w-3xl')
-    wrapper.unmount()
+    expect(wrapper.get('[data-testid="item-header-kind"]').text()).toBe('Book')
   })
 
   it('loads Browse cards and opens a chosen document', async () => {
@@ -202,6 +187,40 @@ describe('ReaderPanelTabs', () => {
     await flushPromises()
     expect(reopened.find('[data-testid="reader-tabpanel-favourites"]').exists()).toBe(true)
     reopened.unmount()
+  })
+
+  it('offers Show Full Screen as a labelled control in the side panel', async () => {
+    localStorage.setItem('tributary.reader.tab', 'read')
+    stubFetch()
+    const wrapper = mount(ReaderPanelTabs, { props })
+    await flushPromises()
+    await flushPromises()
+
+    const toggle = wrapper.get('[data-testid="reader-fullscreen-toggle"]')
+    expect(toggle.text()).toContain('Show Full Screen')
+    expect(toggle.attributes('aria-label')).toBe('Show full screen')
+    expect(toggle.find('svg').exists()).toBe(true)
+    expect(toggle.classes()).toContain('rounded-full')
+    wrapper.unmount()
+  })
+
+  it('passes the citation claim to the reader and drops it on a browse open', async () => {
+    localStorage.setItem('tributary.reader.tab', 'read')
+    stubFetch()
+    const wrapper = mount(ReaderPanelTabs, {
+      props: { ...props, claim: 'The state is the product of society.' },
+    })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="citation-claim"]').text()).toContain('The state is the product of society.')
+    wrapper.unmount()
+
+    localStorage.setItem('tributary.reader.tab', 'browse')
+    const browsed = mount(ReaderPanelTabs, { props: { ...props, claim: undefined } })
+    await flushPromises()
+    await browsed.get('[data-testid="reader-tab-read"]').trigger('click')
+    await flushPromises()
+    expect(browsed.find('[data-testid="citation-claim"]').exists()).toBe(false)
+    browsed.unmount()
   })
 
   it('formats a large result count with comma separators', async () => {
@@ -346,7 +365,34 @@ describe('ReaderPanelTabs', () => {
     wrapper.unmount()
   })
 
-  it('prompts before removing a favourite', async () => {
+  it('sorts favourites into books and articles', async () => {
+    const mixed = {
+      documents: [
+        { id: 7, title: 'An Essay', authors: ['C'], kind: 'article', source_name: 'S', published_at: '1950-01-01T00:00:00Z', date_precision: 'year' },
+        { id: 8, title: 'A Book', authors: ['D'], kind: 'book', source_name: 'S', published_at: '1912-01-01T00:00:00Z', date_precision: 'year' },
+        { id: 9, title: 'Another Essay', authors: ['E'], kind: 'article', source_name: 'S', published_at: '1960-01-01T00:00:00Z', date_precision: 'year' },
+      ],
+      total: 3,
+      page: 1,
+      per_page: 32,
+    }
+    stubFetch({ favourites: mixed })
+    const wrapper = mount(ReaderPanelTabs, { props })
+    await flushPromises()
+    await wrapper.get('[data-testid="reader-tab-favourites"]').trigger('click')
+    await flushPromises()
+
+    const groups = wrapper.findAll('[data-testid="favourites-kind-group"]')
+    expect(groups.map((group) => group.attributes('data-kind'))).toEqual(['book', 'article'])
+    expect(groups[0]!.text()).toContain('A Book')
+    expect(groups[1]!.text()).toContain('An Essay')
+    expect(groups[1]!.text()).toContain('Another Essay')
+    expect(wrapper.findAll('[data-testid="favourites-kind-heading"]').map((h) => h.text()))
+      .toEqual(['Books', 'Articles'])
+    wrapper.unmount()
+  })
+
+  it('unfavourites in one click, without a confirmation dialog', async () => {
     const requests = stubFetch({ favourites: browsePage })
     const wrapper = mount(ReaderPanelTabs, { props })
     await flushPromises()
@@ -355,10 +401,31 @@ describe('ReaderPanelTabs', () => {
     expect(wrapper.find('[data-testid="favourites-list"]').exists()).toBe(true)
     await wrapper.get('[data-testid="document-card-remove"]').trigger('click')
     await flushPromises()
-    expect(document.querySelector('[data-testid="favourite-remove-prompt"]')).not.toBeNull()
-    expect(requests.some((r) => r.method === 'DELETE')).toBe(false)
-    ;(document.querySelector('[data-testid="favourite-remove-confirm"]') as HTMLElement).click()
-    await flushPromises()
+    expect(document.querySelector('[data-testid="favourite-remove-prompt"]')).toBeNull()
     expect(requests.some((r) => r.method === 'DELETE')).toBe(true)
+  })
+
+  it('keeps every tab inside the panel width so text wraps instead of scrolling sideways', async () => {
+    stubFetch()
+    const wrapper = mount(ReaderPanelTabs, { props })
+    await flushPromises()
+    const root = wrapper.get('[data-testid="reader-tabs-root"]')
+    expect(root.classes()).toContain('min-w-0')
+    expect(root.classes()).toContain('max-w-full')
+    expect(root.classes()).toContain('overflow-x-hidden')
+    const read = wrapper.get('[data-testid="reader-tabpanel-read"]')
+    expect(read.classes()).toContain('min-w-0')
+    expect(read.classes()).toContain('overflow-x-hidden')
+    await wrapper.get('[data-testid="reader-tab-browse"]').trigger('click')
+    await flushPromises()
+    const browse = wrapper.get('[data-testid="browse-scroll"]')
+    expect(browse.classes()).toContain('min-w-0')
+    expect(browse.classes()).toContain('overflow-x-hidden')
+    await wrapper.get('[data-testid="reader-tab-favourites"]').trigger('click')
+    await flushPromises()
+    const favourites = wrapper.get('[data-testid="favourites-scroll"]')
+    expect(favourites.classes()).toContain('min-w-0')
+    expect(favourites.classes()).toContain('overflow-x-hidden')
+    wrapper.unmount()
   })
 })

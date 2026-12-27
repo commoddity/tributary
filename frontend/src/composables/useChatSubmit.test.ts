@@ -170,14 +170,30 @@ describe('useChatSubmit', () => {
     expect(submit.conversationSources.value).toHaveLength(2)
   })
 
-  it('derives compile state from reports', () => {
+  it('stamps follow-up report citations with the round that added them', () => {
+    const { submit, deps } = makeSubmit()
+    deps.messages.value = [
+      {
+        kind: 'research_report',
+        payload: { job_id: 'job-1' },
+        citations: [{ n: 1, quote: 'a' }],
+      } as ChatMessage,
+      {
+        kind: 'research_report',
+        payload: { job_id: 'job-2' },
+        citations: [{ n: 2, quote: 'b' }],
+      } as ChatMessage,
+    ]
+    expect(submit.conversationSources.value.map((source) => source.round)).toEqual([1, 2])
+  })
+
+  it('counts the thread reports the export rail stands on', () => {
     const { submit, deps } = makeSubmit()
     deps.messages.value = [
       { kind: 'research_report', payload: { compiled: false } } as ChatMessage,
       { kind: 'research_report', payload: { compiled: false } } as ChatMessage,
     ]
     expect(submit.reportCount.value).toBe(2)
-    expect(submit.compileState.value).toBe(2)
   })
 
   it('hints that the corpus is being read during harvest', () => {

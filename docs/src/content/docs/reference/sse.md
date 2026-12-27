@@ -45,4 +45,4 @@ The server emits an SSE comment line `: heartbeat` every 15 seconds on long stre
 
 ## Read endpoints
 
-`GET /v1/conversations` lists recent conversations. `GET /v1/conversations/{id}` returns messages and stored citations for one conversation.
+`GET /v1/conversations` lists recent conversations. Each title is that thread's first question. `GET /v1/conversations/{id}` returns messages and stored citations for one conversation.

@@ -140,6 +140,14 @@ start.
 - **Depends on:** The extractor interface, a transcription host with an explicit cost cap, and a decision about whether segments come from the source or from our own transcription.
 - **How to start:** Add an adapter returning `segments` with start and end milliseconds, and move the kind from `TranscriptionKinds` to `SupportedKinds` in the same commit. Reuse the per-item failure handling and resume state. Keep the text-only path the default. The transcript must be the item's real body; do not relabel an audio item as `article` to smuggle a page through, because that corrupts the kind used by chunking and citation.
 
+### The report adapter
+
+- **What:** An extractor for `kind: report`, so the eight report items an export can carry are imported instead of refused.
+- **Why:** `report` is listed in `corpus.SupportedKinds` and handled by search filters, reading links and favourites, but `adapterFor` in `backend/corpus/extract.go` has no `report` case, so every report fails at extraction with `no extractor for kind "report"`. The kind is advertised as supported while no adapter can produce it, and a corpus with reports cannot be imported at all.
+- **Current state:** `tributary-cli import export --kind report` reaches the extract stage and fails per item. A book-shaped `report` (a PDF or EPUB) could reuse the book adapters; a page-shaped `report` could reuse the HTML ladder.
+- **Depends on:** A decision about which locator a report takes, since the export carries both page URLs and file URLs under one kind. That decides whether `adapterFor` dispatches on content type or on the locator.
+- **How to start:** Give `adapterFor` a `report` case that dispatches on the locator's file extension the way `book` already does, then assert in `extract_test.go` that a report reaches the HTML ladder and a PDF report reaches the PDF adapter. Check the report items in a real export before and after to prove the count that lands.
+
 ### Incremental sync and scheduled runs
 
 - **What:** Re-import only the items that changed, on a schedule or a watch.

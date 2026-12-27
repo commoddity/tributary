@@ -94,7 +94,7 @@ describe('real answer citation rendering', () => {
     for (const button of buttons) {
       await button.trigger('click')
       await flushPromises()
-      expect(document.body.querySelector('[data-slot="popover-content"]'), `chip ${button.text()}`).toBeTruthy()
+      expect(document.body.querySelector('[data-testid="citation-panel"]'), `chip ${button.text()}`).toBeTruthy()
       const close = document.body.querySelector('[aria-label="Close"]')
       expect(close, `no close button after ${button.text()}`).toBeTruthy()
       ;(close as HTMLElement).click()

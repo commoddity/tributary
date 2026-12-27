@@ -101,7 +101,6 @@ SKIP_PARTS = (
     ".private/",
     "backend/evals/out/",
     "test-results/",
-    "graphify-out/",
     "docker/compose/data/",
     "__pycache__",
 )

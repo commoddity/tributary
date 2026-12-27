@@ -51,6 +51,14 @@ export function setReaderTab(tab: ReaderTab): void {
   readerTabRequest.value = { tab, seq: readerTabRequest.value.seq + 1 }
 }
 
+/** App-level full-screen reader state, so the modal outlives the side panel. */
+export const readerFullscreenOpen = ref(false)
+
+/** Open the app-level full-screen reader. */
+export function requestReaderFullscreen(): void {
+  readerFullscreenOpen.value = true
+}
+
 /** Reactive shared tab state for a panel instance. */
 export function useReaderTab(documentOpen = true) {
   const activeTab = ref<ReaderTab>(initialReaderTab(documentOpen))

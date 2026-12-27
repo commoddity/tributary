@@ -1,14 +1,12 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { watch } from 'vue'
 import { BookOpenIcon, Maximize2Icon } from '@lucide/vue'
 
 import ReaderPanel from '@/components/ReaderPanel.vue'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import ReaderBrowseTab from '@/components/ReaderBrowseTab.vue'
 import ReaderFavouritesTab from '@/components/ReaderFavouritesTab.vue'
-import FavouriteStar from '@/components/FavouriteStar.vue'
 import { useFavourites } from '@/composables/useFavourites'
-import { useReaderTab, type ReaderTab } from '@/composables/useReaderTab'
+import { requestReaderFullscreen, useReaderTab, type ReaderTab } from '@/composables/useReaderTab'
 import type { BrowseDocument } from '@/lib/api'
 
 const props = defineProps<{
@@ -18,6 +16,9 @@ const props = defineProps<{
   charStart?: number
   charEnd?: number
   startMs?: number
+  /** The claim the passage was quoted for, carried in the reader URL. */
+  claim?: string
+  quote?: string
   navigation?: 'external' | 'local'
   /** addTarget names the active context the + button on cards adds a work to. */
   addTarget?: 'setup' | 'plan' | 'continue' | ''
@@ -82,16 +83,14 @@ function onToggleRead() {
   void toggle(props.documentId)
 }
 
-const fullscreenOpen = ref(false)
-
 function openFullscreen() {
   if (props.documentId === null) return
-  fullscreenOpen.value = true
+  requestReaderFullscreen()
 }
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col">
+  <div class="flex min-h-0 min-w-0 max-w-full flex-1 flex-col overflow-x-hidden" data-testid="reader-tabs-root">
     <div
       role="tablist"
       aria-label="Source panel"
@@ -123,7 +122,7 @@ function openFullscreen() {
       v-if="activeTab === 'read'"
       role="tabpanel"
       aria-label="Read"
-      class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 py-3"
+      class="flex min-h-0 min-w-0 max-w-full flex-1 flex-col gap-2 overflow-x-hidden overflow-y-auto px-4 py-3"
       data-testid="reader-tabpanel-read"
     >
       <div
@@ -151,28 +150,25 @@ function openFullscreen() {
           :char-start="charStart"
           :char-end="charEnd"
           :start-ms="startMs"
+          :claim="claim"
+          :quote="quote"
           :navigation="navigation"
+          :favourite="isCurrentFavourite"
           @navigate="emit('navigate', $event)"
+          @favourite="onToggleRead"
         >
           <template #header-action>
-            <span class="flex items-center gap-1">
-              <FavouriteStar
-                :active="isCurrentFavourite"
-                :label="isCurrentFavourite ? 'Remove from favourites' : 'Save to favourites'"
-                testid="reader-favourite-toggle"
-                @click="onToggleRead"
-              />
-              <button
-                type="button"
-                class="hover:bg-muted inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium"
-                aria-label="Open passage full screen"
-                title="Open passage full screen"
-                data-testid="reader-fullscreen-toggle"
-                @click="openFullscreen"
-              >
-                <Maximize2Icon aria-hidden="true" class="size-3.5" />
-              </button>
-            </span>
+            <button
+              type="button"
+              class="border-border bg-muted/60 hover:bg-muted inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2 text-xs font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+              aria-label="Show full screen"
+              title="Show full screen"
+              data-testid="reader-fullscreen-toggle"
+              @click="openFullscreen"
+            >
+              <Maximize2Icon aria-hidden="true" class="size-3.5" />
+              <span>Show Full Screen</span>
+            </button>
           </template>
         </ReaderPanel>
       </template>
@@ -213,49 +209,4 @@ function openFullscreen() {
     />
   </div>
 
-  <Dialog :open="fullscreenOpen" @update:open="fullscreenOpen = $event">
-    <DialogContent
-      class="flex h-dvh max-h-dvh w-screen max-w-none flex-col gap-0 rounded-none p-0 sm:max-w-none"
-      overlay-class="bg-background/80 backdrop-blur-md"
-      data-testid="reader-fullscreen-dialog"
-    >
-      <DialogTitle class="sr-only">Read passage full screen</DialogTitle>
-      <div
-        class="mx-auto flex h-full min-h-0 w-full max-w-3xl flex-col overflow-y-auto px-4 py-4 sm:px-6"
-        data-testid="reader-fullscreen-body"
-      >
-        <div class="mb-2 flex shrink-0 items-center justify-between gap-2">
-          <p class="text-muted-foreground text-xs tracking-[0.12em] uppercase">Read</p>
-          <button
-            type="button"
-            class="hover:bg-muted inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium"
-            aria-label="Close full screen reader"
-            data-testid="reader-fullscreen-close"
-            @click="fullscreenOpen = false"
-          >
-            Close
-          </button>
-        </div>
-        <ReaderPanel
-          :document-id="documentId"
-          :chunk-id="chunkId"
-          :section-path="sectionPath"
-          :char-start="charStart"
-          :char-end="charEnd"
-          :start-ms="startMs"
-          :navigation="navigation"
-          @navigate="emit('navigate', $event)"
-        >
-          <template #header-action>
-            <FavouriteStar
-              :active="isCurrentFavourite"
-              :label="isCurrentFavourite ? 'Remove from favourites' : 'Save to favourites'"
-              testid="reader-fullscreen-favourite-toggle"
-              @click="onToggleRead"
-            />
-          </template>
-        </ReaderPanel>
-      </div>
-    </DialogContent>
-  </Dialog>
 </template>

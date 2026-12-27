@@ -3,7 +3,6 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
-  ChartNoAxesColumnIcon,
   ChevronRightIcon,
   CirclePlusIcon,
   PanelLeftCloseIcon,
@@ -15,14 +14,17 @@ import {
 } from '@lucide/vue'
 
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
-import DebugExportButton from '@/components/DebugExportButton.vue'
 import SettingsMenu from '@/components/SettingsMenu.vue'
-import ThemeToggle from '@/components/ThemeToggle.vue'
 import UsageModal from '@/components/UsageModal.vue'
 import AdminModal from '@/components/AdminModal.vue'
+import {
+  LEFT_CAPSULE,
+  RIGHT_CAPSULE,
+  chatColumnPads,
+} from '@/composables/usePanelLayout'
 import { branding } from '@/lib/branding'
-import PanelResizer from '@/components/PanelResizer.vue'
 import ReaderPanel from '@/components/ReaderPanelTabs.vue'
+import ReaderFullscreen from '@/components/ReaderFullscreen.vue'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Loader } from '@/components/ai-elements/loader'
@@ -37,13 +39,17 @@ type ReaderLocation = {
   charEnd?: number
   startMs?: number
   endMs?: number
+  claim?: string
+  quote?: string
 } | null
 
 const props = withDefaults(defineProps<{
   subject?: string
+  email?: string
+  /** isAdmin decides whether the admin shield is rendered at all. */
+  isAdmin?: boolean
   permissions?: string[]
   onSignOut?: () => void | Promise<void>
-  debugExportOn?: boolean
   leftCollapsed: boolean
   leftWidth: number
   rightWidth: number
@@ -62,9 +68,10 @@ const props = withDefaults(defineProps<{
   sidebarRelevanceQuery: string
 }>(), {
   subject: undefined,
+  email: undefined,
+  isAdmin: undefined,
   permissions: () => [],
   onSignOut: undefined,
-  debugExportOn: false,
   conversationId: '',
   routeConversationId: '',
 })
@@ -78,19 +85,18 @@ const emit = defineEmits<{
   choose: [id: string]
   archive: [id: string, archived: boolean]
   remove: [id: string]
-  resizeRight: [width: number]
   openDocument: [doc: { id: number }]
   addWork: [title: string, kind?: string]
   excludeWork: [title: string]
   removeWork: [title: string]
 }>()
 
-const isAdmin = computed(() => (props.permissions ?? []).includes('admin:manage'))
+const isAdmin = computed(() => props.isAdmin ?? (props.permissions ?? []).includes('admin:manage'))
 const rightCapsule = ref<HTMLElement | null>(null)
-const rightCapsuleWidth = ref(0)
+const rightCapsuleWidth = ref(RIGHT_CAPSULE)
 let rightCapsuleObserver: ResizeObserver | null = null
 const leftCapsule = ref<HTMLElement | null>(null)
-const leftCapsuleWidth = ref(0)
+const leftCapsuleWidth = ref(LEFT_CAPSULE)
 let leftCapsuleObserver: ResizeObserver | null = null
 
 function measureRightCapsule() {
@@ -107,13 +113,22 @@ function measureLeftCapsule() {
   }
 }
 
-const debugLeft = computed(() => {
-  const base = props.leftCollapsed
+const chatColumnPad = computed(() => chatColumnPads({
+  leftCollapsed: props.leftCollapsed,
+  rightOpen: props.sourceOpen,
+  leftCapsuleWidth: leftCapsuleWidth.value,
+  rightCapsuleWidth: rightCapsuleWidth.value,
+}))
+
+const leftCapsuleLeft = computed(() =>
+  props.leftCollapsed
     ? 'calc(2.75rem + 1rem)'
-    : `calc(min(${props.leftWidth}px, 100vw) + 0.5rem)`
-  const width = leftCapsuleWidth.value > 0 ? leftCapsuleWidth.value : 84
-  return `calc(${base} + ${width}px + 0.25rem)`
-})
+    : `calc(min(${props.leftWidth}px, 100vw) + 0.5rem)`,
+)
+
+const rightCapsuleRight = computed(() =>
+  `calc(0.5rem + ${props.sourceOpen ? `min(${props.rightWidth}px, 100vw)` : '0px'})`,
+)
 
 function conversationBucket(updatedAt: string, startToday: number) {
   const date = new Date(updatedAt)
@@ -191,22 +206,27 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="relative flex min-h-0 flex-1">
-    <router-link
-      v-if="!leftCollapsed"
-      to="/"
-      class="fixed top-2 left-0 z-40 inline-flex h-10 items-center justify-center transition-[width] duration-300 ease-out motion-reduce:transition-none"
-      :style="{ width: `min(${leftWidth}px, 100vw)` }"
-      aria-label="Tributary"
+    <button
+      type="button"
+      class="fixed top-2 left-0 z-40 inline-flex h-10 items-center justify-center overflow-hidden transition-[width,opacity] duration-500 ease-in-out motion-reduce:transition-none"
+      :class="leftCollapsed ? 'pointer-events-none opacity-0' : 'opacity-100'"
+      :style="{ width: leftCollapsed ? '0px' : `min(${leftWidth}px, 100vw)` }"
+      :aria-hidden="leftCollapsed ? true : undefined"
+      :tabindex="leftCollapsed ? -1 : undefined"
+      aria-label="Hide conversations"
       data-testid="brand-wide"
+      @click="emit('update:leftCollapsed', true)"
     >
       <img :src="branding.full" alt="" class="h-[1.875rem] w-auto max-w-full px-3 brightness-0 dark:invert" />
-    </router-link>
+    </button>
     <button
-      v-else
       type="button"
-      class="fixed top-2 left-2 z-40 inline-flex size-11 shrink-0 items-center justify-center rounded-full pl-1"
+      class="fixed top-2 left-2 z-40 inline-flex size-11 shrink-0 items-center justify-center rounded-full pl-1 transition-opacity duration-500 ease-in-out motion-reduce:transition-none"
+      :class="leftCollapsed ? 'opacity-100' : 'pointer-events-none opacity-0'"
       aria-label="Show conversations"
       :aria-expanded="false"
+      :aria-hidden="leftCollapsed ? undefined : true"
+      :tabindex="leftCollapsed ? 0 : -1"
       data-testid="brand-icon"
       @click="emit('update:leftCollapsed', false)"
     >
@@ -218,11 +238,25 @@ onBeforeUnmount(() => {
     </button>
     <div
       ref="leftCapsule"
-      class="bg-background fixed top-2 z-40 flex items-center gap-1 rounded-full border px-1.5 py-1 shadow-sm transition-[left] duration-300 ease-out motion-reduce:transition-none"
-      :style="{ left: leftCollapsed ? 'calc(2.75rem + 1rem)' : `calc(min(${leftWidth}px, 100vw) + 0.5rem)` }"
+      class="bg-background fixed top-2 z-40 flex items-center gap-1 rounded-full border px-1.5 py-1 shadow-sm transition-[left] duration-500 ease-in-out motion-reduce:transition-none"
+      :style="{ left: leftCapsuleLeft }"
       data-testid="app-chrome-left"
     >
       <TooltipProvider :ignore-non-keyboard-focus="true">
+        <Tooltip v-if="isAdmin">
+          <TooltipTrigger as-child>
+            <button
+              type="button"
+              class="inline-flex size-8 items-center justify-center rounded-full border border-blue-500/70 bg-blue-500/10 text-blue-600 hover:bg-blue-500/15 dark:text-blue-300"
+              aria-label="Admin view"
+              data-testid="admin-open"
+              @click="emit('update:adminOpen', true)"
+            >
+              <ShieldCheckIcon aria-hidden="true" class="size-4" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">Admin view</TooltipContent>
+        </Tooltip>
         <Tooltip>
           <TooltipTrigger as-child>
             <button
@@ -259,8 +293,8 @@ onBeforeUnmount(() => {
     </div>
     <div
       ref="rightCapsule"
-      class="bg-background fixed top-2 z-40 flex items-center gap-1 rounded-full border px-1.5 py-1 shadow-sm transition-[right] duration-300 ease-out motion-reduce:transition-none"
-      :style="{ right: `calc(0.5rem + ${sourceOpen ? `min(${rightWidth}px, 100vw)` : '0px'})` }"
+      class="bg-background fixed top-2 z-40 flex items-center gap-1 rounded-full border px-1.5 py-1 shadow-sm transition-[right] duration-500 ease-in-out motion-reduce:transition-none"
+      :style="{ right: rightCapsuleRight }"
       data-testid="app-chrome-right"
     >
       <TooltipProvider :ignore-non-keyboard-focus="true">
@@ -285,77 +319,19 @@ onBeforeUnmount(() => {
         <Tooltip>
           <TooltipTrigger as-child>
             <span class="inline-flex">
-              <ThemeToggle />
-            </span>
-          </TooltipTrigger>
-          <TooltipContent side="bottom">Toggle light and dark theme</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger as-child>
-            <span class="inline-flex">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label="Usage"
-                data-testid="usage-open"
-                @click="emit('update:usageOpen', true)"
-              >
-                <ChartNoAxesColumnIcon aria-hidden="true" />
-              </Button>
-            </span>
-          </TooltipTrigger>
-          <TooltipContent side="bottom">Usage and limits</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger as-child>
-            <span class="inline-flex">
               <SettingsMenu
                 v-if="subject"
-                :subject="subject"
-                :permissions="permissions"
-                :on-sign-out="onSignOut"
-                @open-admin="emit('update:adminOpen', true)"
+                :disabled="!subject"
+                @open-account="emit('update:usageOpen', true)"
               />
             </span>
           </TooltipTrigger>
           <TooltipContent side="bottom">Settings</TooltipContent>
         </Tooltip>
-        <Tooltip v-if="isAdmin">
-          <TooltipTrigger as-child>
-            <button
-              type="button"
-              class="hover:bg-blue-500/25 inline-flex size-8 items-center justify-center rounded-full bg-blue-500/15 text-blue-600 dark:bg-blue-400/20 dark:text-blue-300"
-              aria-label="Admin"
-              data-testid="admin-open"
-              @click="emit('update:adminOpen', true)"
-            >
-              <ShieldCheckIcon aria-hidden="true" class="size-4" />
-            </button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom">Admin</TooltipContent>
-        </Tooltip>
       </TooltipProvider>
     </div>
     <div
-      v-if="debugExportOn"
-      class="bg-stop/80 fixed top-2 z-40 flex h-[2.625rem] items-center rounded-full shadow-sm backdrop-blur-sm transition-[left] duration-300 ease-out motion-reduce:transition-none"
-      :style="{ left: debugLeft }"
-      data-testid="app-chrome-debug"
-    >
-      <TooltipProvider :ignore-non-keyboard-focus="true">
-        <Tooltip>
-          <TooltipTrigger as-child>
-            <span class="inline-flex h-full">
-              <DebugExportButton :conversation-id="routeConversationId" />
-            </span>
-          </TooltipTrigger>
-          <TooltipContent side="bottom">Export debug bundle</TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
-    </div>
-    <div
-      class="relative min-h-0 shrink-0 overflow-hidden transition-[width] duration-300 ease-out motion-reduce:transition-none"
+      class="relative min-h-0 shrink-0 overflow-hidden transition-[width] duration-500 ease-in-out motion-reduce:transition-none"
       :class="leftCollapsed ? '' : 'border-r'"
       :style="{ width: leftCollapsed ? '0px' : `${leftWidth}px` }"
       data-testid="sidebar-slot"
@@ -471,14 +447,30 @@ onBeforeUnmount(() => {
       </Collapsible>
       </aside>
     </div>
-    <slot />
+    <div
+      class="flex min-h-0 min-w-0 flex-1 flex-col"
+      :style="{
+        '--chat-pad-left': `${chatColumnPad.left}px`,
+        '--chat-pad-right': `${chatColumnPad.right}px`,
+      }"
+      data-testid="chat-column"
+    >
+      <slot />
+    </div>
+    <ReaderFullscreen />
     <UsageModal
       :open="usageOpen"
+      :email="email"
       :subject="subject"
+      :permissions="permissions"
       :on-sign-out="onSignOut"
       @update:open="emit('update:usageOpen', $event)"
     />
-    <AdminModal :open="adminOpen" @update:open="emit('update:adminOpen', $event)" />
+    <AdminModal
+      :open="adminOpen"
+      :conversation-id="routeConversationId"
+      @update:open="emit('update:adminOpen', $event)"
+    />
     <ConfirmDialog
       :open="pendingDelete !== null"
       :title="pendingDelete ? `Delete ${conversationLabel(pendingDelete)}?` : 'Delete conversation?'"
@@ -493,26 +485,19 @@ onBeforeUnmount(() => {
       @confirm="pendingDelete && emit('remove', pendingDelete.id); pendingDelete = null"
       @cancel="pendingDelete = null"
     />
-    <PanelResizer
-      v-if="sourceOpen"
-      side="right"
-      :width="rightWidth"
-      @resize="(w) => emit('resizeRight', w)"
-      @resize-end="(w) => emit('resizeRight', w)"
-    />
     <div
-      class="relative h-full min-h-0 shrink-0 overflow-hidden transition-[width] duration-300 ease-out motion-reduce:transition-none"
+      class="relative h-full min-h-0 shrink-0 overflow-hidden transition-[width] duration-500 ease-in-out motion-reduce:transition-none"
       :style="{ width: sourceOpen ? `min(${rightWidth}px, 100vw)` : '0px' }"
       data-testid="source-slot"
     >
       <aside
         v-if="sourceOpen"
         aria-label="Source"
-        class="bg-background fixed inset-y-0 right-0 z-30 flex h-full w-full max-w-md min-h-0 flex-col border-l shadow-xl lg:static lg:inset-auto lg:z-auto lg:max-w-none lg:shrink-0 lg:shadow-none"
+        class="bg-background fixed inset-y-0 right-0 z-30 flex h-full w-full max-w-md min-h-0 min-w-0 flex-col overflow-x-hidden border-l shadow-xl lg:static lg:inset-auto lg:z-auto lg:max-w-none lg:shrink-0 lg:shadow-none"
         :style="{ width: `min(${rightWidth}px, 100vw)` }"
         data-testid="source-panel"
       >
-        <div class="flex min-h-0 flex-1 flex-col">
+        <div class="flex min-h-0 min-w-0 max-w-full flex-1 flex-col overflow-x-hidden">
           <ReaderPanel
             :document-id="readerLocation?.documentId ?? null"
             :chunk-id="readerLocation?.chunkId ?? null"
@@ -520,6 +505,8 @@ onBeforeUnmount(() => {
             :char-start="readerLocation?.charStart"
             :char-end="readerLocation?.charEnd"
             :start-ms="readerLocation?.startMs"
+            :claim="readerLocation?.claim"
+            :quote="readerLocation?.quote"
             :add-target="addTarget"
             :added-titles="addedTitles"
             :excluded-titles="excludedTitles"

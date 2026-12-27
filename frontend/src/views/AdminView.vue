@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 
+import CorpusStatsPanel from '@/components/CorpusStatsPanel.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type {
@@ -27,13 +28,14 @@ const props = defineProps<{
   clearBranding?: () => Promise<void>
 }>()
 
-type SectionId = 'users' | 'invites' | 'settings' | 'spend' | 'branding' | 'feedback'
+type SectionId = 'users' | 'invites' | 'settings' | 'spend' | 'corpus' | 'branding' | 'feedback'
 
 const sections: { id: SectionId; label: string; disabled?: boolean; note?: string }[] = [
   { id: 'users', label: 'Users' },
   { id: 'invites', label: 'Invites' },
   { id: 'settings', label: 'Settings' },
   { id: 'spend', label: 'Spend' },
+  { id: 'corpus', label: 'Corpus stats' },
   { id: 'branding', label: 'Branding' },
   { id: 'feedback', label: 'Beta feedback', disabled: true, note: 'available after F09' },
 ]
@@ -451,6 +453,16 @@ onMounted(() => {
               </Button>
               <span v-if="copyStatus" class="text-muted-foreground">{{ copyStatus }}</span>
             </div>
+          </section>
+        </div>
+
+        <div v-else-if="activeSection === 'corpus'" class="flex flex-col gap-4">
+          <section class="border-border bg-card flex flex-col gap-3 rounded-xl border p-4">
+            <h2 class="text-sm font-semibold">Corpus stats</h2>
+            <p class="text-muted-foreground text-xs">
+              Live counts from the connected database and active embedding set.
+            </p>
+            <CorpusStatsPanel />
           </section>
         </div>
 

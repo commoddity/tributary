@@ -119,27 +119,69 @@ const REPORT_FINISHING_MS = 1400
 function clearReportFinishing(): void {
   if (reportFinishingTimer !== undefined) clearTimeout(reportFinishingTimer)
   reportFinishingTimer = undefined
+  clearReportFinishingSafety()
   reportFinishing.value = false
   reportRevealHold.value = false
+  reportFinishingElapsed = false
+  reportFlowSettled = false
   clearHandoffRelease()
   releaseRevealLock('handoff:report')
   clearHandoffProgress()
+}
+
+let reportFinishingElapsed = false
+let reportFlowSettled = false
+let reportFinishingSafetyTimer: ReturnType<typeof setTimeout> | undefined
+const REPORT_FINISHING_SAFETY_MS = 5000
+
+function clearReportFinishingSafety(): void {
+  if (reportFinishingSafetyTimer !== undefined) clearTimeout(reportFinishingSafetyTimer)
+  reportFinishingSafetyTimer = undefined
+}
+
+function releaseReportFinishing(): void {
+  reportFinishing.value = false
+  reportRevealHold.value = false
+  reportFinishingElapsed = false
+  reportFlowSettled = false
+  clearHandoffProgress()
+  revealActive.value = true
+  revealProgress.value = 0.15
+}
+
+function maybeReleaseReportFinishing(): void {
+  if (!reportFinishing.value) return
+  if (!reportFinishingElapsed || !reportFlowSettled) return
+  if (reportFinishingTimer !== undefined) clearTimeout(reportFinishingTimer)
+  reportFinishingTimer = undefined
+  clearReportFinishingSafety()
+  releaseReportFinishing()
+}
+
+function noteReportFlowSettled(): void {
+  reportFlowSettled = true
+  maybeReleaseReportFinishing()
 }
 
 function startReportFinishing(): void {
   if (!planHandoffActive() || reportFinishing.value) return
   reportFinishing.value = true
   reportRevealHold.value = true
+  reportFinishingElapsed = false
   acquireRevealLock('handoff:report')
   startHandoffProgress()
   reportFinishingTimer = setTimeout(() => {
     reportFinishingTimer = undefined
-    reportFinishing.value = false
-    reportRevealHold.value = false
-    clearHandoffProgress()
-    revealActive.value = true
-    revealProgress.value = 0.15
+    reportFinishingElapsed = true
+    maybeReleaseReportFinishing()
   }, REPORT_FINISHING_MS)
+  clearReportFinishingSafety()
+  reportFinishingSafetyTimer = setTimeout(() => {
+    reportFinishingSafetyTimer = undefined
+    reportFinishingElapsed = true
+    reportFlowSettled = true
+    maybeReleaseReportFinishing()
+  }, REPORT_FINISHING_SAFETY_MS)
 }
 
 const revealBarVisible = computed(
@@ -370,6 +412,7 @@ watch(transcriptRef, (value) => {
     reportFinishing,
     clearReportFinishing,
     startReportFinishing,
+    noteReportFlowSettled,
     revealBarVisible,
     turnRevealKey,
     turnRevealKeys,

@@ -36,9 +36,8 @@ type ClarifyDeps struct {
 	Prompts         prompts.Loader
 	Log             *slog.Logger
 	// Limiter meters and limits a clarification. Nil leaves it unmetered.
-	Limiter      ClarifyLimiter
-	Debug        DebugRunner
-	DebugEnabled bool
+	Limiter ClarifyLimiter
+	Debug   DebugRunner
 }
 
 // ClarifyRunner answers one follow-up question from a finished report.

@@ -40,6 +40,7 @@ type ResearchRunner interface {
 	List(ctx context.Context, owner string, limit int) ([]research.Summary, error)
 	MethodSummaries() []map[string]any
 	UpdatePlan(ctx context.Context, owner string, id uuid.UUID, revision int, plan research.Plan) (research.View, error)
+	SaveOpenQuestionEdits(ctx context.Context, owner string, id uuid.UUID, edit research.OpenQuestionEdit) (research.OpenQuestionEdit, error)
 	Approve(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
 	Cancel(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
 	// Stop pauses a running job and puts its plan back under review.
@@ -74,27 +75,28 @@ type ReportView struct {
 
 // ResearchHandlers are the research routes, bound by the router.
 type ResearchHandlers struct {
-	Post            http.Handler
-	List            http.Handler
-	Methods         http.Handler
-	Sources         http.Handler
-	PlanningStatus  http.Handler
-	Get             http.Handler
-	PatchPlan       http.Handler
-	Edit            http.Handler
-	Approve         http.Handler
-	Cancel          http.Handler
-	Stop            http.Handler
-	ClearCheckpoint http.Handler
-	Events          http.Handler
-	Report          http.Handler
-	ExportMarkdown  http.Handler
-	ExportHTML      http.Handler
-	ExportEPUB      http.Handler
-	Compile         http.Handler
-	CompileMarkdown http.Handler
-	CompileHTML     http.Handler
-	CompileEPUB     http.Handler
+	Post              http.Handler
+	List              http.Handler
+	Methods           http.Handler
+	Sources           http.Handler
+	PlanningStatus    http.Handler
+	Get               http.Handler
+	PatchPlan         http.Handler
+	SaveOpenQuestions http.Handler
+	Edit              http.Handler
+	Approve           http.Handler
+	Cancel            http.Handler
+	Stop              http.Handler
+	ClearCheckpoint   http.Handler
+	Events            http.Handler
+	Report            http.Handler
+	ExportMarkdown    http.Handler
+	ExportHTML        http.Handler
+	ExportEPUB        http.Handler
+	Compile           http.Handler
+	CompileMarkdown   http.Handler
+	CompileHTML       http.Handler
+	CompileEPUB       http.Handler
 }
 
 // ResearchOptions configure the research handlers.
@@ -112,27 +114,28 @@ func NewResearch(runner ResearchRunner, log *slog.Logger, opts ...ResearchOption
 		h.evalClientID = strings.TrimSpace(opts[0].EvalClientID)
 	}
 	return ResearchHandlers{
-		Post:            http.HandlerFunc(h.post),
-		List:            http.HandlerFunc(h.list),
-		Methods:         http.HandlerFunc(h.methods),
-		Sources:         http.HandlerFunc(h.sources),
-		PlanningStatus:  http.HandlerFunc(h.planningStatus),
-		Get:             http.HandlerFunc(h.get),
-		PatchPlan:       http.HandlerFunc(h.patchPlan),
-		Edit:            http.HandlerFunc(h.edit),
-		Approve:         http.HandlerFunc(h.approve),
-		Cancel:          http.HandlerFunc(h.cancel),
-		Stop:            http.HandlerFunc(h.stop),
-		ClearCheckpoint: http.HandlerFunc(h.clearCheckpoint),
-		Events:          http.HandlerFunc(h.events),
-		Report:          http.HandlerFunc(h.report),
-		ExportMarkdown:  http.HandlerFunc(h.exportMarkdown),
-		ExportHTML:      http.HandlerFunc(h.exportHTML),
-		ExportEPUB:      http.HandlerFunc(h.exportEPUB),
-		Compile:         http.HandlerFunc(h.compileIntoThread),
-		CompileMarkdown: http.HandlerFunc(h.compileMarkdown),
-		CompileHTML:     http.HandlerFunc(h.compileHTML),
-		CompileEPUB:     http.HandlerFunc(h.compileEPUB),
+		Post:              http.HandlerFunc(h.post),
+		List:              http.HandlerFunc(h.list),
+		Methods:           http.HandlerFunc(h.methods),
+		Sources:           http.HandlerFunc(h.sources),
+		PlanningStatus:    http.HandlerFunc(h.planningStatus),
+		Get:               http.HandlerFunc(h.get),
+		PatchPlan:         http.HandlerFunc(h.patchPlan),
+		SaveOpenQuestions: http.HandlerFunc(h.saveOpenQuestions),
+		Edit:              http.HandlerFunc(h.edit),
+		Approve:           http.HandlerFunc(h.approve),
+		Cancel:            http.HandlerFunc(h.cancel),
+		Stop:              http.HandlerFunc(h.stop),
+		ClearCheckpoint:   http.HandlerFunc(h.clearCheckpoint),
+		Events:            http.HandlerFunc(h.events),
+		Report:            http.HandlerFunc(h.report),
+		ExportMarkdown:    http.HandlerFunc(h.exportMarkdown),
+		ExportHTML:        http.HandlerFunc(h.exportHTML),
+		ExportEPUB:        http.HandlerFunc(h.exportEPUB),
+		Compile:           http.HandlerFunc(h.compileIntoThread),
+		CompileMarkdown:   http.HandlerFunc(h.compileMarkdown),
+		CompileHTML:       http.HandlerFunc(h.compileHTML),
+		CompileEPUB:       http.HandlerFunc(h.compileEPUB),
 	}
 }
 
@@ -574,6 +577,46 @@ func (h *researchHandler) planningStatus(w http.ResponseWriter, r *http.Request)
 		"flavour":     flavour,
 		"flavour_key": "planning",
 	})
+}
+
+func (h *researchHandler) saveOpenQuestions(w http.ResponseWriter, r *http.Request) {
+	if h.runner == nil {
+		h.fail(w, http.StatusServiceUnavailable, "not_configured", "research is not configured")
+		return
+	}
+	id, ok := auth.IdentityFromContext(r.Context())
+	if !ok {
+		h.fail(w, http.StatusUnauthorized, "unauthorized", "missing identity")
+		return
+	}
+	jobID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+		return
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, maxResearchBody+1))
+	if err != nil || len(raw) > maxResearchBody {
+		h.fail(w, http.StatusBadRequest, "invalid_body", "request body is invalid")
+		return
+	}
+	var body research.OpenQuestionEdit
+	if err := json.Unmarshal(raw, &body); err != nil {
+		h.fail(w, http.StatusBadRequest, "invalid_body", "edited questions and dismissed questions are required")
+		return
+	}
+	saved, err := h.runner.SaveOpenQuestionEdits(r.Context(), h.owner(id), jobID, body)
+	switch {
+	case errors.Is(err, research.ErrNotFound):
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+	case errors.Is(err, store.ErrReportNotFound), errors.Is(err, research.ErrNothingToCompile):
+		h.fail(w, http.StatusNotFound, "not_found", "this job has no report yet")
+	case err != nil:
+		h.fail(w, http.StatusInternalServerError, "internal", "internal error")
+	default:
+		writeJSON(w, http.StatusOK, map[string]any{
+			"edited": saved.Edited, "dismissed": saved.Dismissed,
+		})
+	}
 }
 
 func (h *researchHandler) patchPlan(w http.ResponseWriter, r *http.Request) {

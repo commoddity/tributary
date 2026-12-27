@@ -491,6 +491,15 @@ func (m *memStore) SetResearchFocusOnly(_ context.Context, id uuid.UUID, focusOn
 	return nil
 }
 
+func (m *memStore) SetFallbackPinned(_ context.Context, id uuid.UUID, pinned bool) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if job := m.jobs[id]; job != nil {
+		job.FallbackPinned = pinned
+	}
+	return nil
+}
+
 // mustJSON marshals a value for a scripted model answer.
 func mustJSON(t *testing.T, v any) string {
 	t.Helper()

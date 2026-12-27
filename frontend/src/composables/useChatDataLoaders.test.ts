@@ -1,4 +1,6 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+// @vitest-environment jsdom
+
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { ref } from 'vue'
 
 const listFacets = vi.fn()
@@ -42,6 +44,10 @@ describe('useChatDataLoaders', () => {
     listFacets.mockReset()
     listMethods.mockReset()
     listSuggestions.mockReset()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   it('defaults scopeMethod to literature-review when offered', async () => {
@@ -125,12 +131,75 @@ describe('useChatDataLoaders', () => {
     expect(loaders.startReady.value).toBe(true)
   })
 
+  it('reloads suggestions until every offered method has a pool', async () => {
+    vi.useFakeTimers()
+    listSuggestions
+      .mockResolvedValueOnce({
+        'literature-review': [{ question: 'What subjects are in the corpus?' }],
+      })
+      .mockResolvedValueOnce({
+        'literature-review': [{ question: 'What subjects are in the corpus?' }],
+        'compare-sources': [{ question: 'Which account leaves out the years?' }],
+        'build-a-timeline': [{ question: 'How did the harbour change after 1960?' }],
+        'simple-retrieval': [{ question: 'How did the river valley change after the dam?' }],
+      })
+    listFacets.mockResolvedValue({ counts: { documents: 0 }, kinds: [] })
+    const deps = makeDeps()
+    const loaders = useChatDataLoaders(deps)
+    try {
+      await loaders.startScreenSettled()
+      expect(loaders.suggestions.value['compare-sources']).toBeUndefined()
+      expect(listSuggestions).toHaveBeenCalledTimes(1)
+
+      await vi.advanceTimersByTimeAsync(4_000)
+      expect(listSuggestions).toHaveBeenCalledTimes(2)
+      expect(loaders.suggestions.value['compare-sources']).toEqual([
+        { question: 'Which account leaves out the years?' },
+      ])
+      expect(loaders.suggestions.value['build-a-timeline']?.[0]?.question)
+        .toBe('How did the harbour change after 1960?')
+      expect(loaders.suggestions.value['simple-retrieval']?.[0]?.question)
+        .toBe('How did the river valley change after the dam?')
+
+      await vi.advanceTimersByTimeAsync(4_000)
+      expect(listSuggestions).toHaveBeenCalledTimes(2)
+    } finally {
+      loaders.stopSuggestionPoll()
+    }
+  })
+
   it('opens a source citation and expands a collapsed pane', () => {
     const deps = makeDeps()
     const loaders = useChatDataLoaders(deps)
     loaders.openSource({ n: 1, quote: 'q', kind: 'book', document_id: 7 })
     expect(deps.setRightCollapsed).toHaveBeenCalledWith(false)
-    expect(deps.openSourceHref).toHaveBeenCalledWith('/read/7')
+    expect(deps.openSourceHref).toHaveBeenCalledWith('/read/7?quote=q')
+  })
+
+  it('forces the reader onto its Read tab when a citation opens it', () => {
+    localStorage.setItem('tributary.reader.tab', 'browse')
+    const deps = makeDeps()
+    const loaders = useChatDataLoaders(deps)
+    loaders.openSource({ n: 1, quote: 'q', kind: 'book', document_id: 7 })
+    expect(localStorage.getItem('tributary.reader.tab')).toBe('read')
+  })
+
+  it('opens full screen without opening the side panel', () => {
+    localStorage.setItem('tributary.reader.tab', 'browse')
+    const deps = makeDeps()
+    const loaders = useChatDataLoaders(deps)
+    loaders.openSourceFullscreen({ n: 1, quote: 'q', kind: 'book', document_id: 7 })
+    expect(deps.openSourceHref).toHaveBeenCalledWith('/read/7?quote=q')
+    expect(deps.setRightCollapsed).not.toHaveBeenCalled()
+    expect(localStorage.getItem('tributary.reader.tab')).toBe('read')
+  })
+
+  it('leaves the saved tab alone when a work opens from Browse or Favourites', () => {
+    localStorage.setItem('tributary.reader.tab', 'favourites')
+    const deps = makeDeps()
+    const loaders = useChatDataLoaders(deps)
+    loaders.openBrowsedDocument({ id: 42 })
+    expect(localStorage.getItem('tributary.reader.tab')).toBe('favourites')
   })
 
   it('opens a browsed document by id', () => {

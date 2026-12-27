@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 
-import { useChatComposer } from '@/composables/useChatComposer'
+import { followUpPlaceholderFor, startPlaceholderFor, useChatComposer } from '@/composables/useChatComposer'
+import { METHOD_ORDER } from '@/lib/method-label'
+import { shippedMethod } from '@/lib/methods'
 
 function makeComposer(options: {
   methods?: { name: string; works_mode?: '' | 'filter' | 'add'; needs_range?: boolean }[]
@@ -41,6 +43,16 @@ function makeComposer(options: {
     scopeTo,
   }
 }
+
+describe('method placeholders', () => {
+  it('registers a start and follow-up placeholder for every shipped method', () => {
+    for (const method of METHOD_ORDER) {
+      const row = shippedMethod(method)
+      expect(startPlaceholderFor(method)).toBe(row!.startPlaceholder)
+      expect(followUpPlaceholderFor(method)).toBe(row!.followUpPlaceholder)
+    }
+  })
+})
 
 describe('useChatComposer', () => {
   it('stages an example and adopts its method, works and stated period', () => {
@@ -108,6 +120,23 @@ describe('useChatComposer', () => {
     expect(scopeTo.value).toBe('')
     expect(composer.composerText.value).toBe('')
     expect(composer.stagedText.value).toBeNull()
+  })
+
+  it('clears a comparison example\'s works when the method changes', () => {
+    const { composer, scopeMethod, scopeWorks, scopeFocusOnly } = makeComposer({
+      initialMethod: 'compare-sources',
+    })
+    scopeFocusOnly.value = true
+    composer.stageExample(
+      'Which account leaves out the years?',
+      'compare-sources',
+      ['A Work', 'B Work'],
+    )
+    expect(scopeWorks.value).toEqual(['A Work', 'B Work'])
+    composer.chooseExampleMethod('literature-review')
+    expect(scopeMethod.value).toBe('literature-review')
+    expect(scopeWorks.value).toEqual([])
+    expect(scopeFocusOnly.value).toBe(false)
   })
 
   it('restoreComposer bumps the draft sequence and reports method capabilities', () => {

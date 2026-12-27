@@ -83,19 +83,31 @@ describe('SimpleRetrievalView', () => {
     wrapper.unmount()
   })
 
-  it('links the title to the reader view and the canonical URL, and opens on click', async () => {
+  it('renders each work as a hoverable card that opens it in the reader', async () => {
     const wrapper = await mountView()
-    const title = wrapper.findAll('[data-testid="simple-item-title"]')[0]!
-    expect(title.attributes('href')).toContain('/read/42')
-    await title.trigger('click')
+    const card = wrapper.findAll('[data-testid="simple-item-card"]')[0]!
+    expect(card.classes()).toContain('border')
+    expect(card.classes()).toContain('rounded-lg')
+    expect(card.classes().join(' ')).toContain('hover:')
+    expect(card.attributes('role')).toBe('button')
+    expect(card.attributes('tabindex')).toBe('0')
+    await card.trigger('click')
     expect(wrapper.emitted('open')?.[0]?.[0]).toEqual(citations[0])
+    wrapper.unmount()
+  })
 
-    const canonical = wrapper.findAll('[data-testid="simple-item-canonical"]')[0]!
+  it('offers open-in-context and open-original actions on the card', async () => {
+    const wrapper = await mountView()
+    const card = wrapper.findAll('[data-testid="simple-item-card"]')[0]!
+    const context = card.get('[data-testid="simple-item-context"]')
+    expect(context.text()).toContain('Show in Context')
+    await context.trigger('click')
+    expect(wrapper.emitted('open')).toHaveLength(1)
+
+    const canonical = card.get('[data-testid="simple-item-canonical"]')
     expect(canonical.attributes('href')).toBe('https://example.test/river-book')
     expect(canonical.attributes('target')).toBe('_blank')
     expect(canonical.text()).toBe('Open Original')
-    expect(canonical.classes().join(' ')).toContain('border-blue')
-    expect(canonical.find('svg').exists()).toBe(true)
     wrapper.unmount()
   })
 
@@ -103,8 +115,16 @@ describe('SimpleRetrievalView', () => {
     const wrapper = await mountView()
     const subheaders = wrapper.findAll('[data-testid="simple-item-subheader"]').map((item) => item.text())
     expect(subheaders).toEqual(['A. Example, B. Writer · River Press', 'Canal Gazette'])
-    const firstItem = wrapper.findAll('[data-testid="simple-item"]')[0]!
-    expect(firstItem.find('[data-testid="simple-item-title"]').attributes('href')).toContain('/read/42')
+    wrapper.unmount()
+  })
+
+  it('shows the book or article badge beside the date', async () => {
+    const wrapper = await mountView()
+    const badges = wrapper.findAll('[data-testid="simple-item-kind"]')
+    expect(badges.length).toBeGreaterThan(0)
+    expect(['Book', 'Article']).toContain(badges[0]!.text())
+    const row = badges[0]!.element.parentElement
+    expect(row?.querySelector('[data-testid="simple-item-date"]')).not.toBeNull()
     wrapper.unmount()
   })
 
@@ -129,7 +149,7 @@ describe('SimpleRetrievalView', () => {
     wrapper.unmount()
   })
 
-  it('shows disagreements with both works named and their citations', async () => {
+  it('leaves disagreements and open questions to the shared report surfaces', async () => {
     const wrapper = await mountView({
       payload: {
         ...payload,
@@ -139,14 +159,9 @@ describe('SimpleRetrievalView', () => {
         open_questions: ['Which gauge settles it?'],
       },
     })
-    const disagreements = wrapper.findAll('[data-testid="simple-disagreement"]')
-    expect(disagreements).toHaveLength(1)
-    const text = disagreements[0]?.text() ?? ''
-    expect(text).toContain('River Book')
-    expect(text).toContain('Canal Article')
-    expect(text).toContain('The river changed')
-    expect(text).toContain('The canal grew towns')
-    expect(wrapper.get('[data-testid="simple-open-questions"]').text()).toContain('Which gauge settles it?')
+    expect(wrapper.find('[data-testid="simple-disagreements"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="simple-open-questions"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Which gauge settles it?')
     wrapper.unmount()
   })
 

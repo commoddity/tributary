@@ -3,15 +3,22 @@ import { computed, ref, toRef } from 'vue'
 
 import CitedAnswer from '@/components/CitedAnswer.vue'
 import ComparisonView from '@/components/ComparisonView.vue'
+import ResearchReportGaps from '@/components/ResearchReportGaps.vue'
 import SectionHeading from '@/components/SectionHeading.vue'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { ChevronDownIcon } from '@lucide/vue'
 import SimpleRetrievalView from '@/components/SimpleRetrievalView.vue'
 import TimelineView from '@/components/TimelineView.vue'
 import { useTopDownReveal } from '@/composables/useTopDownReveal'
 import type { CitationPayload, ResearchTurnPayload } from '@/lib/api'
-import { proseWithoutSections, reportView } from '@/lib/report-view'
+import type { ContinueTarget } from '@/lib/follow-up-aims'
+import {
+  groupByWork,
+  placeDisagreements,
+  proseWithoutSections,
+  readDisagreements,
+  reportView,
+} from '@/lib/report-view'
+import FollowUpAsked from '@/components/FollowUpAsked.vue'
+import { parseContinuesSentence, researchReportHeading } from '@/lib/continue-prompt'
 
 const props = defineProps<{
   payload: ResearchTurnPayload
@@ -20,14 +27,22 @@ const props = defineProps<{
   content: string
   /** reveal steps through the report the first time it lands in the transcript. */
   reveal?: boolean
-  /** Continue report is in Clarify mode, so the open-threads callout is inert. */
+  /** Continue report is in Clarify mode, so the gap cards are inert. */
   continueDisabled?: boolean
+  /** round is this report's place in the thread, starting at 1. */
+  round?: number
+  /** asked is the follow-up question when the stored payload has no asked field. */
+  asked?: string
+  stagedAims?: string[]
+  editedQuestions?: Record<string, string>
+  dismissedQuestions?: string[]
 }>()
 
 const emit = defineEmits<{
   open: [citation: CitationPayload]
-  export: [format: 'markdown' | 'html' | 'epub']
-  'open-continue': []
+  'show-sources': []
+  fullscreen: [citation: CitationPayload]
+  'open-continue': [target?: ContinueTarget]
   'reveal-tick': []
   'reveal-done': []
   'reveal-progress': [value: number]
@@ -35,42 +50,56 @@ const emit = defineEmits<{
 
 const sections = computed(() => props.payload.sections ?? [])
 const contradictions = computed(() => props.payload.contradictions ?? [])
-const glossary = computed(() => props.payload.glossary ?? [])
-
 const questions = computed(() => props.payload.open_questions ?? [])
-
-const gapCount = computed(() => contradictions.value.length + questions.value.length)
-const gapSummary = computed(() => {
-  const parts: string[] = []
-  if (contradictions.value.length > 0) {
-    parts.push(`${contradictions.value.length} disagreement${contradictions.value.length === 1 ? '' : 's'}`)
-  }
-  if (questions.value.length > 0) {
-    parts.push(`${questions.value.length} still open`)
-  }
-  return parts.join(' · ')
+const reportContradictions = computed(() => {
+  if (reportView(props.payload) !== 'comparison') return contradictions.value
+  const placement = placeDisagreements(
+    readDisagreements(contradictions.value, props.citations),
+    groupByWork(props.payload.sections ?? []),
+  )
+  return contradictions.value.filter((item) =>
+    placement.unplaced.some(
+      (pair) => pair.evidence === item.evidence_a && pair.otherEvidence === item.evidence_b,
+    ),
+  )
+})
+const visibleQuestions = computed(() => {
+  const dismissed = props.dismissedQuestions ?? props.payload.open_questions_dismissed ?? []
+  return questions.value.filter((question) => !dismissed.includes(question))
 })
 
-const LENS_SUGGESTIONS: Record<string, string> = {
-  principal_tension: 'A suggested lens for this follow-up: name the principal tension, without deciding it.',
-  both_sides: 'A suggested lens for this follow-up: give each side its own evidence and conditions.',
-  what_would_shift: 'A suggested lens for this follow-up: say what evidence would shift the balance.',
-  evidence_supports: 'A suggested lens for this follow-up: say what the evidence now supports.',
-  remains_to_test: 'A suggested lens for this follow-up: say what still remains to be tested.',
-}
+const isContinuation = computed(() => Boolean(props.payload.continuation || props.payload.continues))
 
-function lensHint(lens: string | undefined): string {
-  if (!lens) return ''
-  return LENS_SUGGESTIONS[lens] ?? ''
-}
+const reportHeading = computed(() =>
+  researchReportHeading(props.round ?? (isContinuation.value ? 2 : 1), props.payload.compiled === true),
+)
 
-const exportFormats = computed(() => {
-  const links = props.payload.exports ?? {}
-  return [
-    { format: 'markdown' as const, label: 'Markdown', href: links.markdown },
-    { format: 'html' as const, label: 'Print / PDF', href: links.html },
-    { format: 'epub' as const, label: 'EPUB', href: links.epub },
-  ].filter((item) => Boolean(item.href))
+const reportNote = computed(() => {
+  if (props.payload.compiled) {
+    return 'Every report in this thread, in the order it was written, with one shared source list. Nothing here is new.'
+  }
+  if (isContinuation.value) return ''
+  return 'Written from the evidence below. Every claim carries the number of the passage it rests on.'
+})
+
+const continuationParts = computed(() => {
+  if (props.payload.continuation) {
+    return {
+      question: props.payload.continuation.question,
+      summary: props.payload.continuation.summary ?? '',
+      asked: props.payload.continuation.asked || props.asked || '',
+    }
+  }
+  const parsed = parseContinuesSentence(props.payload.continues ?? '')
+  if (parsed === null) return null
+  return { question: parsed.question, summary: parsed.summary, asked: props.asked ?? '' }
+})
+
+const askedContent = computed(() => {
+  const fromParts = (continuationParts.value?.asked ?? '').trim()
+  if (fromParts !== '') return fromParts
+  if ((props.round ?? (isContinuation.value ? 2 : 1)) <= 1) return ''
+  return (props.asked ?? '').trim()
 })
 
 /** view is the shape the method asked for. A survey keeps the prose it has always had. */
@@ -104,17 +133,6 @@ const { revealing } = useTopDownReveal(
     :class="revealing ? 'answer-reveal' : ''"
   >
     <div v-if="hasPreamble" class="flex flex-col gap-4">
-    <!-- A continuation says so before it says anything else. Two reports in one
-         thread otherwise open the same way, and a reader who scrolls back cannot
-         tell that the second answers a narrower question than the first. -->
-    <div
-      v-if="payload.continues"
-      class="border-border bg-muted/40 rounded-md border-l-2 px-3 py-2 text-sm"
-      data-testid="research-report-continues"
-    >
-      {{ payload.continues }}
-    </div>
-
     <p
       v-if="payload.unanswered && payload.unanswered.length > 0"
       class="border-border text-muted-foreground rounded-md border px-3 py-2 text-sm"
@@ -129,59 +147,45 @@ const { revealing } = useTopDownReveal(
     </div>
 
     <div class="flex flex-col gap-4">
-    <Collapsible
-      v-if="glossary.length > 0"
-      class="border-border rounded-md border text-sm"
-      data-testid="research-report-glossary"
-    >
-      <CollapsibleTrigger
-        class="group flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs font-medium"
-        data-testid="research-report-glossary-trigger"
-      >
-        <span>Terms ({{ glossary.length }})</span>
-        <ChevronDownIcon
-          aria-hidden="true"
-          class="size-3.5 shrink-0 transition-transform duration-200 group-data-[state=open]:rotate-180 motion-reduce:transition-none"
-        />
-      </CollapsibleTrigger>
-      <CollapsibleContent
-        class="data-[state=open]:animate-collapsible-down data-[state=closed]:animate-collapsible-up overflow-hidden motion-reduce:animate-none"
-      >
-        <ul class="border-border flex list-disc flex-col gap-1 border-t px-3 py-2 pl-6 text-sm" data-testid="research-report-glossary-list" data-reveal-skip="true">
-          <li v-for="entry in glossary" :key="entry.term">
-            <span class="font-medium">{{ entry.term }}</span>
-            <span class="text-muted-foreground"> — {{ entry.definition }}</span>
-          </li>
-        </ul>
-      </CollapsibleContent>
-    </Collapsible>
-<!-- The report itself needs a heading of its own: the cited-works block sits
+    <!-- The report itself needs a heading of its own: the cited-works block sits
          directly above the prose, so without one the first thing under the plan
          card looks like a source list rather than the start of an answer. -->
     <SectionHeading
-      :title="payload.compiled ? 'Compiled report' : 'Research report'"
-      :note="
-        payload.compiled
-          ? 'Every report in this thread, in the order it was written, with one shared source list. Nothing here is new.'
-          : 'Written from the evidence below. Every claim carries the number of the passage it rests on.'
-      "
-    />
-
-    <div v-if="sections.some((section) => lensHint(section.lens))" class="flex flex-col gap-1">
-      <p
-        v-for="section in sections.filter((item) => lensHint(item.lens))"
-        :key="section.title"
-        class="text-muted-foreground text-xs italic"
-        data-testid="research-report-lens"
+      :title="reportHeading"
+      :note="reportNote"
+      large
+      data-testid="research-report-heading"
+    >
+      <div
+        v-if="continuationParts"
+        class="border-border bg-muted/40 mt-2 rounded-md border-l-2 px-3 py-2 text-sm"
+        data-testid="research-report-continues"
       >
-        <span class="font-medium not-italic">{{ section.title }}:</span> {{ lensHint(section.lens) }}
-      </p>
-    </div>
+        <ul class="flex list-disc flex-col gap-1 pl-4">
+          <li data-testid="research-report-continues-question">
+            <span class="text-muted-foreground">Original question:</span>
+            <span class="font-medium"> {{ continuationParts.question }}</span>
+          </li>
+          <li v-if="continuationParts.summary" data-testid="research-report-continues-summary">
+            <span class="text-muted-foreground">That report concluded:</span>
+            {{ continuationParts.summary }}
+          </li>
+        </ul>
+      </div>
+      <FollowUpAsked
+        v-if="askedContent !== ''"
+        class="mx-auto mt-3 w-full max-w-3xl"
+        :content="askedContent"
+      />
+    </SectionHeading>
     <CitedAnswer
       v-if="view === 'prose' && content"
       :content="content"
       :citations="citations"
+      hide-notes
       @open="(citation: CitationPayload) => emit('open', citation)"
+        @fullscreen="(citation: CitationPayload) => emit('fullscreen', citation)"
+      @show-sources="emit('show-sources')"
     />
 
     <!-- A shaped view draws the sections itself, so only the words outside them
@@ -191,25 +195,31 @@ const { revealing } = useTopDownReveal(
       <CitedAnswer
         :content="prose"
         :citations="citations"
+        hide-notes
         @open="(citation: CitationPayload) => emit('open', citation)"
+        @fullscreen="(citation: CitationPayload) => emit('fullscreen', citation)"
+        @show-sources="emit('show-sources')"
       />
       <ComparisonView
         v-if="view === 'comparison'"
         :payload="payload"
         :citations="citations"
         @open="(citation: CitationPayload) => emit('open', citation)"
+        @fullscreen="(citation: CitationPayload) => emit('fullscreen', citation)"
       />
       <TimelineView
         v-else-if="view === 'timeline'"
         :payload="payload"
         :citations="citations"
         @open="(citation: CitationPayload) => emit('open', citation)"
+        @fullscreen="(citation: CitationPayload) => emit('fullscreen', citation)"
       />
       <SimpleRetrievalView
         v-else-if="view === 'simple'"
         :payload="payload"
         :citations="citations"
         @open="(citation: CitationPayload) => emit('open', citation)"
+        @fullscreen="(citation: CitationPayload) => emit('fullscreen', citation)"
       />
     </template>
 
@@ -218,63 +228,35 @@ const { revealing } = useTopDownReveal(
     </p>
     </div>
 
-    <div v-if="contradictions.length > 0 || questions.length > 0 || exportFormats.length > 0" class="flex flex-col gap-4">
-    <TooltipProvider v-if="gapCount > 0" :ignore-non-keyboard-focus="true">
-      <Tooltip>
-        <TooltipTrigger as-child>
-          <span
-            class="inline-flex w-full"
-            :tabindex="continueDisabled ? 0 : undefined"
-            :aria-label="continueDisabled ? 'Unavailable while Continue report is in Clarify mode' : undefined"
-          >
-            <button
-              type="button"
-              class="w-full rounded-lg border px-4 py-3 text-left transition-colors"
-              :class="
-                continueDisabled
-                  ? 'border-border bg-muted/20 cursor-not-allowed opacity-50'
-                  : 'gaps-pulse border-sky-300/60 bg-sky-50/50 hover:border-sky-400 dark:border-sky-800/50 dark:bg-sky-950/20 dark:hover:border-sky-700'
-              "
-              :disabled="continueDisabled"
-              data-testid="research-report-gaps-pointer"
-              @click="emit('open-continue')"
-            >
-              <span class="flex items-center justify-between gap-2">
-                <span class="font-display text-xs tracking-[0.14em] text-sky-900 uppercase dark:text-sky-200">
-                  Open threads to continue
-                </span>
-                <span class="text-xs font-medium text-sky-900 dark:text-sky-200">Continue research →</span>
-              </span>
-              <span class="mt-1 block text-xs text-sky-900/80 dark:text-sky-200/80">
-                {{ gapSummary }} — open Continue report above the prompt to read them and add them to the next turn.
-              </span>
-            </button>
-          </span>
-        </TooltipTrigger>
-        <TooltipContent side="top">
-          {{
-            continueDisabled
-              ? 'Unavailable while Continue report is in Clarify mode. Switch it to Research more to open these threads.'
-              : 'Open Continue report to read these threads and add them to the next turn.'
-          }}
-        </TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
+    <ResearchReportGaps
+      v-if="reportContradictions.length > 0"
+      mode="notify"
+      show="disagreements"
+      :contradictions="reportContradictions"
+      :questions="[]"
+      :citations="citations"
+      :method="payload.method"
+      :sections="payload.sections ?? []"
+      :staged-aims="stagedAims"
+      :continue-disabled="continueDisabled"
+      @open="(citation: CitationPayload) => emit('open', citation)"
+      @fullscreen="(citation: CitationPayload) => emit('fullscreen', citation)"
+      @open-continue="(target) => emit('open-continue', target)"
+    />
 
-    <div v-if="exportFormats.length > 0" class="border-t pt-4" data-testid="research-report-exports">
-      <p class="text-muted-foreground mb-2 text-xs italic">Take the report with you.</p>
-      <div class="flex flex-wrap gap-2">
-        <button
-          v-for="item in exportFormats"
-          :key="item.format"
-          type="button"
-          class="border-input hover:bg-muted rounded-md border px-3 py-1 text-xs"
-          @click="emit('export', item.format)"
-        >
-          {{ item.label }}
-        </button>
-      </div>
-    </div>
-    </div>
+    <ResearchReportGaps
+      v-if="visibleQuestions.length > 0"
+      mode="notify"
+      show="questions"
+      :contradictions="[]"
+      :questions="questions"
+      :citations="citations"
+      :method="payload.method"
+      :staged-aims="stagedAims"
+      :edited-questions="editedQuestions ?? payload.open_questions_edited"
+      :dismissed-questions="dismissedQuestions ?? payload.open_questions_dismissed"
+      :continue-disabled="continueDisabled"
+      @open-continue="(target) => emit('open-continue', target)"
+    />
   </article>
 </template>

@@ -9,10 +9,12 @@ export type TranscriptControl = {
   ensureFlowPanelInView: () => void
   pinFlowTop: () => void
   scrollToTop: () => void
+  scrollToFlowTop: () => boolean
   pauseAutoScroll: () => void
   restorePosition: (position: { atBottom: boolean; scrollTop: number }) => void
   scrollToBottom: (behavior?: ScrollBehavior) => void
   pinRevealHead: () => void
+  scrollToAnchor: (id: string) => boolean
 }
 
 export function useChatTranscriptScroll(deps: {
@@ -53,19 +55,51 @@ export function useChatTranscriptScroll(deps: {
     if (expanded) transcriptRef.value?.pinFlowTop()
   }
 
+  function followUpTurn(): boolean {
+    return messages.value.some((message) => message.kind === 'research_report')
+  }
+
+  function alignWorkingFlow(followUp: boolean, attempt = 0): void {
+    if (followUp) {
+      const found = transcriptRef.value?.scrollToFlowTop() === true
+      if (!found && attempt < 8) {
+        requestAnimationFrame(() => alignWorkingFlow(true, attempt + 1))
+        return
+      }
+    } else {
+      transcriptRef.value?.scrollToTop()
+    }
+    transcriptRef.value?.pauseAutoScroll()
+  }
+
+  function scheduleWorkingFlowAlign(followUp: boolean): void {
+    void nextTick(() => {
+      alignWorkingFlow(followUp)
+      requestAnimationFrame(() => alignWorkingFlow(followUp))
+    })
+  }
+
   watch(
     () => researchState.value,
     (state, previous) => {
+      const followUp = followUpTurn()
+      const running =
+        state === 'planning' ||
+        state === 'harvesting' ||
+        state === 'writing' ||
+        state === 'reviewing'
+      if (followUp && previous !== '' && previous !== undefined && state !== previous) {
+        if (running || state === 'done') {
+          scheduleWorkingFlowAlign(true)
+          return
+        }
+      }
       const begun =
         state === 'planning' ||
         ((state === 'harvesting' || state === 'writing' || state === 'reviewing') &&
           (previous === 'planning' || previous === 'awaiting_review'))
       if (!begun) return
-      void nextTick(() => {
-        transcriptRef.value?.scrollToTop()
-        transcriptRef.value?.pauseAutoScroll()
-        requestAnimationFrame(() => transcriptRef.value?.scrollToTop())
-      })
+      scheduleWorkingFlowAlign(followUp)
     },
   )
 

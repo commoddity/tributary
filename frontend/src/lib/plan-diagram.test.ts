@@ -251,3 +251,38 @@ describe('plan geometry on hard fixtures', () => {
     assertCleanGeometry(diagram)
   })
 })
+
+describe('toPlanDiagramInputs', () => {
+  it('gives every node a unique id, even when the plan repeats one', async () => {
+    const { toPlanDiagramInputs } = await import('@/lib/plan-graph')
+    const inputs = toPlanDiagramInputs(
+      [
+        { id: 'c1', term: 'extractivism', kind: 'concept' },
+        { id: 'c1', term: 'extractivism', kind: 'concept' },
+        { id: 'c3', term: 'sovereignty costs', kind: 'concept' },
+      ],
+      [
+        { from: 'c1', to: 'c3', relation: 'causes' },
+        { from: 'c1', to: 'c1', relation: 'expresses' },
+      ],
+    )
+    const ids = inputs.nodes.map((node) => node.id)
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+
+  it('keeps every relation pointing at a node that exists', async () => {
+    const { toPlanDiagramInputs } = await import('@/lib/plan-graph')
+    const inputs = toPlanDiagramInputs(
+      [
+        { id: 'c1', term: 'extractivism', kind: 'concept' },
+        { id: 'c1', term: 'extractivism', kind: 'concept' },
+      ],
+      [{ from: 'c1', to: 'c1', relation: 'expresses' }],
+    )
+    const ids = new Set(inputs.nodes.map((node) => node.id))
+    for (const edge of inputs.edges) {
+      expect(ids.has(edge.source)).toBe(true)
+      expect(ids.has(edge.target)).toBe(true)
+    }
+  })
+})

@@ -19,7 +19,9 @@ draft relation hints using only the closed predicate set, prune and validate) in
 an authoring guide and a validated import file; the repo and skill know no domain
 vocabulary. Evaluation runs the same questions with the vocabulary seeded and with
 it empty under an explicit cost cap and reports the paired comparison without
-claiming improvement that was not measured.
+claiming improvement that was not measured. The paired report also records
+whether seeded senses changed plan concepts; it does not claim a vocabulary
+fixed a reported-speech contradiction or a citation-span mismatch.
 
 ## Status History
 

@@ -1,10 +1,11 @@
 import { ref, type Ref } from 'vue'
 
 import { listFacets, type CitationPayload } from '@/lib/api'
-import { orderMethods } from '@/lib/method-label'
+import { METHOD_ORDER, orderMethods } from '@/lib/method-label'
 import { listMethods, listSuggestions, type ResearchMethod, type SuggestionPools } from '@/lib/research'
 import type { NewsMode } from '@/lib/scope-summary'
 import { sourceHref } from '@/lib/reader-url'
+import { requestReaderFullscreen, setReaderTab } from '@/composables/useReaderTab'
 
 export function useChatDataLoaders(deps: {
   researchMethods: Ref<ResearchMethod[]>
@@ -21,6 +22,29 @@ export function useChatDataLoaders(deps: {
   const suggestions = ref<SuggestionPools>({})
   const startReady = ref(false)
   const corpusCounts = ref<{ documents: number; books: number; articles: number } | undefined>(undefined)
+  const suggestionPollMs = 4_000
+  let suggestionPoll: ReturnType<typeof setInterval> | undefined
+
+  function poolsReady(pools: SuggestionPools): boolean {
+    return METHOD_ORDER.every((method) => (pools[method]?.length ?? 0) > 0)
+  }
+
+  function stopSuggestionPoll() {
+    if (suggestionPoll === undefined) return
+    clearInterval(suggestionPoll)
+    suggestionPoll = undefined
+  }
+
+  function syncSuggestionPoll() {
+    if (poolsReady(suggestions.value)) {
+      stopSuggestionPoll()
+      return
+    }
+    if (suggestionPoll !== undefined) return
+    suggestionPoll = setInterval(() => {
+      void loadSuggestions()
+    }, suggestionPollMs)
+  }
 
   async function loadMethods() {
     try {
@@ -59,6 +83,7 @@ export function useChatDataLoaders(deps: {
 
   async function loadSuggestions() {
     suggestions.value = await listSuggestions()
+    syncSuggestionPoll()
   }
 
   async function startScreenSettled() {
@@ -73,8 +98,19 @@ export function useChatDataLoaders(deps: {
     const href = sourceHref(citation)
     if (href !== null) {
       setRightCollapsed(false)
+      setReaderTab('read')
       openSourceHref(href)
     }
+  }
+
+  function openSourceFullscreen(citation: CitationPayload) {
+    const href = sourceHref(citation)
+    if (href === null) {
+      return
+    }
+    setReaderTab('read')
+    openSourceHref(href)
+    requestReaderFullscreen()
   }
 
   function openBrowsedDocument(doc: { id: number }) {
@@ -90,7 +126,9 @@ export function useChatDataLoaders(deps: {
     loadCorpusCounts,
     loadSuggestions,
     startScreenSettled,
+    stopSuggestionPoll,
     openSource,
+    openSourceFullscreen,
     openBrowsedDocument,
   }
 }

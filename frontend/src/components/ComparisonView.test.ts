@@ -90,7 +90,7 @@ describe('ComparisonView', () => {
     expect(wrapper.emitted('open')).toBeUndefined()
   })
 
-  it('sets a disagreement beside the pair it names and names both works', async () => {
+  it('sets a green and red disagreement beside the pair it names and names both works', async () => {
     const wrapper = await mountView({ payload, citations })
     const disagreements = wrapper.findAll('[data-testid="comparison-disagreement"]')
     expect(disagreements).toHaveLength(1)
@@ -98,6 +98,10 @@ describe('ComparisonView', () => {
     expect(text).toContain('A Study')
     expect(text).toContain('Another Study')
     expect(text).toContain('Both survive.')
+    expect(text).toContain('The claim')
+    expect(text).toContain('Against')
+    expect(disagreements[0]!.html()).toContain('border-emerald')
+    expect(disagreements[0]!.html()).toContain('border-red')
   })
 
   it('draws a disagreement once rather than in both columns', async () => {
@@ -132,19 +136,17 @@ describe('ComparisonView', () => {
     }
     const wrapper = await mountView({ payload: orphan, citations })
     expect(wrapper.findAll('[data-testid="comparison-disagreement"]')).toHaveLength(0)
-    expect(wrapper.findAll('[data-testid="comparison-unplaced-disagreements"] li')).toHaveLength(1)
+    expect(wrapper.find('[data-testid="comparison-unplaced-disagreements"]').exists()).toBe(false)
   })
 
-  it('shows the questions a comparison leaves open', async () => {
+  it('leaves the questions a comparison leaves open to the shared report surfaces', async () => {
     const withGaps = {
       ...payload,
       open_questions: ['Which work speaks for the later evidence?'],
     }
     const wrapper = await mountView({ payload: withGaps, citations })
-    expect(wrapper.get('[data-testid="comparison-open-questions-heading"]').text()).toContain('Still open')
-    expect(wrapper.get('[data-testid="comparison-open-questions"]').text()).toContain(
-      'Which work speaks for the later evidence?',
-    )
+    expect(wrapper.find('[data-testid="comparison-open-questions"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Which work speaks for the later evidence?')
   })
 
   it('renders no open questions block when the comparison leaves none', async () => {

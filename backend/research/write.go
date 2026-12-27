@@ -224,6 +224,12 @@ type ReportStore interface {
 	LatestReport(ctx context.Context, jobID uuid.UUID) (report.Report, error)
 }
 
+// OpenQuestionStore is the extra capability the continue panel needs. A store
+// without it still writes reports; only saving a reader's question edits needs it.
+type OpenQuestionStore interface {
+	SetReportOpenQuestions(ctx context.Context, jobID uuid.UUID, edited, dismissed []byte) error
+}
+
 func evidenceBlock(ctx context.Context, rows []store.EvidenceRow, d WriteDeps) string {
 	var b strings.Builder
 	firstByDoc := make(map[int64]int64, len(rows))
@@ -233,12 +239,7 @@ func evidenceBlock(ctx context.Context, rows []store.EvidenceRow, d WriteDeps) s
 		}
 	}
 	for _, row := range rows {
-		text := row.Quote
-		if d.PassageText != nil {
-			if full, ok := d.PassageText(ctx, row.ChunkID); ok && strings.TrimSpace(full) != "" {
-				text = full
-			}
-		}
+		text := writerPassageText(ctx, d, row)
 		fmt.Fprintf(&b, "\n[%d] %s · %s\n", row.ChunkID, row.SourceName, row.Title)
 		if prov := evidenceProvenance(row); prov != "" {
 			fmt.Fprintf(&b, "%s\n", prov)
@@ -429,6 +430,7 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 		return report.Report{}, err
 	}
 	sources := sourcesOf(rows)
+	alignSourcesToWriter(ctx, sources, rows, d)
 	unread, unreadNames := unreadWorks(plan, d.Scope, rows)
 	var b strings.Builder
 	b.WriteString(prompt)
@@ -648,7 +650,9 @@ func scopeOf(job store.ResearchJob, plan Plan) *report.Scope {
 func sourcesOf(rows []store.EvidenceRow) map[int64]report.Source {
 	out := make(map[int64]report.Source, len(rows))
 	for _, row := range rows {
-		if _, seen := out[row.ChunkID]; seen {
+		if prev, seen := out[row.ChunkID]; seen {
+			prev.Quote = mergeHarvestQuote("", prev.Quote, row.Quote)
+			out[row.ChunkID] = prev
 			continue
 		}
 		out[row.ChunkID] = report.Source{
@@ -663,6 +667,36 @@ func sourcesOf(rows []store.EvidenceRow) map[int64]report.Source {
 		}
 	}
 	return out
+}
+
+func writerPassageText(ctx context.Context, d WriteDeps, row store.EvidenceRow) string {
+	text := row.Quote
+	if d.PassageText != nil {
+		if full, ok := d.PassageText(ctx, row.ChunkID); ok && strings.TrimSpace(full) != "" {
+			text = full
+		}
+	}
+	return text
+}
+
+func alignSourcesToWriter(ctx context.Context, sources map[int64]report.Source, rows []store.EvidenceRow, d WriteDeps) {
+	byID := make(map[int64]store.EvidenceRow, len(rows))
+	for _, row := range rows {
+		if _, seen := byID[row.ChunkID]; !seen {
+			byID[row.ChunkID] = row
+		}
+	}
+	for id, src := range sources {
+		text := writerPassageText(ctx, d, byID[id])
+		if strings.TrimSpace(text) == "" {
+			continue
+		}
+		if len(text) > evidenceContextChars {
+			text = clip(text, evidenceContextChars)
+		}
+		src.Quote = text
+		sources[id] = src
+	}
 }
 
 // citer assigns dense footnote numbers in the order the reader meets them.
@@ -809,6 +843,10 @@ func buildContradiction(c *citer, contradiction draftContradiction) (report.Cont
 		return report.Contradiction{}, false
 	}
 	if clarify.SameEvidenceSides(idsA, idsB) || clarify.VagueContradictionSubject(contradiction.Note) {
+		return report.Contradiction{}, false
+	}
+	if clarify.ReportedContradictionClaim(contradiction.ClaimA, c.rows[idsA[0]].Authors) ||
+		clarify.ReportedContradictionClaim(contradiction.ClaimB, c.rows[idsB[0]].Authors) {
 		return report.Contradiction{}, false
 	}
 	numbersA := c.numberIDs(idsA)

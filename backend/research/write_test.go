@@ -2,6 +2,7 @@ package research
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -63,6 +64,41 @@ func TestAssembleDropsUncitedClaimsAndUnpairedContradictions(t *testing.T) {
 	}
 	if len(rep.Sources) != 2 || rep.Sources[0].ChunkID != 11 || rep.Sources[1].ChunkID != 12 {
 		t.Fatalf("sources %+v", rep.Sources)
+	}
+}
+
+func TestSourcesOfMergesDistinctQuotesFromTheSameChunk(t *testing.T) {
+	sources := sourcesOf([]store.EvidenceRow{
+		{ChunkID: 11, Title: "River Notes", Quote: "The river rises in spring."},
+		{ChunkID: 11, Title: "River Notes", Quote: "The river falls in autumn."},
+	})
+	got := sources[11].Quote
+	if !strings.Contains(got, "rises in spring") || !strings.Contains(got, "falls in autumn") {
+		t.Fatalf("merged quote = %q, want both kept spans", got)
+	}
+}
+
+func TestWriteQuotesThePassageTheWriterRead(t *testing.T) {
+	passage := "The river rises in spring. A later sentence records that the river falls in autumn."
+	fake := &scriptModel{repeat: `{"summary":"The river changes [11].","sections":[{"sub_question_id":"q1","title":"Early","paragraphs":["The river falls in autumn [11]."],"evidence":[[11]]}],"synthesis":null,"contradictions":[],"open_questions":[]}`}
+	mem := &reportMem{rows: []store.EvidenceRow{
+		{ChunkID: 11, DocumentID: 1, Title: "River Notes", SourceName: "Example Gazette", Quote: "The river rises in spring."},
+	}}
+	rep, err := Write(context.Background(), store.ResearchJob{ID: uuidMust(t), Question: "q", Method: "literature-review"}, samplePlan(), 1, WriteDeps{
+		Model: fake, Loader: prompts.Loader{}, Store: mem,
+		PassageText: func(context.Context, int64) (string, bool) { return passage, true },
+	})
+	if err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	if len(rep.Sources) != 1 {
+		t.Fatalf("sources %+v", rep.Sources)
+	}
+	if rep.Sources[0].Quote != passage {
+		t.Fatalf("citation quote = %q, want the passage the writer read", rep.Sources[0].Quote)
+	}
+	if !strings.Contains(rep.Sources[0].Quote, "falls in autumn") {
+		t.Fatal("the citation quote omitted a sentence the writer read")
 	}
 }
 
@@ -246,6 +282,12 @@ func (m *reportMem) SaveReport(_ context.Context, _ uuid.UUID, _ int, rep report
 
 func (m *reportMem) LatestReport(context.Context, uuid.UUID) (report.Report, error) {
 	return m.last, nil
+}
+
+func (m *reportMem) SetReportOpenQuestions(_ context.Context, _ uuid.UUID, edited, dismissed []byte) error {
+	_ = json.Unmarshal(edited, &m.last.OpenQuestionsEdited)
+	_ = json.Unmarshal(dismissed, &m.last.OpenQuestionsDismissed)
+	return nil
 }
 
 // requestModel records the request and answers with a fixed text.

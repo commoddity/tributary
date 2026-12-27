@@ -1,11 +1,10 @@
-import { nextTick, ref, type Ref } from 'vue'
+import { nextTick, type Ref } from 'vue'
 
 import type { ChatMessage } from '@/composables/useConversation'
-import { APIError, type ResearchTurnPayload } from '@/lib/api'
+import { APIError } from '@/lib/api'
 import {
   approveResearch,
   clarifyResearch,
-  compileResearch,
   createResearch,
   editResearch,
   getResearch,
@@ -17,7 +16,6 @@ import {
 import { planningStatusText } from '@/lib/research-narration'
 import { resetFlavourHistory } from '@/lib/research-flavour'
 import { applyPlanDiff as applyDiff, type PlanModificationEvent } from '@/lib/plan-diff'
-import { downloadExport, exportURL, type ExportKind } from '@/lib/export'
 import type { useResearchRun } from '@/composables/useResearchRun'
 
 type Run = Pick<
@@ -103,7 +101,6 @@ export function useResearchActions(deps: ResearchActionsDeps) {
     stagedAdded,
     stagedRemoved,
     planStagedExcluded,
-    latestReportJobId,
     usableFlavourLines,
     run,
     router,
@@ -137,40 +134,6 @@ export function useResearchActions(deps: ResearchActionsDeps) {
     startedQuestions,
     enterRunningResearch,
   } = run
-
-  const exporting = ref(false)
-  const compiling = ref(false)
-
-  async function runExport(payload: ResearchTurnPayload, kind: ExportKind) {
-    const key = kind === 'markdown' ? 'markdown' : kind
-    const url = payload.exports?.[key] ?? exportURL(payload.job_id, kind)
-    exporting.value = true
-    try {
-      await downloadExport(url, kind)
-    } catch (err) {
-      raise(err, 'The report could not be downloaded.')
-    } finally {
-      exporting.value = false
-    }
-  }
-
-  async function compileThread() {
-    const job = latestReportJobId.value
-    if (job === '' || compiling.value || streaming.value) {
-      return
-    }
-    compiling.value = true
-    try {
-      await compileResearch(job)
-      if (conversationId.value) {
-        await loadConversation(conversationId.value, { force: true })
-      }
-    } catch (err) {
-      raise(err, 'The thread could not be compiled.')
-    } finally {
-      compiling.value = false
-    }
-  }
 
   async function askClarification(reportJobId: string, text: string) {
     const question = text.trim()
@@ -277,7 +240,12 @@ export function useResearchActions(deps: ResearchActionsDeps) {
     const confine = firstQuestion
       ? chosenWorks.length > 0 && (filterMethod || scopeFocusOnly.value)
       : focusOnly
+    if (!firstQuestion) {
+      researchJobId.value = ''
+      liveJobId.value = ''
+    }
     researchState.value = 'planning'
+    researchStartedAt.value = Date.now()
     suppressExistingTurnReveals(turnsBeforeAsk)
     planningStatusLines.value = []
     planningStatusPending.value = true
@@ -337,7 +305,6 @@ export function useResearchActions(deps: ResearchActionsDeps) {
       resetFlavourHistory(job.id)
       researchState.value = job.state
       researchReviewRounds.value = job.review_rounds ?? 0
-      researchStartedAt.value = Date.now()
       researchFinished.value = 0
       researchDoneSubs.value = new Set()
       researchTotal.value = job.plan?.sub_questions?.length ?? 0
@@ -353,7 +320,9 @@ export function useResearchActions(deps: ResearchActionsDeps) {
       messages.value = messages.value.filter((message) => !message.pending)
       restoreComposer(question)
       researchState.value = ''
+      researchStartedAt.value = 0
       researchJobId.value = ''
+      liveJobId.value = ''
       planningStatusPending.value = false
       planningStatusLines.value = []
       researchFacts.value = null
@@ -477,10 +446,6 @@ export function useResearchActions(deps: ResearchActionsDeps) {
   }
 
   return {
-    exporting,
-    compiling,
-    runExport,
-    compileThread,
     askClarification,
     chosenMethodFor,
     askResearch,

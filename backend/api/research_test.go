@@ -576,6 +576,21 @@ func (f *researchFake) UpdatePlan(_ context.Context, owner string, id uuid.UUID,
 	return f.view, f.err
 }
 
+func (f *researchFake) SaveOpenQuestionEdits(_ context.Context, owner string, id uuid.UUID, edit research.OpenQuestionEdit) (research.OpenQuestionEdit, error) {
+	if owner != "owner" || id != f.view.ID {
+		return research.OpenQuestionEdit{}, research.ErrNotFound
+	}
+	if f.err != nil {
+		return research.OpenQuestionEdit{}, f.err
+	}
+	out := research.OpenQuestionEdit{Edited: map[string]string{}, Dismissed: []string{}}
+	for from, to := range edit.Edited {
+		out.Edited[from] = to
+	}
+	out.Dismissed = append(out.Dismissed, edit.Dismissed...)
+	return out, nil
+}
+
 func (f *researchFake) EditPlan(context.Context, string, uuid.UUID, string, string) (research.View, string, error) {
 	return f.view, "I did not change the questions", f.err
 }

@@ -11,12 +11,11 @@ import App from '@/App.vue'
 const realCreate = URL.createObjectURL
 const realRevoke = URL.revokeObjectURL
 
-function stubFetch(debugResearchExport: boolean) {
+function stubFetch() {
   const fetchMock = vi.fn(async (url: string) => {
     if (url === '/v1/runtime') {
       return new Response(JSON.stringify({
         chat: { mode: 'fake', ready: true },
-        debug: { research_export: debugResearchExport },
       }), { status: 200, headers: { 'Content-Type': 'application/json' } })
     }
     if (url.startsWith('/v1/conversations/') && url.endsWith('/debug.json')) {
@@ -49,14 +48,14 @@ function stubFetch(debugResearchExport: boolean) {
   return fetchMock
 }
 
-async function mountApp(path: string) {
+async function mountApp(path: string, permissions?: string[]) {
   class ResizeObserverStub {
     observe() { }
     unobserve() { }
     disconnect() { }
   }
   vi.stubGlobal('ResizeObserver', ResizeObserverStub)
-  signIn()
+  signIn(permissions ? { permissions } : undefined)
   await router.push(path)
   await router.isReady()
   const wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
@@ -92,23 +91,45 @@ describe('App', () => {
     wrapper.unmount()
   })
 
-  it('hides the debug button when the flag is off', async () => {
-    stubFetch(false)
+  it('hides the debug button from a reader who is not an admin', async () => {
+    stubFetch()
     const wrapper = await mountApp('/?conversation_id=conv-1')
     expect(wrapper.find('[data-testid="debug-export"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="admin-open"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('eases the side panels open and closed', async () => {
+    stubFetch()
+    const wrapper = await mountApp('/')
+    for (const id of ['sidebar-slot', 'source-slot', 'app-chrome-left', 'app-chrome-right']) {
+      const classes = wrapper.get(`[data-testid="${id}"]`).classes()
+      expect(classes).toContain('duration-500')
+      expect(classes).toContain('ease-in-out')
+      expect(classes).not.toContain('duration-300')
+      expect(classes).not.toContain('ease-out')
+    }
+    expect(wrapper.get('[data-testid="chat-column"]').attributes('style') ?? '').not.toMatch(/padding-right/)
+    expect(wrapper.get('[data-testid="sidebar-slot"]').classes()).toContain('duration-500')
+    expect(wrapper.get('[data-testid="sidebar-slot"]').classes()).toContain('ease-in-out')
+    for (const id of ['brand-wide', 'brand-icon']) {
+      const classes = wrapper.get(`[data-testid="${id}"]`).classes()
+      expect(classes).toContain('duration-500')
+      expect(classes).toContain('ease-in-out')
+    }
     wrapper.unmount()
   })
 
   it('has no global app header or Search and Research nav', async () => {
-    stubFetch(false)
+    stubFetch()
     const wrapper = await mountApp('/')
     expect(wrapper.find('[data-testid="app-header"]').exists()).toBe(false)
     expect(wrapper.find('nav[aria-label="Main"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
-  it('shows the admin capsule icon only for admin:manage', async () => {
-    stubFetch(false)
+  it('shows a blue icon-only admin trigger on the left of the left capsule', async () => {
+    stubFetch()
     const wrapper = await mountApp('/')
     expect(wrapper.find('[data-testid="admin-open"]').exists()).toBe(false)
     wrapper.unmount()
@@ -117,12 +138,19 @@ describe('App', () => {
     const adminWrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
     await flushPromises()
     await flushPromises()
-    expect(adminWrapper.find('[data-testid="admin-open"]').exists()).toBe(true)
+    const left = adminWrapper.get('[data-testid="app-chrome-left"]')
+    const admin = left.get('[data-testid="admin-open"]')
+    expect(adminWrapper.get('[data-testid="app-chrome-right"]').find('[data-testid="admin-open"]').exists()).toBe(false)
+    expect(adminWrapper.find('[data-testid="app-chrome-admin"]').exists()).toBe(false)
+    expect(admin.text()).toBe('')
+    expect(admin.classes().some((c) => c.includes('blue'))).toBe(true)
+    const buttons = left.findAll('button')
+    expect(buttons[0]?.attributes('data-testid')).toBe('admin-open')
     adminWrapper.unmount()
   })
 
   it('keeps the floating right capsule above the research setup blur', async () => {
-    stubFetch(false)
+    stubFetch()
     const wrapper = await mountApp('/')
     const capsule = wrapper.get('[data-testid="app-chrome-right"]')
     expect(capsule.classes()).toContain('fixed')
@@ -132,7 +160,7 @@ describe('App', () => {
   })
 
   it('shows no capsules on gate screens', async () => {
-    stubFetch(false)
+    stubFetch()
     resetSession()
     await router.push('/')
     const wrapper = mount(App, { global: { plugins: [router] } })
@@ -142,34 +170,44 @@ describe('App', () => {
     wrapper.unmount()
   })
 
-  it('places the debug button in its own capsule beside the left capsule', async () => {
-    stubFetch(true)
-    const wrapper = await mountApp('/?conversation_id=conv-1')
-    const capsule = wrapper.get('[data-testid="app-chrome-debug"]')
-    expect(capsule.find('[data-testid="debug-export"]').exists()).toBe(true)
-    expect(capsule.classes()).toContain('fixed')
-    expect(capsule.classes().some((c) => c.startsWith('bg-stop/'))).toBe(true)
-    expect(capsule.attributes('style')).toContain('left:')
+  it('puts the debug button at the bottom right of the admin modal', async () => {
+    stubFetch()
+    const wrapper = await mountApp('/?conversation_id=conv-1', ['chat:use', 'admin:manage'])
+    expect(wrapper.find('[data-testid="debug-export"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="app-chrome-debug"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="admin-open"]').trigger('click')
+    await flushPromises()
+    const modal = document.body.querySelector('[data-testid="admin-modal"]')
+    expect(modal).toBeTruthy()
+    const debug = modal!.querySelector('[data-testid="debug-export"]')
+    expect(debug).toBeTruthy()
+    expect(debug!.closest('[data-testid="admin-debug"]')?.className).toContain('justify-end')
     wrapper.unmount()
   })
 
   it('disables the debug button on a screen with no conversation', async () => {
-    stubFetch(true)
-    const wrapper = await mountApp('/')
-    const debug = wrapper.get('[data-testid="debug-export"]')
-    expect(debug.attributes('disabled')).toBeDefined()
-    expect(debug.attributes('title')).toContain('Open a thread first')
+    stubFetch()
+    const wrapper = await mountApp('/', ['chat:use', 'admin:manage'])
+    await wrapper.get('[data-testid="admin-open"]').trigger('click')
+    await flushPromises()
+    const debug = document.body.querySelector('[data-testid="debug-export"]')
+    expect(debug).toBeTruthy()
+    expect(debug!.hasAttribute('disabled')).toBe(true)
+    expect(debug!.getAttribute('title')).toContain('Open a thread first')
     wrapper.unmount()
   })
 
   it('downloads the bundle for the open conversation', async () => {
-    stubFetch(true)
+    stubFetch()
     URL.createObjectURL = vi.fn(() => 'blob:debug')
     URL.revokeObjectURL = vi.fn()
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-    const wrapper = await mountApp('/?conversation_id=conv-7')
+    const wrapper = await mountApp('/?conversation_id=conv-7', ['chat:use', 'admin:manage'])
+    await wrapper.get('[data-testid="admin-open"]').trigger('click')
+    await flushPromises()
 
-    await wrapper.get('[data-testid="debug-export"]').trigger('click')
+    const debug = document.body.querySelector('[data-testid="debug-export"]') as HTMLButtonElement
+    debug.click()
     await flushPromises()
     await flushPromises()
 

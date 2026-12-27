@@ -59,6 +59,7 @@ type FlowApi = {
   pauseAutoScroll: () => void
   holdAutoScroll: () => void
   releaseAutoScroll: () => void
+  scrollToAnchor: (id: string, behavior?: 'smooth' | 'instant') => boolean
 }
 
 class TriggerableResizeObserver extends ResizeObserverStub {
@@ -124,6 +125,16 @@ describe('TranscriptEdges scroll helpers', () => {
     wrapper.unmount()
   })
 
+  it('leaves the transcript where it is when the working flow is not mounted yet', () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+    setScroll(180)
+    const wrapper = mount(TranscriptEdges)
+    const api = wrapper.vm as unknown as FlowApi
+    api.scrollToFlowTop()
+    expect(scroller.scrollTop).toBe(180)
+    wrapper.unmount()
+  })
+
   it('pauses stick-to-bottom auto scrolling', () => {
     vi.stubGlobal('ResizeObserver', ResizeObserverStub)
     const wrapper = mount(TranscriptEdges)
@@ -147,6 +158,100 @@ describe('TranscriptEdges scroll helpers', () => {
     expect(scroller.scrollTop).toBe(280)
     expect(stopScroll).toHaveBeenCalled()
     wrapper.unmount()
+  })
+
+  it('scrolls to an anchor after releasing the stick lock, and reports a missing one', () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+    setScroll(0)
+    const target = document.createElement('section')
+    target.id = 'phase-job-1-report'
+    target.getBoundingClientRect = () => rect(900, 1300)
+    scroller.appendChild(target)
+
+    const wrapper = mount(TranscriptEdges)
+    const api = wrapper.vm as unknown as FlowApi
+
+    stopScroll.mockClear()
+    expect(api.scrollToAnchor('phase-job-1-report', 'instant')).toBe(true)
+    expect(stopScroll).toHaveBeenCalled()
+    expect(scroller.scrollTop).toBeGreaterThan(0)
+
+    expect(api.scrollToAnchor('phase-missing')).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('lands an anchor clear of the transcript top fade, not under it', () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+    setScroll(0, 2400, 600)
+    const target = document.createElement('section')
+    target.id = 'phase-job-1-report'
+    target.getBoundingClientRect = () => rect(900, 1300)
+    scroller.appendChild(target)
+
+    const wrapper = mount(TranscriptEdges)
+    const api = wrapper.vm as unknown as FlowApi
+
+    api.scrollToAnchor('phase-job-1-report', 'instant')
+    expect(scroller.scrollTop).toBe(900 - 40)
+    wrapper.unmount()
+  })
+
+  it('follows a target that moves while the glide is still running', () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+    setScroll(0, 2400, 600)
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      frames.push(cb)
+      return frames.length
+    })
+    vi.stubGlobal('cancelAnimationFrame', () => {})
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    let top = 900
+    const target = document.createElement('section')
+    target.id = 'phase-job-1-report'
+    target.getBoundingClientRect = () => {
+      const visible = top - scroller.scrollTop
+      return rect(visible, visible + 400)
+    }
+    scroller.appendChild(target)
+
+    const wrapper = mount(TranscriptEdges)
+    const api = wrapper.vm as unknown as FlowApi
+
+    api.scrollToAnchor('phase-job-1-report')
+    top = 1200
+    frames.at(-1)!(performance.now() + 10000)
+    expect(scroller.scrollTop).toBe(1200 - 40)
+    wrapper.unmount()
+    vi.unstubAllGlobals()
+  })
+
+  it('eases an anchor scroll instead of assigning the final position at once', () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+    setScroll(0, 2400, 600)
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      frames.push(cb)
+      return frames.length
+    })
+    vi.stubGlobal('cancelAnimationFrame', () => {})
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    const target = document.createElement('section')
+    target.id = 'phase-job-1-report'
+    target.getBoundingClientRect = () => rect(900, 1300)
+    scroller.appendChild(target)
+
+    const wrapper = mount(TranscriptEdges)
+    const api = wrapper.vm as unknown as FlowApi
+
+    expect(api.scrollToAnchor('phase-job-1-report')).toBe(true)
+    expect(frames.length).toBeGreaterThan(0)
+    expect(scroller.scrollTop).toBe(0)
+
+    frames[0]!(performance.now() + 1000)
+    expect(scroller.scrollTop).toBeGreaterThan(0)
+    wrapper.unmount()
+    vi.unstubAllGlobals()
   })
 
   it('re-stops stick-to-bottom on content resizes while scroll is held', () => {

@@ -42,7 +42,16 @@ function documentReaderPath(citation: CitationPayload): string | null {
   setFiniteParam(url, 'char_end', locator?.char_end);
   setFiniteParam(url, 'start_ms', locator?.start_ms);
   setFiniteParam(url, 'end_ms', locator?.end_ms);
+  setTextParam(url, 'claim', citation.claim);
+  setTextParam(url, 'quote', citation.quote);
   return url.pathname + url.search;
+}
+
+function setTextParam(url: URL, key: string, value: string | undefined): void {
+  const text = (value ?? '').trim();
+  if (text !== '') {
+    url.searchParams.set(key, text);
+  }
 }
 
 function setFiniteParam(url: URL, key: string, value: number | undefined): void {
@@ -60,6 +69,8 @@ export function parseReaderLocation(href: string): {
   charEnd?: number;
   startMs?: number;
   endMs?: number;
+  claim?: string;
+  quote?: string;
 } {
   let url: URL;
   try {
@@ -73,6 +84,8 @@ export function parseReaderLocation(href: string): {
       charEnd: undefined,
       startMs: undefined,
       endMs: undefined,
+      claim: undefined,
+      quote: undefined,
     };
   }
   const match = url.pathname.match(/\/read\/(\d+)\/?$/);
@@ -84,7 +97,19 @@ export function parseReaderLocation(href: string): {
   const charEnd = parseOptionalInt(url.searchParams.get('char_end'));
   const startMs = parseOptionalInt(url.searchParams.get('start_ms'));
   const endMs = parseOptionalInt(url.searchParams.get('end_ms'));
-  return { documentId, chunkId, sectionPath, charStart, charEnd, startMs, endMs };
+  const claim = url.searchParams.get('claim')?.trim() ?? '';
+  const quote = url.searchParams.get('quote')?.trim() ?? '';
+  return {
+    documentId,
+    chunkId,
+    sectionPath,
+    charStart,
+    charEnd,
+    startMs,
+    endMs,
+    claim: claim === '' ? undefined : claim,
+    quote: quote === '' ? undefined : quote,
+  };
 }
 
 function parseOptionalInt(raw: string | null): number | undefined {

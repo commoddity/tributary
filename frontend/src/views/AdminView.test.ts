@@ -131,6 +131,28 @@ describe('AdminView', () => {
     expect(wrapper.find('[data-testid="admin-loading"]').exists()).toBe(true)
   })
 
+  it('shows corpus stats as its own admin panel', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({
+        documents: 12,
+        chunks: 48,
+        embedded_chunks: 44,
+        pending_embedding: 1,
+        database_size_bytes: 1024,
+        kinds: [{ kind: 'book', count: 3 }],
+        active_embedding: null,
+      }), { status: 200 })),
+    )
+    const wrapper = mountAdmin()
+    await flushPromises()
+    await wrapper.find('[data-testid="admin-nav-corpus"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="corpus-stats-panel"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="corpus-stats-documents"]').text()).toBe('12')
+    vi.unstubAllGlobals()
+  })
+
   it('saves a changed cap', async () => {
     const saveSettings = vi.fn(async () => {})
     const wrapper = mountAdmin({ saveSettings })

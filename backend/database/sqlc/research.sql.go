@@ -55,7 +55,7 @@ WHERE j.id = (
 )
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
-  created_at, updated_at, plan, follow_up_of, focus_works, focus_only,
+  created_at, updated_at, plan, follow_up_of, focus_works, focus_only, fallback_pinned,
   include_journalism, news_mode, kinds, published_after, published_before, range_stated
 `
 
@@ -84,6 +84,7 @@ type ClaimResearchJobRow struct {
 	FollowUpOf        pgtype.UUID
 	FocusWorks        []string
 	FocusOnly         bool
+	FallbackPinned    bool
 	IncludeJournalism bool
 	NewsMode          string
 	Kinds             []string
@@ -115,6 +116,7 @@ func (q *Queries) ClaimResearchJob(ctx context.Context, arg ClaimResearchJobPara
 		&i.FollowUpOf,
 		&i.FocusWorks,
 		&i.FocusOnly,
+		&i.FallbackPinned,
 		&i.IncludeJournalism,
 		&i.NewsMode,
 		&i.Kinds,
@@ -135,7 +137,7 @@ WHERE j.id = $3
   AND (j.lease_until IS NULL OR j.lease_until < now())
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
-  created_at, updated_at, plan, follow_up_of, focus_works, focus_only,
+  created_at, updated_at, plan, follow_up_of, focus_works, focus_only, fallback_pinned,
   include_journalism, news_mode, kinds, published_after, published_before, range_stated
 `
 
@@ -165,6 +167,7 @@ type ClaimResearchJobByIDRow struct {
 	FollowUpOf        pgtype.UUID
 	FocusWorks        []string
 	FocusOnly         bool
+	FallbackPinned    bool
 	IncludeJournalism bool
 	NewsMode          string
 	Kinds             []string
@@ -196,6 +199,7 @@ func (q *Queries) ClaimResearchJobByID(ctx context.Context, arg ClaimResearchJob
 		&i.FollowUpOf,
 		&i.FocusWorks,
 		&i.FocusOnly,
+		&i.FallbackPinned,
 		&i.IncludeJournalism,
 		&i.NewsMode,
 		&i.Kinds,
@@ -415,6 +419,7 @@ const getResearchJob = `-- name: GetResearchJob :one
 SELECT id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
   created_at, updated_at, plan, plan_revision, follow_up_of, focus_works, focus_only,
+  fallback_pinned,
   include_journalism, news_mode, kinds, published_after, published_before, range_stated
 FROM research_jobs
 WHERE id = $1
@@ -441,6 +446,7 @@ type GetResearchJobRow struct {
 	FollowUpOf        pgtype.UUID
 	FocusWorks        []string
 	FocusOnly         bool
+	FallbackPinned    bool
 	IncludeJournalism bool
 	NewsMode          string
 	Kinds             []string
@@ -473,6 +479,7 @@ func (q *Queries) GetResearchJob(ctx context.Context, id pgtype.UUID) (GetResear
 		&i.FollowUpOf,
 		&i.FocusWorks,
 		&i.FocusOnly,
+		&i.FallbackPinned,
 		&i.IncludeJournalism,
 		&i.NewsMode,
 		&i.Kinds,
@@ -1028,6 +1035,22 @@ func (q *Queries) SearchDocuments(ctx context.Context, arg SearchDocumentsParams
 		return nil, err
 	}
 	return items, nil
+}
+
+const setResearchFallbackPinned = `-- name: SetResearchFallbackPinned :exec
+UPDATE research_jobs
+SET fallback_pinned = $1::boolean, updated_at = now()
+WHERE id = $2
+`
+
+type SetResearchFallbackPinnedParams struct {
+	FallbackPinned bool
+	ID             pgtype.UUID
+}
+
+func (q *Queries) SetResearchFallbackPinned(ctx context.Context, arg SetResearchFallbackPinnedParams) error {
+	_, err := q.db.Exec(ctx, setResearchFallbackPinned, arg.FallbackPinned, arg.ID)
+	return err
 }
 
 const setResearchPlan = `-- name: SetResearchPlan :exec

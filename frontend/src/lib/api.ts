@@ -119,6 +119,10 @@ export type ResearchTurnPayload = {
     note: string;
   }[];
   open_questions?: string[];
+  /** A reader's rewrite of an open question, keyed by the original text. */
+  open_questions_edited?: Record<string, string>;
+  /** Open questions a reader removed from future work. */
+  open_questions_dismissed?: string[];
   exports?: Record<string, string>;
   failed?: boolean;
   scoped?: boolean;
@@ -140,6 +144,8 @@ export type ResearchTurnPayload = {
     none_reason?: string;
   };
   continues?: string;
+  /** The same continuation in parts, so the chat can lay it out as lines. */
+  continuation?: { question: string; summary?: string; asked?: string };
   /** True on a report that merges every earlier report in the thread. */
   compiled?: boolean;
   /** Which write produced this report. Above one, the turn replaced an earlier revision. */
@@ -176,14 +182,8 @@ export type ChatRuntime = {
   ready: boolean;
 };
 
-/** DebugRuntime reports the debug switches this instance has turned on. */
-export type DebugRuntime = {
-  research_export: boolean;
-};
-
 export type RuntimeResponse = {
   chat: ChatRuntime;
-  debug?: DebugRuntime;
 };
 
 export class APIError extends Error {

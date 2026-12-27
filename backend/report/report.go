@@ -65,8 +65,8 @@ type Block struct {
 
 // GlossaryEntry is one plain definition for an unfamiliar term.
 type GlossaryEntry struct {
-	Term       string
-	Definition string
+	Term       string `json:"term"`
+	Definition string `json:"definition"`
 }
 
 // Section is one part of the report.
@@ -77,6 +77,9 @@ type Section struct {
 	Lens    string
 	Blocks  []Block
 	Partial bool
+	// Level is the heading depth a combined document gives a section: 0 in a
+	// single report, 1 for a turn's chapter and 2 for the sections under it.
+	Level int
 }
 
 // Contradiction is two claims, each with the sources on its side. A claim can
@@ -146,25 +149,46 @@ type Continuation struct {
 	Summary string
 }
 
-// Preamble is the sentence that marks this report as a continuation, followed by
-// the scope line, or empty when it has neither.
+// Preamble is the continuation list that marks this report as a follow-up,
+// followed by the scope line, or empty when it has neither.
 func (r Report) Preamble() string {
 	var parts []string
 	if r.Continues != nil && strings.TrimSpace(r.Continues.Question) != "" {
 		var b strings.Builder
-		b.WriteString("This report continues an earlier one on: ")
-		b.WriteString(strings.TrimSpace(r.Continues.Question))
-		b.WriteString(". ")
-		if summary := stripMarkers(strings.TrimSpace(r.Continues.Summary)); summary != "" {
-			b.WriteString("That report concluded: ")
-			b.WriteString(clip(summary, 400))
+		b.WriteString("This report continues an earlier one.")
+		fmt.Fprintf(&b, "\n- Original question: %s", strings.TrimSpace(r.Continues.Question))
+		for _, item := range followUpAims(r.Question) {
+			fmt.Fprintf(&b, "\n- %s", item)
 		}
-		parts = append(parts, strings.TrimSpace(b.String()))
+		if summary := stripMarkers(strings.TrimSpace(r.Continues.Summary)); summary != "" {
+			fmt.Fprintf(&b, "\n- That report concluded: %s", clip(summary, 400))
+		}
+		parts = append(parts, b.String())
 	}
 	if line := r.ScopeLine(); line != "" {
 		parts = append(parts, line)
 	}
-	return strings.Join(parts, " ")
+	return strings.Join(parts, "\n")
+}
+
+func followUpAims(question string) []string {
+	var items []string
+	var plain []string
+	for _, raw := range strings.Split(strings.ReplaceAll(question, "\r\n", "\n"), "\n") {
+		line := strings.TrimSpace(raw)
+		if line == "" || line == "Resolve these disagreements from the earlier report:" || line == "Please address these open questions:" {
+			continue
+		}
+		if strings.HasPrefix(line, "- ") {
+			items = append(items, strings.TrimSpace(strings.TrimPrefix(line, "- ")))
+			continue
+		}
+		plain = append(plain, line)
+	}
+	if len(items) > 0 {
+		return items
+	}
+	return plain
 }
 
 // continuationMarker matches a citation marker carried over from a parent report.
@@ -180,7 +204,7 @@ func (r Report) Heading() string {
 	if r.Continues == nil {
 		return r.Question
 	}
-	return "Continuation: " + r.Question
+	return "Continued: " + r.Question
 }
 
 // Report is the renderable form.
@@ -201,9 +225,21 @@ type Report struct {
 	// Unanswered names the sub-questions the harvest could not fill. A report
 	// that silently drops one of six questions reads as a complete answer to a
 	// narrower question than the one that was asked.
-	Unanswered  []string
-	GeneratedAt time.Time
-	Scope       *Scope
+	Unanswered []string
+	// SearchTrail is what a simple-retrieval answer actually searched, in order.
+	SearchTrail            []SearchTrailEntry
+	OpenQuestionsEdited    map[string]string
+	OpenQuestionsDismissed []string
+	GeneratedAt            time.Time
+	Scope                  *Scope
+}
+
+// SearchTrailEntry is one query a simple-retrieval answer ran and what it returned.
+type SearchTrailEntry struct {
+	Query  string `json:"query"`
+	Hits   int    `json:"hits"`
+	Kept   int    `json:"kept"`
+	Source string `json:"source"`
 }
 
 // Scope is a report's statement of what was asked for, not what was measured.
@@ -329,7 +365,6 @@ func (r Report) FootnoteOf(n int) (Source, bool) {
 	return Source{}, false
 }
 
-// gapped is true when the source numbers are not 1..N in list order.
 func (r Report) gapped() bool {
 	for i := range r.Sources {
 		if r.numberAt(i) != i+1 {
@@ -347,7 +382,7 @@ func (r Report) Markdown() string {
 	b.WriteString("\n\n")
 	if preamble := r.Preamble(); preamble != "" {
 		b.WriteString("> ")
-		b.WriteString(preamble)
+		b.WriteString(strings.ReplaceAll(preamble, "\n", "\n> "))
 		b.WriteString("\n\n")
 	}
 	if r.Partial {
@@ -363,7 +398,7 @@ func (r Report) Markdown() string {
 		b.WriteString("\n\n")
 	}
 	for _, section := range r.Sections {
-		b.WriteString("## ")
+		b.WriteString(headingMarkers(section.Level))
 		b.WriteString(section.Title)
 		b.WriteString("\n\n")
 		writeBlocks(&b, section.Blocks)
@@ -413,7 +448,17 @@ func (r Report) Markdown() string {
 	return b.String()
 }
 
-// writeBlocks renders paragraphs whose markers are already in the prose.
+func headingMarkers(level int) string {
+	switch level {
+	case 1:
+		return "## "
+	case 2:
+		return "### "
+	default:
+		return "## "
+	}
+}
+
 func writeBlocks(b *strings.Builder, blocks []Block) {
 	for _, block := range blocks {
 		b.WriteString(block.Text)

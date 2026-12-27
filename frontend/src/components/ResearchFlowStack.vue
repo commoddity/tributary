@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { CheckIcon, ChevronDownIcon, CompassIcon } from '@lucide/vue'
+import { CheckIcon, ChevronDownIcon } from '@lucide/vue'
 
 import ResearchPlanCard from '@/components/ResearchPlanCard.vue'
 import ResearchTerminalPanel from '@/components/ResearchTerminalPanel.vue'
 import ResearchPanelStatus from '@/components/ResearchPanelStatus.vue'
+import { methodShowsPlan } from '@/lib/method-label'
 import {
   planRowTitle,
   researchLabel,
@@ -209,7 +210,7 @@ const expanding = computed(() => phase.value.mode === 'expanding')
 const morphActive = computed(() => phase.value.morph === 'active')
 
 const phaseWrapState = computed(() => {
-  if (props.state === 'planning') return 'grid-rows-[1fr] opacity-100'
+  if (props.state === 'planning' && !planningHandoff.value) return 'grid-rows-[1fr] opacity-100'
   if (collapsing.value) return 'grid-rows-[1fr] opacity-100 phase-tint phase-morphing'
   if (settling.value) return 'grid-rows-[1fr] opacity-100 phase-tint phase-settle'
   if (expanding.value) return 'grid-rows-[1fr] opacity-100 phase-expand'
@@ -400,6 +401,70 @@ watch(
 
 const writeRevealed = ref(false)
 const reviewRevealed = ref(false)
+const planningHandoff = ref(false)
+
+function collapseWritePanel(afterExpand: () => void): void {
+  clearMorphTimers()
+  emit('collapse-start')
+  if (reducedMotion()) {
+    planningHandoff.value = false
+    writeRevealed.value = true
+    phase.value.mode = 'settled'
+    afterExpand()
+    return
+  }
+  captureMorphHeight()
+  phase.value.morphKind = 'write'
+  phase.value.morph = 'active'
+  phase.value.mode = 'collapsing'
+  animateMorphToRow()
+  scheduleMorph(COLLAPSE_MS, () => {
+    phase.value.morph = 'settled'
+    phase.value.mode = 'settling'
+    scheduleMorph(SETTLE_MS, () => {
+      morphHeight.value = ''
+      planningHandoff.value = false
+      writeRevealed.value = true
+      phase.value.morph = 'none'
+      phase.value.morphKind = 'none'
+      phase.value.mode = 'expanding'
+      scheduleMorph(EXPAND_MS, () => {
+        phase.value.mode = 'settled'
+        afterExpand()
+      })
+    })
+  })
+}
+
+function collapseReviewPanel(): void {
+  clearMorphTimers()
+  emit('collapse-start')
+  if (reducedMotion()) {
+    writeRevealed.value = true
+    reviewRevealed.value = true
+    phase.value.mode = 'settled'
+    emit('phase-settled')
+    return
+  }
+  captureMorphHeight()
+  phase.value.morphKind = 'review'
+  phase.value.morph = 'active'
+  phase.value.mode = 'collapsing'
+  animateMorphToRow()
+  scheduleMorph(COLLAPSE_MS, () => {
+    phase.value.morph = 'settled'
+    phase.value.mode = 'settling'
+    scheduleMorph(SETTLE_MS, () => {
+      morphHeight.value = ''
+      writeRevealed.value = true
+      reviewRevealed.value = true
+      phase.value.morph = 'none'
+      phase.value.morphKind = 'none'
+      phase.value.mode = 'settled'
+      emit('phase-settled')
+    })
+  })
+}
 
 watch(
   () => props.state,
@@ -416,69 +481,26 @@ watch(
     }
     if (state === 'planning') {
       clearMorphTimers()
+      planningHandoff.value = false
       writeRevealed.value = false
       reviewRevealed.value = false
       phase.value.mode = 'settled'
       return
     }
     if (previous === 'writing' && state === 'reviewing') {
-      clearMorphTimers()
-      emit('collapse-start')
-      if (reducedMotion()) {
-        writeRevealed.value = true
-        phase.value.mode = 'settled'
-        emit('phase-settled')
-        return
-      }
-      captureMorphHeight()
-      phase.value.morphKind = 'write'
-      phase.value.morph = 'active'
-      phase.value.mode = 'collapsing'
-      animateMorphToRow()
-      scheduleMorph(COLLAPSE_MS, () => {
-        phase.value.morph = 'settled'
-        phase.value.mode = 'settling'
-        scheduleMorph(SETTLE_MS, () => {
-          morphHeight.value = ''
-          writeRevealed.value = true
-          phase.value.morph = 'none'
-          phase.value.morphKind = 'none'
-          phase.value.mode = 'expanding'
-          scheduleMorph(EXPAND_MS, () => {
-            phase.value.mode = 'settled'
-            emit('phase-settled')
-          })
-        })
-      })
+      collapseWritePanel(() => emit('phase-settled'))
       return
     }
     if (previous === 'reviewing' && state === 'done') {
-      clearMorphTimers()
-      emit('collapse-start')
-      if (reducedMotion()) {
-        writeRevealed.value = true
-        reviewRevealed.value = true
-        phase.value.mode = 'settled'
-        emit('phase-settled')
-        return
-      }
-      captureMorphHeight()
-      phase.value.morphKind = 'review'
-      phase.value.morph = 'active'
-      phase.value.mode = 'collapsing'
-      animateMorphToRow()
-      scheduleMorph(COLLAPSE_MS, () => {
-        phase.value.morph = 'settled'
-        phase.value.mode = 'settling'
-        scheduleMorph(SETTLE_MS, () => {
-          morphHeight.value = ''
-          writeRevealed.value = true
-          reviewRevealed.value = true
-          phase.value.morph = 'none'
-          phase.value.morphKind = 'none'
-          phase.value.mode = 'settled'
-          emit('phase-settled')
-        })
+      collapseReviewPanel()
+      return
+    }
+    if (previous === 'planning' && state === 'done') {
+      writeRevealed.value = false
+      reviewRevealed.value = false
+      planningHandoff.value = true
+      collapseWritePanel(() => {
+        void nextTick().then(() => collapseReviewPanel())
       })
       return
     }
@@ -505,18 +527,22 @@ watch(
   },
 )
 
-const planning = computed(() => props.state === 'planning')
+const planning = computed(() => props.state === 'planning' || planningHandoff.value)
 
 const displayState = computed(() => {
+  if (planningHandoff.value) return 'planning'
   if (props.state === 'harvesting' || props.state === 'planning') return props.state
   if (props.state === 'failed' || props.state === 'cancelled') return props.state
   if (props.state === 'writing' || props.state === 'reviewing' || props.state === 'done') {
     if (phase.value.completedCount < subCount.value) return 'harvesting'
     if (props.state === 'reviewing' && !writeRevealed.value && !reviewRevealed.value) return 'writing'
+    if (props.state === 'done' && !writeRevealed.value) return 'writing'
     if (props.state === 'done' && !reviewRevealed.value) return 'reviewing'
   }
   return props.state
 })
+
+const doneHandoff = computed(() => props.state === 'done' && displayState.value !== 'done')
 
 const planCompleted = computed(
   () =>
@@ -527,6 +553,8 @@ const planCompleted = computed(
     props.state === 'failed' ||
     props.state === 'cancelled',
 )
+const showsPlanRow = computed(() => methodShowsPlan(props.method || props.plan?.method))
+const planSlots = computed(() => (showsPlanRow.value ? 1 : 0))
 
 const PLAN_ROW_OPEN_KEY = 'tributary.plan.row_open'
 
@@ -628,9 +656,7 @@ function rowClass(key: string): string {
   return openingRowKeys.has(key) ? 'grid row-collapse row-open' : 'grid row-collapse row-open flow-row-settled'
 }
 
-// Completed phase cards are numbered in visual order: plan, sub-questions, prior
-// write/review pairs, then the current write and review rows.
-const subRowNumber = (index: number): number => 2 + index
+const subRowNumber = (index: number): number => planSlots.value + 1 + index
 
 const morphRowNumber = computed(() => subRowNumber(Math.max(0, phase.value.morphIndex)))
 
@@ -675,14 +701,14 @@ const morphRowTestId = computed(() => {
   return 'research-flow-morph'
 })
 const pairWriteNumber = (round: number): number =>
-  2 + visibleCompletedCount.value + Math.max(0, round - 1) * 2
+  planSlots.value + 1 + visibleCompletedCount.value + Math.max(0, round - 1) * 2
 const pairReviewNumber = (round: number): number =>
-  3 + visibleCompletedCount.value + Math.max(0, round - 1) * 2
+  planSlots.value + 2 + visibleCompletedCount.value + Math.max(0, round - 1) * 2
 const currentWriteNumber = computed(
-  () => 2 + visibleCompletedCount.value + Math.max(0, rev.value - 1) * 2,
+  () => planSlots.value + 1 + visibleCompletedCount.value + Math.max(0, rev.value - 1) * 2,
 )
 const currentReviewNumber = computed(
-  () => 3 + visibleCompletedCount.value + Math.max(0, rev.value - 1) * 2,
+  () => planSlots.value + 2 + visibleCompletedCount.value + Math.max(0, rev.value - 1) * 2,
 )
 
 type FlowPlan = {
@@ -848,15 +874,19 @@ const reviewHeading = computed(() => {
 })
 
 const statusLine = computed(() => {
-  const supplied = props.statusDetail.trim()
-  if (supplied !== '') return supplied
+  if (!doneHandoff.value) {
+    const supplied = props.statusDetail.trim()
+    if (supplied !== '') return supplied
+  }
   const facts = props.facts
   if (facts && factsNote.value !== '') return factsNote.value
-  const terminal = terminalStatus.value
-  if (terminal !== '') return terminal
+  if (!doneHandoff.value) {
+    const terminal = terminalStatus.value
+    if (terminal !== '') return terminal
+  }
   return (
     researchLabel({
-      state: props.state,
+      state: doneHandoff.value ? displayState.value : props.state,
       finished: props.finished ?? 0,
       total: props.total ?? 0,
       current: '',
@@ -869,7 +899,7 @@ const statusLine = computed(() => {
   )
 })
 
-const flavourLine = computed(() => props.statusFlavour.trim())
+const flavourLine = computed(() => (doneHandoff.value ? '' : props.statusFlavour.trim()))
 
 const terminalStatus = computed(() => {
   if (props.reportFinishing) return ''
@@ -1139,28 +1169,28 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="flex flex-col gap-2" data-testid="research-flow-stack">
-    <div v-if="planCompleted" class="flex flex-col gap-2">
+    <div v-if="planCompleted && showsPlanRow" class="flex flex-col gap-2">
       <button
         type="button"
-        class="research-flow-row research-flow-row-plan border-blue-300/70 bg-blue-50/50 dark:border-blue-700/60 dark:bg-blue-950/30 flex items-start gap-2 rounded-md border px-2.5 py-1.5 text-left text-xs"
+        class="research-flow-row research-flow-row-plan border-emerald-300/70 bg-emerald-50/50 dark:border-emerald-700/60 dark:bg-emerald-950/30 flex items-start gap-2 rounded-md border px-2.5 py-1.5 text-left text-xs"
         :aria-expanded="planExpanded"
         aria-controls="research-flow-plan-detail"
         data-testid="research-flow-collapsed-plan"
         @click="togglePlan"
       >
         <span
-          class="flex size-4 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white"
+          class="flex size-4 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-emerald-50"
           aria-hidden="true"
           data-testid="research-flow-plan-icon"
         >
-          <CompassIcon class="size-3" aria-hidden="true" />
+          <CheckIcon class="size-3" aria-hidden="true" />
         </span>
         <span class="min-w-0 flex-1 leading-snug break-words" data-testid="research-flow-plan-title">
           <span class="text-muted-foreground mr-1.5 tabular-nums" data-testid="research-flow-plan-number">1.</span>{{ planTitle }}
         </span>
         <ChevronDownIcon
           aria-hidden="true"
-          class="size-3.5 shrink-0 transition-transform duration-200"
+          class="size-4 shrink-0 text-emerald-800 transition-transform duration-200 dark:text-emerald-200"
           :class="planExpanded ? 'rotate-180' : ''"
           data-testid="research-flow-plan-chevron"
         />
@@ -1296,7 +1326,7 @@ onBeforeUnmount(() => {
             :question="question"
             :status="statusLine"
             :flavour="flavourLine"
-            :state="state"
+            :state="displayState"
             :method="props.method"
           />
           <div class="min-h-0 flex-1" />
@@ -1311,7 +1341,7 @@ onBeforeUnmount(() => {
             :question="activeSubText"
             :status="statusLine"
             :flavour="flavourLine"
-            :state="state"
+            :state="displayState"
           />
           <div class="border-border flex min-h-0 flex-1 flex-col gap-1.5 border-t px-3 py-2">
             <button
@@ -1427,7 +1457,7 @@ onBeforeUnmount(() => {
             :question="writingHeading"
             :status="statusLine"
             :flavour="flavourLine"
-            :state="state"
+            :state="displayState"
           />
           <div class="border-border flex min-h-0 flex-1 flex-col gap-2 border-t px-3 py-2">
             <p
@@ -1454,7 +1484,7 @@ onBeforeUnmount(() => {
             :question="reviewHeading"
             :status="statusLine"
             :flavour="flavourLine"
-            :state="state"
+            :state="displayState"
           />
           <div class="border-border flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto border-t px-3 py-2">
             <p class="text-muted-foreground shrink-0" data-testid="research-flow-review-version">

@@ -32,8 +32,8 @@ func TestPrintHTMLEscapesAndLinks(t *testing.T) {
 func TestPrintStylesheetReadability(t *testing.T) {
 	page := sample().PrintHTML()
 	for _, want := range []string{
-		"font-size: 12pt",
-		"line-height: 1.6",
+		"font-size: 13pt",
+		"line-height: 1.65",
 		"@page",
 		"break-after: avoid",
 		"orphans: 3",
@@ -41,6 +41,9 @@ func TestPrintStylesheetReadability(t *testing.T) {
 		"break-inside: avoid",
 		".endnotes",
 		".mark",
+		"h1 { font-size: 2rem",
+		"h2 { font-size: 1.35rem",
+		"h3 { font-size: 1.12rem",
 	} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("print stylesheet lacks %q", want)

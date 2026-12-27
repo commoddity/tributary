@@ -29,4 +29,17 @@ describe('follow-up-aims', () => {
         'Iran provides key military assistance to Ansar Allah. (against Iranian involvement in Yemen is not significant.)',
     )
   })
+
+  it('does not freeze a reported view as a disagreement to resolve', () => {
+    const reported = {
+      ...item,
+      claim_b: "B. Commentator reports C. Author's view that involvement is limited.",
+    }
+    const aim = disagreementAim(reported)
+    expect(aimKind(aim)).toBe('open_question')
+    expect(aim.startsWith('Resolve the disagreement')).toBe(false)
+    expect(aim).toContain('what each cited passage actually holds')
+    expect(aim).toContain(reported.claim_a)
+    expect(aim).toContain(reported.claim_b)
+  })
 })

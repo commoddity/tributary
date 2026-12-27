@@ -18,7 +18,7 @@ const props = defineProps<{
     :id="`phase-${props.jobId}-${props.phase}`"
     :data-phase="props.phase"
     :data-job-id="props.jobId"
-    class="scroll-mt-4"
+    class="scroll-mt-10"
     :class="cn(props.class)"
   >
     <div v-if="title || note" class="border-b pb-2">

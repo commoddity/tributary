@@ -87,10 +87,8 @@ func NewResearchService(cfg config.Config, st *store.Store, retriever search.Ret
 		Conversations: st, Log: log, Temperature: cfg.ResearchTemperature,
 		ReviewCaps: &reviewCaps,
 	}
-	if cfg.DebugResearchExport {
-		svc.Trace = func(ctx context.Context, jobID uuid.UUID, r research.TraceRecord) error {
-			return st.SaveTraceSpan(ctx, jobID, r.Stage, r.SubQuestionID, r.Turn, r.Kind, r.Payload, r.StartedAt, r.FinishedAt, r.DurationMS)
-		}
+	svc.Trace = func(ctx context.Context, jobID uuid.UUID, r research.TraceRecord) error {
+		return st.SaveTraceSpan(ctx, jobID, r.Stage, r.SubQuestionID, r.Turn, r.Kind, r.Payload, r.StartedAt, r.FinishedAt, r.DurationMS)
 	}
 	if chain != nil {
 		engine := clarify.NewEngine(retriever, chain, log, cfg.SearchKeep)

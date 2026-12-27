@@ -24,7 +24,7 @@ WHERE id = $1 AND owner_subject = $2;
 SELECT c.id, c.owner_subject, c.created_at, c.updated_at,
   (c.archived_at IS NOT NULL)::bool AS archived,
   COALESCE((
-    SELECT left(regexp_replace(m.content, '[[:space:]]+', ' ', 'g'), 80)
+    SELECT regexp_replace(m.content, '[[:space:]]+', ' ', 'g')
     FROM messages m
     WHERE m.conversation_id = c.id AND m.role = 'user'
     ORDER BY m.created_at ASC, m.id ASC

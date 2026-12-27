@@ -36,6 +36,22 @@ func (s *Store) SaveReport(ctx context.Context, jobID uuid.UUID, revision int, r
 	if err != nil {
 		return err
 	}
+	searchTrail, err := json.Marshal(rep.SearchTrail)
+	if err != nil {
+		return err
+	}
+	editedQuestions := rep.OpenQuestionsEdited
+	if editedQuestions == nil {
+		editedQuestions = map[string]string{}
+	}
+	questionsEdited, err := json.Marshal(editedQuestions)
+	if err != nil {
+		return err
+	}
+	questionsDismissed, err := json.Marshal(rep.OpenQuestionsDismissed)
+	if err != nil {
+		return err
+	}
 	questions, err := json.Marshal(rep.OpenQuestions)
 	if err != nil {
 		return err
@@ -49,6 +65,9 @@ func (s *Store) SaveReport(ctx context.Context, jobID uuid.UUID, revision int, r
 		Sections: sections, Synthesis: synthesis, Contradictions: contradictions,
 		Glossary: glossary, OpenQuestions: questions, Sources: sources, Markdown: rep.Markdown(),
 		Partial: rep.Partial, PromptWrite: writeVersion, PromptReview: reviewVersion,
+		SearchTrail:            searchTrail,
+		OpenQuestionsEdited:    questionsEdited,
+		OpenQuestionsDismissed: questionsDismissed,
 	})
 }
 
@@ -73,6 +92,9 @@ func (s *Store) LatestReport(ctx context.Context, jobID uuid.UUID) (report.Repor
 		{row.Glossary, &rep.Glossary},
 		{row.OpenQuestions, &rep.OpenQuestions},
 		{row.Sources, &rep.Sources},
+		{row.SearchTrail, &rep.SearchTrail},
+		{row.OpenQuestionsEdited, &rep.OpenQuestionsEdited},
+		{row.OpenQuestionsDismissed, &rep.OpenQuestionsDismissed},
 	} {
 		if len(target.raw) == 0 {
 			continue
@@ -100,5 +122,14 @@ func (s *Store) LatestReportMarkdown(ctx context.Context, jobID uuid.UUID) (stri
 func (s *Store) SetReportReviewVersion(ctx context.Context, jobID uuid.UUID, revision int, version string) error {
 	return db.New(s.pool).SetResearchReportReviewVersion(ctx, db.SetResearchReportReviewVersionParams{
 		JobID: pgUUID(jobID), Revision: int32(revision), PromptReview: version,
+	})
+}
+
+// SetReportOpenQuestions records a reader's edits on the newest revision.
+func (s *Store) SetReportOpenQuestions(ctx context.Context, jobID uuid.UUID, edited, dismissed []byte) error {
+	return db.New(s.pool).SetResearchReportOpenQuestions(ctx, db.SetResearchReportOpenQuestionsParams{
+		JobID:                  pgUUID(jobID),
+		OpenQuestionsEdited:    edited,
+		OpenQuestionsDismissed: dismissed,
 	})
 }

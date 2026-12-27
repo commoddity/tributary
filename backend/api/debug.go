@@ -18,10 +18,6 @@ type DebugRunner interface {
 }
 
 func (h *clarifyHandler) getDebugExport(w http.ResponseWriter, r *http.Request) {
-	if !h.deps.DebugEnabled {
-		h.reject(w, "debug_export", http.StatusNotFound, "debug_export_disabled", "debug export is not enabled")
-		return
-	}
 	if h.deps.Debug == nil {
 		h.reject(w, "debug_export", http.StatusServiceUnavailable, "not_configured", "research is not configured")
 		return
