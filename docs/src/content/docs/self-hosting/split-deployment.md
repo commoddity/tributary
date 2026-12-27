@@ -105,10 +105,17 @@ are worth knowing, because they are what break first:
 
 - **The listener must be reachable from a container, not just from the host.** A
   forward created on the far side listens in that host's network namespace, and a
-  container reaches the host through the Docker bridge gateway rather than loopback.
-  A socket bound to `127.0.0.1` there is invisible to the API. Bind an address the
-  bridge can reach, allow the port from the bridge range only, and confirm with
-  `ss -tln` on that host rather than trusting the configuration.
+  container reaches the host through its network's gateway rather than loopback, so a
+  socket bound to `127.0.0.1` is invisible to the API. A socket bound to `0.0.0.0` is
+  reachable from **every** network on that host, which is convenient and is why the
+  firewall rule is not optional. Confirm the address with `ss -tln` rather than trusting
+  the configuration.
+- **`GatewayPorts` decides what a `-R` forward may bind, and the three values differ.**
+  `no` (the default) forces a loopback-only bind and ignores what the client asks for.
+  `clientspecified` honours the client's requested address, so `-R 127.0.0.1:…` stays on
+  loopback. `yes` forces `0.0.0.0` regardless of the request. A host set to `yes`
+  therefore publishes a forward on every interface even when the client asked for
+  loopback, and the scoped firewall rule is the only thing limiting who may connect.
 - **A failed forward must kill the client.** A forward that cannot bind leaves the SSH
   process alive with a dead tunnel, which looks identical to a healthy process. Set
   `ExitOnForwardFailure=yes` so it becomes a visible restart, and server-side
