@@ -6,7 +6,8 @@ require (
 	github.com/firebase/genkit/go v1.15.0
 	github.com/go-co-op/gocron/v2 v2.23.2
 	github.com/go-pdfkit/document v0.2.0
-	github.com/go-pdfkit/reader v0.22.0
+	github.com/go-pdfkit/extract v0.9.0
+	github.com/go-pdfkit/reader v0.23.0
 	github.com/go-richdoc/richdoc v0.10.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/uuid v1.6.0
@@ -62,7 +63,6 @@ require (
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/go-opentype/fonts v0.14.0 // indirect
 	github.com/go-opentype/opentype v0.16.0 // indirect
-	github.com/go-pdfkit/extract v0.9.0 // indirect
 	github.com/go-pdfkit/html2pdf v0.4.1 // indirect
 	github.com/go-pdfkit/pdffont v0.4.0 // indirect
 	github.com/go-pdfkit/pdfkit v0.20.0 // indirect
