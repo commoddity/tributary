@@ -23,6 +23,10 @@ describe('classify', () => {
     expect(classify('/mcp')).toBe('proxy');
   });
 
+  it('sends robots.txt to the API, which owns the crawler policy', () => {
+    expect(classify('/robots.txt')).toBe('proxy');
+  });
+
   it('names the page policy', () => {
     expect(pageCSP).toBe(pagePolicy);
   });

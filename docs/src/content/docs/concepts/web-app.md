@@ -92,7 +92,7 @@ exists, because each one alone is easy to ignore:
 
 | Signal | Where it is served | What it does |
 | --- | --- | --- |
-| `robots.txt` | `GET /robots.txt` | `Disallow: /` — refuses every path rather than listing a few, since a partial list still lets a crawler walk the rest |
+| `robots.txt` | `GET /robots.txt` | `Disallow: /` — refuses every path rather than listing a few, since a partial list still lets a crawler walk the rest. The web server forwards this one dotted path to the API, because it owns the policy and a dotted path would otherwise be treated as a static asset |
 | robots meta tag | in the served HTML | `noindex, nofollow, noarchive, nosnippet, noimageindex` |
 | `X-Robots-Tag` | every response | the same directive as a header, so it covers an asset a crawler fetches directly |
 
