@@ -39,4 +39,19 @@ describe('FollowUpPanel', () => {
     expect(wrapper.find('[data-testid="follow-up-panel-summary"]').exists()).toBe(false)
     wrapper.unmount()
   })
+
+  it('lets an open question be rewritten or added to the turn, with no trash control', () => {
+    const wrapper = mount(FollowUpPanel, {
+      props: {
+        contradictions: [],
+        openQuestions: ['Which edition?'],
+        citations,
+        focusWorks: [],
+      },
+    })
+    expect(wrapper.find('[data-testid="research-report-open-question-edit"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="research-report-open-question-toggle"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="research-report-open-question-dismiss"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
 })

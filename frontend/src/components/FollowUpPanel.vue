@@ -69,7 +69,6 @@ const emit = defineEmits<{
   /** Save and close closes the panel, keeping the staged aims and focus works. */
   (e: 'save-close'): void
   (e: 'edit-question', from: string, to: string): void
-  (e: 'dismiss-question', question: string): void
 }>()
 
 const expanded = ref(props.open)
@@ -255,7 +254,6 @@ function setFocusOnly(value: boolean) {
         :dismissed-questions="dismissedQuestions"
         @toggle-aim="toggleAim"
         @edit-question="(from, to) => emit('edit-question', from, to)"
-        @dismiss-question="(question) => emit('dismiss-question', question)"
         @open="(citation) => emit('open-citation', citation)"
       />
 

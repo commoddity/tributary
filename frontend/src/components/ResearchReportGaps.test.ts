@@ -15,12 +15,11 @@ function mountGaps(props: Record<string, unknown> = {}) {
 }
 
 describe('ResearchReportGaps open questions', () => {
-  it('offers a pen and a red trash control on every question', () => {
+  it('offers a pen and an add toggle on every question, and no trash control', () => {
     const wrapper = mountGaps()
     expect(wrapper.findAll('[data-testid="research-report-open-question-edit"]')).toHaveLength(2)
-    const dismiss = wrapper.findAll('[data-testid="research-report-open-question-dismiss"]')[0]!
-    expect(dismiss.classes().join(' ')).toContain('text-red-600')
-    expect(dismiss.find('svg').exists()).toBe(true)
+    expect(wrapper.findAll('[data-testid="research-report-open-question-toggle"]')).toHaveLength(2)
+    expect(wrapper.find('[data-testid="research-report-open-question-dismiss"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
@@ -54,13 +53,6 @@ describe('ResearchReportGaps open questions', () => {
     await wrapper.get('[data-testid="research-report-open-question-draft"]').setValue('   ')
     await wrapper.get('[data-testid="research-report-open-question-save"]').trigger('click')
     expect(wrapper.emitted('edit-question')).toBeUndefined()
-    wrapper.unmount()
-  })
-
-  it('emits a dismissal from the trash control', async () => {
-    const wrapper = mountGaps()
-    await wrapper.findAll('[data-testid="research-report-open-question-dismiss"]')[1]!.trigger('click')
-    expect(wrapper.emitted('dismiss-question')).toEqual([['What would settle it?']])
     wrapper.unmount()
   })
 

@@ -1105,12 +1105,19 @@ describe('ChatView follow-up', () => {
         expect(wrapper.get('[data-testid="research-flow-area"]').attributes('data-job-id')).toBe('job-2')
       })
 
-      const bubble = wrapper.findAll('.is-user').find((node) => node.text().includes('Resolve these disagreements'))
+      const bubble = wrapper.findAll('.is-user').find((node) => node.find('[data-testid="continue-prompt"]').exists())
       expect(bubble).toBeDefined()
-      const items = bubble!.findAll('li')
-      expect(items.length).toBeGreaterThanOrEqual(2)
-      expect(items[0]!.text()).toContain('Resolve the disagreement over Scale')
-      expect(bubble!.text()).not.toMatch(/report: - Resolve/)
+      expect(bubble!.get('[data-testid="continue-prompt"]').text()).toContain(
+        'Resolve these disagreements from the earlier report:',
+      )
+      expect(bubble!.get('[data-testid="continue-prompt"]').text()).toContain(
+        'Please address these open questions:',
+      )
+      expect(bubble!.findAll('[data-testid="continue-prompt"] li').map((item) => item.text())).toEqual([
+        'Resolve the disagreement over Scale: It rose. (against It fell.)',
+        'gap one',
+      ])
+      expect(bubble!.find('[data-testid="follow-up-asked"]').exists()).toBe(false)
 
       const flow = wrapper.get('[data-testid="research-flow-area"]').element
       const prompt = bubble!.element

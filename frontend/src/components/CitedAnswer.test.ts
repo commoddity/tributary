@@ -71,6 +71,44 @@ describe('CitedAnswer', () => {
     wrapper.unmount()
   })
 
+  it('reads a trailing disagreement as prose, not as a bordered panel', async () => {
+    const wrapper = mount(CitedAnswer, {
+      props: {
+        content: 'The rate falls [1].\n\nDisagreement: Marx and the Soviet text differ [1].',
+        citations,
+      },
+      attachTo: document.body,
+    })
+    await flushPromises()
+
+    const notes = wrapper.get('[data-testid="research-notes"]')
+    expect(notes.classes()).not.toContain('border')
+    expect(notes.classes()).not.toContain('rounded-md')
+    expect(notes.classes()).not.toContain('bg-muted/40')
+    expect(notes.classes()).toContain('mt-3')
+    expect(notes.text()).toContain('Disagreement.')
+    wrapper.unmount()
+  })
+
+  it('reads a trailing disagreement as prose, not as a bordered panel', async () => {
+    const wrapper = mount(CitedAnswer, {
+      props: {
+        content: 'The rate falls [1].\n\nDisagreement: Marx and the Soviet text differ [1].',
+        citations,
+      },
+      attachTo: document.body,
+    })
+    await flushPromises()
+
+    const notes = wrapper.get('[data-testid="research-notes"]')
+    expect(notes.classes()).not.toContain('border')
+    expect(notes.classes()).not.toContain('rounded-md')
+    expect(notes.classes()).not.toContain('bg-muted/40')
+    expect(notes.classes()).toContain('mt-3')
+    expect(notes.text()).toContain('Disagreement.')
+    wrapper.unmount()
+  })
+
   it('renders no copy control beside the answer', async () => {
     const wrapper = mount(CitedAnswer, {
       props: { content: 'An answer [1].', citations },

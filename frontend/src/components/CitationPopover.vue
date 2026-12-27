@@ -169,7 +169,7 @@ function requestDownload() {
       @update:open="open = $event"
     >
       <template #default="{ gripDown }">
-      <div class="flex min-h-0 flex-col overflow-hidden">
+      <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
         <div
           class="bg-muted/80 group flex shrink-0 cursor-move touch-none items-center justify-between px-4 py-1.5 transition-colors hover:bg-muted"
           role="separator"
@@ -193,7 +193,10 @@ function requestDownload() {
           </button>
         </div>
 
-        <div class="flex min-h-0 flex-col gap-2 px-4 pt-3 pb-2">
+        <div
+          class="flex shrink-0 flex-col gap-2 px-4 pt-3 pb-2"
+          data-testid="citation-header"
+        >
           <p
             v-if="chapter"
             class="text-muted-foreground text-xs font-medium"
@@ -285,7 +288,7 @@ function requestDownload() {
 
         <div v-if="hasPassage" class="bg-popover flex min-h-0 flex-1 flex-col border-t">
           <div
-            class="max-h-[min(60vh,40rem)] min-h-0 flex-1 overflow-y-auto px-4"
+            class="min-h-0 flex-1 overflow-y-auto px-4 py-2"
             data-testid="citation-passage"
           >
             <blockquote v-if="excerptParagraphs && excerptParagraphs.length > 0" class="mt-0 border-l-2 py-0 pl-3 text-sm leading-relaxed">

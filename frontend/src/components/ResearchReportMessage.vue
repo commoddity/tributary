@@ -17,7 +17,8 @@ import {
   readDisagreements,
   reportView,
 } from '@/lib/report-view'
-import { parseContinuePrompt, parseContinuesSentence, researchReportHeading } from '@/lib/continue-prompt'
+import FollowUpAsked from '@/components/FollowUpAsked.vue'
+import { parseContinuesSentence, researchReportHeading } from '@/lib/continue-prompt'
 
 const props = defineProps<{
   payload: ResearchTurnPayload
@@ -94,15 +95,11 @@ const continuationParts = computed(() => {
   return { question: parsed.question, summary: parsed.summary, asked: props.asked ?? '' }
 })
 
-const askedBlocks = computed(() => parseContinuePrompt(continuationParts.value?.asked ?? ''))
-
-const askedItems = computed(() => {
-  const blocks = askedBlocks.value
-  if (blocks === null) {
-    const asked = (continuationParts.value?.asked ?? '').trim()
-    return asked === '' ? [] : [asked]
-  }
-  return blocks.flatMap((block) => (block.kind === 'list' ? block.items : [block.text]))
+const askedContent = computed(() => {
+  const fromParts = (continuationParts.value?.asked ?? '').trim()
+  if (fromParts !== '') return fromParts
+  if ((props.round ?? (isContinuation.value ? 2 : 1)) <= 1) return ''
+  return (props.asked ?? '').trim()
 })
 
 /** view is the shape the method asked for. A survey keeps the prose it has always had. */
@@ -169,19 +166,17 @@ const { revealing } = useTopDownReveal(
             <span class="text-muted-foreground">Original question:</span>
             <span class="font-medium"> {{ continuationParts.question }}</span>
           </li>
-          <li
-            v-for="item in askedItems"
-            :key="item"
-            data-testid="research-report-continues-asked"
-          >
-            {{ item }}
-          </li>
           <li v-if="continuationParts.summary" data-testid="research-report-continues-summary">
             <span class="text-muted-foreground">That report concluded:</span>
             {{ continuationParts.summary }}
           </li>
         </ul>
       </div>
+      <FollowUpAsked
+        v-if="askedContent !== ''"
+        class="mx-auto mt-3 w-full max-w-3xl"
+        :content="askedContent"
+      />
     </SectionHeading>
     <CitedAnswer
       v-if="view === 'prose' && content"

@@ -105,3 +105,75 @@ export function researchReportHeading(round: number, compiled = false): string {
   if (round <= 1) return 'Research report'
   return `Research report - Round ${roundWord(round)}`
 }
+
+export type FollowUpAsk = {
+  question: string
+  disagreements: string[]
+  openQuestions: string[]
+}
+
+/** followUpAsk splits a follow-up into the question the reader typed and the
+ * disagreements and open questions that were passed in with it. */
+export function followUpAsk(content: string): FollowUpAsk {
+  const blocks = parseContinuePrompt(content)
+  if (blocks === null) {
+    return { question: content.trim(), disagreements: [], openQuestions: [] }
+  }
+  const question: string[] = []
+  const disagreements: string[] = []
+  const openQuestions: string[] = []
+  for (const block of blocks) {
+    if (block.kind === 'text') {
+      question.push(block.text)
+      continue
+    }
+    if (block.heading === DISAGREEMENTS_HEADING) {
+      disagreements.push(...block.items)
+      continue
+    }
+    openQuestions.push(...block.items)
+  }
+  return {
+    question: question.join('\n\n').trim(),
+    disagreements,
+    openQuestions,
+  }
+}
+
+export type AskedDisagreement = {
+  subject: string
+  claim: string
+  against: string
+}
+
+/** askedDisagreement reads a staged disagreement aim into the subject and both
+ * claims the follow-up asked about. An aim that does not carry both sides
+ * returns null so the card can show the aim as it was written. */
+export function askedDisagreement(aim: string): AskedDisagreement | null {
+  const text = aim.replace(/\s+/g, ' ').trim()
+  const againstAt = text.lastIndexOf(' (against ')
+  if (againstAt < 0 || !text.endsWith(')')) return null
+  const head = text.slice(0, againstAt).trim()
+  const against = text.slice(againstAt + ' (against '.length, -1).trim()
+  if (head === '' || against === '') return null
+  const over = 'Resolve the disagreement over '
+  if (head.startsWith(over)) {
+    const rest = head.slice(over.length)
+    const split = rest.indexOf(': ')
+    if (split < 0) return { subject: rest, claim: '', against }
+    return {
+      subject: rest.slice(0, split).trim(),
+      claim: rest.slice(split + 2).trim(),
+      against,
+    }
+  }
+  const check = 'Check what each cited passage actually holds: '
+  if (head.startsWith(check)) {
+    return {
+      subject: 'What each passage holds',
+      claim: head.slice(check.length).trim(),
+      against,
+    }
+  }
+  return { subject: '', claim: head, against }
+}

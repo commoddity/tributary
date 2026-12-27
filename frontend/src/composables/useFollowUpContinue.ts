@@ -123,15 +123,6 @@ export function useFollowUpContinue(deps: {
     void persistOpenQuestions()
   }
 
-  function dismissOpenQuestion(question: string) {
-    dismissedQuestions.value = [...new Set([...dismissedQuestions.value, question])]
-    const next = { ...editedQuestions.value }
-    delete next[question]
-    editedQuestions.value = next
-    aims.value = aims.value.filter((aim) => aim !== question && aim !== next[question])
-    void persistOpenQuestions()
-  }
-
   function aimsBlock(): string {
     const disagreements = aims.value.filter((aim) => aimKind(aim) === 'disagreement')
     const questions = aims.value.filter((aim) => aimKind(aim) === 'open_question')
@@ -245,7 +236,6 @@ export function useFollowUpContinue(deps: {
     dismissedQuestions,
     originalOpenQuestions,
     editOpenQuestion,
-    dismissOpenQuestion,
     savedContinueOpen,
     latestReportJobId,
     followUpReport,

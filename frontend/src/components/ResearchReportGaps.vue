@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, provide, ref } from 'vue'
-import { PencilIcon, Trash2Icon } from '@lucide/vue'
+import { PencilIcon } from '@lucide/vue'
 
 import CitationMark from '@/components/CitationMark.vue'
 import type { CitationPayload } from '@/lib/api'
@@ -110,7 +110,6 @@ const emit = defineEmits<{
   open: [citation: CitationPayload]
   fullscreen: [citation: CitationPayload]
   'edit-question': [from: string, to: string]
-  'dismiss-question': [question: string]
   'open-continue': [target?: ContinueTarget]
 }>()
 
@@ -374,15 +373,6 @@ const openQuestionsNote = computed(() =>
               @click.stop="startEdit(question)"
             >
               <PencilIcon aria-hidden="true" class="size-3.5" />
-            </button>
-            <button
-              type="button"
-              class="rounded-full border border-red-300/70 p-1 text-red-600 transition-colors hover:bg-red-50 hover:text-red-700 dark:border-red-800/60 dark:text-red-400 dark:hover:bg-red-950/40"
-              :aria-label="`Remove this open question from future work`"
-              data-testid="research-report-open-question-dismiss"
-              @click.stop="emit('dismiss-question', question)"
-            >
-              <Trash2Icon aria-hidden="true" class="size-3.5" />
             </button>
             <button
               type="button"

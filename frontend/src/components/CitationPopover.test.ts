@@ -46,7 +46,7 @@ describe('CitationPopover', () => {
     const scroller = document.body.querySelector('[data-testid="citation-passage"]')
     expect(scroller).toBeTruthy()
     expect(scroller!.className).toContain('overflow-y-auto')
-    expect(scroller!.className).toMatch(/max-h-/)
+    expect(scroller!.className).toContain('min-h-0')
     expect(document.body.querySelector('[data-testid="citation-passage-grip"]')).toBeNull()
 
     wrapper.unmount()
@@ -260,10 +260,17 @@ describe('CitationPopover', () => {
     await flushPromises()
 
     const card = document.body.querySelector('[data-testid="citation-panel"]') as HTMLElement
+    const header = card.querySelector('[data-testid="citation-header"]') as HTMLElement
     const actions = card.querySelector('[data-testid="citation-actions"]') as HTMLElement
     const passage = card.querySelector('[data-testid="citation-passage"]') as HTMLElement
+    expect(header).not.toBeNull()
     expect(actions).not.toBeNull()
     expect(passage).not.toBeNull()
+    expect(header.className).toContain('shrink-0')
+    expect(header.className.split(/\s+/)).not.toContain('min-h-0')
+    expect(passage.className).toContain('overflow-y-auto')
+    expect(passage.className).toContain('min-h-0')
+    expect(header.compareDocumentPosition(passage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
     const actionsBottom = actions.getBoundingClientRect().bottom
     const passageTop = passage.getBoundingClientRect().top
@@ -285,7 +292,8 @@ describe('CitationPopover', () => {
 
     const region = document.body.querySelector('[data-testid="citation-passage"]') as HTMLElement
     expect(region.className).toContain('overflow-y-auto')
-    expect(region.className).toMatch(/max-h-/)
+    expect(region.className).toContain('min-h-0')
+    expect(region.className).toContain('flex-1')
     expect(region.style.height).toBe('')
     expect(document.body.querySelector('[data-testid="citation-passage-grip"]')).toBeNull()
     expect(document.body.querySelector('[aria-label="Resize the passage"]')).toBeNull()

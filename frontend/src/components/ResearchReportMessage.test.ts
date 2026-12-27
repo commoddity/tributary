@@ -230,9 +230,16 @@ describe('ResearchReportMessage', () => {
     const banner = wrapper.get('[data-testid="research-report-continues"]')
     expect(banner.findAll('li').length).toBeGreaterThan(0)
     expect(banner.get('[data-testid="research-report-continues-question"]').text()).toContain('Why?')
-    expect(banner.get('[data-testid="research-report-continues-asked"]').text()).toContain('What remains?')
     expect(banner.text()).not.toContain('This report continues an earlier one on:')
+    const heading = wrapper.get('[data-testid="research-report-heading"]')
+    expect(heading.find('[data-testid="follow-up-asked-question"]').exists()).toBe(false)
+    const asked = heading.get('[data-testid="follow-up-asked-open-question"]')
+    expect(asked.text()).toContain('This research report is focused on answering this open question.')
+    expect(asked.text()).toContain('What remains?')
+    expect(asked.attributes('aria-readonly')).toBe('true')
+    expect(heading.get('[data-testid="follow-up-asked"]').classes().join(' ')).toContain('mx-auto')
   })
+
 
   it('lays a structured continuation out as bullets, untruncated', () => {
     const summary = 'The evidence explains the conflict as a struggle over state power and resources, shaped by rivalry and foreign backers, with colonial divide-and-rule and centre-periphery extraction offered as deeper causes.'
@@ -257,16 +264,64 @@ describe('ResearchReportMessage', () => {
     const banner = heading.get('[data-testid="research-report-continues"]')
     expect(banner.get('[data-testid="research-report-continues-question"]').text()).toContain('Why?')
     expect(banner.get('[data-testid="research-report-continues-summary"]').text()).toContain(summary)
-    const asked = banner.findAll('[data-testid="research-report-continues-asked"]')
-    expect(asked).toHaveLength(2)
-    expect(asked[0]!.text()).toContain('Resolve the disagreement over Scale')
-    expect(asked[1]!.text()).toContain('What remains?')
-    expect(banner.findAll('li').length).toBeGreaterThanOrEqual(4)
+    expect(banner.find('[data-testid="research-report-continues-asked"]').exists()).toBe(false)
+    expect(heading.find('[data-testid="follow-up-asked-question"]').exists()).toBe(false)
+    const disagreement = heading.get('[data-testid="follow-up-asked-disagreement"]')
+    expect(disagreement.text()).toContain('Scale')
+    expect(disagreement.text()).toContain('It rose.')
+    expect(disagreement.text()).toContain('It fell.')
+    expect(disagreement.attributes('aria-readonly')).toBe('true')
+    const asked = heading.get('[data-testid="follow-up-asked-open-question"]')
+    expect(asked.text()).toContain('What remains?')
+    expect(asked.attributes('aria-readonly')).toBe('true')
   })
+
+  it('shows the question the reader typed under a continued report heading', () => {
+    const wrapper = mountReport({
+      payload: {
+        ...payload,
+        continues: 'This report continues an earlier one on: Why?',
+        continuation: {
+          question: 'Why?',
+          asked: 'Widen this to reception.\n\nPlease address these open questions:\n- What remains?',
+        },
+      },
+      citations,
+      content: 'x [1].',
+      round: 2,
+    })
+    const heading = wrapper.get('[data-testid="research-report-heading"]')
+    const banner = heading.get('[data-testid="follow-up-asked-question"]')
+    expect(banner.text()).toContain('This research report is focused on answering your question.')
+    expect(banner.text()).toContain('Widen this to reception.')
+    expect(banner.attributes('aria-readonly')).toBe('true')
+    expect(heading.get('[data-testid="follow-up-asked-open-question"]').text()).toContain('What remains?')
+    expect(heading.get('[data-testid="follow-up-asked"]').classes().join(' ')).toContain('mx-auto')
+  })
+
+  it('places the asked cards under a later round heading from the follow-up prompt', () => {
+    const wrapper = mountReport({
+      payload: { ...payload, method: 'simple-retrieval' },
+      citations,
+      content: 'x [1].',
+      round: 2,
+      asked: 'Please address these open questions:\n- What remains?',
+    })
+    const heading = wrapper.get('[data-testid="research-report-heading"]')
+    expect(heading.text()).toContain('Research report - Round two')
+    const asked = heading.get('[data-testid="follow-up-asked-open-question"]')
+    expect(asked.text()).toContain('This research report is focused on answering this open question.')
+    expect(asked.text()).toContain('What remains?')
+    const headingEl = heading.element
+    const askedEl = asked.element
+    expect(Boolean(headingEl.compareDocumentPosition(askedEl) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
+  })
+
 
   it('says nothing about continuing on a first report', () => {
     const wrapper = mountReport({ payload, citations, content: 'x [1].' })
     expect(wrapper.find('[data-testid="research-report-continues"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="follow-up-asked-question"]').exists()).toBe(false)
   })
 
   it('does not print a version banner on a revised report', () => {

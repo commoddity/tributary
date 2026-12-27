@@ -87,7 +87,6 @@ const {
   editedQuestions,
   dismissedQuestions,
   editOpenQuestion,
-  dismissOpenQuestion,
   conversationId,
   conversationSources,
   conversations,
@@ -908,7 +907,6 @@ const exportRailRight = computed(() =>
             :reserve-right="sourceOpen && dockOpen && dockContext === 'continue' && continueSidebarOpen ? sideWidth('right') : 0"
             :continue-target="continueTarget"
             @edit-question="editOpenQuestion"
-            @dismiss-question="dismissOpenQuestion"
             @update:aims="aims = $event"
             @remove-work="removeFocusWork"
             @browse-works="openRightBrowseFor('continue')"
