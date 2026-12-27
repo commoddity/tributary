@@ -352,6 +352,15 @@ erDiagram
         string created_at
         string updated_at
     }
+    web_sessions {
+        string id PK
+        string subject
+        string access_token
+        string access_token_expires_at
+        string refresh_nonce
+        string refresh_ciphertext
+        string created_at
+    }
     chunk_embeddings }o--|| chunks : ""
     chunk_embeddings }o--|| documents : ""
     chunk_embeddings }o--|| embedding_sets : ""

@@ -129,3 +129,9 @@ Invariants:
 - Changing the TTL, the skew or the refresh policy.
 - A shared cache between two API processes.
 - Encrypting the access token, which is short-lived and useless after expiry.
+
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S1 | V0B F08 T51 S1 Record the Postgres session plan. | 8e080edb |

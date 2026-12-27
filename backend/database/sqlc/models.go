@@ -386,3 +386,13 @@ type UserProviderKey struct {
 	CreatedAt  pgtype.Timestamptz
 	UpdatedAt  pgtype.Timestamptz
 }
+
+type WebSession struct {
+	ID                   string
+	Subject              string
+	AccessToken          string
+	AccessTokenExpiresAt pgtype.Timestamptz
+	RefreshNonce         []byte
+	RefreshCiphertext    []byte
+	CreatedAt            pgtype.Timestamptz
+}
