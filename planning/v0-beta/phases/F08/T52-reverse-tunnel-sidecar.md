@@ -129,3 +129,9 @@ Invariants:
 ### Out of scope
 - Running the tunnel for real against the operator's host.
 - A second forward for any other service.
+
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S1 | V0B F08 T52 S1 Record the reverse tunnel plan. | 61c997e3 |
