@@ -189,6 +189,33 @@ and prints the digests to roll back to.
 answers `/healthz` even when the schema is behind, so health alone would report success
 for a broken deploy.
 
+## Where the schedule runs
+
+The importer is a **host binary**, not a container image, so the schedule is a host
+process on the state side. `docker/deploy/tributary-ingest.service` is a systemd user
+unit that runs:
+
+```bash
+tributary-cli import sync <export-url> --every 24h --full-every 168h \
+  --state <dir>/state.json --cache <dir>/cache --config <dir>/tributary.yaml
+```
+
+Three properties make it safe to leave running:
+
+- **It is the only fetch egress.** The API has no outbound page fetch and no exec path
+  to the importer; fetching and extraction happen in this process.
+- **It cannot overlap itself.** Each run takes an exclusive lock on its state
+  directory, so a slow run cannot start a second one behind it.
+- **It resumes.** The watermark and resume cursor live beside the state file, so a
+  restart continues from where it stopped rather than re-walking the whole export.
+
+Keep the state and cache directories outside the working tree and outside a container
+image: they hold corpus-derived state, and a restart that loses them re-imports
+everything.
+
+The edge runs **no** schedule, and `ingest.accept_writes: false` in its config means it
+would have nowhere to write one. `make lint-ingest` proves both facts.
+
 ## Operator checklist, once per host
 
 These are not part of a deploy. A version bump must never be able to restart the proxy
