@@ -40,4 +40,10 @@ updates:
     schedule:
       interval: "weekly"
     labels:
+      - dependencies
+  - package-ecosystem: "docker"
+    directory: "/docker/deploy"
+    schedule:
+      interval: "weekly"
+    labels:
       - "dependencies"

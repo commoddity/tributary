@@ -297,9 +297,9 @@ def check_release_assets(files: dict[str, str]) -> list[str]:
         r"package-ecosystem:\s*\"?docker\"?[\s\S]{0,200}?directory:\s*\"?([^\s\"]+)",
         dependabot,
     )
-    if sorted(docker_dirs) != ["/docker/auth", "/docker/compose"]:
+    if sorted(docker_dirs) != ["/docker/auth", "/docker/compose", "/docker/deploy"]:
         findings.append(
-            ".github/dependabot.yml: watch docker images in /docker/compose and /docker/auth only"
+            ".github/dependabot.yml: watch docker images in /docker/compose, /docker/auth and /docker/deploy only"
         )
     if dependabot.count("dependencies") < len(re.findall(r"package-ecosystem:", dependabot)):
         findings.append(
@@ -564,7 +564,7 @@ jobs:
     cases.append(("reject an incompatible release setup", check_release_setup(bad_hub), 1))
     cases.append(("accept GoReleaser and CLI assets", check_release_assets({
         ".goreleaser.yaml": "version: 2\nrelease:\n  disable: true\nbuilds:\n  - binary: tributary\n    main: ./cmd/tributary\n    goos: [linux, darwin]\n    goarch: [amd64, arm64]\n  - binary: tributary-cli\n    main: ./cmd/tributary-cli\n    goos: [linux, darwin]\n    goarch: [amd64, arm64]\n    ldflags: [-X github.com/commoddity/tributary/backend/buildinfo.version={{.Version}}]\nchecksum:\n  name_template: checksums.txt\n",
-        ".github/dependabot.yml": "- package-ecosystem: \"docker\"\n  directory: \"/docker/compose\"\n  labels:\n    - dependencies\n- package-ecosystem: \"docker\"\n  directory: \"/docker/auth\"\n  labels:\n    - dependencies\n",
+        ".github/dependabot.yml": "- package-ecosystem: \"docker\"\n  directory: \"/docker/compose\"\n  labels:\n    - dependencies\n- package-ecosystem: \"docker\"\n  directory: \"/docker/auth\"\n  labels:\n    - dependencies\n- package-ecosystem: \"docker\"\n  directory: \"/docker/deploy\"\n  labels:\n    - dependencies\n",
         ".github/workflows/dependabot-auto-merge.yml": "on: pull_request\nuses: dependabot/fetch-metadata@sha # v3.1.0\ngh pr merge --auto --squash\nversion-update:semver-patch\nversion-update:semver-minor\n",
     }), 0))
     cases.append(("reject Dependabot watching another compose dir", check_release_assets({
