@@ -146,6 +146,6 @@ Invariants:
 
 | S | Subject | SHA |
 | - | ------- | --- |
-| S1 | V0B F08 T117 S1 Apply the instance's dark branding to the auth pages. | — |
+| S1 | V0B F08 T117 S1 Apply the instance's dark branding to the auth pages. | a3331f67 |
 | S2 | V0B F08 T117 S2 Prove the auth branding applier offline. | — |
 | S3 | V0B F08 T117 S3 Document how to brand the auth pages. | — |

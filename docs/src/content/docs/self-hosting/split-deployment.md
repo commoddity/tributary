@@ -375,6 +375,8 @@ that serves every other site on the machine.
 - [ ] The database port is reachable from this host's containers, and the firewall
       allows it from the Docker bridge range only.
 - [ ] The forward's listener address has been checked with `ss -tln` rather than assumed.
+- [ ] `scripts/auth-branding.sh` has been run once against the auth host, and the
+      login page shows the dark panel with the instance's own wordmark.
 - [ ] Every service carries a memory cap with an equal swap limit, and `docker info`
       reports the log driver the compose file sets. A host without swap needs no swap
       file: the caps are the protection.

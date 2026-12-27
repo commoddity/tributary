@@ -138,5 +138,5 @@ Invariants:
 
 | S | Subject | SHA |
 | - | ------- | --- |
-| S1 | V0B F08 T119 S1 Limit sign-in attempts at the ingress. | — |
+| S1 | V0B F08 T119 S1 Limit sign-in attempts at the ingress. | e38601f2 |
 | S2 | V0B F08 T119 S2 Document the two layers that stop a sign-in flood. | — |
