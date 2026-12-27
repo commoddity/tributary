@@ -71,6 +71,7 @@ func Mount(srv *Server, d Deps) {
 	if d.Branding != nil {
 		h := branding.New(*d.Branding)
 		srv.HandlePublic("GET /v1/branding/logo", h.PublicLogo)
+		srv.HandlePublic("GET /v1/branding/favicon", h.PublicFavicon)
 		srv.Handle("PUT /v1/admin/branding/logo", auth.AdminManage, h.PutAdmin)
 		srv.Handle("DELETE /v1/admin/branding/logo", auth.AdminManage, h.DelAdmin)
 	}

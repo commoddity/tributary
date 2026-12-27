@@ -7,6 +7,8 @@ package db
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const deleteInstanceBranding = `-- name: DeleteInstanceBranding :exec
@@ -20,20 +22,34 @@ func (q *Queries) DeleteInstanceBranding(ctx context.Context) error {
 }
 
 const getInstanceBranding = `-- name: GetInstanceBranding :one
-SELECT id, full_logo, full_content_type, icon_logo, icon_content_type, updated_at
+SELECT id, full_logo, full_content_type, icon_logo, icon_content_type,
+       favicon_logo, favicon_content_type, updated_at
 FROM instance_branding
 WHERE id = 1
 `
 
-func (q *Queries) GetInstanceBranding(ctx context.Context) (InstanceBranding, error) {
+type GetInstanceBrandingRow struct {
+	ID                 int16
+	FullLogo           []byte
+	FullContentType    string
+	IconLogo           []byte
+	IconContentType    string
+	FaviconLogo        []byte
+	FaviconContentType pgtype.Text
+	UpdatedAt          pgtype.Timestamptz
+}
+
+func (q *Queries) GetInstanceBranding(ctx context.Context) (GetInstanceBrandingRow, error) {
 	row := q.db.QueryRow(ctx, getInstanceBranding)
-	var i InstanceBranding
+	var i GetInstanceBrandingRow
 	err := row.Scan(
 		&i.ID,
 		&i.FullLogo,
 		&i.FullContentType,
 		&i.IconLogo,
 		&i.IconContentType,
+		&i.FaviconLogo,
+		&i.FaviconContentType,
 		&i.UpdatedAt,
 	)
 	return i, err
@@ -41,24 +57,30 @@ func (q *Queries) GetInstanceBranding(ctx context.Context) (InstanceBranding, er
 
 const upsertInstanceBranding = `-- name: UpsertInstanceBranding :exec
 INSERT INTO instance_branding (
-  id, full_logo, full_content_type, icon_logo, icon_content_type, updated_at
+  id, full_logo, full_content_type, icon_logo, icon_content_type,
+  favicon_logo, favicon_content_type, updated_at
 ) VALUES (
   1, $1, $2,
-  $3, $4, now()
+  $3, $4,
+  $5, $6, now()
 )
 ON CONFLICT (id) DO UPDATE SET
   full_logo = EXCLUDED.full_logo,
   full_content_type = EXCLUDED.full_content_type,
   icon_logo = EXCLUDED.icon_logo,
   icon_content_type = EXCLUDED.icon_content_type,
+  favicon_logo = EXCLUDED.favicon_logo,
+  favicon_content_type = EXCLUDED.favicon_content_type,
   updated_at = now()
 `
 
 type UpsertInstanceBrandingParams struct {
-	FullLogo        []byte
-	FullContentType string
-	IconLogo        []byte
-	IconContentType string
+	FullLogo           []byte
+	FullContentType    string
+	IconLogo           []byte
+	IconContentType    string
+	FaviconLogo        []byte
+	FaviconContentType pgtype.Text
 }
 
 func (q *Queries) UpsertInstanceBranding(ctx context.Context, arg UpsertInstanceBrandingParams) error {
@@ -67,6 +89,8 @@ func (q *Queries) UpsertInstanceBranding(ctx context.Context, arg UpsertInstance
 		arg.FullContentType,
 		arg.IconLogo,
 		arg.IconContentType,
+		arg.FaviconLogo,
+		arg.FaviconContentType,
 	)
 	return err
 }

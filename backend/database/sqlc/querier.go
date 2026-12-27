@@ -113,7 +113,7 @@ type Querier interface {
 	GetEmbeddingState(ctx context.Context, id int64) (string, error)
 	GetIngestItemDocumentID(ctx context.Context, id int64) (pgtype.Int8, error)
 	GetIngestRun(ctx context.Context, id int64) (GetIngestRunRow, error)
-	GetInstanceBranding(ctx context.Context) (InstanceBranding, error)
+	GetInstanceBranding(ctx context.Context) (GetInstanceBrandingRow, error)
 	GetProviderKey(ctx context.Context, arg GetProviderKeyParams) (UserProviderKey, error)
 	GetProviderKeyMeta(ctx context.Context, arg GetProviderKeyMetaParams) (GetProviderKeyMetaRow, error)
 	GetReadingChunk(ctx context.Context, id int64) (GetReadingChunkRow, error)

@@ -121,12 +121,14 @@ type IngestRunItem struct {
 }
 
 type InstanceBranding struct {
-	ID              int16
-	FullLogo        []byte
-	FullContentType string
-	IconLogo        []byte
-	IconContentType string
-	UpdatedAt       pgtype.Timestamptz
+	ID                 int16
+	FullLogo           []byte
+	FullContentType    string
+	IconLogo           []byte
+	IconContentType    string
+	UpdatedAt          pgtype.Timestamptz
+	FaviconLogo        []byte
+	FaviconContentType pgtype.Text
 }
 
 type Message struct {

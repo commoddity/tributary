@@ -1,11 +1,12 @@
-// Package branding stores and serves the instance logo pair uploaded by an
-// administrator. The full-width and icon-only variants are stored together in
-// Postgres; an unset instance serves 404 so the web app keeps its bundled logo.
+// Package branding stores and serves the instance logo set an administrator
+// uploads: a full-width mark, an icon and a favicon. The favicon always answers,
+// falling back to the bundled mark.
 package branding
 
 import (
 	"bytes"
 	"context"
+	_ "embed"
 	"encoding/base64"
 	"encoding/json"
 	"encoding/xml"
@@ -22,7 +23,13 @@ import (
 // MaxLogoBytes is the largest accepted logo file in bytes.
 const MaxLogoBytes = 256 * 1024
 
-// BrandingStore reads and writes the instance logo pair.
+//go:embed favicon-default.svg
+var defaultFavicon []byte
+
+// DefaultFavicon is the bundled mark served when no favicon has been uploaded.
+func DefaultFavicon() []byte { return defaultFavicon }
+
+// BrandingStore reads and writes the instance logo set.
 type BrandingStore interface {
 	GetInstanceBranding(ctx context.Context) (store.InstanceBranding, error)
 	SaveInstanceBranding(ctx context.Context, b store.InstanceBranding) error
@@ -57,31 +64,34 @@ type handler struct {
 
 // Handlers are the branding routes, bound by the router.
 type Handlers struct {
-	PublicLogo http.Handler
-	PutAdmin   http.Handler
-	DelAdmin   http.Handler
+	PublicLogo    http.Handler
+	PublicFavicon http.Handler
+	PutAdmin      http.Handler
+	DelAdmin      http.Handler
 }
 
-// New builds the branding handlers. The public logo route serves the stored
-// bytes; the admin routes require admin:manage at the router.
+// New builds the branding handlers. The public routes serve the stored bytes or a
+// bundled fallback; the admin routes require admin:manage at the router.
 func New(d Deps) Handlers {
 	if d.Log == nil {
 		d.Log = slog.New(slog.DiscardHandler)
 	}
 	h := &handler{store: d.Store, log: logx.WithComponent(d.Log.Handler(), "branding")}
 	return Handlers{
-		PublicLogo: http.HandlerFunc(h.getLogo),
-		PutAdmin:   http.HandlerFunc(h.putLogo),
-		DelAdmin:   http.HandlerFunc(h.deleteLogo),
+		PublicLogo:    http.HandlerFunc(h.getLogo),
+		PublicFavicon: http.HandlerFunc(h.getFavicon),
+		PutAdmin:      http.HandlerFunc(h.putLogo),
+		DelAdmin:      http.HandlerFunc(h.deleteLogo),
 	}
 }
 
 type uploadBody struct {
-	FullLogo string `json:"full_logo"`
-	IconLogo string `json:"icon_logo"`
+	FullLogo    *string `json:"full_logo"`
+	IconLogo    *string `json:"icon_logo"`
+	FaviconLogo *string `json:"favicon_logo"`
 }
 
-const maxUploadBodyBytes = 2 * MaxLogoBytes * 2
+const maxUploadBodyBytes = 3 * MaxLogoBytes * 2
 
 func (h *handler) getLogo(w http.ResponseWriter, r *http.Request) {
 	variant := r.URL.Query().Get("variant")
@@ -90,6 +100,11 @@ func (h *handler) getLogo(w http.ResponseWriter, r *http.Request) {
 	}
 	if variant != "full" && variant != "icon" {
 		writeError(w, http.StatusBadRequest, "invalid_variant", "variant must be full or icon")
+		return
+	}
+	tone, err := ParseTone(r.URL.Query().Get("tone"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_tone", err.Error())
 		return
 	}
 	if h.store == nil {
@@ -110,12 +125,33 @@ func (h *handler) getLogo(w http.ResponseWriter, r *http.Request) {
 	if variant == "icon" {
 		logo = b.Icon
 	}
-	w.Header().Set("Content-Type", logo.ContentType)
+	writeImage(w, logo.ContentType, ApplyTone(logo.Data, logo.ContentType, tone))
+}
+
+func (h *handler) getFavicon(w http.ResponseWriter, r *http.Request) {
+	tone, err := ParseTone(r.URL.Query().Get("tone"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_tone", err.Error())
+		return
+	}
+	data, contentType := defaultFavicon, "image/svg+xml"
+	if h.store != nil {
+		if b, err := h.store.GetInstanceBranding(r.Context()); err == nil && b.Favicon != nil {
+			data, contentType = b.Favicon.Data, b.Favicon.ContentType
+		} else if err != nil && !errors.Is(err, store.ErrBrandingNotFound) {
+			h.log.ErrorContext(r.Context(), "branding", "outcome", "error", "operation", "get_favicon", "error_class", "internal")
+		}
+	}
+	writeImage(w, contentType, ApplyTone(data, contentType, tone))
+}
+
+func writeImage(w http.ResponseWriter, contentType string, data []byte) {
+	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(logo.Data)
+	_, _ = w.Write(data)
 }
 
 func (h *handler) putLogo(w http.ResponseWriter, r *http.Request) {
@@ -130,23 +166,68 @@ func (h *handler) putLogo(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_body", "body must be JSON")
 		return
 	}
-	full, err := decodeAndValidate(body.FullLogo)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_logo", "full_logo: "+err.Error())
+	if body.FullLogo == nil && body.IconLogo == nil && body.FaviconLogo == nil {
+		writeError(w, http.StatusBadRequest, "invalid_body", "send at least one of full_logo, icon_logo or favicon_logo")
 		return
 	}
-	icon, err := decodeAndValidate(body.IconLogo)
+
+	next, err := h.storedBranding(r.Context())
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_logo", "icon_logo: "+err.Error())
+		writeError(w, http.StatusInternalServerError, "internal", "internal error")
 		return
 	}
-	if err := h.store.SaveInstanceBranding(r.Context(), store.InstanceBranding{Full: full, Icon: icon}); err != nil {
+	hasPair := len(next.Full.Data) > 0 && len(next.Icon.Data) > 0
+	if body.FullLogo != nil || body.IconLogo != nil || !hasPair {
+		full, err := decodeAndValidate(derefOr(body.FullLogo, ""))
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_logo", "full_logo: "+err.Error())
+			return
+		}
+		icon, err := decodeAndValidate(derefOr(body.IconLogo, ""))
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_logo", "icon_logo: "+err.Error())
+			return
+		}
+		next.Full, next.Icon = full, icon
+	}
+	if body.FaviconLogo != nil {
+		if *body.FaviconLogo == "" {
+			next.Favicon = nil
+		} else {
+			favicon, err := decodeAndValidate(*body.FaviconLogo)
+			if err != nil {
+				writeError(w, http.StatusBadRequest, "invalid_logo", "favicon_logo: "+err.Error())
+				return
+			}
+			next.Favicon = &favicon
+		}
+	}
+	if err := h.store.SaveInstanceBranding(r.Context(), next); err != nil {
 		h.log.ErrorContext(r.Context(), "branding", "outcome", "error", "operation", "save_logo", "error_class", "internal")
 		writeError(w, http.StatusInternalServerError, "internal", "internal error")
 		return
 	}
 	h.audit(r, "save_branding", "ok")
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) storedBranding(ctx context.Context) (store.InstanceBranding, error) {
+	current, err := h.store.GetInstanceBranding(ctx)
+	if errors.Is(err, store.ErrBrandingNotFound) {
+		return store.InstanceBranding{}, nil
+	}
+	if err != nil {
+		h.log.ErrorContext(ctx, "branding", "outcome", "error", "operation", "get_logo", "error_class", "internal")
+		return store.InstanceBranding{}, err
+	}
+	return current, nil
+}
+
+func derefOr(value *string, fallback string) string {
+	if value == nil {
+		return fallback
+	}
+	return *value
 }
 
 func (h *handler) deleteLogo(w http.ResponseWriter, r *http.Request) {
@@ -194,8 +275,8 @@ func decodeAndValidate(encoded string) (store.BrandingLogo, error) {
 	return store.BrandingLogo{Data: sanitized, ContentType: contentType}, nil
 }
 
-// ValidateAndSanitize checks the logo bytes against PNG, WebP and sanitized SVG
-// and returns the detected content type plus the bytes to store.
+// ValidateAndSanitize checks the logo bytes against PNG, WebP, ICO and sanitized
+// SVG and returns the detected content type plus the bytes to store.
 func ValidateAndSanitize(data []byte) (string, []byte, error) {
 	if len(data) == 0 {
 		return "", nil, errors.New("logo is empty")
@@ -211,16 +292,35 @@ func ValidateAndSanitize(data []byte) (string, []byte, error) {
 		return "image/png", data, nil
 	case len(data) >= 12 && string(data[0:4]) == "RIFF" && string(data[8:12]) == "WEBP":
 		return "image/webp", data, nil
+	case validICO(data):
+		return "image/x-icon", data, nil
 	}
 	sanitized, ok := sanitizeSVG(data)
 	if !ok {
-		return "", nil, errors.New("logo must be PNG, WebP or SVG")
+		return "", nil, errors.New("logo must be PNG, WebP, ICO or SVG")
 	}
 	return "image/svg+xml", sanitized, nil
 }
 
 func validPNG(data []byte) bool {
 	return len(data) >= 12 && string(data[len(data)-8:len(data)-4]) == "IEND"
+}
+
+func validICO(data []byte) bool {
+	if len(data) < 22 {
+		return false
+	}
+	if data[0] != 0 || data[1] != 0 || data[2] != 1 || data[3] != 0 {
+		return false
+	}
+	count := int(data[4]) | int(data[5])<<8
+	if count < 1 || len(data) < 6+16*count {
+		return false
+	}
+	entry := data[6:]
+	offset := int(entry[8]) | int(entry[9])<<8 | int(entry[10])<<16 | int(entry[11])<<24
+	size := int(entry[12]) | int(entry[13])<<8 | int(entry[14])<<16 | int(entry[15])<<24
+	return size > 0 && offset > 0 && offset+size <= len(data)
 }
 
 func sanitizeSVG(data []byte) ([]byte, bool) {

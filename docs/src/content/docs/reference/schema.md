@@ -118,6 +118,8 @@ erDiagram
         string icon_logo
         string icon_content_type
         string updated_at
+        string favicon_logo
+        string favicon_content_type
     }
     message_citations {
         string message_id PK, FK
