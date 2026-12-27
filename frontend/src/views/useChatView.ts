@@ -102,6 +102,7 @@ export function useChatView(props: ChatViewProps) {
     reportFinishing,
     clearReportFinishing,
     startReportFinishing,
+    noteReportFlowSettled,
     revealBarVisible,
     turnRevealKeys,
     suppressExistingTurnReveals,
@@ -193,7 +194,7 @@ export function useChatView(props: ChatViewProps) {
   const {
     onTranscriptPosition,
     onFlowCollapseStart,
-    onFlowPhaseSettled,
+    onFlowPhaseSettled: settleFlowScroll,
     onFlowPlanToggle,
     restoreScrollFor,
     setLoadingThread,
@@ -211,6 +212,10 @@ export function useChatView(props: ChatViewProps) {
   })
   isLoadingThread = scrollIsLoadingThread
 
+  function onFlowPhaseSettled(): void {
+    settleFlowScroll()
+    if (researchState.value === 'done') noteReportFlowSettled()
+  }
 
   const questionCollapsed = ref(false)
 
@@ -288,7 +293,9 @@ export function useChatView(props: ChatViewProps) {
     )
     return navigatorTurns(
       visibleMessages.value,
-      liveId !== '' && !liveHasReport ? { jobId: liveId, question: researchQuestion.value } : undefined,
+      liveId !== '' && !liveHasReport
+        ? { jobId: liveId, question: researchQuestion.value, method: pinnedQuestionMethod.value }
+        : undefined,
     )
   })
 
@@ -334,6 +341,7 @@ export function useChatView(props: ChatViewProps) {
 
   const {
     stagedPulse,
+    stagedText,
     composerText,
     confirmSwitchMethod,
     composerDraft,
@@ -429,6 +437,7 @@ export function useChatView(props: ChatViewProps) {
     addFocusWork,
     removeFocusWork,
     openContinueFromReport,
+    continueTarget,
     saveAndCloseContinue,
     continueDockDisabled,
     addTarget,
@@ -777,6 +786,7 @@ export function useChatView(props: ChatViewProps) {
     onTranscriptUnlock,
     openBrowsedDocument,
     openContinueFromReport,
+    continueTarget,
     openPlanDockFor,
     openRightBrowseFor,
     openSource,
@@ -856,6 +866,8 @@ export function useChatView(props: ChatViewProps) {
     stagePlanFocusOnly,
     stageThreadMethod,
     stagedPulse,
+    stagedText,
+    composerText,
     startNew,
     startPlaceholder,
     startPromptHeight,

@@ -15,6 +15,7 @@ const props = defineProps<{
   content: string
   citations: CitationPayload[]
   reveal?: boolean
+  hideNotes?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -26,7 +27,9 @@ const emit = defineEmits<{
 }>()
 
 const split = computed(() => splitResearchNotes(props.content))
-const disagreement = computed(() => readDisagreementPairs(split.value.notes))
+const disagreement = computed(() =>
+  props.hideNotes ? { pairs: [], rest: [] } : readDisagreementPairs(split.value.notes),
+)
 const linked = computed(() => linkCitationMarkers(split.value.body))
 const works = computed(() => worksRead(props.citations))
 

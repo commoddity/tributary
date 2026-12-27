@@ -69,6 +69,7 @@ function mountSession(overrides: Partial<{
   pools: SuggestionPools
   counts: { documents: number; books: number; articles: number }
   blurbs: Record<string, string>
+  selectedQuestion: string
 }> = {}) {
   return mount(NewResearchSession, { props: { pools, ...overrides } })
 }
@@ -628,6 +629,38 @@ describe('NewResearchSession', () => {
     const caption = wrapper.get('[data-testid="suggestion-caption"]').text()
     expect(caption).toBe('Azuela 1915')
     expect(caption).not.toContain('2026')
+    wrapper.unmount()
+  })
+
+  it('highlights the example the reader picks and leaves the others plain', async () => {
+    const wrapper = mountSession()
+    const bubbles = wrapper.findAll('[data-testid="suggestion-bubble"]')
+    expect(bubbles.every((bubble) => bubble.attributes('aria-pressed') === 'false')).toBe(true)
+
+    await bubbles[1]!.trigger('click')
+    const picked = wrapper.findAll('[data-testid="suggestion-bubble"]')
+    expect(picked[1]!.attributes('aria-pressed')).toBe('true')
+    expect(picked[0]!.attributes('aria-pressed')).toBe('false')
+    expect(picked[2]!.attributes('aria-pressed')).toBe('false')
+    expect(picked[1]!.attributes('style') ?? '').toContain('--method-survey')
+
+    await picked[0]!.trigger('click')
+    const moved = wrapper.findAll('[data-testid="suggestion-bubble"]')
+    expect(moved[0]!.attributes('aria-pressed')).toBe('true')
+    expect(moved[1]!.attributes('aria-pressed')).toBe('false')
+    wrapper.unmount()
+  })
+
+  it('drops the highlight when the composer no longer holds the staged example', async () => {
+    const wrapper = mountSession()
+    const bubble = wrapper.findAll('[data-testid="suggestion-bubble"]')[0]!
+    const question = bubble.find('span').text()
+    await bubble.trigger('click')
+    await wrapper.setProps({ selectedQuestion: question })
+    expect(wrapper.findAll('[data-testid="suggestion-bubble"]')[0]!.attributes('aria-pressed')).toBe('true')
+
+    await wrapper.setProps({ selectedQuestion: '' })
+    expect(wrapper.findAll('[data-testid="suggestion-bubble"]')[0]!.attributes('aria-pressed')).toBe('false')
     wrapper.unmount()
   })
 

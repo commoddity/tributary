@@ -4,6 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import TurnsNavigator from './TurnsNavigator.vue'
+import { METHOD_ORDER, methodShowsPlan } from '@/lib/method-label'
 
 let log: HTMLElement
 
@@ -80,6 +81,23 @@ describe('TurnsNavigator', () => {
     expect(labels[1]).toContain('Research report')
     expect(labels[1]).toContain('The report this turn wrote')
     expect(labels[1]).toContain('A struggle over state power and resources.')
+  })
+
+  it.each(METHOD_ORDER)('lists the plan line on a %s turn only when the method has a plan', (method) => {
+    anchor('phase-job-a-plan')
+    anchor('phase-job-a-report')
+    const wrapper = mount(TurnsNavigator, {
+      props: {
+        turns: [{ jobId: 'job-a', method, question: 'What does the corpus say?' }],
+      },
+    })
+    const labels = wrapper.findAll('[data-testid="turns-navigator-line"]').map((line) => line.attributes('data-label'))
+    if (methodShowsPlan(method)) {
+      expect(labels).toEqual(['Research plan', 'Research report'])
+    } else {
+      expect(labels).toEqual(['Research report'])
+      expect(wrapper.text()).not.toContain('Research plan')
+    }
   })
 
   it('names report anchors the way the report heading does', () => {

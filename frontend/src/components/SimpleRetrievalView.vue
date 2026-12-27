@@ -5,19 +5,16 @@ import { MessageResponse } from '@/components/ai-elements/message'
 import { BookOpenIcon, DownloadIcon } from '@lucide/vue'
 
 import ExternalLinkButton from '@/components/ExternalLinkButton.vue'
-import SectionHeading from '@/components/SectionHeading.vue'
 import type { CitationPayload, ResearchTurnPayload } from '@/lib/api'
 import { formatAuthors, formatDate, isFileLink } from '@/lib/citation-display'
 import { kindBadgeClass, kindName } from '@/lib/kind-label'
-import { citationContextKey, citeHref, type CitationContext } from '@/lib/citation-context'
+import { citationContextKey, type CitationContext } from '@/lib/citation-context'
 import { linkCitationMarkers } from '@/lib/citation-markdown'
 import {
-  readDisagreements,
   simpleRetrievalGroups,
   type ReportSection,
   type SimpleRetrievalItem,
 } from '@/lib/report-view'
-import CitationMark from '@/components/CitationMark.vue'
 
 const props = defineProps<{
   payload: ResearchTurnPayload
@@ -44,10 +41,6 @@ const groups = computed(() => [
   { key: 'books', label: 'Books', items: grouped.value.books },
   { key: 'articles', label: 'Articles', items: grouped.value.articles },
 ].filter((group) => group.items.length > 0))
-
-const contradictions = computed(() => props.payload.contradictions ?? [])
-const openQuestions = computed(() => props.payload.open_questions ?? [])
-const disagreements = computed(() => readDisagreements(contradictions.value, props.citations))
 
 function canonicalHref(item: SimpleRetrievalItem): string {
   const link = (item.citation?.source_link ?? '').trim()
@@ -85,14 +78,6 @@ function itemDate(item: SimpleRetrievalItem): string {
 
 function proseOf(section: ReportSection): string {
   return section.blocks.map((block) => block.text).join('\n\n')
-}
-
-function sideMarkers(primary: number, extra?: number[]): number[] {
-  const out: number[] = []
-  for (const n of [primary, ...(extra ?? [])]) {
-    if (typeof n === 'number' && n > 0 && !out.includes(n)) out.push(n)
-  }
-  return out
 }
 </script>
 
@@ -178,48 +163,5 @@ function sideMarkers(primary: number, extra?: number[]): number[] {
         </li>
       </ol>
     </section>
-
-    <SectionHeading
-      v-if="contradictions.length > 0"
-      title="Where the works disagree"
-      note="Left open on purpose: the passages conflict and neither settles the other."
-      data-testid="simple-disagreements-heading"
-    >
-      <ul class="mt-2 flex flex-col gap-2 text-sm" data-testid="simple-disagreements">
-        <li
-          v-for="(item, index) in contradictions"
-          :key="index"
-          class="rounded-md border border-border bg-muted/30 px-3 py-2"
-          data-testid="simple-disagreement"
-        >
-          <p class="font-medium">
-            {{ disagreements[index]?.work || 'A work' }} and
-            {{ disagreements[index]?.otherWork || 'another work' }} disagree
-          </p>
-          <p class="mt-1">
-            {{ item.claim_a }}
-            <CitationMark v-for="n in sideMarkers(item.evidence_a, item.extra_a)" :key="`a-${n}`" :href="citeHref(n)" />
-          </p>
-          <p class="mt-1">
-            {{ item.claim_b }}
-            <CitationMark v-for="n in sideMarkers(item.evidence_b, item.extra_b)" :key="`b-${n}`" :href="citeHref(n)" />
-          </p>
-          <p v-if="item.note" class="text-muted-foreground mt-1 text-xs italic">{{ item.note }}</p>
-        </li>
-      </ul>
-    </SectionHeading>
-
-    <SectionHeading
-      v-if="openQuestions.length > 0"
-      title="Still open"
-      note="Questions this answer could not settle with the works it read."
-      data-testid="simple-open-questions-heading"
-    >
-      <ul class="mt-2 flex flex-col gap-1.5 text-sm" data-testid="simple-open-questions">
-        <li v-for="(question, index) in openQuestions" :key="index">
-          {{ question }}
-        </li>
-      </ul>
-    </SectionHeading>
   </div>
 </template>

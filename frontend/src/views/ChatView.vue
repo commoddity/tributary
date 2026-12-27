@@ -41,7 +41,9 @@ import ContinuePrompt from '@/components/ContinuePrompt.vue'
 import PromptLockOverlay from '@/components/PromptLockOverlay.vue'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { CAPSULE_INSET } from '@/composables/usePanelLayout'
+import { methodShowsPlan } from '@/lib/method-label'
 import { turnStartJobByMessageId } from '@/lib/navigator-turns'
+import { researchFlowSlot } from '@/lib/research-flow-slot'
 import { useChatView } from '@/views/useChatView'
 
 const props = withDefaults(defineProps<{
@@ -135,6 +137,7 @@ const {
   onTranscriptUnlock,
   openBrowsedDocument,
   openContinueFromReport,
+  continueTarget,
   openPlanDockFor,
   openRightBrowseFor,
   openSource,
@@ -214,6 +217,8 @@ const {
   stagePlanFocusOnly,
   stageThreadMethod,
   stagedPulse,
+  stagedText,
+  composerText,
   startNew,
   startPlaceholder,
   startPromptHeight,
@@ -271,9 +276,49 @@ const turnsRailVisible = computed(() => {
   if (turns.value.length === 0 || reportFinishing.value) return false
   return latestReportJobId.value !== ''
 })
-const flowFollowsHistory = computed(() =>
-  visibleMessages.value.some((message) => message.kind === 'research_report'),
+const flowSlot = computed(() =>
+  researchFlowSlot(visibleMessages.value, researchJobId.value, reportFinishing.value),
 )
+const selectedExample = computed(() => {
+  const staged = (stagedText.value ?? '').trim()
+  if (staged === '') return ''
+  return composerText.value.trim() === staged ? staged : ''
+})
+function showResearchPlanTurn(message: { kind?: string; payload?: { job_id?: string; method?: string } | null }): boolean {
+  const payload = message.payload
+  if (message.kind !== 'research_plan' || !payload) return false
+  if (!methodShowsPlan(payload.method || pinnedQuestionMethod.value)) return false
+  if ((flowStackVisible.value || planFinishing.value) && payload.job_id === researchJobId.value) return false
+  return true
+}
+const flowAreaProps = computed(() => ({
+  jobId: researchJobId.value,
+  state: planFinishing.value ? 'planning' : researchState.value || researchStatus.value,
+  finished: flowFinished.value,
+  total: flowSubQuestionTotal.value,
+  questions: flowQuestions.value,
+  plan: runningPlan.value,
+  facts: researchFacts.value,
+  revision: flowRevision.value,
+  statusDetail: planFinishing.value
+    ? 'Writing the plan for review'
+    : reportFinishing.value
+      ? 'The report is ready — bringing it into view'
+      : researchNarrationLive.value
+        ? narration.detail.value
+        : narrationDetailRaw.value,
+  statusFlavour: planFinishing.value
+    ? 'Setting out the plan before it opens'
+    : reportFinishing.value
+      ? 'Opening the finished research report'
+      : researchNarrationLive.value
+        ? narration.flavour.value
+        : narrationFlavour.value,
+  passages: flowPassages.value,
+  question: researchQuestion.value,
+  reportFinishing: reportFinishing.value,
+  method: pinnedQuestionMethod.value,
+}))
 const turnStartJobs = computed(() => turnStartJobByMessageId(visibleMessages.value))
 function askedBeforeReport(index: number): string {
   for (let i = index - 1; i >= 0; i--) {
@@ -423,6 +468,7 @@ const exportRailRight = computed(() =>
               :counts="corpusCounts"
               :blurbs="methodBlurbs"
               :method="scopeMethod"
+              :selected-question="selectedExample"
               @stage="stageExample"
               @method="chooseExampleMethod"
             >
@@ -536,26 +582,20 @@ const exportRailRight = computed(() =>
           <div v-else class="w-full" :style="chatPadStyle">
           <ConversationContent class="mx-auto w-full max-w-[55rem]">
             <ResearchFlowArea
-              v-if="flowStackVisible && !flowFollowsHistory"
-              :job-id="researchJobId"
-              :state="planFinishing ? 'planning' : researchState || researchStatus"
-              :finished="flowFinished"
-              :total="flowSubQuestionTotal"
-              :questions="flowQuestions"
-              :plan="runningPlan"
-              :facts="researchFacts"
-              :revision="flowRevision"
-              :status-detail="planFinishing ? 'Writing the plan for review' : reportFinishing ? 'The report is ready — bringing it into view' : researchNarrationLive ? narration.detail.value : narrationDetailRaw"
-              :status-flavour="planFinishing ? 'Setting out the plan before it opens' : reportFinishing ? 'Opening the finished research report' : researchNarrationLive ? narration.flavour.value : narrationFlavour"
-              :passages="flowPassages"
-              :question="researchQuestion"
-              :report-finishing="reportFinishing"
-              :method="pinnedQuestionMethod"
+              v-if="flowStackVisible && flowSlot === 'start'"
+              v-bind="flowAreaProps"
               @collapse-start="onFlowCollapseStart"
               @phase-settled="onFlowPhaseSettled"
               @plan-toggle="onFlowPlanToggle"
             />
             <template v-for="(message, index) in visibleMessages" :key="message.id || message.role + message.content">
+              <ResearchFlowArea
+                v-if="flowStackVisible && flowSlot === index"
+                v-bind="flowAreaProps"
+                @collapse-start="onFlowCollapseStart"
+                @phase-settled="onFlowPhaseSettled"
+                @plan-toggle="onFlowPlanToggle"
+              />
               <!-- The promoted question lives in the header, not here, so it is not
                    printed twice. -->
               <Message
@@ -573,7 +613,7 @@ const exportRailRight = computed(() =>
                        renders instead of prose, so the checkpoint and the report
                        read like the rest of the conversation. -->
                   <PhaseSection
-                    v-if="message.kind === 'research_plan' && message.payload && !((flowStackVisible || planFinishing) && message.payload.job_id === researchJobId)"
+                    v-if="message.payload && showResearchPlanTurn(message)"
                     :phase="'plan'"
                     :job-id="message.payload.job_id"
                     class="flex flex-col gap-2"
@@ -626,6 +666,9 @@ const exportRailRight = computed(() =>
                     :continue-disabled="followUpAction === 'clarify'"
                     :round="reportRound(message.payload.job_id)"
                     :asked="askedBeforeReport(index)"
+                    :staged-aims="message.payload.job_id === latestReportJobId ? aims : []"
+                    :edited-questions="message.payload.job_id === latestReportJobId ? editedQuestions : undefined"
+                    :dismissed-questions="message.payload.job_id === latestReportJobId ? dismissedQuestions : undefined"
                     @open="openSource"
                     @fullscreen="openSourceFullscreen"
                     @show-sources="sourcesOpen = true"
@@ -712,21 +755,8 @@ const exportRailRight = computed(() =>
               </Message>
             </template>
             <ResearchFlowArea
-              v-if="flowStackVisible && flowFollowsHistory"
-              :job-id="researchJobId"
-              :state="planFinishing ? 'planning' : researchState || researchStatus"
-              :finished="flowFinished"
-              :total="flowSubQuestionTotal"
-              :questions="flowQuestions"
-              :plan="runningPlan"
-              :facts="researchFacts"
-              :revision="flowRevision"
-              :status-detail="planFinishing ? 'Writing the plan for review' : reportFinishing ? 'The report is ready — bringing it into view' : researchNarrationLive ? narration.detail.value : narrationDetailRaw"
-              :status-flavour="planFinishing ? 'Setting out the plan before it opens' : reportFinishing ? 'Opening the finished research report' : researchNarrationLive ? narration.flavour.value : narrationFlavour"
-              :passages="flowPassages"
-              :question="researchQuestion"
-              :report-finishing="reportFinishing"
-              :method="pinnedQuestionMethod"
+              v-if="flowStackVisible && flowSlot === 'end'"
+              v-bind="flowAreaProps"
               @collapse-start="onFlowCollapseStart"
               @phase-settled="onFlowPhaseSettled"
               @plan-toggle="onFlowPlanToggle"
@@ -868,8 +898,6 @@ const exportRailRight = computed(() =>
             :open-questions="stillOpen"
             :edited-questions="editedQuestions"
             :dismissed-questions="dismissedQuestions"
-            @edit-question="editOpenQuestion"
-            @dismiss-question="dismissOpenQuestion"
             :aims="aims"
             :citations="reportCitations"
             :focus-works="focusWorks"
@@ -878,6 +906,9 @@ const exportRailRight = computed(() =>
             :disabled="continueDockDisabled"
             disabled-tip="Clarify only asks a question about the report; switch to Research more to choose aims or focus works"
             :reserve-right="sourceOpen && dockOpen && dockContext === 'continue' && continueSidebarOpen ? sideWidth('right') : 0"
+            :continue-target="continueTarget"
+            @edit-question="editOpenQuestion"
+            @dismiss-question="dismissOpenQuestion"
             @update:aims="aims = $event"
             @remove-work="removeFocusWork"
             @browse-works="openRightBrowseFor('continue')"

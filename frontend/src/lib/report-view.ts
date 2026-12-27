@@ -1,4 +1,5 @@
 import type { CitationPayload, ResearchTurnPayload } from './api'
+import { shippedMethod } from './methods'
 
 export type ReportSection = NonNullable<ResearchTurnPayload['sections']>[number]
 export type ReportContradiction = NonNullable<ResearchTurnPayload['contradictions']>[number]
@@ -51,10 +52,7 @@ export type Disagreement = {  work: string
  * merges several jobs. Not rendered by them. */
 export function reportView(payload: { method?: string; compiled?: boolean }): ReportView {
   if (payload.compiled) return 'prose'
-  if (payload.method === 'compare-sources') return 'comparison'
-  if (payload.method === 'build-a-timeline') return 'timeline'
-  if (payload.method === 'simple-retrieval') return 'simple'
-  return 'prose'
+  return shippedMethod(payload.method)?.reportView ?? 'prose'
 }
 
 /** columnWork is the label a section's column carries. */

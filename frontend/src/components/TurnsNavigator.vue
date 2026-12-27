@@ -4,6 +4,7 @@ import { ChevronDownIcon, ChevronUpIcon } from '@lucide/vue'
 
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { researchReportHeading, roundWord } from '@/lib/continue-prompt'
+import { methodShowsPlan } from '@/lib/method-label'
 
 export type NavigatorTurn = {
   jobId: string
@@ -11,6 +12,8 @@ export type NavigatorTurn = {
   question?: string
   /** summary is what its report concluded, shown under the report line's tooltip. */
   summary?: string
+  /** method is the job's research method, so a turn with no plan can omit that line. */
+  method?: string
 }
 
 const props = withDefaults(defineProps<{
@@ -48,16 +51,18 @@ const lines = computed<Line[]>(() => {
     const question = (turn.question ?? '').trim()
     const summary = (turn.summary ?? '').trim()
     const shortQuestion = question === '' ? '' : clip(question, SHORT_QUESTION)
-    out.push({
-      jobId: turn.jobId,
-      phase: 'plan',
-      anchor: `phase-${turn.jobId}-plan`,
-      label: n <= 1 ? 'Research plan' : `Research plan - Round ${roundWord(n)}`,
-      detail:
-        shortQuestion === ''
-          ? 'The research plan this turn proposed, with its questions and focus works.'
-          : `The plan this turn proposed: ${shortQuestion}`,
-    })
+    if (methodShowsPlan(turn.method)) {
+      out.push({
+        jobId: turn.jobId,
+        phase: 'plan',
+        anchor: `phase-${turn.jobId}-plan`,
+        label: n <= 1 ? 'Research plan' : `Research plan - Round ${roundWord(n)}`,
+        detail:
+          shortQuestion === ''
+            ? 'The research plan this turn proposed, with its questions and focus works.'
+            : `The plan this turn proposed: ${shortQuestion}`,
+      })
+    }
     out.push({
       jobId: turn.jobId,
       phase: 'report',

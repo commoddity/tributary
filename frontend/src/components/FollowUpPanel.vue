@@ -7,7 +7,7 @@ import ResearchReportGaps from '@/components/ResearchReportGaps.vue'
 import { Switch } from '@/components/ui/switch'
 import type { CitationPayload } from '@/lib/api'
 import { continueReportConfig } from '@/lib/continue-modal-config'
-import { FOLLOW_UP_AIMS_MAX } from '@/lib/follow-up-aims'
+import { aimKind, FOLLOW_UP_AIMS_MAX, type ContinueTarget } from '@/lib/follow-up-aims'
 import type { ReportContradiction, ReportSection } from '@/lib/report-view'
 
 const props = withDefaults(
@@ -40,6 +40,7 @@ const props = withDefaults(
     disabledTip?: string
     /** reserveRight is the right sidebar width the floating panel must stay left of. */
     reserveRight?: number
+    continueTarget?: ContinueTarget | null
   }>(),
   {
     method: undefined,
@@ -51,6 +52,7 @@ const props = withDefaults(
     disabled: false,
     disabledTip: '',
     reserveRight: 0,
+    continueTarget: null,
   },
 )
 
@@ -143,13 +145,60 @@ const gapCounts = computed(() => {
   return parts.join(' · ')
 })
 
-/** line is what the strip says the turn currently holds. */
-const line = computed(() => {
+const stagedDisagreementCount = computed(
+  () => aims.value.filter((aim) => aimKind(aim) === 'disagreement').length,
+)
+const stagedQuestionCount = computed(
+  () => aims.value.filter((aim) => aimKind(aim) === 'open_question').length,
+)
+
+const stagedChip = computed(() => {
   const parts: string[] = []
-  if (props.focusWorks.length > 0) parts.push(`${props.focusWorks.length} work${props.focusWorks.length === 1 ? '' : 's'} added`)
-  if (aims.value.length > 0) parts.push(`${aims.value.length} gap${aims.value.length === 1 ? '' : 's'} selected`)
-  return parts.length > 0 ? parts.join(' · ') : 'Answer from this report, or research further'
+  if (props.focusWorks.length > 0) {
+    parts.push(`${props.focusWorks.length} work${props.focusWorks.length === 1 ? '' : 's'} added`)
+  }
+  if (stagedDisagreementCount.value > 0) {
+    parts.push(
+      `${stagedDisagreementCount.value} disagreement${stagedDisagreementCount.value === 1 ? '' : 's'} selected`,
+    )
+  }
+  if (stagedQuestionCount.value > 0) {
+    parts.push(
+      `${stagedQuestionCount.value} open question${stagedQuestionCount.value === 1 ? '' : 's'} selected`,
+    )
+  }
+  return parts.join(' · ')
 })
+
+const line = computed(() =>
+  stagedChip.value === '' ? 'Answer from this report, or research further' : '',
+)
+
+const stagedSummary = computed(() =>
+  stagedChip.value === '' ? '' : `${stagedChip.value} for the next research turn`,
+)
+
+function continueQuestionNeedle(question: string): string {
+  return props.editedQuestions?.[question] ?? question
+}
+
+watch(
+  () => [props.open, props.continueTarget] as const,
+  async ([open, target]) => {
+    if (!open || target === null || target === undefined) return
+    await nextTick()
+    const root = document.querySelector('[data-testid="follow-up-panel"]')
+    if (!(root instanceof HTMLElement)) return
+    const selector =
+      target.kind === 'disagreement'
+        ? `[data-continue-target="disagreement"][data-continue-aim="${CSS.escape(target.aim)}"]`
+        : `[data-continue-target="question"][data-continue-question="${CSS.escape(continueQuestionNeedle(target.question))}"]`
+    const match = root.querySelector(selector)
+    if (match instanceof HTMLElement && typeof match.scrollIntoView === 'function') {
+      match.scrollIntoView({ block: 'nearest' })
+    }
+  },
+)
 
 function setFocusOnly(value: boolean) {
   emit('update:focus-only', value)
@@ -171,11 +220,23 @@ function setFocusOnly(value: boolean) {
     @update:open="setOpen"
     @close="setOpen(false)"
   >
-    <template v-if="gapCount > 0" #label>
+    <template v-if="gapCount > 0 || stagedChip !== ''" #label>
       <span
+        v-if="gapCount > 0"
         class="rounded-full border border-sky-300/70 bg-sky-100 px-2 py-0.5 text-[10px] font-medium text-sky-900 dark:border-sky-800/60 dark:bg-sky-900/50 dark:text-sky-100"
         data-testid="follow-up-gap-counts"
       >{{ gapCounts }}</span>
+      <span
+        v-if="stagedChip !== ''"
+        class="ml-1 rounded-full border border-emerald-500 bg-emerald-100 px-2.5 py-1 text-xs font-medium text-emerald-900 dark:border-emerald-400 dark:bg-emerald-900/60 dark:text-emerald-50"
+        data-testid="follow-up-staged-chip"
+      >{{ stagedChip }}</span>
+    </template>
+    <template v-if="stagedSummary !== ''" #summary>
+      <span
+        class="pointer-events-none block text-sm font-medium leading-snug text-emerald-800 dark:text-emerald-200"
+        data-testid="follow-up-staged-summary"
+      >{{ stagedSummary }}</span>
     </template>
     <div id="follow-up-panel-body" class="flex flex-col gap-4 px-3 pt-1 pb-3">
       <p class="text-muted-foreground text-xs">

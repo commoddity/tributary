@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 
-import { useChatComposer } from '@/composables/useChatComposer'
+import { followUpPlaceholderFor, startPlaceholderFor, useChatComposer } from '@/composables/useChatComposer'
+import { METHOD_ORDER } from '@/lib/method-label'
+import { shippedMethod } from '@/lib/methods'
 
 function makeComposer(options: {
   methods?: { name: string; works_mode?: '' | 'filter' | 'add'; needs_range?: boolean }[]
@@ -41,6 +43,16 @@ function makeComposer(options: {
     scopeTo,
   }
 }
+
+describe('method placeholders', () => {
+  it('registers a start and follow-up placeholder for every shipped method', () => {
+    for (const method of METHOD_ORDER) {
+      const row = shippedMethod(method)
+      expect(startPlaceholderFor(method)).toBe(row!.startPlaceholder)
+      expect(followUpPlaceholderFor(method)).toBe(row!.followUpPlaceholder)
+    }
+  })
+})
 
 describe('useChatComposer', () => {
   it('stages an example and adopts its method, works and stated period', () => {

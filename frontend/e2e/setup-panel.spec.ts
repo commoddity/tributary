@@ -139,6 +139,21 @@ test('a timeline asks for its period, and All time is the default', async ({ pag
   await expect(page.getByTestId('scope-panel-blocked')).toContainText('first year')
 })
 
+test('picking an example question highlights that bubble', async ({ page }) => {
+  await page.route('**/v1/**', fulfill)
+  await page.goto('/')
+  await signIn(page)
+
+  const bubble = page.getByTestId('suggestion-bubble').filter({ hasText: 'What is in this library?' })
+  await expect(bubble).toBeVisible()
+  await expect(bubble).toHaveAttribute('aria-pressed', 'false')
+  await bubble.click()
+  await expect(bubble).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('textarea[name="message"]')).toHaveValue('What is in this library?')
+  await page.locator('textarea[name="message"]').fill('A different question')
+  await expect(bubble).toHaveAttribute('aria-pressed', 'false')
+})
+
 test('simple-retrieval keeps method, types and news and hides sources and the date range', async ({
   page,
 }) => {

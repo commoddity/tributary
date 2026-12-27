@@ -132,12 +132,14 @@ function pinFlowTop() {
   scrollToFlowTop()
 }
 
-function scrollToFlowTop() {
-  stopScroll()
+function scrollToFlowTop(): boolean {
   const scroller = scrollRef.value
-  if (!scroller) return
+  if (!scroller) return false
   const flow = scroller.querySelector('[data-testid="research-flow-area"]') as HTMLElement | null
-  scroller.scrollTop = flow === null ? 0 : theHeadScrollTop(flow)
+  if (flow === null) return false
+  stopScroll()
+  scroller.scrollTop = theHeadScrollTop(flow)
+  return true
 }
 
 const BOTTOM_FADE_CLEARANCE_PX = 64

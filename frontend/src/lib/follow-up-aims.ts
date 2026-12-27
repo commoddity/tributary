@@ -6,6 +6,10 @@ export const FOLLOW_UP_AIMS_MAX = 12
 
 export type AimKind = 'disagreement' | 'open_question'
 
+export type ContinueTarget =
+  | { kind: 'disagreement'; aim: string }
+  | { kind: 'question'; question: string }
+
 /** aimKind classifies a staged aim string so the composer and writer know which
  * follow-up shape it asks for. */
 export function aimKind(aim: string): AimKind {

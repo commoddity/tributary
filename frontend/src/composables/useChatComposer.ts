@@ -1,6 +1,7 @@
 import { computed, ref, type Ref } from 'vue'
 
 import type { ResearchMethod } from '@/lib/research'
+import { shippedMethod } from '@/lib/methods'
 import { periodFor, spanOf } from '@/lib/period-years'
 
 export function methodOffersWorks(methods: ResearchMethod[], name: string): boolean {
@@ -12,30 +13,11 @@ export function methodNeedsRange(methods: ResearchMethod[], name: string): boole
 }
 
 export function startPlaceholderFor(method: string): string {
-  const placeholders: Record<string, string> = {
-    'literature-review':
-      'Describe the research plan you would like to begin: what do you want to learn, research, analyze, retrieve or deconstruct...',
-    'simple-retrieval':
-      'Describe the question you would like answered: what do you want to retrieve, look up or find in the corpus...',
-    'compare-sources':
-      'Describe the comparison you would like to begin: what do you want to compare, contrast or set beside other sources...',
-    'build-a-timeline':
-      'Describe the timeline you would like to begin: what do you want to trace, order or follow over time...',
-  }
-  return placeholders[method] ?? placeholders['literature-review']!
+  return shippedMethod(method)?.startPlaceholder ?? shippedMethod('literature-review')!.startPlaceholder
 }
 
 export function followUpPlaceholderFor(method: string): string {
-  const placeholders: Record<string, string> = {
-    'literature-review': 'Ask a follow-up in this thread — it will plan a new research turn.',
-    'simple-retrieval':
-      'Ask a follow-up — it answers directly from the corpus without a plan.',
-    'compare-sources':
-      'Ask a follow-up — it will plan a new research turn comparing the sources.',
-    'build-a-timeline':
-      'Ask a follow-up — it will plan a new research turn ordered by period.',
-  }
-  return placeholders[method] ?? placeholders['literature-review']!
+  return shippedMethod(method)?.followUpPlaceholder ?? shippedMethod('literature-review')!.followUpPlaceholder
 }
 
 export function useChatComposer(deps: {

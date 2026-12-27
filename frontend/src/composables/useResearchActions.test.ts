@@ -232,6 +232,29 @@ describe('useResearchActions', () => {
     expect(deps.collapseSidePanels).not.toHaveBeenCalled()
   })
 
+  it('detaches the finished job before a follow-up starts planning', async () => {
+    planningStatusMock.mockResolvedValue(['Planning line'])
+    let release: ((value: ResearchJob) => void) | undefined
+    createResearchMock.mockImplementation(
+      () =>
+        new Promise<ResearchJob>((resolve) => {
+          release = resolve
+        }),
+    )
+    const { actions, deps, run } = makeDeps()
+    run.researchJobId.value = 'job-1'
+    deps.liveJobId.value = 'job-1'
+    run.researchState.value = 'done'
+    const pending = actions.askResearch('What changed?', 'job-1', 'simple-retrieval', [], false)
+    await Promise.resolve()
+    expect(run.researchState.value).toBe('planning')
+    expect(run.researchJobId.value).toBe('')
+    expect(deps.liveJobId.value).toBe('')
+    release?.(job({ id: 'job-2', state: 'planning' }))
+    await pending
+    expect(run.researchJobId.value).toBe('job-2')
+  })
+
   it('restores the composer when starting research fails', async () => {
     planningStatusMock.mockResolvedValue([])
     createResearchMock.mockRejectedValue(new Error('down'))

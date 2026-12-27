@@ -45,7 +45,7 @@ The engine:
 
 A bare marker is the ordinary form. A quotation belongs in the prose only when the wording is the claim: a definition, a formula, or a contested phrase. Demanding a verbatim span on every citation forced every sentence to reprint its source, so answers became a list of quotations with no argument between them. A wrong quotation is a fabricated fact in a way that a pointer to a real passage is not. Whether an unquoted claim is *actually* supported by the passage it cites is a judgment no substring check can make; it is measured by the evaluation rubric rather than enforced here.
 
-Above the answer, the works the answer cites are listed from those citation records. A final line beginning `Disagreement:` or `Limit:` is lifted out of the prose and shown under the argument.
+Above the answer, the works the answer cites are listed from those citation records. On a clarification answer, a final line beginning `Disagreement:` or `Limit:` is lifted out of the prose and shown under the argument. A research report hides those leftover lines and draws its disagreements and open questions as the report's own surfaces.
 
 Invalid citations are dropped and logged at warning level with a short reason code. Full passage text is not logged at info.
 

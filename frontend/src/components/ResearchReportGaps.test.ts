@@ -80,4 +80,21 @@ describe('ResearchReportGaps open questions', () => {
     expect(wrapper.find('[data-testid="research-report-still-open"]').exists()).toBe(false)
     wrapper.unmount()
   })
+
+  it('reads as a notification in report mode and opens Continue report from the card', async () => {
+    const wrapper = mountGaps({
+      mode: 'notify',
+      contradictions: [{ claim_a: 'It rose.', evidence_a: 1, claim_b: 'It fell.', evidence_b: 2, note: 'Scale' }],
+      citations: [
+        { n: 1, quote: 'rose', title: 'River Notes' },
+        { n: 2, quote: 'fell', title: 'Other Notes' },
+      ],
+    })
+    expect(wrapper.find('[data-testid="research-report-disagreement-toggle"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="research-report-open-question-edit"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Continue report')
+    await wrapper.get('[data-testid="research-report-open-question"]').trigger('click')
+    expect(wrapper.emitted('open-continue')?.[0]).toEqual([{ kind: 'question', question: 'Which edition?' }])
+    wrapper.unmount()
+  })
 })

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useBrowseState } from '@/composables/useBrowseState'
 import { useSourcePane } from '@/composables/useSourcePane'
 import { setToken } from '@/lib/api'
+import { METHOD_ORDER, methodShowsPlan } from '@/lib/method-label'
 import { resetSession } from '@/lib/session'
 import { signIn } from '@/lib/session.fake'
 import App from '@/App.vue'
@@ -59,7 +60,7 @@ function conversation(messages: unknown[]) {
   })
 }
 
-function stubThread(messages: unknown[], jobId: string, state: string) {
+function stubThread(messages: unknown[], jobId: string, state: string, method = 'literature-review') {
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     const target = String(url)
     if (target.startsWith('/v1/runtime')) return json({ chat: { mode: 'live', ready: true } })
@@ -77,7 +78,7 @@ function stubThread(messages: unknown[], jobId: string, state: string) {
         id: jobId,
         question: plan.question,
         state,
-        method: 'literature-review',
+        method,
         conversation_id: 'c1',
         plan: {},
       })
@@ -162,6 +163,48 @@ describe('ChatView turn rail', () => {
     expect(rail.findAll('[data-testid="turns-navigator-line"]')).toHaveLength(2)
     await flushPromises()
     expect(wrapper.get('[data-testid="turns-navigator"]').classes()).toContain('opacity-100')
+    wrapper.unmount()
+  })
+
+  it.each(METHOD_ORDER)('lists the plan line on a finished %s turn only when the method has a plan', async (method) => {
+    stubStorage()
+    stubThread([
+      { id: 'm0', role: 'user', content: 'What does the corpus say?', created_at: '2026-01-01T00:00:00Z' },
+      {
+        id: 'm1',
+        role: 'assistant',
+        content: '',
+        kind: 'research_plan',
+        payload: { ...plan, question: 'What does the corpus say?', method },
+        created_at: '2026-01-01T00:00:01Z',
+      },
+      {
+        id: 'm2',
+        role: 'assistant',
+        content: 'An answer [1].',
+        kind: 'research_report',
+        payload: {
+          job_id: 'job-1',
+          question: 'What does the corpus say?',
+          method,
+          exports: {},
+        },
+        created_at: '2026-01-01T00:05:00Z',
+      },
+    ], 'job-1', 'done', method)
+
+    const wrapper = await mountChat()
+    await router.push({ path: '/', query: { conversation_id: 'c1' } })
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-testid="research-report"]').exists()).toBe(true)
+    })
+    const labels = wrapper.findAll('[data-testid="turns-navigator-line"]').map((line) => line.attributes('data-label'))
+    if (methodShowsPlan(method)) {
+      expect(labels).toEqual(['Research plan', 'Research report'])
+    } else {
+      expect(labels).toEqual(['Research report'])
+      expect(wrapper.text()).not.toContain('Research plan')
+    }
     wrapper.unmount()
   })
 

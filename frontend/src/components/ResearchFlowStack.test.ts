@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import ResearchFlowStack from './ResearchFlowStack.vue'
+import { METHOD_ORDER, methodShowsPlan } from '@/lib/method-label'
 
 const plan = {
   sub_questions: [
@@ -377,6 +378,118 @@ describe('ResearchFlowStack', () => {
     wrapper.unmount()
   })
 
+  it.each(METHOD_ORDER.filter((method) => !methodShowsPlan(method)))(
+    'morphs a finished %s planning panel into the write row before expanding the review panel',
+    async (method) => {
+      const wrapper = mount(ResearchFlowStack, {
+        props: {
+          state: 'planning',
+          method,
+          question: 'What does the corpus say?',
+          plan: { question: 'What does the corpus say?', method } as never,
+        },
+      })
+      expect(wrapper.find('[data-testid="research-flow-planning"]').exists()).toBe(true)
+      await wrapper.setProps({ state: 'done' })
+      await wrapper.vm.$nextTick()
+      expect(wrapper.find('[data-testid="research-flow-planning"]').exists()).toBe(true)
+      expect(wrapper.get('.phase-wrap').classes()).toContain('phase-morphing')
+      expect(wrapper.find('[data-testid="research-flow-morph-write"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="research-flow-collapsed-write"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="research-flow-review"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="research-flow-planning"]').text()).not.toContain('Research complete.')
+      expect(wrapper.emitted('phase-settled')).toBeUndefined()
+      vi.advanceTimersByTime(960)
+      await wrapper.vm.$nextTick()
+      expect(wrapper.get('.phase-wrap').classes()).toContain('phase-settle')
+      expect(wrapper.find('[data-testid="research-flow-collapsed-write"]').exists()).toBe(false)
+      vi.advanceTimersByTime(300)
+      await wrapper.vm.$nextTick()
+      expect(wrapper.find('[data-testid="research-flow-collapsed-write"]').exists()).toBe(true)
+      expect(wrapper.get('.phase-wrap').classes()).toContain('phase-expand')
+      expect(wrapper.find('[data-testid="research-flow-review"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="research-flow-collapsed-review"]').exists()).toBe(false)
+      vi.advanceTimersByTime(500)
+      await wrapper.vm.$nextTick()
+      expect(wrapper.get('.phase-wrap').classes()).not.toContain('phase-expand')
+      expect(wrapper.find('[data-testid="research-flow-review"]').exists()).toBe(true)
+      expect(wrapper.emitted('phase-settled')).toBeUndefined()
+      await wrapper.vm.$nextTick()
+      expect(wrapper.get('.phase-wrap').classes()).toContain('phase-morphing')
+      expect(wrapper.find('[data-testid="research-flow-morph-review"]').exists()).toBe(true)
+      vi.advanceTimersByTime(960)
+      await wrapper.vm.$nextTick()
+      vi.advanceTimersByTime(300)
+      await wrapper.vm.$nextTick()
+      expect(wrapper.find('[data-testid="research-flow-collapsed-review"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="research-flow-review"]').exists()).toBe(false)
+      expect(wrapper.emitted('collapse-start')?.length).toBeGreaterThanOrEqual(2)
+      expect(wrapper.emitted('phase-settled')).toHaveLength(1)
+      wrapper.unmount()
+    },
+  )
+
+  it.each(METHOD_ORDER.filter((method) => !methodShowsPlan(method)))(
+    'keeps the %s planning status while the finished panel collapses into the write card',
+    async (method) => {
+      const wrapper = mount(ResearchFlowStack, {
+        props: {
+          state: 'planning',
+          method,
+          question: 'What does the corpus say?',
+          plan: { question: 'What does the corpus say?', method } as never,
+          statusDetail: 'Reading the question and finding the works that answer it',
+        },
+      })
+      await wrapper.setProps({
+        state: 'done',
+        reportFinishing: true,
+        statusDetail: 'The report is ready — bringing it into view',
+        statusFlavour: 'Opening the finished research report',
+      })
+      await wrapper.vm.$nextTick()
+      const planning = wrapper.get('[data-testid="research-flow-planning"]')
+      expect(planning.text()).not.toContain('The report is ready')
+      expect(planning.text()).not.toContain('Research complete.')
+      expect(planning.get('[data-testid="research-flow-status"]').text()).toContain(
+        'Reading the question and finding the works that answer it',
+      )
+      wrapper.unmount()
+    },
+  )
+
+  it.each(METHOD_ORDER)(
+    'morphs a finished %s review panel into the review card',
+    async (method) => {
+      const wrapper = mount(ResearchFlowStack, {
+        props: {
+          state: 'reviewing',
+          method,
+          total: methodShowsPlan(method) ? 2 : 0,
+          questions: methodShowsPlan(method) ? ['A?', 'B?'] : [],
+          plan: { question: 'What does the corpus say?', method } as never,
+          revision: 1,
+          facts: { text: 'Check citations.' },
+        },
+      })
+      expect(wrapper.find('[data-testid="research-flow-review"]').exists()).toBe(true)
+      await wrapper.setProps({ state: 'done' })
+      await wrapper.vm.$nextTick()
+      expect(wrapper.find('[data-testid="research-flow-review"]').exists()).toBe(true)
+      expect(wrapper.get('.phase-wrap').classes()).toContain('phase-morphing')
+      expect(wrapper.find('[data-testid="research-flow-morph-review"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="research-flow-collapsed-review"]').exists()).toBe(false)
+      vi.advanceTimersByTime(960)
+      await wrapper.vm.$nextTick()
+      vi.advanceTimersByTime(300)
+      await wrapper.vm.$nextTick()
+      expect(wrapper.find('[data-testid="research-flow-collapsed-review"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="research-flow-review"]').exists()).toBe(false)
+      expect(wrapper.emitted('phase-settled')).toHaveLength(1)
+      wrapper.unmount()
+    },
+  )
+
   it('does not reanimate earlier completed green rows when the next working panel appears', async () => {
     vi.useFakeTimers()
     const wrapper = mount(ResearchFlowStack, {
@@ -529,6 +642,32 @@ describe('ResearchFlowStack', () => {
     expect(reviewOne.text()).toContain('Reviewed draft version 1 of Houthi movement')
     expect(wrapper.find('[data-testid="research-flow-collapsed-review"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="research-flow-collapsed-review-2"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it.each(METHOD_ORDER)('draws a research plan row on a finished %s run only when the method has a plan', (method) => {
+    const wrapper = mount(ResearchFlowStack, {
+      props: {
+        state: 'done',
+        method,
+        total: 0,
+        questions: [],
+        plan: {
+          question: 'How does the Party manage labour unrest?',
+          method,
+        } as never,
+        revision: 1,
+      },
+    })
+    if (methodShowsPlan(method)) {
+      expect(wrapper.find('[data-testid="research-flow-collapsed-plan"]').exists()).toBe(true)
+    } else {
+      expect(wrapper.find('[data-testid="research-flow-collapsed-plan"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="research-plan"]').exists()).toBe(false)
+      expect(wrapper.text()).not.toContain('Research plan')
+      expect(wrapper.get('[data-testid="research-flow-collapsed-write"]').text()).toContain('1.')
+      expect(wrapper.get('[data-testid="research-flow-collapsed-review"]').text()).toContain('2.')
+    }
     wrapper.unmount()
   })
 

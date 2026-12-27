@@ -107,6 +107,22 @@ describe('CitedAnswer', () => {
     const wrapper = mount(CitedAnswer, { props: { content: 'The rate falls [1].', citations } })
     expect(wrapper.find('[data-testid="research-notes"]').exists()).toBe(false)
   })
+
+  it('hides trailing Limit and Disagreement lines when the report asks for that', async () => {
+    const wrapper = mount(CitedAnswer, {
+      props: {
+        content: 'The rate falls [1].\n\nLimit: the passages stop before a date [1].',
+        citations,
+        hideNotes: true,
+      },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="research-notes"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('The rate falls')
+    expect(wrapper.text()).not.toContain('Limit.')
+    wrapper.unmount()
+  })
 })
 
 describe('CitedAnswer works read', () => {

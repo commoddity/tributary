@@ -240,6 +240,10 @@ export function useResearchActions(deps: ResearchActionsDeps) {
     const confine = firstQuestion
       ? chosenWorks.length > 0 && (filterMethod || scopeFocusOnly.value)
       : focusOnly
+    if (!firstQuestion) {
+      researchJobId.value = ''
+      liveJobId.value = ''
+    }
     researchState.value = 'planning'
     suppressExistingTurnReveals(turnsBeforeAsk)
     planningStatusLines.value = []
@@ -317,6 +321,7 @@ export function useResearchActions(deps: ResearchActionsDeps) {
       restoreComposer(question)
       researchState.value = ''
       researchJobId.value = ''
+      liveJobId.value = ''
       planningStatusPending.value = false
       planningStatusLines.value = []
       researchFacts.value = null

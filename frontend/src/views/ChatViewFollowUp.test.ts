@@ -5,6 +5,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { useSourcePane } from '@/composables/useSourcePane'
 import { setToken } from '@/lib/api'
+import { continueReportConfig } from '@/lib/continue-modal-config'
+import { METHOD_ORDER, methodShowsPlan } from '@/lib/method-label'
+import { shippedMethod } from '@/lib/methods'
 import { resetSession } from '@/lib/session'
 import { signIn } from '@/lib/session.fake'
 import App from '@/App.vue'
@@ -120,44 +123,52 @@ describe('ChatView follow-up', () => {
     }), { status: 200, headers: { 'Content-Type': 'application/json' } })
   }
 
-    it('hides the clarify and research actions after a simple-retrieval report', async () => {
-      const wrapper = await mountReportThread(async () => listResponse(), { method: 'simple-retrieval' })
-      expect(wrapper.find('[data-testid="follow-up-action-clarify"]').exists()).toBe(false)
-      expect(wrapper.find('[data-testid="follow-up-action-further"]').exists()).toBe(false)
-      expect(wrapper.find('[data-testid="follow-up-panel"]').exists()).toBe(true)
-      expect(wrapper.find('[data-testid="follow-up-browse-works"]').exists()).toBe(false)
+    it.each(METHOD_ORDER)('offers follow-up actions after a finished %s report from that method\'s plan rule', async (method) => {
+      const wrapper = await mountReportThread(async () => listResponse(), { method })
       const submit = wrapper.get('[data-testid="composer-dock"] button[type="submit"]')
-      expect(submit.attributes('aria-label')).toBe('Retrieval')
+      if (methodShowsPlan(method)) {
+        expect(wrapper.find('[data-testid="follow-up-action-clarify"]').exists()).toBe(true)
+        expect(wrapper.find('[data-testid="follow-up-action-further"]').exists()).toBe(true)
+        expect(submit.attributes('aria-label')).toBe('Research')
+      } else {
+        expect(wrapper.find('[data-testid="follow-up-action-clarify"]').exists()).toBe(false)
+        expect(wrapper.find('[data-testid="follow-up-action-further"]').exists()).toBe(false)
+        expect(wrapper.find('[data-testid="follow-up-panel"]').exists()).toBe(true)
+        expect(wrapper.find('[data-testid="follow-up-browse-works"]').exists()).toBe(false)
+        expect(submit.attributes('aria-label')).toBe('Retrieval')
+      }
       wrapper.unmount()
     })
 
-    it('hides the continue panel after a gap-free simple-retrieval report', async () => {
+    it.each(METHOD_ORDER)('keeps Continue report after a gap-free %s report only when the method has a plan', async (method) => {
       const wrapper = await mountReportThread(async () => listResponse(), {
-        method: 'simple-retrieval',
+        method,
         open_questions: [],
         contradictions: [],
       })
-      expect(wrapper.find('[data-testid="follow-up-panel"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="follow-up-panel"]').exists()).toBe(methodShowsPlan(method))
       wrapper.unmount()
     })
 
-    it('hides focus works from the continue panel after a simple-retrieval report', async () => {
-      const wrapper = await mountReportThread(async () => listResponse(), { method: 'simple-retrieval' })
+    it.each(METHOD_ORDER)('offers focus works on a finished %s continue panel from that method\'s copy', async (method) => {
+      const wrapper = await mountReportThread(async () => listResponse(), { method })
       await wrapper.get('[data-testid="follow-up-panel-toggle"]').trigger('click')
       await flushPromises()
-      expect(wrapper.get('[data-testid="follow-up-panel"]').text()).toContain('Still open')
-      expect(wrapper.find('[data-testid="follow-up-focus-works"]').exists()).toBe(false)
-      expect(wrapper.find('[data-testid="follow-up-browse-works"]').exists()).toBe(false)
+      const config = continueReportConfig(method)
+      expect(wrapper.get('[data-testid="follow-up-panel"]').text()).toContain(config.openQuestionsHeading)
+      expect(wrapper.find('[data-testid="follow-up-browse-works"]').exists()).toBe(config.showFocusWorks)
       wrapper.unmount()
     })
 
-    it('opens Continue report from a simple-retrieval report with gaps', async () => {
-      const wrapper = await mountReportThread(async () => listResponse(), { method: 'simple-retrieval' })
-      await wrapper.get('[data-testid="research-report-gaps-pointer"]').trigger('click')
+    it.each(METHOD_ORDER)('opens Continue report from a finished %s report with gaps', async (method) => {
+      const wrapper = await mountReportThread(async () => listResponse(), { method })
+      await wrapper.get('[data-testid="research-report-open-question"]').trigger('click')
       await flushPromises()
       expect(wrapper.get('[data-testid="follow-up-panel-toggle"]').attributes('aria-expanded')).toBe('true')
       expect(wrapper.get('[data-testid="follow-up-panel"]').text()).toContain('gap one')
-      expect(wrapper.find('[data-testid="follow-up-focus-works"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="follow-up-browse-works"]').exists()).toBe(
+        continueReportConfig(method).showFocusWorks,
+      )
       wrapper.unmount()
     })
 
@@ -202,17 +213,347 @@ describe('ChatView follow-up', () => {
       wrapper.unmount()
     })
 
-    it('changes the post-report placeholder with the report method', async () => {
-      const wrapper = await mountReportThread(async () => listResponse())
-      const placeholder = () => wrapper.get('textarea[placeholder]').attributes('placeholder')
-      expect(placeholder()).toBe('Ask a follow-up in this thread — it will plan a new research turn.')
+    it.each(METHOD_ORDER)('keeps a finished %s run on the shared report and flow surfaces', async (method) => {
+      stubStorage()
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: 'What does the corpus say?', state: 'done',
+            method, conversation_id: 'c1', plan: {},
+          }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target === '/v1/research/job-1') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: 'What does the corpus say?', state: 'done',
+            method, conversation_id: 'c1', plan: {},
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/research/job-1/events')) return sse([])
+        if (target.includes('/v1/conversations/c1')) {
+          return new Response(JSON.stringify({
+            id: 'c1', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-02T00:00:00Z',
+            messages: [
+              { id: 'm1', role: 'user', content: 'What does the corpus say?', created_at: '2026-01-01T00:01:00Z' },
+              {
+                id: 'm2', role: 'assistant', content: 'An answer [1].', kind: 'research_report',
+                citations: [{ n: 1, document_id: 42, title: 'A Work', quote: 'q' }],
+                payload: {
+                  job_id: 'job-1', exports: {}, method,
+                  open_questions: ['Which edition?'],
+                },
+                created_at: '2026-01-01T00:02:00Z',
+              },
+            ],
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return listResponse()
+      }))
+      const wrapper = await mountChat()
+      const area = wrapper.get('[data-testid="new-research-session"] textarea')
+      await area.setValue('What does the corpus say?')
+      await wrapper.get('form').trigger('submit')
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-report"]').exists()).toBe(true)
+      })
+      if (methodShowsPlan(method)) {
+        expect(wrapper.find('[data-testid="research-flow-collapsed-plan"]').exists()).toBe(true)
+      } else {
+        expect(wrapper.find('[data-testid="research-flow-collapsed-plan"]').exists()).toBe(false)
+        expect(wrapper.find('[data-testid="research-plan"]').exists()).toBe(false)
+        expect(wrapper.text()).not.toContain('Research plan')
+        expect(wrapper.get('[data-testid="research-flow-collapsed-write"]').text()).toContain('1.')
+        expect(wrapper.get('[data-testid="research-flow-collapsed-review"]').text()).toContain('2.')
+      }
+      expect(wrapper.find('[data-testid="research-report-gaps-pointer"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="research-report-still-open"]').exists()).toBe(true)
+      const flow = wrapper.get('[data-testid="research-flow-area"]').element
+      const report = wrapper.get('[data-testid="research-report"]').element
+      expect(Boolean(flow.compareDocumentPosition(report) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
       wrapper.unmount()
+    })
 
-      const simple = await mountReportThread(async () => listResponse(), { method: 'simple-retrieval' })
-      expect(simple.get('textarea[placeholder]').attributes('placeholder')).toBe(
-        'Ask a follow-up — it answers directly from the corpus without a plan.',
+    it.each(METHOD_ORDER)('keeps a %s follow-up working flow below the previous answer and the new question', async (method) => {
+      stubStorage()
+      let releaseFollowUp: ((value: Response) => void) | undefined
+      let followUpPosted = false
+      let followUpDone = false
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+          const body = JSON.parse(String(init?.body ?? '{}')) as { follow_up_of?: string }
+          if (body.follow_up_of) {
+            followUpPosted = true
+            return new Promise<Response>((resolve) => {
+              releaseFollowUp = resolve
+            })
+          }
+          return new Response(JSON.stringify({
+            id: 'job-1', question: 'What does the corpus say?', state: 'done',
+            method, conversation_id: 'c1', plan: {},
+          }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target === '/v1/research/job-1') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: 'What does the corpus say?', state: 'done',
+            method, conversation_id: 'c1', plan: {},
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target === '/v1/research/job-2') {
+          return new Response(JSON.stringify({
+            id: 'job-2', question: 'And the later edition?', state: followUpDone ? 'done' : 'planning',
+            method, conversation_id: 'c1', plan: {},
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/research/job-1/events')) {
+          return sse([{ event: 'done', data: JSON.stringify({ job_id: 'job-1', state: 'done' }) }])
+        }
+        if (target.includes('/v1/research/job-2/events')) {
+          if (!followUpDone) {
+            return new Response(new ReadableStream({ start() {} }), {
+              status: 200,
+              headers: { 'Content-Type': 'text/event-stream' },
+            })
+          }
+          return sse([{ event: 'done', data: JSON.stringify({ job_id: 'job-2', state: 'done' }) }])
+        }
+        if (target.includes('/v1/conversations/c1')) {
+          const messages: unknown[] = [
+            { id: 'm1', role: 'user', content: 'What does the corpus say?', created_at: '2026-01-01T00:01:00Z' },
+            {
+              id: 'm2', role: 'assistant', content: 'An answer [1].', kind: 'research_report',
+              citations: [{ n: 1, document_id: 42, title: 'A Work', quote: 'q' }],
+              payload: {
+                job_id: 'job-1', exports: {}, method,
+                open_questions: ['Which edition?'],
+              },
+              created_at: '2026-01-01T00:02:00Z',
+            },
+          ]
+          if (followUpPosted) {
+            messages.push({
+              id: 'm3', role: 'user', content: 'And the later edition?',
+              created_at: '2026-01-01T00:03:00Z',
+            })
+          }
+          if (followUpDone) {
+            messages.push({
+              id: 'm4', role: 'assistant', content: 'The later edition agrees [1].', kind: 'research_report',
+              citations: [{ n: 1, document_id: 42, title: 'A Work', quote: 'q' }],
+              payload: {
+                job_id: 'job-2', exports: {}, method,
+                open_questions: ['Which printing?'],
+              },
+              created_at: '2026-01-01T00:04:00Z',
+            })
+          }
+          return new Response(JSON.stringify({
+            id: 'c1', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-02T00:00:00Z',
+            messages,
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return listResponse()
+      }))
+      const wrapper = await mountChat()
+      const area = wrapper.get('[data-testid="new-research-session"] textarea')
+      await area.setValue('What does the corpus say?')
+      await wrapper.get('form').trigger('submit')
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-report"]').exists()).toBe(true)
+        expect(wrapper.get('[data-testid="composer-dock"] button[type="submit"]').attributes('aria-label')).toBe(
+          methodShowsPlan(method) ? 'Research' : 'Retrieval',
+        )
+      }, { timeout: 6000 })
+      if (wrapper.find('[data-testid="follow-up-save-close"]').exists()) {
+        await wrapper.get('[data-testid="follow-up-save-close"]').trigger('click')
+        await flushPromises()
+      }
+
+      await wrapper.get('[data-testid="composer-dock"] textarea').setValue('And the later edition?')
+      await wrapper.get('[data-testid="composer-dock"] form').trigger('submit')
+      await vi.waitFor(() => {
+        expect(wrapper.text()).toContain('And the later edition?')
+        expect(wrapper.find('[data-testid="research-flow-area"]').exists()).toBe(true)
+      })
+
+      const previousReport = wrapper.get('[data-testid="research-report"]').element
+      const followUpPrompt = wrapper.findAll('.is-user').find((node) => node.text().includes('And the later edition?'))
+      expect(followUpPrompt).toBeDefined()
+      const runningFlow = wrapper.get('[data-testid="research-flow-area"]').element
+      expect(Boolean(previousReport.compareDocumentPosition(runningFlow) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
+      expect(Boolean(followUpPrompt!.element.compareDocumentPosition(runningFlow) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
+
+      releaseFollowUp?.(new Response(JSON.stringify({
+        id: 'job-2', question: 'And the later edition?', state: 'planning',
+        method, conversation_id: 'c1', plan: {},
+      }), { status: 201, headers: { 'Content-Type': 'application/json' } }))
+      await vi.waitFor(() => {
+        expect(wrapper.get('[data-testid="research-flow-area"]').attributes('data-job-id')).toBe('job-2')
+      })
+      const plannedFlow = wrapper.get('[data-testid="research-flow-area"]').element
+      expect(Boolean(previousReport.compareDocumentPosition(plannedFlow) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
+      expect(Boolean(followUpPrompt!.element.compareDocumentPosition(plannedFlow) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
+
+      followUpDone = true
+      wrapper.unmount()
+    })
+
+    it.each(METHOD_ORDER)('keeps a finished %s follow-up flow between the previous answer and the new answer', async (method) => {
+      stubStorage()
+      let followUpPosted = false
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+          const body = JSON.parse(String(init?.body ?? '{}')) as { follow_up_of?: string }
+          if (body.follow_up_of) {
+            followUpPosted = true
+            return new Response(JSON.stringify({
+              id: 'job-2', question: 'And the later edition?', state: 'done',
+              method, conversation_id: 'c1', plan: {},
+            }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+          }
+          return new Response(JSON.stringify({
+            id: 'job-1', question: 'What does the corpus say?', state: 'done',
+            method, conversation_id: 'c1', plan: {},
+          }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target === '/v1/research/job-1') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: 'What does the corpus say?', state: 'done',
+            method, conversation_id: 'c1', plan: {},
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target === '/v1/research/job-2') {
+          return new Response(JSON.stringify({
+            id: 'job-2', question: 'And the later edition?', state: 'done',
+            method, conversation_id: 'c1', plan: {},
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/research/job-1/events')) {
+          return sse([{ event: 'done', data: JSON.stringify({ job_id: 'job-1', state: 'done' }) }])
+        }
+        if (target.includes('/v1/research/job-2/events')) {
+          return sse([{ event: 'done', data: JSON.stringify({ job_id: 'job-2', state: 'done' }) }])
+        }
+        if (target.includes('/v1/conversations/c1')) {
+          const messages: unknown[] = [
+            { id: 'm1', role: 'user', content: 'What does the corpus say?', created_at: '2026-01-01T00:01:00Z' },
+            {
+              id: 'm2', role: 'assistant', content: 'An answer [1].', kind: 'research_report',
+              citations: [{ n: 1, document_id: 42, title: 'A Work', quote: 'q' }],
+              payload: { job_id: 'job-1', exports: {}, method },
+              created_at: '2026-01-01T00:02:00Z',
+            },
+          ]
+          if (followUpPosted) {
+            messages.push({
+              id: 'm3', role: 'user', content: 'And the later edition?',
+              created_at: '2026-01-01T00:03:00Z',
+            })
+            messages.push({
+              id: 'm4', role: 'assistant', content: 'The later edition agrees [1].', kind: 'research_report',
+              citations: [{ n: 1, document_id: 42, title: 'A Work', quote: 'q' }],
+              payload: { job_id: 'job-2', exports: {}, method },
+              created_at: '2026-01-01T00:04:00Z',
+            })
+          }
+          return new Response(JSON.stringify({
+            id: 'c1', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-02T00:00:00Z',
+            messages,
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return listResponse()
+      }))
+      const wrapper = await mountChat()
+      const area = wrapper.get('[data-testid="new-research-session"] textarea')
+      await area.setValue('What does the corpus say?')
+      await wrapper.get('form').trigger('submit')
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-report"]').exists()).toBe(true)
+        expect(wrapper.get('[data-testid="composer-dock"] button[type="submit"]').attributes('aria-label')).toBe(
+          methodShowsPlan(method) ? 'Research' : 'Retrieval',
+        )
+      }, { timeout: 6000 })
+      if (wrapper.find('[data-testid="follow-up-save-close"]').exists()) {
+        await wrapper.get('[data-testid="follow-up-save-close"]').trigger('click')
+        await flushPromises()
+      }
+      await wrapper.get('[data-testid="composer-dock"] textarea').setValue('And the later edition?')
+      await wrapper.get('[data-testid="composer-dock"] form').trigger('submit')
+      await vi.waitFor(() => {
+        expect(wrapper.findAll('[data-testid="research-report"]').length).toBe(2)
+      }, { timeout: 6000 })
+      const reports = wrapper.findAll('[data-testid="research-report"]')
+      const flow = wrapper.get('[data-testid="research-flow-area"]').element
+      expect(Boolean(reports[0]!.element.compareDocumentPosition(flow) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
+      expect(Boolean(flow.compareDocumentPosition(reports[1]!.element) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
+      wrapper.unmount()
+    })
+
+    it.each(METHOD_ORDER)('draws a historical %s plan turn only when the method has a plan', async (method) => {
+      stubStorage()
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target.startsWith('/v1/facets')) return facetsResponse()
+        if (target === '/v1/research/job-1') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: 'What does the corpus say?', state: 'done',
+            method, conversation_id: 'c1', plan: {},
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/research/job-1/events')) return sse([])
+        if (target.includes('/v1/conversations/c1')) {
+          return new Response(JSON.stringify({
+            id: 'c1', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-02T00:00:00Z',
+            messages: [
+              { id: 'm0', role: 'user', content: 'What does the corpus say?', created_at: '2026-01-01T00:00:00Z' },
+              {
+                id: 'm1', role: 'assistant', content: '', kind: 'research_plan',
+                payload: {
+                  job_id: 'job-1', question: 'What does the corpus say?', method,
+                  sub_questions: [], concepts: [], works: [],
+                },
+                created_at: '2026-01-01T00:00:01Z',
+              },
+              {
+                id: 'm2', role: 'assistant', content: 'An answer [1].', kind: 'research_report',
+                citations: [{ n: 1, document_id: 42, title: 'A Work', quote: 'q' }],
+                payload: { job_id: 'job-1', exports: {}, method },
+                created_at: '2026-01-01T00:02:00Z',
+              },
+            ],
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return listResponse()
+      }))
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-report"]').exists()).toBe(true)
+      })
+      if (methodShowsPlan(method)) {
+        expect(
+          wrapper.find('[data-testid="research-plan"]').exists()
+            || wrapper.find('[data-testid="research-flow-collapsed-plan"]').exists(),
+        ).toBe(true)
+      } else {
+        expect(wrapper.find('[data-testid="research-plan"]').exists()).toBe(false)
+        expect(wrapper.find('[data-testid="research-flow-collapsed-plan"]').exists()).toBe(false)
+        expect(wrapper.text()).not.toContain('Research plan')
+      }
+      wrapper.unmount()
+    })
+
+    it.each(METHOD_ORDER)('uses the %s follow-up placeholder after a report', async (method) => {
+      const wrapper = await mountReportThread(async () => listResponse(), { method })
+      expect(wrapper.get('textarea[placeholder]').attributes('placeholder')).toBe(
+        shippedMethod(method)!.followUpPlaceholder,
       )
-      simple.unmount()
+      wrapper.unmount()
     })
 
     it('rejoins a job that is still running when the thread is reopened', async () => {
@@ -275,6 +616,9 @@ describe('ChatView follow-up', () => {
       await vi.waitFor(() => {
         expect(wrapper.find('[data-testid="research-report"]').exists()).toBe(true)
       })
+      const flow = wrapper.get('[data-testid="research-flow-area"]').element
+      const report = wrapper.get('[data-testid="research-report"]').element
+      expect(Boolean(flow.compareDocumentPosition(report) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
       wrapper.unmount()
     })
 
@@ -517,7 +861,7 @@ describe('ChatView follow-up', () => {
       await toggle.trigger('click')
       await flushPromises()
       expect(wrapper.get('[data-testid="follow-up-panel-toggle"]').attributes('aria-expanded')).toBe('true')
-      expect(wrapper.findAll('[data-testid="research-report-open-question"]')).toHaveLength(4)
+      expect(wrapper.findAll('[data-testid="follow-up-panel"] [data-testid="research-report-open-question"]')).toHaveLength(4)
 
       await wrapper.get('[data-testid="follow-up-action-clarify"]').trigger('click')
       await flushPromises()
@@ -535,7 +879,7 @@ describe('ChatView follow-up', () => {
       wrapper.unmount()
     })
 
-    it('opens Continue report from the report pointer and syncs selected gaps with Clarify', async () => {
+    it('opens Continue report from an open-question card and syncs selected gaps with Clarify', async () => {
       let posted: Record<string, unknown> | undefined
       const wrapper = await mountReportThread(async (target, init) => {
         if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
@@ -554,7 +898,7 @@ describe('ChatView follow-up', () => {
         ],
       })
 
-      await wrapper.get('[data-testid="research-report-gaps-pointer"]').trigger('click')
+      await wrapper.get('[data-testid="research-report-open-question"]').trigger('click')
       await flushPromises()
       expect(wrapper.get('[data-testid="follow-up-panel-toggle"]').attributes('aria-expanded')).toBe('true')
 
@@ -573,7 +917,8 @@ describe('ChatView follow-up', () => {
       await flushPromises()
       expect(wrapper.get('[data-testid="research-report-aims-summary"]').text()).toContain('1 disagreement')
       expect(wrapper.get('[data-testid="research-report-aims-summary"]').text()).toContain('1 open')
-      expect(wrapper.get('[data-testid="research-report-gaps-pointer"]').text()).toContain('2 disagreements · 4 still open')
+      expect(wrapper.find('[data-testid="research-report-gaps-pointer"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="research-report-still-open"]').text()).toContain('Still open')
 
       await wrapper.get('form').trigger('submit')
       await vi.waitFor(() => expect(posted).toBeDefined())
@@ -750,7 +1095,7 @@ describe('ChatView follow-up', () => {
         expect(wrapper.find('[data-testid="research-report"]').exists()).toBe(true)
       })
 
-      await wrapper.get('[data-testid="research-report-gaps-pointer"]').trigger('click')
+      await wrapper.get('[data-testid="research-report-open-question"]').trigger('click')
       await flushPromises()
       await wrapper.get('[data-testid="follow-up-panel"] [data-testid="research-report-disagreement"]').trigger('click')
       await wrapper.get('[data-testid="follow-up-panel"] [data-testid="research-report-open-question"]').trigger('click')
@@ -1331,13 +1676,17 @@ describe('ChatView follow-up', () => {
     const wrapper = await mountReportThread(async () => listResponse())
     await wrapper.get('[data-testid="follow-up-panel-toggle"]').trigger('click')
     await flushPromises()
-    const question = wrapper.get('[data-testid="research-report-open-question"]')
+    const question = wrapper.get('[data-testid="follow-up-panel"] [data-testid="research-report-open-question"]')
     await question.trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="follow-up-save-close"]').text()).toBe('Save and close')
     await wrapper.get('[data-testid="follow-up-save-close"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="follow-up-panel-body"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="follow-up-staged-chip"]').text()).toContain('1 open question selected')
+    expect(wrapper.get('[data-testid="follow-up-staged-summary"]').text()).toContain(
+      '1 open question selected for the next research turn',
+    )
     wrapper.unmount()
   })
 })

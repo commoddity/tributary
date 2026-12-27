@@ -4,8 +4,9 @@ import { useOwnedPanel } from '@/composables/useOwnedPanel'
 import { saveOpenQuestionEdits } from '@/lib/research'
 
 import { continueReportConfig } from '@/lib/continue-modal-config'
-import { aimKind } from '@/lib/follow-up-aims'
+import { aimKind, type ContinueTarget } from '@/lib/follow-up-aims'
 import type { CitationPayload, ResearchTurnPayload } from '@/lib/api'
+import { methodShowsPlan } from '@/lib/method-label'
 
 export function useFollowUpContinue(deps: {
   messages: Ref<{
@@ -35,6 +36,7 @@ export function useFollowUpContinue(deps: {
   const savedContinueOpen = ref(false)
   const editedQuestions = ref<Record<string, string>>({})
   const dismissedQuestions = ref<string[]>([])
+  const continueTarget = ref<ContinueTarget | null>(null)
 
   const { claim: claimPanel, release: releasePanel } = useOwnedPanel({
     panelOpen: sourceOpen,
@@ -63,15 +65,15 @@ export function useFollowUpContinue(deps: {
   })
 
   const latestReportMethod = computed(() => followUpReport.value?.method ?? '')
-  const isSimpleRetrievalReport = computed(() => latestReportMethod.value === 'simple-retrieval')
+  const isSimpleRetrievalReport = computed(
+    () => latestReportMethod.value !== '' && !methodShowsPlan(latestReportMethod.value),
+  )
 
   const stillOpen = computed(() => {
     const payload = followUpReport.value
-    const edited = payload?.open_questions_edited ?? {}
-    const dismissed = payload?.open_questions_dismissed ?? []
     return (payload?.open_questions ?? [])
-      .filter((question) => !dismissed.includes(question))
-      .map((question) => edited[question] ?? question)
+      .filter((question) => !dismissedQuestions.value.includes(question))
+      .map((question) => editedQuestions.value[question] ?? question)
   })
 
   /** The report's own question list, before any reader edit. */
@@ -154,11 +156,14 @@ export function useFollowUpContinue(deps: {
 
   watch(
     followUpReport,
-    () => {
+    (payload) => {
       aims.value = []
       focusWorks.value = []
       focusOnly.value = false
       followUpAction.value = 'further'
+      editedQuestions.value = { ...(payload?.open_questions_edited ?? {}) }
+      dismissedQuestions.value = [...(payload?.open_questions_dismissed ?? [])]
+      continueTarget.value = null
     },
     { immediate: true },
   )
@@ -182,9 +187,10 @@ export function useFollowUpContinue(deps: {
     continueSidebarOpen.value = true
   }
 
-  function openContinueFromReport() {
+  function openContinueFromReport(target?: ContinueTarget) {
     followUpAction.value = 'further'
     continueSidebarOpen.value = false
+    continueTarget.value = target ?? null
     dockOpen.value = true
   }
 
@@ -253,6 +259,7 @@ export function useFollowUpContinue(deps: {
     addFocusWork,
     removeFocusWork,
     openContinueFromReport,
+    continueTarget,
     saveAndCloseContinue,
     continueDockDisabled,
     addTarget,

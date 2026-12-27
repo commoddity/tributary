@@ -125,6 +125,16 @@ describe('TranscriptEdges scroll helpers', () => {
     wrapper.unmount()
   })
 
+  it('leaves the transcript where it is when the working flow is not mounted yet', () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+    setScroll(180)
+    const wrapper = mount(TranscriptEdges)
+    const api = wrapper.vm as unknown as FlowApi
+    api.scrollToFlowTop()
+    expect(scroller.scrollTop).toBe(180)
+    wrapper.unmount()
+  })
+
   it('pauses stick-to-bottom auto scrolling', () => {
     vi.stubGlobal('ResizeObserver', ResizeObserverStub)
     const wrapper = mount(TranscriptEdges)

@@ -149,7 +149,7 @@ describe('SimpleRetrievalView', () => {
     wrapper.unmount()
   })
 
-  it('shows disagreements with both works named and their citations', async () => {
+  it('leaves disagreements and open questions to the shared report surfaces', async () => {
     const wrapper = await mountView({
       payload: {
         ...payload,
@@ -159,14 +159,9 @@ describe('SimpleRetrievalView', () => {
         open_questions: ['Which gauge settles it?'],
       },
     })
-    const disagreements = wrapper.findAll('[data-testid="simple-disagreement"]')
-    expect(disagreements).toHaveLength(1)
-    const text = disagreements[0]?.text() ?? ''
-    expect(text).toContain('River Book')
-    expect(text).toContain('Canal Article')
-    expect(text).toContain('The river changed')
-    expect(text).toContain('The canal grew towns')
-    expect(wrapper.get('[data-testid="simple-open-questions"]').text()).toContain('Which gauge settles it?')
+    expect(wrapper.find('[data-testid="simple-disagreements"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="simple-open-questions"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Which gauge settles it?')
     wrapper.unmount()
   })
 

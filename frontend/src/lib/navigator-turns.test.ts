@@ -62,6 +62,18 @@ describe('navigatorTurns', () => {
     expect(turns[1]!.question).toBe('What remains?')
   })
 
+  it('carries the method so a simple-retrieval turn can omit its plan line', () => {
+    const turns = navigatorTurns([
+      message('research_report', 'job-a', 'assistant', {
+        question: 'What does the corpus say?',
+        method: 'simple-retrieval',
+        summary: 'These works answer it.',
+      }),
+    ])
+    expect(turns).toHaveLength(1)
+    expect(turns[0]!.method).toBe('simple-retrieval')
+  })
+
   it('names the user message that opened a follow-up with no plan turn', () => {
     const starts = turnStartJobByMessageId([
       message('chat', undefined, 'user'),
