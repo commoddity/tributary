@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/commoddity/tributary/backend/auth"
+	"github.com/commoddity/tributary/backend/buildinfo"
 	"github.com/commoddity/tributary/backend/logx"
 )
 
@@ -262,6 +263,11 @@ type checkStatus struct {
 	Status string `json:"status"`
 }
 
+type readyzBody struct {
+	Version string        `json:"version"`
+	Checks  []checkStatus `json:"checks"`
+}
+
 func (s *Server) readyz(w http.ResponseWriter, r *http.Request) {
 	checks := make([]checkStatus, 0, len(s.opts.Ready))
 	status := http.StatusOK
@@ -272,7 +278,7 @@ func (s *Server) readyz(w http.ResponseWriter, r *http.Request) {
 		}
 		checks = append(checks, checkStatus{Name: c.Name(), Status: st})
 	}
-	writeJSON(w, status, map[string][]checkStatus{"checks": checks})
+	writeJSON(w, status, readyzBody{Version: buildinfo.Version(), Checks: checks})
 }
 
 func whoami(w http.ResponseWriter, r *http.Request) {

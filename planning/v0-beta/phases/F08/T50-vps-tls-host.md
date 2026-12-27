@@ -128,3 +128,9 @@ Invariants:
 ### Out of scope
 - The tunnel itself (T52), the write-surface gate (T113), the deploy command (T115).
 - A real certificate, a real hostname or a real secret: those live in the operator's untracked files.
+
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S1 | V0B F08 T50 S1 Record the VPS TLS host plan. | 7f9de6c6 |
