@@ -24,6 +24,8 @@ The active stage is `v0-beta`, in [`v0-beta/`](v0-beta/):
 | F10 | Research quality judged by people who asked the questions | [`v0-beta/intents/F10.md`](v0-beta/intents/F10.md) | T45–T62, T65–T67 |
 | F11 | Deferred reader and report workspace ideas | [`v0-beta/intents/F11.md`](v0-beta/intents/F11.md) | T75–T78 |
 | F12 | Dialectical research pipeline enhancements | [`v0-beta/intents/F12.md`](v0-beta/intents/F12.md) | T90–T98 |
+| F13 | Book Study research method | [`v0-beta/intents/F13.md`](v0-beta/intents/F13.md) | awaiting `/setup-tasks` (T99–T104 reserved) |
+| F14 | Pricing instrument, uncensored fallback, and per-user cost view | [`v0-beta/intents/F14.md`](v0-beta/intents/F14.md) | T105–T112 |
 
 The sequence of record is [`v0-beta/phases/INDEX.md`](v0-beta/phases/INDEX.md). Each feature runs `/grill-me` (confirms the intent) → `/setup-tasks` (assigns the next T numbers in feature order) → `/build-entire-feature`.
 

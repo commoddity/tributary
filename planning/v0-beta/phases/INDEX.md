@@ -2,7 +2,7 @@
 
 **Product**: Tributary
 **Stage**: v0-beta (active, per `planning/ACTIVE`)
-**Features**: F01–F12
+**Features**: F01–F14
 **Slice shape**: per-feature slice shapes in the Features table below
 **Method**: `/grill-me` (confirms the intent) → `/setup-tasks` (appends stubs and assigns `Tnn` in feature order) → `/task-1-plan` → `/task-2-execute` → `/task-3-complete`, or `/build-entire-feature Fnn` for all of a feature's tasks
 **Rule**: Only one task `InProgress` unless the human approves more.
@@ -31,8 +31,10 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | F10 | Research quality judged by people who asked the questions | vertical user paths (peer asks → report runs → peer grades → agreement published; tester rates report and citations → done freezes snapshot → survey and citation feedback submitted → admin exports JSONL → improvement skill critiques feedback → human-approved fix; automatic beta telemetry → experiments/assignment → paired A/B comparison) | [`v0-beta/intents/F10.md`](../intents/F10.md) (Confirmed) | T45–T62, T65–T67 |
 | F11 | Deferred reader and report workspace ideas | vertical user paths (save and browse passages → change method on a finished turn → configure/compile combined report → model synthesis + evals/export proof) | [`v0-beta/intents/F11.md`](../intents/F11.md) (Confirmed) | T75–T78 |
 | F12 | Dialectical research pipeline enhancements | vertical user paths (expanded passages and matching citation spans → sufficiency-driven harvest → curated vocabulary and authoring skill → explicit relations → reviewer tension pass that also refuses false pairs → post-harvest checkpoint → evidence clip removal → proof, with a manual before/after vocabulary eval) | [`v0-beta/intents/F12.md`](../intents/F12.md) (Confirmed) | T90–T98 |
+| F13 | Book Study research method | vertical user paths (method loading and requirement → single-book scope and book-only search confinement → UI picker, disabled kinds and plan shape chooser → report shape in writer/validation → suggestion pool and selective generation → F13 proof) | [`v0-beta/intents/F13.md`](../intents/F13.md) (Confirmed) | awaiting `/setup-tasks` (T99–T104 reserved) |
+| F14 | Pricing instrument, uncensored fallback, and per-user cost view | vertical user paths (true bill → per-stage cost on dumps and evals → uncensored hop measured → refusal routing → admin per-user pricing view → pricing-model recommendation → proof) | [`v0-beta/intents/F14.md`](../intents/F14.md) (Confirmed) | T105–T112 |
 
-**Parallel work**: F06 (Beta UI polish) runs first. F07 (Final Pre Public VPS Deployment Features) then follows T74 and gates T50 (via T87); F08 (Public VPS deployment) follows F09 (Docs site) and F10 (peer-judged quality); F09 and F10 are independent of each other and may be worked in parallel (switch between their task branches at will). F11 (deferred reader/report ideas) may run in parallel with F08/F09/F10 after F06. F12 (dialectical research pipeline enhancements) may run at any point after T55 (F08 proof) and is independent of F09/F10/F11.
+**Parallel work**: F06 (Beta UI polish) runs first. F07 (Final Pre Public VPS Deployment Features) then follows T74 and gates T50 (via T87); F08 (Public VPS deployment) follows F09 (Docs site) and F10 (peer-judged quality); F09 and F10 are independent of each other and may be worked in parallel (switch between their task branches at will). F11 (deferred reader/report ideas) may run in parallel with F08/F09/F10 after F06. F12 (dialectical research pipeline enhancements) may run at any point after T55 (F08 proof) and is independent of F09/F10/F11. F13 (Book Study) runs after F12's T98 and is not yet numbered. F14 (pricing instrument, uncensored fallback, and per-user cost view) may run in parallel with F09–F13; it depends on the existing usage ledger and admin modal, not on F12 or F13.
 
 ## Tasks
 
@@ -137,8 +139,16 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | T95 | F12 | [Post-harvest human checkpoint before writing](./F12/T95-post-harvest-checkpoint.md) | Pending | T94 | T96 | L7 | Configurable pause after harvest showing coverage, kept quotes and harvest notes; default off; follow-ups skip the gate |
 | T96 | F12 | [Raise or remove the fixed evidence context clip](./F12/T96-remove-evidence-clip.md) | Pending | T95 | T97 | L5 | Drop `evidenceContextChars = 2000`; writer, reviewer and citation quote carry the full expanded passage |
 | T97 | F12 | [F12 proof](./F12/T97-f12-proof.md) | Pending | T96 | — | L8 | End-to-end/replay proof across all F12 changes, including contradiction integrity and citation-span alignment; `make verify-all` green |
+| T105 | F14 | [Price a call as the provider bills it](./F14/T105-correct-usage-bill.md) | Pending | T06 | T106 | L3 | Uncached input at the input rate; cached input at the cache rate; missing price row refused |
+| T106 | F14 | [Record corrected research cost on jobs, debug dumps and eval reports](./F14/T106-record-research-cost.md) | Pending | T105 | T107 | L5 | Per-job and per-stage `cost_usd` with token split; simple-retrieval cost when trace is null; eval markdown matches spend |
+| T107 | F14 | [Measure the uncensored DeepSeek hop under a cost cap](./F14/T107-measure-uncensored-deepseek.md) | Pending | T105 | T108 | L6 | Capped measurement: refused prompts, planner JSON, `[n]` markers on judge and writer; thinking-id and cache price recorded |
+| T108 | F14 | [Insert uncensored DeepSeek ahead of Llama](./F14/T108-uncensored-fallback-chain.md) | Pending | T107 | T109 | L5 | Chat and utility: DeepSeek → uncensored DeepSeek → Llama; blocked/`content_filter` failover; job pin; instance key metered to the user |
+| T109 | F14 | [Pre-route likely refusals and pin the job](./F14/T109-trigger-refusal-preroute.md) | Pending | T108 | T110 | L5 | File-only empty-default trigger list; whole-word scan of the question; pin; route reason on usage and debug |
+| T110 | F14 | [Per-user pricing view on the admin modal](./F14/T110-admin-per-user-pricing.md) | Pending | T106, T109 | T111 | L7 | Spend section: email, token split, cost by kind and method, provider mix, route reasons, job drill-down; no question text |
+| T111 | F14 | [Recommend a pricing model from measured bills](./F14/T111-pricing-model-recommendation.md) | Pending | T106, T110 | T112 | L6 | Capped remeasure of each method; subscription, usage or hybrid recommendation; no payment rail |
+| T112 | F14 | [F14 proof](./F14/T112-f14-proof.md) | Pending | T105, T106, T107, T108, T109, T110, T111 | — | L8 | Corrected bill, fallback routing, admin per-user pricing view and recommendation; `make verify-all` green |
 
-No moved stubs remain awaiting numbering.
+F13 is confirmed and reserves T99–T104; `/setup-tasks F13` writes those rows. No moved stubs remain awaiting numbering.
 
 ## How to work
 
@@ -148,4 +158,4 @@ No moved stubs remain awaiting numbering.
 4. `/task-2-execute Tnn` commits local subjects `V0B Fnn Tnn S1`, `S2`, … on that branch. No push.
 5. `/task-3-complete Tnn` → lint and tests green, close-out commit, manual test; pushes only the feature proof branch (manual) or leaves push to `/build-entire-feature` in autonomous mode. `/build-entire-feature Fnn` opens a pull request into `main` when the feature is done. The next feature starts only after that pull request is merged.
 
-Confirmed intents: `planning/v0-beta/intents/F01.md` … `F12.md` (all Confirmed).
+Confirmed intents: `planning/v0-beta/intents/F01.md` … `F14.md` (all Confirmed).
