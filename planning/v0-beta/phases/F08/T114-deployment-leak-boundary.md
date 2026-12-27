@@ -1,6 +1,6 @@
 # T114 — Enforce the deployment leak boundary
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F08
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T63
@@ -23,6 +23,8 @@ add to the list is still refused. A tracked path can never hold a private key.
 | 2026-12-27 | created | — | Pending | stub from the revised F08 intent | |
 | 2026-12-27 | planned | Pending | Planned | execution plan filled on v0b-F08-T114-deployment-leak-boundary | |
 | 2026-12-27 | started | Planned | InProgress | execution began on the task branch | |
+| 2026-12-27 | executed | InProgress | Executed | both nets in the gate; `make verify` green | |
+| 2026-12-27 | completed | Executed | Done | close-out: dialectic encoded, docs updated, verify green | |
 
 ## Requirements
 
@@ -124,3 +126,71 @@ Invariants:
 - Adding the operator's real host tokens to `.private/banned-terms.txt` (operator step, recorded in the runbook).
 - Scanning binary or vendored trees.
 - Rewriting history for an existing private-term hit.
+
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S1 | V0B F08 T114 S1 Record the revised F08 plan and its task stubs. | e8e9f4ab |
+| S2 | V0B F08 T114 S2 Refuse a host-specific value in a deployment file. | 49bc1292 |
+| S3 | V0B F08 T114 S3 Run both leak scans in the verify gate. | 9971f14a |
+| S4 | V0B F08 T114 S4 Record the leak scans in the rules. | f41b7cba |
+| S5 | V0B F08 T114 S5 Record close-out for the deployment leak boundary. | — |
+
+## Files Modified
+
+- `.gitignore` — ignores `/certs` (the root cert symlink) beside `docker/auth/certs/`
+- `scripts/check-deploy-hosts.py` — new allowlist check with `--selftest`
+- `scripts/check-private-terms.sh` — new `--tree` mode; `--all` stays the manual history audit
+- `Makefile` — `lint-deploy-hosts`, `private-terms-history`, both scans in `verify`, the host check in `verify-fast`
+- `.cursor/rules/enforcement.mdc`, `.cursor/rules/private-material.mdc`, `.cursor/rules/ci.mdc`
+
+## Verification
+
+- `make verify` green (95 s), including `check-deploy-hosts: selftest clean (20 cases)` and `private-term scan: clean (--tree)`.
+- `make verify-fast` green with `check-deploy-hosts: clean (5 file(s))`.
+- A probe file in `docker/deploy/` carrying a public hostname and a public address was refused (exit 1), then removed and the check returned to clean.
+- `make private-terms-history` still reports the historical hit; it is deliberately not in the gate.
+
+## Learnings
+
+- A gate that reads full git history cannot pass: `git log -p` prints the author
+  identity, so a term matching the operator's own name matches forever. Split the
+  scan into a tree-only gate mode and a manual history audit.
+- An allowlist over deployment-shaped files catches what a denylist cannot, but its
+  scope is the design: the tracked tree already contains dozens of legitimate
+  documentation links, so a tree-wide allowlist refuses the repository.
+- Placeholders come in several shapes (`<angle-bracket>`, `example.test`,
+  documentation addresses), and prose links inside a markdown page are not
+  deployment targets. Stripping markdown link destinations before scanning is what
+  keeps the check usable on the docs it is meant to guard.
+
+## Manual test
+
+Run on a clean checkout:
+
+```bash
+make lint-deploy-hosts          # selftest clean (20 cases), then clean (N files)
+make check-private-terms        # private-term scan: clean (--tree)
+make private-terms-history      # manual audit; reports the historical hit, not a gate
+```
+
+Success: the first two print `clean`, and the third still reports the history hit
+(it is deliberately outside the gate).
+
+Prove the check refuses a leak:
+
+```bash
+mkdir -p docker/deploy
+printf 'ORIGIN=https://tributary.a-real-operator-host.dev\n' > docker/deploy/probe.env.example
+make lint-deploy-hosts          # exit 1, naming the file and the host
+rm docker/deploy/probe.env.example && rmdir docker/deploy
+make lint-deploy-hosts          # clean again
+```
+
+Success: the first run exits 1 and prints the offending host; the last prints `clean`.
+
+## Nothing to observe
+
+A repository check and its selftest only; there is no server or daemon, and its
+output is the observation surface.

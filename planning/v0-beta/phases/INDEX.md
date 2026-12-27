@@ -90,7 +90,7 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | T48 | F10 | [Publish human-versus-judge agreement and inspect disagreements](./F10/T48-agreement-and-disagreements.md) | Pending | T47 | T49 | L7 | `CohenKappa`, calibrated docs page, rubric version |
 | T49 | F10 | [F10 proof](./F10/T49-f09-proof.md) | Pending | T48 | T63 | L8 | Moved from old F17 T92; 30 human grades, calibrated agreement |
 | T63 | F08 | [Tune the production Postgres container and RAG workload](./F08/T63-postgres-beta-tuning.md) | ✅ | T44, T49 | T114 | L1 | Memory/swap guardrails, query profiling, evidence-backed PG/BM25/vector tuning; read six tuning references |
-| T114 | F08 | [Enforce the deployment leak boundary](./F08/T114-deployment-leak-boundary.md) | InProgress | T63 | T50 | L3 | Ignore cert directories; placeholder-only host check over deploy files; both nets in `make verify` |
+| T114 | F08 | [Enforce the deployment leak boundary](./F08/T114-deployment-leak-boundary.md) | ✅ | T63 | T50 | L3 | Ignore cert directories; placeholder-only host check over deploy files; both nets in `make verify` |
 | T50 | F08 | [Deploy the VPS TLS host](./F08/T50-vps-tls-host.md) | Pending | T114, T87 | T51 | L6 | Tracked VPS compose, memory caps, `/readyz` version, operator ingress checklist |
 | T51 | F08 | [Persist sessions in Postgres](./F08/T51-postgres-sessions.md) | Pending | T50 | T52 | L4 | Sealed refresh token, VPS-only read-through cache, decision recorded |
 | T52 | F08 | [Run the reverse SSH tunnel as a Compose sidecar](./F08/T52-reverse-tunnel-sidecar.md) | Pending | T51 | T113 | L5 | Profile `tunnel`, bridge bind, keepalives, forwarded-port health check |
