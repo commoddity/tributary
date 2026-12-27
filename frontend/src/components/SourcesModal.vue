@@ -3,7 +3,9 @@ import { computed, ref } from 'vue'
 
 import type { CitationPayload } from '@/lib/api'
 import { citedWorks, type CitedWork } from '@/lib/citation-display'
+import { roundWord } from '@/lib/continue-prompt'
 import { sourceStats, type SourceKindCount } from '@/lib/source-stats'
+import type { ThreadCitation } from '@/lib/thread-sources'
 import CitationPopover from '@/components/CitationPopover.vue'
 import WorkCard from '@/components/WorkCard.vue'
 import { Dialog, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -11,7 +13,7 @@ import { DialogContent, DialogOverlay, DialogPortal } from 'reka-ui'
 import { XIcon } from '@lucide/vue'
 
 const props = defineProps<{
-  citations: CitationPayload[]
+  citations: ThreadCitation[]
   /** open is the dialog's state, owned by the view so both triggers share it. */
   open: boolean
   /** question is the thread's subject, shown above the stats line. */
@@ -44,9 +46,9 @@ function groupRank(kind: string): number {
   return index === -1 ? BOOK_FIRST.length : index
 }
 
-const groups = computed<Group[]>(() => {
+function groupsOf(citations: ThreadCitation[]): Group[] {
   const byKind = new Map<string, CitedWork[]>()
-  for (const work of works.value) {
+  for (const work of citedWorks(citations)) {
     const kind = (work.citations[0]?.kind ?? '').trim()
     const key = kind === '' ? 'other' : kind
     const bucket = byKind.get(key)
@@ -63,11 +65,51 @@ const groups = computed<Group[]>(() => {
   return [...byKind.entries()]
     .map(([kind, groupWorks]) => ({ kind, label: labelOf(kind), works: groupWorks }))
     .sort((a, b) => groupRank(a.kind) - groupRank(b.kind))
+}
+
+function visibleOf(groups: Group[]): Group[] {
+  return kind.value === 'all' ? groups : groups.filter((group) => group.kind === kind.value)
+}
+
+const groups = computed<Group[]>(() => groupsOf(props.citations))
+
+const visibleGroups = computed(() => visibleOf(groups.value))
+
+const showRounds = computed(() => {
+  const rounds = new Set<number>()
+  for (const citation of props.citations) {
+    if (citation.round !== undefined && citation.round > 0) {
+      rounds.add(citation.round)
+    }
+  }
+  return rounds.size > 1
 })
 
-const visibleGroups = computed(() =>
-  kind.value === 'all' ? groups.value : groups.value.filter((group) => group.kind === kind.value),
-)
+type RoundBlock = { round: number; label: string; groups: Group[] }
+
+const roundBlocks = computed<RoundBlock[]>(() => {
+  if (!showRounds.value) {
+    return [{ round: 0, label: '', groups: visibleGroups.value }]
+  }
+  const byRound = new Map<number, ThreadCitation[]>()
+  for (const citation of props.citations) {
+    const round = citation.round ?? 1
+    const bucket = byRound.get(round)
+    if (bucket) {
+      bucket.push(citation)
+    } else {
+      byRound.set(round, [citation])
+    }
+  }
+  return [...byRound.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([round, citations]) => ({
+      round,
+      label: `Round ${roundWord(round)}`,
+      groups: visibleOf(groupsOf(citations)),
+    }))
+    .filter((block) => block.groups.length > 0)
+})
 
 const worksLabel = computed(() => {
   const n = stats.value.works
@@ -146,31 +188,43 @@ function openSourceFullscreen(citation: CitationPayload) {
 
           <div class="-mr-2 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-2" data-testid="sources-modal-list">
             <section
-              v-for="group in visibleGroups"
-              :key="group.kind"
-              :data-kind="group.kind"
-              data-testid="sources-modal-group"
+              v-for="block in roundBlocks"
+              :key="block.round"
+              :data-round="showRounds ? String(block.round) : undefined"
+              :data-testid="showRounds ? 'sources-modal-round' : undefined"
+              class="flex flex-col gap-4"
             >
-              <h3 class="text-zinc-400 mb-2 text-xs tracking-[0.14em] uppercase">{{ group.label }}</h3>
-              <ul class="flex flex-col gap-2">
-                <li v-for="work in group.works" :key="work.title + work.byline" data-testid="source-work">
-                  <WorkCard :work="work" @open="openSource">
-                    <template #passages>
-                      <span class="flex flex-wrap gap-x-2 gap-y-1" data-testid="source-work-numbers">
-                      <CitationPopover
-                        v-for="citation in work.citations"
-                        :key="citation.n"
-                        :citation="citation"
-                        :label="`[${citation.n}]`"
-                        portal-to="#sources-modal-overlay"
-                        @open="openSource(citation)"
-                        @fullscreen="openSourceFullscreen(citation)"
-                      />
-                      </span>
-                    </template>
-                  </WorkCard>
-                </li>
-              </ul>
+              <h2
+                v-if="showRounds"
+                class="text-zinc-300 text-xs tracking-[0.14em] uppercase"
+              >{{ block.label }}</h2>
+              <section
+                v-for="group in block.groups"
+                :key="group.kind"
+                :data-kind="group.kind"
+                data-testid="sources-modal-group"
+              >
+                <h3 class="text-zinc-400 mb-2 text-xs tracking-[0.14em] uppercase">{{ group.label }}</h3>
+                <ul class="flex flex-col gap-2">
+                  <li v-for="work in group.works" :key="work.title + work.byline" data-testid="source-work">
+                    <WorkCard :work="work" @open="openSource">
+                      <template #passages>
+                        <span class="flex flex-wrap gap-x-2 gap-y-1" data-testid="source-work-numbers">
+                        <CitationPopover
+                          v-for="citation in work.citations"
+                          :key="citation.n"
+                          :citation="citation"
+                          :label="`[${citation.n}]`"
+                          portal-to="#sources-modal-overlay"
+                          @open="openSource(citation)"
+                          @fullscreen="openSourceFullscreen(citation)"
+                        />
+                        </span>
+                      </template>
+                    </WorkCard>
+                  </li>
+                </ul>
+              </section>
             </section>
           </div>
 

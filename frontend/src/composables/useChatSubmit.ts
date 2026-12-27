@@ -1,11 +1,12 @@
 import { computed, type ComputedRef, type Ref } from 'vue'
 
 import type { ChatMessage } from '@/composables/useConversation'
-import type { CitationPayload, ResearchTurnPayload } from '@/lib/api'
+import type { ResearchTurnPayload } from '@/lib/api'
 import { followUpPlaceholderFor, startPlaceholderFor } from '@/composables/useChatComposer'
 import { rangeProblem, dayOf } from '@/lib/date-range'
 import { runningResearchState } from '@/lib/plan-diff'
 import { scopeSummary } from '@/lib/scope-summary'
+import { threadSources } from '@/lib/thread-sources'
 
 export type ChatSubmitDeps = {
   messages: Ref<ChatMessage[]>
@@ -209,13 +210,7 @@ export function useChatSubmit(deps: ChatSubmitDeps) {
     void askResearch(question, report, followUpReport.value?.method ?? '', focusWorks.value, focusOnly.value)
   }
 
-  const conversationSources = computed(() => {
-    const out: CitationPayload[] = []
-    for (const message of messages.value) {
-      out.push(...message.citations)
-    }
-    return out
-  })
+  const conversationSources = computed(() => threadSources(messages.value))
 
   const submitting = computed(() => streaming.value || clarifying.value)
 

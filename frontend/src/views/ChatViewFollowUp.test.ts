@@ -1244,6 +1244,53 @@ describe('ChatView follow-up', () => {
       wrapper.unmount()
     })
 
+    it('names the round each source was added on in the thread source list', async () => {
+      stubStorage()
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target.includes('/v1/conversations/c1')) {
+          return new Response(JSON.stringify({
+            id: 'c1',
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-02T00:00:00Z',
+            messages: [
+              { id: 'm1', role: 'user', content: 'First?', created_at: '2026-01-01T00:01:00Z' },
+              {
+                id: 'm2', role: 'assistant', content: 'It narrowed [1].', kind: 'research_report',
+                citations: [{ n: 1, document_id: 42, title: 'A Cited Book', quote: 'q' }],
+                payload: { job_id: 'job-1', exports: {} },
+                created_at: '2026-01-01T00:02:00Z',
+              },
+              { id: 'm3', role: 'user', content: 'And then?', created_at: '2026-01-01T00:03:00Z' },
+              {
+                id: 'm4', role: 'assistant', content: 'It widened [2].', kind: 'research_report',
+                citations: [{ n: 2, document_id: 99, title: 'Another Work', quote: 'q' }],
+                payload: { job_id: 'job-2', exports: {} },
+                created_at: '2026-01-01T00:04:00Z',
+              },
+            ],
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.findAll('[data-testid="research-report"]').length).toBe(2)
+      })
+      await wrapper.get('[data-testid="view-sources-button"]').trigger('click')
+      await flushPromises()
+      const rounds = [...document.body.querySelectorAll('[data-testid="sources-modal-round"]')]
+      expect(rounds.map((round) => round.getAttribute('data-round'))).toEqual(['1', '2'])
+      expect(rounds[0]?.textContent).toContain('Round one')
+      expect(rounds[0]?.textContent).toContain('A Cited Book')
+      expect(rounds[1]?.textContent).toContain('Round two')
+      expect(rounds[1]?.textContent).toContain('Another Work')
+      wrapper.unmount()
+    })
+
     it('keeps the original question in the header after a follow-up', async () => {
       stubStorage()
       const original =

@@ -255,4 +255,68 @@ describe('SourcesModal', () => {
     expect(wrapper.emitted('update:open')).toEqual([[false]])
     wrapper.unmount()
   })
+
+  it('names the round each work was added on when the thread has more than one round', async () => {
+    const wrapper = await mountModal(true, {
+      citations: [
+        { n: 1, quote: 'a', title: 'First Book', kind: 'book', authors: ['A'], round: 1 },
+        { n: 2, quote: 'b', title: 'Later Essay', kind: 'article', authors: ['B'], round: 2 },
+      ],
+    })
+    const rounds = [...document.body.querySelectorAll('[data-testid="sources-modal-round"]')]
+    expect(rounds.map((round) => round.getAttribute('data-round'))).toEqual(['1', '2'])
+    expect(rounds[0]?.textContent).toContain('Round one')
+    expect(rounds[0]?.textContent).toContain('First Book')
+    expect(rounds[0]?.textContent).not.toContain('Later Essay')
+    expect(rounds[1]?.textContent).toContain('Round two')
+    expect(rounds[1]?.textContent).toContain('Later Essay')
+    expect(rounds[1]?.textContent).not.toContain('First Book')
+    wrapper.unmount()
+  })
+
+  it('keeps a work under each round that cited it', async () => {
+    const wrapper = await mountModal(true, {
+      citations: [
+        { n: 1, quote: 'a', title: 'Shared Book', kind: 'book', authors: ['A'], document_id: 9, round: 1 },
+        { n: 8, quote: 'b', title: 'Shared Book', kind: 'book', authors: ['A'], document_id: 9, round: 2 },
+      ],
+    })
+    const rounds = [...document.body.querySelectorAll('[data-testid="sources-modal-round"]')]
+    expect(rounds).toHaveLength(2)
+    expect(rounds[0]?.textContent).toContain('Shared Book')
+    expect(rounds[0]?.textContent).toContain('[1]')
+    expect(rounds[0]?.textContent).not.toContain('[8]')
+    expect(rounds[1]?.textContent).toContain('Shared Book')
+    expect(rounds[1]?.textContent).toContain('[8]')
+    expect(rounds[1]?.textContent).not.toContain('[1]')
+    wrapper.unmount()
+  })
+
+  it('does not name a round when every source is from the first report', async () => {
+    const wrapper = await mountModal(true, {
+      citations: [
+        { n: 1, quote: 'a', title: 'First Book', kind: 'book', authors: ['A'], round: 1 },
+        { n: 2, quote: 'b', title: 'First Essay', kind: 'article', authors: ['B'], round: 1 },
+      ],
+    })
+    expect(document.body.querySelector('[data-testid="sources-modal-round"]')).toBeNull()
+    expect(modal()?.textContent).not.toContain('Round one')
+    wrapper.unmount()
+  })
+
+  it('keeps a round heading when a kind filter still has works in that round', async () => {
+    const wrapper = await mountModal(true, {
+      citations: [
+        { n: 1, quote: 'a', title: 'First Book', kind: 'book', authors: ['A'], round: 1 },
+        { n: 2, quote: 'b', title: 'Later Essay', kind: 'article', authors: ['B'], round: 2 },
+      ],
+    })
+    ;(document.body.querySelector('[data-testid="sources-modal-tab-book"]') as HTMLElement).click()
+    await flushPromises()
+    const rounds = [...document.body.querySelectorAll('[data-testid="sources-modal-round"]')]
+    expect(rounds.map((round) => round.getAttribute('data-round'))).toEqual(['1'])
+    expect(rounds[0]?.textContent).toContain('First Book')
+    expect(modal()?.textContent).not.toContain('Later Essay')
+    wrapper.unmount()
+  })
 })
