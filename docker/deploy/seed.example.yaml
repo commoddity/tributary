@@ -1,13 +1,13 @@
 # Tracked seed for a split deployment. Copy to seed.yaml beside compose.yaml and
-# replace every placeholder with the deployment's own values; the copy is
-# untracked because it carries client secrets. The seed bootstraps the tenant
-# once, so an edit here reaches a running deployment only when an operator
-# applies it deliberately. It assigns no roles: the first administrator's role
-# is a Management API call, because a seed user carries no role field.
+# replace every placeholder; the copy is untracked because it carries client
+# secrets. It bootstraps the tenant once, so an edit reaches a running deployment
+# only when an operator applies it deliberately. It assigns no roles: the first
+# administrator's role is a Management API call. `friendly_name` is the line the
+# auth pages print, so a branded instance sets its own name here.
 
 tenants:
   - name: tributary
-    friendly_name: Tributary
+    friendly_name: replace-with-the-instance-name
     domains: ["auth.example.test", "auth.example.test:8080"]
     default_directory: Username-Password-Authentication
     skip_non_verifiable_callback_uri_confirmation_prompt: true
