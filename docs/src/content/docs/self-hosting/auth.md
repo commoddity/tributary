@@ -36,7 +36,7 @@ sequenceDiagram
     API->>ZA: POST /token (code, verifier, client secret)
     ZA-->>API: access, refresh and id tokens
     API->>API: check nonce, keep tokens in memory
-    API-->>You: 302 to return_to<br/>Set-Cookie tributary_session
+    API-->>You: 302 to return_to<br/>Set-Cookie session
     App->>API: GET /v1/whoami
     Note over API: the cookie becomes a Bearer header
     API-->>App: 200, signed in

@@ -149,7 +149,7 @@ test('no capsules appear on the sign-in gate', async ({ page }) => {
     await route.fulfill(json({}))
   })
   await page.goto('/')
-  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible({ timeout: 15_000 })
+  await expect(page).toHaveURL(/\/v1\/auth\/login\?return_to=/, { timeout: 15_000 })
   await expect(page.getByTestId('app-chrome-left')).toHaveCount(0)
   await expect(page.getByTestId('app-chrome-right')).toHaveCount(0)
 })

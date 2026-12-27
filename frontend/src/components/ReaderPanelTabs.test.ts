@@ -85,7 +85,7 @@ describe('ReaderPanelTabs', () => {
       Element.prototype.scrollIntoView = () => {}
     }
     vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
-    localStorage.setItem('tributary.reader.tab', 'read')
+    localStorage.setItem('ui.reader.tab', 'read')
     localStorage.setItem(`${BROWSE_STATE_STORAGE_KEY}.kind`, '')
     localStorage.setItem(`${BROWSE_STATE_STORAGE_KEY}.query`, '')
     if (typeof IntersectionObserver === 'undefined') {
@@ -164,7 +164,7 @@ describe('ReaderPanelTabs', () => {
   })
 
   it('restores the saved browse kind and query from storage', async () => {
-    localStorage.setItem('tributary.reader.tab', 'browse')
+    localStorage.setItem('ui.reader.tab', 'browse')
     localStorage.setItem(`${BROWSE_STATE_STORAGE_KEY}.kind`, 'book')
     localStorage.setItem(`${BROWSE_STATE_STORAGE_KEY}.query`, 'river')
     stubFetch()
@@ -176,12 +176,12 @@ describe('ReaderPanelTabs', () => {
   })
 
   it('persists the selected tab and restores it on reload', async () => {
-    localStorage.setItem('tributary.reader.tab', 'read')
+    localStorage.setItem('ui.reader.tab', 'read')
     stubFetch()
     const wrapper = mount(ReaderPanelTabs, { props })
     await flushPromises()
     await wrapper.get('[data-testid="reader-tab-favourites"]').trigger('click')
-    expect(localStorage.getItem('tributary.reader.tab')).toBe('favourites')
+    expect(localStorage.getItem('ui.reader.tab')).toBe('favourites')
     wrapper.unmount()
     const reopened = mount(ReaderPanelTabs, { props })
     await flushPromises()
@@ -190,7 +190,7 @@ describe('ReaderPanelTabs', () => {
   })
 
   it('offers Show Full Screen as a labelled control in the side panel', async () => {
-    localStorage.setItem('tributary.reader.tab', 'read')
+    localStorage.setItem('ui.reader.tab', 'read')
     stubFetch()
     const wrapper = mount(ReaderPanelTabs, { props })
     await flushPromises()
@@ -205,7 +205,7 @@ describe('ReaderPanelTabs', () => {
   })
 
   it('passes the citation claim to the reader and drops it on a browse open', async () => {
-    localStorage.setItem('tributary.reader.tab', 'read')
+    localStorage.setItem('ui.reader.tab', 'read')
     stubFetch()
     const wrapper = mount(ReaderPanelTabs, {
       props: { ...props, claim: 'The state is the product of society.' },
@@ -214,7 +214,7 @@ describe('ReaderPanelTabs', () => {
     expect(wrapper.get('[data-testid="citation-claim"]').text()).toContain('The state is the product of society.')
     wrapper.unmount()
 
-    localStorage.setItem('tributary.reader.tab', 'browse')
+    localStorage.setItem('ui.reader.tab', 'browse')
     const browsed = mount(ReaderPanelTabs, { props: { ...props, claim: undefined } })
     await flushPromises()
     await browsed.get('[data-testid="reader-tab-read"]').trigger('click')
@@ -224,7 +224,7 @@ describe('ReaderPanelTabs', () => {
   })
 
   it('formats a large result count with comma separators', async () => {
-    localStorage.setItem('tributary.reader.tab', 'browse')
+    localStorage.setItem('ui.reader.tab', 'browse')
     const state = useBrowseState()
     state.documents.value = []
     state.total.value = 0
@@ -236,7 +236,7 @@ describe('ReaderPanelTabs', () => {
   })
 
   it('shows a light green add-to-focus banner in browse and favourites only when add mode is on', async () => {
-    localStorage.setItem('tributary.reader.tab', 'browse')
+    localStorage.setItem('ui.reader.tab', 'browse')
     stubFetch({ favourites: browsePage })
     const wrapper = mount(ReaderPanelTabs, { props: { ...props, documentId: null, addTarget: '', addedTitles: [] } })
     await flushPromises()
@@ -257,7 +257,7 @@ describe('ReaderPanelTabs', () => {
   })
 
   it('shows a blue Including specific sources banner and include buttons in setup mode', async () => {
-    localStorage.setItem('tributary.reader.tab', 'browse')
+    localStorage.setItem('ui.reader.tab', 'browse')
     stubFetch()
     const wrapper = mount(ReaderPanelTabs, {
       props: { ...props, documentId: null, addTarget: 'setup', addedTitles: [] },
@@ -274,7 +274,7 @@ describe('ReaderPanelTabs', () => {
   })
 
   it('lists staged focus works missing from the results and removes them from the sidebar', async () => {
-    localStorage.setItem('tributary.reader.tab', 'browse')
+    localStorage.setItem('ui.reader.tab', 'browse')
     stubFetch()
     const wrapper = mount(ReaderPanelTabs, {
       props: {
@@ -294,7 +294,7 @@ describe('ReaderPanelTabs', () => {
   })
 
   it('seeds the browse search from the context relevance query and clears to full corpus', async () => {
-    localStorage.setItem('tributary.reader.tab', 'browse')
+    localStorage.setItem('ui.reader.tab', 'browse')
     const state = useBrowseState()
     state.documents.value = []
     state.relevanceActive.value = false
@@ -322,7 +322,7 @@ describe('ReaderPanelTabs', () => {
   })
 
   it('renders staged focus works as full cards resolved from the server', async () => {
-    localStorage.setItem('tributary.reader.tab', 'browse')
+    localStorage.setItem('ui.reader.tab', 'browse')
     const state = useBrowseState()
     state.documents.value = []
     state.relevanceActive.value = false

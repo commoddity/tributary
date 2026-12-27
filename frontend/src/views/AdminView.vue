@@ -9,6 +9,7 @@ import type {
   AdminSpend,
   AdminUser,
   BrandingPreview,
+  BrandingUpload,
   InviteResult,
   ProviderKeyMeta,
 } from '@/lib/admin'
@@ -24,7 +25,7 @@ const props = defineProps<{
   setKey?: (id: string, key: string, label: string) => Promise<ProviderKeyMeta>
   saveSettings: (settings: AdminSettings) => Promise<void>
   loadBranding?: () => Promise<BrandingPreview>
-  saveBranding?: (fullLogo: string, iconLogo: string) => Promise<void>
+  saveBranding?: (upload: BrandingUpload) => Promise<void>
   clearBranding?: () => Promise<void>
 }>()
 
@@ -77,8 +78,15 @@ const brandingStatus = ref('')
 const brandingBusy = ref(false)
 const fullFile = ref<File | null>(null)
 const iconFile = ref<File | null>(null)
+const faviconFile = ref<File | null>(null)
+const ogFile = ref<File | null>(null)
 const fullPreview = ref('')
 const iconPreview = ref('')
+const faviconPreview = ref('')
+const ogPreview = ref('')
+const siteNameInput = ref('')
+const siteDescriptionInput = ref('')
+const indexableInput = ref(false)
 
 const roles = ['reader', 'researcher', 'admin']
 
@@ -114,9 +122,12 @@ async function loadBrandingData() {
   }
   try {
     branding.value = await props.loadBranding()
+    siteNameInput.value = branding.value.siteName
+    siteDescriptionInput.value = branding.value.siteDescription
+    indexableInput.value = branding.value.indexable
     brandingError.value = ''
   } catch {
-    brandingError.value = 'Could not load the current logo.'
+    brandingError.value = 'Could not load the current branding.'
   }
 }
 
@@ -265,13 +276,17 @@ async function submitCap() {
   }
 }
 
-function selectFile(variant: 'full' | 'icon', event: Event) {
+function selectFile(variant: 'full' | 'icon' | 'favicon' | 'og', event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0] ?? null
   if (variant === 'full') {
     fullFile.value = file
-  } else {
+  } else if (variant === 'icon') {
     iconFile.value = file
+  } else if (variant === 'favicon') {
+    faviconFile.value = file
+  } else {
+    ogFile.value = file
   }
 }
 
@@ -287,18 +302,61 @@ async function readFileAsDataURL(file: File): Promise<string> {
 async function submitBranding() {
   brandingError.value = ''
   brandingStatus.value = ''
-  if (!fullFile.value || !iconFile.value) {
+  const upload: BrandingUpload = {}
+  if (fullFile.value && iconFile.value) {
+    upload.full = await readFileAsDataURL(fullFile.value)
+    upload.icon = await readFileAsDataURL(iconFile.value)
+  } else if (fullFile.value || iconFile.value) {
     brandingError.value = 'Choose both a full logo and an icon logo.'
     return
   }
-  const allowed = ['image/png', 'image/webp', 'image/svg+xml']
-  for (const file of [fullFile.value, iconFile.value]) {
+  if (faviconFile.value) {
+    upload.favicon = await readFileAsDataURL(faviconFile.value)
+  }
+  if (ogFile.value) {
+    upload.ogImage = await readFileAsDataURL(ogFile.value)
+  }
+  const name = siteNameInput.value.trim()
+  const description = siteDescriptionInput.value.trim()
+  if (name !== (branding.value?.siteName ?? '')) {
+    upload.siteName = name
+  }
+  if (description !== (branding.value?.siteDescription ?? '')) {
+    upload.siteDescription = description
+  }
+  if (indexableInput.value !== (branding.value?.indexable ?? false)) {
+    upload.indexable = indexableInput.value
+  }
+  if (Object.keys(upload).length === 0) {
+    brandingError.value = 'Choose an image, or change the site name or description.'
+    return
+  }
+  if (name.length > 80) {
+    brandingError.value = 'The site name must be 80 characters or fewer.'
+    return
+  }
+  if (description.length > 300) {
+    brandingError.value = 'The description must be 300 characters or fewer.'
+    return
+  }
+  const allowed = [
+    'image/png',
+    'image/webp',
+    'image/jpeg',
+    'image/svg+xml',
+    'image/x-icon',
+    'image/vnd.microsoft.icon',
+  ]
+  for (const file of [fullFile.value, iconFile.value, faviconFile.value, ogFile.value]) {
+    if (!file) {
+      continue
+    }
     if (!allowed.includes(file.type)) {
-      brandingError.value = 'Logos must be PNG, WebP or SVG.'
+      brandingError.value = 'Images must be PNG, WebP, JPEG, ICO or SVG.'
       return
     }
     if (file.size > 256 * 1024) {
-      brandingError.value = 'Each logo must be 256 KiB or smaller.'
+      brandingError.value = 'Each image must be 256 KiB or smaller.'
       return
     }
   }
@@ -308,19 +366,19 @@ async function submitBranding() {
   }
   brandingBusy.value = true
   try {
-    const [full, icon] = await Promise.all([
-      readFileAsDataURL(fullFile.value),
-      readFileAsDataURL(iconFile.value),
-    ])
-    await props.saveBranding(full, icon)
+    await props.saveBranding(upload)
     brandingStatus.value = 'Branding saved.'
     fullFile.value = null
     iconFile.value = null
+    faviconFile.value = null
+    ogFile.value = null
     fullPreview.value = ''
     iconPreview.value = ''
+    faviconPreview.value = ''
+    ogPreview.value = ''
     await loadBrandingData()
   } catch {
-    brandingError.value = 'Could not save the logo.'
+    brandingError.value = 'Could not save the branding.'
   } finally {
     brandingBusy.value = false
   }
@@ -337,6 +395,11 @@ async function clearBrandingForm() {
     await props.clearBranding()
     fullPreview.value = ''
     iconPreview.value = ''
+    faviconPreview.value = ''
+    ogPreview.value = ''
+    siteNameInput.value = ''
+    siteDescriptionInput.value = ''
+    indexableInput.value = false
     brandingStatus.value = 'Custom logo cleared.'
     await loadBrandingData()
   } catch {
@@ -661,9 +724,52 @@ onMounted(() => {
           <section class="border-border bg-card flex flex-col gap-3 rounded-xl border p-4">
             <h2 class="text-sm font-semibold">Instance branding</h2>
             <p class="text-muted-foreground text-xs">
-              Upload a full-width logo and an icon-only logo (PNG, WebP or SVG, up to 256 KiB each).
-              Without an upload the bundled Tributary logos show.
+              Upload a full-width logo, an icon-only logo, a favicon and a link-preview image (PNG, WebP, JPEG, ICO
+              or SVG, up to 256 KiB each). Without an upload the bundled images show. A one-colour SVG follows the
+              reader's light or dark colour scheme; a raster image is shown unchanged.
             </p>
+            <div class="flex flex-wrap gap-4">
+              <label class="flex min-w-64 flex-1 flex-col gap-1 text-xs">
+                Site name
+                <input
+                  v-model="siteNameInput"
+                  data-testid="branding-site-name"
+                  type="text"
+                  maxlength="80"
+                  placeholder="Leave empty for the product name"
+                  class="border-input rounded-lg border bg-transparent p-2 text-xs"
+                >
+                <span class="text-muted-foreground">The browser tab and every link preview. Empty restores the default.</span>
+              </label>
+              <label class="flex min-w-64 flex-[2] flex-col gap-1 text-xs">
+                Description
+                <textarea
+                  v-model="siteDescriptionInput"
+                  data-testid="branding-site-description"
+                  maxlength="300"
+                  rows="2"
+                  class="border-input rounded-lg border bg-transparent p-2 text-xs"
+                />
+                <span class="text-muted-foreground">What a search result or a link preview says about the site.</span>
+              </label>
+            </div>
+            <label class="border-border flex items-start gap-3 rounded-lg border p-3 text-xs">
+              <input
+                v-model="indexableInput"
+                data-testid="branding-indexable"
+                type="checkbox"
+                class="mt-0.5"
+              >
+              <span class="flex flex-col gap-1">
+                <span class="font-medium">Let search engines index this site</span>
+                <span class="text-muted-foreground">
+                  Off keeps the site out of search results: it serves a refusing
+                  <code>robots.txt</code>, a <code>noindex</code> robots meta tag, and an
+                  <code>X-Robots-Tag</code> header on every response. Turn it on only when the
+                  site should be discoverable.
+                </span>
+              </span>
+            </label>
             <div class="flex flex-wrap gap-4">
               <div class="flex flex-col gap-2 text-xs">
                 <label class="flex flex-col gap-1">
@@ -704,6 +810,46 @@ onMounted(() => {
                   class="h-12 w-12 object-contain brightness-0 dark:invert"
                 >
                 <span v-else class="text-muted-foreground">Bundled icon in use.</span>
+              </div>
+              <div class="flex flex-col gap-2 text-xs">
+                <label class="flex flex-col gap-1">
+                  Link preview image
+                  <input
+                    data-testid="branding-og-file"
+                    type="file"
+                    accept="image/png,image/webp,image/jpeg,image/svg+xml"
+                    class="border-input rounded-lg border bg-transparent p-1 text-xs"
+                    @change="selectFile('og', $event)"
+                  >
+                </label>
+                <img
+                  v-if="ogPreview || branding?.ogImage"
+                  data-testid="branding-og-preview"
+                  :src="ogPreview || branding?.ogImage || ''"
+                  alt="Link preview image"
+                  class="h-12 w-24 rounded border object-cover"
+                >
+                <span v-else class="text-muted-foreground">Falls back to the full logo.</span>
+              </div>
+              <div class="flex flex-col gap-2 text-xs">
+                <label class="flex flex-col gap-1">
+                  Favicon
+                  <input
+                    data-testid="branding-favicon-file"
+                    type="file"
+                    accept="image/png,image/webp,image/svg+xml,image/x-icon,image/vnd.microsoft.icon"
+                    class="border-input rounded-lg border bg-transparent p-1 text-xs"
+                    @change="selectFile('favicon', $event)"
+                  >
+                </label>
+                <img
+                  v-if="faviconPreview || branding?.favicon"
+                  data-testid="branding-favicon-preview"
+                  :src="faviconPreview || branding?.favicon || ''"
+                  alt="Favicon preview"
+                  class="bg-background h-12 w-12 rounded border object-contain p-1"
+                >
+                <span v-else class="text-muted-foreground">Bundled favicon in use.</span>
               </div>
             </div>
             <div class="flex flex-wrap items-center gap-2">

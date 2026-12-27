@@ -177,29 +177,29 @@ describe('useChatDataLoaders', () => {
   })
 
   it('forces the reader onto its Read tab when a citation opens it', () => {
-    localStorage.setItem('tributary.reader.tab', 'browse')
+    localStorage.setItem('ui.reader.tab', 'browse')
     const deps = makeDeps()
     const loaders = useChatDataLoaders(deps)
     loaders.openSource({ n: 1, quote: 'q', kind: 'book', document_id: 7 })
-    expect(localStorage.getItem('tributary.reader.tab')).toBe('read')
+    expect(localStorage.getItem('ui.reader.tab')).toBe('read')
   })
 
   it('opens full screen without opening the side panel', () => {
-    localStorage.setItem('tributary.reader.tab', 'browse')
+    localStorage.setItem('ui.reader.tab', 'browse')
     const deps = makeDeps()
     const loaders = useChatDataLoaders(deps)
     loaders.openSourceFullscreen({ n: 1, quote: 'q', kind: 'book', document_id: 7 })
     expect(deps.openSourceHref).toHaveBeenCalledWith('/read/7?quote=q')
     expect(deps.setRightCollapsed).not.toHaveBeenCalled()
-    expect(localStorage.getItem('tributary.reader.tab')).toBe('read')
+    expect(localStorage.getItem('ui.reader.tab')).toBe('read')
   })
 
   it('leaves the saved tab alone when a work opens from Browse or Favourites', () => {
-    localStorage.setItem('tributary.reader.tab', 'favourites')
+    localStorage.setItem('ui.reader.tab', 'favourites')
     const deps = makeDeps()
     const loaders = useChatDataLoaders(deps)
     loaders.openBrowsedDocument({ id: 42 })
-    expect(localStorage.getItem('tributary.reader.tab')).toBe('favourites')
+    expect(localStorage.getItem('ui.reader.tab')).toBe('favourites')
   })
 
   it('opens a browsed document by id', () => {

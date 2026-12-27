@@ -38,11 +38,24 @@ the current UTC month.
 
 ## Branding
 
-An admin uploads both a full-width logo and an icon-only logo (PNG, WebP, or SVG, up
-to 256 KiB each). SVG uploads are sanitized with namespaces preserved. The pair is
-stored in Postgres, served publicly from `GET /v1/branding/logo?variant=full|icon`,
-and used on the sign-in screen and in the left capsule; clearing restores the bundled
-Tributary SVGs.
+An admin uploads a full-width logo, an icon-only logo, a favicon and a link-preview
+image (PNG, WebP, JPEG, ICO or SVG, up to 256 KiB each). SVG uploads are sanitized with namespaces preserved, and an
+exported SVG that declares a non-UTF-8 charset is accepted. The set is stored in
+Postgres, served publicly from `GET /v1/branding/logo?variant=full|icon` and
+`GET /v1/branding/favicon`, and used on the sign-in screen, in the left capsule and in
+the browser tab; clearing restores the bundled Tributary SVGs.
+
+The same section sets the **site name**, a **description** and a **link-preview image**.
+A site name replaces the product's own name in the browser tab, the page title, the
+`og:` tags a link unfurler reads, and the wordmark's alt text. The preview image falls
+back to the full logo, then to the bundled mark.
+
+A **"Let search engines index this site"** checkbox controls whether the deployment asks
+crawlers to stay away. It is off by default: an unindexable instance serves a refusing
+`robots.txt`, a `noindex` robots meta tag, and an `X-Robots-Tag` header on every response.
+
+See [the web app](/tributary/concepts/web-app/#site-name-and-link-previews) for how the
+tags reach the served HTML.
 
 ## Management client
 

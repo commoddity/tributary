@@ -232,7 +232,7 @@ describe('AdminView provider keys', () => {
 describe('AdminView branding', () => {
   it('uploads both logo variants as data URLs', async () => {
     const saveBranding = vi.fn(async () => {})
-    const loadBranding = vi.fn(async () => ({ full: null, icon: null }))
+    const loadBranding = vi.fn(async () => ({ full: null, icon: null, favicon: null, ogImage: null, siteName: '', siteDescription: '', indexable: false }))
     const wrapper = mountAdmin({ saveBranding, loadBranding })
     await flushPromises()
     await wrapper.find('[data-testid="admin-nav-branding"]').trigger('click')
@@ -249,28 +249,188 @@ describe('AdminView branding', () => {
     await new Promise((resolve) => setTimeout(resolve, 20))
     await flushPromises()
     expect(saveBranding).toHaveBeenCalledTimes(1)
-    const [fullLogo, iconLogo] = saveBranding.mock.calls[0]
-    expect(fullLogo).toMatch(/^data:image\/svg\+xml;base64,/)
-    expect(iconLogo).toMatch(/^data:image\/svg\+xml;base64,/)
+    const [upload] = saveBranding.mock.calls[0]
+    expect(upload.full).toMatch(/^data:image\/svg\+xml;base64,/)
+    expect(upload.icon).toMatch(/^data:image\/svg\+xml;base64,/)
+    expect(upload.favicon).toBeUndefined()
     expect(wrapper.find('[data-testid="branding-status"]').text()).toMatch(/saved/i)
+  })
+
+  it('saves a favicon on its own without touching the logo pair', async () => {
+    const saveBranding = vi.fn(async () => {})
+    const wrapper = mountAdmin({
+      saveBranding,
+      loadBranding: async () => ({ full: 'blob:full', icon: 'blob:icon', favicon: null, ogImage: null, siteName: '', siteDescription: '', indexable: false }),
+    })
+    await flushPromises()
+    await wrapper.find('[data-testid="admin-nav-branding"]').trigger('click')
+    const faviconInput = wrapper.find('[data-testid="branding-favicon-file"]')
+    const favicon = new File(['<svg xmlns="http://www.w3.org/2000/svg"></svg>'], 'favicon.svg', { type: 'image/svg+xml' })
+    Object.defineProperty(faviconInput.element, 'files', { value: [favicon] })
+    await faviconInput.trigger('change')
+    await wrapper.find('[data-testid="branding-save"]').trigger('click')
+    await flushPromises()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    await flushPromises()
+    expect(saveBranding).toHaveBeenCalledTimes(1)
+    const [upload] = saveBranding.mock.calls[0]
+    expect(upload.favicon).toMatch(/^data:image\/svg\+xml;base64,/)
+    expect(upload.full).toBeUndefined()
+    expect(upload.icon).toBeUndefined()
   })
 
   it('rejects a missing variant and a wrong file type', async () => {
     const saveBranding = vi.fn(async () => {})
-    const wrapper = mountAdmin({ saveBranding, loadBranding: async () => ({ full: null, icon: null }) })
+    const wrapper = mountAdmin({
+      saveBranding,
+      loadBranding: async () => ({ full: null, icon: null, favicon: null, ogImage: null, siteName: '', siteDescription: '', indexable: false }),
+    })
     await flushPromises()
     await wrapper.find('[data-testid="admin-nav-branding"]').trigger('click')
     await wrapper.find('[data-testid="branding-save"]').trigger('click')
     await flushPromises()
     expect(saveBranding).not.toHaveBeenCalled()
-    expect(wrapper.find('[data-testid="branding-error"]').text()).toMatch(/both/i)
+    expect(wrapper.find('[data-testid="branding-error"]').text()).toMatch(/choose an image, or change the site name/i)
+  })
+
+  it('saves a changed site name and description', async () => {
+    const saveBranding = vi.fn(async () => {})
+    const wrapper = mountAdmin({
+      saveBranding,
+      loadBranding: async () => ({
+        full: 'blob:full',
+        icon: 'blob:icon',
+        favicon: null,
+        ogImage: null,
+        siteName: 'Old Name',
+        siteDescription: 'Old description.',
+        indexable: false,
+      }),
+    })
+    await flushPromises()
+    await wrapper.find('[data-testid="admin-nav-branding"]').trigger('click')
+    await wrapper.find('[data-testid="branding-site-name"]').setValue('Field Notes')
+    await wrapper.find('[data-testid="branding-site-description"]').setValue('A library of primary sources.')
+    await wrapper.find('[data-testid="branding-save"]').trigger('click')
+    await flushPromises()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    await flushPromises()
+    expect(saveBranding).toHaveBeenCalledTimes(1)
+    const [upload] = saveBranding.mock.calls[0]
+    expect(upload.siteName).toBe('Field Notes')
+    expect(upload.siteDescription).toBe('A library of primary sources.')
+    expect(upload.full).toBeUndefined()
+  })
+
+  it('sends nothing for a name that did not change', async () => {
+    const saveBranding = vi.fn(async () => {})
+    const wrapper = mountAdmin({
+      saveBranding,
+      loadBranding: async () => ({
+        full: 'blob:full',
+        icon: 'blob:icon',
+        favicon: null,
+        ogImage: null,
+        siteName: 'Field Notes',
+        siteDescription: '',
+        indexable: false,
+      }),
+    })
+    await flushPromises()
+    await wrapper.find('[data-testid="admin-nav-branding"]').trigger('click')
+    await wrapper.find('[data-testid="branding-save"]').trigger('click')
+    await flushPromises()
+    expect(saveBranding).not.toHaveBeenCalled()
+  })
+
+  it('saves a changed indexable setting', async () => {
+    const saveBranding = vi.fn(async () => {})
+    const wrapper = mountAdmin({
+      saveBranding,
+      loadBranding: async () => ({
+        full: 'blob:full',
+        icon: 'blob:icon',
+        favicon: null,
+        ogImage: null,
+        siteName: '',
+        siteDescription: '',
+        indexable: false,
+      }),
+    })
+    await flushPromises()
+    await wrapper.find('[data-testid="admin-nav-branding"]').trigger('click')
+    await wrapper.find('[data-testid="branding-indexable"]').setValue(true)
+    await wrapper.find('[data-testid="branding-save"]').trigger('click')
+    await flushPromises()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    await flushPromises()
+    expect(saveBranding).toHaveBeenCalledTimes(1)
+    const [upload] = saveBranding.mock.calls[0]
+    expect(upload.indexable).toBe(true)
+    expect(upload.full).toBeUndefined()
+  })
+
+  it('sends nothing when the indexable setting did not change', async () => {
+    const saveBranding = vi.fn(async () => {})
+    const wrapper = mountAdmin({
+      saveBranding,
+      loadBranding: async () => ({
+        full: 'blob:full',
+        icon: 'blob:icon',
+        favicon: null,
+        ogImage: null,
+        siteName: '',
+        siteDescription: '',
+        indexable: false,
+      }),
+    })
+    await flushPromises()
+    await wrapper.find('[data-testid="admin-nav-branding"]').trigger('click')
+    await wrapper.find('[data-testid="branding-save"]').trigger('click')
+    await flushPromises()
+    expect(saveBranding).not.toHaveBeenCalled()
+  })
+
+  it('uploads a link preview image', async () => {
+    const saveBranding = vi.fn(async () => {})
+    const wrapper = mountAdmin({
+      saveBranding,
+      loadBranding: async () => ({
+        full: 'blob:full',
+        icon: 'blob:icon',
+        favicon: null,
+        ogImage: null,
+        siteName: '',
+        siteDescription: '',
+      }),
+    })
+    await flushPromises()
+    await wrapper.find('[data-testid="admin-nav-branding"]').trigger('click')
+    const ogInput = wrapper.find('[data-testid="branding-og-file"]')
+    const og = new File(['<svg xmlns="http://www.w3.org/2000/svg"></svg>'], 'og.svg', { type: 'image/svg+xml' })
+    Object.defineProperty(ogInput.element, 'files', { value: [og] })
+    await ogInput.trigger('change')
+    await wrapper.find('[data-testid="branding-save"]').trigger('click')
+    await flushPromises()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    await flushPromises()
+    expect(saveBranding).toHaveBeenCalledTimes(1)
+    const [upload] = saveBranding.mock.calls[0]
+    expect(upload.ogImage).toMatch(/^data:image\/svg\+xml;base64,/)
   })
 
   it('clears the stored logo', async () => {
     const clearBranding = vi.fn(async () => {})
     const wrapper = mountAdmin({
       clearBranding,
-      loadBranding: async () => ({ full: 'blob:full', icon: 'blob:icon' }),
+      loadBranding: async () => ({
+        full: 'blob:full',
+        icon: 'blob:icon',
+        favicon: 'blob:favicon',
+        ogImage: null,
+        siteName: '',
+        siteDescription: '',
+      }),
     })
     await flushPromises()
     await wrapper.find('[data-testid="admin-nav-branding"]').trigger('click')

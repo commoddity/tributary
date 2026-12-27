@@ -23,13 +23,13 @@ describe('ChatRuntimeBanner', () => {
     const wrapper = render({ mode: 'fake' })
     const text = wrapper.text()
     expect(text).not.toContain('tributary.local.yaml')
-    expect(text).not.toContain('TRIBUTARY_MODELS__DEEPSEEK_API_KEY')
+    expect(text).not.toContain('DEEPSEEK')
     expect(text).not.toContain('make dev-up')
   })
 
   it('names the missing provider when the API reports one', () => {
     const wrapper = render({ mode: 'unconfigured', missing_api_keys: ['kimi'] })
-    expect(wrapper.text()).toContain('TRIBUTARY_MODELS__KIMI_API_KEY')
+    expect(wrapper.text()).toContain('KIMI')
   })
 
   it('stays hidden when chat is live', () => {

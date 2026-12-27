@@ -1,6 +1,7 @@
 package websession
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -18,18 +19,27 @@ import (
 
 const (
 	// CookieName holds the opaque session id. It is the only thing the browser has.
-	CookieName = "tributary_session"
+	CookieName = "session"
 	// stateCookie carries the CSRF state and PKCE verifier across the redirect.
-	stateCookie = "tributary_auth"
+	stateCookie = "auth_state"
 	// returnCookie carries the path the reader was on, so a refresh lands back there.
-	returnCookie = "tributary_return"
+	returnCookie = "auth_return"
 	stateTTL     = 10 * time.Minute
 )
+
+// RecentConversations names the newest conversation a subject owns, so the shell
+// can return a signed-in browser to where it left off. A nil reader simply omits
+// the field, which leaves the shell on its default route.
+type RecentConversations interface {
+	LatestConversationID(ctx context.Context, owner string) (string, error)
+}
 
 // HandlerConfig configures the sign-in routes.
 type HandlerConfig struct {
 	Client *Client
-	Store  *Store
+	Store  SessionStore
+	// Recent, when set, supplies the landing conversation for a signed-in browser.
+	Recent RecentConversations
 	Log    *slog.Logger
 	// Secure marks the cookies Secure. Required whenever the app is served over
 	// HTTPS; false is only correct for a local http origin.
@@ -193,12 +203,27 @@ func (h *Handlers) Session(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	body := map[string]any{
 		"subject":     sess.Subject,
 		"email":       EmailOf(sess.Tokens.IDToken),
 		"permissions": PermissionsOf(sess.Tokens.AccessToken),
 		"expires_at":  sess.Tokens.ExpiresAt.UTC().Format(time.RFC3339),
-	})
+	}
+	if id := h.landingConversation(r.Context(), sess.Subject); id != "" {
+		body["conversation_id"] = id
+	}
+	writeJSON(w, http.StatusOK, body)
+}
+
+func (h *Handlers) landingConversation(ctx context.Context, subject string) string {
+	if h.cfg.Recent == nil {
+		return ""
+	}
+	id, err := h.cfg.Recent.LatestConversationID(ctx, subject)
+	if err != nil {
+		return ""
+	}
+	return id
 }
 
 func (h *Handlers) Bearer(next http.Handler) http.Handler {
@@ -342,9 +367,6 @@ func returnPath(raw string) string {
 	return raw
 }
 
-// nonceMatches reports whether the id_token carries the nonce this request sent.
-// The signature is not checked here: the API validates the access token, and the
-// nonce only binds this response to the request that started it.
 func nonceMatches(idToken, want string) bool {
 	if idToken == "" || want == "" {
 		return false

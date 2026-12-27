@@ -1283,18 +1283,18 @@ describe('ChatView', () => {
 
     await wrapper.get('[aria-label="Hide conversations"]').trigger('click')
     await flushPromises()
-    expect(localStorage.getItem('tributary.panel.left_collapsed')).toBe('true')
+    expect(localStorage.getItem('ui.panel.left_collapsed')).toBe('true')
 
     await wrapper.get('[aria-label="Show conversations"]').trigger('click')
     await flushPromises()
-    expect(localStorage.getItem('tributary.panel.left_collapsed')).toBe('false')
+    expect(localStorage.getItem('ui.panel.left_collapsed')).toBe('false')
 
     wrapper.unmount()
   })
 
   it('opens with the conversations panel as the last visit left it', async () => {
     stubStorage()
-    localStorage.setItem('tributary.panel.left_collapsed', 'true')
+    localStorage.setItem('ui.panel.left_collapsed', 'true')
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       if (String(url).startsWith('/v1/runtime')) return runtimeResponse()
       if (String(url).startsWith('/v1/facets')) return facetsResponse()
@@ -2305,7 +2305,7 @@ describe('ChatView', () => {
 
       expect(wrapper.get('[data-testid="research-plan-works"]').text()).toContain('The Wretched of the Earth')
       expect(wrapper.get('[data-testid="research-plan-works"]').text()).toContain('will be added')
-      expect(localStorage.getItem('tributary.plan_staged.job-1')).toContain('The Wretched of the Earth')
+      expect(localStorage.getItem('ui.plan_staged.job-1')).toContain('The Wretched of the Earth')
       expect(document.querySelector('[data-testid="research-plan-modify-overlay"]')).toBeNull()
       wrapper.unmount()
 
@@ -2410,7 +2410,7 @@ describe('ChatView', () => {
       })
       await wrapper.get('[data-testid="research-plan-focus-only"]').trigger('click')
       await flushPromises()
-      expect(localStorage.getItem('tributary.plan_staged.job-1')).toContain('"focusOnly":true')
+      expect(localStorage.getItem('ui.plan_staged.job-1')).toContain('"focusOnly":true')
 
       await wrapper.get('[data-testid="research-plan-modify-toggle"]').trigger('click')
       await flushPromises()
@@ -2469,7 +2469,7 @@ describe('ChatView', () => {
         'Yemen // The Silent War – A Divided Country',
       )
       expect(wrapper.find('[data-testid="research-plan-works-books"]').exists()).toBe(false)
-      expect(localStorage.getItem('tributary.plan_staged.job-1')).toContain('"article"')
+      expect(localStorage.getItem('ui.plan_staged.job-1')).toContain('"article"')
       wrapper.unmount()
     })
 
@@ -2518,7 +2518,7 @@ describe('ChatView', () => {
 
       expect(wrapper.get('[data-testid="research-plan-works"]').text()).toContain('Economic Development')
       expect(wrapper.get('[data-testid="research-plan-works"]').text()).toContain('will be added')
-      expect(localStorage.getItem('tributary.plan_staged.job-1')).toContain('Economic Development')
+      expect(localStorage.getItem('ui.plan_staged.job-1')).toContain('Economic Development')
       wrapper.unmount()
     })
 

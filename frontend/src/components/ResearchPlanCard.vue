@@ -120,8 +120,8 @@ const planGuideItems = [
 const pendingRemoval = ref('')
 const pendingExclude = ref('')
 const pendingUnexclude = ref('')
-const RULES_OPEN_KEY = 'tributary.plan.rules_open'
-const GUIDE_OPEN_KEY = 'tributary.plan.guide_open'
+const RULES_OPEN_KEY = 'ui.plan.rules_open'
+const GUIDE_OPEN_KEY = 'ui.plan.guide_open'
 
 function readStoredOpen(key: string): boolean {
   try {
@@ -150,7 +150,7 @@ watch(guideOpen, (value) => {
   }
 })
 
-const FOLD_OPEN_KEY = 'tributary.plan.finished_open'
+const FOLD_OPEN_KEY = 'ui.plan.finished_open'
 
 function readFinishedOpen(): boolean {
   try {

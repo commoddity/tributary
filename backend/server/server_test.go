@@ -148,7 +148,7 @@ func TestRoutes(t *testing.T) {
 		{name: "healthz head", method: http.MethodHead, path: "/healthz", status: 200, route: "GET /healthz"},
 		{
 			name: "readyz", method: http.MethodGet, path: "/readyz", status: 503, route: "GET /readyz",
-			want: map[string]any{"checks": []any{map[string]any{"name": "db", "status": "not_configured"}}},
+			want: map[string]any{"version": "dev", "checks": []any{map[string]any{"name": "db", "status": "not_configured"}}},
 		},
 		{name: "whoami no token", method: http.MethodGet, path: "/v1/whoami", status: 401, route: "GET /v1/whoami", want: map[string]any{"error": "unauthorized", "message": "missing or invalid token"}},
 		{name: "whoami wrong token", method: http.MethodGet, path: "/v1/whoami", header: "Bearer wrong", status: 401, route: "GET /v1/whoami", want: map[string]any{"error": "unauthorized", "message": "missing or invalid token"}},
@@ -268,9 +268,9 @@ func TestReadyz(t *testing.T) {
 		status int
 		body   string
 	}{
-		{name: "empty", checks: nil, status: 200, body: `{"checks":[]}`},
-		{name: "ok", checks: []server.ReadyCheck{fixed{"db", "ok"}}, status: 200, body: `{"checks":[{"name":"db","status":"ok"}]}`},
-		{name: "one down", checks: []server.ReadyCheck{fixed{"db", "ok"}, server.NotConfigured("other")}, status: 503, body: `{"checks":[{"name":"db","status":"ok"},{"name":"other","status":"not_configured"}]}`},
+		{name: "empty", checks: nil, status: 200, body: `{"version":"dev","checks":[]}`},
+		{name: "ok", checks: []server.ReadyCheck{fixed{"db", "ok"}}, status: 200, body: `{"version":"dev","checks":[{"name":"db","status":"ok"}]}`},
+		{name: "one down", checks: []server.ReadyCheck{fixed{"db", "ok"}, server.NotConfigured("other")}, status: 503, body: `{"version":"dev","checks":[{"name":"db","status":"ok"},{"name":"other","status":"not_configured"}]}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

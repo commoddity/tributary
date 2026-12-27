@@ -9,7 +9,7 @@ export type CitationContext = {
   fullscreen?: (citation: CitationPayload) => void
 }
 
-export const citationContextKey: InjectionKey<CitationContext> = Symbol('tributary-citations')
+export const citationContextKey: InjectionKey<CitationContext> = Symbol('citations')
 
 /** Prefix of an in-answer citation link, e.g. `#cite-3`. */
 export const citeHrefPrefix = '#cite-'

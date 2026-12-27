@@ -8,6 +8,24 @@ components:
       type: http
       scheme: bearer
   schemas:
+    Readyz:
+      type: object
+      required: [version, checks]
+      properties:
+        version:
+          type: string
+          description: The build the answering process was stamped with, or "dev" for an unstamped build.
+          example: v0.4.0
+        checks:
+          type: array
+          items:
+            type: object
+            required: [name, status]
+            properties:
+              name: {type: string}
+              status:
+                type: string
+                enum: [ok, migrations_pending, unavailable, not_configured]
     Error:
       type: object
       required: [error, message]
@@ -919,22 +937,99 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+  /v1/branding/favicon:
+    get:
+      security: []
+      summary: Serve the instance favicon.
+      description: |
+        Public read. Always answers: a stored favicon when the instance has one, else the
+        bundled mark. A one-colour SVG is recoloured for the browser's colour scheme so the
+        tab icon reads on light and dark chrome; a raster image is served unchanged.
+      parameters:
+        - {name: tone, in: query, required: false, schema: {type: string, enum: [auto, light, dark], default: auto}}
+      responses:
+        "200":
+          description: The favicon bytes.
+          content:
+            image/png: {schema: {type: string, format: binary}}
+            image/webp: {schema: {type: string, format: binary}}
+            image/x-icon: {schema: {type: string, format: binary}}
+            image/svg+xml: {schema: {type: string, format: binary}}
+        "400":
+          description: The tone is not auto, light or dark.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/branding/meta:
+    get:
+      security: []
+      summary: Serve the instance's own name and description.
+      description: |
+        Public read. Always answers: a stored site name and description when the instance
+        set them, else the product's own. `image_path` is relative because the API does not
+        know the public origin; the web server makes it absolute and writes it into the
+        served HTML as the Open Graph tags, which a crawler reads without running the app.
+      responses:
+        "200":
+          description: The served identity.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [name, description, image_path]
+                properties:
+                  name: {type: string}
+                  description: {type: string}
+                  image_path:
+                    type: string
+                    description: A path on this origin, e.g. `/v1/branding/og-image`.
+                  indexable:
+                    type: boolean
+                    description: False serves a refusing robots.txt, a noindex meta tag and an X-Robots-Tag header. Defaults to false.
+  /v1/branding/og-image:
+    get:
+      security: []
+      summary: Serve the image a link unfurler shows.
+      description: Public read. The uploaded Open Graph image, else the uploaded full logo, else the bundled mark.
+      responses:
+        "200":
+          description: The image bytes.
+          content:
+            image/png: {schema: {type: string, format: binary}}
+            image/webp: {schema: {type: string, format: binary}}
+            image/jpeg: {schema: {type: string, format: binary}}
+            image/svg+xml: {schema: {type: string, format: binary}}
+  /robots.txt:
+    get:
+      security: []
+      summary: Serve the crawler policy for the instance.
+      description: |
+        Public read. An instance that is not indexable answers `User-agent: *` and
+        `Disallow: /`, refusing every path rather than listing a few: a partial list still
+        lets a crawler walk the rest. An indexable instance allows everything.
+      responses:
+        "200":
+          description: The robots.txt body.
+          content:
+            text/plain: {schema: {type: string}}
   /v1/branding/logo:
     get:
       security: []
       summary: Serve the instance logo variant.
-      description: Public read. Returns 404 when no custom logo is set so the web app keeps its bundled logo.
+      description: Public read. Returns 404 when no custom logo is set so the web app keeps its bundled logo. A one-colour SVG is recoloured for tone; a raster image is served unchanged.
       parameters:
         - {name: variant, in: query, required: false, schema: {type: string, enum: [full, icon], default: full}}
+        - {name: tone, in: query, required: false, schema: {type: string, enum: [auto, light, dark], default: auto}}
       responses:
         "200":
           description: The stored logo bytes.
           content:
             image/png: {schema: {type: string, format: binary}}
             image/webp: {schema: {type: string, format: binary}}
+            image/x-icon: {schema: {type: string, format: binary}}
             image/svg+xml: {schema: {type: string, format: binary}}
         "400":
-          description: The variant is not full or icon.
+          description: The variant is not full or icon, or the tone is unknown.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
@@ -950,21 +1045,30 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
   /v1/admin/branding/logo:
     put:
-      summary: Upload the instance logo pair.
-      description: Requires admin:manage. Both a full-width and an icon-only variant are required; each must be PNG, WebP or SVG within 256 KiB, and SVG is sanitized.
+      summary: Upload the instance logo set.
+      description: |
+        Requires admin:manage. Send any subset of the fields: an omitted field keeps its
+        stored value, and an empty image field clears that image. When neither logo field
+        is sent and no pair is stored yet, both are required. Each image must be PNG, WebP,
+        JPEG, ICO or SVG within 256 KiB, and SVG is sanitized.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [full_logo, icon_logo]
+              minProperties: 1
               properties:
                 full_logo: {type: string, description: Data URL of the full-width logo.}
                 icon_logo: {type: string, description: Data URL of the icon-only logo.}
+                favicon_logo: {type: string, description: Data URL of the favicon; an empty string clears it.}
+                og_image: {type: string, description: Data URL of the Open Graph image; an empty string clears it.}
+                site_name: {type: string, maxLength: 80, description: The instance's own name; an empty string restores the product's.}
+                site_description: {type: string, maxLength: 300, description: The instance's own description.}
+                indexable: {type: boolean, description: Whether search engines may index the site; false is the default.}
       responses:
         "204":
-          description: The logo pair was saved.
+          description: The logo set was saved.
         "400":
           description: A logo is missing, too large, unsupported or unsafe.
           content:
@@ -987,7 +1091,7 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
     delete:
       summary: Clear the instance logo.
-      description: Requires admin:manage. Removes the uploaded logo so the bundled logo shows.
+      description: Requires admin:manage. Removes the uploaded logo set so the bundled logo and favicon show.
       responses:
         "204":
           description: The custom logo was cleared.
@@ -1101,6 +1205,10 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
     put:
       summary: Upsert a batch of documents.
+      description: >-
+        Mounted only when ingest.accept_writes is true. A read-only instance
+        mounts no document write route at all, so a token carrying ingest:write
+        has nothing to call.
       requestBody:
         required: true
         content:
@@ -1148,6 +1256,9 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
     delete:
       summary: Delete documents by provider and external id.
+      description: >-
+        Mounted only when ingest.accept_writes is true, on the same terms as the
+        write route above.
       requestBody:
         required: true
         content:

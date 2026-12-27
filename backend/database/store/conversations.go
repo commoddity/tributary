@@ -552,3 +552,17 @@ func uuidFromPg(u pgtype.UUID) uuid.UUID {
 	}
 	return uuid.UUID(u.Bytes)
 }
+
+// LatestConversationID names the most recently updated conversation an owner
+// holds, or "" when they have none. It is what the shell lands a returning
+// browser on after sign-in.
+func (s *Store) LatestConversationID(ctx context.Context, owner string) (string, error) {
+	rows, err := s.ListConversations(ctx, owner, 1)
+	if err != nil {
+		return "", err
+	}
+	if len(rows) == 0 {
+		return "", nil
+	}
+	return rows[0].ID.String(), nil
+}

@@ -74,6 +74,9 @@ func importRun(ctx context.Context, opts ImportOptions, stdout, stderr io.Writer
 			if res.Created+res.Updated+res.Unchanged+res.FailedItems()+res.Deleted > 0 {
 				_, _ = fmt.Fprint(stdout, res.Summary())
 			}
+			if summary := res.FailureSummary(); summary != "" {
+				_, _ = fmt.Fprint(stderr, summary)
+			}
 			return err
 		}
 		log.Info("import", "outcome", "completed",
@@ -83,6 +86,9 @@ func importRun(ctx context.Context, opts ImportOptions, stdout, stderr io.Writer
 			"attempted", res.Attempted, "truncated", res.Truncated,
 			"duration", time.Since(startedAt).Round(time.Millisecond).String())
 		_, _ = fmt.Fprint(stdout, res.Summary())
+		if summary := res.FailureSummary(); summary != "" {
+			_, _ = fmt.Fprint(stderr, summary)
+		}
 		if res.FailedItems() > 0 {
 			return fmt.Errorf("%d item(s) failed", res.FailedItems())
 		}

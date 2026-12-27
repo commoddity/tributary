@@ -262,14 +262,14 @@ describe('ResearchFlowStack', () => {
     }
     const first = mount(ResearchFlowStack, { props })
     await first.get('[data-testid="research-flow-collapsed-plan"]').trigger('click')
-    expect(localStorage.getItem('tributary.plan.row_open')).toBe('true')
+    expect(localStorage.getItem('ui.plan.row_open')).toBe('true')
     first.unmount()
 
     const second = mount(ResearchFlowStack, { props })
     expect(second.get('[data-testid="research-flow-collapsed-plan"]').attributes('aria-expanded')).toBe('true')
     expect(second.get('#research-flow-plan-detail').classes()).toContain('is-open')
     await second.get('[data-testid="research-flow-collapsed-plan"]').trigger('click')
-    expect(localStorage.getItem('tributary.plan.row_open')).toBe('false')
+    expect(localStorage.getItem('ui.plan.row_open')).toBe('false')
     second.unmount()
   })
 

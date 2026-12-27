@@ -410,6 +410,7 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 		return res, errors.New("run: no manifest or export given")
 	}
 	res.Failed += len(errs)
+	res.Attempted += len(errs)
 	for _, ie := range errs {
 		if len(res.Failures) >= maxReportedFailures {
 			break
@@ -429,7 +430,7 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 
 	runStart := opts.Now().UTC()
 	startedAt := opts.Now()
-	res.Attempted = len(items)
+	res.Attempted += len(items)
 	finish := func() { res.Elapsed = opts.Now().Sub(startedAt) }
 
 	b := newBatchPipeline(ctx, opts, state, &res)

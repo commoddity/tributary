@@ -174,7 +174,7 @@ function bubbleStyle(suggestion: Suggestion) {
 }
 
 /** EXAMPLES_OPEN_KEY defaults to open: a reader who has never seen the examples needs them. */
-const EXAMPLES_OPEN_KEY = 'tributary.examples_open'
+const EXAMPLES_OPEN_KEY = 'ui.examples_open'
 
 /** open is the section's own state: a reader who has seen the examples can put them away. */
 const open = ref(readOpen())

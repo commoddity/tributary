@@ -29,6 +29,8 @@ type Config struct {
 	ShutdownTimeout  time.Duration
 	LogLevel         slog.Level
 	MaxDocumentBytes int
+	AcceptWrites     bool
+	AcceptMCP        bool
 	MaxDocuments     int
 	MaxRequestBytes  int
 	MaxTokens        int
@@ -139,7 +141,7 @@ const (
 var allowed = map[string][]string{
 	"http":   {"listen", "shutdown_timeout"},
 	"log":    {"level"},
-	"ingest": {"max_document_bytes", "max_documents", "max_request_bytes"},
+	"ingest": {"max_document_bytes", "max_documents", "max_request_bytes", "accept_writes"},
 	"chunk":  {"max_tokens", "transcript_window"},
 	"embed": {
 		"base_url", "model", "endpoint_label", "batch_size", "concurrency",
@@ -156,10 +158,10 @@ var allowed = map[string][]string{
 	"links":    {"deny_hosts"},
 	"display":  {"full_text", "quote_words"},
 	"rerank":   {"provider", "model", "base_url", "timeout", "max_doc_tokens", "max_query_tokens", "instruction"},
-	"mcp":      {"name", "instructions"},
+	"mcp":      {"name", "instructions", "accept_reads"},
 	"identity": {"issuer", "audience", "jwks_cache_ttl", "leeway", "ca_file", "management_client_id", "connection", "ingest_client_id", "eval_client_id"},
 	"usage":    {"daily_quick", "daily_research", "monthly_cap_usd", "estimate_output_tokens"},
-	"web_auth": {"issuer", "client_id", "client_secret", "audience", "redirect_uri", "logout_redirect_uri"},
+	"web_auth": {"issuer", "client_id", "client_secret", "audience", "redirect_uri", "logout_redirect_uri", "session_cache_ttl"},
 	"models":   nil,
 }
 
@@ -183,6 +185,7 @@ var defaults = map[string]string{
 	"ingest.max_document_bytes":    "10000000",
 	"ingest.max_documents":         "100",
 	"ingest.max_request_bytes":     "25000000",
+	"ingest.accept_writes":         "true",
 	"chunk.max_tokens":             "400",
 	"chunk.transcript_window":      "90s",
 	"embed.base_url":               "",
@@ -241,6 +244,8 @@ var defaults = map[string]string{
 	"web_auth.audience":            "",
 	"web_auth.redirect_uri":        "",
 	"web_auth.logout_redirect_uri": "",
+	"web_auth.session_cache_ttl":   "",
+	"mcp.accept_reads":             "true",
 	"mcp.instructions":             "Search the corpus, then fetch a document by its id to read a page. Call expand with a chunk_id to read the surrounding section. Cite the title and the url returned by the tool. Verbatim text follows the server display policy and may be shorter than the stored passage.",
 }
 
@@ -423,6 +428,16 @@ func load(path string, environ []string) (Config, error) {
 		return Config{}, fmt.Errorf("config: invalid ingest.max_request_bytes")
 	}
 	cfg.MaxRequestBytes = int(maxReq)
+	acceptWrites, err := strconv.ParseBool(values["ingest.accept_writes"])
+	if err != nil {
+		return Config{}, fmt.Errorf("config: invalid ingest.accept_writes")
+	}
+	cfg.AcceptWrites = acceptWrites
+	acceptMCP, err := strconv.ParseBool(values["mcp.accept_reads"])
+	if err != nil {
+		return Config{}, fmt.Errorf("config: invalid mcp.accept_reads")
+	}
+	cfg.AcceptMCP = acceptMCP
 	maxTokens, err := strconv.ParseInt(values["chunk.max_tokens"], 10, 64)
 	if err != nil || maxTokens < minChunkTokens || maxTokens > maxChunkTokens {
 		return Config{}, fmt.Errorf("config: invalid chunk.max_tokens")
@@ -623,6 +638,7 @@ type WebAuthConfig struct {
 	Audience          string
 	RedirectURI       string
 	LogoutRedirectURI string
+	SessionCacheTTL   time.Duration
 }
 
 // loadWebAuth reads the public browser sign-in settings. Every value is empty
@@ -650,10 +666,20 @@ func loadWebAuth(cfg *Config, values map[string]string) error {
 			return fmt.Errorf("config: invalid web_auth.%s", key)
 		}
 	}
+	var cacheTTL time.Duration
+	if raw := values["web_auth.session_cache_ttl"]; raw != "" {
+		parsed, err := time.ParseDuration(raw)
+		if err != nil {
+			return fmt.Errorf("config: invalid web_auth.session_cache_ttl")
+		}
+		cacheTTL = parsed
+	}
 	cfg.WebAuth = WebAuthConfig{
 		Issuer: issuer, ClientID: clientID, ClientSecret: values["web_auth.client_secret"],
-		Audience:    audience,
-		RedirectURI: redirect, LogoutRedirectURI: logout,
+		Audience:          audience,
+		RedirectURI:       redirect,
+		LogoutRedirectURI: logout,
+		SessionCacheTTL:   cacheTTL,
 	}
 	return nil
 }

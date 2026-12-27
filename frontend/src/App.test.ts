@@ -48,6 +48,17 @@ function stubFetch() {
   return fetchMock
 }
 
+function stubMatchMedia(answers: Record<string, boolean>) {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => ({
+      matches: answers[query] ?? false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })),
+  )
+}
+
 async function mountApp(path: string, permissions?: string[]) {
   class ResizeObserverStub {
     observe() { }
@@ -55,6 +66,7 @@ async function mountApp(path: string, permissions?: string[]) {
     disconnect() { }
   }
   vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+  stubMatchMedia({})
   signIn(permissions ? { permissions } : undefined)
   await router.push(path)
   await router.isReady()
@@ -214,6 +226,46 @@ describe('App', () => {
     expect(URL.createObjectURL).toHaveBeenCalled()
     expect(click).toHaveBeenCalled()
     click.mockRestore()
+    wrapper.unmount()
+  })
+
+  it('shows the desktop-only notice on a phone and fetches nothing', async () => {
+    const fetchMock = stubFetch()
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        matches: query.includes('pointer: coarse') || query.includes('max-width'),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    )
+    await router.push('/')
+    await router.isReady()
+    const wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('not yet designed for mobile devices')
+    expect(fetchMock.mock.calls.map((call) => String(call[0]))).not.toContain('/v1/auth/session')
+    wrapper.unmount()
+  })
+
+  it('keeps the app on a narrow desktop window', async () => {
+    stubFetch()
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        matches: query.includes('max-width'),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    )
+    await router.push('/')
+    await router.isReady()
+    const wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
+    await flushPromises()
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('not yet designed for mobile devices')
     wrapper.unmount()
   })
 })

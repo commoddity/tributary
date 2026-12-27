@@ -4,7 +4,14 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
-    <title>Tributary</title>
+    <title>Research</title>
+    <!--
+      The tab icon comes from the API, so an uploaded favicon needs no deploy. The
+      route always answers and recolours a one-colour SVG for the reader's scheme.
+      No `type` attribute: the route may answer SVG, PNG or ICO, and the browser
+      reads the response's own content type.
+    -->
+    <link rel="icon" href="/v1/branding/favicon" />
     <!--
       Preload the two faces the first screen draws with.
 
