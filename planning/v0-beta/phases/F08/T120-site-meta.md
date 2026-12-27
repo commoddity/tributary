@@ -1,6 +1,6 @@
 # T120 — Name the instance and describe it to crawlers
 
-**Status**: InProgress
+**Status**: ✅
 **Feature**: F08
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T116
@@ -25,6 +25,7 @@ response body and never runs the app.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-27 | created | — | Pending | stub from the live-instance follow-ups | |
 | 2026-12-27 | started | Pending | InProgress | plan and implementation on v0b-F08-T120-site-meta | |
+| 2026-12-27 | complete | InProgress | ✅ | site name, description and preview image; tags injected into the served HTML; `make verify-all` green | |
 
 ## Requirements
 
@@ -86,6 +87,18 @@ Invariants:
 3. `V0B F08 T120 S3 Set the site name from the admin panel.`
 4. `V0B F08 T120 S4 Name the auth tenant from the same command.`
 5. `V0B F08 T120 S5 State the site name and the tags on the reference pages.`
+6. `V0B F08 T120 S6 Poll the settled status geometry instead of measuring once.`
+
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S1 | V0B F08 T120 S1 Store the site name and serve it to the shell. | e92f5ad0 |
+| S2 | V0B F08 T120 S2 Write the instance's name and tags into the served HTML. | ae4a1d33 |
+| S3 | V0B F08 T120 S3 Set the site name from the admin panel. | d889fb6e |
+| S4 | V0B F08 T120 S4 Name the auth tenant from the same command. | 041de6f6 |
+| S5 | V0B F08 T120 S5 State the site name and the tags on the reference pages. | c5a2406f |
+| S6 | V0B F08 T120 S6 Poll the settled status geometry instead of measuring once. | 112c24c6 |
 
 ### Verify commands
 - `go -C backend test ./branding ./api ./cmd/tributary`
