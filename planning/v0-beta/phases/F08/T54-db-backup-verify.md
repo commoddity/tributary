@@ -121,3 +121,51 @@ Invariants:
 | S | Subject | SHA |
 | - | ------- | --- |
 | S1 | V0B F08 T54 S1 Record the backup contract plan. | a2d160e4 |
+| S2 | V0B F08 T54 S2 State the backup contract for both databases. | cad88e89 |
+| S3 | V0B F08 T54 S3 Record close-out for the backup contract. | — |
+
+## Learnings
+
+- A documentation check that greps the whole page passes on a sentence written for
+  another reason. Scoping it to the section that must say the thing is what makes it
+  an assertion rather than a coincidence.
+- The auth master key is the part of a backup that is easy to leave out and impossible
+  to reconstruct: it seals signing keys and client secrets, so the dump alone restores
+  into an auth server that cannot read its own grants.
+- The backup tool already existed and already verified into a throwaway container. The
+  work was the second database target and the key in the bundle, not a second
+  implementation.
+
+## Manual test
+
+Local:
+
+```bash
+make lint-backup
+```
+
+Success: `test-backup-contract: clean (5 checks)`.
+
+Prove the check fires:
+
+```bash
+sed -i 's/master key/key/' docs/src/content/docs/self-hosting/split-deployment.md
+make lint-backup   # fails, naming the missing key
+git checkout docs/src/content/docs/self-hosting/split-deployment.md
+```
+
+On the state host (operator steps):
+
+```bash
+cd <state-host-stack-dir> && ./backup.sh backup
+./backup.sh status
+```
+
+Success: `status` reports the run's result, both targets dumped with sizes and checksums,
+and the verify pass count. A restore into a fresh volume follows the documented order and
+ends with a working sign-in.
+
+## Nothing to observe
+
+The status file and the log are the observation surface: one entry per run with the
+targets, their checksums and the verify result, and a failed verify exits non-zero.
