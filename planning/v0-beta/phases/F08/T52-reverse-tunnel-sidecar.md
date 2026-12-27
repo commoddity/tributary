@@ -135,3 +135,57 @@ Invariants:
 | S | Subject | SHA |
 | - | ------- | --- |
 | S1 | V0B F08 T52 S1 Record the reverse tunnel plan. | 61c997e3 |
+| S2 | V0B F08 T52 S2 Add the home-side tunnel service and its health check. | f9622855 |
+| S3 | V0B F08 T52 S3 Document the host settings that make the bind correct. | df99864b |
+| S4 | V0B F08 T52 S4 Record close-out for the reverse tunnel sidecar. | — |
+
+## Learnings
+
+- A Compose service under a profile is **invisible** to `docker compose config`,
+  so validating a profiled file with `-q` alone passes on an empty document. Pass
+  `--profile <name>`, and assert the rendered service count, or the check proves
+  nothing.
+- The autossh image already passes `ExitOnForwardFailure=yes` and the
+  server-alive options; reading its entrypoint is cheaper than duplicating flags
+  that are not accepted as environment variables.
+- A health check that asks "is the process alive" reports success for a dead
+  tunnel. Distinguishing the states needs a query from the near side, because the
+  far side sees the same connection-refused either way.
+- The leak check correctly refused a private bridge address in a tracked example;
+  the placeholder has to be a name-shaped token, not a plausible value.
+
+## Manual test
+
+Local, no host required:
+
+```bash
+docker compose -f docker/deploy/tunnel.compose.yaml --env-file docker/deploy/tunnel.env.example --profile tunnel config -q && echo compose-ok
+sh scripts/test-tunnel-healthcheck.sh
+make lint-tunnel
+```
+
+Success: `compose-ok`, then `test-tunnel-healthcheck: clean (3 states)` from both
+commands.
+
+Prove the rendered service is real, not an empty document:
+
+```bash
+docker compose -f docker/deploy/tunnel.compose.yaml --env-file docker/deploy/tunnel.env.example --profile tunnel config --format json \
+  | python3 -c "import json,sys; s=json.load(sys.stdin)['services']['tunnel']; print(len(s['volumes']), s['healthcheck']['test'])"
+```
+
+Success: `3 ['CMD-SHELL', 'sh /healthcheck-tunnel.sh']`.
+
+On the machines (operator steps, recorded in the split-deployment page):
+
+- Set `GatewayPorts clientspecified` and the client-alive values, reload sshd, and
+  confirm with `sshd -T`.
+- Allow the tunnel port from `172.16.0.0/12` only.
+- Start the tunnel with `--profile tunnel`, then confirm on the far side that
+  `ss -tln` names the bridge address and the container reports `healthy`.
+
+## Nothing to observe
+
+The tunnel container's health status and its log are the observation surface;
+`docker inspect --format '{{.State.Health.Status}}'` reports the state the health
+check distinguishes.
