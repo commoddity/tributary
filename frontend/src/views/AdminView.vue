@@ -79,9 +79,13 @@ const brandingBusy = ref(false)
 const fullFile = ref<File | null>(null)
 const iconFile = ref<File | null>(null)
 const faviconFile = ref<File | null>(null)
+const ogFile = ref<File | null>(null)
 const fullPreview = ref('')
 const iconPreview = ref('')
 const faviconPreview = ref('')
+const ogPreview = ref('')
+const siteNameInput = ref('')
+const siteDescriptionInput = ref('')
 
 const roles = ['reader', 'researcher', 'admin']
 
@@ -117,9 +121,11 @@ async function loadBrandingData() {
   }
   try {
     branding.value = await props.loadBranding()
+    siteNameInput.value = branding.value.siteName
+    siteDescriptionInput.value = branding.value.siteDescription
     brandingError.value = ''
   } catch {
-    brandingError.value = 'Could not load the current logo.'
+    brandingError.value = 'Could not load the current branding.'
   }
 }
 
@@ -268,15 +274,17 @@ async function submitCap() {
   }
 }
 
-function selectFile(variant: 'full' | 'icon' | 'favicon', event: Event) {
+function selectFile(variant: 'full' | 'icon' | 'favicon' | 'og', event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0] ?? null
   if (variant === 'full') {
     fullFile.value = file
   } else if (variant === 'icon') {
     iconFile.value = file
-  } else {
+  } else if (variant === 'favicon') {
     faviconFile.value = file
+  } else {
+    ogFile.value = file
   }
 }
 
@@ -303,17 +311,43 @@ async function submitBranding() {
   if (faviconFile.value) {
     upload.favicon = await readFileAsDataURL(faviconFile.value)
   }
-  if (upload.full === undefined && upload.favicon === undefined) {
-    brandingError.value = 'Choose a full logo and an icon logo, or a favicon.'
+  if (ogFile.value) {
+    upload.ogImage = await readFileAsDataURL(ogFile.value)
+  }
+  const name = siteNameInput.value.trim()
+  const description = siteDescriptionInput.value.trim()
+  if (name !== (branding.value?.siteName ?? '')) {
+    upload.siteName = name
+  }
+  if (description !== (branding.value?.siteDescription ?? '')) {
+    upload.siteDescription = description
+  }
+  if (Object.keys(upload).length === 0) {
+    brandingError.value = 'Choose an image, or change the site name or description.'
     return
   }
-  const allowed = ['image/png', 'image/webp', 'image/svg+xml', 'image/x-icon', 'image/vnd.microsoft.icon']
-  for (const file of [fullFile.value, iconFile.value, faviconFile.value]) {
+  if (name.length > 80) {
+    brandingError.value = 'The site name must be 80 characters or fewer.'
+    return
+  }
+  if (description.length > 300) {
+    brandingError.value = 'The description must be 300 characters or fewer.'
+    return
+  }
+  const allowed = [
+    'image/png',
+    'image/webp',
+    'image/jpeg',
+    'image/svg+xml',
+    'image/x-icon',
+    'image/vnd.microsoft.icon',
+  ]
+  for (const file of [fullFile.value, iconFile.value, faviconFile.value, ogFile.value]) {
     if (!file) {
       continue
     }
     if (!allowed.includes(file.type)) {
-      brandingError.value = 'Images must be PNG, WebP, ICO or SVG.'
+      brandingError.value = 'Images must be PNG, WebP, JPEG, ICO or SVG.'
       return
     }
     if (file.size > 256 * 1024) {
@@ -332,9 +366,11 @@ async function submitBranding() {
     fullFile.value = null
     iconFile.value = null
     faviconFile.value = null
+    ogFile.value = null
     fullPreview.value = ''
     iconPreview.value = ''
     faviconPreview.value = ''
+    ogPreview.value = ''
     await loadBrandingData()
   } catch {
     brandingError.value = 'Could not save the branding.'
@@ -355,6 +391,9 @@ async function clearBrandingForm() {
     fullPreview.value = ''
     iconPreview.value = ''
     faviconPreview.value = ''
+    ogPreview.value = ''
+    siteNameInput.value = ''
+    siteDescriptionInput.value = ''
     brandingStatus.value = 'Custom logo cleared.'
     await loadBrandingData()
   } catch {
@@ -679,10 +718,35 @@ onMounted(() => {
           <section class="border-border bg-card flex flex-col gap-3 rounded-xl border p-4">
             <h2 class="text-sm font-semibold">Instance branding</h2>
             <p class="text-muted-foreground text-xs">
-              Upload a full-width logo, an icon-only logo and a favicon (PNG, WebP, ICO or SVG, up to 256 KiB each).
-              Without an upload the bundled Tributary images show. A one-colour SVG follows the reader's light or dark
-              colour scheme; a raster image is shown unchanged.
+              Upload a full-width logo, an icon-only logo, a favicon and a link-preview image (PNG, WebP, JPEG, ICO
+              or SVG, up to 256 KiB each). Without an upload the bundled images show. A one-colour SVG follows the
+              reader's light or dark colour scheme; a raster image is shown unchanged.
             </p>
+            <div class="flex flex-wrap gap-4">
+              <label class="flex min-w-64 flex-1 flex-col gap-1 text-xs">
+                Site name
+                <input
+                  v-model="siteNameInput"
+                  data-testid="branding-site-name"
+                  type="text"
+                  maxlength="80"
+                  placeholder="Leave empty for the product name"
+                  class="border-input rounded-lg border bg-transparent p-2 text-xs"
+                >
+                <span class="text-muted-foreground">The browser tab and every link preview. Empty restores the default.</span>
+              </label>
+              <label class="flex min-w-64 flex-[2] flex-col gap-1 text-xs">
+                Description
+                <textarea
+                  v-model="siteDescriptionInput"
+                  data-testid="branding-site-description"
+                  maxlength="300"
+                  rows="2"
+                  class="border-input rounded-lg border bg-transparent p-2 text-xs"
+                />
+                <span class="text-muted-foreground">What a search result or a link preview says about the site.</span>
+              </label>
+            </div>
             <div class="flex flex-wrap gap-4">
               <div class="flex flex-col gap-2 text-xs">
                 <label class="flex flex-col gap-1">
@@ -723,6 +787,26 @@ onMounted(() => {
                   class="h-12 w-12 object-contain brightness-0 dark:invert"
                 >
                 <span v-else class="text-muted-foreground">Bundled icon in use.</span>
+              </div>
+              <div class="flex flex-col gap-2 text-xs">
+                <label class="flex flex-col gap-1">
+                  Link preview image
+                  <input
+                    data-testid="branding-og-file"
+                    type="file"
+                    accept="image/png,image/webp,image/jpeg,image/svg+xml"
+                    class="border-input rounded-lg border bg-transparent p-1 text-xs"
+                    @change="selectFile('og', $event)"
+                  >
+                </label>
+                <img
+                  v-if="ogPreview || branding?.ogImage"
+                  data-testid="branding-og-preview"
+                  :src="ogPreview || branding?.ogImage || ''"
+                  alt="Link preview image"
+                  class="h-12 w-24 rounded border object-cover"
+                >
+                <span v-else class="text-muted-foreground">Falls back to the full logo.</span>
               </div>
               <div class="flex flex-col gap-2 text-xs">
                 <label class="flex flex-col gap-1">
