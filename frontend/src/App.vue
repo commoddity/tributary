@@ -208,7 +208,11 @@ async function signOut() {
       </p>
     </main>
 
-    <template v-else>
+    <p v-else-if="view === 'redirect'" class="text-muted-foreground px-3 py-6 text-sm" role="status">
+      Taking you to sign in…
+    </p>
+
+    <template v-else-if="view === 'app'">
       <ChatRuntimeBanner :runtime="chatRuntime" :load-error="runtimeError" />
       <router-view v-slot="{ Component }" class="min-h-0 flex-1">
         <component :is="Component" v-bind="chromeProps" />
