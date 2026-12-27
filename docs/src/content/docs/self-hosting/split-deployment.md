@@ -91,135 +91,35 @@ the truth, so an edit to the seed reaches a running deployment only when an oper
 applies it deliberately. A seed assigns no roles: the first administrator's role is a
 Management API call.
 
-## The tunnel
+## The forwarded database port
 
-The tunnel is one `ssh -R` forward, run as a container on the state host with
-`restart: unless-stopped`, and it forwards **one port**: the database. User HTTP never
-crosses it.
+This page does not define the tunnel. It is part of the host's own networking, and a
+second forward competing for the same port is worse than none. What the deployment
+needs is one property:
 
-```bash
-ssh -N -R <bridge-address>:<port>:localhost:5432 \
-  -o ExitOnForwardFailure=yes \
-  -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
-  <user>@<public-host>
-```
+- **A Postgres port reachable from the edge's containers**, carrying only the database.
 
-Three details decide whether it works:
+Everything else about the forward is the operator's choice: which machine initiates
+it, which client supervises it, and how it restarts. Two consequences of that boundary
+are worth knowing, because they are what break first:
 
-- **Bind the address a container can reach.** A forward listens on the *public host's*
-  namespace, and a container reaches that host through the Docker bridge gateway, not
-  loopback. A socket bound to `127.0.0.1` is unreachable from inside a container. Bind
-  the bridge address explicitly and allow the port from the Docker bridge range only,
-  then check the listener rather than trusting the configuration: `ss -tln` on the
-  public host must show the bridge address, never `0.0.0.0`.
-- **Make a failed forward kill the client.** `ExitOnForwardFailure=yes` turns a forward
-  that cannot bind into a visible restart loop instead of a live process with a dead
-  tunnel. Server-side `ClientAliveInterval` and `ClientAliveCountMax` expire the stale
-  sessions a reboot leaves behind, which otherwise hold the port and block the new
-  forward.
-- **`GatewayPorts` decides what a forward may bind.** With the OpenSSH default
-  (`no`), `-R` binds loopback on the far side and the container cannot reach it; with
-  `clientspecified`, the client chooses and can name the bridge address. That is a host
-  sshd setting, so it is an operator change, not part of a deploy.
+- **The listener must be reachable from a container, not just from the host.** A
+  forward created on the far side listens in that host's network namespace, and a
+  container reaches the host through the Docker bridge gateway rather than loopback.
+  A socket bound to `127.0.0.1` there is invisible to the API. Bind an address the
+  bridge can reach, allow the port from the bridge range only, and confirm with
+  `ss -tln` on that host rather than trusting the configuration.
+- **A failed forward must kill the client.** A forward that cannot bind leaves the SSH
+  process alive with a dead tunnel, which looks identical to a healthy process. Set
+  `ExitOnForwardFailure=yes` so it becomes a visible restart, and server-side
+  `ClientAliveInterval` so the stale sessions a reboot leaves behind expire instead of
+  holding the port.
 
-## The edge takes no writes
+The connection string is the same either way: the API's `TRIBUTARY_DB__URL` points at
+the forwarded port, and `sslmode=disable` is correct because the transport is already
+encrypted. Verified TLS to a forwarded port fails on the certificate's hostname, so do
+not "fix" the missing TLS.
 
-The ingest side owns the only write route. The edge turns both off in its config
-file, so the route does not exist there at all:
-
-```yaml
-ingest:
-  accept_writes: false
-
-mcp:
-  accept_reads: false
-```
-
-Both keys are file-only, like every other non-secret setting: an environment
-variable cannot turn a write route back on in a process that was started without
-one. A token carrying `ingest:write` then has nothing to call on the public
-instance, which is a smaller surface than a route that parses a body and refuses
-it.
-
-## The tunnel service, and what each setting prevents
-
-`docker/deploy/tunnel.compose.yaml` runs the forward as a container on the state
-host, under the `tunnel` profile. The image's entrypoint already passes
-`ExitOnForwardFailure=yes` and the server-alive options, so the compose file
-supplies the addresses and the key rather than the flags.
-
-Its health check (`docker/deploy/healthcheck-tunnel.sh`) reports three states
-rather than one, because "the ssh process is alive" and "the forward is bound"
-are different facts and only the second one is useful:
-
-| Exit | State | What it means |
-| --- | --- | --- |
-| 0 | client running, port bound | the far side can reach the database |
-| 2 | no client process | the container should restart; read its log |
-| 3 | client running, port not bound | a stale far-side session holds the port, or `GatewayPorts` refused the address |
-
-A check that only looks for the process reports success for a dead tunnel, which
-is the failure worth catching.
-
-## Operator steps for the far side
-
-Run these once on the public host. They are not part of a deploy, and the sshd
-change needs a deliberate decision: it affects every forward the machine accepts.
-
-1. **Let a forward choose its bind address.** In the host's `sshd_config`:
-
-   ```text
-   GatewayPorts clientspecified
-   ClientAliveInterval 30
-   ClientAliveCountMax 3
-   ```
-
-   Success: `sshd -T | grep -E 'gatewayports|clientalive'` reports
-   `gatewayports clientspecified` and the two client-alive values, after a reload.
-
-2. **Allow the forwarded port from the Docker bridge only.**
-
-   ```bash
-   sudo ufw allow from 172.16.0.0/12 to any port <tunnel-port> proto tcp
-   ```
-
-   Success: `sudo ufw status numbered` shows the rule scoped to `172.16.0.0/12`,
-   not `Anywhere`.
-
-3. **Confirm the bind address the tunnel should use.**
-
-   ```bash
-   ip -4 addr show docker0 | grep inet
-   ```
-
-   Success: one address in the bridge range. That address is `TUNNEL_BIND_IP` in
-   the untracked `tunnel.env`.
-
-4. **Start the tunnel on the state host, then check the listener on the far side.**
-
-   ```bash
-   docker compose -f tunnel.compose.yaml --env-file tunnel.env --profile tunnel up -d
-   ssh <user>@<public-host> 'ss -tln | grep <tunnel-port>'
-   ```
-
-   Success: the listener line names the bridge address, never `0.0.0.0`.
-
-5. **Prove the container's own view.** Its health check should report state 0:
-
-   ```bash
-   docker inspect --format '{{.State.Health.Status}}' <tunnel-container>
-   ```
-
-   Success: `healthy`.
-
-### After a reboot, when the forward will not bind
-
-A reboot kills the state host's client but the far side's sshd may not notice,
-and the stale session keeps holding the port. The new forward then exits with
-`remote port forwarding failed`, which the restart policy turns into a visible
-loop rather than a silent failure. Expire the stale session on the far side
-rather than killing processes by guesswork: with `ClientAliveInterval` set, sshd
-drops it within the configured window, and the tunnel's next restart succeeds.
 
 ## Size the containers to the host
 
@@ -273,9 +173,9 @@ that serves every other site on the machine.
       `X-Forwarded-For`, which is what `trust_proxy_headers` reads.
 - [ ] The auth server's console host (its `system_host`) is **not** routed publicly; reach
       it over an SSH local forward when you need it.
-- [ ] The firewall allows the forwarded database port from the Docker bridge range only.
-- [ ] The host sshd has `GatewayPorts clientspecified` and client-alive settings, and the
-      listener address has been checked with `ss -tln`.
+- [ ] The database port is reachable from this host's containers, and the firewall
+      allows it from the Docker bridge range only.
+- [ ] The forward's listener address has been checked with `ss -tln` rather than assumed.
 - [ ] A swap file exists, and `docker info` reports the log driver the compose file sets.
 
 ## What this shape costs
