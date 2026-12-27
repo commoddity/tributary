@@ -1,6 +1,6 @@
 # T116 — Set the site favicon from the admin panel
 
-**Status**: Planned
+**Status**: ✅
 **Feature**: F08
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T50
@@ -25,6 +25,7 @@ wordmark on its dark panel without a second upload.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-27 | created | — | Pending | stub from the live-instance follow-ups | |
 | 2026-12-27 | planned | Pending | Planned | execution plan filled on v0b-F08-T116-admin-favicon | |
+| 2026-12-27 | complete | Planned | ✅ | favicon stored, served and set from the panel; `make verify` green | |
 
 ## Requirements
 
@@ -123,5 +124,5 @@ Invariants:
 
 | S | Subject | SHA |
 | - | ------- | --- |
-| S1 | V0B F08 T116 S1 Store and serve a favicon that follows the colour scheme. | — |
-| S2 | V0B F08 T116 S2 Set the favicon from the admin panel. | — |
+| S1 | V0B F08 T116 S1 Store and serve a favicon that follows the colour scheme. | 7ea54e96 |
+| S2 | V0B F08 T116 S2 Set the favicon from the admin panel. | d1c974a2 |

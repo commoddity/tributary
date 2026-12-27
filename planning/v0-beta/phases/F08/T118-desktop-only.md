@@ -1,6 +1,6 @@
 # T118 — Show a desktop-only notice on a phone
 
-**Status**: Planned
+**Status**: ✅
 **Feature**: F08
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T116
@@ -24,6 +24,7 @@ a frame of the desktop layout and a desktop never renders the notice.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-27 | created | — | Pending | stub from the live-instance follow-ups | |
 | 2026-12-27 | planned | Pending | Planned | execution plan filled on v0b-F08-T118-desktop-only | |
+| 2026-12-27 | complete | Planned | ✅ | pointer and width decide before any fetch; `make verify` green | |
 
 ## Requirements
 
@@ -124,3 +125,4 @@ Invariants:
 | S | Subject | SHA |
 | - | ------- | --- |
 | S1 | V0B F08 T118 S1 Decide a phone from its pointer and its width. | e1383cb8 |
+| S2 | V0B F08 T118 S2 Record the desktop-only slice. | 1bc57fd9 |

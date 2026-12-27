@@ -1,6 +1,6 @@
 # T119 — Limit sign-in attempts at the ingress
 
-**Status**: Planned
+**Status**: ✅
 **Feature**: F08
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T50
@@ -27,6 +27,7 @@ second is documented and turned on in the same operator step.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-27 | created | — | Pending | stub from the live-instance follow-ups | |
 | 2026-12-27 | planned | Pending | Planned | execution plan filled on v0b-F08-T119-ingress-limits | |
+| 2026-12-27 | complete | Planned | ✅ | tracked includes, parse test, two-layer docs; the reload is the operator's step | |
 
 ## Requirements
 
@@ -139,4 +140,4 @@ Invariants:
 | S | Subject | SHA |
 | - | ------- | --- |
 | S1 | V0B F08 T119 S1 Limit sign-in attempts at the ingress. | e38601f2 |
-| S2 | V0B F08 T119 S2 Document the two layers that stop a sign-in flood. | — |
+| S2 | V0B F08 T119 S2 Document the two layers that stop a sign-in flood. | 2e47f1a6 |

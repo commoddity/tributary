@@ -99,10 +99,10 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | T53 | F08 | [Run the scheduled ingest on the home backend only](./F08/T53-home-scheduled-ingest.md) | ✅ | T115 | T54 | L6 | Home-only schedule; `tributary serve` stays no-fetch |
 | T54 | F08 | [Back up and non-destructively verify the home databases](./F08/T54-db-backup-verify.md) | ✅ | T53 | T55 | L6 | Both databases plus the auth master key, throwaway restore verify |
 | T55 | F08 | [F08 proof](./F08/T55-f07-proof.md) | Pending | T54 | T90 | L8 | HTTPS sign-in, corpus calls over tunnel, restart, restore, VPS pprof |
-| T116 | F08 | [Set the site favicon from the admin panel](./F08/T116-admin-favicon.md) | InProgress | T50 | T117 | L7 | Stored favicon, bundled default, one-colour SVG recoloured for light and dark chrome |
-| T117 | F08 | [Give the auth pages the instance's dark branding](./F08/T117-auth-branding.md) | Planned | T116 | T118 | L6 | Tracked branding document plus an idempotent Management API applier, proven offline |
-| T118 | F08 | [Show a desktop-only notice on a phone](./F08/T118-desktop-only.md) | Planned | T116 | T119 | L7 | Pointer and width decide before any fetch; the app is unchanged on a narrow desktop |
-| T119 | F08 | [Limit sign-in attempts at the ingress](./F08/T119-ingress-limits.md) | Planned | T50 | — | L3 | Tracked nginx includes, a parse test, and the auth server's own brute-force layer documented |
+| T116 | F08 | [Set the site favicon from the admin panel](./F08/T116-admin-favicon.md) | ✅ | T50 | T117 | L7 | Stored favicon, bundled default, one-colour SVG recoloured for light and dark chrome |
+| T117 | F08 | [Give the auth pages the instance's dark branding](./F08/T117-auth-branding.md) | ✅ | T116 | T118 | L6 | Tracked branding document plus an idempotent Management API applier, proven offline |
+| T118 | F08 | [Show a desktop-only notice on a phone](./F08/T118-desktop-only.md) | ✅ | T116 | T119 | L7 | Pointer and width decide before any fetch; the app is unchanged on a narrow desktop |
+| T119 | F08 | [Limit sign-in attempts at the ingress](./F08/T119-ingress-limits.md) | ✅ | T50 | — | L3 | Tracked nginx includes, a parse test, and the auth server's own brute-force layer documented |
 | T56 | F10 | [Beta-feedback config flag and beta-tester permission](./F10/T56-beta-feedback-flag-permission.md) | Pending | T49 | T57 | L3 | File-only `beta.feedback`; new `beta:feedback` permission (auth change, explicit yes) |
 | T57 | F10 | [Beta-feedback schema and versioned bad-reason lookup](./F10/T57-feedback-schema-lookup.md) | Pending | T56 | T58 | L3 | Feedback root snapshot, typed survey rows, citation ratings, seeded category lookup |
 | T58 | F10 | [Done snapshot and feedback-submission API](./F10/T58-snapshot-submission-api.md) | Pending | T57 | T59 | L5 | Frozen full-conversation snapshot, unavailable flags, immutable submit guarded by flag+permission |

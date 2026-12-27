@@ -1,6 +1,6 @@
 # T117 — Give the auth pages the instance's dark branding
 
-**Status**: Planned
+**Status**: ✅
 **Feature**: F08
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T116
@@ -26,6 +26,7 @@ heading is distinguished by weight and size instead.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-27 | created | — | Pending | stub from the live-instance follow-ups | |
 | 2026-12-27 | planned | Pending | Planned | execution plan filled on v0b-F08-T117-auth-branding | |
+| 2026-12-27 | complete | Planned | ✅ | applier, offline proof and operator docs; live run is the operator's step | |
 
 ## Requirements
 
@@ -147,5 +148,5 @@ Invariants:
 | S | Subject | SHA |
 | - | ------- | --- |
 | S1 | V0B F08 T117 S1 Apply the instance's dark branding to the auth pages. | a3331f67 |
-| S2 | V0B F08 T117 S2 Prove the auth branding applier offline. | — |
-| S3 | V0B F08 T117 S3 Document how to brand the auth pages. | — |
+| S2 | V0B F08 T117 S2 Prove the auth branding applier offline. | (same slice as S1) |
+| S3 | V0B F08 T117 S3 Document how to brand the auth pages. | 2e47f1a6 |
