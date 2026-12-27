@@ -36,6 +36,8 @@ var wantRoutes = map[string]string{
 	"GET /v1/usage/me":                        string(auth.ChatUse),
 	"GET /v1/branding/logo":                   "public",
 	"GET /v1/branding/favicon":                "public",
+	"GET /v1/branding/meta":                   "public",
+	"GET /v1/branding/og-image":               "public",
 	"PUT /v1/admin/branding/logo":             string(auth.AdminManage),
 	"DELETE /v1/admin/branding/logo":          string(auth.AdminManage),
 	"POST /v1/research/{id}/clarify":          string(auth.ResearchRun),

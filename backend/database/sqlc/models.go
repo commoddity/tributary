@@ -129,6 +129,10 @@ type InstanceBranding struct {
 	UpdatedAt          pgtype.Timestamptz
 	FaviconLogo        []byte
 	FaviconContentType pgtype.Text
+	SiteName           string
+	SiteDescription    string
+	OgImage            []byte
+	OgContentType      pgtype.Text
 }
 
 type Message struct {

@@ -23,7 +23,8 @@ func (q *Queries) DeleteInstanceBranding(ctx context.Context) error {
 
 const getInstanceBranding = `-- name: GetInstanceBranding :one
 SELECT id, full_logo, full_content_type, icon_logo, icon_content_type,
-       favicon_logo, favicon_content_type, updated_at
+       favicon_logo, favicon_content_type, site_name, site_description,
+       og_image, og_content_type, updated_at
 FROM instance_branding
 WHERE id = 1
 `
@@ -36,6 +37,10 @@ type GetInstanceBrandingRow struct {
 	IconContentType    string
 	FaviconLogo        []byte
 	FaviconContentType pgtype.Text
+	SiteName           string
+	SiteDescription    string
+	OgImage            []byte
+	OgContentType      pgtype.Text
 	UpdatedAt          pgtype.Timestamptz
 }
 
@@ -50,6 +55,10 @@ func (q *Queries) GetInstanceBranding(ctx context.Context) (GetInstanceBrandingR
 		&i.IconContentType,
 		&i.FaviconLogo,
 		&i.FaviconContentType,
+		&i.SiteName,
+		&i.SiteDescription,
+		&i.OgImage,
+		&i.OgContentType,
 		&i.UpdatedAt,
 	)
 	return i, err
@@ -58,11 +67,14 @@ func (q *Queries) GetInstanceBranding(ctx context.Context) (GetInstanceBrandingR
 const upsertInstanceBranding = `-- name: UpsertInstanceBranding :exec
 INSERT INTO instance_branding (
   id, full_logo, full_content_type, icon_logo, icon_content_type,
-  favicon_logo, favicon_content_type, updated_at
+  favicon_logo, favicon_content_type, site_name, site_description,
+  og_image, og_content_type, updated_at
 ) VALUES (
   1, $1, $2,
   $3, $4,
-  $5, $6, now()
+  $5, $6,
+  $7, $8,
+  $9, $10, now()
 )
 ON CONFLICT (id) DO UPDATE SET
   full_logo = EXCLUDED.full_logo,
@@ -71,6 +83,10 @@ ON CONFLICT (id) DO UPDATE SET
   icon_content_type = EXCLUDED.icon_content_type,
   favicon_logo = EXCLUDED.favicon_logo,
   favicon_content_type = EXCLUDED.favicon_content_type,
+  site_name = EXCLUDED.site_name,
+  site_description = EXCLUDED.site_description,
+  og_image = EXCLUDED.og_image,
+  og_content_type = EXCLUDED.og_content_type,
   updated_at = now()
 `
 
@@ -81,6 +97,10 @@ type UpsertInstanceBrandingParams struct {
 	IconContentType    string
 	FaviconLogo        []byte
 	FaviconContentType pgtype.Text
+	SiteName           string
+	SiteDescription    string
+	OgImage            []byte
+	OgContentType      pgtype.Text
 }
 
 func (q *Queries) UpsertInstanceBranding(ctx context.Context, arg UpsertInstanceBrandingParams) error {
@@ -91,6 +111,10 @@ func (q *Queries) UpsertInstanceBranding(ctx context.Context, arg UpsertInstance
 		arg.IconContentType,
 		arg.FaviconLogo,
 		arg.FaviconContentType,
+		arg.SiteName,
+		arg.SiteDescription,
+		arg.OgImage,
+		arg.OgContentType,
 	)
 	return err
 }
