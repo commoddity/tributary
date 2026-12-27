@@ -16,13 +16,19 @@ sufficient, and a review round's `gaps` actually trigger a targeted harvest. Tod
 `DefaultHarvest()` runs each sub-question for `MaxToolCalls = 3` turns regardless
 of what was found, and `DefaultReviewCaps()` / `research.gap_round_cap` default to
 0, so the already-implemented `Reviewing → Harvesting` path (`reasonReviewGaps`,
-`TargetedHarvest`) never fires unless an operator raises the cap.
+`TargetedHarvest`) never fires unless an operator raises the cap. A later
+literature-review run confirmed that path stayed dead: the reviewer named gaps,
+including missing evidence from a self-described cohort the question asked about,
+and the job went `reviewing → writing → done` with spend well under budget. A
+sub-question that asks what a named group held is not answered by a passage that
+only reports another author's view of that group.
 
 ## Status History
 
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-25 | created | — | Pending | stub from the confirmed F12 intent | |
+| 2026-12-27 | amended | Pending | Pending | later run: gap rounds stayed off; reported-speech passages do not make a named-group sub-question sufficient | |
 
 ## Requirements
 
@@ -39,7 +45,14 @@ of what was found, and `DefaultReviewCaps()` / `research.gap_round_cap` default 
       deterministic check, so a sub-question with thin evidence (e.g. one kept
       passage below a threshold) may use one extra bounded turn or be marked
       thin/unanswered for the report. The `MaxToolCalls` ceiling remains the hard
-      bound and scoped sub-questions keep their existing cap.
+      bound and scoped sub-questions keep their existing cap. Do not raise the
+      default `MaxToolCalls` in this task; decision 2 measures that by eval first.
+- [ ] A sub-question whose text asks what a named group, tradition or cohort held
+      is not sufficient when every kept passage only reports another author's
+      view. The sufficiency signal stays false, the extra bounded turn may run,
+      and the report may mark the sub-question thin. The check is domain-agnostic:
+      it looks at reported-speech wording and the sub-question, not at a stored
+      list of groups.
 - [ ] The sufficiency signal is additive to stored outcomes (e.g. a harvest
       finish reason/flag) without breaking existing replay fixtures; a sub-question
       already finished for the same text is still skipped on resume.
@@ -49,6 +62,8 @@ of what was found, and `DefaultReviewCaps()` / `research.gap_round_cap` default 
       `gap_round_cap` is positive and stops when it is 0; a thin first turn adds
       one bounded follow-up turn (never exceeding `MaxToolCalls`); budget
       exhaustion stops gap rounds; the full review-gap loop still terminates.
+      A named-group sub-question whose only kept quote is reported speech stays
+      insufficient and may take the extra bounded turn.
 
 ## Verification
 

@@ -13,28 +13,38 @@
 
 Path: after harvest completes and before the writer runs, the reader sees the
 harvested evidence coverage per sub-question (sub-question text, evidence count,
-kept passages, unanswered list, review gaps) and can approve writing, stop and
-re-harvest, or edit the plan. Today the only human gate is plan approval; a thin
-harvest is never shown before writing.
+kept passages, kept quotes, harvest notes, unanswered list, review gaps) and can
+approve writing, stop and re-harvest, or edit the plan. Today the only human gate
+is plan approval; a thin harvest is never shown before writing. A later
+literature-review run would have shown healthy coverage counts while a harvest
+note had already cast a commentary as the opposing side of a pair the passages
+did not oppose. Counts alone are not enough. The checkpoint stays default
+`false` and follow-ups still skip it, matching decision 8.
 
 ## Status History
 
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-25 | created | — | Pending | stub from the confirmed F12 intent | |
+| 2026-12-27 | amended | Pending | Pending | later run: coverage counts looked healthy while harvest notes framed a commentary as the other side; default stays false per decision 8 | |
 
 ## Requirements
 
 - [ ] A configurable post-harvest checkpoint (`research.post_harvest_checkpoint`
-      or similar, default on; off restores auto-progress to writing) pauses the
-      job after harvest before writing, reusing `awaiting_review` with an additive
-      phase marker (plan approval vs. post-harvest evidence review) so existing
-      approve/stop/edit transitions and clients stay intact.
+      or similar, default `false` per decision 8; off restores auto-progress to
+      writing) pauses the job after harvest before writing, reusing
+      `awaiting_review` with an additive phase marker (plan approval vs.
+      post-harvest evidence review) so existing approve/stop/edit transitions and
+      clients stay intact.
 - [ ] Coverage payload: per sub-question (and plan gap id) the sub-question text,
-      evidence count, chunk/passage previews or titles, answered/unanswered flag,
+      evidence count, chunk/passage previews or titles, kept quotes, harvest
+      notes, answered/unanswered flag, sufficiency flag from T91 when present,
       and any review gaps; built from existing evidence/harvest tables and
       coverage helpers; exposed on the job view (additive field) and via SSE
-      progress.
+      progress. A harvest note that casts a commentary as the opposing side is
+      visible on this card.
+- [ ] Follow-ups and simple retrieval skip this gate, matching decision 8. This
+      task does not add a follow-up plan-approval pause.
 - [ ] Frontend: the research flow renders the post-harvest checkpoint card inside
       the existing plan/approval surface showing the coverage table and the
       actions Approve and write / Stop and edit plan (re-harvest after edits or
@@ -48,8 +58,9 @@ harvest is never shown before writing.
       coverage card and actions; unit tests for the state transition (pause,
       approve, stop, checkpoint off).
 - [ ] Tests: a job after harvest with the checkpoint on stops before the write
-      model call; approve writes; checkpoint off writes immediately; coverage
-      counts match stored evidence; unanswered sub-questions appear.
+      model call; approve writes; checkpoint off (the default) writes immediately;
+      coverage counts match stored evidence; unanswered sub-questions appear;
+      kept quotes and harvest notes appear on the coverage payload.
 
 ## Verification
 
