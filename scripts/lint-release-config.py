@@ -242,7 +242,9 @@ def check_release_artifacts(text: str, rel_jobs: dict[str, list[str]]) -> list[s
                     "type=raw,value=latest", "type=sha,prefix=sha-"):
             if tag not in body:
                 findings.append(f"release.yml: the images job must configure the tag {tag}")
-        if "linux/amd64,linux/arm64" not in body:
+        # A single multi-platform build or a per-architecture matrix both ship two
+        # architectures; what matters is that neither is silently dropped.
+        if not ("linux/amd64" in body and "linux/arm64" in body):
             findings.append("release.yml: the images job must build linux/amd64 and linux/arm64")
         if "docker/login-action" not in body:
             findings.append("release.yml: the images job must log in to ghcr.io")
@@ -540,6 +542,24 @@ jobs:
       - run: gh release edit "$TAG" --notes "sha256:abc"
 """
     cases.append(("accept a valid release workflow", check_release_workflow(accept_release), 0))
+    # A per-architecture matrix passes by naming both platforms somewhere, and a
+    # release that quietly dropped arm64 is still refused.
+    cases.append((
+        "accept a per-architecture image matrix",
+        check_release_workflow(accept_release.replace(
+            "platforms: linux/amd64,linux/arm64",
+            "platforms: ${{ matrix.arch.platform }}",
+        ).replace(
+            "          images: ghcr.io/commoddity/tributary",
+            "          images: ghcr.io/commoddity/tributary\n            arch:\n              - platform: linux/amd64\n              - platform: linux/arm64",
+        )),
+        0,
+    ))
+    cases.append((
+        "reject an images job that dropped arm64",
+        check_release_workflow(accept_release.replace("linux/amd64,linux/arm64", "linux/amd64")),
+        1,
+    ))
     cases.append(("reject a missing version job", check_release_workflow("on:\n  push:\n    branches: [main]\npermissions:\n  contents: read\njobs:\n  other:\n"), 1))
     case_files = {
         ".github/release/package.json": json.dumps({
