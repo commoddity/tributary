@@ -106,3 +106,9 @@ Invariants:
 ### Out of scope
 - Running the schedule for real.
 - A second import source.
+
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S1 | V0B F08 T53 S1 Record the scheduled ingest plan. | adf3352b |
