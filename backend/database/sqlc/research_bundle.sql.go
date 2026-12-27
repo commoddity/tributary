@@ -14,30 +14,31 @@ import (
 const listConversationResearchJobs = `-- name: ListConversationResearchJobs :many
 SELECT id, owner_subject, question, state, method, plan, plan_revision, error,
   budget_usd, spend_usd, review_rounds, evidence_count, follow_up_of,
-  focus_works, focus_only, created_at, updated_at
+  focus_works, focus_only, fallback_pinned, created_at, updated_at
 FROM research_jobs
 WHERE conversation_id = $1
 ORDER BY created_at, id
 `
 
 type ListConversationResearchJobsRow struct {
-	ID            pgtype.UUID
-	OwnerSubject  string
-	Question      string
-	State         string
-	Method        string
-	Plan          []byte
-	PlanRevision  int32
-	Error         string
-	BudgetUsd     pgtype.Numeric
-	SpendUsd      pgtype.Numeric
-	ReviewRounds  int32
-	EvidenceCount int32
-	FollowUpOf    pgtype.UUID
-	FocusWorks    []string
-	FocusOnly     bool
-	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
+	ID             pgtype.UUID
+	OwnerSubject   string
+	Question       string
+	State          string
+	Method         string
+	Plan           []byte
+	PlanRevision   int32
+	Error          string
+	BudgetUsd      pgtype.Numeric
+	SpendUsd       pgtype.Numeric
+	ReviewRounds   int32
+	EvidenceCount  int32
+	FollowUpOf     pgtype.UUID
+	FocusWorks     []string
+	FocusOnly      bool
+	FallbackPinned bool
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
 }
 
 func (q *Queries) ListConversationResearchJobs(ctx context.Context, conversationID pgtype.UUID) ([]ListConversationResearchJobsRow, error) {
@@ -65,6 +66,7 @@ func (q *Queries) ListConversationResearchJobs(ctx context.Context, conversation
 			&i.FollowUpOf,
 			&i.FocusWorks,
 			&i.FocusOnly,
+			&i.FallbackPinned,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {

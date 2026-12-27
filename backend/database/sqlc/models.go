@@ -253,6 +253,7 @@ type ResearchJob struct {
 	PublishedBefore   pgtype.Timestamptz
 	RangeStated       bool
 	NewsMode          string
+	FallbackPinned    bool
 }
 
 type ResearchReport struct {

@@ -1493,6 +1493,9 @@ func (s *Service) UpdatePlan(ctx context.Context, owner string, id uuid.UUID, re
 	if job.Owner != owner {
 		return View{}, ErrNotFound
 	}
+	hold := fallbackHoldFor(job)
+	ctx = model.WithFallbackHold(ctx, hold)
+	defer s.Engine.persistFallbackHold(context.WithoutCancel(ctx), job, hold)
 	var stored Plan
 	if len(job.Plan) > 0 {
 		if err := json.Unmarshal(job.Plan, &stored); err != nil {
@@ -1576,6 +1579,9 @@ func (s *Service) EditPlan(ctx context.Context, owner string, id uuid.UUID, inst
 	if job.Owner != owner {
 		return View{}, "", ErrNotFound
 	}
+	hold := fallbackHoldFor(job)
+	ctx = model.WithFallbackHold(ctx, hold)
+	defer s.Engine.persistFallbackHold(context.WithoutCancel(ctx), job, hold)
 	if job.State != string(AwaitingReview) {
 		return View{}, "", store.ErrWrongState
 	}

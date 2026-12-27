@@ -1,7 +1,7 @@
 -- name: ListConversationResearchJobs :many
 SELECT id, owner_subject, question, state, method, plan, plan_revision, error,
   budget_usd, spend_usd, review_rounds, evidence_count, follow_up_of,
-  focus_works, focus_only, created_at, updated_at
+  focus_works, focus_only, fallback_pinned, created_at, updated_at
 FROM research_jobs
 WHERE conversation_id = sqlc.arg(conversation_id)
 ORDER BY created_at, id;

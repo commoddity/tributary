@@ -60,6 +60,7 @@ type Backend interface {
 	Finish(ctx context.Context, worker string, id uuid.UUID, from string, fin store.ResearchFinish) error
 	Approve(ctx context.Context, id uuid.UUID, actor string) error
 	SetScope(ctx context.Context, id uuid.UUID, scope store.JobScope) error
+	SetFallbackPinned(ctx context.Context, id uuid.UUID, pinned bool) error
 	Cancel(ctx context.Context, id uuid.UUID, actor string) error
 	Get(ctx context.Context, id uuid.UUID) (store.ResearchJob, error)
 	Effects(ctx context.Context, id uuid.UUID) (int, error)
@@ -107,6 +108,9 @@ func (b StoreBackend) Stop(ctx context.Context, id uuid.UUID, actor string) erro
 }
 func (b StoreBackend) SetScope(ctx context.Context, id uuid.UUID, scope store.JobScope) error {
 	return b.Store.SetResearchScope(ctx, id, scope)
+}
+func (b StoreBackend) SetFallbackPinned(ctx context.Context, id uuid.UUID, pinned bool) error {
+	return b.Store.SetResearchFallbackPinned(ctx, id, pinned)
 }
 func (b StoreBackend) Get(ctx context.Context, id uuid.UUID) (store.ResearchJob, error) {
 	return b.Store.GetResearchJob(ctx, id)
@@ -246,9 +250,12 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 	if !model.IsSubjectless(stepCtx) && !IsEvalOwner(job.Owner) {
 		stepCtx = model.WithSubject(stepCtx, job.Owner)
 	}
+	hold := fallbackHoldFor(job)
+	stepCtx = model.WithFallbackHold(stepCtx, hold)
 	result, err := step(usage.WithRecorder(stepCtx, calls), job)
 	stopHeartbeat()
 	clean := context.WithoutCancel(ctx)
+	e.persistFallbackHold(clean, job, hold)
 	if err == nil {
 		result.SpendDelta += e.costOf(calls.Records())
 	}
@@ -399,6 +406,19 @@ func (e *Engine) trackActive(id uuid.UUID, cancel context.CancelFunc) {
 	}
 	e.active[id] = &activeStep{cancel: cancel}
 	e.mu.Unlock()
+}
+
+func fallbackHoldFor(job store.ResearchJob) *model.FallbackHold {
+	return &model.FallbackHold{Question: job.Question, Pinned: job.FallbackPinned}
+}
+
+func (e *Engine) persistFallbackHold(ctx context.Context, job store.ResearchJob, hold *model.FallbackHold) {
+	if hold == nil || !hold.IsPinned() || job.FallbackPinned {
+		return
+	}
+	if err := e.Backend.SetFallbackPinned(ctx, job.ID, true); err != nil && e.Log != nil {
+		e.Log.Warn("research_job", "outcome", "failure", "operation", "fallback_pin", "job_id", job.ID.String())
+	}
 }
 
 func (e *Engine) untrackActive(id uuid.UUID) {

@@ -144,6 +144,7 @@ type BundleJob struct {
 	Method         string            `json:"method"`
 	FocusWorks     []string          `json:"focus_works,omitempty"`
 	FocusOnly      bool              `json:"focus_only,omitempty"`
+	FallbackPinned bool              `json:"fallback_pinned,omitempty"`
 	PlanRevision   int               `json:"plan_revision"`
 	BudgetUSD      float64           `json:"budget_usd"`
 	SpendUSD       float64           `json:"spend_usd"`
@@ -407,7 +408,7 @@ func (s *Service) DebugJobBundle(ctx context.Context, jobID uuid.UUID) (Bundle, 
 func bundleJob(ctx context.Context, db DebugStore, job store.ResearchJob) (BundleJob, error) {
 	out := BundleJob{
 		ID: job.ID, Question: job.Question, State: job.State, Method: job.Method,
-		FocusWorks: job.FocusWorks, FocusOnly: job.FocusOnly,
+		FocusWorks: job.FocusWorks, FocusOnly: job.FocusOnly, FallbackPinned: job.FallbackPinned,
 		PlanRevision: job.PlanRevision, BudgetUSD: job.BudgetUSD, SpendUSD: job.SpendUSD,
 		Error: job.Error, Plan: json.RawMessage(job.Plan),
 	}

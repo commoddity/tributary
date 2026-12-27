@@ -100,6 +100,7 @@ func (s *Store) ConversationResearchJobs(ctx context.Context, conversationID uui
 		job.FollowUpOf = parentJobOf(row.FollowUpOf)
 		job.FocusWorks = row.FocusWorks
 		job.FocusOnly = row.FocusOnly
+		job.FallbackPinned = row.FallbackPinned
 		out[i] = job
 	}
 	return out, nil

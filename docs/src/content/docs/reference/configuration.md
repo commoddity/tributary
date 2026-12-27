@@ -277,7 +277,7 @@ Signed-in generation (chat, clarify, research) on a `deepseek` hop uses the sign
 
 ### A fallback for a refused answer
 
-A model that declines ("I am sorry, I cannot answer that question") is treated as a failed hop, and the chain moves to the next entry. A hop with no API key is skipped, so a chain works unchanged until the fallback's key is set.
+A model that declines ("I am sorry, I cannot answer that question"), or that finishes with `blocked` or `content_filter`, is treated as a failed hop, and the chain moves to the next entry. A hop with no API key is skipped, so a chain works unchanged until the fallback's key is set. After that kind of refusal, later calls on the same research job start on the fallback hop while the prompt still carries the question's distinctive terms. A network error on the primary hop does not pin the job.
 
 **The fallback must be a different model family.** Censorship is in the weights, not the serving host: on the same refused prompt, DeepInfra's copy of `deepseek-ai/DeepSeek-V4-Pro` declined identically to DeepSeek direct, and `Qwen/Qwen3-Max` returned `data_inspection_failed`. A same-family fallback therefore refuses too.
 
