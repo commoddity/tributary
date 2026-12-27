@@ -125,7 +125,7 @@ func (q *Queries) ListResearchEvents(ctx context.Context, jobID pgtype.UUID) ([]
 
 const listResearchReports = `-- name: ListResearchReports :many
 SELECT revision, summary, sections, synthesis, contradictions, open_questions,
-  sources, markdown, partial, prompt_write, prompt_review, created_at
+  sources, markdown, partial, prompt_write, prompt_review, search_trail, created_at
 FROM research_reports
 WHERE job_id = $1
 ORDER BY revision
@@ -143,6 +143,7 @@ type ListResearchReportsRow struct {
 	Partial        bool
 	PromptWrite    string
 	PromptReview   string
+	SearchTrail    []byte
 	CreatedAt      pgtype.Timestamptz
 }
 
@@ -167,6 +168,7 @@ func (q *Queries) ListResearchReports(ctx context.Context, jobID pgtype.UUID) ([
 			&i.Partial,
 			&i.PromptWrite,
 			&i.PromptReview,
+			&i.SearchTrail,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err

@@ -461,4 +461,18 @@ func TestTheSearchTrailRoundTripsThroughTheReport(t *testing.T) {
 	if got.SearchTrail[1].Source != "retry" || got.SearchTrail[1].Kept != 1 {
 		t.Fatalf("second entry = %+v", got.SearchTrail[1])
 	}
+
+	revisions, err := st.ReportRevisions(ctx, job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(revisions) != 1 {
+		t.Fatalf("revisions = %d, want 1", len(revisions))
+	}
+	if len(revisions[0].Report.SearchTrail) != 2 {
+		t.Fatalf("revision trail = %+v, want the two entries the report stored", revisions[0].Report.SearchTrail)
+	}
+	if revisions[0].Report.SearchTrail[0].Query != "framing effects on belief" {
+		t.Fatalf("revision first query = %q", revisions[0].Report.SearchTrail[0].Query)
+	}
 }

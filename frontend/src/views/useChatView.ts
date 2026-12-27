@@ -682,6 +682,7 @@ export function useChatView(props: ChatViewProps) {
     researchState,
     submittedMethod,
     researchReviewRounds,
+    researchStartedAt,
     clearReportFinishing,
     suppressExistingTurnReveals,
     setLoadingThread,

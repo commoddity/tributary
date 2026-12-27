@@ -3,10 +3,12 @@ title: Debug export
 description: Export one conversation's whole research run as a JSON file. Administrators only.
 ---
 
-A research run keeps the evidence it used and the report it wrote. It also
-keeps the queries that found the evidence, the candidate window each query
-returned, and the answers the shortlist gave. When a run goes wrong those are
-the records that say why, so this page describes the route that exports them.
+A research run keeps the evidence it used and the report it wrote. A method
+that plans and harvests also keeps the queries that found the evidence, the
+candidate window each query returned, and the answers the shortlist gave.
+`simple-retrieval` records the queries it ran on the report's search trail and
+writes no harvest trace. When a run goes wrong those are the records that say
+why, so this page describes the route that exports them.
 
 This is an operations tool for an administrator. A beta tester does not
 download a JSON dump: the instance records the run in the database against
@@ -14,9 +16,11 @@ the tester's user id.
 
 ## Who can export
 
-Every research step writes its prompts, queries and answers to the
-`research_trace` table. `GET /v1/conversations/{id}/debug.json` is served only
-to a caller holding `admin:manage`. Any other token answers 403.
+A planning, harvest, write or review step writes its prompts, queries and
+answers to the `research_trace` table. A `simple-retrieval` job writes no
+trace rows; its queries, hit counts and kept counts live on
+`jobs[].reports[].report.search_trail`. `GET /v1/conversations/{id}/debug.json`
+is served only to a caller holding `admin:manage`. Any other token answers 403.
 
 An administrator opens the admin modal from the blue shield on the left of
 the left capsule. The **DEBUG** button sits at the bottom right of that modal
@@ -42,9 +46,9 @@ One JSON document, with the run in the order it happened:
 | `jobs[]` | each research job in the thread, oldest first, with `follow_up_of` so the chain is visible. |
 | `jobs[].plan` | the accepted plan. |
 | `jobs[].evidence[]` | every kept row, with the quote, the provenance and the full chunk text. |
-| `jobs[].reports[]` | every stored revision, with its markdown, versions and the structured report. |
+| `jobs[].reports[]` | every stored revision, with its markdown, versions and the structured report, including `search_trail` on a simple-retrieval answer. |
 | `jobs[].events[]` | the state machine's transitions, in sequence order. |
-| `jobs[].trace[]` | the recorded steps, in arrival order. |
+| `jobs[].trace[]` | the recorded steps, in arrival order. Empty on a `simple-retrieval` job. |
 | `jobs[].prompt_versions` | the prompt versions **this job recorded as it ran**, keyed by file name. |
 | `prompts[]` | the prompt files **the running binary carries now**, verbatim, with their versions: the plan, harvest, write, review, simple-retrieval judge and write, and revise prompts plus the clarification answer prompt. |
 
@@ -80,7 +84,10 @@ produced the report — read `prompts[]` as context, and report the version from
 - **No credentials.** API keys, bearer tokens and the session cookie are never
   written to the trace or the bundle.
 - **No passages that were never shown to a model.** The bundle carries the
-  evidence a job kept and the candidate windows it saw, not the corpus.
+  evidence a job kept and, when the method records them, the candidate windows
+  it saw, not the corpus. A `simple-retrieval` trail names each query and how
+  many hits and kept passages it returned; it does not carry the rejected
+  candidate window.
 - **No private material from another thread.** The bundle is one conversation,
   and it is served only to the subject that owns it; another subject's
   conversation answers 404, the same answer an unknown id gives.
@@ -93,8 +100,11 @@ the repository if it is going to sit in a working tree: it holds corpus text.
 `/debug-research` is the skill that turns a bundle into a diagnosis. It takes
 the symptom in your words and the file's path, reads the plan, the harvest and
 the writer in the order the run took them, cites trace ids, and returns a root
-cause and the smallest fix. It edits nothing.
+cause and the smallest fix. On a `simple-retrieval` job it reads the search
+trail, the kept evidence and the report, because that method writes no trace.
+It edits nothing.
 
 The failure classes it looks for are described there: deictic follow-up drift,
 an empty shortlist, an off-topic plan, a budget-cut section, a duplicate
-preamble, and ranking loss.
+preamble, ranking loss, a gap follow-up that dropped the parent subject, and a
+report that claimed nothing citeable while kept passages remained.

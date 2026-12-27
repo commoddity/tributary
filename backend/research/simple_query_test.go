@@ -13,6 +13,42 @@ const stagedOpenQuestions = "Please address these open questions:\n- Does framin
 
 const stagedDisagreements = "Resolve these disagreements from the earlier report:\n- Whether the effect is framing or prior belief\n- Which evidence settles it\n"
 
+func TestSimpleAskableQuestionTurnsGapStatementsIntoQuestions(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{
+			name: "they do not compare",
+			in:   "They do not compare gendered effects of flood displacement on river towns.",
+			want: "What are the gendered effects of flood displacement on river towns?",
+		},
+		{
+			name: "passages do not quantify",
+			in:   "The passages do not quantify household income after the flood.",
+			want: "What is the scale of household income after the flood?",
+		},
+		{
+			name: "they do not establish whether",
+			in:   "They do not establish whether compensation can alter the outcomes described.",
+			want: "Can compensation alter the outcomes described?",
+		},
+		{
+			name: "a plain question is untouched",
+			in:   "Does framing shape belief?",
+			want: "Does framing shape belief?",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := simpleAskableQuestion(tt.in); got != tt.want {
+				t.Fatalf("simpleAskableQuestion(%q) = %q, want %q", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestCleanSimpleQuestionStripsTheStagingBoilerplate(t *testing.T) {
 	tests := []struct {
 		name string
@@ -72,7 +108,7 @@ func (m *rewriteModel) Stream(context.Context, model.GenerateRequest) (model.Str
 
 func TestRewriteSimpleQueriesAsksForFocusedQueries(t *testing.T) {
 	m := &rewriteModel{response: `{"queries":["framing effects on belief","prior beliefs wartime cues","experimental evidence framing"]}`}
-	queries, err := rewriteSimpleQueries(context.Background(), m, prompts.Loader{}, "Does framing shape belief?")
+	queries, err := rewriteSimpleQueries(context.Background(), m, prompts.Loader{}, "Does framing shape belief?", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +125,7 @@ func TestRewriteSimpleQueriesAsksForFocusedQueries(t *testing.T) {
 
 func TestRewriteSimpleQueriesDropsNegationAndFraming(t *testing.T) {
 	m := &rewriteModel{response: `{"queries":["framing effects on belief","the corpus does not cover framing","Please address these open questions about framing","prior beliefs and wartime cues"]}`}
-	queries, err := rewriteSimpleQueries(context.Background(), m, prompts.Loader{}, "Does framing shape belief?")
+	queries, err := rewriteSimpleQueries(context.Background(), m, prompts.Loader{}, "Does framing shape belief?", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +144,7 @@ func TestRewriteSimpleQueriesDropsNegationAndFraming(t *testing.T) {
 
 func TestRewriteSimpleQueriesFallsBackToTheCleanedQuestion(t *testing.T) {
 	m := &rewriteModel{response: `{"queries":[]}`}
-	queries, err := rewriteSimpleQueries(context.Background(), m, prompts.Loader{}, "Does framing shape belief?")
+	queries, err := rewriteSimpleQueries(context.Background(), m, prompts.Loader{}, "Does framing shape belief?", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,9 +153,31 @@ func TestRewriteSimpleQueriesFallsBackToTheCleanedQuestion(t *testing.T) {
 	}
 }
 
+func TestRewriteSimpleQueriesCarriesTheParentContinuation(t *testing.T) {
+	m := &rewriteModel{response: `{"queries":["gendered flood displacement","women after the flood"]}`}
+	continuation := "\n\nThis turn continues a finished simple-retrieval answer on: How does flooding reshape river towns?"
+	queries, err := rewriteSimpleQueries(context.Background(), m, prompts.Loader{},
+		"They do not compare gendered effects of flood displacement on river towns.", continuation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.prompts) != 1 {
+		t.Fatalf("rewrite prompts = %d, want 1", len(m.prompts))
+	}
+	if !strings.Contains(m.prompts[0], "How does flooding reshape river towns?") {
+		t.Fatalf("rewrite prompt omitted the parent question: %q", m.prompts[0])
+	}
+	if !strings.Contains(m.prompts[0], "What are the gendered effects of flood displacement on river towns?") {
+		t.Fatalf("rewrite prompt still asked the gap statement: %q", m.prompts[0])
+	}
+	if strings.Contains(strings.ToLower(strings.Join(queries, " ")), "they do not") {
+		t.Fatalf("queries = %v, want the gap statement rewritten", queries)
+	}
+}
+
 func TestRewriteSimpleQueriesCapsAtThree(t *testing.T) {
 	m := &rewriteModel{response: `{"queries":["a","b","c","d","e"]}`}
-	queries, err := rewriteSimpleQueries(context.Background(), m, prompts.Loader{}, "q")
+	queries, err := rewriteSimpleQueries(context.Background(), m, prompts.Loader{}, "q", "")
 	if err != nil {
 		t.Fatal(err)
 	}

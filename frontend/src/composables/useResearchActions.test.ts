@@ -232,6 +232,55 @@ describe('useResearchActions', () => {
     expect(deps.collapseSidePanels).not.toHaveBeenCalled()
   })
 
+  it('starts a fresh elapsed clock as soon as a new run begins planning', async () => {
+    planningStatusMock.mockResolvedValue(['Planning line'])
+    let release: ((value: ResearchJob) => void) | undefined
+    createResearchMock.mockImplementation(
+      () =>
+        new Promise<ResearchJob>((resolve) => {
+          release = resolve
+        }),
+    )
+    const { actions, run } = makeDeps()
+    const previousStart = Date.now() - 32 * 60 * 1000
+    run.researchStartedAt.value = previousStart
+    run.researchState.value = 'done'
+    const pending = actions.askResearch('What does the corpus say?')
+    await Promise.resolve()
+    expect(run.researchState.value).toBe('planning')
+    expect(run.researchStartedAt.value).toBeGreaterThan(previousStart)
+    expect(Date.now() - run.researchStartedAt.value).toBeLessThan(2000)
+    const started = run.researchStartedAt.value
+    release?.(job({ id: 'job-2', state: 'planning' }))
+    await pending
+    expect(run.researchStartedAt.value).toBe(started)
+  })
+
+  it('starts a fresh elapsed clock as soon as a follow-up begins planning', async () => {
+    planningStatusMock.mockResolvedValue(['Planning line'])
+    let release: ((value: ResearchJob) => void) | undefined
+    createResearchMock.mockImplementation(
+      () =>
+        new Promise<ResearchJob>((resolve) => {
+          release = resolve
+        }),
+    )
+    const { actions, run } = makeDeps()
+    const previousStart = Date.now() - 32 * 60 * 1000
+    run.researchStartedAt.value = previousStart
+    run.researchJobId.value = 'job-1'
+    run.researchState.value = 'done'
+    const pending = actions.askResearch('What changed?', 'job-1', 'simple-retrieval', [], false)
+    await Promise.resolve()
+    expect(run.researchState.value).toBe('planning')
+    expect(run.researchStartedAt.value).toBeGreaterThan(previousStart)
+    expect(Date.now() - run.researchStartedAt.value).toBeLessThan(2000)
+    const started = run.researchStartedAt.value
+    release?.(job({ id: 'job-2', state: 'planning' }))
+    await pending
+    expect(run.researchStartedAt.value).toBe(started)
+  })
+
   it('detaches the finished job before a follow-up starts planning', async () => {
     planningStatusMock.mockResolvedValue(['Planning line'])
     let release: ((value: ResearchJob) => void) | undefined
@@ -262,6 +311,7 @@ describe('useResearchActions', () => {
     await actions.askResearch('Question?')
     expect(deps.restoreComposer).toHaveBeenCalledWith('Question?')
     expect(run.researchState.value).toBe('')
+    expect(run.researchStartedAt.value).toBe(0)
     expect(deps.streaming.value).toBe(false)
   })
 })

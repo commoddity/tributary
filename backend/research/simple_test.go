@@ -478,11 +478,11 @@ func TestSimpleRetrievalFollowUpContext(t *testing.T) {
 		t.Fatalf("model prompts = %d, want a rewrite, a judge and the writer", len(mdl.prompts))
 	}
 	for i, prompt := range mdl.prompts {
-		if strings.Contains(prompt, simpleQueryRewriteMarker) {
-			continue
-		}
 		if !strings.Contains(prompt, parent.Question) {
 			t.Fatalf("prompt %d omitted the parent question: %q", i, prompt)
+		}
+		if strings.Contains(prompt, simpleQueryRewriteMarker) {
+			continue
 		}
 		if !strings.Contains(prompt, "River Book") {
 			t.Fatalf("prompt %d omitted the kept work: %q", i, prompt)
@@ -655,6 +655,137 @@ func TestSimpleRetrievalRecordsEveryQueryItRan(t *testing.T) {
 	if trail[2].Source != trailSourceRetry {
 		t.Fatalf("third entry source = %q, want %q", trail[2].Source, trailSourceRetry)
 	}
+}
+
+func TestSimpleRetrievalFollowUpGapKeepsTheParentSubjectInSearch(t *testing.T) {
+	mem := newMem()
+	parent, err := mem.Create(context.Background(), "owner", "How does flooding reshape river towns?", simpleRetrievalMethod, uuid.Nil, nil, 1,
+		time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent.State = string(Done)
+	mem.jobs[parent.ID] = &parent
+
+	hit := simpleHit(11, "article", "Flood Displacement Article")
+	hit.Passage = "Women in river towns lost farm income after the flood."
+	ret := &subjectRetriever{need: "river towns", hit: hit}
+	mdl := &rewriteAwareModel{
+		rewrite: `{"queries":["gendered flood displacement","women after displacement","generational flood impacts"]}`,
+		judge: func(prompt string) string {
+			if strings.Contains(prompt, "Flood Displacement Article") {
+				return `{"keep":[{"chunk_id":11,"score":90,"why":"answers"}]}`
+			}
+			return `{"keep":[]}`
+		},
+		write: `{"intro":"Flood displacement hit women in river towns [11].","works":[{"chunk_id":11,"text":"The article reports lost farm income for women in river towns [11]."}]}`,
+	}
+	reports := &keyedReportMem{byJob: map[uuid.UUID]report.Report{
+		parent.ID: {
+			Question: parent.Question, Summary: "Flooding pushed river towns off the land.",
+			Sections: []report.Section{{ID: "River Book", Title: "River Book", Kind: "work"}},
+			Sources:  []report.Source{{ChunkID: 22, DocumentID: 22, Title: "River Book", Kind: "book"}},
+		},
+	}}
+	turns := &fakeTurns{conv: uuid.New(), attached: true}
+	svc := &Service{
+		Engine:        engine(mem, nil),
+		Model:         mdl,
+		Loader:        prompts.Loader{},
+		MethodNames:   []string{simpleRetrievalMethod},
+		Conversations: turns,
+		Harvest:       HarvestDeps{Retriever: ret, Model: mdl, Store: newEvidenceMem()},
+		Writer:        WriteDeps{Model: mdl, Loader: prompts.Loader{}, Store: reports},
+	}
+	svc.Steps()
+
+	staged := "Please address these open questions:\n- They do not compare gendered effects of flood displacement on river towns."
+	view, err := svc.StartFollowUp(context.Background(), "owner", FollowUp{Parent: parent.ID, Question: staged})
+	if err != nil {
+		t.Fatalf("follow up: %v", err)
+	}
+	if view.State != string(Done) {
+		t.Fatalf("state = %s, want done", view.State)
+	}
+	if len(ret.queries) == 0 {
+		t.Fatal("no search ran")
+	}
+	for _, query := range ret.queries {
+		lower := strings.ToLower(query)
+		if strings.Contains(lower, "they do not") || strings.Contains(lower, "please address") {
+			t.Fatalf("search ran the gap statement: %q", query)
+		}
+	}
+	keptParent := false
+	for _, query := range ret.queries {
+		if strings.Contains(strings.ToLower(query), "river towns") {
+			keptParent = true
+			break
+		}
+	}
+	if !keptParent {
+		t.Fatalf("searches = %v, want the parent subject kept", ret.queries)
+	}
+	rep := reports.byJob[view.ID]
+	if len(rep.Sections) == 0 || len(rep.Sources) == 0 {
+		t.Fatalf("report sections=%d sources=%d, want a cited answer", len(rep.Sections), len(rep.Sources))
+	}
+	if strings.Contains(rep.Summary, "no passage answered the question") {
+		t.Fatalf("summary = %q, want the kept passage used", rep.Summary)
+	}
+}
+
+func TestSimpleRetrievalKeptPassagesAreCitedWhenWriterReturnsEmpty(t *testing.T) {
+	ret := &simpleRetriever{hits: []search.Hit{simpleHit(11, "book", "River Book")}}
+	mdl := &rewriteAwareModel{
+		rewrite: rewriteJSON,
+		judge:   func(string) string { return `{"keep":[{"chunk_id":11,"score":90,"why":"answers"}]}` },
+		write:   `{"intro":"","works":[]}`,
+	}
+	reports := &reportMem{}
+	svc, _, turns := simpleService(t, mdl, ret, reports)
+	if _, err := svc.Start(context.Background(), "owner", nil, false, "What explains the river?", simpleRetrievalMethod); err != nil {
+		t.Fatal(err)
+	}
+	if len(reports.last.Sections) == 0 || len(reports.last.Sources) == 0 {
+		t.Fatalf("sections=%d sources=%d, want the kept passage cited", len(reports.last.Sections), len(reports.last.Sources))
+	}
+	if strings.Contains(reports.last.Summary, "no passage answered the question") {
+		t.Fatalf("summary = %q, want the kept passage used", reports.last.Summary)
+	}
+	if len(turns.turns) != 1 || len(turns.turns[0].Citations) == 0 {
+		t.Fatalf("citations = %+v, want the kept passage", turns.turns)
+	}
+}
+
+type subjectRetriever struct {
+	need    string
+	hit     search.Hit
+	queries []string
+}
+
+func (c *subjectRetriever) Search(_ context.Context, req search.SearchRequest) (search.SearchResponse, error) {
+	c.queries = append(c.queries, req.Query)
+	if strings.Contains(strings.ToLower(req.Query), strings.ToLower(c.need)) {
+		return search.SearchResponse{Hits: []search.Hit{c.hit}}, nil
+	}
+	return search.SearchResponse{}, nil
+}
+
+func (c *subjectRetriever) Fetch(context.Context, search.FetchRequest) (search.FetchResult, error) {
+	return search.FetchResult{}, nil
+}
+
+func (c *subjectRetriever) Expand(context.Context, int64) (reading.Unit, error) {
+	return reading.Unit{}, nil
+}
+
+func (c *subjectRetriever) ExpandWhole(context.Context, int64) (reading.Unit, int, error) {
+	return reading.Unit{}, 0, nil
+}
+
+func (c *subjectRetriever) ListFacets(context.Context) (search.Facets, error) {
+	return search.Facets{}, nil
 }
 
 func TestSimpleRetrievalKeepsTwoPassagesPerWork(t *testing.T) {

@@ -43,6 +43,7 @@ func (s *Store) ReportRevisions(ctx context.Context, jobID uuid.UUID) ([]ReportR
 			{row.Contradictions, &rep.Contradictions},
 			{row.OpenQuestions, &rep.OpenQuestions},
 			{row.Sources, &rep.Sources},
+			{row.SearchTrail, &rep.SearchTrail},
 		} {
 			if len(target.raw) == 0 {
 				continue

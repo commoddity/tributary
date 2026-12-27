@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -28,6 +29,52 @@ const (
 )
 
 const simpleNotCovered = "The corpus does not cover this question."
+
+func (s *Service) simpleAskedQuestion(job store.ResearchJob) string {
+	cleaned := simpleAskableQuestion(cleanSimpleQuestion(job.Question))
+	if cleaned == "" {
+		return strings.TrimSpace(job.Question)
+	}
+	return cleaned
+}
+
+func (s *Service) simpleReportFromKept(ctx context.Context, job store.ResearchJob, kept []simpleCandidate, rows []store.EvidenceRow) report.Report {
+	sources := sourcesOf(rows)
+	c := newCiter(sources)
+	rep := report.Report{Question: job.Question, Method: job.Method, GeneratedAt: time.Now().UTC()}
+	rep.Continues = s.continuationOf(ctx, job)
+	rep.Scope = &report.Scope{
+		Method: job.Method, Kinds: job.Scope.Kinds,
+		NewsExcluded: !job.Scope.IncludeJournalism,
+		NewsOnly:     job.Scope.NewsMode == "only",
+		After:        job.Scope.PublishedAfter, Before: job.Scope.PublishedBefore,
+	}
+	seen := make(map[int64]bool, len(kept))
+	for _, cand := range kept {
+		if seen[cand.ChunkID] {
+			continue
+		}
+		seen[cand.ChunkID] = true
+		quote := strings.TrimSpace(cand.Quote)
+		if quote == "" {
+			quote = cand.Title
+		}
+		text := strings.TrimSpace(rewriteIDs(clip(quote, 1200)+" ["+strconv.FormatInt(cand.ChunkID, 10)+"]", c))
+		numbers := footnoteOrder(text)
+		if len(numbers) == 0 {
+			continue
+		}
+		if rep.Summary == "" {
+			rep.Summary = tidyAfterDroppedMarker(text)
+		}
+		rep.Sections = append(rep.Sections, report.Section{
+			ID: cand.Title, Title: cand.Title, Kind: sectionKindWork,
+			Blocks: []report.Block{{Text: tidyAfterDroppedMarker(text), Footnotes: numbers}},
+		})
+	}
+	rep.Sources = c.sources()
+	return rep
+}
 
 func (s *Service) simpleContinuationBlock(ctx context.Context, job store.ResearchJob) string {
 	parent := s.parentReport(ctx, job)
@@ -159,7 +206,7 @@ func (s *Service) judgeSimpleCandidates(ctx context.Context, job store.ResearchJ
 	b.WriteString(prompt)
 	b.WriteString(s.simpleContinuationBlock(ctx, job))
 	b.WriteString("\n\nQuestion: ")
-	b.WriteString(job.Question)
+	b.WriteString(s.simpleAskedQuestion(job))
 	b.WriteString("\n\nCandidates:\n")
 	for _, c := range candidates {
 		fmt.Fprintf(&b, "- chunk_id %d · %s · %s\n", c.ChunkID, c.Kind, c.Title)
@@ -265,7 +312,7 @@ func (s *Service) writeSimpleAnswer(ctx context.Context, job store.ResearchJob, 
 	b.WriteString(prompt)
 	b.WriteString(s.simpleContinuationBlock(ctx, job))
 	b.WriteString("\n\nQuestion: ")
-	b.WriteString(job.Question)
+	b.WriteString(s.simpleAskedQuestion(job))
 	b.WriteString("\n\nEvidence (cite the id):\n")
 	b.WriteString(evidenceBlock(ctx, rows, WriteDeps{}))
 	promptText := b.String()
@@ -394,27 +441,36 @@ func (s *Service) retrieveSimpleTrail(ctx context.Context, job store.ResearchJob
 	if len(kinds) == 0 {
 		return nil, nil, nil
 	}
-	cleaned := cleanSimpleQuestion(job.Question)
+	cleaned := simpleAskableQuestion(cleanSimpleQuestion(job.Question))
 	if cleaned == "" {
 		cleaned = strings.TrimSpace(job.Question)
 	}
+	parentQuestion := ""
+	continuation := ""
+	if job.FollowUpOf != uuid.Nil {
+		continuation = s.simpleContinuationBlock(ctx, job)
+		if parent := s.parentReport(ctx, job); parent != nil {
+			parentQuestion = parent.Question
+		}
+	}
+	searchQuestion := simpleFollowUpQuery(cleaned, parentQuestion)
 	var trail []searchTrailEntry
 	var kept []simpleCandidate
 
 	if job.FollowUpOf != uuid.Nil {
 		if ids := s.parentWorkIDs(ctx, job); len(ids) > 0 {
-			req := s.simpleSearchRequest(job, cleaned, kinds)
+			req := s.simpleSearchRequest(job, searchQuestion, kinds)
 			req.DocumentIDs = ids
 			got, hits, err := s.searchAndJudgeSimple(ctx, job, req)
 			if err != nil {
 				return nil, trail, err
 			}
-			trail = append(trail, searchTrailEntry{Query: cleaned, Hits: hits, Kept: len(got), Source: trailSourceParentWork})
+			trail = append(trail, searchTrailEntry{Query: searchQuestion, Hits: hits, Kept: len(got), Source: trailSourceParentWork})
 			kept = append(kept, got...)
 		}
 	}
 
-	queries, err := rewriteSimpleQueries(ctx, s.Model, s.Loader, cleaned)
+	queries, err := rewriteSimpleQueries(ctx, s.Model, s.Loader, job.Question, continuation)
 	if err != nil {
 		return nil, trail, err
 	}
@@ -423,6 +479,7 @@ func (s *Service) retrieveSimpleTrail(ctx context.Context, job store.ResearchJob
 		if len(kept) > 0 {
 			break
 		}
+		query = simpleFollowUpQuery(query, parentQuestion)
 		source := trailSourceRewrite
 		if index >= simpleRetryLimit {
 			source = trailSourceRetry
@@ -456,6 +513,9 @@ func (s *Service) simpleRetrievalStep(ctx context.Context, job store.ResearchJob
 		if err != nil {
 			return StepResult{}, err
 		}
+	}
+	if len(rep.Sections) == 0 && len(kept) > 0 {
+		rep = s.simpleReportFromKept(ctx, job, kept, rows)
 	}
 	if len(rep.Sections) == 0 {
 		rep = report.Report{

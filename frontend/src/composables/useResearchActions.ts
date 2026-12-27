@@ -245,6 +245,7 @@ export function useResearchActions(deps: ResearchActionsDeps) {
       liveJobId.value = ''
     }
     researchState.value = 'planning'
+    researchStartedAt.value = Date.now()
     suppressExistingTurnReveals(turnsBeforeAsk)
     planningStatusLines.value = []
     planningStatusPending.value = true
@@ -304,7 +305,6 @@ export function useResearchActions(deps: ResearchActionsDeps) {
       resetFlavourHistory(job.id)
       researchState.value = job.state
       researchReviewRounds.value = job.review_rounds ?? 0
-      researchStartedAt.value = Date.now()
       researchFinished.value = 0
       researchDoneSubs.value = new Set()
       researchTotal.value = job.plan?.sub_questions?.length ?? 0
@@ -320,6 +320,7 @@ export function useResearchActions(deps: ResearchActionsDeps) {
       messages.value = messages.value.filter((message) => !message.pending)
       restoreComposer(question)
       researchState.value = ''
+      researchStartedAt.value = 0
       researchJobId.value = ''
       liveJobId.value = ''
       planningStatusPending.value = false

@@ -11,10 +11,13 @@ allowed-tools: Read, Grep, Glob, Bash
 
 # /debug-research — find why one run produced that report
 
-The bundle is the run as it happened: every prompt, every query, the candidate
-window each query returned, which passages the shortlist kept, the full text
-the reader saw, every report revision, and the prompt files that were in the
-binary at the time. It is evidence, so a diagnosis quotes it.
+The bundle is the run as it happened: every prompt the binary carries, every
+query a harvesting method recorded, the candidate window each of those queries
+returned, which passages the shortlist kept, the full text the reader saw,
+every report revision, and the prompt files that were in the binary at the
+time. A `simple-retrieval` job writes no trace; its queries live on
+`jobs[].reports[].report.search_trail`, and the kept passages live on
+`jobs[].evidence`. It is evidence, so a diagnosis quotes it.
 
 This skill **edits nothing**. It returns a root cause, the trace ids that prove
 it, and the smallest change that would have prevented it. Fixing is a separate,
@@ -42,9 +45,9 @@ conversation, because the passages are long.
 | `conversation.messages` | each turn with kind, payload, usage | what did the reader see, in order? |
 | `jobs[]` | each job in the thread, oldest first, with `follow_up_of` | which job is the one that went wrong? |
 | `jobs[].plan` | the accepted plan | what did the run decide to investigate? |
-| `jobs[].trace` | every recorded step, `id` ascending | what did each step send and receive? |
+| `jobs[].trace` | every recorded step, `id` ascending | what did each step send and receive? Empty on `simple-retrieval`. |
 | `jobs[].evidence` | each kept row plus `full_text` | what was actually quotable? |
-| `jobs[].reports[]` | every revision, with its markdown | did the writer or the planner change the subject? |
+| `jobs[].reports[]` | every revision, with its markdown and `search_trail` | did the writer or the planner change the subject? Which queries did a simple-retrieval answer run? |
 | `jobs[].events[]` | the state machine's transitions | where did it loop, fail or stop? |
 | `jobs[].prompt_versions` | the prompt versions the job recorded | which prompt **actually** produced this report? |
 | `prompts[]` | the prompt text the binary carries **now** | what does that version say? |
@@ -72,6 +75,11 @@ jq -r '.jobs[] | [.id, .state, .follow_up_of // "-", (.question|.[0:80])] | @tsv
 
 A follow-up carries `follow_up_of`. The parent's `reports[0].markdown` is the
 antecedent a deictic question points at; keep it in view.
+
+When `jobs[].method` is `simple-retrieval`, skip the harvest-trace steps. Read
+the staged question, `reports[].report.search_trail`, `evidence[]`, and the
+report markdown. An empty `trace` on that method is the recording shape, not a
+failed harvest.
 
 ### 2. Check whether the prompt carried the antecedent
 
@@ -133,13 +141,20 @@ Each has a tell in the bundle and a different fix:
   and the stored turn content. Fix: render it once, in the card.
 - **Ranking loss.** The right works were never in any `candidates` window. Fix:
   the query the harvest used, or the window size.
+- **Gap follow-up drift.** A follow-up question is an open question written as
+  a negation, and the search trail or rewrite queries omit the parent subject.
+  Fix: turn the gap into a question and keep the parent subject in every query.
+- **Kept passages reported as uncovered.** `evidence[]` is non-empty and the
+  report says no passage answered. Fix: the writer or the empty-draft fallback,
+  not the ranking.
 
 ### 6. Report
 
 Return, in this order:
 
 1. The symptom the human described, in one line.
-2. The stage the bundle blames, with the trace `id`s that show it.
+2. The stage the bundle blames, with the trace `id`s that show it, or the
+   search-trail queries when the method wrote no trace.
 3. Which prompt version was in force (`jobs[].prompt_versions`), and whether the
    text in `prompts[]` matches it — if not, say the text is not the one that ran.
 4. The smallest change that prevents a recurrence, named as a file and a
@@ -151,11 +166,15 @@ Return, in this order:
 - Edit code, prompts or tests. This skill diagnoses.
 - Blame the model when the prompt lacked the antecedent, or the harvest window
   lacked the evidence.
-- Quote a passage as evidence without its trace id.
+- Quote a passage as evidence without its trace id, or without the search-trail
+  query that found it when the method wrote no trace.
 - Read the whole bundle into the conversation. Query it with `jq`.
 - Treat a missing trace as proof of a defect: a run from before traces were
   always recorded has no trace, and the bundle's `meta.version` then describes
-  a different binary than the run.
+  a different binary than the run. A current `simple-retrieval` job also has
+  no trace; diagnose it from the search trail and the kept evidence.
+- Quote a simple-retrieval query from `search_trail` when the method wrote no
+  trace id.
 
 ## Common rationalizations
 
@@ -168,7 +187,8 @@ Return, in this order:
 
 ## Red flags
 
-- A root cause with no trace id beside it
+- A root cause with no trace id beside it, or with no search-trail query when
+  the method wrote no trace
 - A fix that names a package rather than a file and a behaviour
 - A quote that is not in the passage it cites
 - A stage blamed for a choice an earlier stage made
@@ -182,7 +202,8 @@ Return, in this order:
 
 ## Verification
 
-- [ ] Every claim in the report quotes the bundle and carries a trace id
+- [ ] Every claim in the report quotes the bundle and carries a trace id, or a
+      search-trail query when the method wrote no trace
 - [ ] The prompt version was checked against `prompts[]`
 - [ ] The fix names a file and a behaviour
 - [ ] No file was edited

@@ -8,7 +8,7 @@ ORDER BY created_at, id;
 
 -- name: ListResearchReports :many
 SELECT revision, summary, sections, synthesis, contradictions, open_questions,
-  sources, markdown, partial, prompt_write, prompt_review, created_at
+  sources, markdown, partial, prompt_write, prompt_review, search_trail, created_at
 FROM research_reports
 WHERE job_id = $1
 ORDER BY revision;

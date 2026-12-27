@@ -134,6 +134,20 @@ func TestResearchWriteSimplePrompt_asksForACrossWorkRelation(t *testing.T) {
 	}
 }
 
+func TestResearchWriteSimplePrompt_writesAPartialAnswerFromKeptPassages(t *testing.T) {
+	var l Loader
+	body, err := l.Text("research_write_simple.prompt")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	lower := strings.ToLower(body)
+	for _, want := range []string{"even when the answer is partial", "no kept passage bears on the question"} {
+		if !strings.Contains(lower, want) {
+			t.Errorf("the simple write prompt does not mention %q", want)
+		}
+	}
+}
+
 func TestResearchWriteSimplePrompt_pinsSubjectsAndInference(t *testing.T) {
 	var l Loader
 	body, err := l.Text("research_write_simple.prompt")
