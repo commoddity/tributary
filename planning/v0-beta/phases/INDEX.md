@@ -95,7 +95,7 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | T51 | F08 | [Persist sessions in Postgres](./F08/T51-postgres-sessions.md) | ✅ | T50 | T52 | L4 | Sealed refresh token, VPS-only read-through cache, decision recorded |
 | T52 | F08 | [Run the reverse SSH tunnel as a Compose sidecar](./F08/T52-reverse-tunnel-sidecar.md) | ✅ | T51 | T113 | L5 | Profile `tunnel`, bridge bind, keepalives, forwarded-port health check |
 | T113 | F08 | [Refuse the public write surface](./F08/T113-public-write-surface.md) | ✅ | T52 | T115 | L3 | File-only `ingest.accept_writes`; ingest and `/mcp` absent on the VPS |
-| T115 | F08 | [Deploy both sides at one version in one command](./F08/T115-one-command-deploy.md) | Pending | T113 | T53 | L6 | Release digests, both migrations, seam checks, rollback digests |
+| T115 | F08 | [Deploy both sides at one version in one command](./F08/T115-one-command-deploy.md) | InProgress | T113 | T53 | L6 | Release digests, both migrations, seam checks, rollback digests |
 | T53 | F08 | [Run the scheduled ingest on the home backend only](./F08/T53-home-scheduled-ingest.md) | Pending | T115 | T54 | L6 | Home-only schedule; `tributary serve` stays no-fetch |
 | T54 | F08 | [Back up and non-destructively verify the home databases](./F08/T54-db-backup-verify.md) | Pending | T53 | T55 | L6 | Both databases plus the auth master key, throwaway restore verify |
 | T55 | F08 | [F08 proof](./F08/T55-f07-proof.md) | Pending | T54 | T90 | L8 | HTTPS sign-in, corpus calls over tunnel, restart, restore, VPS pprof |

@@ -1,6 +1,6 @@
 # T115 — Deploy both sides at one version in one command
 
-**Status**: Pending
+**Status**: Planned
 **Feature**: F08
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T113
@@ -21,6 +21,7 @@ side moved, printing the digests to roll back to.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-27 | created | — | Pending | stub from the revised F08 intent | |
+| 2026-12-27 | planned | Pending | Planned | execution plan filled on v0b-F08-T115-one-command-deploy | |
 
 ## Requirements
 
@@ -60,3 +61,65 @@ side moved, printing the digests to roll back to.
   4. [ParadeDB faceted search and RAG](https://deepwiki.com/paradedb/sqlalchemy-paradedb/5.3-faceted-search-and-rag)
   5. [ParadeDB indexing and data-modeling strategies](https://medium.com/@firmanbrilian/indexing-and-data-modeling-strategies-in-paradedb-for-scalable-query-performance-ee9cbf022df6)
   6. [RAG parameter tuning](https://dev.to/wonderlab/rag-series-3-tuning-these-4-parameters-to-go-from-it-works-to-it-works-well-2kp6)
+
+## Execution plan (filled by /task-1-plan)
+
+**Date:** 2026-12-27
+**Codebase snapshot:** T113 closed. The release body ends with a `## Container images` table whose rows are `` `ghcr.io/commoddity/<name>` | `<sha256:…>` ``, and the release assets include `tributary-cli_<version>_<os>_<arch>` plus `checksums.txt`. `docker/deploy/compose.yaml` (T50) runs `web`, `api`, `auth` with `${BACKEND_IMAGE}`, `${WEB_IMAGE}` and `${AUTH_IMAGE}`; `docker/deploy/.env.example` names every variable. `tributary-cli migrate` is the documented one-shot migration, and `zeroauthy migrate` is the auth equivalent with `auto_migrate` off. `/readyz` reports `version` (T50). The operator's real values live outside the repo.
+**Stage:** v0-beta (`planning/ACTIVE`)
+**Feature:** F08
+**Task:** T115
+**Behavior change:** yes
+**Irreversible:** no (the tracked work; a real deploy is operator-run)
+
+### Context for executor
+
+One command takes a release from its published artifacts to a verified deployment of both sides at that version. The script is the only place the order matters: migrations before recreate, the side with no users before the side with users, and a failure that names which side moved rather than leaving a half-deployed pair.
+
+Key paths: `scripts/deploy.sh` (new), `scripts/lib/deploy-release.sh` (new, the artifact resolution and verification, so it can be tested without a network), `scripts/test-deploy.sh` (new, the offline test), `Makefile` (`deploy` target), `docs/src/content/docs/self-hosting/split-deployment.md` (the deploy section already written in T50; extend it), `docs/src/content/docs/self-hosting/releases.md` (point at the command).
+
+Invariants:
+- The script reads **published artifacts** and pins their digests; it never builds from a checkout.
+- It refuses when the two sides would disagree on the version.
+- It backs up before migrating, because zeroauthy's migrations are forward-only.
+- It never touches the ingress, the certificates or host settings.
+- It stops at the first failure and prints the previous digests, so a rollback is one command.
+- A side whose image did not change is not restarted.
+- No paid API call, no credential in a tracked file, and every host is a placeholder.
+
+### Steps
+
+1. **S1 — Resolve and verify a release without deploying it.** `scripts/lib/deploy-release.sh`: given a version, fetch the release body and the `checksums.txt`, extract the three image digests, and verify the CLI asset's checksum. A `--dry-run` prints every action. Write `scripts/test-deploy.sh` first: a fake release body and checksum file in a temp dir, asserting the parsed digests, a refusal on a mismatched checksum, and a refusal when a digest is missing.
+   → verify: `scripts/test-deploy.sh` fails before the library exists and passes after; `scripts/deploy.sh --dry-run VERSION=v0.0.0` prints the resolved digests and changes nothing.
+
+2. **S2 — Deploy both sides in the safe order.** `scripts/deploy.sh`: back up, migrate Tributary, migrate zeroauthy, recreate home, recreate the VPS stack, then run the seam checks (health, `/readyz` version on both sides, web 200 with the CSP header, auth discovery issuer). On failure print which side moved and the previous digests and exit non-zero. A side whose digest did not change is skipped.
+   → verify: `scripts/test-deploy.sh` covers the order (a recorded command log asserts migrate before recreate and home before edge), the skip case, and the failure message.
+
+3. **S3 — Wire the command and document it.** `make deploy VERSION=…` plus `make deploy-dry-run`, and the releases page points at it. The split-deployment page's deploy section states the order and what a failure means.
+   → verify: `make -n deploy VERSION=v0.0.0` shows the invocation; `make docs` builds; `make verify` green.
+
+### Tests to add
+- `scripts/test-deploy.sh`: digest parsing, checksum mismatch refusal, missing-digest refusal, the command order, the unchanged-side skip, and the failure message naming the side that moved.
+
+### Commit subjects
+1. `V0B F08 T115 S1 Resolve and verify a release without deploying it.`
+2. `V0B F08 T115 S2 Deploy both sides in the safe order.`
+3. `V0B F08 T115 S3 Wire the deploy command and document its order.`
+
+### Verify commands
+- `scripts/test-deploy.sh`
+- `make verify`
+
+### Risks / pitfalls
+- The script must not need a network to be tested; every fetch goes through one function the test replaces.
+- `gh` may be absent on a host; the script should name the missing tool rather than failing obscurely.
+- Migrating before backing up inverts the safety rule; the backup step comes first and its failure stops the run.
+- A `--dry-run` that still writes a file is a bug: it must print and change nothing.
+
+### Pause points
+- **Pause — a real deploy.** Running the command against the operator's machines changes a deployed instance; it waits for an explicit yes.
+
+### Out of scope
+- Building images locally.
+- Rolling replacement with two API processes.
+- Notification on success.
