@@ -123,3 +123,9 @@ Invariants:
 - Building images locally.
 - Rolling replacement with two API processes.
 - Notification on success.
+
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S1 | V0B F08 T115 S1 Record the one-command deploy plan. | a4c48049 |
