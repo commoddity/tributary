@@ -279,6 +279,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@floating-ui/core@npm:^1.8.1":
+  version: 1.8.1
+  resolution: "@floating-ui/core@npm:1.8.1"
+  dependencies:
+    "@floating-ui/utils": "npm:^0.2.13"
+  checksum: 10c0/62b7230b339a854dc66145e973d623fe31388bddb46438919fc2fed57373c0d6898ab5c112647f8e84df7a9f6356bf5593e1aca3afe2bd49f8e7f805dd30689d
+  languageName: node
+  linkType: hard
+
 "@floating-ui/dom@npm:^1.8.0":
   version: 1.8.0
   resolution: "@floating-ui/dom@npm:1.8.0"
@@ -289,10 +298,27 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@floating-ui/dom@npm:^1.8.1":
+  version: 1.8.1
+  resolution: "@floating-ui/dom@npm:1.8.1"
+  dependencies:
+    "@floating-ui/core": "npm:^1.8.1"
+    "@floating-ui/utils": "npm:^0.2.13"
+  checksum: 10c0/ca5f3e74df2778b1af3153b41ef1aa6b617b721c3fb7d0ebf9449ebf904dc17877be36f5bad3f246ebb3d84a685c749d2bb8786962185338a7dd715fd94c940c
+  languageName: node
+  linkType: hard
+
 "@floating-ui/utils@npm:^0.2.12":
   version: 0.2.12
   resolution: "@floating-ui/utils@npm:0.2.12"
   checksum: 10c0/bb910b90d56991a62011afaf5f8e0c4b7fb6dab69403f4dd17fbd6eb25560b28d533dff9791f270b4f459852e9006a1077b5d73cbedb5e34d9424afc6a828314
+  languageName: node
+  linkType: hard
+
+"@floating-ui/utils@npm:^0.2.13":
+  version: 0.2.13
+  resolution: "@floating-ui/utils@npm:0.2.13"
+  checksum: 10c0/5ffdfb0ccf34e078fb255fda8a424dd88f2e1e22fd626ea61a624056eaa669e17b62a5288c9919ba0f30a1807cd499d1648c2b3a5e0fa07c241639ff3e27836e
   languageName: node
   linkType: hard
 
@@ -485,21 +511,21 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@markmend/core@npm:2.2.0":
-  version: 2.2.0
-  resolution: "@markmend/core@npm:2.2.0"
-  checksum: 10c0/280b043e0b989404a95541213fc483a43e4edbdd40d55f7a9d47ed09bcb8017d64d77d5fb3c043a1414c623de0dc9b2142bf942837b6ae49b2497af8330d25b5
+"@markmend/core@npm:2.3.0":
+  version: 2.3.0
+  resolution: "@markmend/core@npm:2.3.0"
+  checksum: 10c0/b4861c24551a21e2dda60e9cd7b574087c2ee3cfb7a9f75ef0ff5a5163cbec472d48e4f5e761cd93390b3a562d1663f706d6139776c72d88e6c8040657d65773
   languageName: node
   linkType: hard
 
-"@markmend/parser@npm:2.2.0":
-  version: 2.2.0
-  resolution: "@markmend/parser@npm:2.2.0"
+"@markmend/parser@npm:2.3.0":
+  version: 2.3.0
+  resolution: "@markmend/parser@npm:2.3.0"
   dependencies:
-    "@markmend/core": "npm:2.2.0"
-    comark: "npm:^0.9.2"
+    "@markmend/core": "npm:2.3.0"
+    comark: "npm:^0.11.0"
     markdown-it-cjk-friendly: "npm:^3.0.0"
-  checksum: 10c0/70283137574eb7929f3c5d5ba756e036164f900749e64f6932cdacf19fd13740edeef3947b94f1e86892e075e22810eb7af9b6d88a75697712c491cf3c357af8
+  checksum: 10c0/3aea0b46db619cd42d5b45ea5cea135657a660b7147570031cc37b9c178d99e37ab7eab51ccd7228d891c5324a7c37e590c98b894ae77665c6d2284b6022eff5
   languageName: node
   linkType: hard
 
@@ -1759,7 +1785,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@vueuse/core@npm:15.1.0, @vueuse/core@npm:^15.0.0":
+"@vueuse/core@npm:15.1.0, @vueuse/core@npm:^15.1.0":
   version: 15.1.0
   resolution: "@vueuse/core@npm:15.1.0"
   dependencies:
@@ -2326,30 +2352,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"comark@npm:^0.9.2":
-  version: 0.9.2
-  resolution: "comark@npm:0.9.2"
+"comark@npm:^0.11.0":
+  version: 0.11.0
+  resolution: "comark@npm:0.11.0"
   dependencies:
     character-entities: "npm:^2.0.2"
     character-entities-legacy: "npm:^3.0.0"
-    js-yaml: "npm:^5.5.0"
+    js-yaml: "npm:^5.6.0"
     linkify-it: "npm:^6.1.0"
     markdown-exit: "npm:2.1.3"
-  peerDependencies:
-    beautiful-mermaid: ^1.1.3
-    katex: ^0.19.1
-    rangi: ^2.2.0
-    shiki: ^4.6.0
-  peerDependenciesMeta:
-    beautiful-mermaid:
-      optional: true
-    katex:
-      optional: true
-    rangi:
-      optional: true
-    shiki:
-      optional: true
-  checksum: 10c0/702a00358c93c16750076d59771a6676e4570236c9243437c595b89486d270157249d2f33df073eda4629ec0e6257be657280f044a75887e92fd52acc048c7ea
+  checksum: 10c0/fec84f2414667b3070b77edacc371741c3a3dd929866d8f8fec42d6cfa2f07b53bce6abaf7fdfcd4c26d47875bd5680c6bfaeed94f045146148c6670c0b12785
   languageName: node
   linkType: hard
 
@@ -3235,6 +3247,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"focus-trap@npm:^8.2.6":
+  version: 8.2.6
+  resolution: "focus-trap@npm:8.2.6"
+  dependencies:
+    tabbable: "npm:^6.5.2"
+  checksum: 10c0/489540a477fcee27ef8f8c4fcb70903bcd5a2a35591a490385288d1be801312b6d366ee06577f76c6021c516ba08362de91a54ff875b4b21ba994db27def6aac
+  languageName: node
+  linkType: hard
+
 "foreground-child@npm:^3.3.1":
   version: 3.3.1
   resolution: "foreground-child@npm:3.3.1"
@@ -3898,14 +3919,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"js-yaml@npm:^5.5.0":
-  version: 5.5.0
-  resolution: "js-yaml@npm:5.5.0"
+"js-yaml@npm:^5.6.0":
+  version: 5.6.1
+  resolution: "js-yaml@npm:5.6.1"
   dependencies:
     argparse: "npm:^3.0.3"
   bin:
     js-yaml: bin/js-yaml.mjs
-  checksum: 10c0/311619f44dd788657e9b81d4b5c60ff367441f364045e3796bc604a41f25819852748fb173ae82f2553d53cb609d7fdb79e0a74148892cb2c085eebe91839b53
+  checksum: 10c0/6b73683797aa43b6cc2aacbf6ab1fb1e3e59d9731ebf83d516921ccb2c5b05f19d4ccd296be8b2d3a70d517182cf68acb69a995bc1925cdf284442b16da36fc9
   languageName: node
   linkType: hard
 
@@ -5785,6 +5806,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"tabbable@npm:^6.5.2":
+  version: 6.5.3
+  resolution: "tabbable@npm:6.5.3"
+  checksum: 10c0/bd77aa5236bb3f9cfc44c6714ab091755e176569a71f93e265fdcae6a49f8394d0564b8e07ecc40cd3a04cf17d0545de234879169e34997d23b59dc35a0e01a4
+  languageName: node
+  linkType: hard
+
 "table@npm:^6.8.2":
   version: 6.10.2
   resolution: "table@npm:6.10.2"
@@ -5954,7 +5982,7 @@ __metadata:
     vue-eslint-parser: "npm:^10.5.1"
     vue-router: "npm:5.7.6"
     vue-stick-to-bottom: "npm:1.0.1"
-    vue-stream-markdown: "npm:2.2.0"
+    vue-stream-markdown: "npm:2.3.0"
     vue-tsc: "npm:3.4.3"
   languageName: unknown
   linkType: soft
@@ -6576,17 +6604,18 @@ __metadata:
   languageName: node
   linkType: hard
 
-"vue-stream-markdown@npm:2.2.0":
-  version: 2.2.0
-  resolution: "vue-stream-markdown@npm:2.2.0"
+"vue-stream-markdown@npm:2.3.0":
+  version: 2.3.0
+  resolution: "vue-stream-markdown@npm:2.3.0"
   dependencies:
-    "@floating-ui/dom": "npm:^1.8.0"
-    "@markmend/parser": "npm:2.2.0"
-    "@stream-markdown/core": "npm:2.2.0"
-    "@vueuse/core": "npm:^15.0.0"
+    "@floating-ui/dom": "npm:^1.8.1"
+    "@markmend/parser": "npm:2.3.0"
+    "@stream-markdown/core": "npm:2.3.0"
+    "@vueuse/core": "npm:^15.1.0"
+    focus-trap: "npm:^8.2.6"
   peerDependencies:
     vue: ">=3.0.0"
-  checksum: 10c0/f5fa6d3214ac2e89b480d11fcae6f0803de1f539c8425e1329e4799dd3f624b5c2c945326bf91eb426846a00469a7480ebb76f0ff188421bc512ec0b36355cf0
+  checksum: 10c0/fe16997e4a06b29e7200a1c1ddf5083699da5a3ac2eeadc18fa45fa0daf459c3adfb20aac337f4327d6822a664a2e3348a7477dad691b285cc0a3a7e02210573
   languageName: node
   linkType: hard
 
