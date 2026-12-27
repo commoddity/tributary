@@ -228,6 +228,58 @@ func (tt tokenTable) Authenticate(_ context.Context, token string) (auth.Identit
 	return auth.Identity{Subject: "subject-" + token, Permissions: perms}, nil
 }
 
+func TestRoutePermissionsRefuseTheWriteSurfaceWhenReadOnly(t *testing.T) {
+	authn := tokenTable{"all": auth.All}
+	cfg := config.Config{
+		HTTPListen:       "127.0.0.1:8080",
+		SearchKeep:       12,
+		MCPName:          "tributary",
+		MCPInstructions:  defaultMCPInstructions,
+		MaxDocuments:     1,
+		MaxRequestBytes:  1,
+		MaxDocumentBytes: 1,
+		AcceptWrites:     false,
+		AcceptMCP:        false,
+		WebAuth: config.WebAuthConfig{
+			Issuer:       "https://auth.example.test/",
+			ClientID:     "tributary-web",
+			ClientSecret: "test-secret",
+			Audience:     "https://api.example.test",
+			RedirectURI:  "https://app.example.test/v1/auth/callback",
+		},
+	}
+	srv, err := buildServer(cfg, slog.NewJSONHandler(io.Discard, nil), &store.Store{}, nil, authn)
+	if err != nil {
+		t.Fatalf("buildServer: %v", err)
+	}
+	want := make(map[string]string, len(wantRoutes))
+	for pattern, permission := range wantRoutes {
+		if readOnlyRefused[pattern] {
+			continue
+		}
+		want[pattern] = permission
+	}
+	if err := checkRoutePermissions(srv.Routes(), want); err != nil {
+		t.Fatalf("route permissions: %v", err)
+	}
+	for _, pattern := range []string{"PUT /v1/documents", "DELETE /v1/documents", "POST /mcp"} {
+		for _, r := range srv.Routes() {
+			if r.Pattern == pattern {
+				t.Fatalf("%s is mounted on a read-only instance", pattern)
+			}
+		}
+	}
+}
+
+// readOnlyRefused is every route a read-only instance must not mount.
+var readOnlyRefused = map[string]bool{
+	"PUT /v1/documents":                       true,
+	"DELETE /v1/documents":                    true,
+	"POST /v1/providers/{provider}/reconcile": true,
+	"GET /v1/ingest/runs/{id}":                true,
+	"POST /mcp":                               true,
+}
+
 func TestRoutePermissions(t *testing.T) {
 	authn := tokenTable{"all": auth.All}
 	for _, p := range auth.All {
@@ -248,6 +300,8 @@ func TestRoutePermissions(t *testing.T) {
 		MaxDocuments:     1,
 		MaxRequestBytes:  1,
 		MaxDocumentBytes: 1,
+		AcceptWrites:     true,
+		AcceptMCP:        true,
 		WebAuth: config.WebAuthConfig{
 			Issuer:       "https://auth.example.test/",
 			ClientID:     "tributary-web",
@@ -323,7 +377,6 @@ func probePath(pattern string) string {
 	return path
 }
 
-// probeBody returns an empty JSON body for the methods that read one.
 func probeBody(pattern string) *strings.Reader {
 	method, _, _ := strings.Cut(pattern, " ")
 	switch method {

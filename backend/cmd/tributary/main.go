@@ -293,7 +293,10 @@ func buildServer(
 		Service: svc, MaxDocuments: cfg.MaxDocuments, MaxRequestBytes: cfg.MaxRequestBytes,
 		MaxDocumentBytes: cfg.MaxDocumentBytes, Log: logx.WithComponent(handler, "ingest"),
 	}
-	routes := server.Deps{Ingest: &ingestDeps}
+	routes := server.Deps{}
+	if cfg.AcceptWrites {
+		routes.Ingest = &ingestDeps
+	}
 	retriever, err := stack.NewRetriever(cfg, st, emb, handler)
 	if err != nil {
 		return nil, err
@@ -307,13 +310,15 @@ func buildServer(
 	if st != nil {
 		routes.Retrieval.Documents = st
 	}
-	routes.MCP = &mcp.Options{
-		Retriever:    retriever,
-		Policy:       policy.Settings{FullText: cfg.DisplayFullText, QuoteWords: cfg.DisplayQuoteWords},
-		Keep:         cfg.SearchKeep,
-		Name:         cfg.MCPName,
-		Instructions: cfg.MCPInstructions,
-		Log:          slog.New(handler),
+	if cfg.AcceptMCP {
+		routes.MCP = &mcp.Options{
+			Retriever:    retriever,
+			Policy:       policy.Settings{FullText: cfg.DisplayFullText, QuoteWords: cfg.DisplayQuoteWords},
+			Keep:         cfg.SearchKeep,
+			Name:         cfg.MCPName,
+			Instructions: cfg.MCPInstructions,
+			Log:          slog.New(handler),
+		}
 	}
 	var overrides usagepkg.Overrides = usagepkg.ConfigOverrides{
 		Limits: usagepkg.Limits{DailyQuick: cfg.UsageDailyQuick, DailyResearch: cfg.UsageDailyResearch},

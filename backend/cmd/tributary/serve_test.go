@@ -55,7 +55,7 @@ func TestServe_rootIsNotTheWebApp(t *testing.T) {
 func TestServeIngest(t *testing.T) {
 	cfg := config.Config{
 		HTTPListen: "127.0.0.1:8080", MaxDocuments: 100, MaxRequestBytes: 25000000,
-		MaxDocumentBytes: 10_000_000, MaxTokens: 400,
+		MaxDocumentBytes: 10_000_000, MaxTokens: 400, AcceptWrites: true,
 	}
 	handler := logx.NewHandler(discard{}, cfg.LogLevel)
 	srv, err := buildServer(cfg, handler, nil, []server.ReadyCheck{server.NotConfigured("db")}, authtest.DevToken("canary-token"))
@@ -115,7 +115,7 @@ func TestServeSearchNilStore(t *testing.T) {
 
 func TestServeMCPNilStore(t *testing.T) {
 	cfg := config.Config{
-		HTTPListen: "127.0.0.1:8080", SearchKeep: 12,
+		HTTPListen: "127.0.0.1:8080", SearchKeep: 12, AcceptMCP: true,
 		MCPName: "tributary", MCPInstructions: defaultMCPInstructions,
 	}
 	handler := logx.NewHandler(discard{}, cfg.LogLevel)

@@ -1119,6 +1119,10 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
     put:
       summary: Upsert a batch of documents.
+      description: >-
+        Mounted only when ingest.accept_writes is true. A read-only instance
+        mounts no document write route at all, so a token carrying ingest:write
+        has nothing to call.
       requestBody:
         required: true
         content:
@@ -1166,6 +1170,9 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
     delete:
       summary: Delete documents by provider and external id.
+      description: >-
+        Mounted only when ingest.accept_writes is true, on the same terms as the
+        write route above.
       requestBody:
         required: true
         content:

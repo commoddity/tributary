@@ -105,3 +105,9 @@ Invariants:
 ### Out of scope
 - A per-user write permission.
 - Serving MCP on the public instance.
+
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S1 | V0B F08 T113 S1 Record the public write surface plan. | f4bae498 |
