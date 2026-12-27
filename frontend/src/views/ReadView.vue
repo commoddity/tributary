@@ -21,7 +21,7 @@ function navigate(sectionPath: string[]) {
 </script>
 
 <template>
-  <main>
+  <main class="min-w-0 max-w-full overflow-x-hidden">
     <ReaderPanel
       :document-id="parsed.documentId"
       :chunk-id="parsed.chunkId"

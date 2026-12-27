@@ -189,7 +189,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col" data-testid="favourites-panel">
+  <div class="flex min-h-0 min-w-0 max-w-full flex-1 flex-col overflow-x-hidden" data-testid="favourites-panel">
     <div
       class="bg-background sticky top-0 z-10 flex shrink-0 flex-col gap-2 border-b px-4 pt-3 pb-2 shadow-[0_4px_8px_-6px_rgba(0,0,0,0.35)]"
       data-testid="favourites-filters"
@@ -221,7 +221,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <div class="min-h-0 flex-1 overflow-y-auto px-4 py-3" data-testid="favourites-scroll">
+    <div class="min-h-0 min-w-0 max-w-full flex-1 overflow-x-hidden overflow-y-auto px-4 py-3" data-testid="favourites-scroll">
       <p v-if="error" role="alert" class="text-xs text-red-600">{{ error }}</p>
 
       <div class="flex flex-col gap-3" data-testid="favourites-list">

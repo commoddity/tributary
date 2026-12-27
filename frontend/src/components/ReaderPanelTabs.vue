@@ -90,7 +90,7 @@ function openFullscreen() {
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col">
+  <div class="flex min-h-0 min-w-0 max-w-full flex-1 flex-col overflow-x-hidden" data-testid="reader-tabs-root">
     <div
       role="tablist"
       aria-label="Source panel"
@@ -122,7 +122,7 @@ function openFullscreen() {
       v-if="activeTab === 'read'"
       role="tabpanel"
       aria-label="Read"
-      class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 py-3"
+      class="flex min-h-0 min-w-0 max-w-full flex-1 flex-col gap-2 overflow-x-hidden overflow-y-auto px-4 py-3"
       data-testid="reader-tabpanel-read"
     >
       <div

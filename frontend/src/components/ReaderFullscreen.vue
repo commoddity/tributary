@@ -55,7 +55,7 @@ watch(readerFullscreenOpen, (open) => {
         </button>
       </div>
       <div
-        class="flex h-full min-h-0 w-full flex-col px-4 pt-3 pb-4 sm:px-6"
+        class="flex h-full min-h-0 min-w-0 w-full max-w-full flex-col overflow-x-hidden px-4 pt-3 pb-4 sm:px-6"
         data-testid="reader-fullscreen-body"
       >
         <ReaderPanel

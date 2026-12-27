@@ -178,4 +178,19 @@ describe('ReaderFullscreen', () => {
     expect(body.className).not.toContain('overflow-y-auto')
     wrapper.unmount()
   })
+
+  it('wraps passage text inside the full screen panel without a horizontal scroll', async () => {
+    const wrapper = mount(ReaderFullscreen, { attachTo: document.body })
+    open()
+    await flushPromises()
+    const panel = dialog() as HTMLElement
+    expect(panel.className).toContain('overflow-hidden')
+    const body = panel.querySelector('[data-testid="reader-fullscreen-body"]') as HTMLElement
+    expect(body.className).toContain('min-w-0')
+    expect(body.className).toContain('max-w-full')
+    expect(body.className).toContain('overflow-x-hidden')
+    const passage = panel.querySelector('[data-testid="reader-passage"]') as HTMLElement
+    expect(passage.className).toContain('break-words')
+    wrapper.unmount()
+  })
 })

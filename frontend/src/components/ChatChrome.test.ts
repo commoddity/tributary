@@ -7,7 +7,7 @@ import ChatChrome from './ChatChrome.vue'
 
 const question = 'What did the Critique of the Gotha Programme propose about distribution under socialism, and how does that differ from the later party programme?'
 
-function mountChrome() {
+function mountChrome(overrides: Record<string, unknown> = {}) {
   return mount(ChatChrome, {
     props: {
       leftCollapsed: false,
@@ -29,6 +29,7 @@ function mountChrome() {
       addedTitles: [],
       excludedTitles: [],
       sidebarRelevanceQuery: '',
+      ...overrides,
     },
   })
 }
@@ -55,6 +56,14 @@ describe('ChatChrome', () => {
     const style = wrapper.get('[data-testid="chat-column"]').attributes('style') ?? ''
     expect(style).not.toMatch(/padding-right/)
     expect(style).not.toMatch(/padding-left/)
+    wrapper.unmount()
+  })
+
+  it('keeps the source panel from scrolling sideways', () => {
+    const wrapper = mountChrome({ sourceOpen: true })
+    const panel = wrapper.get('[data-testid="source-panel"]')
+    expect(panel.classes()).toContain('min-w-0')
+    expect(panel.classes()).toContain('overflow-x-hidden')
     wrapper.unmount()
   })
 })

@@ -852,4 +852,30 @@ describe('ReaderPanel', () => {
     expect(header.text()).not.toContain('Chapter 2')
     expect(wrapper.find('[data-testid="reader-chapter-nav"]').exists()).toBe(false)
   })
+
+  it('wraps passage text inside the panel and never opens a horizontal scroll', async () => {
+    stubFetch({
+      document_id: 42,
+      section: ['Part I', 'Chapter 2'],
+      offset: 0,
+      text: 'campaign to seize territory and secure\naccess to the land',
+      truncated: false,
+    })
+    const wrapper = mount(ReaderPanel, { props: spanProps })
+    await flushPromises()
+    const root = wrapper.get('[data-testid="reader-panel"]')
+    expect(root.classes()).toContain('min-w-0')
+    expect(root.classes()).toContain('max-w-full')
+    const body = wrapper.get('[data-testid="reader-body"]')
+    expect(body.classes()).toContain('min-w-0')
+    expect(body.classes()).toContain('max-w-full')
+    expect(body.classes()).toContain('overflow-x-hidden')
+    expect(body.classes()).toContain('overflow-y-auto')
+    const passage = wrapper.get('[data-testid="reader-passage"]')
+    expect(passage.classes()).toContain('min-w-0')
+    expect(passage.classes()).toContain('max-w-full')
+    expect(passage.classes()).toContain('break-words')
+    expect(passage.classes()).toContain('whitespace-pre-wrap')
+    wrapper.unmount()
+  })
 })

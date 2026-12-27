@@ -470,3 +470,9 @@ body {
   font-weight: 700;
   line-height: 1.35;
 }
+
+[data-testid="reader-passage"],
+[data-testid="reader-passage"] p,
+[data-testid="reader-body"] {
+  overflow-wrap: anywhere;
+}

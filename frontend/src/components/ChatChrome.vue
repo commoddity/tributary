@@ -493,11 +493,11 @@ onBeforeUnmount(() => {
       <aside
         v-if="sourceOpen"
         aria-label="Source"
-        class="bg-background fixed inset-y-0 right-0 z-30 flex h-full w-full max-w-md min-h-0 flex-col border-l shadow-xl lg:static lg:inset-auto lg:z-auto lg:max-w-none lg:shrink-0 lg:shadow-none"
+        class="bg-background fixed inset-y-0 right-0 z-30 flex h-full w-full max-w-md min-h-0 min-w-0 flex-col overflow-x-hidden border-l shadow-xl lg:static lg:inset-auto lg:z-auto lg:max-w-none lg:shrink-0 lg:shadow-none"
         :style="{ width: `min(${rightWidth}px, 100vw)` }"
         data-testid="source-panel"
       >
-        <div class="flex min-h-0 flex-1 flex-col">
+        <div class="flex min-h-0 min-w-0 max-w-full flex-1 flex-col overflow-x-hidden">
           <ReaderPanel
             :document-id="readerLocation?.documentId ?? null"
             :chunk-id="readerLocation?.chunkId ?? null"

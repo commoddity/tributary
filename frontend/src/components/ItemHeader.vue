@@ -39,7 +39,7 @@ const badge = computed(() => (props.kind === '' ? '' : kindName(props.kind)))
     data-testid="item-header"
   >
     <div class="flex items-center gap-2" data-header-row="title">
-      <h2 class="min-w-0 flex-1 text-base leading-snug font-semibold">{{ title }}</h2>
+      <h2 class="min-w-0 flex-1 text-base leading-snug font-semibold break-words">{{ title }}</h2>
       <div class="flex shrink-0 items-center gap-1">
         <span
           v-if="badge"
@@ -59,13 +59,13 @@ const badge = computed(() => (props.kind === '' ? '' : kindName(props.kind)))
 
     <p
       v-if="publication"
-      class="text-muted-foreground text-xs"
+      class="text-muted-foreground min-w-0 max-w-full text-xs break-words"
       data-header-row="publication"
     >{{ publication }}</p>
 
     <p
       v-if="authors || date"
-      class="text-sm"
+      class="min-w-0 max-w-full text-sm break-words"
       data-header-row="author-date"
     >
       <span v-if="authors" class="font-medium">{{ authors }}</span>
@@ -79,14 +79,14 @@ const badge = computed(() => (props.kind === '' ? '' : kindName(props.kind)))
 
     <p
       v-if="citedFor"
-      class="rounded-md border border-blue-300/70 bg-blue-50/70 px-2 py-1 text-xs text-blue-950 dark:border-blue-800/60 dark:bg-blue-950/35 dark:text-blue-100"
+      class="min-w-0 max-w-full rounded-md border border-blue-300/70 bg-blue-50/70 px-2 py-1 text-xs break-words text-blue-950 dark:border-blue-800/60 dark:bg-blue-950/35 dark:text-blue-100"
       data-header-row="cited-for"
       data-testid="citation-claim"
     >
       <span class="font-medium">Cited for:</span> {{ citedFor }}
     </p>
 
-    <div class="flex flex-nowrap items-center gap-1" data-header-row="actions">
+    <div class="flex min-w-0 max-w-full flex-wrap items-center gap-1" data-header-row="actions">
       <slot name="actions" />
     </div>
   </header>

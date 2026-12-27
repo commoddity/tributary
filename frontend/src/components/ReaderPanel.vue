@@ -440,7 +440,11 @@ watch(
   <div v-if="missingId" role="alert">No document id in this URL.</div>
   <p v-else-if="status" role="status">{{ status }}</p>
   <p v-else-if="error" role="alert">{{ error }}</p>
-  <div v-else-if="meta && page && parts" class="flex min-h-0 flex-1 flex-col">
+  <div
+    v-else-if="meta && page && parts"
+    class="flex min-h-0 min-w-0 max-w-full flex-1 flex-col overflow-x-hidden"
+    data-testid="reader-panel"
+  >
     <ItemHeader
       :title="meta.title"
       :kind="meta.kind"
@@ -502,7 +506,7 @@ watch(
         </div>
       </template>
       <template #actions>
-        <span class="flex flex-nowrap items-center gap-1">
+        <span class="flex min-w-0 flex-wrap items-center gap-1">
           <slot name="header-action" />
           <button
             v-if="downloadUrl"
@@ -530,7 +534,11 @@ watch(
         </span>
       </template>
     </ItemHeader>
-    <div ref="readerBody" class="min-h-0 flex-1 overflow-y-auto pt-3"><div class="flex flex-col gap-2">
+    <div
+      ref="readerBody"
+      class="min-h-0 min-w-0 max-w-full flex-1 overflow-x-hidden overflow-y-auto pt-3"
+      data-testid="reader-body"
+    ><div class="flex min-w-0 max-w-full flex-col gap-2">
       <MediaElement
         v-if="playable"
         ref="player"
@@ -551,26 +559,33 @@ watch(
         :href="openVideoHref"
         label="Open video"
       />
-      <div v-if="parts.length > 1" :key="chapterTransition" ref="passage" class="reader-fade space-y-3">
+      <div
+        v-if="parts.length > 1"
+        :key="chapterTransition"
+        ref="passage"
+        class="reader-fade min-w-0 max-w-full space-y-3 break-words"
+        data-testid="reader-passage"
+      >
         <p
           v-for="(part, index) in parts"
           :key="index"
           :class="part.heading
-            ? 'reader-heading pt-2 whitespace-pre-wrap'
-            : 'text-sm leading-relaxed whitespace-pre-wrap'"
+            ? 'reader-heading min-w-0 max-w-full pt-2 break-words whitespace-pre-wrap'
+            : 'min-w-0 max-w-full text-sm leading-relaxed break-words whitespace-pre-wrap'"
           :data-heading="part.heading ? 'true' : undefined"
-        >{{ part.before }}<mark v-if="part.mark !== ''" class="rounded bg-yellow-200/70 px-0.5 text-foreground dark:bg-yellow-500/30">{{ part.mark }}</mark>{{ part.after }}</p>
+        >{{ part.before }}<mark v-if="part.mark !== ''" class="rounded bg-yellow-200/70 px-0.5 break-words text-foreground dark:bg-yellow-500/30">{{ part.mark }}</mark>{{ part.after }}</p>
       </div>
       <p
         v-else
         :key="chapterTransition"
         ref="passage"
-        class="reader-fade"
+        class="reader-fade min-w-0 max-w-full break-words"
+        data-testid="reader-passage"
         :class="parts[0].heading
           ? 'reader-heading pt-2 whitespace-pre-wrap'
           : 'text-sm leading-relaxed whitespace-pre-wrap'"
         :data-heading="parts[0].heading ? 'true' : undefined"
-      >{{ parts[0].before }}<mark v-if="parts[0].mark !== ''" class="rounded bg-yellow-200/70 px-0.5 text-foreground dark:bg-yellow-500/30">{{ parts[0].mark }}</mark>{{ parts[0].after }}</p>
+      >{{ parts[0].before }}<mark v-if="parts[0].mark !== ''" class="rounded bg-yellow-200/70 px-0.5 break-words text-foreground dark:bg-yellow-500/30">{{ parts[0].mark }}</mark>{{ parts[0].after }}</p>
       <p v-if="page.truncated" class="text-muted-foreground text-xs">This passage was shortened.</p>      <button v-if="showPlayer" type="button" class="self-start text-sm underline" @click="playFromHere">Play from here</button>
     </div></div>
     <DownloadDialog
