@@ -1,6 +1,6 @@
 # T50 — Deploy the VPS TLS host
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F08
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T114, T87
@@ -25,6 +25,7 @@ certificate SANs and host settings are an operator checklist, never part of a de
 | 2026-12-27 | revised | Pending | Pending | reshape for the split topology, memory caps and the version field | |
 | 2026-12-27 | planned | Pending | Planned | execution plan filled on v0b-F08-T50-vps-tls-host | |
 | 2026-12-27 | started | Planned | InProgress | execution began on the task branch | |
+| 2026-12-27 | completed | InProgress | Done | tracked deployment file, version probe and docs; `make verify` green | |
 
 ## Requirements
 
@@ -136,4 +137,62 @@ Invariants:
 | S1 | V0B F08 T50 S1 Record the VPS TLS host plan. | 7f9de6c6 |
 | S2 | V0B F08 T50 S2 Report the running version from the readiness probe. | 0e5cc43e |
 | S3 | V0B F08 T50 S3 Add the tracked VPS deployment file and example environment. | ffc8b5ac |
-| S4 | V0B F08 T50 S4 Watch the deployment directory for image updates. | — |
+| S4 | V0B F08 T50 S4 Watch the deployment directory for image updates. | fc69bbd9 |
+| S5 | V0B F08 T50 S5 Document the split deployment and its operator checklist. | f0dc74c5 |
+| S6 | V0B F08 T50 S6 Record close-out for the VPS TLS host. | — |
+
+## Learnings
+
+- A deployment seed is only correct if the auth server accepts it: three field
+  names differ from what the docs suggest (`scopes` on a client grant, connection
+  options at the connection level rather than under `options`, and a secret
+  required on every `client_secret_post` client). Running `zeroauthy serve` with
+  the seed against `memory://` is the cheapest way to prove a tracked seed.
+- `env_file: .env` in Compose fails `config` when the file is absent, which makes a
+  tracked example unusable as the only environment. `env_file` with `required:
+  false` (Compose v2.24+) lets the same file parse with placeholders and run with
+  the real file present.
+- `serve` answers `/healthz` even when the schema is behind, so a deploy that gates
+  on health alone reports success for a broken release. `/readyz` carrying the
+  version is what makes the check meaningful, and both API tests that asserted the
+  old body shape had to move with it.
+
+## Manual test
+
+Local, no VPS required:
+
+```bash
+docker compose -f docker/deploy/compose.yaml --env-file docker/deploy/.env.example config -q && echo compose-ok
+make lint-deploy-hosts
+go -C backend test ./server -run Ready -v
+```
+
+Success: `compose-ok`; `check-deploy-hosts: clean`; both readyz tests pass and the
+response carries `"version"`.
+
+Prove the probe reports a stamped build:
+
+```bash
+go -C backend run -ldflags "-X github.com/commoddity/tributary/backend/buildinfo.version=v0.0.0-test" ./cmd/tributary serve &
+curl -s http://127.0.0.1:8080/readyz | head -c 120
+```
+
+Success: the body starts `{"version":"v0.0.0-test"`.
+
+Validate the tracked seed against the auth server:
+
+```bash
+cp docker/deploy/seed.example.yaml /tmp/seed.yaml
+printf '%s' "$(head -c 32 /dev/urandom | base64)" > /tmp/master.key
+cat > /tmp/za.yaml <<'EOF'
+server: {listen: "127.0.0.1:18450", system_host: "system.localhost:18450"}
+storage: {dsn: "memory://"}
+security: {master_key_file: /tmp/master.key}
+seed: /tmp/seed.yaml
+EOF
+docker run --rm -v /tmp:/tmp -p 18450:18450 ghcr.io/occupysaas/zeroauthy:1.0.0 serve -c /tmp/za.yaml
+```
+
+Success: the log line `applied seed` with `tenants:1`, then `listening`.
+
+On the public host: sign in over HTTPS with an admin-created user.
