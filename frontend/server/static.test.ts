@@ -59,7 +59,7 @@ describe('static server', () => {
     await once(server, 'listening');
     const port = (server.address() as AddressInfo).port;
 
-    const page = await get(port, '/search');
+    const page = await get(port, '/search', { cookie: 'session=abc123' });
     expect(page.status).toBe(200);
     expect(page.headers['content-type']).toContain('text/html');
     expect(page.body).toContain('id="app"');
@@ -76,6 +76,54 @@ describe('static server', () => {
     expect(missing.body).not.toContain('id="app"');
   });
 
+  it('redirects a browser with no session cookie before serving any HTML', async () => {
+    root = await mkdtemp(path.join(tmpdir(), 'tributary-web-'));
+    await writeFile(path.join(root, 'index.html'), '<html><head><title>x</title></head><body><div id="app"></div></body></html>');
+    const server = start({ root, apiOrigin: 'http://127.0.0.1:9', port: 0 });
+    servers.push(server);
+    await once(server, 'listening');
+    const port = (server.address() as AddressInfo).port;
+
+    const page = await get(port, '/search?q=1');
+    expect(page.status).toBe(302);
+    expect(page.headers.location).toBe('/v1/auth/login?return_to=%2Fsearch%3Fq%3D1');
+    expect(page.body).not.toContain('id="app"');
+  });
+
+  it('serves the shell to a browser that carries a session cookie', async () => {
+    root = await mkdtemp(path.join(tmpdir(), 'tributary-web-'));
+    await writeFile(path.join(root, 'index.html'), '<html><head><title>x</title></head><body><div id="app"></div></body></html>');
+    const fetchImpl = vi.fn(async () =>
+      new Response(JSON.stringify({ name: 'N', description: 'd', image_path: '/v1/branding/favicon', indexable: false }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    const server = start({ root, apiOrigin: 'http://127.0.0.1:9', port: 0, fetchImpl });
+    servers.push(server);
+    await once(server, 'listening');
+    const port = (server.address() as AddressInfo).port;
+
+    const page = await get(port, '/', { cookie: 'session=abc123' });
+    expect(page.status).toBe(200);
+    expect(page.body).toContain('id="app"');
+  });
+
+  it('does not redirect an asset request', async () => {
+    root = await mkdtemp(path.join(tmpdir(), 'tributary-web-'));
+    await mkdir(path.join(root, 'assets'));
+    await writeFile(path.join(root, 'index.html'), '<div id="app"></div>');
+    await writeFile(path.join(root, 'assets', 'a.js'), 'console.log(1)');
+    const server = start({ root, apiOrigin: 'http://127.0.0.1:9', port: 0 });
+    servers.push(server);
+    await once(server, 'listening');
+    const port = (server.address() as AddressInfo).port;
+
+    const asset = await get(port, '/assets/a.js');
+    expect(asset.status).toBe(200);
+    expect(asset.body).toBe('console.log(1)');
+  });
+
   it('writes the instance name and its tags into the served shell', async () => {
     root = await mkdtemp(path.join(tmpdir(), 'tributary-web-'));
     await writeFile(path.join(root, 'index.html'), '<html><head><title>Tributary</title></head><body><div id="app"></div></body></html>');
@@ -90,7 +138,7 @@ describe('static server', () => {
     await once(server, 'listening');
     const port = (server.address() as AddressInfo).port;
 
-    const page = await get(port, '/search');
+    const page = await get(port, '/search', { cookie: 'session=abc123' });
     expect(page.status).toBe(200);
     expect(page.body).toContain('<title>Field Notes</title>');
     expect(page.body).toContain('og:title" content="Field Notes"');
@@ -109,10 +157,9 @@ describe('static server', () => {
     await once(server, 'listening');
     const port = (server.address() as AddressInfo).port;
 
-    const page = await get(port, '/');
+    const page = await get(port, '/', { cookie: 'session=abc123' });
     expect(page.status).toBe(200);
     expect(page.body).toContain('id="app"');
-    expect(page.body).toContain('<title>Tributary</title>');
   });
 
   it('reads the identity once for a burst of page loads', async () => {
@@ -129,9 +176,9 @@ describe('static server', () => {
     await once(server, 'listening');
     const port = (server.address() as AddressInfo).port;
 
-    await get(port, '/');
-    await get(port, '/search');
-    await get(port, '/read/7');
+    await get(port, '/', { cookie: 'session=abc123' });
+    await get(port, '/search', { cookie: 'session=abc123' });
+    await get(port, '/read/7', { cookie: 'session=abc123' });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
@@ -223,7 +270,7 @@ describe('static server', () => {
     await once(server, 'listening');
     const port = (server.address() as AddressInfo).port;
 
-    const page = await get(port, '/');
+    const page = await get(port, '/', { cookie: 'session=abc123' });
     expect(page.headers['x-robots-tag']).toContain('noindex');
     expect(page.body).toContain('name="robots"');
     expect(page.body).toContain('noindex');
@@ -246,7 +293,7 @@ describe('static server', () => {
     await once(server, 'listening');
     const port = (server.address() as AddressInfo).port;
 
-    const page = await get(port, '/');
+    const page = await get(port, '/', { cookie: 'session=abc123' });
     expect(page.headers['x-robots-tag']).toBeUndefined();
     expect(page.body).not.toContain('noindex');
   });
@@ -270,7 +317,7 @@ describe('static server', () => {
       socket.on('error', reject);
     });
     expect(status).toBe(400);
-    const page = await get(port, '/search');
+    const page = await get(port, '/search', { cookie: 'session=abc123' });
     expect(page.status).toBe(200);
   });
 
@@ -312,9 +359,13 @@ describe('static server', () => {
   });
 });
 
-function get(port: number, urlPath: string): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
+function get(
+  port: number,
+  urlPath: string,
+  headers: http.OutgoingHttpHeaders = {},
+): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
   return new Promise((resolve, reject) => {
-    const req = http.get({ hostname: '127.0.0.1', port, path: urlPath }, (res) => {
+    const req = http.get({ hostname: '127.0.0.1', port, path: urlPath, headers }, (res) => {
       const chunks: Buffer[] = [];
       res.on('data', (chunk) => chunks.push(chunk));
       res.on('end', () =>

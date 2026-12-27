@@ -4,6 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { classify, pageCSP } from './spa-policy.mjs';
+import { hasSession, loginPath, returnToFor } from './session-gate.mjs';
 import { noindexHeader, originFor, renderShell } from './site-meta.mjs';
 
 const types = {
@@ -81,6 +82,17 @@ export function start({ root, apiOrigin, port, host = '0.0.0.0', fetchImpl = fet
 
   async function sendShell(res, req) {
     try {
+      // The gate runs here, before any HTML exists: a browser with no session
+      // cookie gets a 302 and downloads nothing, which is what makes the
+      // redirect instant rather than a painted page that later navigates.
+      if (!hasSession(req.headers.cookie)) {
+        const target = loginPath(returnToFor(req.url));
+        res.setHeader('Location', target);
+        res.setHeader('Cache-Control', 'no-store');
+        res.writeHead(302);
+        res.end();
+        return;
+      }
       const [html, meta] = await Promise.all([readShell(), readMeta()]);
       const body = Buffer.from(renderShell(html, meta, originFor(req)), 'utf8');
       res.setHeader('Content-Security-Policy', pageCSP);
