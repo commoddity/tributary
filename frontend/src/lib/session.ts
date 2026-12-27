@@ -9,7 +9,14 @@ export type AuthState =
   // message explains a failed sign-in attempt so the view can show it.
   | { kind: 'signed-out'; message?: string }
   | { kind: 'signing-in' }
-  | { kind: 'signed-in'; subject: string; email: string; permissions: string[] }
+  | {
+      kind: 'signed-in'
+      subject: string
+      email: string
+      permissions: string[]
+      /** The conversation the browser should land on, when the server knows one. */
+      conversationID?: string
+    }
   | { kind: 'expired' }
   | { kind: 'forbidden' }
   | { kind: 'limit'; resetsAt: string }
@@ -61,9 +68,20 @@ export function createSessionAuth(deps: {
     try {
       const res = await deps.fetch('/v1/auth/session', { headers: { accept: 'application/json' } })
       if (res.ok) {
-        const body = (await res.json()) as { subject?: string; email?: string; permissions?: string[] }
+        const body = (await res.json()) as {
+          subject?: string
+          email?: string
+          permissions?: string[]
+          conversation_id?: string
+        }
         permissions = body.permissions ?? []
-        setState({ kind: 'signed-in', subject: body.subject ?? '', email: body.email ?? '', permissions })
+        setState({
+          kind: 'signed-in',
+          subject: body.subject ?? '',
+          email: body.email ?? '',
+          permissions,
+          conversationID: body.conversation_id,
+        })
         return
       }
       permissions = []

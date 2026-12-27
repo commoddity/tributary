@@ -139,6 +139,21 @@ func parseServeArgs(args []string) (bool, string, error) {
 
 const jwksMinRefresh = 30 * time.Second
 
+// recentConversations adapts the store to the session handler's landing target.
+// A nil store yields nil, which leaves the shell on its default route.
+func recentConversations(st *store.Store) websession.RecentConversations {
+	if st == nil {
+		return nil
+	}
+	return conversationReader{st: st}
+}
+
+type conversationReader struct{ st *store.Store }
+
+func (c conversationReader) LatestConversationID(ctx context.Context, owner string) (string, error) {
+	return c.st.LatestConversationID(ctx, owner)
+}
+
 // newWebSession builds the browser session: one confidential OIDC client plus the
 // in-memory store its tokens live in. It returns nil handlers when the web app is
 // not configured, which leaves the bearer-token routes exactly as they were.
@@ -175,6 +190,7 @@ func newWebSession(cfg config.Config, handler slog.Handler, st *store.Store) (*w
 	handlers, err := websession.NewHandlers(websession.HandlerConfig{
 		Client:     client,
 		Store:      sessions,
+		Recent:     recentConversations(st),
 		Secure:     !websession.IsLoopback(cfg.WebAuth.RedirectURI),
 		PostLogout: cfg.WebAuth.LogoutRedirectURI,
 		Log:        logx.WithComponent(handler, "websession"),
@@ -326,9 +342,6 @@ func buildServer(
 
 	var invalidator *identity.Overrides
 
-	// The admin screen and the quota overrides both need the Management API.
-	// Without a client id and secret neither is wired, and the instance behaves
-	// exactly as before.
 	var mgmt *identity.Management
 	if cfg.ManagementClientID != "" && cfg.ManagementClientSecret != "" {
 		mgmtHTTP, err := identity.NewHTTPClient(cfg.IdentityCAFile)

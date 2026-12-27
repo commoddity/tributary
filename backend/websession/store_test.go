@@ -470,3 +470,106 @@ func fakeJWT(claims map[string]string) string {
 	b, _ := json.Marshal(claims)
 	return "e30." + base64.RawURLEncoding.EncodeToString(b) + ".sig"
 }
+
+type fakeRecent struct {
+	id  string
+	err error
+}
+
+func (f fakeRecent) LatestConversationID(context.Context, string) (string, error) {
+	return f.id, f.err
+}
+
+func TestSessionNamesTheConversationToLandOn(t *testing.T) {
+	t.Parallel()
+	store := websession.New(websession.Settings{})
+	id, err := store.Create("auth0|reader", websession.Tokens{
+		AccessToken: "access",
+		ExpiresAt:   time.Now().Add(time.Hour),
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	h, err := websession.NewHandlers(websession.HandlerConfig{
+		Client: (&fakeAuthServer{}).client(t),
+		Store:  store,
+		Recent: fakeRecent{id: "conv-1"},
+	})
+	if err != nil {
+		t.Fatalf("NewHandlers: %v", err)
+	}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/v1/auth/session", nil)
+	req.AddCookie(&http.Cookie{Name: websession.CookieName, Value: id})
+	h.Session(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		ConversationID string `json:"conversation_id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if body.ConversationID != "conv-1" {
+		t.Fatalf("conversation_id = %q, want conv-1", body.ConversationID)
+	}
+}
+
+func TestSessionOmitsTheConversationWhenThereIsNone(t *testing.T) {
+	t.Parallel()
+	store := websession.New(websession.Settings{})
+	id, err := store.Create("auth0|new", websession.Tokens{
+		AccessToken: "access",
+		ExpiresAt:   time.Now().Add(time.Hour),
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	h, err := websession.NewHandlers(websession.HandlerConfig{
+		Client: (&fakeAuthServer{}).client(t),
+		Store:  store,
+		Recent: fakeRecent{id: ""},
+	})
+	if err != nil {
+		t.Fatalf("NewHandlers: %v", err)
+	}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/v1/auth/session", nil)
+	req.AddCookie(&http.Cookie{Name: websession.CookieName, Value: id})
+	h.Session(rec, req)
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if _, ok := body["conversation_id"]; ok {
+		t.Fatal("conversation_id present for a subject with no conversations")
+	}
+}
+
+func TestSessionSurvivesAConversationReadFailure(t *testing.T) {
+	t.Parallel()
+	store := websession.New(websession.Settings{})
+	id, err := store.Create("auth0|reader", websession.Tokens{
+		AccessToken: "access",
+		ExpiresAt:   time.Now().Add(time.Hour),
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	h, err := websession.NewHandlers(websession.HandlerConfig{
+		Client: (&fakeAuthServer{}).client(t),
+		Store:  store,
+		Recent: fakeRecent{err: context.Canceled},
+	})
+	if err != nil {
+		t.Fatalf("NewHandlers: %v", err)
+	}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/v1/auth/session", nil)
+	req.AddCookie(&http.Cookie{Name: websession.CookieName, Value: id})
+	h.Session(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d, want 200: a landing lookup must not fail the session", rec.Code)
+	}
+}

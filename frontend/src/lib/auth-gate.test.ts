@@ -13,12 +13,12 @@ function input(overrides: Partial<GateInput> = {}): GateInput {
 }
 
 describe('authGate', () => {
-  it('asks for sign-in when the session is signed out', () => {
-    expect(authGate(input())).toBe('sign-in')
+  it('redirects to the auth host when the session is signed out', () => {
+    expect(authGate(input())).toBe('redirect')
   })
 
-  it('asks for sign-in again when the session expired', () => {
-    expect(authGate(input({ state: 'expired' }))).toBe('sign-in')
+  it('redirects to the auth host when the session expired', () => {
+    expect(authGate(input({ state: 'expired' }))).toBe('redirect')
   })
 
   it('shows the app only when signed in', () => {

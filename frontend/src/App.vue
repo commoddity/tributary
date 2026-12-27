@@ -11,6 +11,8 @@ import { noticeFor } from '@/lib/errors'
 import { session } from '@/lib/session'
 import type { Auth } from '@/lib/session'
 
+let redirectedToAuth = false
+
 const chatRuntime = ref<ChatRuntime | null>(null)
 const runtimeError = ref('')
 const auth = ref<Auth | null>(null)
@@ -23,7 +25,12 @@ const view = computed(() => {
   if (!ready.value) {
     return 'loading'
   }
-  return authGate({ configured: configured.value, state: auth.value?.state.kind ?? 'signed-out' })
+  const current = auth.value?.state
+  return authGate({
+    configured: configured.value,
+    state: current?.kind ?? 'signed-out',
+    unreachable: current?.kind === 'signed-out' && Boolean(current.message),
+  })
 })
 
 const state = computed(() => auth.value?.state)
@@ -50,13 +57,46 @@ let loadedRuntime = false
 watch(
   view,
   (v) => {
-    if (v === 'app' && !loadedRuntime) {
-      loadedRuntime = true
-      void loadRuntime()
+    if (v === 'redirect') {
+      redirectToAuth()
+      return
+    }
+    if (v === 'app') {
+      if (!loadedRuntime) {
+        loadedRuntime = true
+        void loadRuntime()
+      }
+      landOnConversation()
     }
   },
   { immediate: true },
 )
+
+// landOnConversation returns a signed-in browser to its last conversation, unless
+// the URL already names one: a deliberate visit is never overridden.
+function landOnConversation() {
+  const current = auth.value?.state
+  if (current?.kind !== 'signed-in' || !current.conversationID) {
+    return
+  }
+  const params = new URLSearchParams(window.location.search)
+  if (params.has('conversation_id')) {
+    return
+  }
+  params.set('conversation_id', current.conversationID)
+  window.history.replaceState(null, '', `${window.location.pathname}?${params.toString()}`)
+}
+
+// redirectToAuth sends a browser without a session to the auth server, the only
+// place a password is entered. return_to brings it back to the current path.
+function redirectToAuth() {
+  if (redirectedToAuth) {
+    return
+  }
+  redirectedToAuth = true
+  const returnTo = window.location.pathname + window.location.search
+  window.location.assign(`/v1/auth/login?return_to=${encodeURIComponent(returnTo)}`)
+}
 
 async function loadRuntime() {
   try {
