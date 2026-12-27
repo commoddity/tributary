@@ -293,9 +293,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@astrojs/starlight@npm:0.43.3":
-  version: 0.43.3
-  resolution: "@astrojs/starlight@npm:0.43.3"
+"@astrojs/starlight@npm:0.43.4":
+  version: 0.43.4
+  resolution: "@astrojs/starlight@npm:0.43.4"
   dependencies:
     "@astrojs/markdown-satteri": "npm:^0.4.3"
     "@astrojs/mdx": "npm:^8.0.3"
@@ -329,7 +329,7 @@ __metadata:
   peerDependenciesMeta:
     "@astrojs/markdown-remark":
       optional: true
-  checksum: 10c0/521473a5f4ca14209ad7e161c7e16f41731a746b613126b9ef365c2a66713a0867cc0c32ffd2f5068309977a712253036e1e6f68537c72e739cb57924c055327
+  checksum: 10c0/0e994ec1fb5793c8035fbea884d61f5e928fa0213173bfc64b6836097a327da6cd806ce1f4c071d533c560c7963d55f397f64142c797aa8e578a3bf5a78cdb29
   languageName: node
   linkType: hard
 
@@ -4861,7 +4861,7 @@ __metadata:
   resolution: "tributary-docs@workspace:."
   dependencies:
     "@astrojs/check": "npm:0.9.12"
-    "@astrojs/starlight": "npm:0.43.3"
+    "@astrojs/starlight": "npm:0.43.4"
     astro: "npm:7.5.3"
     astro-mermaid: "npm:2.2.2"
     mermaid: "npm:13.0.0"
