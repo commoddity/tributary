@@ -23,7 +23,7 @@ GOARCH_LIST ?= amd64 arm64
 
 .PHONY: help lint lint-comments lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live lint-release lint-web-bundle vet fmt test test-integration test-e2e web-test web-lint web-typecheck build build-binary build-all web-build verify verify-fast verify-all clean \
 	install-hooks docs samples-push check-private-terms private-terms-history sqlc sqlc-generate sqlc-check erd erd-check \
-	eval-retrieval eval-run eval-regression eval-floor
+	eval-load eval-ingest eval-ingest-stored eval-retrieval eval-run eval-regression eval-floor eval-floor-gap
 
 help:
 	@echo "Targets:"
@@ -53,6 +53,12 @@ help:
 	@echo "  make sqlc               - regenerate backend/database/sqlc and the schema ERD"
 	@echo "  make erd                - regenerate the Mermaid ERD on the docs schema page"
 	@echo "  make samples-push       - push the public-domain sample corpus to a running server"
+	@echo "  make eval-load          - push samples/ into EVAL_DB (never the development database)"
+	@echo "  make eval-retrieval     - score retrieval against EVAL_DB; no model call"
+	@echo "  make eval-run           - score answers and judgments; paid, needs MAX_COST"
+	@echo "  make eval-regression    - operator-started regression pass; paid, needs MAX_COST"
+	@echo "  make eval-floor         - compare a stored label against the floor record"
+	@echo "  make eval-ingest        - survey extraction shape from a local EPUB manifest"
 	@echo "  make check-private-terms - full private-term scan (tree + history)"
 	@echo "  make fixture-terms      - keep corpus vocabulary out of code and fixtures"
 	@echo "  make clean              - remove $(DIST)/"
@@ -266,6 +272,145 @@ docs:
 	else \
 	  echo "docs: $(DOCS_DIR)/package.json not present, skipping"; \
 	fi
+
+# Eval settings. The eval targets read EVAL_DB, never DB, so a command that sets
+# DB for a development task cannot redirect an eval into the development corpus.
+DB ?= development
+DB_USER ?= tributary
+EVAL_DB ?= test_evals
+EVAL_DB_URL ?= postgres://$(DB_USER):$(DB_USER)@127.0.0.1:5432/$(EVAL_DB)?sslmode=disable
+# Absolute, because GO carries `-C backend`: a repo-root path resolves to
+# backend/backend/..., and evals.OutputDir refuses a relative out path that does
+# not contain backend/evals/out.
+EVAL_SET ?= $(CURDIR)/backend/evals/sample/questions.yaml
+EVAL_OUT ?= $(CURDIR)/backend/evals/out
+EVAL_CONTROLS ?= .private/evals/controls/baseline-set
+FLOOR_FILE ?= backend/evals/floor.yaml
+BASELINES ?= grounded,plain_llm
+# Keys live in the gitignored .env, which `go run` does not read on its own.
+# Without it the embedder has no key and every search fails as `internal`, which
+# looks like a retrieval bug rather than a missing credential.
+ENV_LOCAL ?= .env
+# Absolute for the same reason as EVAL_SET: the CLI runs with `go -C backend`, so
+# a relative config path would resolve inside backend/.
+EVAL_CONFIG ?= $(CURDIR)/tributary.template.yaml
+
+# The database that holds the operator's real data. Every eval refuses it.
+DEV_DB ?= development
+
+# require_database asks the server named by the eval URL whether the database
+# exists, so a missing database names itself instead of failing inside a query.
+define require_database
+	@psql "$(EVAL_DB_URL)" -tAc "SELECT 1" >/dev/null 2>&1 \
+		|| { echo "no database '$(1)' reachable at $(EVAL_DB_URL); create and migrate it first" >&2; exit 1; }
+endef
+
+# eval-load puts the committed sample corpus into EVAL_DB, never into development.
+eval-load:
+	@if [ "$(EVAL_DB)" = "$(DEV_DB)" ]; then \
+		echo "refusing to load the sample corpus into '$(EVAL_DB)': that is the development database" >&2; \
+		echo "set EVAL_DB to a database of its own, for example: make eval-load EVAL_DB=test_evals" >&2; \
+		exit 1; \
+	fi
+	$(call require_database,$(EVAL_DB))
+	@if [ -z "$${TRIBUTARY_AUTH__PUSH_TOKEN:-}" ]; then \
+		echo "eval-load: export TRIBUTARY_AUTH__PUSH_TOKEN (an access token with ingest:write)" >&2; \
+		exit 1; \
+	fi
+	@echo "loading samples/ into $(EVAL_DB)"
+	@TRIBUTARY_DB__URL='$(EVAL_DB_URL)' $(GO) run $(CLI_PKG) push samples/
+
+# eval-ingest surveys the extraction shape of a manifest of local EPUBs with no
+# model, database or network. The manifest is operator material; point
+# INGEST_MANIFEST at it.
+INGEST_MANIFEST ?= .private/ingest-manifest.jsonl
+eval-ingest:
+	@if [ ! -f '$(INGEST_MANIFEST)' ]; then \
+		echo "eval-ingest: no manifest at $(INGEST_MANIFEST); set INGEST_MANIFEST to a JSONL manifest of local EPUBs" >&2; \
+		exit 1; \
+	fi
+	$(GO) run $(CLI_PKG) eval ingest --manifest $(CURDIR)/$(INGEST_MANIFEST) --out $(CURDIR)/backend/evals/out/ingest
+
+# eval-ingest-stored proves a repeated import rewrites rows under a changed
+# fingerprint, against a throwaway database with a fake embedder.
+eval-ingest-stored:
+	@if [ ! -f '$(INGEST_MANIFEST)' ]; then \
+		echo "eval-ingest-stored: no manifest at $(INGEST_MANIFEST); set INGEST_MANIFEST" >&2; exit 1; \
+	fi
+	TRIBUTARY_DB__URL='$(EVAL_DB_URL)' $(GO) run $(CLI_PKG) eval ingest --stored --manifest $(CURDIR)/$(INGEST_MANIFEST)
+
+# eval-retrieval scores retrieval only: no model call, and the reranker stays off
+# unless EVAL_RERANK=1.
+eval-retrieval:
+	$(call require_database,$(EVAL_DB))
+	@set -a; [ -f '$(ENV_LOCAL)' ] && . './$(ENV_LOCAL)'; set +a; \
+	TRIBUTARY_DB__URL='$(EVAL_DB_URL)' \
+		$(GO) run $(CLI_PKG) eval run --config $(EVAL_CONFIG) \
+		--set $(EVAL_SET) --retrieval-only --out $(EVAL_OUT)
+
+# eval-floor compares a stored label against the floor record. Paths are absolute
+# because GO runs with -C backend. The controls are operator material, so a fresh
+# clone has none until .private is restored.
+eval-floor:
+	@if [ -z '$(FLOOR_LABEL)' ]; then \
+		echo "eval-floor needs FLOOR_LABEL, for example: make eval-floor FLOOR_LABEL=split" >&2; \
+		exit 1; \
+	fi
+	@if [ ! -f '$(EVAL_CONTROLS)/controls.json' ]; then \
+		echo "eval-floor: no controls at $(EVAL_CONTROLS)" >&2; \
+		echo "they are operator material kept in .private/evals/controls; set EVAL_CONTROLS to another set" >&2; \
+		exit 1; \
+	fi
+	$(GO) run $(CLI_PKG) eval floor check \
+		--controls "$(CURDIR)/$(EVAL_CONTROLS)" --label $(FLOOR_LABEL) --floor "$(CURDIR)/$(FLOOR_FILE)"
+
+# eval-floor-gap names the controls standing between one dimension and its target.
+eval-floor-gap:
+	@if [ -z '$(FLOOR_LABEL)' ] || [ -z '$(FLOOR_DIMENSION)' ]; then \
+		echo "eval-floor-gap needs FLOOR_LABEL and FLOOR_DIMENSION" >&2; \
+		exit 1; \
+	fi
+	@if [ ! -f '$(EVAL_CONTROLS)/controls.json' ]; then \
+		echo "eval-floor-gap: no controls at $(EVAL_CONTROLS); set EVAL_CONTROLS" >&2; \
+		exit 1; \
+	fi
+	$(GO) run $(CLI_PKG) eval floor gap \
+		--controls "$(CURDIR)/$(EVAL_CONTROLS)" --label $(FLOOR_LABEL) \
+		--dimension $(FLOOR_DIMENSION) --floor "$(CURDIR)/$(FLOOR_FILE)"
+
+# eval-regression runs an operator-started regression pass under an explicit cap.
+# Like eval-run it is a paid run, so MAX_COST has no default and the development
+# database is refused.
+eval-regression:
+	@if [ -z '$(MAX_COST)' ]; then \
+		echo "eval-regression needs MAX_COST, for example: make eval-regression MAX_COST=2.00" >&2; \
+		exit 1; \
+	fi
+	@if [ "$(EVAL_DB)" = "$(DB)" ]; then \
+		echo "refusing to run a regression pass against the development database '$(DB)'" >&2; \
+		exit 1; \
+	fi
+	$(call require_database,$(EVAL_DB))
+	@set -a; [ -f '$(ENV_LOCAL)' ] && . './$(ENV_LOCAL)'; set +a; \
+	TRIBUTARY_DB__URL='$(EVAL_DB_URL)' $(GO) run $(CLI_PKG) eval regression --config $(EVAL_CONFIG) \
+		--set $(EVAL_SET) --max-cost $(MAX_COST) --baselines $(BASELINES) --out $(EVAL_OUT)
+
+# eval-run scores answers and judgments against EVAL_DB. It is a paid run, so it
+# takes an explicit cap and no default: a target that silently spent money would
+# defeat the point of the cap.
+eval-run:
+	@if [ -z '$(MAX_COST)' ]; then \
+		echo "eval-run needs MAX_COST, for example: make eval-run MAX_COST=2.00" >&2; \
+		exit 1; \
+	fi
+	@if [ "$(EVAL_DB)" = "$(DB)" ]; then \
+		echo "refusing to run an eval against the development database '$(DB)'" >&2; \
+		exit 1; \
+	fi
+	$(call require_database,$(EVAL_DB))
+	@set -a; [ -f '$(ENV_LOCAL)' ] && . './$(ENV_LOCAL)'; set +a; \
+	TRIBUTARY_DB__URL='$(EVAL_DB_URL)' $(GO) run $(CLI_PKG) eval run --config $(EVAL_CONFIG) \
+		--set $(EVAL_SET) --max-cost $(MAX_COST) --baselines $(BASELINES) --out $(EVAL_OUT)
 
 samples-push:
 	@if [ -z "$${TRIBUTARY_AUTH__PUSH_TOKEN:-}" ]; then \

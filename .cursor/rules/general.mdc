@@ -169,6 +169,6 @@ go in the task plan, not into that file. A new spoke is added here in the same e
 | `frontend/**` | `vue.mdc` |
 | `docs/**`, `README.md`, `planning/FUTURE.md`, `planning/README.md` | `astro.mdc`, `docs.mdc` |
 | `.github/**` | `ci.mdc` |
-| `docker/Dockerfile`, `docker/frontend.Dockerfile` | `local-stack.mdc` |
+| `docker/Dockerfile`, `docker/frontend.Dockerfile` | `images.mdc` |
 | `backend/evals/**` | `evals.mdc`, `private-material.mdc` |
 | `scripts/check-private-terms.sh`, `lefthook.yml`, `.gitignore` | `private-material.mdc` |
