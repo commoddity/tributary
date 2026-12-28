@@ -110,6 +110,13 @@ except urllib.error.HTTPError as err:
 desired_branding = dict(doc.get("branding", {}))
 desired_branding.update(ASSETS)
 
+# The favicon URL carries the branding's own version. Without it the URL is the
+# same before and after a rebrand, so a browser that already cached the previous
+# mark keeps painting it on the hosted pages.
+status, meta = call("GET", "/v1/branding/meta")
+if status == 200 and isinstance(meta, dict) and meta.get("favicon_version"):
+    desired_branding["favicon_url"] = ASSETS["favicon_url"] + "&v=" + str(meta["favicon_version"])
+
 status, current = call("GET", "/api/v2/branding", token=token)
 if status != 200:
     fail("reading the branding", status, current)
@@ -151,6 +158,8 @@ if site_name.strip():
 
 desired_theme = dict(doc.get("theme", {}))
 status, current_theme = call("GET", "/api/v2/branding/themes/default", token=token)
+if status not in (200, 404):
+    fail("reading the default theme", status, current_theme)
 if status == 200 and current_theme:
     theme_id = current_theme.get("themeId", "")
     if settled(desired_theme, current_theme):
@@ -199,4 +208,21 @@ if missing and not dry_run:
     print("auth-branding: the server does not hold " + ", ".join(missing), file=sys.stderr)
     sys.exit(1)
 print("auth-branding: the server holds the branding: " + json.dumps(final, sort_keys=True))
+
+status, final_theme = call("GET", "/api/v2/branding/themes/default", token=token)
+if status != 200:
+    if dry_run:
+        print("auth-branding: would read the default theme back")
+    else:
+        fail("reading the default theme back", status, final_theme)
+else:
+    absent = [key for key in desired_theme if not settled({key: desired_theme[key]}, final_theme or {})]
+    if absent and not dry_run:
+        print(
+            "auth-branding: the active theme does not hold " + ", ".join(absent) +
+            "; the login pages will fall back to the built-in light widget",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    print("auth-branding: the active theme holds every value")
 PY

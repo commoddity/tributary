@@ -308,8 +308,10 @@ Three properties make it safe to re-run after a deploy:
 
 - **It reads before it writes.** A second run finds the branding and the theme
   already matching and sends no write, so a deploy cannot accumulate a theme per
-  release. It finishes by reading the branding back and failing if the server does
-  not hold what the file asks for.
+  release. It finishes by reading the branding and the active theme back and failing
+  if the server does not hold what the file asks for — the failure that once shipped a
+  white login panel, because the branding had landed and the theme write was refused
+  for a missing `create:branding` scope and nothing said so.
 - **`SITE_NAME` renames the tenant**, which is the line the auth pages print above the
   form. It is read from the environment rather than the tracked JSON so a real name is
   never committed; without it the pages keep the name the seed gave them. Set the same

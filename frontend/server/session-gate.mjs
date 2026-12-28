@@ -2,7 +2,7 @@
 // no session cookie is redirected to the auth host, so it never downloads the
 // bundle or waits for a round trip to decide.
 
-export const sessionCookie = 'session';
+const sessionCookie = 'session';
 
 /** hasSession reports whether the request carries a non-empty session cookie. */
 export function hasSession(cookieHeader) {

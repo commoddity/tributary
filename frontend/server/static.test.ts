@@ -14,6 +14,8 @@ import { start } from './static.mjs';
 const pagePolicy =
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; media-src 'self' https:; frame-src https://www.youtube-nocookie.com";
 
+const shellHtml = '<div id="app"></div>';
+
 describe('classify', () => {
   it('sends extensionless paths to the shell and dotted assets to files', () => {
     expect(classify('/search')).toBe('index');
@@ -49,15 +51,39 @@ describe('static server', () => {
     if (root) await rm(root, { recursive: true, force: true });
   });
 
-  it('serves the shell, a real asset, and a missing asset', async () => {
+  async function serve(
+    options: {
+      html?: string;
+      files?: Record<string, string>;
+      apiOrigin?: string;
+      fetchImpl?: typeof fetch;
+    } = {},
+  ): Promise<number> {
+    const { html = shellHtml, files = {}, ...startOptions } = options;
     root = await mkdtemp(path.join(tmpdir(), 'tributary-web-'));
-    await mkdir(path.join(root, 'assets'));
-    await writeFile(path.join(root, 'index.html'), '<div id="app"></div>');
-    await writeFile(path.join(root, 'assets', 'app.js'), 'console.log(1)');
-    const server = start({ root, apiOrigin: 'http://127.0.0.1:9', port: 0 });
+    await writeFile(path.join(root, 'index.html'), html);
+    for (const [name, body] of Object.entries(files)) {
+      const file = path.join(root, name);
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, body);
+    }
+    const server = start({ root, apiOrigin: 'http://127.0.0.1:9', port: 0, ...startOptions });
     servers.push(server);
     await once(server, 'listening');
-    const port = (server.address() as AddressInfo).port;
+    return (server.address() as AddressInfo).port;
+  }
+
+  function metaFetch(meta: Record<string, unknown>) {
+    return vi.fn(async () =>
+      new Response(JSON.stringify(meta), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+  }
+
+  it('serves the shell, a real asset, and a missing asset', async () => {
+    const port = await serve({ files: { 'assets/app.js': 'console.log(1)' } });
 
     const page = await get(port, '/search', { cookie: 'session=abc123' });
     expect(page.status).toBe(200);
@@ -77,12 +103,7 @@ describe('static server', () => {
   });
 
   it('redirects a browser with no session cookie before serving any HTML', async () => {
-    root = await mkdtemp(path.join(tmpdir(), 'tributary-web-'));
-    await writeFile(path.join(root, 'index.html'), '<html><head><title>x</title></head><body><div id="app"></div></body></html>');
-    const server = start({ root, apiOrigin: 'http://127.0.0.1:9', port: 0 });
-    servers.push(server);
-    await once(server, 'listening');
-    const port = (server.address() as AddressInfo).port;
+    const port = await serve();
 
     const page = await get(port, '/search?q=1');
     expect(page.status).toBe(302);
@@ -91,18 +112,10 @@ describe('static server', () => {
   });
 
   it('serves the shell to a browser that carries a session cookie', async () => {
-    root = await mkdtemp(path.join(tmpdir(), 'tributary-web-'));
-    await writeFile(path.join(root, 'index.html'), '<html><head><title>x</title></head><body><div id="app"></div></body></html>');
-    const fetchImpl = vi.fn(async () =>
-      new Response(JSON.stringify({ name: 'N', description: 'd', image_path: '/v1/branding/favicon', indexable: false }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    );
-    const server = start({ root, apiOrigin: 'http://127.0.0.1:9', port: 0, fetchImpl });
-    servers.push(server);
-    await once(server, 'listening');
-    const port = (server.address() as AddressInfo).port;
+    const port = await serve({
+      html: '<html><head><title>x</title></head><body><div id="app"></div></body></html>',
+      fetchImpl: metaFetch({ name: 'N', description: 'd', image_path: '/v1/branding/favicon', indexable: false }),
+    });
 
     const page = await get(port, '/', { cookie: 'session=abc123' });
     expect(page.status).toBe(200);
@@ -110,14 +123,7 @@ describe('static server', () => {
   });
 
   it('does not redirect an asset request', async () => {
-    root = await mkdtemp(path.join(tmpdir(), 'tributary-web-'));
-    await mkdir(path.join(root, 'assets'));
-    await writeFile(path.join(root, 'index.html'), '<div id="app"></div>');
-    await writeFile(path.join(root, 'assets', 'a.js'), 'console.log(1)');
-    const server = start({ root, apiOrigin: 'http://127.0.0.1:9', port: 0 });
-    servers.push(server);
-    await once(server, 'listening');
-    const port = (server.address() as AddressInfo).port;
+    const port = await serve({ files: { 'assets/a.js': 'console.log(1)' } });
 
     const asset = await get(port, '/assets/a.js');
     expect(asset.status).toBe(200);
@@ -125,18 +131,14 @@ describe('static server', () => {
   });
 
   it('writes the instance name and its tags into the served shell', async () => {
-    root = await mkdtemp(path.join(tmpdir(), 'tributary-web-'));
-    await writeFile(path.join(root, 'index.html'), '<html><head><title>Tributary</title></head><body><div id="app"></div></body></html>');
-    const fetchImpl = vi.fn(async () =>
-      new Response(
-        JSON.stringify({ name: 'Field Notes', description: 'A library.', image_path: '/v1/branding/og-image' }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
-    const server = start({ root, apiOrigin: 'http://127.0.0.1:9', port: 0, fetchImpl });
-    servers.push(server);
-    await once(server, 'listening');
-    const port = (server.address() as AddressInfo).port;
+    const port = await serve({
+      html: '<html><head><title>Tributary</title></head><body><div id="app"></div></body></html>',
+      fetchImpl: metaFetch({
+        name: 'Field Notes',
+        description: 'A library.',
+        image_path: '/v1/branding/og-image',
+      }),
+    });
 
     const page = await get(port, '/search', { cookie: 'session=abc123' });
     expect(page.status).toBe(200);
@@ -147,15 +149,12 @@ describe('static server', () => {
   });
 
   it('serves the shell unchanged when the API is unreachable', async () => {
-    root = await mkdtemp(path.join(tmpdir(), 'tributary-web-'));
-    await writeFile(path.join(root, 'index.html'), '<html><head><title>Tributary</title></head><body><div id="app"></div></body></html>');
-    const fetchImpl = vi.fn(async () => {
-      throw new Error('unreachable');
+    const port = await serve({
+      html: '<html><head><title>Tributary</title></head><body><div id="app"></div></body></html>',
+      fetchImpl: vi.fn(async () => {
+        throw new Error('unreachable');
+      }),
     });
-    const server = start({ root, apiOrigin: 'http://127.0.0.1:9', port: 0, fetchImpl });
-    servers.push(server);
-    await once(server, 'listening');
-    const port = (server.address() as AddressInfo).port;
 
     const page = await get(port, '/', { cookie: 'session=abc123' });
     expect(page.status).toBe(200);
@@ -163,18 +162,15 @@ describe('static server', () => {
   });
 
   it('reads the identity once for a burst of page loads', async () => {
-    root = await mkdtemp(path.join(tmpdir(), 'tributary-web-'));
-    await writeFile(path.join(root, 'index.html'), '<html><head><title>Tributary</title></head><body></body></html>');
-    const fetchImpl = vi.fn(async () =>
-      new Response(JSON.stringify({ name: 'Field Notes', description: 'd', image_path: '/v1/branding/favicon' }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    );
-    const server = start({ root, apiOrigin: 'http://127.0.0.1:9', port: 0, fetchImpl });
-    servers.push(server);
-    await once(server, 'listening');
-    const port = (server.address() as AddressInfo).port;
+    const fetchImpl = metaFetch({
+      name: 'Field Notes',
+      description: 'd',
+      image_path: '/v1/branding/favicon',
+    });
+    const port = await serve({
+      html: '<html><head><title>Tributary</title></head><body></body></html>',
+      fetchImpl,
+    });
 
     await get(port, '/', { cookie: 'session=abc123' });
     await get(port, '/search', { cookie: 'session=abc123' });
@@ -183,8 +179,6 @@ describe('static server', () => {
   });
 
   it('forwards an SSE chunk before the upstream finishes', async () => {
-    root = await mkdtemp(path.join(tmpdir(), 'tributary-web-'));
-    await writeFile(path.join(root, 'index.html'), '<div id="app"></div>');
     let release: () => void = () => {};
     const held = new Promise<void>((resolve) => {
       release = resolve;
@@ -202,10 +196,7 @@ describe('static server', () => {
     upstream.listen(0, '127.0.0.1');
     await once(upstream, 'listening');
     const apiOrigin = `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`;
-    const server = start({ root, apiOrigin, port: 0 });
-    servers.push(server);
-    await once(server, 'listening');
-    const port = (server.address() as AddressInfo).port;
+    const port = await serve({ apiOrigin });
 
     const streamed = await new Promise<{ chunk: string; done: Promise<void> }>((resolve, reject) => {
       const req = http.get({ hostname: '127.0.0.1', port, path: '/v1/chat' }, (res) => {
@@ -222,8 +213,6 @@ describe('static server', () => {
   });
 
   it('proxies an absolute request target to the configured origin', async () => {
-    root = await mkdtemp(path.join(tmpdir(), 'tributary-web-'));
-    await writeFile(path.join(root, 'index.html'), '<div id="app"></div>');
     const seen: string[] = [];
     const upstream = http.createServer((req, res) => {
       seen.push(req.url ?? '');
@@ -233,10 +222,7 @@ describe('static server', () => {
     upstream.listen(0, '127.0.0.1');
     await once(upstream, 'listening');
     const apiPort = (upstream.address() as AddressInfo).port;
-    const server = start({ root, apiOrigin: `http://127.0.0.1:${apiPort}`, port: 0 });
-    servers.push(server);
-    await once(server, 'listening');
-    const port = (server.address() as AddressInfo).port;
+    const port = await serve({ apiOrigin: `http://127.0.0.1:${apiPort}` });
 
     const body = await new Promise<string>((resolve, reject) => {
       const req = http.request(
@@ -255,20 +241,11 @@ describe('static server', () => {
   });
 
   it('sends the robots header on every response when the instance is not indexable', async () => {
-    root = await mkdtemp(path.join(tmpdir(), 'tributary-web-'));
-    await mkdir(path.join(root, 'assets'));
-    await writeFile(path.join(root, 'index.html'), '<html><head><title>Tributary</title></head><body></body></html>');
-    await writeFile(path.join(root, 'assets', 'app.js'), 'console.log(1)');
-    const fetchImpl = vi.fn(async () =>
-      new Response(JSON.stringify({ name: 'Field Notes', description: 'd', image_path: '/v1/branding/favicon', indexable: false }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    );
-    const server = start({ root, apiOrigin: 'http://127.0.0.1:9', port: 0, fetchImpl });
-    servers.push(server);
-    await once(server, 'listening');
-    const port = (server.address() as AddressInfo).port;
+    const port = await serve({
+      html: '<html><head><title>Tributary</title></head><body></body></html>',
+      files: { 'assets/app.js': 'console.log(1)' },
+      fetchImpl: metaFetch({ name: 'Field Notes', description: 'd', image_path: '/v1/branding/favicon', indexable: false }),
+    });
 
     const page = await get(port, '/', { cookie: 'session=abc123' });
     expect(page.headers['x-robots-tag']).toContain('noindex');
@@ -280,21 +257,18 @@ describe('static server', () => {
   });
 
   it('keeps serving when the robots lookup finishes after the response starts', async () => {
-    root = await mkdtemp(path.join(tmpdir(), 'tributary-web-'));
-    await writeFile(path.join(root, 'index.html'), '<html><head><title>Tributary</title></head><body></body></html>');
-    const fetchImpl = vi.fn(async () => {
-      await new Promise((resolve) => {
-        setTimeout(resolve, 40);
-      });
-      return new Response(JSON.stringify({ name: 'Field Notes', description: 'd', image_path: '/v1/branding/favicon', indexable: false }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
+    const port = await serve({
+      html: '<html><head><title>Tributary</title></head><body></body></html>',
+      fetchImpl: vi.fn(async () => {
+        await new Promise((resolve) => {
+          setTimeout(resolve, 40);
+        });
+        return new Response(
+          JSON.stringify({ name: 'Field Notes', description: 'd', image_path: '/v1/branding/favicon', indexable: false }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }),
     });
-    const server = start({ root, apiOrigin: 'http://127.0.0.1:9', port: 0, fetchImpl });
-    servers.push(server);
-    await once(server, 'listening');
-    const port = (server.address() as AddressInfo).port;
 
     const page = await get(port, '/search');
     expect(page.status).toBe(302);
@@ -307,18 +281,10 @@ describe('static server', () => {
   });
 
   it('sends no robots header once the instance is indexable', async () => {
-    root = await mkdtemp(path.join(tmpdir(), 'tributary-web-'));
-    await writeFile(path.join(root, 'index.html'), '<html><head><title>x</title></head><body></body></html>');
-    const fetchImpl = vi.fn(async () =>
-      new Response(JSON.stringify({ name: 'N', description: 'd', image_path: '/v1/branding/favicon', indexable: true }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    );
-    const server = start({ root, apiOrigin: 'http://127.0.0.1:9', port: 0, fetchImpl });
-    servers.push(server);
-    await once(server, 'listening');
-    const port = (server.address() as AddressInfo).port;
+    const port = await serve({
+      html: '<html><head><title>x</title></head><body></body></html>',
+      fetchImpl: metaFetch({ name: 'N', description: 'd', image_path: '/v1/branding/favicon', indexable: true }),
+    });
 
     const page = await get(port, '/', { cookie: 'session=abc123' });
     expect(page.headers['x-robots-tag']).toBeUndefined();
@@ -326,12 +292,7 @@ describe('static server', () => {
   });
 
   it('rejects a malformed request target without exiting', async () => {
-    root = await mkdtemp(path.join(tmpdir(), 'tributary-web-'));
-    await writeFile(path.join(root, 'index.html'), '<div id="app"></div>');
-    const server = start({ root, apiOrigin: 'http://127.0.0.1:9', port: 0 });
-    servers.push(server);
-    await once(server, 'listening');
-    const port = (server.address() as AddressInfo).port;
+    const port = await serve();
     const status = await new Promise<number>((resolve, reject) => {
       const socket = net.connect(port, '127.0.0.1', () => {
         socket.write('GET http://[ HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n');
@@ -349,17 +310,12 @@ describe('static server', () => {
   });
 
   it('logs listen success and a proxy failure without the request', async () => {
-    root = await mkdtemp(path.join(tmpdir(), 'tributary-web-'));
-    await writeFile(path.join(root, 'index.html'), '<div id="app"></div>');
     const lines: string[] = [];
     const spy = vi.spyOn(console, 'error').mockImplementation((line?: unknown) => {
       lines.push(String(line));
     });
     try {
-      const server = start({ root, apiOrigin: 'http://127.0.0.1:9', port: 0 });
-      servers.push(server);
-      await once(server, 'listening');
-      const port = (server.address() as AddressInfo).port;
+      const port = await serve();
       const refused = await new Promise<{ status: number }>((resolve, reject) => {
         const req = http.get(
           { hostname: '127.0.0.1', port, path: '/v1/whoami', headers: { Authorization: 'Bearer dev' } },

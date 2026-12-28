@@ -39,6 +39,20 @@ describe('renderShell', () => {
     const out = renderShell('<html><head></head><body></body></html>', { name: 'Field Notes' }, 'https://app.example.test');
     expect(out).toContain('<title>Field Notes</title>');
   });
+
+  it('names the tab icon with the branding version, so a rebrand cannot paint the previous icon', () => {
+    const built = '<html><head><title>Research</title><link rel="icon" href="/v1/branding/favicon" /></head><body></body></html>';
+    const out = renderShell(built, { name: 'Field Notes', favicon_version: 'abc123' }, 'https://app.example.test');
+    expect(out).toContain('<link rel="icon" href="/v1/branding/favicon?v=abc123" />');
+    expect(out).not.toContain('<link rel="icon" href="/v1/branding/favicon" />');
+  });
+
+  it('keeps one icon link when the branding has no version yet', () => {
+    const built = '<html><head><title>Research</title><link rel="icon" href="/v1/branding/favicon" /></head><body></body></html>';
+    const out = renderShell(built, { name: 'Field Notes' }, 'https://app.example.test');
+    expect(out.match(/rel="icon"/g)).toHaveLength(1);
+    expect(out).toContain('href="/v1/branding/favicon"');
+  });
 });
 
 describe('absoluteImage', () => {

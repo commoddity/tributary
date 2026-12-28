@@ -59,21 +59,28 @@ function stubMatchMedia(answers: Record<string, boolean>) {
   )
 }
 
-async function mountApp(path: string, permissions?: string[]) {
-  class ResizeObserverStub {
-    observe() { }
-    unobserve() { }
-    disconnect() { }
-  }
+class ResizeObserverStub {
+  observe() { }
+  unobserve() { }
+  disconnect() { }
+}
+
+async function mountFresh(path: string, settle = true) {
   vi.stubGlobal('ResizeObserver', ResizeObserverStub)
   stubMatchMedia({})
-  signIn(permissions ? { permissions } : undefined)
   await router.push(path)
   await router.isReady()
   const wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
-  await flushPromises()
-  await flushPromises()
+  if (settle) {
+    await flushPromises()
+    await flushPromises()
+  }
   return wrapper
+}
+
+async function mountApp(path: string, permissions?: string[]) {
+  signIn(permissions ? { permissions } : undefined)
+  return mountFresh(path)
 }
 
 describe('App', () => {
@@ -231,16 +238,8 @@ describe('App', () => {
   })
 
   it('sends sign-out to the logout route and does not bounce through login', async () => {
-    resetSession()
-    class ResizeObserverStub {
-      observe() { }
-      unobserve() { }
-      disconnect() { }
-    }
-    vi.stubGlobal('ResizeObserver', ResizeObserverStub)
     const assign = vi.fn()
     vi.stubGlobal('location', { ...window.location, assign, pathname: '/', search: '' })
-    stubMatchMedia({})
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) => {
@@ -278,11 +277,7 @@ describe('App', () => {
         })
       }),
     )
-    await router.push('/')
-    await router.isReady()
-    const wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
-    await flushPromises()
-    await flushPromises()
+    const wrapper = await mountFresh('/')
 
     const settings = document.body.querySelector('[data-testid="settings-menu-trigger"]') as HTMLElement | null
     expect(settings).not.toBeNull()
@@ -352,6 +347,20 @@ describe('App', () => {
     await flushPromises()
 
     expect(wrapper.text()).not.toContain('not yet designed for mobile devices')
+    wrapper.unmount()
+  })
+
+  it('paints a branded splash while the session is still unknown, not bare loading text', async () => {
+    stubFetch()
+    signIn()
+    const wrapper = await mountFresh('/', false)
+
+    expect(wrapper.find('[role="status"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('Loading…')
+
+    await flushPromises()
+    await flushPromises()
+    expect(wrapper.find('[role="status"]').exists()).toBe(false)
     wrapper.unmount()
   })
 })

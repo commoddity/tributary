@@ -476,3 +476,23 @@ body {
 [data-testid="reader-body"] {
   overflow-wrap: anywhere;
 }
+
+@keyframes start-splash-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+.start-splash-bar {
+  animation: start-splash-sweep 1.1s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .start-splash-bar {
+    animation: none;
+    width: 100%;
+  }
+}

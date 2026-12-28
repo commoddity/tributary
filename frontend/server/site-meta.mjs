@@ -16,6 +16,8 @@ const escapeText = (value) => String(value).replace(/&/g, '&amp;').replace(/</g,
 
 const TITLE = /<title>[\s\S]*?<\/title>/i;
 
+const ICON_LINK = /<link\s+rel="icon"[^>]*>/i;
+
 const FALLBACK_META = {
   name: 'Tributary',
   description: 'Search a corpus and ask questions with cited answers.',
@@ -78,10 +80,25 @@ export function renderShell(html, meta, origin) {
   const withTitle = TITLE.test(html)
     ? html.replace(TITLE, `<title>${escapeText(name)}</title>`)
     : html.replace(/<head>/i, `<head>\n    <title>${escapeText(name)}</title>`);
-  if (/<head>/i.test(withTitle)) {
-    return withTitle.replace(/<head>/i, (head) => `${head}\n    ${tags}`);
+  const withIcon = iconLink(withTitle, resolved);
+  if (/<head>/i.test(withIcon)) {
+    return withIcon.replace(/<head>/i, (head) => `${head}\n    ${tags}`);
   }
-  return `${tags}\n${withTitle}`;
+  return `${tags}\n${withIcon}`;
+}
+
+/**
+ * iconLink names the tab icon with the branding's own version. The build ships one
+ * unversioned `<link rel="icon">`; a branded instance replaces it, because a
+ * browser that has an icon URL already cached keeps painting that icon until the
+ * new bytes arrive, which is the flash of the previous mark on a rebrand.
+ */
+function iconLink(html, meta) {
+  const version = meta?.favicon_version || '';
+  const href = version ? `/v1/branding/favicon?v=${encodeURIComponent(version)}` : '/v1/branding/favicon';
+  const link = `<link rel="icon" href="${escapeAttr(href)}" />`;
+  if (ICON_LINK.test(html)) return html.replace(ICON_LINK, link);
+  return html.replace(/<head>/i, `<head>\n    ${link}`);
 }
 
 /** originFor builds the public origin from the request the proxy forwarded. */

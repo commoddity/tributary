@@ -36,10 +36,7 @@ const META_TTL_MS = 30_000;
 export function start({ root, apiOrigin, port, host = '0.0.0.0', fetchImpl = fetch, metaTtlMs = META_TTL_MS }) {
   const base = path.resolve(root);
   const shell = { html: null, meta: null, readAt: 0, pending: null };
-  const server = http.createServer((req, res) => {
-    void handle(req, res);
-  });
-  async function handle(req, res) {
+  const server = http.createServer(async (req, res) => {
     try {
       await applyRobotsHeader(res);
       const requested = requestPath(req.url);
@@ -66,7 +63,7 @@ export function start({ root, apiOrigin, port, host = '0.0.0.0', fetchImpl = fet
       if (!res.headersSent) text(res, 400, 'bad request');
       else res.destroy();
     }
-  }
+  });
   server.on('error', (err) => {
     report('failed', { operation: 'listen', error: errorClass(err) });
   });
