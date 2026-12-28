@@ -1,6 +1,6 @@
 # T106 — Record corrected research cost on jobs, debug dumps and eval reports
 
-**Status**: Planned
+**Status**: InProgress
 **Feature**: F14
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T105
@@ -26,6 +26,7 @@ appear as a separate operator line when those calls are priced.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-27 | created | — | Pending | stub from the confirmed F14 intent | |
 | 2026-12-28 | planned | Pending | Planned | execution plan; per-job ledger read and guarded `totalCost()` recorded as binding choices | |
+| 2026-12-28 | started | Planned | InProgress | executing the plan | |
 
 ## Requirements
 
@@ -59,6 +60,13 @@ appear as a separate operator line when those calls are priced.
   fields into beta telemetry; this task does not create those tables.
 - No paid eval run is required to land the instrument. A live remeasure
   waits for T111 and an explicit cost cap.
+
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S1 | V0B F14 T106 S1 Plan the corrected report and bundle cost. | 6a611f53 |
+| S2 | V0B F14 T106 S2 Sum a comparison report's cost from its arms. | — |
 
 ## Execution plan (filled by /task-1-plan)
 
