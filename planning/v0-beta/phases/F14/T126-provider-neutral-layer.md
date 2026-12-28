@@ -1,6 +1,6 @@
 # T126 — Make the provider layer provider-neutral
 
-**Status**: Pending
+**Status**: Planned
 **Feature**: F14
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T107
@@ -23,6 +23,7 @@ validated as a DeepSeek key.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-28 | created | — | Pending | stub from the provider-neutrality grilling; provider switch must be config-only | |
+| 2026-12-28 | planned | Pending | Planned | execution plan; `subject_keys` config flag, per-kind validation and the live save-time check recorded as binding choices | |
 
 ## Requirements
 
@@ -64,3 +65,154 @@ validated as a DeepSeek key.
 - The live key check is the only new egress; it runs in an admin request, not a
   reader's answer path.
 - This task does not change the shipped default provider; T127 decides it.
+
+## Execution plan (filled by /task-1-plan)
+
+**Date:** 2026-12-28
+**Codebase snapshot:** `d2f0d053` (T107 close-out), branch
+`v0b-F14-T126-provider-neutral-layer`
+**Stage:** v0-beta (`planning/ACTIVE`)
+**Feature:** F14
+**Task:** T126
+**Behavior change:** yes
+**Irreversible:** no
+
+### Context for executor
+
+Goal: a signed-in reader's own key is used whichever provider their chain names, the
+admin panel accepts a key for any provider, and a missing key tells the reader which
+provider it needed.
+
+The provider-specific surface is exactly six places (audited; recorded in F14's
+"Provider neutrality" section):
+
+| Path | Assumption today |
+| --- | --- |
+| `backend/model/wire.go:46` | only `pc.Kind == "deepseek"` sets `SubjectKey: true` |
+| `backend/database/migrations/00028_user_provider_keys.sql` | PK is `subject`; `CHECK (provider IN ('deepseek'))` |
+| `backend/keys/keys.go:78` | `ValidateDeepSeekKey` is the only validator |
+| `backend/database/store/provider_keys.go:28` | validates every stored key as DeepSeek |
+| `backend/admin/provider_keys.go:34,47` | hard-coded `deepSeekProvider`, DeepSeek validation |
+| `backend/api/research.go:663,714,941`, `backend/api/clarify.go:190` | "add a DeepSeek API key" |
+
+Invariants:
+
+- No paid call in tests; fakes and `httptest` only.
+- The live key check runs in an admin request, never on a reader's answer path.
+- A provider with no balance endpoint must not be rejected at save.
+- Migrations carry a down file; `make sqlc` output is committed.
+
+### Binding choices (recorded here; the intent does not settle them)
+
+1. **`subject_keys` is a provider-row field.** `config.ProviderConfig` gains
+   `SubjectKeys bool` (yaml `subject_keys`). `wire.go` sets `SubjectKey` from that
+   field instead of testing `Kind == "deepseek"`. `openai_compatible` providers
+   default to false, so an existing config that names no flag keeps today's
+   behaviour for DeepSeek only when it sets the flag — the committed template sets
+   `subject_keys: true` on `deepseek`.
+2. **Validation is per provider kind, with a generic fallback.** Add
+   `keys.ValidateKey(providerKind, raw string) error`: `deepseek` keeps the existing
+   `sk-` rule; every other kind gets a generic check (printable ASCII, no whitespace,
+   16–512 characters). The store and admin call this, never
+   `ValidateDeepSeekKey` directly.
+3. **The live check is a small client in `backend/keys`.** `keys.CheckKey(ctx,
+   kind, baseURL, raw string) (verified bool, err error)` calls DeepSeek
+   `GET /user/balance` or OpenUncensored `GET /v1/credits`. 401/403 → `ErrInvalidKey`;
+   any other error → `verified=false, err` and the caller stores the key anyway.
+   Measured 2026-12-28: a valid OU key returns 200 with `remaining_usd`, a bogus one
+   returns 401.
+4. **The migration is additive.** `(subject, provider)` becomes the primary key by
+   adding a new unique index and dropping the old PK, then dropping the CHECK. The
+   down file restores the old PK and CHECK. No row is dropped; the current data has
+   at most one key per subject.
+5. **The `key_missing` message names the provider.** `api/research.go` and
+   `api/clarify.go` take the provider from the hop that returned
+   `ErrSubjectKeyMissing`. The chain surfaces it as a typed error carrying the
+   provider name; the handler renders "add an API key for <provider> in the admin
+   panel".
+
+### Steps
+
+1. Read `model/wire.go`, `model/chain.go`, `keys/keys.go`,
+   `database/store/provider_keys.go`, `admin/provider_keys.go` and the two api
+   handlers. → verify: you can name the six sites and the test that covers each.
+2. Failing test: a chain whose provider is `openai_compatible` with
+   `subject_keys: true` uses the subject's stored key, and one without the flag uses
+   the instance key. → verify: fails today because `wire.go` tests the kind.
+3. Add `ProviderConfig.SubjectKeys` and switch `wire.go` to it; set the flag on
+   `deepseek` in `tributary.template.yaml`. → verify: the test passes and
+   `TestNewChainFromConfigOnlyDeepSeekHopsUseSubjectKeys` is rewritten to the new
+   rule.
+4. Failing test: `keys.ValidateKey("openai_compatible", ...)` accepts a
+   non-`sk-` key and rejects whitespace. → verify: fails because the function does
+   not exist.
+5. Add `ValidateKey` and route the store and admin through it.
+   → verify: green, including the existing DeepSeek validator tests.
+6. Failing test for the live check: an `httptest` server returning 401 makes
+   `CheckKey` return `ErrInvalidKey`; one returning 500 returns an error with
+   `verified=false`. → verify: fails because the function does not exist.
+7. Implement `keys.CheckKey` and call it from the admin save path, storing the key
+   on a non-401 failure and recording it unverified.
+   → verify: green; a store test proves an unverified key is still usable.
+8. Migration + queries: PK `(subject, provider)`, CHECK dropped, down file.
+   → verify: `make sqlc` clean, `make test-integration` proves a subject can hold
+   two keys and each resolves to its own provider.
+9. Failing test: `key_missing` names the provider from the refusing hop.
+   → verify: fails on the hard-coded "DeepSeek" string.
+10. Make `ErrSubjectKeyMissing` carry the provider and update the four messages.
+    → verify: green.
+11. Chain bound: a chain naming the same provider twice is refused at startup.
+    → verify: a unit test proves the refusal, and a refusal on the last hop is an
+    error rather than a loop.
+12. `make verify` → verify: green.
+
+### Tests to add
+
+- `backend/model/wire_subject_keys_test.go` — the flag decides subject-key use for a
+  non-DeepSeek provider; a hop without it uses the instance key.
+- `backend/keys/validate_test.go` — per-kind validation and the generic fallback.
+- `backend/keys/check_test.go` — 200 verified, 401 `ErrInvalidKey`, 500 unverified.
+- `backend/database/store/provider_keys_integration_test.go` — two providers for one
+  subject; each resolves independently.
+- `backend/model/chain_bound_test.go` — a repeated provider is refused; a last-hop
+  refusal is an error.
+- `backend/api/` — `key_missing` names the provider.
+
+### Commit subjects
+
+1. `V0B F14 T126 S2 Read subject keys from the provider's own config flag.`
+2. `V0B F14 T126 S3 Validate a key by its provider kind.`
+3. `V0B F14 T126 S4 Check a key against its provider when it is saved.`
+4. `V0B F14 T126 S5 Store one key per provider for a subject.`
+5. `V0B F14 T126 S6 Name the provider a missing key was needed for.`
+6. `V0B F14 T126 S7 Refuse a chain that names one provider twice.`
+
+(`S1` is the planning commit.)
+
+### Verify commands
+
+- `make verify`
+- `make test-integration`
+- `make sqlc-check`
+
+### Risks / pitfalls
+
+- `ProviderKeyMeta` and the admin response carry one provider today; a subject with
+  two keys must list both without changing the single-key shape the UI reads.
+- The admin key form has no provider selector in the screenshot; adding one is
+  required for two providers. Keep it a select with the configured providers.
+- The live check must not run inside `make verify`; every test uses `httptest`.
+- `subject_keys` on a provider with no stored key must fall back to the instance key
+  exactly as today, or every existing deployment breaks on upgrade.
+
+### Pause points
+
+- none. No auth-server change, no secret rotation, no destructive migration (rows are
+  copied, not dropped). The new egress is an admin-request call to a provider the
+  operator already configured.
+
+### Out of scope
+
+- The three-way comparison (T127) and the balance view (T128).
+- Changing the shipped default provider.
+- A UI showing an unverified key.
