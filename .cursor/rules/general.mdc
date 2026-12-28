@@ -18,7 +18,7 @@ API, and the Vite app. Local only in v1.
 Layout: `backend/cmd/tributary` (serve) · `backend/cmd/tributary-cli` · `backend/<pkg>` ·
 `backend/database/` (migrations, queries, `sqlc/sqlc.yaml`, `store/`) · `backend/schemas/` ·
 `backend/prompts/` (Dotprompt) · `backend/openapi.yaml` · `backend/evals/` · `frontend/` ·
-`docs/` · `samples/` · `docker/compose/` · `scripts/`. `README.md` draws the tree.
+`docs/` · `samples/` · `docker/` (the two image builds) · `scripts/`. `README.md` draws the tree.
 
 Decisions live in `planning/<stage>/intents/Fnn.md`; the task sequence in
 `planning/<stage>/phases/INDEX.md`, where `<stage>` is the value in `planning/ACTIVE`
@@ -107,9 +107,8 @@ never waives this.
   operator's corpus, sources or other projects (`private-material.mdc`).
 - Touch containers of other projects (shared embedding server, auth server) or
   any deployed instance; this project's Compose services and local DB are fine.
-- Delete or permission-hack the legacy `docker/compose/data/` directory, or delete the
-  `tributary_tributary-db` Docker volume (that is `make db-reset`'s job, one database at
-  a time; `local-stack.mdc`).
+- Delete or permission-hack the legacy `docker/compose/data/` directory, which may
+  still exist on an operator's machine from an earlier layout.
 - Edit `.cursor/rules/` outside `/dialectic-of-cognition`, `/task-3-complete`,
   or a new dependency spoke whose docs you opened this session.
 
@@ -165,12 +164,11 @@ go in the task plan, not into that file. A new spoke is added here in the same e
 | `backend/clarify/**`, `backend/research/**`, `backend/skills/**` | `harness.mdc` |
 | `backend/report/**` | `harness.mdc`, `epub.mdc` |
 | `backend/auth/**`, `backend/identity/**`, `backend/usage/**`, `backend/admin/**`, `backend/keys/**` | `accounts.mdc`, `zeroauthy.mdc`, `jwt.mdc`, `security.mdc` |
-| `docker/auth/**` | `zeroauthy.mdc`, `local-stack.mdc` |
 | `backend/server/**`, `frontend/src/**` | `security.mdc` |
-| `backend/websession/**`, `backend/auth/**`, `frontend/src/lib/session.ts`, `frontend/src/App.vue`, `docker/auth/**`, `docker/compose/compose.auth.yaml` | `pkce.mdc`, `security.mdc` |
+| `backend/websession/**`, `backend/auth/**`, `frontend/src/lib/session.ts`, `frontend/src/App.vue` | `pkce.mdc`, `security.mdc` |
 | `frontend/**` | `vue.mdc` |
 | `docs/**`, `README.md`, `planning/FUTURE.md`, `planning/README.md` | `astro.mdc`, `docs.mdc` |
 | `.github/**` | `ci.mdc` |
-| `docker/**` | `local-stack.mdc` |
+| `docker/Dockerfile`, `docker/frontend.Dockerfile` | `local-stack.mdc` |
 | `backend/evals/**` | `evals.mdc`, `private-material.mdc` |
 | `scripts/check-private-terms.sh`, `lefthook.yml`, `.gitignore` | `private-material.mdc` |

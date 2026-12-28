@@ -19,7 +19,7 @@ Tooling: `astro.mdc`, `ci.mdc`. This file is about content.
 
 The header stays centered HTML: a `<picture>` wordmark (light and dark), then the CI, docs, and license badges as linked images. Do not rewrite that block as Markdown images — the badges unlink and the Go / DeepSeek row splits. Go and DeepSeek stay on one row, with sized logos.
 
-Section order: header (wordmark, badges, tagline, motto, Documentation · Quick start, Written in Go · Powered by DeepSeek) → About (short prose, italic closer, demo gif, italic caption) → docs link, the system Mermaid sketch, WIP note → Quickstart (`make quickstart`, requirements, clone, quickstart gif, what the command does, sample sign-in, one example prompt) → Active development → Turboplan logo and one paragraph, ZeroAuthy one line → License.
+Section order: header (wordmark, badges, tagline, motto, Documentation · Run, Written in Go · Powered by DeepSeek) → About (short prose, italic closer, demo gif, italic caption) → docs link, the system Mermaid sketch, WIP note → Run (requirements, clone, `make verify`, running the API against your own database, what that gives you) → Active development → Turboplan logo and one paragraph, ZeroAuthy one line → License.
 
 No dependency table, no feature id, no task id, no schema ERD. The repository tree after License is the one place directory names, including `planning/`, appear. Patch a sentence when a fact changes. Turboplan is the one methodology shoutout.
 

@@ -5,8 +5,6 @@ globs:
   - "backend/auth/**"
   - "frontend/src/lib/session.ts"
   - "frontend/src/App.vue"
-  - "docker/auth/**"
-  - "docker/compose/compose.auth.yaml"
 alwaysApply: false
 
 Docs: https://openid.net/specs/openid-connect-core-1_0.html#CodeFlowAuth · https://www.rfc-editor.org/rfc/rfc7636 · https://datatracker.ietf.org/doc/draft-ietf-oauth-browser-based-apps/

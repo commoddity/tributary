@@ -26,7 +26,7 @@
 <p align="center">
   <a href="https://commoddity.github.io/tributary/"><strong>Documentation</strong></a>
   &nbsp;·&nbsp;
-  <a href="#quickstart"><strong>Quick start</strong></a>
+  <a href="#run"><strong>Run</strong></a>
 </p>
 
 <h3 align="center">
@@ -87,26 +87,40 @@ One command. It asks for two API keys, then starts Tributary on your machine wit
 
 ### ▶️ Run
 
+This repository publishes the container images and the code. Running an instance is
+a deployment concern, kept outside the repository, so there is no one-command local
+stack here. A deployment supplies its own database, auth server and ingress; the
+[self-hosting](https://commoddity.github.io/tributary/self-hosting/) page states what
+the repository publishes.
+
+To build and test the code:
+
 ```bash
 git clone https://github.com/commoddity/tributary.git
 cd tributary
-make quickstart
+make verify
 ```
 
-That command runs [scripts/quickstart.sh](scripts/quickstart.sh) from the clone. It does not download a script.
+To run the API against your own ParadeDB:
 
-![make quickstart](.github/img/quickstart.gif)
+```bash
+cp tributary.template.yaml tributary.yaml
+export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/development?sslmode=disable'
+go -C backend run ./cmd/tributary-cli migrate --config tributary.yaml
+go -C backend run ./cmd/tributary serve --config tributary.yaml
+```
 
-### 🧭 What this quickstart is doing
+The [getting started](https://commoddity.github.io/tributary/getting-started/) page
+covers the web app, the sample corpus and the test suites.
 
-- Asks for your DeepInfra and DeepSeek keys, then stores them in `.env` on this machine.
-- Starts a local sign-in server, so the app can let you in.
-- Starts the database and prepares it for the library.
-- Builds Tributary and the web app, then starts both.
-- Reads the sample library and indexes every passage, so a question can find one. DeepInfra does that embedding; it is a small paid call.
-- Leaves you at the sign-in screen. You ask; the answer cites the passage it used.
+### 🧭 What that gives you
 
-Open http://127.0.0.1:5173/ and sign in as `reader@example.test` / `Local-Reader-Password-1`.
+- A single Go binary that serves the API, and a separate Vite app for the browser.
+- `make verify` runs every gate: lint, unit tests, the leak scans and the build.
+- `make test-integration` runs the database tests against the database in
+  `TEST_DATABASE_URL`.
+- Two container images per release, each pinned by digest in the release body.
+
 
 The sample library is:
 
