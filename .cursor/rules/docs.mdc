@@ -32,4 +32,5 @@ No dependency table, no feature id, no task id, no schema ERD. The repository tr
 - Neutral and generic only. Examples use the sample corpus (`private-material.mdc`).
 - Each `planning/FUTURE.md` item says what it is, why it was deferred, what it depends on and how to start.
 
+- **A directory move leaves a stale routing row behind.** Symptom: a rule or index points at a path that now holds a pointer or nothing, so an agent reads a forwarding note and stops. Cause: the files moved and the table that routes to them did not. Fix: when a rule file or a directory moves, update every routing table and tree in the same change, and grep for the old path before committing. <!-- verified: 2026-12 -->
 <!-- last-verified: 2026-12 -->

@@ -168,6 +168,7 @@ go in the task plan, not into that file. A new spoke is added here in the same e
 | `backend/websession/**`, `backend/auth/**`, `frontend/src/lib/session.ts`, `frontend/src/App.vue` | `pkce.mdc`, `security.mdc` |
 | `frontend/**` | `vue.mdc` |
 | `docs/**`, `README.md`, `planning/FUTURE.md`, `planning/README.md` | `astro.mdc`, `docs.mdc` |
+| Any work in this checkout; where a running instance lives | `local-workspace-split.mdc` |
 | `.github/**` | `ci.mdc` |
 | `docker/Dockerfile`, `docker/frontend.Dockerfile` | `images.mdc` |
 | `backend/evals/**` | `evals.mdc`, `private-material.mdc` |

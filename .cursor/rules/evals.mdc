@@ -88,4 +88,5 @@ the same database, changing only the vocabulary rows. Record the plan's concepts
 senses and relations per question, or the comparison cannot say whether the
 vocabulary did anything and must report `inconclusive`.
 
+- **A default that points at the wrong corpus produces a result that reads as a regression.** Symptom: an eval reports `0 scored, N excluded` with a warning per question, and the numbers look like a failure. Cause: the set names gold documents from one corpus and the database holds another, so every question is excluded rather than scored. Fix: make both the database and the question set required inputs with no committed default, and refuse to start when either is missing. A required key removes the trap; a default that is wrong most of the time is worse than no default. <!-- verified: 2026-12 -->
 <!-- last-verified: 2026-12 -->
