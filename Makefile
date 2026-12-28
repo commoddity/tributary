@@ -279,6 +279,10 @@ DB ?= development
 DB_USER ?= tributary
 EVAL_DB ?= test_evals
 EVAL_DB_URL ?= postgres://$(DB_USER):$(DB_USER)@127.0.0.1:5432/$(EVAL_DB)?sslmode=disable
+# The eval database is operator material, so its URL lives in the gitignored
+# .env.evals at the root, never in this file. Every eval target sources it, and
+# refuses when it is absent or when the corpus it names is empty.
+ENV_EVALS ?= .env.evals
 # Absolute, because GO carries `-C backend`: a repo-root path resolves to
 # backend/backend/..., and evals.OutputDir refuses a relative out path that does
 # not contain backend/evals/out.
@@ -298,27 +302,35 @@ EVAL_CONFIG ?= $(CURDIR)/tributary.template.yaml
 # The database that holds the operator's real data. Every eval refuses it.
 DEV_DB ?= development
 
-# require_database asks the server named by the eval URL whether the database
-# exists, so a missing database names itself instead of failing inside a query.
-define require_database
-	@psql "$(EVAL_DB_URL)" -tAc "SELECT 1" >/dev/null 2>&1 \
-		|| { echo "no database '$(1)' reachable at $(EVAL_DB_URL); create and migrate it first" >&2; exit 1; }
+# require_eval_corpus refuses an eval that has no populated corpus behind it. A
+# measurement against an empty or sample-only database scores nothing and looks
+# like a regression, so the target stops before it spends anything.
+define require_eval_corpus
+	@test -f '$(ENV_EVALS)' \
+		|| { echo "$(1): no $(ENV_EVALS) at the repo root; copy $(ENV_EVALS).example and point it at a populated corpus" >&2; exit 1; }
+	@set -a; . './$(ENV_EVALS)'; set +a; \
+	test -n "$${EVAL_DB_URL:-}" \
+		|| { echo "$(1): $(ENV_EVALS) sets no EVAL_DB_URL" >&2; exit 1; }; \
+	count=$$(psql "$$EVAL_DB_URL" -tAc "SELECT count(*) FROM documents" 2>/dev/null || echo ""); \
+	case "$$count" in \
+		''|0) echo "$(1): $$EVAL_DB_URL holds no documents; point EVAL_DB_URL at a populated corpus" >&2; exit 1 ;; \
+	esac
 endef
 
 # eval-load puts the committed sample corpus into EVAL_DB, never into development.
 eval-load:
-	@if [ "$(EVAL_DB)" = "$(DEV_DB)" ]; then \
-		echo "refusing to load the sample corpus into '$(EVAL_DB)': that is the development database" >&2; \
-		echo "set EVAL_DB to a database of its own, for example: make eval-load EVAL_DB=test_evals" >&2; \
-		exit 1; \
-	fi
-	$(call require_database,$(EVAL_DB))
-	@if [ -z "$${TRIBUTARY_AUTH__PUSH_TOKEN:-}" ]; then \
+	@set -a; . './$(ENV_EVALS)' 2>/dev/null || true; set +a; \
+	case "$${EVAL_DB_URL:-}" in *"/$(DEV_DB)?"*|*"/$(DEV_DB)") \
+		echo "refusing to load the sample corpus into the development database '$(DEV_DB)'" >&2; \
+		echo "point EVAL_DB_URL in $(ENV_EVALS) at a database of its own" >&2; exit 1 ;; esac
+	$(call require_eval_corpus,eval-load)
+	@set -a; . './$(ENV_EVALS)'; set +a; \
+	if [ -z "$${TRIBUTARY_AUTH__PUSH_TOKEN:-}" ]; then \
 		echo "eval-load: export TRIBUTARY_AUTH__PUSH_TOKEN (an access token with ingest:write)" >&2; \
 		exit 1; \
 	fi
-	@echo "loading samples/ into $(EVAL_DB)"
-	@TRIBUTARY_DB__URL='$(EVAL_DB_URL)' $(GO) run $(CLI_PKG) push samples/
+	@echo "loading samples/ into $$EVAL_DB_URL"
+	@TRIBUTARY_DB__URL="$$EVAL_DB_URL" $(GO) run $(CLI_PKG) push samples/
 
 # eval-ingest surveys the extraction shape of a manifest of local EPUBs with no
 # model, database or network. The manifest is operator material; point
@@ -337,14 +349,15 @@ eval-ingest-stored:
 	@if [ ! -f '$(INGEST_MANIFEST)' ]; then \
 		echo "eval-ingest-stored: no manifest at $(INGEST_MANIFEST); set INGEST_MANIFEST" >&2; exit 1; \
 	fi
-	TRIBUTARY_DB__URL='$(EVAL_DB_URL)' $(GO) run $(CLI_PKG) eval ingest --stored --manifest $(CURDIR)/$(INGEST_MANIFEST)
+	@set -a; . './$(ENV_EVALS)'; set +a; \
+	TRIBUTARY_DB__URL="$$EVAL_DB_URL" $(GO) run $(CLI_PKG) eval ingest --stored --manifest $(CURDIR)/$(INGEST_MANIFEST)
 
 # eval-retrieval scores retrieval only: no model call, and the reranker stays off
 # unless EVAL_RERANK=1.
 eval-retrieval:
-	$(call require_database,$(EVAL_DB))
-	@set -a; [ -f '$(ENV_LOCAL)' ] && . './$(ENV_LOCAL)'; set +a; \
-	TRIBUTARY_DB__URL='$(EVAL_DB_URL)' \
+	$(call require_eval_corpus,eval-retrieval)
+	@set -a; [ -f '$(ENV_LOCAL)' ] && . './$(ENV_LOCAL)'; . './$(ENV_EVALS)'; set +a; \
+	TRIBUTARY_DB__URL="$$EVAL_DB_URL" \
 		$(GO) run $(CLI_PKG) eval run --config $(EVAL_CONFIG) \
 		--set $(EVAL_SET) --retrieval-only --out $(EVAL_OUT)
 
@@ -386,13 +399,12 @@ eval-regression:
 		echo "eval-regression needs MAX_COST, for example: make eval-regression MAX_COST=2.00" >&2; \
 		exit 1; \
 	fi
-	@if [ "$(EVAL_DB)" = "$(DB)" ]; then \
-		echo "refusing to run a regression pass against the development database '$(DB)'" >&2; \
-		exit 1; \
-	fi
-	$(call require_database,$(EVAL_DB))
-	@set -a; [ -f '$(ENV_LOCAL)' ] && . './$(ENV_LOCAL)'; set +a; \
-	TRIBUTARY_DB__URL='$(EVAL_DB_URL)' $(GO) run $(CLI_PKG) eval regression --config $(EVAL_CONFIG) \
+	@set -a; . './$(ENV_EVALS)' 2>/dev/null || true; set +a; \
+	case "$${EVAL_DB_URL:-}" in *"/$(DB)?"*|*"/$(DB)") \
+		echo "refusing to run a regression pass against the development database '$(DB)'" >&2; exit 1 ;; esac
+	$(call require_eval_corpus,eval-regression)
+	@set -a; [ -f '$(ENV_LOCAL)' ] && . './$(ENV_LOCAL)'; . './$(ENV_EVALS)'; set +a; \
+	TRIBUTARY_DB__URL="$$EVAL_DB_URL" $(GO) run $(CLI_PKG) eval regression --config $(EVAL_CONFIG) \
 		--set $(EVAL_SET) --max-cost $(MAX_COST) --baselines $(BASELINES) --out $(EVAL_OUT)
 
 # eval-run scores answers and judgments against EVAL_DB. It is a paid run, so it
@@ -403,13 +415,12 @@ eval-run:
 		echo "eval-run needs MAX_COST, for example: make eval-run MAX_COST=2.00" >&2; \
 		exit 1; \
 	fi
-	@if [ "$(EVAL_DB)" = "$(DB)" ]; then \
-		echo "refusing to run an eval against the development database '$(DB)'" >&2; \
-		exit 1; \
-	fi
-	$(call require_database,$(EVAL_DB))
-	@set -a; [ -f '$(ENV_LOCAL)' ] && . './$(ENV_LOCAL)'; set +a; \
-	TRIBUTARY_DB__URL='$(EVAL_DB_URL)' $(GO) run $(CLI_PKG) eval run --config $(EVAL_CONFIG) \
+	@set -a; . './$(ENV_EVALS)' 2>/dev/null || true; set +a; \
+	case "$${EVAL_DB_URL:-}" in *"/$(DB)?"*|*"/$(DB)") \
+		echo "refusing to run an eval against the development database '$(DB)'" >&2; exit 1 ;; esac
+	$(call require_eval_corpus,eval-run)
+	@set -a; [ -f '$(ENV_LOCAL)' ] && . './$(ENV_LOCAL)'; . './$(ENV_EVALS)'; set +a; \
+	TRIBUTARY_DB__URL="$$EVAL_DB_URL" $(GO) run $(CLI_PKG) eval run --config $(EVAL_CONFIG) \
 		--set $(EVAL_SET) --max-cost $(MAX_COST) --baselines $(BASELINES) --out $(EVAL_OUT)
 
 samples-push:

@@ -40,4 +40,22 @@ A dimension's number is only worth printing once controls show it can fail. `bac
 - **A transform's check must be falsifiable by a quote.** "Does it explain why?" invites agreement with fluent prose; "quote the sentence that names the mechanism without tracing it" can be checked, and an invented quote is dropped by code. Where a check cannot be made falsifiable, record the dimension as unvalidated rather than keeping one that always passes.
 - **Two runs of one set are compared per dimension, never on totals.** Symptom: the same 11 questions report "104/148" one day and "113/164" the next, and the totals read as a regression. Cause: one judge call failed in one arm, so those dimensions were never scored — the denominators differ. Fix: compare each dimension's failed/total, and read a one-question swing on a ten-question dimension as noise.
 
+## The database an eval reads
+
+An eval needs a **populated** corpus, and the database it reads is operator
+material. It comes from a gitignored `.env.evals` at the repository root, never
+from a tracked file:
+
+```bash
+cp .env.evals.example .env.evals   # then set EVAL_DB_URL
+```
+
+Every `make eval-*` target sources that file and refuses to start when it is
+absent, when it sets no `EVAL_DB_URL`, or when the database that URL names holds
+no documents. The empty-corpus refusal is deliberate: a run against an empty or
+sample-only database scores nothing and looks like a regression.
+
+Never put a real URL in `Makefile`, a docs page, a test or a rule. The
+`EVAL_DB_URL ?=` default is loopback and generic on purpose.
+
 <!-- last-verified: 2026-12 -->

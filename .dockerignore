@@ -6,4 +6,3 @@ dist
 docs/node_modules
 docs/dist
 frontend/node_modules
-docker/compose/data
