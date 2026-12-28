@@ -259,13 +259,28 @@ def check_release_artifacts(text: str, rel_jobs: dict[str, list[str]]) -> list[s
             findings.append("release.yml: the CLI is published as a host binary, not a container image; remove docker/cli.Dockerfile from the images job")
         if "digests/${{ matrix.name }}-${{ matrix.arch.platform }}" in body or "digest-${{ matrix.name }}-${{ matrix.arch.platform }}" in body:
             findings.append("release.yml: a digest path or artifact name must not interpolate matrix.arch.platform, whose slash makes a nested file GitHub cannot upload")
+        if "arch:" in body and "name: [tributary, tributary-web]" not in body:
+            findings.append("release.yml: the images job must matrix name beside arch, or include overwrites every architecture with the last image")
+    merge = rel_jobs.get("merge")
+    if merge is None:
+        findings.append("release.yml: add the merge job")
+    else:
+        body = "\n".join(merge)
+        if "actions/checkout@" not in body:
+            findings.append("release.yml: the merge job must check out the repository before docker/metadata-action reads git tags")
+        if "fetch-depth: 0" not in body:
+            findings.append("release.yml: the merge job must fetch tags so metadata-action can name the release")
+        if "pattern: digest-${{ matrix.name }}-*" in body:
+            findings.append("release.yml: the merge job must not download digest-${{ matrix.name }}-*, which also matches digest-tributary-web-*")
+        if "pattern: digest-${{ matrix.name }}-linux-*" not in body:
+            findings.append("release.yml: the merge job must download digest-${{ matrix.name }}-linux-* so each image keeps its own architecture digests")
     digests = rel_jobs.get("digests")
     if digests is None:
         findings.append("release.yml: add the digests job")
     else:
         body = "\n".join(digests)
-        if "needs.images" not in body and "images" not in body:
-            findings.append("release.yml: the digests job must depend on the images job")
+        if "needs.merge" not in body and "merge" not in body:
+            findings.append("release.yml: the digests job must depend on the merge job")
         if "$GITHUB_STEP_SUMMARY" not in body:
             findings.append("release.yml: the digests job must write the job summary")
         if "release" not in body:
@@ -535,8 +550,17 @@ jobs:
           provenance: true
           sbom: true
       - run: echo ghcr.io/commoddity/tributary-web
-  digests:
+  merge:
     needs: [version, images]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digest-${{{{ matrix.name }}}}-linux-*
+  digests:
+    needs: [version, merge]
     permissions:
       contents: write
     steps:
@@ -553,7 +577,7 @@ jobs:
             "platforms: ${{ matrix.arch.platform }}",
         ).replace(
             "          images: ghcr.io/commoddity/tributary",
-            "          images: ghcr.io/commoddity/tributary\n            arch:\n              - platform: linux/amd64\n              - platform: linux/arm64",
+            "          images: ghcr.io/commoddity/tributary\n            name: [tributary, tributary-web]\n            arch:\n              - platform: linux/amd64\n              - platform: linux/arm64",
         )),
         0,
     ))
@@ -568,6 +592,33 @@ jobs:
             "      - run: echo ghcr.io/commoddity/tributary-web\n",
             "      - run: echo ghcr.io/commoddity/tributary-web\n"
             '      - run: echo "${{ steps.build.outputs.digest }}" > "digests/${{ matrix.name }}-${{ matrix.arch.platform }}.txt"\n',
+        )),
+        1,
+    ))
+    cases.append((
+        "reject an images matrix that lists arch without name",
+        check_release_workflow(accept_release.replace(
+            "platforms: linux/amd64,linux/arm64",
+            "platforms: ${{ matrix.arch.platform }}",
+        ).replace(
+            "          images: ghcr.io/commoddity/tributary",
+            "          images: ghcr.io/commoddity/tributary\n            arch:\n              - platform: linux/amd64\n              - platform: linux/arm64",
+        )),
+        1,
+    ))
+    cases.append((
+        "reject a merge job that never checks out",
+        check_release_workflow(accept_release.replace(
+            "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          fetch-depth: 0\n      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2\n",
+            "      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2\n",
+        )),
+        1,
+    ))
+    cases.append((
+        "reject a merge download that matches the other image",
+        check_release_workflow(accept_release.replace(
+            "pattern: digest-${{ matrix.name }}-linux-*",
+            "pattern: digest-${{ matrix.name }}-*",
         )),
         1,
     ))
