@@ -79,6 +79,7 @@ async function mountApp(path: string, permissions?: string[]) {
 describe('App', () => {
   afterEach(() => {
     resetSession()
+    sessionStorage.clear()
     vi.unstubAllGlobals()
     URL.createObjectURL = realCreate
     URL.revokeObjectURL = realRevoke
@@ -226,6 +227,74 @@ describe('App', () => {
     expect(URL.createObjectURL).toHaveBeenCalled()
     expect(click).toHaveBeenCalled()
     click.mockRestore()
+    wrapper.unmount()
+  })
+
+  it('sends sign-out to the logout route and does not bounce through login', async () => {
+    resetSession()
+    class ResizeObserverStub {
+      observe() { }
+      unobserve() { }
+      disconnect() { }
+    }
+    vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign, pathname: '/', search: '' })
+    stubMatchMedia({})
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === '/v1/auth/config') {
+          return new Response(
+            JSON.stringify({
+              issuer: 'https://auth.example.test/',
+              client_id: 'web',
+              audience: '',
+              redirect_uri: '',
+              logout_redirect_uri: '',
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          )
+        }
+        if (url === '/v1/auth/session') {
+          return new Response(
+            JSON.stringify({
+              subject: 'user-1',
+              email: 'reader@example.test',
+              permissions: ['chat:use', 'research:run'],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          )
+        }
+        if (url === '/v1/runtime') {
+          return new Response(JSON.stringify({ chat: { mode: 'fake', ready: true } }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        return new Response(JSON.stringify({}), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }),
+    )
+    await router.push('/')
+    await router.isReady()
+    const wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
+    await flushPromises()
+    await flushPromises()
+
+    const settings = document.body.querySelector('[data-testid="settings-menu-trigger"]') as HTMLElement | null
+    expect(settings).not.toBeNull()
+    settings!.click()
+    await flushPromises()
+    const signOut = document.body.querySelector('[data-testid="usage-sign-out"]') as HTMLElement | null
+    expect(signOut).not.toBeNull()
+    signOut!.click()
+    await flushPromises()
+    await flushPromises()
+
+    expect(assign.mock.calls.map((call) => String(call[0]))).toEqual(['/v1/auth/logout'])
     wrapper.unmount()
   })
 

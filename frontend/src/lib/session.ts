@@ -104,10 +104,6 @@ export function createSessionAuth(deps: {
   }
 
   async function signOut(): Promise<void> {
-    permissions = []
-    setState({ kind: 'signed-out' })
-    // The API drops the session and, when the server publishes one, redirects to
-    // the auth server's end-session endpoint.
     deps.navigate('/v1/auth/logout')
   }
 

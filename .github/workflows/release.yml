@@ -108,8 +108,10 @@ jobs:
         arch:
           - runner: ubuntu-latest
             platform: linux/amd64
+            slug: linux-amd64
           - runner: ubuntu-24.04-arm
             platform: linux/arm64
+            slug: linux-arm64
     runs-on: ${{ matrix.arch.runner }}
     timeout-minutes: 30
     permissions:
@@ -161,11 +163,11 @@ jobs:
       - name: Save the per-architecture digest
         run: |
           mkdir -p digests
-          echo "${{ steps.build.outputs.digest }}" > "digests/${{ matrix.name }}-${{ matrix.arch.platform }}.txt"
+          echo "${{ steps.build.outputs.digest }}" > "digests/${{ matrix.name }}-${{ matrix.arch.slug }}.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: digest-${{ matrix.name }}-${{ matrix.arch.platform }}
-          path: digests/${{ matrix.name }}-${{ matrix.arch.platform }}.txt
+          name: digest-${{ matrix.name }}-${{ matrix.arch.slug }}
+          path: digests/${{ matrix.name }}-${{ matrix.arch.slug }}.txt
 
   merge:
     needs: [version, images]

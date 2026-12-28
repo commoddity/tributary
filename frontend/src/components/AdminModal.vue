@@ -15,9 +15,15 @@ import {
   setUserLimits,
   setUserRole,
 } from '@/lib/admin'
+import { getRuntime } from '@/lib/api'
 
 defineProps<{ open: boolean; conversationId?: string }>()
 const emit = defineEmits<{ (e: 'update:open', value: boolean): void }>()
+
+async function loadVersion(): Promise<string> {
+  const body = await getRuntime()
+  return body.version ?? ''
+}
 </script>
 
 <template>
@@ -42,6 +48,7 @@ const emit = defineEmits<{ (e: 'update:open', value: boolean): void }>()
         :load-branding="loadBrandingPreviews"
         :save-branding="saveBrandingLogo"
         :clear-branding="clearBrandingLogo"
+        :load-version="loadVersion"
       />
       <div class="flex justify-end border-t px-4 py-3" data-testid="admin-debug">
         <DebugExportButton :conversation-id="conversationId ?? ''" />

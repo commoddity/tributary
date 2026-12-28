@@ -39,8 +39,9 @@ The standalone `/search` and `/research` views have been retired; unknown paths 
 any other token. The panel opens as a centred modal from the blue shield on the left of the
 left capsule or the Settings menu, and `/admin` redirects to `/?admin=1`
 to open the same modal. It has a left section nav (Users, Invites, Settings, Spend,
-Branding) with inline per-section feedback. Beta feedback appears as a disabled
-placeholder marked available after F10.
+Branding) with inline per-section feedback. The left panel footer shows the
+running API version and a disabled Beta feedback placeholder marked available
+after F09.
 
 An admin can upload a full-width logo, an icon-only logo, a favicon and a link-preview
 image (PNG, WebP, JPEG, ICO or SVG, up to 256 KiB each). The set is stored in the database so backups cover it,
