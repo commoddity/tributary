@@ -223,10 +223,16 @@ def check_release_artifacts(text: str, rel_jobs: dict[str, list[str]]) -> list[s
             findings.append("release.yml: the binaries job must run GoReleaser")
         if "needs.version.outputs.released" not in body:
             findings.append("release.yml: the binaries job must run only when a version was released")
-        if "build --clean --single-target" not in body:
-            findings.append("release.yml: the binaries job must build one GOOS/GOARCH pair per runner")
-        if "goos: linux" not in body or "goos: darwin" not in body or "goarch: amd64" not in body or "goarch: arm64" not in body:
-            findings.append("release.yml: the binaries job must matrix linux/darwin amd64/arm64")
+        if "--single-target" in body:
+            findings.append(
+                "release.yml: one runner cross-compiles every target, so --single-target would drop three of them"
+            )
+        if "GOOS:" in body or "GOARCH:" in body:
+            findings.append(
+                "release.yml: the binaries job must not pin GOOS/GOARCH, or it builds one target instead of all four"
+            )
+        if "goos: linux" in body or "goarch: amd64" in body:
+            findings.append("release.yml: the binaries job must not matrix the targets; GoReleaser builds them all")
         if "gh release upload" in body:
             findings.append("release.yml: the binaries job must not upload the GitHub Release; binaries-publish does that")
         if "dist/tributary_*" in body or "dist/tributary-cli_*" in body:
@@ -253,8 +259,8 @@ def check_release_artifacts(text: str, rel_jobs: dict[str, list[str]]) -> list[s
         body = "\n".join(publish)
         if "needs.version.outputs.released" not in body:
             findings.append("release.yml: the binaries-publish job must run only when a version was released")
-        if "pattern: binaries-*" not in body:
-            findings.append("release.yml: the binaries-publish job must download every binaries-* artifact")
+        if "name: binaries" not in body:
+            findings.append("release.yml: the binaries-publish job must download the binaries artifact")
         if "gh release upload" not in body:
             findings.append("release.yml: the binaries-publish job must upload assets to the GitHub Release")
         if "--repo" not in body:
@@ -561,11 +567,12 @@ jobs:
     steps:
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
-          args: build --clean --single-target
-      - run: echo goos: linux goos: darwin goarch: amd64 goarch: arm64
-      - run: jq -r '.[] | select(.type == "Binary") | [.path, .extra.Binary] | @tsv' dist/artifacts.json
+          args: build --clean
+      - run: echo linux darwin amd64 arm64
+      - run: jq -r '.[] | select(.type == "Binary") | [.path, .extra.Binary, .goos, .goarch] | @tsv' dist/artifacts.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
+          name: binaries
           if-no-files-found: error
   binaries-publish:
     needs: [version, binaries]
@@ -575,7 +582,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: binaries-*
+          name: binaries
       - run: sha256sum tributary_* tributary-cli_* > checksums.txt
       - run: gh release upload "$TAG" upload/* --repo "$REPOSITORY"
   images:
@@ -690,10 +697,18 @@ jobs:
         1,
     ))
     cases.append((
-        "reject a binaries job that still builds every target on one runner",
+        "reject a binaries job that pins one target on one runner",
         check_release_workflow(accept_release.replace(
-            "args: build --clean --single-target",
-            "args: release --clean",
+            "args: build --clean\n",
+            "args: build --clean --single-target\n",
+        )),
+        1,
+    ))
+    cases.append((
+        "reject a binaries job that pins GOOS so it builds one target",
+        check_release_workflow(accept_release.replace(
+            "      - run: echo linux darwin amd64 arm64\n",
+            "      - run: echo linux darwin amd64 arm64\n        env:\n          GOOS: linux\n",
         )),
         1,
     ))
