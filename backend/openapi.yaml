@@ -494,9 +494,10 @@ components:
         ready: {type: boolean}
     RuntimeResponse:
       type: object
-      required: [chat]
+      required: [chat, version]
       properties:
         chat: {$ref: "#/components/schemas/ChatRuntime"}
+        version: {type: string}
     DebugBundle:
       type: object
       required: [meta, conversation, jobs, prompts]

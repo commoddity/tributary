@@ -46,7 +46,7 @@ function makeFulfill(options: Options) {
       return
     }
     if (path === '/v1/runtime') {
-      await route.fulfill(json({ chat: { mode: 'live', provider: 'stub', model: 'stub', ready: true } }))
+      await route.fulfill(json({ chat: { mode: 'live', provider: 'stub', model: 'stub', ready: true }, version: '0.7.1' }))
       return
     }
     if (path === '/v1/facets') {
@@ -168,6 +168,7 @@ test('admin switches sections, saves settings and uploads and clears branding', 
   await expect(nav).toContainText('Branding')
   await expect(page.getByTestId('admin-nav-feedback')).toBeDisabled()
   await expect(page.getByText('available after F09')).toBeVisible()
+  await expect(page.getByTestId('admin-version')).toHaveText('v0.7.1')
 
   await page.getByTestId('admin-nav-settings').click()
   await page.getByTestId('daily-quick-input').fill('12')

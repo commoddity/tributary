@@ -191,6 +191,18 @@ describe('AdminView', () => {
     expect(feedback.attributes('disabled')).toBeDefined()
     expect(wrapper.text()).toContain('available after F09')
   })
+
+  it('shows the build version at the bottom of the left panel', async () => {
+    const wrapper = mountAdmin({ loadVersion: async () => '0.7.1' })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="admin-version"]').text()).toBe('v0.7.1')
+  })
+
+  it('leaves a non-release version stamp unchanged', async () => {
+    const wrapper = mountAdmin({ loadVersion: async () => 'dev' })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="admin-version"]').text()).toBe('dev')
+  })
 })
 
 describe('AdminView provider keys', () => {

@@ -184,6 +184,7 @@ export type ChatRuntime = {
 
 export type RuntimeResponse = {
   chat: ChatRuntime;
+  version?: string;
 };
 
 export class APIError extends Error {

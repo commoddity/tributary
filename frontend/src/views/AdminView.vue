@@ -27,6 +27,7 @@ const props = defineProps<{
   loadBranding?: () => Promise<BrandingPreview>
   saveBranding?: (upload: BrandingUpload) => Promise<void>
   clearBranding?: () => Promise<void>
+  loadVersion?: () => Promise<string>
 }>()
 
 type SectionId = 'users' | 'invites' | 'settings' | 'spend' | 'corpus' | 'branding' | 'feedback'
@@ -72,6 +73,7 @@ const roleBusy = ref<Record<string, boolean>>({})
 const limitBusy = ref<Record<string, boolean>>({})
 const userStatus = ref<Record<string, string>>({})
 
+const versionLabel = ref('')
 const branding = ref<BrandingPreview | null>(null)
 const brandingError = ref('')
 const brandingStatus = ref('')
@@ -416,9 +418,28 @@ function selectSection(id: SectionId, disabled?: boolean) {
   activeSection.value = id
 }
 
+function versionTag(raw: string): string {
+  if (raw === '' || raw === 'dev' || raw.startsWith('v') || raw.startsWith('local-')) {
+    return raw
+  }
+  return `v${raw}`
+}
+
+async function loadVersionLabel() {
+  if (!props.loadVersion) {
+    return
+  }
+  try {
+    versionLabel.value = versionTag(await props.loadVersion())
+  } catch {
+    versionLabel.value = ''
+  }
+}
+
 onMounted(() => {
   void load()
   void loadBrandingData()
+  void loadVersionLabel()
 })
 </script>
 
@@ -451,7 +472,10 @@ onMounted(() => {
           {{ section.label }}
         </Button>
       </nav>
-      <p class="text-muted-foreground mt-auto px-2 text-[11px] leading-snug">Beta feedback: available after F09</p>
+      <div class="text-muted-foreground mt-auto flex flex-col gap-1 px-2 text-[11px] leading-snug">
+        <p v-if="versionLabel" data-testid="admin-version">{{ versionLabel }}</p>
+        <p>Beta feedback: available after F09</p>
+      </div>
     </aside>
 
     <section class="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto p-6 pr-12">

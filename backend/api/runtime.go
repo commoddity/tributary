@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 
+	"github.com/commoddity/tributary/backend/buildinfo"
 	"github.com/commoddity/tributary/backend/model"
 )
 
@@ -22,5 +23,5 @@ func NewRuntime(d RuntimeDeps) http.Handler {
 }
 
 func (h *runtimeHandler) getRuntime(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"chat": h.chat})
+	writeJSON(w, http.StatusOK, map[string]any{"chat": h.chat, "version": buildinfo.Version()})
 }

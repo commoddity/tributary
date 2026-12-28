@@ -257,6 +257,8 @@ def check_release_artifacts(text: str, rel_jobs: dict[str, list[str]]) -> list[s
             findings.append("release.yml: the images job must pass the VERSION build arg")
         if "docker/cli.Dockerfile" in body:
             findings.append("release.yml: the CLI is published as a host binary, not a container image; remove docker/cli.Dockerfile from the images job")
+        if "digests/${{ matrix.name }}-${{ matrix.arch.platform }}" in body or "digest-${{ matrix.name }}-${{ matrix.arch.platform }}" in body:
+            findings.append("release.yml: a digest path or artifact name must not interpolate matrix.arch.platform, whose slash makes a nested file GitHub cannot upload")
     digests = rel_jobs.get("digests")
     if digests is None:
         findings.append("release.yml: add the digests job")
@@ -558,6 +560,15 @@ jobs:
     cases.append((
         "reject an images job that dropped arm64",
         check_release_workflow(accept_release.replace("linux/amd64,linux/arm64", "linux/amd64")),
+        1,
+    ))
+    cases.append((
+        "reject a digest path that interpolates the platform slash",
+        check_release_workflow(accept_release.replace(
+            "      - run: echo ghcr.io/commoddity/tributary-web\n",
+            "      - run: echo ghcr.io/commoddity/tributary-web\n"
+            '      - run: echo "${{ steps.build.outputs.digest }}" > "digests/${{ matrix.name }}-${{ matrix.arch.platform }}.txt"\n',
+        )),
         1,
     ))
     cases.append(("reject a missing version job", check_release_workflow("on:\n  push:\n    branches: [main]\npermissions:\n  contents: read\njobs:\n  other:\n"), 1))

@@ -52,3 +52,10 @@ func TestGetRuntime_omitsTheDebugSwitch(t *testing.T) {
 		t.Fatalf("runtime still reports a debug switch: %v", body)
 	}
 }
+
+func TestGetRuntime_reportsTheBuildVersion(t *testing.T) {
+	body := getRuntimeBody(t)
+	if body["version"] != "dev" {
+		t.Fatalf("version %v, want dev", body["version"])
+	}
+}
