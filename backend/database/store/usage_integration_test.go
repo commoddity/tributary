@@ -279,3 +279,47 @@ func allowUsage(t *testing.T, st *Store) func() {
 	}
 	return func() { _ = st.SaveSettings(context.Background(), prev) }
 }
+
+func TestUsageByJobListsThatJobsRowsOnly(t *testing.T) {
+	st := testStore
+	ctx := context.Background()
+	restore := allowUsage(t, st)
+	defer restore()
+	owner := "usage-by-job-" + uuid.NewString()
+
+	job, err := st.CreateResearchJob(ctx, owner, "q", "literature-review", uuid.Nil, nil, 0.10, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := st.CreateResearchJob(ctx, owner, "q2", "literature-review", uuid.Nil, nil, 0.10, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := st.ClaimResearchJobByID(ctx, job.ID, "w", time.Minute); err != nil || !ok {
+		t.Fatalf("claim: ok=%v err=%v", ok, err)
+	}
+	if err := st.FinishResearchJob(ctx, "w", job.ID, "planning", ResearchFinish{
+		Next: "awaiting_review", SpendUSD: 0.04, SpendDelta: 0.04, Actor: "w",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	rows, err := st.UsageByJob(ctx, job.ID)
+	if err != nil {
+		t.Fatalf("UsageByJob: %v", err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("rows = %d, want the one settled call", len(rows))
+	}
+	if rows[0].CostUSD != 0.04 || rows[0].Kind != "research" {
+		t.Fatalf("row = %+v, want the research call at $0.04", rows[0])
+	}
+
+	none, err := st.UsageByJob(ctx, other.ID)
+	if err != nil {
+		t.Fatalf("UsageByJob other: %v", err)
+	}
+	if len(none) != 0 {
+		t.Fatalf("other job rows = %d, want none: the read must be scoped by job", len(none))
+	}
+}

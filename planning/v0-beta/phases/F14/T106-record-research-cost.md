@@ -67,6 +67,8 @@ appear as a separate operator line when those calls are priced.
 | - | ------- | --- |
 | S1 | V0B F14 T106 S1 Plan the corrected report and bundle cost. | 6a611f53 |
 | S2 | V0B F14 T106 S2 Sum a comparison report's cost from its arms. | — |
+| S3 | V0B F14 T106 S3 Scope the corpus integration tests to their own fixtures. | c4135793 |
+| S4 | V0B F14 T106 S4 Carry the job's ledger split into the debug bundle. | — |
 
 ## Execution plan (filled by /task-1-plan)
 

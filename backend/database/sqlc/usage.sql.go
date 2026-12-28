@@ -108,6 +108,60 @@ func (q *Queries) InsertUsageEvent(ctx context.Context, arg InsertUsageEventPara
 	return err
 }
 
+const listUsageByJob = `-- name: ListUsageByJob :many
+SELECT id, kind, provider, model, input_tokens, output_tokens,
+  reasoning_tokens, cached_input_tokens, cost_usd::float8 AS cost_usd, created_at
+FROM usage_events
+WHERE job_id = $1
+ORDER BY id
+`
+
+type ListUsageByJobRow struct {
+	ID                int64
+	Kind              string
+	Provider          string
+	Model             string
+	InputTokens       int32
+	OutputTokens      int32
+	ReasoningTokens   int32
+	CachedInputTokens int32
+	CostUsd           float64
+	CreatedAt         pgtype.Timestamptz
+}
+
+// One job's ledger rows, so a debug bundle can show the token split that produced
+// its spend rather than a single figure a reader has to take on trust.
+func (q *Queries) ListUsageByJob(ctx context.Context, jobID pgtype.Text) ([]ListUsageByJobRow, error) {
+	rows, err := q.db.Query(ctx, listUsageByJob, jobID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUsageByJobRow
+	for rows.Next() {
+		var i ListUsageByJobRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Provider,
+			&i.Model,
+			&i.InputTokens,
+			&i.OutputTokens,
+			&i.ReasoningTokens,
+			&i.CachedInputTokens,
+			&i.CostUsd,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const reserveUsage = `-- name: ReserveUsage :one
 WITH guard AS (
   SELECT

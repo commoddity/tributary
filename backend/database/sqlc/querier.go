@@ -189,6 +189,9 @@ type Querier interface {
 	// unmarshalling would refuse.
 	ListResearchSuggestions(ctx context.Context, fingerprint string) ([]ListResearchSuggestionsRow, error)
 	ListResearchTrace(ctx context.Context, jobID pgtype.UUID) ([]ListResearchTraceRow, error)
+	// One job's ledger rows, so a debug bundle can show the token split that produced
+	// its spend rather than a single figure a reader has to take on trust.
+	ListUsageByJob(ctx context.Context, jobID pgtype.Text) ([]ListUsageByJobRow, error)
 	// Candidate documents for a title the plan named loosely.
 	//
 	// The plan is written by a model that has never seen this corpus, so it shortens
