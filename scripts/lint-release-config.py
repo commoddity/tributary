@@ -251,6 +251,8 @@ def check_release_artifacts(text: str, rel_jobs: dict[str, list[str]]) -> list[s
             findings.append("release.yml: the binaries-publish job must download every binaries-* artifact")
         if "gh release upload" not in body:
             findings.append("release.yml: the binaries-publish job must upload assets to the GitHub Release")
+        if "--repo" not in body:
+            findings.append("release.yml: the binaries-publish job must pass --repo so gh does not need a git checkout")
         if "sha256sum" not in body or "checksums.txt" not in body:
             findings.append("release.yml: the binaries-publish job must write checksums.txt")
         if "contents: write" not in body:
@@ -570,7 +572,7 @@ jobs:
         with:
           pattern: binaries-*
       - run: sha256sum tributary_* tributary-cli_* > checksums.txt
-      - run: gh release upload "$TAG" upload/*
+      - run: gh release upload "$TAG" upload/* --repo "$REPOSITORY"
   images:
     needs: version
     permissions:
@@ -682,6 +684,14 @@ jobs:
         check_release_workflow(accept_release.replace(
             "args: build --clean --single-target",
             "args: release --clean",
+        )),
+        1,
+    ))
+    cases.append((
+        "reject a binaries-publish job that lets gh infer the repository from git",
+        check_release_workflow(accept_release.replace(
+            'gh release upload "$TAG" upload/* --repo "$REPOSITORY"',
+            'gh release upload "$TAG" upload/*',
         )),
         1,
     ))

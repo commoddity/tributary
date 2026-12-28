@@ -134,6 +134,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.version.outputs.tag }}
+          REPOSITORY: ${{ github.repository }}
         run: |
           count=$(find upload -type f | wc -l)
           if [ "$count" -ne 8 ]; then
@@ -141,7 +142,7 @@ jobs:
             exit 1
           fi
           (cd upload && sha256sum tributary_* tributary-cli_* > checksums.txt)
-          gh release upload "$TAG" upload/* --clobber
+          gh release upload "$TAG" upload/* --clobber --repo "$REPOSITORY"
 
   images:
     needs: version
