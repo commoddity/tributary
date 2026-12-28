@@ -1,6 +1,6 @@
 # T105 — Price a call as the provider bills it
 
-**Status**: Planned
+**Status**: InProgress
 **Feature**: F14
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T06
@@ -24,6 +24,7 @@ off-peak sheets, and the call-start instant, stay as they are.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-27 | created | — | Pending | stub from the confirmed F14 intent | |
 | 2026-12-28 | planned | Pending | Planned | execution plan written on `v0b-F14-T105-correct-usage-bill`; settle-time `Bill` and startup `RequirePrices` recorded as binding choices | |
+| 2026-12-28 | started | Planned | InProgress | executing the plan | |
 
 ## Requirements
 
@@ -56,6 +57,12 @@ off-peak sheets, and the call-start instant, stay as they are.
   records that older rows used the previous formula.
 - Re-read the DeepSeek price page in the implementing session before
   changing any committed rate.
+
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S2 | V0B F14 T105 S2 Bill a call's uncached input at the input rate. | — |
 
 ## Execution plan (filled by /task-1-plan)
 
