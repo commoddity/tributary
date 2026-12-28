@@ -37,8 +37,11 @@ export function start({ root, apiOrigin, port, host = '0.0.0.0', fetchImpl = fet
   const base = path.resolve(root);
   const shell = { html: null, meta: null, readAt: 0, pending: null };
   const server = http.createServer((req, res) => {
+    void handle(req, res);
+  });
+  async function handle(req, res) {
     try {
-      void applyRobotsHeader(res);
+      await applyRobotsHeader(res);
       const requested = requestPath(req.url);
       if (!requested) {
         text(res, 400, 'bad request');
@@ -63,7 +66,7 @@ export function start({ root, apiOrigin, port, host = '0.0.0.0', fetchImpl = fet
       if (!res.headersSent) text(res, 400, 'bad request');
       else res.destroy();
     }
-  });
+  }
   server.on('error', (err) => {
     report('failed', { operation: 'listen', error: errorClass(err) });
   });
@@ -77,7 +80,7 @@ export function start({ root, apiOrigin, port, host = '0.0.0.0', fetchImpl = fet
   // head: a beta instance is meant to be unfindable, so it is sent on all of them.
   async function applyRobotsHeader(res) {
     const meta = await readMeta();
-    if (meta?.indexable === false) res.setHeader('X-Robots-Tag', noindexHeader);
+    if (!res.headersSent && meta?.indexable === false) res.setHeader('X-Robots-Tag', noindexHeader);
   }
 
   async function sendShell(res, req) {
