@@ -6,7 +6,7 @@ require (
 	github.com/firebase/genkit/go v1.15.0
 	github.com/go-co-op/gocron/v2 v2.23.2
 	github.com/go-pdfkit/document v0.2.0
-	github.com/go-pdfkit/extract v0.9.0
+	github.com/go-pdfkit/extract v0.13.0
 	github.com/go-pdfkit/reader v0.23.0
 	github.com/go-richdoc/richdoc v0.10.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
@@ -48,6 +48,7 @@ require (
 	github.com/dlclark/regexp2 v1.11.0 // indirect
 	github.com/dlclark/regexp2/v2 v2.5.2 // indirect
 	github.com/dop251/goja v0.0.0-20260926152631-39ec2650adc9 // indirect
+	github.com/dsnet/compress v0.0.2-0.20230904184137-39efe44ab707 // indirect
 	github.com/evanw/esbuild v0.28.2 // indirect
 	github.com/fatih/structtag v1.2.0 // indirect
 	github.com/forPelevin/gomoji v1.3.0 // indirect
@@ -62,9 +63,9 @@ require (
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/go-opentype/fonts v0.14.0 // indirect
-	github.com/go-opentype/opentype v0.16.0 // indirect
+	github.com/go-opentype/opentype v0.27.0 // indirect
 	github.com/go-pdfkit/html2pdf v0.4.1 // indirect
-	github.com/go-pdfkit/pdffont v0.4.0 // indirect
+	github.com/go-pdfkit/pdffont v0.5.0 // indirect
 	github.com/go-pdfkit/pdfkit v0.20.0 // indirect
 	github.com/go-richdoc/html v0.3.0 // indirect
 	github.com/go-shiori/dom v0.0.0-20230515143342-73569d674e1c // indirect
