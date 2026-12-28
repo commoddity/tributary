@@ -232,6 +232,12 @@ def check_release_artifacts(text: str, rel_jobs: dict[str, list[str]]) -> list[s
             findings.append(
                 "release.yml: the binaries job must map uploadable binaries by name from dist/artifacts.json"
             )
+        if 'extra.Format == "binary"' in body:
+            findings.append(
+                "release.yml: goreleaser build artifacts have no extra.Format; select type Binary and name the published files"
+            )
+        if "if-no-files-found: error" not in body:
+            findings.append("release.yml: the binaries job must fail when a target uploads no files")
         if "actions/upload-artifact@" not in body:
             findings.append("release.yml: the binaries job must upload each target as an artifact")
     publish = rel_jobs.get("binaries-publish")
@@ -550,8 +556,10 @@ jobs:
         with:
           args: build --clean --single-target
       - run: echo goos: linux goos: darwin goarch: amd64 goarch: arm64
-      - run: jq -r '.[] | select(.type == "Binary" and .extra.Format == "binary") | [.path, .name] | @tsv' dist/artifacts.json
+      - run: jq -r '.[] | select(.type == "Binary") | [.path, .extra.Binary] | @tsv' dist/artifacts.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          if-no-files-found: error
   binaries-publish:
     needs: [version, binaries]
     if: needs.version.outputs.released == 'true'
@@ -674,6 +682,14 @@ jobs:
         check_release_workflow(accept_release.replace(
             "args: build --clean --single-target",
             "args: release --clean",
+        )),
+        1,
+    ))
+    cases.append((
+        "reject a binaries job that requires archive Format metadata",
+        check_release_workflow(accept_release.replace(
+            'select(.type == "Binary")',
+            'select(.type == "Binary" and .extra.Format == "binary")',
         )),
         1,
     ))
