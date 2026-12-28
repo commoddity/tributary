@@ -3,6 +3,7 @@ package research
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
@@ -257,7 +258,12 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 	clean := context.WithoutCancel(ctx)
 	e.persistFallbackHold(clean, job, hold)
 	if err == nil {
-		result.SpendDelta += e.costOf(calls.Records())
+		spend, cerr := e.costOf(calls.Records())
+		if cerr != nil {
+			err = cerr
+		} else {
+			result.SpendDelta += spend
+		}
 	}
 	if err != nil {
 		if ctx.Err() != nil || e.aborted(job.ID) {
@@ -373,12 +379,16 @@ func (e *Engine) maxAttemptsFor(err error) int {
 // defaultMaxStepAttempts is the budget when none is configured.
 const defaultMaxStepAttempts = 3
 
-func (e *Engine) costOf(records []model.UsageRecord) float64 {
+func (e *Engine) costOf(records []model.UsageRecord) (float64, error) {
 	var total float64
 	for _, rec := range records {
-		total += rec.WithCostAt(e.Prices, rec.Provider, rec.Model, rec.At).USD
+		billed, err := e.Prices.Bill(rec.Usage, rec.Provider, rec.Model, rec.At)
+		if err != nil {
+			return 0, fmt.Errorf("research: step spend: %w", err)
+		}
+		total += billed.USD
 	}
-	return total
+	return total, nil
 }
 
 func (e *Engine) recordFailure(ctx context.Context, job store.ResearchJob, attempts int, cause error) {

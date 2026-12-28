@@ -382,9 +382,17 @@ func (s *Service) recordPlanSpend(ctx context.Context, job store.ResearchJob, ca
 	}
 	rows := make([]store.UsageRecord, 0, len(calls))
 	for _, call := range calls {
+		billed, err := s.Engine.Prices.Bill(call.Usage, call.Provider, call.Model, call.At)
+		if err != nil {
+			if s.Log != nil {
+				s.Log.Warn("research", "outcome", "failure", "operation", "plan_spend",
+					"job_id", job.ID.String(), "provider", call.Provider, "model", call.Model, "error", err.Error())
+			}
+			continue
+		}
 		rows = append(rows, store.UsageRecord{
 			Provider: call.Provider, Model: call.Model, Usage: call.Usage,
-			CostUSD: call.Usage.WithCostAt(s.Engine.Prices, call.Provider, call.Model, call.At).USD,
+			CostUSD: billed.USD,
 			JobID:   job.ID.String(),
 		})
 	}
