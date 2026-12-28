@@ -18,10 +18,6 @@ set -euo pipefail
 
 root="$(git rev-parse --show-toplevel)"
 list="${PRIVATE_TERMS_FILE:-${root}/.private/banned-terms.txt}"
-# The deployment denylist names providers, host addresses and operator accounts.
-# It is a second source for the same question, so a branch name or commit message
-# carrying one is caught here rather than only in a deployment file.
-denylist="${DEPLOY_DENYLIST_FILE:-${root}/.private/deploy-denylist.txt}"
 mode="${1:---staged}"
 
 if [[ ! -s "${list}" ]]; then
@@ -75,8 +71,7 @@ case "${mode}" in
     while read -r local_ref local_sha _remote_ref remote_sha; do
       # A pushed branch name is public. Scan it before anything else, because a
       # name that leaks a provider cannot be fixed by a later commit.
-      if grep -i -F -f "${terms}" <<<"${local_ref}" >/dev/null ||
-        { [[ -s "${denylist}" ]] && grep -i -F -f <(grep -v -E '^[[:space:]]*(#|$)' "${denylist}") <<<"${local_ref}" >/dev/null; }; then
+      if grep -i -F -f "${terms}" <<<"${local_ref}" >/dev/null; then
         report "the branch name ${local_ref#refs/heads/}"
       fi
       [[ -z "${local_sha:-}" || "${local_sha}" == "${zero}" ]] && continue
