@@ -111,6 +111,8 @@ models:
   providers:
     deepseek:
       kind: deepseek
+      # A signed-in reader's own DeepSeek key is used for their calls.
+      subject_keys: true
     deepinfra:
       kind: openai_compatible
       base_url: https://api.deepinfra.com/v1/openai

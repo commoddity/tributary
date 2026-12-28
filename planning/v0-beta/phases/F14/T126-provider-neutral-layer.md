@@ -1,6 +1,6 @@
 # T126 — Make the provider layer provider-neutral
 
-**Status**: Planned
+**Status**: InProgress
 **Feature**: F14
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T107
@@ -24,6 +24,7 @@ validated as a DeepSeek key.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-28 | created | — | Pending | stub from the provider-neutrality grilling; provider switch must be config-only | |
 | 2026-12-28 | planned | Pending | Planned | execution plan; `subject_keys` config flag, per-kind validation and the live save-time check recorded as binding choices | |
+| 2026-12-28 | started | Planned | InProgress | executing the plan | |
 
 ## Requirements
 
@@ -65,6 +66,13 @@ validated as a DeepSeek key.
 - The live key check is the only new egress; it runs in an admin request, not a
   reader's answer path.
 - This task does not change the shipped default provider; T127 decides it.
+
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S1 | V0B F14 T126 S1 Plan the provider-neutral key and refusal work. | 59b4bd4f |
+| S2 | V0B F14 T126 S2 Read subject keys from the provider's own config flag. | — |
 
 ## Execution plan (filled by /task-1-plan)
 

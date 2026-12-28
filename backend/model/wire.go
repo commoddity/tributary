@@ -43,7 +43,7 @@ func buildHops(ctx context.Context, cfg config.ModelsConfig, keys map[string]str
 		if lc, ok := cfg.Limits[entry.Provider]; ok && lc.Concurrency > 0 {
 			lim = NewProviderLimiter(lc.Concurrency, lc.RequestsPerMinute)
 		}
-		if pc.Kind == "deepseek" {
+		if pc.Kind == "deepseek" || pc.SubjectKeys {
 			hop := Hop{
 				Provider: entry.Provider, Model: entry.Model, Limit: lim,
 				ProviderKind: pc.Kind, ProviderConfig: pc, SubjectKey: true,

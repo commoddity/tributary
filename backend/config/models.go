@@ -34,6 +34,7 @@ type ProviderConfig struct {
 	Kind           string
 	BaseURL        string
 	Implementation string
+	SubjectKeys    bool
 }
 
 // LimitConfig holds optional per-provider rate limits.
@@ -82,7 +83,7 @@ const (
 
 var modelsTopKeys = []string{"chat_chain", "utility_chain", "providers", "limits", "prices", "price_windows"}
 
-var providerKeys = []string{"kind", "base_url", "implementation"}
+var providerKeys = []string{"kind", "base_url", "implementation", "subject_keys"}
 var limitKeys = []string{"concurrency", "requests_per_minute"}
 var priceKeys = []string{
 	"provider", "model", "input_per_mtok", "output_per_mtok",
@@ -213,6 +214,7 @@ func parseProvider(n *yaml.Node, path string) (ProviderConfig, error) {
 		return ProviderConfig{}, fmt.Errorf("config: invalid %s", path)
 	}
 	var kind, baseURL, impl string
+	var subjectKeys bool
 	seen := map[string]bool{}
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		key, val := n.Content[i].Value, n.Content[i+1]
@@ -236,6 +238,10 @@ func parseProvider(n *yaml.Node, path string) (ProviderConfig, error) {
 			baseURL = val.Value
 		case "implementation":
 			impl = val.Value
+		case "subject_keys":
+			if err := val.Decode(&subjectKeys); err != nil {
+				return ProviderConfig{}, fmt.Errorf("config: invalid %s.subject_keys", path)
+			}
 		}
 	}
 	if strings.TrimSpace(kind) == "" {
@@ -251,7 +257,7 @@ func parseProvider(n *yaml.Node, path string) (ProviderConfig, error) {
 		}
 		baseURL = parsed
 	}
-	return ProviderConfig{Kind: kind, BaseURL: baseURL, Implementation: impl}, nil
+	return ProviderConfig{Kind: kind, BaseURL: baseURL, Implementation: impl, SubjectKeys: subjectKeys}, nil
 }
 
 func parseLimits(n *yaml.Node) (map[string]LimitConfig, error) {
