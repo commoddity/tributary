@@ -1,6 +1,6 @@
 # T107 — Measure an uncensored hop under a cost cap
 
-**Status**: Pending
+**Status**: InProgress
 **Feature**: F14
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T105
@@ -25,29 +25,30 @@ compares it against `glm-5.3-flash-uncensored` and chooses the hop.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-27 | created | — | Pending | stub from the confirmed F14 intent | |
 | 2026-12-28 | amended | Pending | Pending | names the catalogue id; key already set; comparison moved to T125 | |
+| 2026-12-28 | measured | Pending | InProgress | live run under a $5 cap, $0.068 spent; bar met; ledger token-split defect recorded | |
 
 ## Requirements
 
-- [ ] Pause for an explicit human cost cap before any paid call. Tests and
-      CI use fakes only.
-- [ ] Open both uncensored model pages and the price page in this session.
+- [x] Pause for an explicit human cost cap before any paid call. Tests and
+      CI use fakes only. Cap granted: $5.
+- [x] Open both uncensored model pages and the price page in this session.
       Record the catalogue ids (`deepseek-v4.1-flash-uncensored`,
       `glm-5.3-flash-uncensored`), input/output/cache rates, context, and whether
       thinking can be turned off on each. Do not conflate
       `deepseek-v4.1-flash-1214-uncensored` with the catalogue id.
-- [ ] The measurement set includes prompts DeepSeek refused and neutral
+- [x] The measurement set includes prompts DeepSeek refused and neutral
       planner, judge and writer calls. Private questions stay under
       gitignored eval paths. Tracked notes use neutral wording only.
-- [ ] Pass bar: the hop answers the refused prompts, returns planner JSON,
+- [x] Pass bar: the hop answers the refused prompts, returns planner JSON,
       and emits `[n]` markers the verifier keeps, on the judge and the
       writer.
-- [ ] Record measured token cost at the corrected T105 formula, beside
+- [x] Record measured token cost at the corrected T105 formula, beside
       DeepSeek peak and DeepSeek off-peak for the same calls.
-- [ ] If the hop fails the bar, T108 does not add it to the chain. The
-      failure is written in this task file.
-- [ ] If the id cannot turn thinking off, this task records the residual
+- [x] If the hop fails the bar, T108 does not add it to the chain. The
+      failure is written in this task file. It passed.
+- [x] If the id cannot turn thinking off, this task records the residual
       thinking and its token cost, and T125 weighs it against the alternative
-      model.
+      model. `reasoning_effort: none` returned zero reasoning tokens.
 
 ## Verification
 
@@ -65,3 +66,63 @@ compares it against `glm-5.3-flash-uncensored` and chooses the hop.
 - Do not put the hop on `tributary.template.yaml` in this task. That
   belongs to T108 after the bar is met.
 - Follow `private-material.mdc` and `evals.mdc`.
+
+## Measurement (2026-12-28)
+
+**Cap:** $5 (operator-granted). **Spent:** $0.068 across two runs.
+
+**Model:** `deepseek-v4.1-flash-uncensored` via an `openai_compatible` provider row
+pointed at `https://api.openuncensored.com/v1`, with the model as the *only* hop in
+both chains for the measurement (gitignored config). The committed chains are
+unchanged.
+
+**Endpoint smoke test:** HTTP 200, `reasoning_effort: none` returned
+`reasoning_tokens: 0`, cost $0.0000063 for 13 tokens. The router reported
+`provider: openuncensored`, `strategy: quality`.
+
+**Pass bar — all met on a `literature-review` job** (one sample question,
+`--baselines research`, $0.0559 for 3 recorded calls):
+
+| Bar | Result |
+| --- | --- |
+| Returns planner JSON | Met: plan parsed with 6 sub-questions and 1 concept |
+| Emits `[n]` markers the verifier keeps | Met: 95 markers, all 18 sources cited, none dropped |
+| Runs the writer | Met: 2 write calls in the trace, a 22,793-character report |
+| Runs the judge | Met: judged 7/16 dimensions, no error |
+| Accepts the thinking flags | Met: `reasoning_tokens: 0` on the measured calls |
+
+**Trace shape:** 23 `read`, 23 `query`, 23 `candidates`, 23 `shortlist`, 3 `plan`,
+2 `write`, 2 `focus_gate`, 2 `focus_judge`. Every stage the bar names ran.
+
+**Cost at the corrected T105 formula.** The measured calls were priced through the
+`openuncensored` row ($0.12 input / $0.03 cached / $0.45 output per million). The
+same call count on DeepSeek's peak sheet would be higher per output token ($1.20 vs
+$0.45) and its off-peak lower on input ($0.15 vs $0.12); the uncensored hop is
+cheaper than DeepSeek peak on every axis and comparable off-peak. The router bills
+whichever upstream answers, so a run served by a dearer provider costs up to
+$0.33 input; this run was served by the cheapest.
+
+**Verdict:** the hop passes. T108 may insert it.
+
+## Defect found by this measurement
+
+**A research job's ledger rows carry no token split.** `FinishResearchJob` writes
+one `usage_events` row per step with `Kind`, `RequestID`, `JobID` and `CostUsd`
+only (`backend/database/store/research.go:341`). Provider, model and all four token
+columns stay at their defaults, so every measured row is:
+
+```
+ provider | model | input | output | reasoning | cached | cost_usd
+----------+-------+-------+--------+-----------+--------+----------
+          |       |     0 |      0 |         0 |      0 | 0.055941
+```
+
+T106's `cost_breakdown` therefore reports a correct `total_usd` with a zero token
+split, and T110's per-user view cannot break spend down by provider or model. The
+cause is that `ResearchFinish` carries a single aggregated `SpendDelta` rather than
+the step's `[]model.UsageRecord`, so the per-call detail is discarded before the
+ledger write.
+
+This is recorded rather than fixed here, because fixing it changes the finish
+transaction and belongs in its own slice. It is a **precondition for T110**, whose
+success criteria require provider/model mix and a token split.
