@@ -1,0 +1,193 @@
+# Single-host deployment: web, api, auth and Postgres on one machine, fronted by
+# the ingress below. `api` and `auth` reach the database by service name, so no
+# tunnel is involved. Images are digest-pinned; a deploy rewrites them from a
+# release. Secrets arrive in an untracked `.env`.
+
+name: tributary
+
+services:
+  db:
+    image: paradedb/paradedb:0.27.1-pg18@sha256:5b4acb9de782433c2c990d2285dcc66db7bf85a1f3b2bc2025ac4660408193e3
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+      PDB_TUNE: "false"
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_search,pg_cron,pg_stat_statements
+      - -c
+      - shared_buffers=2GB
+      - -c
+      - effective_cache_size=4GB
+      - -c
+      - work_mem=32MB
+      - -c
+      - maintenance_work_mem=256MB
+      - -c
+      - temp_buffers=32MB
+      - -c
+      - max_parallel_workers=8
+      - -c
+      - max_worker_processes=16
+      - -c
+      - max_parallel_workers_per_gather=2
+      - -c
+      - max_parallel_maintenance_workers=2
+      - -c
+      - huge_pages=off
+      - -c
+      - jit=off
+    volumes:
+      - tributary-db:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:5432:5432"
+    mem_limit: 4g
+    memswap_limit: 4g
+    shm_size: "1gb"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB:-postgres}"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  api:
+    image: ${BACKEND_IMAGE:?set BACKEND_IMAGE to a release digest}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      auth:
+        condition: service_healthy
+    env_file: [.env]
+    volumes:
+      - ./tributary.overlay.yaml:/config/tributary.overlay.yaml:ro
+    environment:
+      TRIBUTARY_CONFIG: /config/tributary.yaml,/config/tributary.overlay.yaml
+      TRIBUTARY_DB__URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/tributary?sslmode=disable
+    healthcheck:
+      test: ["CMD", "/tributary", "health"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    mem_limit: 512m
+    memswap_limit: 512m
+    logging: *logging
+
+  auth:
+    image: ${AUTH_IMAGE:?set AUTH_IMAGE to a release digest}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./auth-master.key:/secrets/master.key:ro
+    environment:
+      ZEROAUTHY_STORAGE__DSN: postgres://zeroauthy:${ZEROAUTHY_PG_PASSWORD}@db:5432/zeroauthy?sslmode=disable
+      ZEROAUTHY_STORAGE__AUTO_MIGRATE: "false"
+      ZEROAUTHY_SECURITY__MASTER_KEY_FILE: /secrets/master.key
+      ZEROAUTHY_SERVER__LISTEN: ":8080"
+      ZEROAUTHY_SERVER__SYSTEM_HOST: system.localhost:8080
+      ZEROAUTHY_SERVER__TRUST_PROXY_HEADERS: "true"
+      ZEROAUTHY_SERVER__TRUSTED_PROXY_CIDRS: "172.16.0.0/12"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "node -e \"fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))\"",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    mem_limit: 256m
+    memswap_limit: 256m
+    logging: *logging
+
+  web:
+    image: ${WEB_IMAGE:?set WEB_IMAGE to a release digest}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      TRIBUTARY_API_ORIGIN: http://api:8080
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "node -e \"fetch('http://127.0.0.1:5173/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))\"",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    mem_limit: 192m
+    memswap_limit: 192m
+    logging: *logging
+
+  ingress:
+    image: ${INGRESS_IMAGE:?set INGRESS_IMAGE to a release digest}
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+      auth:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/rate-limit.conf:/etc/nginx/conf.d/rate-limit.conf:ro
+      - ./certbot/conf:/etc/letsencrypt:ro
+      - ./certbot/www:/var/www/certbot:ro
+      - nginx-logs:/var/log/nginx
+    mem_limit: 192m
+    memswap_limit: 192m
+    logging: *logging
+
+  fail2ban:
+    image: ${FAIL2BAN_IMAGE:?set FAIL2BAN_IMAGE to a release digest}
+    restart: unless-stopped
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    volumes:
+      - nginx-logs:/var/log/nginx:ro
+      - ./fail2ban/jail.d:/etc/fail2ban/jail.d:ro
+      - ./fail2ban/filter.d:/etc/fail2ban/filter.d:ro
+      - fail2ban-db:/var/lib/fail2ban
+    environment:
+      TZ: UTC
+      F2B_LOG_LEVEL: INFO
+      F2B_DB_PURGE_AGE: 1d
+    depends_on:
+      - ingress
+    mem_limit: 128m
+    memswap_limit: 128m
+    logging: *logging
+
+  certbot:
+    image: ${CERTBOT_IMAGE:?set CERTBOT_IMAGE to a release digest}
+    restart: unless-stopped
+    volumes:
+      - ./certbot/conf:/etc/letsencrypt
+      - ./certbot/www:/var/www/certbot
+    entrypoint: >-
+      /bin/sh -c 'trap exit TERM;
+      while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done'
+    mem_limit: 128m
+    memswap_limit: 128m
+    logging: *logging
+
+volumes:
+  tributary-db:
+  nginx-logs:
+  fail2ban-db:
