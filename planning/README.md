@@ -19,7 +19,7 @@ The active stage is `v0-beta`, in [`v0-beta/`](v0-beta/):
 | F05 | North Star research quality | [`v0-beta/intents/F05.md`](v0-beta/intents/F05.md) | T20–T30, T64 |
 | F06 | Beta UI polish and instance branding | [`v0-beta/intents/F06.md`](v0-beta/intents/F06.md) | T69–T74 |
 | F07 | Final Pre Public VPS Deployment Features | [`v0-beta/intents/F07.md`](v0-beta/intents/F07.md) | T79–T81, T83–T89 |
-| F08 | Public VPS deployment | [`v0-beta/intents/F08.md`](v0-beta/intents/F08.md) | T50–T55, T63 |
+| F08 | Public deployment | [`v0-beta/intents/F08.md`](v0-beta/intents/F08.md) | T50–T55, T63, T113–T115, T116–T120 |
 | F09 | Docs site | [`v0-beta/intents/F09.md`](v0-beta/intents/F09.md) | T31–T44 |
 | F10 | Research quality judged by people who asked the questions | [`v0-beta/intents/F10.md`](v0-beta/intents/F10.md) | T45–T62, T65–T67 |
 | F11 | Deferred reader and report workspace ideas | [`v0-beta/intents/F11.md`](v0-beta/intents/F11.md) | T75–T78 |
