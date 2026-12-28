@@ -35,7 +35,15 @@ only reports another author's view of that group.
 - [ ] `research.gap_round_cap` defaults to a small positive value (for example 1)
       in `backend/config/config.go`; the existing cap, `research.rewrite_round_cap`,
       the job budget and wall-clock bound still apply, and setting the key to 0
-      restores the old behavior.
+      restores the old behavior. **The default moves only after the gate below
+      passes**: a capped paired eval on the restored corpus shows the judged quality
+      improves. If it does not improve, the default stays 0 and the measurement is
+      recorded as the reason, with the wiring and sufficiency signal still shipped.
+- [ ] The gate measurement: a paired run over the operator's restored corpus,
+      same questions, one arm at `gap_round_cap: 0` and one at `1`, under one
+      explicit cap, reporting judged quality and per-method spend side by side. Its
+      spend is recorded and the result is written into T97's proof, naming which
+      meter the figures came from.
 - [ ] When the reviewer emits `gaps` and the gap cap allows it, the service runs a
       targeted harvest (`TargetedHarvest`) for the gaps, then re-writes and
       re-reviews as the state machine already permits; gaps that have used the cap
