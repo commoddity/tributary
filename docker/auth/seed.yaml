@@ -88,7 +88,8 @@ tenants:
         audience: https://api.example.test
         scopes: ["ingest:write"]
       # Admin backend: Management API, least scopes for invites, roles and
-      # quota overrides in app_metadata.
+      # quota overrides in app_metadata, plus the branding and prompt writes
+      # scripts/auth-branding.sh needs to apply the instance's own theme.
       - client_id: tributary-admin
         audience: "https://localhost:8443/api/v2/"
         scopes:
@@ -102,6 +103,11 @@ tenants:
             "read:roles",
             "read:clients",
             "read:connections",
+            "read:branding",
+            "update:branding",
+            "create:branding",
+            "read:prompts",
+            "update:prompts",
           ]
 
     connections:

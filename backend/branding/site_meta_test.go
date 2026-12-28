@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/commoddity/tributary/backend/branding"
 	"github.com/commoddity/tributary/backend/database/store"
@@ -271,5 +272,36 @@ func TestBrandingTogglesIndexable(t *testing.T) {
 	}
 	if st.saved.Full.ContentType != "image/png" {
 		t.Fatalf("toggling the setting dropped the logo: %q", st.saved.Full.ContentType)
+	}
+}
+
+func TestSiteMetaCarriesTheBrandingVersion(t *testing.T) {
+	srv := newServer(t, &fakeStore{saved: &store.InstanceBranding{
+		Full:      store.BrandingLogo{Data: []byte("logo"), ContentType: "image/png"},
+		Icon:      store.BrandingLogo{Data: []byte("icon"), ContentType: "image/png"},
+		SiteName:  "Field Notes",
+		UpdatedAt: time.Unix(1700000000, 0),
+	}})
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/branding/meta", nil))
+	var body struct {
+		FaviconVersion string `json:"favicon_version"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.FaviconVersion == "" {
+		t.Fatal("a stored branding must carry a version, or the shell cannot name a fresh icon URL")
+	}
+
+	empty := newServer(t, &fakeStore{empty: true})
+	rec = httptest.NewRecorder()
+	empty.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/branding/meta", nil))
+	body.FaviconVersion = ""
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.FaviconVersion != "" {
+		t.Fatalf("an unbranded instance has no version, got %q", body.FaviconVersion)
 	}
 }

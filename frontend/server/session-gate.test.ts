@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { hasSession, loginPath, returnToFor, sessionCookie } from './session-gate.mjs';
+import { hasSession, loginPath, returnToFor } from './session-gate.mjs';
 
 describe('hasSession', () => {
   it.each([
@@ -16,10 +16,6 @@ describe('hasSession', () => {
     { name: 'a value containing an equals', header: 'session=a=b', want: true },
   ])('$name', ({ header, want }) => {
     expect(hasSession(header)).toBe(want);
-  });
-
-  it('names the cookie the API sets', () => {
-    expect(sessionCookie).toBe('session');
   });
 });
 

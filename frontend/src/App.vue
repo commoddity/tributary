@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 
 import ChatRuntimeBanner from '@/components/ChatRuntimeBanner.vue'
 import DesktopOnlyNotice from '@/components/DesktopOnlyNotice.vue'
+import StartSplash from '@/components/StartSplash.vue'
 import Toast from '@/components/ui/toast/Toast.vue'
 import SignInView from '@/components/SignInView.vue'
 import { authGate } from '@/lib/auth-gate'
@@ -50,17 +51,18 @@ const chromeProps = computed(() => ({
 }))
 
 onMounted(() => {
-  void loadBranding()
   stopPhoneWatch = watchPhoneViewport(window.matchMedia.bind(window), (isPhone) => {
     phone.value = isPhone
   })
   if (phone.value) {
+    void loadBranding()
     ready.value = true
     return
   }
   void (async () => {
-    auth.value = await session()
-    configured.value = auth.value !== null
+    const [, who] = await Promise.all([loadBranding(), session()])
+    auth.value = who
+    configured.value = who !== null
     ready.value = true
   })()
 })
@@ -172,7 +174,7 @@ async function signOut() {
   <div class="flex h-dvh flex-col">
     <DesktopOnlyNotice v-if="view === 'desktop-only'" />
 
-    <p v-else-if="view === 'loading'" class="text-muted-foreground px-3 py-6 text-sm" role="status">Loading…</p>
+    <StartSplash v-else-if="view === 'loading'" />
 
     <main v-else-if="view === 'unconfigured'" class="mx-auto max-w-md px-4 py-16 text-sm" role="status">
       <p class="font-medium">Sign-in is not configured.</p>

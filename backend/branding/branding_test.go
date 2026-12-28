@@ -122,8 +122,11 @@ func TestBrandingUploadAndServe(t *testing.T) {
 	if got.Header().Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatal("missing nosniff header")
 	}
-	if got.Header().Get("Cache-Control") == "" {
-		t.Fatal("missing cache header")
+	if got.Header().Get("Cache-Control") != "no-cache" {
+		t.Fatalf("cache header = %q, want no-cache so a replaced logo is revalidated", got.Header().Get("Cache-Control"))
+	}
+	if got.Header().Get("ETag") == "" {
+		t.Fatal("missing ETag, so a revalidation cannot tell one image version from another")
 	}
 
 	iconReq := httptest.NewRequest(http.MethodGet, "/v1/branding/logo?variant=icon", nil)
@@ -240,5 +243,28 @@ func TestBrandingStoreErrorIsNotLeaked(t *testing.T) {
 	}
 	if strings.Contains(rec.Body.String(), "secret detail") {
 		t.Fatalf("raw error leaked: %s", rec.Body.String())
+	}
+}
+
+func TestReplacedLogoChangesItsETag(t *testing.T) {
+	st := &fakeStore{saved: &store.InstanceBranding{
+		Full: store.BrandingLogo{Data: []byte("first"), ContentType: "image/png"},
+		Icon: store.BrandingLogo{Data: []byte("icon"), ContentType: "image/svg+xml"},
+	}}
+	srv := newServer(t, st)
+
+	etag := func() string {
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/branding/logo?variant=full", nil))
+		return rec.Header().Get("ETag")
+	}
+	before := etag()
+	st.saved.Full = store.BrandingLogo{Data: []byte("second"), ContentType: "image/png"}
+	after := etag()
+	if before == "" || after == "" {
+		t.Fatal("a served logo needs an ETag")
+	}
+	if before == after {
+		t.Fatalf("a replaced logo kept the ETag %s, so a revalidation would serve the old bytes", before)
 	}
 }

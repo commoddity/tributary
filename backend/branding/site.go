@@ -3,6 +3,7 @@
 package branding
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/commoddity/tributary/backend/database/store"
@@ -27,10 +28,11 @@ const (
 // relative because the API does not know the public origin; the web server makes
 // it absolute from the request.
 type SiteMeta struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	ImagePath   string `json:"image_path"`
-	Indexable   bool   `json:"indexable"`
+	Name           string `json:"name"`
+	Description    string `json:"description"`
+	ImagePath      string `json:"image_path"`
+	Indexable      bool   `json:"indexable"`
+	FaviconVersion string `json:"favicon_version,omitempty"`
 }
 
 // MetaFor resolves the served identity from a stored branding row, or from the
@@ -53,6 +55,9 @@ func MetaFor(b store.InstanceBranding) SiteMeta {
 		meta.ImagePath = "/v1/branding/og-image"
 	case len(b.Full.Data) > 0:
 		meta.ImagePath = "/v1/branding/logo?variant=full"
+	}
+	if !b.UpdatedAt.IsZero() {
+		meta.FaviconVersion = strconv.FormatInt(b.UpdatedAt.UnixNano(), 36)
 	}
 	return meta
 }

@@ -30,7 +30,8 @@ jobs:
           node-version: "24"
       - run: corepack enable
       - run: yarn --cwd .github/release install --immutable
-      - name: Ensure the v0.0.0 baseline tag
+      - name: Release
+        id: release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -39,11 +40,6 @@ jobs:
             git tag v0.0.0 "$root"
             git push "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" refs/tags/v0.0.0
           fi
-      - name: Release
-        id: release
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
           before="$(git tag --sort=-v:refname | head -1 || true)"
           yarn --cwd .github/release release
           after="$(git tag --sort=-v:refname | head -1 || true)"
@@ -76,8 +72,6 @@ jobs:
             runner: ubuntu-latest
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
-    permissions:
-      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -169,7 +163,6 @@ jobs:
             image: ghcr.io/commoddity/tributary-web
             dockerfile: docker/frontend.Dockerfile
             target: prod
-            build_args: ""
     runs-on: ${{ matrix.arch.runner }}
     timeout-minutes: 30
     permissions:
@@ -188,19 +181,8 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Image metadata
-        id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          context: git
-          images: ${{ matrix.image }}
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest
-            type=sha,prefix=sha-
-      # Each architecture pushes by digest only; the merge job below is what
-      # attaches the tags, so a half-built release never carries a version tag.
+      # Each architecture pushes by digest only; the merge job owns the tags, so a
+      # half-built release never carries a version tag.
       - name: Build and push by digest
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -238,11 +220,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: tributary
-            image: ghcr.io/commoddity/tributary
-          - name: tributary-web
-            image: ghcr.io/commoddity/tributary-web
+        name: [tributary, tributary-web]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -265,7 +243,7 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           context: git
-          images: ${{ matrix.image }}
+          images: ghcr.io/commoddity/${{ matrix.name }}
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
@@ -274,9 +252,8 @@ jobs:
       # The manifest list is the only object that carries a tag, so a digest
       # table always describes an image both architectures agree on.
       - name: Merge the per-architecture manifests
-        id: merge
         env:
-          IMAGE: ${{ matrix.image }}
+          IMAGE: ghcr.io/commoddity/${{ matrix.name }}
           META_JSON: ${{ steps.meta.outputs.json }}
         run: |
           digests=()
@@ -324,13 +301,10 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.version.outputs.tag }}
           REPOSITORY: ${{ github.repository }}
-          IMAGES: |
-            tributary
-            tributary-web
         run: |
           table=""
           summary="## Release image digests\n\n"
-          for name in $IMAGES; do
+          for name in tributary tributary-web; do
             digest="$(cat "digests/${name}.txt")"
             table="${table}| \`ghcr.io/commoddity/${name}\` | \`${digest}\` |\n"
             summary="${summary}- \`ghcr.io/commoddity/${name}@${digest}\`\n"

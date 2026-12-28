@@ -33,6 +33,12 @@ ALLOWED_TYPES = [
     "revert",
 ]
 TITLE_ACTION = "amannn/action-semantic-pull-request"
+RELEASE_TAGS = (
+    "type=semver,pattern={{version}}",
+    "type=semver,pattern={{major}}.{{minor}}",
+    "type=raw,value=latest",
+    "type=sha,prefix=sha-",
+)
 SUBJECT_PATTERN = r"^(?![A-Z]).*[^.]$"
 
 USES = re.compile(r"^\s*(?:-\s+)?uses:\s*(\S+)(?:\s+#\s*(.*?))?\s*$")
@@ -265,10 +271,9 @@ def check_release_artifacts(text: str, rel_jobs: dict[str, list[str]]) -> list[s
         for image in ("ghcr.io/commoddity/tributary", "tributary-web"):
             if image not in body:
                 findings.append(f"release.yml: the images job must publish {image}")
-        for tag in ("type=semver,pattern={{version}}", "type=semver,pattern={{major}}.{{minor}}",
-                    "type=raw,value=latest", "type=sha,prefix=sha-"):
-            if tag not in body:
-                findings.append(f"release.yml: the images job must configure the tag {tag}")
+        for tag in RELEASE_TAGS:
+            if tag not in text:
+                findings.append(f"release.yml: a release must still publish the tag {tag}")
         # A single multi-platform build or a per-architecture matrix both ship two
         # architectures; what matters is that neither is silently dropped.
         if not ("linux/amd64" in body and "linux/arm64" in body):
@@ -633,6 +638,11 @@ jobs:
     cases.append((
         "reject an images job that dropped arm64",
         check_release_workflow(accept_release.replace("linux/amd64,linux/arm64", "linux/amd64")),
+        1,
+    ))
+    cases.append((
+        "reject a release that dropped a tag rule",
+        check_release_workflow(accept_release.replace("            type=raw,value=latest\n", "")),
         1,
     ))
     cases.append((

@@ -19,6 +19,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 cat >"$tmp/fixture.py" <<'PY'
 import json
+import os
 import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -57,7 +58,14 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/oauth/token":
             self.reply(200, {"access_token": "fixture-token"})
             return
+        if self.path == "/reset":
+            state.update({"branding": {}, "theme": None, "text": {}, "settings": {}})
+            self.reply(200, {})
+            return
         if self.path == "/api/v2/branding/themes":
+            if os.path.exists(LOG + ".deny-theme"):
+                self.reply(403, {"error": "Forbidden", "message": "Insufficient scope: create:branding"})
+                return
             state["theme"] = dict(body or {})
             self.reply(200, dict(state["theme"], themeId="th_fixture"))
             return
@@ -65,6 +73,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self.record("GET", self.path, None)
+        if self.path == "/v1/branding/meta":
+            self.reply(200, {"name": "Fixture Instance", "favicon_version": "v42"})
+            return
         if self.path == "/api/v2/branding":
             self.reply(200, state["branding"])
             return
@@ -146,6 +157,7 @@ grep -q '"path": "/api/v2/branding/themes"' "$tmp/log.jsonl" || fail "no theme c
 grep -q 'logo_url' "$tmp/log.jsonl" || fail "the wordmark URL was not sent"
 grep -q 'chivo-latin-wght-normal.woff2' "$tmp/log.jsonl" || fail "the body font URL was not sent"
 grep -q 'tone=dark' "$tmp/log.jsonl" || fail "the wordmark was not requested in its dark tone"
+grep -q 'v=v42' "$tmp/log.jsonl" || fail "the favicon URL did not carry the branding version, so a rebrand cannot bust the cached icon"
 grep -q '/api/v2/prompts/login/custom-text/en' "$tmp/log.jsonl" || fail "no login custom text"
 grep -q '"path": "/api/v2/tenants/settings", "body": {"friendly_name": "Fixture Instance"}' "$tmp/log.jsonl" || fail "the tenant was not renamed"
 
@@ -177,8 +189,21 @@ if [ -s "$tmp/log.jsonl" ]; then
 	fail "a run without a client secret reached the server"
 fi
 
+# A denied theme write is the failure that shipped a white login panel: the
+# branding landed, the theme did not, and nothing said so.
+: >"$tmp/log.jsonl"
+: >"$tmp/log.jsonl.deny-theme"
+python3 -c "import urllib.request; urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:18089/reset', data=b'', method='POST'))"
+if run env >"$tmp/denied.log" 2>&1; then
+	fail "a run whose theme write was refused reported success"
+fi
+if ! grep -q "creating the theme failed with 403" "$tmp/denied.log"; then
+	fail "a refused theme write was not named: $(cat "$tmp/denied.log")"
+fi
+rm -f "$tmp/log.jsonl.deny-theme"
+
 if [ "$failed" -ne 0 ]; then
 	exit 1
 fi
 
-echo "test-auth-branding: clean (bodies, order, idempotent rerun, dry run, missing credential)"
+echo "test-auth-branding: clean (bodies, order, idempotent rerun, dry run, missing credential, refused theme write)"

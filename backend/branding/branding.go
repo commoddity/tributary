@@ -6,8 +6,10 @@ package branding
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	_ "embed"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -200,9 +202,15 @@ func writeImage(w http.ResponseWriter, contentType string, data []byte) {
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
-	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("ETag", imageETag(contentType, data))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
+}
+
+func imageETag(contentType string, data []byte) string {
+	sum := sha256.Sum256(append([]byte(contentType), data...))
+	return `"` + hex.EncodeToString(sum[:16]) + `"`
 }
 
 func (h *handler) putLogo(w http.ResponseWriter, r *http.Request) {
