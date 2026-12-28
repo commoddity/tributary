@@ -217,8 +217,12 @@ def check_release_artifacts(text: str, rel_jobs: dict[str, list[str]]) -> list[s
             findings.append("release.yml: the binaries job must run GoReleaser")
         if "needs.version.outputs.released" not in body:
             findings.append("release.yml: the binaries job must run only when a version was released")
-        if "gh release upload" not in body:
-            findings.append("release.yml: the binaries job must upload assets to the GitHub Release")
+        if "build --clean --single-target" not in body:
+            findings.append("release.yml: the binaries job must build one GOOS/GOARCH pair per runner")
+        if "goos: linux" not in body or "goos: darwin" not in body or "goarch: amd64" not in body or "goarch: arm64" not in body:
+            findings.append("release.yml: the binaries job must matrix linux/darwin amd64/arm64")
+        if "gh release upload" in body:
+            findings.append("release.yml: the binaries job must not upload the GitHub Release; binaries-publish does that")
         if "dist/tributary_*" in body or "dist/tributary-cli_*" in body:
             findings.append(
                 "release.yml: do not glob dist/tributary_* (it matches build directories); "
@@ -228,8 +232,23 @@ def check_release_artifacts(text: str, rel_jobs: dict[str, list[str]]) -> list[s
             findings.append(
                 "release.yml: the binaries job must map uploadable binaries by name from dist/artifacts.json"
             )
+        if "actions/upload-artifact@" not in body:
+            findings.append("release.yml: the binaries job must upload each target as an artifact")
+    publish = rel_jobs.get("binaries-publish")
+    if publish is None:
+        findings.append("release.yml: add the binaries-publish job")
+    else:
+        body = "\n".join(publish)
+        if "needs.version.outputs.released" not in body:
+            findings.append("release.yml: the binaries-publish job must run only when a version was released")
+        if "pattern: binaries-*" not in body:
+            findings.append("release.yml: the binaries-publish job must download every binaries-* artifact")
+        if "gh release upload" not in body:
+            findings.append("release.yml: the binaries-publish job must upload assets to the GitHub Release")
+        if "sha256sum" not in body or "checksums.txt" not in body:
+            findings.append("release.yml: the binaries-publish job must write checksums.txt")
         if "contents: write" not in body:
-            findings.append("release.yml: the binaries job needs contents: write")
+            findings.append("release.yml: the binaries-publish job needs contents: write")
     images = rel_jobs.get("images")
     if images is None:
         findings.append("release.yml: add the images job")
@@ -274,6 +293,10 @@ def check_release_artifacts(text: str, rel_jobs: dict[str, list[str]]) -> list[s
             findings.append("release.yml: the merge job must not download digest-${{ matrix.name }}-*, which also matches digest-tributary-web-*")
         if "pattern: digest-${{ matrix.name }}-linux-*" not in body:
             findings.append("release.yml: the merge job must download digest-${{ matrix.name }}-linux-* so each image keeps its own architecture digests")
+        if "toJSON(steps.meta.outputs.json)" in body:
+            findings.append("release.yml: the merge job must read metadata JSON from the environment, not interpolate it into the shell")
+        if "META_JSON:" not in body:
+            findings.append("release.yml: the merge job must pass metadata JSON through META_JSON")
     digests = rel_jobs.get("digests")
     if digests is None:
         findings.append("release.yml: add the digests job")
@@ -521,10 +544,24 @@ jobs:
     needs: version
     if: needs.version.outputs.released == 'true'
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          args: build --clean --single-target
+      - run: echo goos: linux goos: darwin goarch: amd64 goarch: arm64
       - run: jq -r '.[] | select(.type == "Binary" and .extra.Format == "binary") | [.path, .name] | @tsv' dist/artifacts.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+  binaries-publish:
+    needs: [version, binaries]
+    if: needs.version.outputs.released == 'true'
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: binaries-*
+      - run: sha256sum tributary_* tributary-cli_* > checksums.txt
       - run: gh release upload "$TAG" upload/*
   images:
     needs: version
@@ -559,6 +596,8 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: digest-${{{{ matrix.name }}}}-linux-*
+        env:
+          META_JSON: ${{{{ steps.meta.outputs.json }}}}
   digests:
     needs: [version, merge]
     permissions:
@@ -619,6 +658,22 @@ jobs:
         check_release_workflow(accept_release.replace(
             "pattern: digest-${{ matrix.name }}-linux-*",
             "pattern: digest-${{ matrix.name }}-*",
+        )),
+        1,
+    ))
+    cases.append((
+        "reject a merge job that interpolates metadata JSON into the shell",
+        check_release_workflow(accept_release.replace(
+            "          META_JSON: ${{ steps.meta.outputs.json }}",
+            "          META_JSON: ${{ toJSON(steps.meta.outputs.json) }}",
+        )),
+        1,
+    ))
+    cases.append((
+        "reject a binaries job that still builds every target on one runner",
+        check_release_workflow(accept_release.replace(
+            "args: build --clean --single-target",
+            "args: release --clean",
         )),
         1,
     ))

@@ -58,10 +58,26 @@ jobs:
   binaries:
     needs: version
     if: needs.version.outputs.released == 'true'
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+            runner: ubuntu-latest
+          - goos: linux
+            goarch: arm64
+            runner: ubuntu-24.04-arm
+          - goos: darwin
+            goarch: amd64
+            runner: ubuntu-latest
+          - goos: darwin
+            goarch: arm64
+            runner: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -73,18 +89,46 @@ jobs:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
         with:
           version: v2.20.6
-          args: release --clean
+          args: build --clean --single-target
+      - name: Stage this target's binaries
+        run: |
+          mkdir -p upload
+          jq -r '.[] | select(.type == "Binary" and .extra.Format == "binary") | [.path, .name] | @tsv' dist/artifacts.json |
+            while IFS=$'\t' read -r path name; do cp "$path" "upload/$name"; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binaries-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: upload/*
+
+  binaries-publish:
+    needs: [version, binaries]
+    if: needs.version.outputs.released == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: binaries-*
+          merge-multiple: true
+          path: upload
       - name: Upload binaries to the GitHub Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.version.outputs.tag }}
         run: |
-          mkdir -p upload
-          jq -r '.[] | select(.type == "Binary" and .extra.Format == "binary") | [.path, .name] | @tsv' dist/artifacts.json |
-            while IFS=$'\t' read -r path name; do cp "$path" "upload/$name"; done
-          cp dist/checksums.txt upload/checksums.txt
+          count=$(find upload -type f | wc -l)
+          if [ "$count" -ne 8 ]; then
+            echo "binaries-publish needs eight host binaries, found ${count}" >&2
+            exit 1
+          fi
+          (cd upload && sha256sum tributary_* tributary-cli_* > checksums.txt)
           gh release upload "$TAG" upload/* --clobber
 
   images:
@@ -220,6 +264,7 @@ jobs:
         id: merge
         env:
           IMAGE: ${{ matrix.image }}
+          META_JSON: ${{ steps.meta.outputs.json }}
         run: |
           digests=()
           for file in digests/*.txt; do
@@ -229,8 +274,16 @@ jobs:
             echo "merge needs both architecture digests for ${IMAGE}" >&2
             exit 1
           fi
+          tags=()
+          while IFS= read -r tag; do
+            tags+=("-t" "$tag")
+          done < <(jq -r '.tags[]' <<< "$META_JSON")
+          if [ "${#tags[@]}" -eq 0 ]; then
+            echo "merge needs release tags for ${IMAGE}" >&2
+            exit 1
+          fi
           docker buildx imagetools create \
-            $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "${{ toJSON(steps.meta.outputs.json) }}") \
+            "${tags[@]}" \
             "${digests[@]}"
           digest=$(docker buildx imagetools inspect "$IMAGE" --format '{{json .Manifest}}' | jq -r .digest)
           mkdir -p manifest
