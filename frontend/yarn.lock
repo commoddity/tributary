@@ -334,10 +334,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@fontsource-variable/chivo@npm:^5.3.1":
-  version: 5.3.1
-  resolution: "@fontsource-variable/chivo@npm:5.3.1"
-  checksum: 10c0/2f63c92a67fcb6f98168e0efceb3492004e680c2242c48ec51a02b890324cd5abe9442baa374ca75443937f26b75f425a4b393c7bcf65b2687c67039193a4ddd
+"@fontsource-variable/chivo@npm:^6.0.0":
+  version: 6.0.0
+  resolution: "@fontsource-variable/chivo@npm:6.0.0"
+  checksum: 10c0/e9433a8209c56c6f06fabdbd0e8d7ba109280cf27b4df3a41f39623022bab88b32e7988847625a306b442cfd34cddc6a133a58cc3323e719e8121044a80a60cd
   languageName: node
   linkType: hard
 
@@ -5942,7 +5942,7 @@ __metadata:
   resolution: "tributary-web@workspace:."
   dependencies:
     "@eslint/js": "npm:^10.0.1"
-    "@fontsource-variable/chivo": "npm:^5.3.1"
+    "@fontsource-variable/chivo": "npm:^6.0.0"
     "@fontsource/aboreto": "npm:^5.3.1"
     "@internationalized/date": "npm:^3.12.4"
     "@lucide/vue": "npm:^1.96.0"

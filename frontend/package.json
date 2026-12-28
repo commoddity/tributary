@@ -16,7 +16,7 @@
     "typecheck": "vue-tsc --noEmit -p tsconfig.app.json"
   },
   "dependencies": {
-    "@fontsource-variable/chivo": "^5.3.1",
+    "@fontsource-variable/chivo": "^6.0.0",
     "@fontsource/aboreto": "^5.3.1",
     "@internationalized/date": "^3.12.4",
     "@lucide/vue": "^1.96.0",
