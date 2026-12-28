@@ -54,7 +54,21 @@ type WriteDeps struct {
 	// ResultURL is where the password-change ticket sends the invitee.
 	ResultURL string
 	Keys      ProviderKeyStore
+	// Providers resolves a provider row so a saved key can be proven against its
+	// balance endpoint. Nil skips the check and stores the key unverified.
+	Providers ProviderRows
 	Log       *slog.Logger
+}
+
+// ProviderRow is one configured provider, as the key check needs it.
+type ProviderRow struct {
+	Kind    string
+	BaseURL string
+}
+
+// ProviderRows resolves a provider name to its row.
+type ProviderRows interface {
+	Provider(name string) (ProviderRow, bool)
 }
 
 type writeHandler struct {
@@ -309,8 +323,6 @@ func decode(w http.ResponseWriter, r *http.Request, v any) error {
 	return dec.Decode(v)
 }
 
-// validEmail is a deliberately small check: the auth server is the authority on
-// deliverability, and this only stops obvious mistakes before a write.
 func validEmail(s string) bool {
 	if s == "" || len(s) > maxEmailBytes {
 		return false

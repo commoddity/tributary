@@ -73,7 +73,8 @@ validated as a DeepSeek key.
 | - | ------- | --- |
 | S1 | V0B F14 T126 S1 Plan the provider-neutral key and refusal work. | 59b4bd4f |
 | S2 | V0B F14 T126 S2 Read subject keys from the provider's own config flag. | 2f93c7af |
-| S3 | V0B F14 T126 S3 Validate a key by its provider kind. | — |
+| S3 | V0B F14 T126 S3 Validate a key by its provider kind. | c30bc4fa |
+| S4 | V0B F14 T126 S4 Check a key against its provider when it is saved. | — |
 
 ## Execution plan (filled by /task-1-plan)
 

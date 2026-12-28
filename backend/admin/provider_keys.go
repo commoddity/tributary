@@ -57,6 +57,13 @@ func (h *writeHandler) storeProviderKey(w http.ResponseWriter, r *http.Request, 
 		writeError(w, http.StatusInternalServerError, "key_store_unavailable", "the key store is not configured")
 		return false
 	}
+	if verified, err := h.checkKey(r.Context(), provider, rawKey); err != nil && !errors.Is(err, keyspkg.ErrKeyUnverified) {
+		h.audit(r, "set_key", subject, "invalid")
+		writeError(w, http.StatusBadRequest, "invalid_key", err.Error())
+		return false
+	} else if !verified {
+		h.log.InfoContext(r.Context(), "admin", "outcome", "unverified", "operation", "set_key", "provider", provider)
+	}
 	if _, err := h.deps.Keys.SetProviderKey(r.Context(), subject, provider, label, rawKey); err != nil {
 		if errors.Is(err, keyspkg.ErrInvalidKey) {
 			h.audit(r, "set_key", subject, "invalid")
@@ -70,6 +77,19 @@ func (h *writeHandler) storeProviderKey(w http.ResponseWriter, r *http.Request, 
 		return false
 	}
 	return true
+}
+
+func (h *writeHandler) checkKey(ctx context.Context, provider, rawKey string) (bool, error) {
+	if h.deps.Providers == nil {
+		return false, nil
+	}
+	row, ok := h.deps.Providers.Provider(provider)
+	if !ok {
+		return false, nil
+	}
+	return keyspkg.CheckKey(ctx, keyspkg.CheckRequest{
+		ProviderKind: row.Kind, BaseURL: row.BaseURL, Key: rawKey,
+	})
 }
 
 func normalizeKeyLabel(raw string) (string, bool) {
