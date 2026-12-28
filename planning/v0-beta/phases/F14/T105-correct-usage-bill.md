@@ -1,6 +1,6 @@
 # T105 — Price a call as the provider bills it
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F14
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T06
@@ -26,6 +26,7 @@ off-peak sheets, and the call-start instant, stay as they are.
 | 2026-12-28 | planned | Pending | Planned | execution plan written on `v0b-F14-T105-correct-usage-bill`; settle-time `Bill` and startup `RequirePrices` recorded as binding choices | |
 | 2026-12-28 | started | Planned | InProgress | executing the plan | |
 | 2026-12-28 | executed | InProgress | InProgress | four slices committed; acceptance met; awaiting close-out | |
+| 2026-12-28 | completed | InProgress | Done | `make verify` green; DoD applied; dialectic encoded in `harness.mdc`; INDEX ✅ | |
 
 ## Requirements
 
@@ -84,9 +85,15 @@ unpriced model costs nothing).
 
 | S | Subject | SHA |
 | - | ------- | --- |
-| S2 | V0B F14 T105 S2 Bill a call's uncached input at the input rate. | — |
-| S3 | V0B F14 T105 S3 Refuse an unpriced hop at startup and at settle. | — |
-| S4 | V0B F14 T105 S4 Document the corrected cost formula. | — |
+| S1 | V0B F14 T105 S1 Record the settled feature order and the two-hop model chain. | 6dee57e3 |
+| S2 | V0B F14 T105 S2 Plan the corrected bill and the unpriced-hop refusal. | 6ce51176 |
+| S3 | V0B F14 T105 S3 Name the uncensored catalogue ids and add the model comparison. | beb9055c |
+| S4 | V0B F14 T105 S4 Clear the ambient Tributary secrets before the CLI tests run. | a80faffc |
+| S5 | V0B F14 T105 S5 Bill a call's uncached input at the input rate. | 79dc9e1d |
+| S6 | V0B F14 T105 S6 Refuse an unpriced hop at startup and at settle. | dc73ff02 |
+| S7 | V0B F14 T105 S7 Document the corrected cost formula. | eec47b8d |
+| S8 | V0B F14 T105 S8 Record the T105 acceptance and verification. | b8d4f35f |
+| S9 | V0B F14 T105 S9 Record close-out for the provider bill. | — |
 
 ## Execution plan (filled by /task-1-plan)
 
@@ -243,3 +250,34 @@ Invariants:
   arithmetic.
 - Per-stage cost reporting on jobs, dumps and eval reports — that is T106.
 - The uncensored hop and its OpenUncensored price row — T107/T108.
+
+## Learnings
+
+Nothing to capture beyond the dialectic entry — the slice was a formula correction
+plus a strictness change at three settle sites. The encoded class lives in
+`harness.mdc`: a cost formula that charges a token twice hides the spend it was
+meant to cap.
+
+Two facts a later task should not rediscover:
+
+- `PriceTable.Bill` is the strict settle-time entry point; `WithCostAt` stays
+  lenient only because `Estimator.Estimate` sizes a reservation before a call
+  exists. Do not make the estimator strict — it would refuse a reader's answer
+  over a config mistake.
+- `Engine.costOf` now returns an error, so an unpriced call fails the step with a
+  named reason instead of spending zero. `recordPlanSpend` deliberately logs and
+  skips rather than failing the job, because the plan step has already succeeded.
+
+## Manual test
+
+1. `cd backend && go test ./model/ -run 'TestBill|TestRequirePrices' -v`
+   Success: every case passes, including `TestBillRefusesAnUnpricedModel` and
+   `TestRequirePricesSkipsAFakeHop`.
+2. `cd backend && go test ./usage/ -run TestSettle -v`
+   Success: `TestSettleRefusesAnUnpricedCallAndWritesNoRow` passes and reports no
+   settled row for the unpriced call.
+3. Remove one `models.prices` row from a local config copy, then start the server
+   against it. Success: startup fails naming the unpriced `provider/model`; restore
+   the row and it starts.
+4. On the local stack, ask one quick question. Success: the answer streams and
+   `GET /v1/usage/me` shows a non-zero month-to-date cost for the turn.
