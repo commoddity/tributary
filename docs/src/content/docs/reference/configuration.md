@@ -273,6 +273,8 @@ Ordered provider chains drive chat and utility generation. Keys name provider ro
 
 Provider `kind` is one of `deepseek`, `kimi`, `zai`, `openai_compatible`, `anthropic`, `googlegenai`, or `fake`. `fake` uses a built-in scripted model (no API key) for a local UI smoke test. The committed example uses DeepSeek and does not select that kind. `openai_compatible` requires `base_url` (HTTPS host, same rules as `embed.base_url`). Optional `implementation` is `genkit` (default) or `raw` (direct `openai-go` v3). Limits entries may set `concurrency` and `requests_per_minute` (non-negative integers). Prices rows list `provider`, `model`, `input_per_mtok`, `output_per_mtok`, and optional `reasoning_per_mtok` and `cached_input_per_mtok` (USD per million tokens).
 
+Every configured hop needs a price row, except a `fake` provider. Startup refuses a chain that names an unpriced hop, because the monthly cap cannot see spend it cannot price. A settled call is billed as `(input - cached) × input rate + cached × cache rate + output × output rate + reasoning × reasoning rate`; the provider's input count already includes the cached tokens, so charging all of it at the input rate would bill a cache hit twice. A call whose model has no row is refused at settle time rather than stored as free.
+
 Empty chains let the server start headless; chat and utility handlers return `not_configured` when no hop has a key or `fake` kind. YAML `api_key` fields under `models.providers` are rejected.
 
 Model API keys use `TRIBUTARY_MODELS__<PROVIDER>_API_KEY` where `<PROVIDER>` is the YAML provider key uppercased, for example `TRIBUTARY_MODELS__DEEPSEEK_API_KEY` for a `deepseek` row.

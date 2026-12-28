@@ -64,6 +64,7 @@ off-peak sheets, and the call-start instant, stay as they are.
 | - | ------- | --- |
 | S2 | V0B F14 T105 S2 Bill a call's uncached input at the input rate. | — |
 | S3 | V0B F14 T105 S3 Refuse an unpriced hop at startup and at settle. | — |
+| S4 | V0B F14 T105 S4 Document the corrected cost formula. | — |
 
 ## Execution plan (filled by /task-1-plan)
 
