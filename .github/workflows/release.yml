@@ -96,14 +96,26 @@ jobs:
           version: v2.20.6
           args: build --clean --single-target
       - name: Stage this target's binaries
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
         run: |
           mkdir -p upload
-          jq -r '.[] | select(.type == "Binary" and .extra.Format == "binary") | [.path, .name] | @tsv' dist/artifacts.json |
-            while IFS=$'\t' read -r path name; do cp "$path" "upload/$name"; done
+          jq -r '.[] | select(.type == "Binary") | [.path, .extra.Binary] | @tsv' dist/artifacts.json |
+            while IFS=$'\t' read -r path binary; do
+              cp "$path" "upload/${binary}_${VERSION}_${GOOS}_${GOARCH}"
+            done
+          staged=$(find upload -type f | wc -l)
+          if [ "$staged" -ne 2 ]; then
+            echo "binaries needs two host binaries for ${GOOS}/${GOARCH}, found ${staged}" >&2
+            exit 1
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: binaries-${{ matrix.goos }}-${{ matrix.goarch }}
           path: upload/*
+          if-no-files-found: error
 
   binaries-publish:
     needs: [version, binaries]
