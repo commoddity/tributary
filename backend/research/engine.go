@@ -257,12 +257,14 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 	stopHeartbeat()
 	clean := context.WithoutCancel(ctx)
 	e.persistFallbackHold(clean, job, hold)
+	var billed []store.UsageRecord
 	if err == nil {
-		spend, cerr := e.costOf(calls.Records())
+		spend, priced, cerr := e.costCalls(calls.Records())
 		if cerr != nil {
 			err = cerr
 		} else {
 			result.SpendDelta += spend
+			billed = priced
 		}
 	}
 	if err != nil {
@@ -312,7 +314,7 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 	if err := e.Backend.Finish(clean, worker, job.ID, job.State, store.ResearchFinish{
 		Next: string(next), SpendUSD: spend, Evidence: evidence, ReviewRounds: rounds,
 		Reason: reason, Error: errText, Actor: worker, SpendDelta: result.SpendDelta,
-		Plan: result.Plan,
+		Plan: result.Plan, Calls: billed,
 	}); err != nil {
 		return false, err
 	}
@@ -379,16 +381,20 @@ func (e *Engine) maxAttemptsFor(err error) int {
 // defaultMaxStepAttempts is the budget when none is configured.
 const defaultMaxStepAttempts = 3
 
-func (e *Engine) costOf(records []model.UsageRecord) (float64, error) {
+func (e *Engine) costCalls(records []model.UsageRecord) (float64, []store.UsageRecord, error) {
 	var total float64
+	out := make([]store.UsageRecord, 0, len(records))
 	for _, rec := range records {
 		billed, err := e.Prices.Bill(rec.Usage, rec.Provider, rec.Model, rec.At)
 		if err != nil {
-			return 0, fmt.Errorf("research: step spend: %w", err)
+			return 0, nil, fmt.Errorf("research: step spend: %w", err)
 		}
 		total += billed.USD
+		out = append(out, store.UsageRecord{
+			Provider: rec.Provider, Model: rec.Model, Usage: rec.Usage, CostUSD: billed.USD,
+		})
 	}
-	return total, nil
+	return total, out, nil
 }
 
 func (e *Engine) recordFailure(ctx context.Context, job store.ResearchJob, attempts int, cause error) {

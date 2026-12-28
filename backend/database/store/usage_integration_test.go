@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/commoddity/tributary/backend/model"
 )
 
 func TestFinishedJobReleasesItsReservation(t *testing.T) {
@@ -321,5 +323,46 @@ func TestUsageByJobListsThatJobsRowsOnly(t *testing.T) {
 	}
 	if len(none) != 0 {
 		t.Fatalf("other job rows = %d, want none: the read must be scoped by job", len(none))
+	}
+}
+
+func TestAFinishedStepKeepsItsProviderAndTokenSplit(t *testing.T) {
+	st := testStore
+	ctx := context.Background()
+	restore := allowUsage(t, st)
+	defer restore()
+	owner := "usage-split-" + uuid.NewString()
+
+	job, err := st.CreateResearchJob(ctx, owner, "q", "literature-review", uuid.Nil, nil, 0.10, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := st.ClaimResearchJobByID(ctx, job.ID, "w", time.Minute); err != nil || !ok {
+		t.Fatalf("claim: ok=%v err=%v", ok, err)
+	}
+	if err := st.FinishResearchJob(ctx, "w", job.ID, "planning", ResearchFinish{
+		Next: "awaiting_review", SpendUSD: 0.04, SpendDelta: 0.04, Actor: "w",
+		Calls: []UsageRecord{{
+			Provider: "deepseek", Model: "flash",
+			Usage:   model.Usage{InputTokens: 1000, CachedInputTokens: 400, OutputTokens: 200},
+			CostUSD: 0.04,
+		}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	rows, err := st.UsageByJob(ctx, job.ID)
+	if err != nil {
+		t.Fatalf("UsageByJob: %v", err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("rows = %d, want the one call", len(rows))
+	}
+	got := rows[0]
+	if got.Provider != "deepseek" || got.Model != "flash" {
+		t.Fatalf("row = %+v, want the provider and model recorded", got)
+	}
+	if got.Usage.InputTokens != 1000 || got.Usage.CachedInputTokens != 400 || got.Usage.OutputTokens != 200 {
+		t.Fatalf("usage = %+v, want the token split recorded", got.Usage)
 	}
 }
