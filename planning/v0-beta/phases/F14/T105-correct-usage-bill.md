@@ -25,22 +25,23 @@ off-peak sheets, and the call-start instant, stay as they are.
 | 2026-12-27 | created | — | Pending | stub from the confirmed F14 intent | |
 | 2026-12-28 | planned | Pending | Planned | execution plan written on `v0b-F14-T105-correct-usage-bill`; settle-time `Bill` and startup `RequirePrices` recorded as binding choices | |
 | 2026-12-28 | started | Planned | InProgress | executing the plan | |
+| 2026-12-28 | executed | InProgress | InProgress | four slices committed; acceptance met; awaiting close-out | |
 
 ## Requirements
 
-- [ ] `WithCostAt` charges uncached input at the input rate and cached input
+- [x] `WithCostAt` charges uncached input at the input rate and cached input
       at the cache rate. Uncached input is `InputTokens - CachedInputTokens`,
       floored at zero. Output and reasoning keep their current rates.
-- [ ] A fixture with known input, cache, output and reasoning tokens matches
+- [x] A fixture with known input, cache, output and reasoning tokens matches
       a hand-computed DeepSeek off-peak bill. The previous double-count
       formula fails that test.
-- [ ] A call whose model has no `models.prices` row is refused at settle
+- [x] A call whose model has no `models.prices` row is refused at settle
       time rather than stored as `$0`. Startup refuses a configured chain
       hop that has no price row.
-- [ ] Each call is still priced at the sheet in force when that call
+- [x] Each call is still priced at the sheet in force when that call
       started. A job that crosses a peak boundary keeps per-call windows.
-- [ ] Existing monthly-cap and job-budget tests use the corrected formula.
-- [ ] Docs that describe the cost formula or the zero-cost missing row are
+- [x] Existing monthly-cap and job-budget tests use the corrected formula.
+- [x] Docs that describe the cost formula or the zero-cost missing row are
       updated in this task.
 
 ## Verification
@@ -48,6 +49,27 @@ off-peak sheets, and the call-start instant, stay as they are.
 - `make verify` green; a unit test fails on the old double-count formula
   and passes on the corrected bill.
 - Definition of done: `planning/checklists/definition-of-done.md`.
+
+**Result (2026-12-28):** `make verify` green at `eec47b8d`. `TestBillChargesCachedInputOnceAtTheCacheRate`
+fails on the old formula and passes on `bill()`; `TestBillUsesTheSheetInForceWhenTheCallStarted`
+pins per-call windows; `TestBillFloorsUncachedInputAtZero`; `TestBillRefusesAnUnpricedModel`;
+`TestRequirePricesSkipsAFakeHop`; `TestSettleRefusesAnUnpricedCallAndWritesNoRow`;
+`TestAnUnpricedStepFailsRatherThanSpendingNothing` (replaces the test that asserted an
+unpriced model costs nothing).
+
+## Files Modified
+
+- `backend/model/price.go` — `bill()`, `PriceTable.Bill`, `WithCostAt` delegates
+- `backend/model/prices.go` — `ModelRef`, `RequirePrices`, `ChainRefs`
+- `backend/model/errors.go` — `ErrUnpriced`
+- `backend/model/price_bill_test.go` — new formula and refusal tests
+- `backend/usage/limiter.go` — `Settle` bills strictly
+- `backend/usage/settle_price_test.go` — new
+- `backend/research/engine.go` — `costOf` returns an error
+- `backend/research/service.go` — `recordPlanSpend` skips and logs an unpriced row
+- `backend/research/spend_test.go` — unpriced step now fails
+- `backend/cmd/tributary/main.go` — startup `RequirePrices`
+- `docs/src/content/docs/reference/configuration.md` — the formula and the refusal
 
 ## Notes
 
