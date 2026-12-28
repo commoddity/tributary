@@ -95,6 +95,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        name: [tributary, tributary-web]
+        arch:
+          - runner: ubuntu-latest
+            platform: linux/amd64
+            slug: linux-amd64
+          - runner: ubuntu-24.04-arm
+            platform: linux/arm64
+            slug: linux-arm64
         include:
           - name: tributary
             image: ghcr.io/commoddity/tributary
@@ -105,13 +113,6 @@ jobs:
             dockerfile: docker/frontend.Dockerfile
             target: prod
             build_args: ""
-        arch:
-          - runner: ubuntu-latest
-            platform: linux/amd64
-            slug: linux-amd64
-          - runner: ubuntu-24.04-arm
-            platform: linux/arm64
-            slug: linux-arm64
     runs-on: ${{ matrix.arch.runner }}
     timeout-minutes: 30
     permissions:
@@ -186,9 +187,14 @@ jobs:
           - name: tributary-web
             image: ghcr.io/commoddity/tributary-web
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: digest-${{ matrix.name }}-*
+          pattern: digest-${{ matrix.name }}-linux-*
           merge-multiple: true
           path: digests
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -219,6 +225,10 @@ jobs:
           for file in digests/*.txt; do
             digests+=("${IMAGE}@$(cat "$file")")
           done
+          if [ "${#digests[@]}" -ne 2 ]; then
+            echo "merge needs both architecture digests for ${IMAGE}" >&2
+            exit 1
+          fi
           docker buildx imagetools create \
             $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "${{ toJSON(steps.meta.outputs.json) }}") \
             "${digests[@]}"
@@ -240,7 +250,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: digest-*
+          pattern: digest-merged-*
           merge-multiple: true
           path: digests
       - name: Append the digest table to the release body
