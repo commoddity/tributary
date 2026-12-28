@@ -154,6 +154,17 @@ fi
 grep -q '"method": "POST", "path": "/oauth/token"' "$tmp/log.jsonl" || fail "no token request"
 grep -q '"path": "/api/v2/branding", "body": {"colors"' "$tmp/log.jsonl" || fail "no branding patch"
 grep -q '"path": "/api/v2/branding/themes"' "$tmp/log.jsonl" || fail "no theme creation"
+# An empty or absent widget.logo_url lets the theme's own key win and blanks the
+# wordmark, which is a login page with no logo at all.
+python3 - "$tmp/log.jsonl" <<'PY' || fail "the theme did not carry the wordmark URL, so the login page would show no logo"
+import json, sys
+for line in open(sys.argv[1]):
+    row = json.loads(line)
+    if row.get("path") == "/api/v2/branding/themes" and row.get("method") == "POST":
+        url = (row.get("body") or {}).get("widget", {}).get("logo_url", "")
+        sys.exit(0 if "tone=dark" in url else 1)
+sys.exit(1)
+PY
 grep -q 'logo_url' "$tmp/log.jsonl" || fail "the wordmark URL was not sent"
 grep -q 'chivo-latin-wght-normal.woff2' "$tmp/log.jsonl" || fail "the body font URL was not sent"
 grep -q 'tone=dark' "$tmp/log.jsonl" || fail "the wordmark was not requested in its dark tone"

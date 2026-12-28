@@ -54,7 +54,23 @@ jobs:
   binaries:
     needs: version
     if: needs.version.outputs.released == 'true'
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+            runner: ubuntu-latest
+          - goos: linux
+            goarch: arm64
+            runner: ubuntu-24.04-arm
+          - goos: darwin
+            goarch: amd64
+            runner: ubuntu-latest
+          - goos: darwin
+            goarch: arm64
+            runner: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -66,30 +82,32 @@ jobs:
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
-      # CGO is off, so one runner cross-compiles every target. Four runners build
-      # the same four binaries in the same wall time, because each compile already
-      # saturates its cores.
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
         with:
           version: v2.20.6
-          args: build --clean
-      - name: Stage the host binaries
+          args: build --clean --single-target
+      - name: Stage this target's binaries
         env:
           VERSION: ${{ needs.version.outputs.version }}
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
         run: |
           mkdir -p upload
-          jq -r '.[] | select(.type == "Binary") | [.path, .extra.Binary, .goos, .goarch] | @tsv' dist/artifacts.json |
-            while IFS=$'\t' read -r path binary goos goarch; do
-              cp "$path" "upload/${binary}_${VERSION}_${goos}_${goarch}"
+          jq -r '.[] | select(.type == "Binary") | [.path, .extra.Binary] | @tsv' dist/artifacts.json |
+            while IFS=$'\t' read -r path binary; do
+              cp "$path" "upload/${binary}_${VERSION}_${GOOS}_${GOARCH}"
             done
           staged=$(find upload -type f | wc -l)
-          if [ "$staged" -ne 8 ]; then
-            echo "binaries needs eight host binaries, found ${staged}" >&2
+          if [ "$staged" -ne 2 ]; then
+            echo "binaries needs two host binaries for ${GOOS}/${GOARCH}, found ${staged}" >&2
             exit 1
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: binaries
+          name: binaries-${{ matrix.goos }}-${{ matrix.goarch }}
           path: upload/*
           if-no-files-found: error
 
@@ -103,7 +121,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: binaries
+          pattern: binaries-*
+          merge-multiple: true
           path: upload
       - name: Upload binaries to the GitHub Release
         env:
