@@ -16,16 +16,14 @@ GO_PKGS ?= ./...
 SQLC_CONFIG ?= database/sqlc/sqlc.yaml
 WEB_DIR ?= frontend
 DOCS_DIR ?= docs
-COMPOSE ?= docker compose -f docker/compose/compose.yaml
 
 # Cross-compile matrix (override as needed)
 GOOS_LIST ?= linux darwin
 GOARCH_LIST ?= amd64 arm64
 
-.PHONY: help lint lint-comments lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live lint-release lint-deploy-hosts lint-deploy lint-web-bundle lint-ingest lint-backup vet fmt test test-integration test-e2e web-test web-lint web-typecheck build build-binary build-all web-build verify verify-fast verify-all clean \
-	install-hooks docs samples-push check-private-terms private-terms-history stack-up stack-down dev-up dev-down sqlc sqlc-generate sqlc-check erd erd-check \
-	auth-up auth-down auth-status auth-certs auth-trust-system quickstart \
-	db-create db-use db-list db-which db-count eval-retrieval eval-run eval-regression eval-floor
+.PHONY: help lint lint-comments lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live lint-release lint-web-bundle vet fmt test test-integration test-e2e web-test web-lint web-typecheck build build-binary build-all web-build verify verify-fast verify-all clean \
+	install-hooks docs samples-push check-private-terms private-terms-history sqlc sqlc-generate sqlc-check erd erd-check \
+	eval-ingest eval-ingest-stored eval-retrieval eval-run eval-regression eval-floor eval-floor-gap
 
 help:
 	@echo "Targets:"
@@ -37,11 +35,7 @@ help:
 	@echo "  make lint-subject       - the commit-subject check still accepts and refuses"
 	@echo "  make lint-e2e-live      - live-stack specs listed in playwright.config.ts"
 	@echo "  make lint-release       - workflow pinning, permissions and release config"
-	@echo "  make lint-deploy-hosts  - deployment files carry placeholders, never a host or a key"
 	@echo "  make lint-web-bundle    - the built web bundle carries no product name"
-	@echo "  make lint-deploy        - the deploy command resolves, orders and refuses offline, and the ingress limits hold"
-	@echo "  make lint-ingest        - the schedule runs on the state host, never on the edge"
-	@echo "  make lint-backup        - both databases and the auth master key travel together"
 	@echo "  make vet                - go vet ./..."
 	@echo "  make fmt                - go fmt ./... (+ goimports if installed)"
 	@echo "  make test               - unit tests: go test ./..."
@@ -56,19 +50,14 @@ help:
 	@echo "  make web-test           - vitest unit suite"
 	@echo "  make web-build          - production Vite build"
 	@echo "  make docs               - build the Starlight docs site (docs/, Yarn 4)"
-	@echo "  make stack-up/down      - start/stop full Compose stack (db + container app)"
-	@echo "  make stack-db           - start ParadeDB only (for source serve / dev-up)"
-	@echo "  make quickstart         - ask for API keys, then start Tributary with the sample library"
-	@echo "  make dev-up             - DB + migrate + auth + fakeembed + API + Vite + samples (one command)"
-	@echo "  make dev-down           - stop the API, Vite, and fakeembed (keeps the database)"
-	@echo "  make auth-certs         - create the local dev CA and server certificate (once)"
-	@echo "  make auth-trust-system  - trust the CA system-wide (needs sudo; fixes every browser)"
-	@echo "  make auth-up            - start the local auth server (zeroauthy) alone; dev-up does this for you"
-	@echo "  make auth-down          - stop the auth server and discard its data"
-	@echo "  make auth-status        - show the auth server and the values .env needs"
 	@echo "  make sqlc               - regenerate backend/database/sqlc and the schema ERD"
 	@echo "  make erd                - regenerate the Mermaid ERD on the docs schema page"
 	@echo "  make samples-push       - push the public-domain sample corpus to a running server"
+	@echo "  make eval-retrieval     - score retrieval against EVAL_DB; no model call"
+	@echo "  make eval-run           - score answers and judgments; paid, needs MAX_COST"
+	@echo "  make eval-regression    - operator-started regression pass; paid, needs MAX_COST"
+	@echo "  make eval-floor         - compare a stored label against the floor record"
+	@echo "  make eval-ingest        - survey extraction shape from a local EPUB manifest"
 	@echo "  make check-private-terms - full private-term scan (tree + history)"
 	@echo "  make fixture-terms      - keep corpus vocabulary out of code and fixtures"
 	@echo "  make clean              - remove $(DIST)/"
@@ -108,30 +97,8 @@ lint-release:
 	@python3 scripts/lint-release-config.py --selftest
 	@python3 scripts/lint-release-config.py
 
-lint-deploy-hosts:
-	@python3 scripts/check-deploy-hosts.py --selftest
-	@python3 scripts/check-deploy-hosts.py
-
 lint-web-bundle:
 	@sh scripts/check-web-bundle.sh
-
-lint-deploy:
-	@sh scripts/test-deploy.sh
-	@sh scripts/test-deploy-verify.sh
-	@sh scripts/test-nginx-limits.sh
-	@bash scripts/test-auth-branding.sh
-
-lint-ingest:
-	@sh scripts/test-ingest-schedule.sh
-
-lint-backup:
-	@sh scripts/test-backup-contract.sh
-
-deploy:
-	@sh scripts/deploy.sh VERSION=$(VERSION)
-
-deploy-dry-run:
-	@sh scripts/deploy.sh --dry-run VERSION=$(VERSION)
 
 vet:
 	$(GO) vet $(GO_PKGS)
@@ -288,7 +255,7 @@ build-all:
 	  done; \
 	done
 
-verify: lint lint-comments lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live lint-release lint-deploy-hosts lint-deploy lint-ingest lint-backup sqlc-check test web-lint web-typecheck web-test web-build lint-web-bundle build fixture-terms check-private-terms
+verify: lint lint-comments lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live lint-release sqlc-check test web-lint web-typecheck web-test web-build lint-web-bundle build fixture-terms check-private-terms
 
 # What the pre-commit hook runs. It keeps the checks that catch the mistakes that
 # actually happen — the comment policy, import boundaries, generated-code drift, a
@@ -296,7 +263,7 @@ verify: lint lint-comments lint-boundaries lint-numerals lint-subject lint-guard
 # test, yarn build), which is 38s of the 55s. The full `verify` runs on push.
 # The comment and fixture-term scans are absent here because the hook runs their
 # --staged forms itself; running them --all again is the same work twice.
-verify-fast: lint lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live lint-release lint-deploy-hosts lint-deploy lint-ingest lint-backup sqlc-check build web-typecheck
+verify-fast: lint lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live lint-release sqlc-check build web-typecheck
 
 docs:
 	@if [ -f "$(DOCS_DIR)/package.json" ]; then \
@@ -305,38 +272,24 @@ docs:
 	  echo "docs: $(DOCS_DIR)/package.json not present, skipping"; \
 	fi
 
-stack-up:
-	$(COMPOSE) up -d
-
-# ParadeDB only — use before source `serve` (port 8080) or `make dev-up`.
-stack-db:
-	@$(COMPOSE) stop tributary 2>/dev/null || true
-	$(COMPOSE) up -d db
-
-stack-down:
-	$(COMPOSE) down
-
-# Database lifecycle. The Postgres files live in the named Docker volume
-# `tributary_tributary-db`, not in a directory in this repository.
-#
-# DB ?= development  which database inside that volume to act on
+# Eval settings. The eval targets read EVAL_DB, never DB, so a command that sets
+# DB for a development task cannot redirect an eval into the development corpus.
 DB ?= development
 DB_USER ?= tributary
-# The host-side URL migrations use. The container reaches the same server at
-# `db:5432`; from here it is the loopback port compose publishes.
-DB_URL ?= postgres://$(DB_USER):$(DB_USER)@127.0.0.1:5432/$(DB)?sslmode=disable
-# The config migrations read. It must be a file this repository keeps current;
-# an operator's local tributary.yaml may hold keys a newer binary rejects.
-DB_CONFIG ?= tributary.template.yaml
-
-# The eval targets read EVAL_DB, never DB. Two variables so a command that sets DB
-# for a development task cannot redirect an eval into the development corpus.
 EVAL_DB ?= test_evals
 EVAL_DB_URL ?= postgres://$(DB_USER):$(DB_USER)@127.0.0.1:5432/$(EVAL_DB)?sslmode=disable
-# Absolute, because GO carries `-C backend`: a repo-root path resolves to
-# backend/backend/..., and evals.OutputDir refuses a relative out path that does
-# not contain backend/evals/out.
-EVAL_SET ?= $(CURDIR)/backend/evals/sample/questions.yaml
+# The eval database is operator material, so its URL lives in the gitignored
+# .env.evals at the root, never in this file. Every eval target sources it, and
+# refuses when it is absent or when the corpus it names is empty.
+ENV_EVALS ?= .env.evals
+# The question set is operator material too: it names the gold documents in the
+# database being measured, so it lives in .env.evals with the URL. There is no
+# committed default, because the committed sample set would score 0 of N against
+# any real corpus. The .env.evals value may be relative to the repo root.
+EVAL_SET ?=
+# EVAL_SET_ABS resolves a relative EVAL_SET against the repository root, because
+# the CLI runs with `go -C backend` and would otherwise resolve it inside backend/.
+EVAL_SET_ABS = $$(case "$$EVAL_SET" in /*) echo "$$EVAL_SET" ;; *) echo "$(CURDIR)/$$EVAL_SET" ;; esac)
 EVAL_OUT ?= $(CURDIR)/backend/evals/out
 EVAL_CONTROLS ?= .private/evals/controls/baseline-set
 FLOOR_FILE ?= backend/evals/floor.yaml
@@ -345,114 +298,32 @@ BASELINES ?= grounded,plain_llm
 # Without it the embedder has no key and every search fails as `internal`, which
 # looks like a retrieval bug rather than a missing credential.
 ENV_LOCAL ?= .env
+# Absolute for the same reason as EVAL_SET: the CLI runs with `go -C backend`, so
+# a relative config path would resolve inside backend/.
+EVAL_CONFIG ?= $(CURDIR)/tributary.template.yaml
 
-# The database that holds the operator's real data. db-reset refuses to drop it
-# without ALLOW_DEV_WIPE=yes, so the sample/eval workflow cannot destroy it by
-# being run with the wrong variable.
+# The database that holds the operator's real data. Every eval refuses it.
 DEV_DB ?= development
 
-# db-reset drops and recreates one database, then migrates it. It asks for the name first.
-.PHONY: db-reset
-db-reset:
-	@printf 'This drops and recreates database "%s". Type the database name to continue: ' '$(DB)'; \
-	read -r answer; \
-	if [ "$$answer" != '$(DB)' ]; then \
-	  echo "aborted: got '$$answer', expected '$(DB)'"; \
-	  exit 1; \
-	fi
-	@if [ "$(DB)" = "$(DEV_DB)" ] && [ "$(ALLOW_DEV_WIPE)" != "yes" ]; then \
-	  echo "refusing: '$(DB)' is the development database, which holds real data." >&2; \
-	  echo "to drop it deliberately, run:" >&2; \
-	  echo "  make db-reset DB=$(DB) ALLOW_DEV_WIPE=yes" >&2; \
-	  echo "the sample corpus is a separate database and needs none of this." >&2; \
-	  exit 1; \
-	fi
-	@$(COMPOSE) exec -T db psql -U $(DB_USER) -d postgres -v ON_ERROR_STOP=1 \
-		-c "DROP DATABASE IF EXISTS $(DB) WITH (FORCE)" \
-		-c "CREATE DATABASE $(DB) OWNER $(DB_USER)"
-	@TRIBUTARY_DB__URL='$(DB_URL)' $(GO) run $(CLI_PKG) migrate --config $(DB_CONFIG)
-
-# db-limits prints the spend guard; db-limits-reset restores daily_quick 20,
-# daily_research 1, cap $20.
-.PHONY: db-limits
-db-limits:
-	@$(COMPOSE) exec -T db psql -U $(DB_USER) -d $(DB) -c \
-		"SELECT daily_quick, daily_research, monthly_cap_usd, updated_at FROM usage_settings"
-
-.PHONY: db-limits-reset
-db-limits-reset:
-	@$(COMPOSE) exec -T db psql -U $(DB_USER) -d $(DB) -c \
-		"UPDATE usage_settings SET daily_quick = 20, daily_research = 1, \
-		 monthly_cap_usd = 20.00, updated_at = now() WHERE id"
-	@$(MAKE) --no-print-directory db-limits
-
-# db-count prints what is currently stored, which is the quickest answer to
-# "did that import actually land".
-.PHONY: db-count
-db-count:
-	@$(COMPOSE) exec -T db psql -U $(DB_USER) -d $(DB) -tAc \
-		"SELECT 'documents '||count(*) FROM documents UNION ALL \
-		 SELECT 'chunks '||count(*) FROM chunks UNION ALL \
-		 SELECT 'providers '||coalesce(string_agg(slug,',' ORDER BY slug),'(none)') FROM providers"
-
-# Anything that can destroy data names its database, and an eval never defaults to development.
-define require_database
-	@$(COMPOSE) exec -T db psql -U $(DB_USER) -d postgres -tAc \
-		"SELECT 1 FROM pg_database WHERE datname = '$(1)'" | grep -q 1 \
-		|| { echo "no database '$(1)'; create it with 'make db-create DB=$(1)'" >&2; exit 1; }
+# require_eval_corpus refuses an eval that has no populated corpus behind it. A
+# measurement against an empty or sample-only database scores nothing and looks
+# like a regression, so the target stops before it spends anything.
+define require_eval_corpus
+	@test -f '$(ENV_EVALS)' \
+		|| { echo "$(1): no $(ENV_EVALS) at the repo root; copy $(ENV_EVALS).example and point it at a populated corpus" >&2; exit 1; }
+	@set -a; . './$(ENV_EVALS)'; set +a; \
+	test -n "$${EVAL_DB_URL:-}" \
+		|| { echo "$(1): $(ENV_EVALS) sets no EVAL_DB_URL" >&2; exit 1; }; \
+	test -n "$${EVAL_SET:-}" \
+		|| { echo "$(1): $(ENV_EVALS) sets no EVAL_SET; it must name a question set whose gold documents exist in that database" >&2; exit 1; }; \
+	setfile="$$EVAL_SET"; case "$$setfile" in /*) ;; *) setfile="$(CURDIR)/$$setfile" ;; esac; \
+	test -f "$$setfile" \
+		|| { echo "$(1): no question set at $$setfile" >&2; exit 1; }; \
+	count=$$(psql "$$EVAL_DB_URL" -tAc "SELECT count(*) FROM documents" 2>/dev/null || echo ""); \
+	case "$$count" in \
+		''|0) echo "$(1): $$EVAL_DB_URL holds no documents; point EVAL_DB_URL at a populated corpus" >&2; exit 1 ;; \
+	esac
 endef
-
-# db-list shows every database with its document count.
-db-list:
-	@printf '%-20s %-10s %s\n' DATABASE DOCUMENTS PROVIDERS
-	@for name in $$($(COMPOSE) exec -T db psql -U $(DB_USER) -d postgres -tAc \
-		"SELECT datname FROM pg_database WHERE datistemplate = false ORDER BY 1"); do \
-		docs=$$($(COMPOSE) exec -T db psql -U $(DB_USER) -d "$$name" -tAc \
-			"SELECT count(*) FROM documents" 2>/dev/null); \
-		prov=$$($(COMPOSE) exec -T db psql -U $(DB_USER) -d "$$name" -tAc \
-			"SELECT coalesce(string_agg(slug,',' ORDER BY slug),'(none)') FROM providers" 2>/dev/null); \
-		printf '%-20s %-10s %s\n' "$$name" "$${docs:--}" "$${prov:--}"; \
-	done
-
-# db-explain runs EXPLAIN inside a READ ONLY transaction against DB, so query
-# plans can be captured without any write reaching the database.
-.PHONY: db-explain
-db-explain:
-	@test -n '$(SQL)' || { echo "db-explain: pass SQL='EXPLAIN (ANALYZE, BUFFERS) SELECT ...'" >&2; exit 2; }
-	@EXPLAIN_DB_URL='$(DB_URL)' scripts/explain-readonly.sh '$(SQL)'
-
-# db-which prints which database the eval targets and which development uses.
-db-which:
-	@echo "eval    $(EVAL_DB)"
-	@echo "dev     $(DB)"
-	@if [ "$(EVAL_DB)" = "$(DB)" ]; then \
-		echo "WARNING: eval and dev target the same database" >&2; \
-	fi
-
-# db-create makes an empty database and migrates it, and refuses one that already exists.
-db-create:
-	@$(COMPOSE) exec -T db psql -U $(DB_USER) -d postgres -tAc \
-		"SELECT 1 FROM pg_database WHERE datname = '$(DB)'" | grep -q 1 \
-		&& { echo "database '$(DB)' already exists; nothing to do" >&2; exit 1; } || true
-	@$(COMPOSE) exec -T db psql -U $(DB_USER) -d postgres -v ON_ERROR_STOP=1 \
-		-c "CREATE DATABASE $(DB) OWNER $(DB_USER)"
-	@TRIBUTARY_DB__URL='$(DB_URL)' $(GO) run $(CLI_PKG) migrate --config $(DB_CONFIG)
-	@echo "created $(DB); put data in it with 'make eval-load' or 'make samples-push DB=$(DB)'"
-
-# eval-load puts the committed sample corpus into EVAL_DB, never into development.
-eval-load:
-	@if [ "$(EVAL_DB)" = "$(DEV_DB)" ]; then \
-		echo "refusing to load the sample corpus into '$(EVAL_DB)': that is the development database" >&2; \
-		echo "set EVAL_DB to a database of its own, for example: make eval-load EVAL_DB=test_evals" >&2; \
-		exit 1; \
-	fi
-	$(call require_database,$(EVAL_DB))
-	@if [ -z "$${TRIBUTARY_AUTH__PUSH_TOKEN:-}" ]; then \
-		echo "eval-load: export TRIBUTARY_AUTH__PUSH_TOKEN (an access token with ingest:write)" >&2; \
-		exit 1; \
-	fi
-	@echo "loading samples/ into $(EVAL_DB)"
-	@TRIBUTARY_DB__URL='$(EVAL_DB_URL)' $(GO) run $(CLI_PKG) push samples/
 
 # eval-ingest surveys the extraction shape of a manifest of local EPUBs with no
 # model, database or network. The manifest is operator material; point
@@ -465,23 +336,23 @@ eval-ingest:
 	fi
 	$(GO) run $(CLI_PKG) eval ingest --manifest $(CURDIR)/$(INGEST_MANIFEST) --out $(CURDIR)/backend/evals/out/ingest
 
-
 # eval-ingest-stored proves a repeated import rewrites rows under a changed
 # fingerprint, against a throwaway database with a fake embedder.
 eval-ingest-stored:
 	@if [ ! -f '$(INGEST_MANIFEST)' ]; then \
 		echo "eval-ingest-stored: no manifest at $(INGEST_MANIFEST); set INGEST_MANIFEST" >&2; exit 1; \
 	fi
-	TRIBUTARY_DB__URL='$(EVAL_DB_URL)' $(GO) run $(CLI_PKG) eval ingest --stored --manifest $(CURDIR)/$(INGEST_MANIFEST)
+	@set -a; . './$(ENV_EVALS)'; set +a; \
+	TRIBUTARY_DB__URL="$$EVAL_DB_URL" $(GO) run $(CLI_PKG) eval ingest --stored --manifest $(CURDIR)/$(INGEST_MANIFEST)
 
 # eval-retrieval scores retrieval only: no model call, and the reranker stays off
 # unless EVAL_RERANK=1.
 eval-retrieval:
-	$(call require_database,$(EVAL_DB))
-	@set -a; [ -f '$(ENV_LOCAL)' ] && . './$(ENV_LOCAL)'; set +a; \
-	TRIBUTARY_DB__URL='$(EVAL_DB_URL)' TRIBUTARY_RERANK__PROVIDER=$(if $(filter 1,$(EVAL_RERANK)),$(EVAL_RERANK_PROVIDER),none) \
-		$(GO) run $(CLI_PKG) eval run \
-		--set $(EVAL_SET) --retrieval-only --out $(EVAL_OUT)
+	$(call require_eval_corpus,eval-retrieval)
+	@set -a; [ -f '$(ENV_LOCAL)' ] && . './$(ENV_LOCAL)'; . './$(ENV_EVALS)'; set +a; \
+	TRIBUTARY_DB__URL="$$EVAL_DB_URL" \
+		$(GO) run $(CLI_PKG) eval run --config $(EVAL_CONFIG) \
+		--set "$(EVAL_SET_ABS)" --retrieval-only --out $(EVAL_OUT)
 
 # eval-floor compares a stored label against the floor record. Paths are absolute
 # because GO runs with -C backend. The controls are operator material, so a fresh
@@ -521,14 +392,13 @@ eval-regression:
 		echo "eval-regression needs MAX_COST, for example: make eval-regression MAX_COST=2.00" >&2; \
 		exit 1; \
 	fi
-	@if [ "$(EVAL_DB)" = "$(DB)" ]; then \
-		echo "refusing to run a regression pass against the development database '$(DB)'" >&2; \
-		exit 1; \
-	fi
-	$(call require_database,$(EVAL_DB))
-	@set -a; [ -f '$(ENV_LOCAL)' ] && . './$(ENV_LOCAL)'; set +a; \
-	TRIBUTARY_DB__URL='$(EVAL_DB_URL)' $(GO) run $(CLI_PKG) eval regression \
-		--set $(EVAL_SET) --max-cost $(MAX_COST) --baselines $(BASELINES) --out $(EVAL_OUT)
+	@set -a; . './$(ENV_EVALS)' 2>/dev/null || true; set +a; \
+	case "$${EVAL_DB_URL:-}" in *"/$(DB)?"*|*"/$(DB)") \
+		echo "refusing to run a regression pass against the development database '$(DB)'" >&2; exit 1 ;; esac
+	$(call require_eval_corpus,eval-regression)
+	@set -a; [ -f '$(ENV_LOCAL)' ] && . './$(ENV_LOCAL)'; . './$(ENV_EVALS)'; set +a; \
+	TRIBUTARY_DB__URL="$$EVAL_DB_URL" $(GO) run $(CLI_PKG) eval regression --config $(EVAL_CONFIG) \
+		--set "$(EVAL_SET_ABS)" --max-cost $(MAX_COST) --baselines $(BASELINES) --out $(EVAL_OUT)
 
 # eval-run scores answers and judgments against EVAL_DB. It is a paid run, so it
 # takes an explicit cap and no default: a target that silently spent money would
@@ -538,89 +408,13 @@ eval-run:
 		echo "eval-run needs MAX_COST, for example: make eval-run MAX_COST=2.00" >&2; \
 		exit 1; \
 	fi
-	@if [ "$(EVAL_DB)" = "$(DB)" ]; then \
-		echo "refusing to run an eval against the development database '$(DB)'" >&2; \
-		exit 1; \
-	fi
-	$(call require_database,$(EVAL_DB))
-	@set -a; [ -f '$(ENV_LOCAL)' ] && . './$(ENV_LOCAL)'; set +a; \
-	TRIBUTARY_DB__URL='$(EVAL_DB_URL)' $(GO) run $(CLI_PKG) eval run \
-		--set $(EVAL_SET) --max-cost $(MAX_COST) --baselines $(BASELINES) --out $(EVAL_OUT)
-
-dev-up:
-	scripts/dev-up.sh
-
-dev-down:
-	scripts/dev-down.sh
-
-# The local auth server is optional. Without it the API still serves health and
-# retrieval, but every authenticated route answers 401 and the web app cannot
-# sign in.
-AUTH_COMPOSE ?= docker compose -f docker/auth/compose.yaml
-AUTH_COMPOSE_FILES ?= -f docker/compose/compose.yaml -f docker/compose/compose.dev.yaml -f docker/compose/compose.auth.yaml
-
-# A stable local dev CA, so the browser trusts it once instead of after every
-# restart. Files land in gitignored docker/auth/certs/.
-auth-certs:
-	@mkdir -p docker/auth/certs
-	@if [ -f docker/auth/certs/ca.pem ] && [ -f docker/auth/certs/server-cert.pem ]; then \
-	  echo "auth-certs: using the existing certificate in docker/auth/certs/"; \
-	else \
-	  echo "auth-certs: creating a local dev CA and server certificate (10 years)"; \
-	  cd docker/auth/certs && \
-	  openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
-	    -subj "/O=tributary local dev/CN=tributary local dev CA" \
-	    -keyout ca-key.pem -out ca.pem 2>/dev/null && \
-	  openssl req -newkey rsa:2048 -nodes -subj "/O=tributary local dev/CN=localhost" \
-	    -keyout server-key.pem -out server.csr 2>/dev/null && \
-	  printf "subjectAltName=DNS:localhost,DNS:system.localhost,DNS:zeroauthy,IP:127.0.0.1,IP:::1\n" > san.ext && \
-	  openssl x509 -req -in server.csr -CA ca.pem -CAkey ca-key.pem -CAcreateserial \
-	    -days 3650 -extfile san.ext -out server-cert.pem 2>/dev/null && \
-	  rm -f server.csr san.ext ca.srl; \
-	fi
-
-# Installs the local dev CA into the system trust store, which every browser and
-# embedded webview reads. Needs sudo, so it is a separate explicit step.
-auth-trust-system: auth-certs
-	@echo "Installing the local dev CA into the system trust store (sudo required)."
-	sudo cp docker/auth/certs/ca.pem /usr/local/share/ca-certificates/tributary-local-dev.crt
-	sudo update-ca-certificates
-	@echo "Done. Restart the browser (and the editor's embedded browser) to pick it up."
-
-auth-up: auth-certs
-	$(AUTH_COMPOSE) up -d --wait
-	scripts/auth-bootstrap.sh
-	@# zeroauthy generates a new signing key set on every start, and the API
-	@# caches the old one. Restart the API when it is running so it reloads.
-	@if docker compose $(AUTH_COMPOSE_FILES) ps --status running --services 2>/dev/null | grep -qx tributary; then \
-	  echo "→ restarting the API so it reloads the auth server's signing keys"; \
-	  docker compose $(AUTH_COMPOSE_FILES) restart tributary >/dev/null; \
-	fi
-
-auth-down:
-	$(AUTH_COMPOSE) down -v
-
-auth-status:
-	@echo "Issuer and audience Tributary needs:"
-	@echo "  TRIBUTARY_IDENTITY__ISSUER=https://localhost:8443/"
-	@echo "  TRIBUTARY_IDENTITY__AUDIENCE=https://api.example.test"
-	@echo ""
-	@echo "Web sign-in values, served at GET /v1/auth/config:"
-	@echo "  TRIBUTARY_WEB_AUTH__ISSUER=https://localhost:8443/"
-	@echo "  TRIBUTARY_WEB_AUTH__CLIENT_ID=tributary-web"
-	@echo "  TRIBUTARY_WEB_AUTH__AUDIENCE=https://api.example.test"
-	@echo "  TRIBUTARY_WEB_AUTH__REDIRECT_URI=http://127.0.0.1:5173/callback"
-	@echo "  TRIBUTARY_WEB_AUTH__LOGOUT_REDIRECT_URI=http://127.0.0.1:5173/"
-	@echo ""
-	@echo "docker/compose/compose.auth.yaml already sets all of these, so"
-	@echo "'make dev-up' is enough. .env is only for overrides."
-	@echo ""
-	@echo "Signed-in users created by the seed (recreated on every auth start):"
-	@echo "  reader@example.test  Local-Reader-Password-1  (chat:use)"
-	@echo "  admin@example.test   Local-Admin-Password-1   (chat, research, admin)"
-
-quickstart:
-	@scripts/quickstart.sh
+	@set -a; . './$(ENV_EVALS)' 2>/dev/null || true; set +a; \
+	case "$${EVAL_DB_URL:-}" in *"/$(DB)?"*|*"/$(DB)") \
+		echo "refusing to run an eval against the development database '$(DB)'" >&2; exit 1 ;; esac
+	$(call require_eval_corpus,eval-run)
+	@set -a; [ -f '$(ENV_LOCAL)' ] && . './$(ENV_LOCAL)'; . './$(ENV_EVALS)'; set +a; \
+	TRIBUTARY_DB__URL="$$EVAL_DB_URL" $(GO) run $(CLI_PKG) eval run --config $(EVAL_CONFIG) \
+		--set "$(EVAL_SET_ABS)" --max-cost $(MAX_COST) --baselines $(BASELINES) --out $(EVAL_OUT)
 
 samples-push:
 	@if [ -z "$${TRIBUTARY_AUTH__PUSH_TOKEN:-}" ]; then \

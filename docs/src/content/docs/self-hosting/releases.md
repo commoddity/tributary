@@ -94,15 +94,16 @@ gh attestation verify "oci://ghcr.io/commoddity/tributary@sha256:<digest>" \
 Use the real `sha256:` value from the release body in place of `<digest>`; the
 command prints the verified subject and attestations.
 
-## Deploying a split instance
+## Deploying
 
-A deployment that runs the app and the database on different machines deploys with one
-command: `make deploy VERSION=vX.Y.Z` reads the release, verifies the CLI, pins the image
-digests, migrates both databases, recreates the stateless side and the state side in that
-order, and proves both report the new version. The [split
-deployment](/tributary/self-hosting/split-deployment/) page has the order and what a
-failure means. The manual sequence below is what that command automates, and is the
-fallback when the command cannot run.
+Deployment is out of scope for this repository. A deployment pins the two release
+digests in its own Compose file and recreates the services in an order it owns:
+the database first, then the API, then the web app, proving `/readyz` reports the
+new version before it declares the deploy done.
+
+What the repository guarantees is narrower and checkable: every release names the
+manifest-list digest for both images, and each image is attested, so a deployment
+can verify what it pulls before running it.
 
 ## First run and upgrades
 

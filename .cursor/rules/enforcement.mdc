@@ -32,11 +32,8 @@ needs no prose, and a bullet that only restates its check is deleted.
 | One server notice sentence per error code | `notice-for.test.ts` |
 | No private term in the tree or the staged content | `make check-private-terms` (in `make verify`), `scripts/check-private-terms.sh --message` |
 | No private term in history, checked before a first push | `make private-terms-history` (manual audit, never a gate) |
-| A deployment file carries no host-specific value and no private key | `scripts/check-deploy-hosts.py --selftest` (`make lint-deploy-hosts`, in `make verify` and `make verify-fast`) |
 | No corpus vocabulary in code or fixtures | `make fixture-terms` |
 | The built web bundle carries no product name, so a deployment cannot be traced to this repository | `scripts/check-web-bundle.sh` (`make lint-web-bundle`, after `web-build`) |
-| Ingress limits admit a person and refuse a flood, with no host or key in the file | `scripts/test-nginx-limits.sh` (`make lint-deploy`) |
-| The auth branding applier reads before it writes, and refuses without a credential | `scripts/test-auth-branding.sh` (`make lint-deploy`) |
 | An exported SVG that declares a non-UTF-8 charset is accepted, and a one-colour mark is recoloured for the reader's scheme | `TestBrandingAcceptsAnSVGThatDeclaresANonUTF8Charset`, `TestApplyToneRecoloursOneColourSVG`, `TestApplyToneLeavesAnythingElseAlone` (`backend/branding`) |
 | Every face the first screen draws is preloaded | `frontend/src/fonts.test.ts` |
 | The critical CSS copy matches the token | `frontend/src/style.test.ts` |

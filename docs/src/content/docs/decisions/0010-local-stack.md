@@ -5,6 +5,10 @@ sidebar:
   order: 10
 ---
 
+**Superseded** by [0037](/tributary/decisions/0037-deployment-outside-repository/):
+the repository no longer carries a Compose stack, so the project described below
+is a developer's own, outside this repository. This record is kept as history.
+
 ## Context
 
 The service needs a local Postgres with the search extensions, and agents need a hard boundary around which containers they may touch.

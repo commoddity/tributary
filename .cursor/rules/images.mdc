@@ -1,0 +1,29 @@
+---
+description: The two container images this repository builds, and which containers an agent may touch
+globs:
+  - "docker/**"
+alwaysApply: false
+---
+
+# Local stack
+
+Docs: https://docs.docker.com/build/building/multi-stage/
+
+- `docker/` holds two builds and nothing else: `docker/Dockerfile` (the API,
+  multi-stage, `CGO_ENABLED=0`, non-root) and `docker/frontend.Dockerfile` (the
+  Vite app). Both are built and published by the release workflow.
+- **Deployment is not in this repository.** No compose file, seed, ingress rule,
+  certificate, or `.env` lives in the tree. A deployment — and a developer's own
+  local stack — keeps those outside the repository, beside its own secrets.
+- **The repository holds no local stack to start.** `make test-integration` reads
+  `TEST_DATABASE_URL`; without it the suite has nothing to reach and says so. A
+  developer supplies ParadeDB (the Postgres image with `pg_search` and `pgvector`)
+  and runs the migrations against it.
+- An image build is the only Docker operation a task performs here. Rebuilding an
+  image does not restart anything a developer is running.
+- Pin every image in a build or a workflow by digest with the version beside it.
+- **An image is not live until it is rebuilt:** a working-tree edit does not reach
+  a running container. The release workflow stamps `VERSION` as a build arg, so a
+  debug bundle names the build it came from.
+
+<!-- last-verified: 2026-12 -->

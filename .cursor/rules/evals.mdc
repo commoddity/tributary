@@ -40,4 +40,53 @@ A dimension's number is only worth printing once controls show it can fail. `bac
 - **A transform's check must be falsifiable by a quote.** "Does it explain why?" invites agreement with fluent prose; "quote the sentence that names the mechanism without tracing it" can be checked, and an invented quote is dropped by code. Where a check cannot be made falsifiable, record the dimension as unvalidated rather than keeping one that always passes.
 - **Two runs of one set are compared per dimension, never on totals.** Symptom: the same 11 questions report "104/148" one day and "113/164" the next, and the totals read as a regression. Cause: one judge call failed in one arm, so those dimensions were never scored — the denominators differ. Fix: compare each dimension's failed/total, and read a one-question swing on a ten-question dimension as noise.
 
+## The database an eval reads
+
+An eval needs a **populated** corpus, and the database it reads is operator
+material. It comes from a gitignored `.env.evals` at the repository root, never
+from a tracked file:
+
+```bash
+cp .env.evals.example .env.evals   # then set EVAL_DB_URL and EVAL_SET
+```
+
+Every `make eval-*` target sources that file and refuses to start when it is
+absent, when it sets no `EVAL_DB_URL` or no `EVAL_SET`, when the question set file
+does not exist, or when the database that URL names holds no documents. The
+empty-corpus refusal is deliberate: a run against an empty or sample-only database
+scores nothing and looks like a regression.
+
+There is no committed default for either key. `EVAL_SET` used to default to the
+sample set, which meant the likeliest accidental run scored 0 of N and printed
+warnings; a required key removes that trap. A relative `EVAL_SET` is resolved from
+the repository root, because the CLI runs with `go -C backend`.
+
+Never put a real URL in `Makefile`, a docs page, a test or a rule. The
+`EVAL_DB_URL ?=` default is loopback and generic on purpose.
+
+## A question set must match the database
+
+A set names the exact documents that answer each question, so it is only valid
+against one corpus. The committed `backend/evals/sample/questions.yaml` names
+`sample/...` gold ids; pointed at a restored production database, every question
+is excluded and the run reports `0 scored, N excluded`. That is correct, and it
+means a real measurement needs an operator set built from the same restore.
+
+Operator sets live under `backend/evals/out/`, which is gitignored, because they
+name real works. Two ways to get one:
+
+- Convert rows from the instance's suggestion pool (`research_suggestions`) into a
+  runnable set under `backend/evals/out/`. F12's T98 builds this path.
+- Write a set by hand, taking gold ids from the database itself:
+
+```bash
+psql "$EVAL_DB_URL" -tAc "SELECT provider, external_id FROM documents LIMIT 5"
+```
+
+A paired measurement (vocabulary seeded vs. empty) runs the same set twice against
+the same database, changing only the vocabulary rows. Record the plan's concepts,
+senses and relations per question, or the comparison cannot say whether the
+vocabulary did anything and must report `inconclusive`.
+
+- **A default that points at the wrong corpus produces a result that reads as a regression.** Symptom: an eval reports `0 scored, N excluded` with a warning per question, and the numbers look like a failure. Cause: the set names gold documents from one corpus and the database holds another, so every question is excluded rather than scored. Fix: make both the database and the question set required inputs with no committed default, and refuse to start when either is missing. A required key removes the trap; a default that is wrong most of the time is worse than no default. <!-- verified: 2026-12 -->
 <!-- last-verified: 2026-12 -->

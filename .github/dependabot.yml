@@ -28,22 +28,3 @@ updates:
     ignore:
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
-  # Tracked third-party compose images only; private deployments update deliberately.
-  - package-ecosystem: "docker"
-    directory: "/docker/compose"
-    schedule:
-      interval: "weekly"
-    labels:
-      - "dependencies"
-  - package-ecosystem: "docker"
-    directory: "/docker/auth"
-    schedule:
-      interval: "weekly"
-    labels:
-      - dependencies
-  - package-ecosystem: "docker"
-    directory: "/docker/deploy"
-    schedule:
-      interval: "weekly"
-    labels:
-      - "dependencies"

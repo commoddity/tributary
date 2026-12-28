@@ -34,6 +34,36 @@ dependency's spoke):
 - **<Class name>** — Symptom: <observable>. Cause: <root pattern>. Fix: <steps>. <!-- verified: YYYY-MM -->
 ```
 
+## Nothing private, ever
+
+A rule is a tracked file, so a rule is public. Before writing any bullet, strip
+every one of these out of it. The test is mechanical: if the bullet would be
+refused by `scripts/check-private-terms.sh`, it is not a rule.
+
+| Never write | Write instead |
+| --- | --- |
+| A corpus, publication, work, author or domain term | "the operator's corpus", "a work", "a source" |
+| A hosting provider, VPS vendor, cloud name or region | "the host", "the provider" |
+| A hostname, subdomain, IP address, port on a real host | "the public name", "the issuer host", a documentation address |
+| An operator username, email, SSH key name or repo path outside this one | "the operator", "the deployment directory" |
+| A database name, schema name or bucket that exists on a real instance | "the eval database", "the restored corpus" |
+| A secret, token, client id, key fingerprint, or the first characters of one | "a client secret", "the rotation value" |
+| A private file path (`.private/…`, a personal checkout path) | "operator notes", "a gitignored file" |
+| A real error string that embeds any of the above | The generic shape of the error |
+
+Two harder rules:
+
+- **A symptom is written as the class of failure, not the instance.** "The run
+  reported 0 scored of 11" names a count from one corpus. "A run scores 0 of N
+  when the question set and the database describe different corpora" is the class.
+- **Never quote a real value to explain a fix.** A bullet that says "the old value
+  was `abc123…`" leaks it again. Say "the pre-rotation value", and let the
+  rotation record hold the fact that it changed.
+
+If a class cannot be stated without a private detail, the detail stays in the diff
+or in the operator's notes and no bullet is written. That is the correct outcome,
+not a gap.
+
 **Integrity:** refine an overlapping bullet instead of adding a second one · when
 a new fix conflicts with an old one, encode the boundary condition · a fix that
 rests on external docs names the spoke's `Docs:` URL, opened this session ·
@@ -161,6 +191,8 @@ not opened, the entry stays unfinished.
 - Opening `debug.mdc`, `review.mdc`, or `decisions.mdc` during capture
 - Deleting a class or a steering line without a yes
 - A doc URL cited without opening it this session
+- A bullet naming a corpus, provider, host, address, operator account, secret or private path
+- A real value quoted to explain a fix, which leaks it a second time
 - A rule file edited outside this skill or `/task-3-complete`
 - Silence where the output should say the session was routine
 - A docs page, the README, or `planning/FUTURE.md` still stating a fact this diff made false
@@ -177,6 +209,7 @@ not opened, the entry stays unfinished.
 - [ ] Disposition ran, or the output says the session was routine
 - [ ] Each encoded class passes the class gate and has symptom, cause, and fix
 - [ ] Each map entry from Mode B is allowed to name files
+- [ ] Every bullet is free of a corpus name, provider, host, address, account, secret or private path
 - [ ] Conflicts list the winning rule and do not change that row
 - [ ] Doc-backed entries name a URL opened this session
 - [ ] Contradictions, duplicates, decay, and the size threshold were checked

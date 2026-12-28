@@ -71,7 +71,7 @@ case "$command" in
 	deny "sudo rm is forbidden here: use a non-destructive fix, or ask the operator without proposing deletion (general.mdc, Never)."
 	;;
 *"docker volume rm"* | *"volume prune"*)
-	deny "The Tributary database volume is never deleted by hand; make db-reset drops one database at a time (local-stack.mdc)."
+	deny "The database volume is never deleted by hand; drop one database at a time."
 	;;
 esac
 

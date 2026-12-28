@@ -88,6 +88,50 @@ Each question costs two model calls: one answer, one judgement. The cap is check
 
 **A research-arm question is not two calls: it is a whole job, and its cost in the report is what the job actually spent.** One `research` question is planning, harvesting, writing and reviewing, each of which may call a model several times, and the report bills the job's recorded spend (`research_jobs.spend_usd`) plus its judge calls rather than adding a per-job budget stand-in. Every call is also priced at the sheet in force when it ran, so a run across a peak window no longer over-reports at the peak rate. The cap stops on that billed spend.
 
+## The database and question set an eval reads
+
+An eval needs two pieces of operator material, and both live in a gitignored
+`.env.evals` at the repository root, never in a tracked file:
+
+```bash
+cp .env.evals.example .env.evals
+# then set EVAL_DB_URL and EVAL_SET
+```
+
+| Key | Holds |
+| --- | --- |
+| `EVAL_DB_URL` | A database holding a real, populated corpus |
+| `EVAL_SET` | A question set whose gold documents exist in that database |
+
+Every `make eval-*` target sources that file and refuses to start when:
+
+- `.env.evals` is absent,
+- it sets no `EVAL_DB_URL` or no `EVAL_SET`,
+- the question set file does not exist, or
+- the database that URL names holds no documents.
+
+There is no committed default for either. The committed
+`backend/evals/sample/questions.yaml` names `sample/...` gold ids, so it scores
+only against the sample corpus; against a real one every question is excluded and
+the run reports `0 scored, N excluded`. That is correct behaviour and the reason
+the set is required rather than defaulted.
+
+Point `EVAL_DB_URL` at a corpus of its own, not the database a developer is
+working in: an eval writes runs, judgments, usage rows and answer text. A common
+shape is a copy of a real restore, refreshed deliberately:
+
+```bash
+docker exec tributary-dev-db-1 pg_dump -U tributary -Fc tributary > /tmp/corpus.dump
+docker exec -i tributary-dev-db-1 psql -U tributary -d postgres \
+  -c "DROP DATABASE IF EXISTS eval_corpus" -c "CREATE DATABASE eval_corpus"
+docker exec -i tributary-dev-db-1 pg_restore -U tributary -d eval_corpus \
+  --no-owner --no-privileges < /tmp/corpus.dump
+```
+
+To measure the public sample corpus instead, load it into a database of its own
+with `tributary-cli push samples/` and point `EVAL_DB_URL` there; that is the run
+the numbers below come from.
+
 The command needs a database, an embedding provider and a chat provider. It runs the same search pipeline as `tributary serve`, constructed by the same code, so a run cannot measure a system nobody runs.
 
 ## Scheduling a regression pass
@@ -109,7 +153,7 @@ make eval-regression MAX_COST=2.00
 
 The pass prints `outcome: complete|partial|capped`, the billed cost and `completed: N/M`, and exits non-zero when the pass did not complete or stopped at the cap. A capped or partial pass is never reported as green.
 
-**A person starts a pass, and nothing starts it for them.** `make eval-run` and `make eval-regression` both refuse an unset `MAX_COST` and refuse the development database. The `.github/workflows/eval-regression.yml` workflow runs on `workflow_dispatch` only, with a required `max_cost` input; it never triggers on `pull_request`, `push` or a schedule and defines no provider key. It needs a self-hosted runner holding the operator's stack and config, and fails closed on a GitHub-hosted runner or when no config is present. Tests, lint and CI never call a paid API.
+**A person starts a pass, and nothing starts it for them.** `make eval-run` and `make eval-regression` both refuse an unset `MAX_COST`, refuse the development database, and refuse a database with no documents in it. The `.github/workflows/eval-regression.yml` workflow runs on `workflow_dispatch` only, with a required `max_cost` input; it never triggers on `pull_request`, `push` or a schedule and defines no provider key. It needs a self-hosted runner holding the operator's stack and config, and fails closed on a GitHub-hosted runner or when no config is present. Tests, lint and CI never call a paid API.
 
 ## The question set
 
@@ -384,7 +428,7 @@ That names a check id you can edit, so the work is "tighten DS-F2" rather than "
 - **One judge, no calibration.** Judge reliability against human-labelled answers is not measured yet. Treat a single verdict as a signal, and re-read the answer it is about. Citation mechanics is the exception: it is a count, not a verdict the judge can reconsider.
 - **Analytic depth validates, and the product does not always pass it.** The instrument is at 1.00 confirmed sensitivity with kappa 0.82 on purpose-built bad cases. On the stored reports it passes 8 of 14; the six failures are reports that do not trace the mechanism their question names. That is a finding about the reports, not about the ruler — so "deep" is a measured claim with a mixed result, not a claim already met.
 - **Dialectical structure and sense accuracy have no valid floor today.** Dialectical structure catches every control (1.00) but its verdicts now vary across repeats (kappa 0.55), because the transform that carries the depth control also flattens relations between claims and the judge has to weigh both. Sense accuracy catches 0.40 of five confirmed controls; with five controls one miss moves the rate twenty points, so the figure needs more confirmed controls before it settles.
-- **A local public-set run warns when gold is absent.** `eval run` scores the sample question set against whatever corpus the database holds. When a question's gold documents are not in the local database, the run still completes and the report carries a **Warnings** block naming each absent gold document; a retrieval question with absent gold is excluded from the scored denominator (not counted as a zero). `make samples-push` needs an `ingest:write` token to load the sample corpus into the local database.
+- **A run warns when gold is absent, and a required set prevents the surprise.** `eval run` scores whatever set `EVAL_SET` names against whatever database `EVAL_DB_URL` names. When a question's gold documents are not in that database, the run still completes and the report carries a **Warnings** block naming each absent gold document; a retrieval question with absent gold is excluded from the scored denominator (not counted as a zero). Because that is the likeliest accidental outcome, neither key has a committed default: the target refuses to start until `.env.evals` names both. `make samples-push` needs an `ingest:write` token to load the sample corpus into a database you name.
 - **A saturated instrument supports no claim.** Before the controls, all four dimensions passed 100% of stored reports. That figure looked like evidence and was evidence of nothing. A documented capability needs a dimension with a validated instrument behind it.
 - **Cost estimates are a bracket, not a figure.** `--dry-run` lists the calls a run will make and states the cap, but cannot price an answer before retrieval happens: prompt cost depends on the retrieved section length. A falsely precise number would be worse than an honest bracket.
 - **A run needs prices for every model it calls.** A model with no `models.prices` row is treated as free, which would make the cost cap meaningless, so `eval run` refuses to start and names the unpriced model.

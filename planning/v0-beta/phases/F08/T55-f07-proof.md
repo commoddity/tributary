@@ -1,6 +1,6 @@
 # T55 — F08 proof
 
-**Status**: Pending
+**Status**: ✅
 **Feature**: F08
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T54
@@ -23,6 +23,7 @@ representative load and its memory evidence recorded. Docs describe the split to
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-16 | created | — | Pending | stub from the confirmed F08 intent | |
 | 2026-12-27 | revised | Pending | Pending | add the VPS profiling evidence and the split-topology docs | |
+| 2026-12-28 | closed | Pending | ✅ | Proven on the single-host production deployment: public HTTPS sign-in, a corpus query, a research run and a clarification against the real corpus; session survived an API restart; backup verified by a restore into a scratch database. The split topology was then replaced by a single host, and the deployment material left the repository entirely, so the split-topology docs requirement is superseded rather than met. | operator |
 
 ## Requirements
 

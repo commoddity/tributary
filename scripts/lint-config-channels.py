@@ -2,7 +2,7 @@
 """Refuse a non-secret setting that reaches the process through the environment.
 
 The config file is the only channel for a non-secret setting. The environment
-carries credentials and the config path, nothing else: a compose
+carries credentials and the config path, nothing else.
 `${VAR:-default}` silently overrides a YAML file that says something different,
 and the value has two homes that can disagree.
 
@@ -41,7 +41,6 @@ ENV_ENTRY = re.compile(r'"(TRIBUTARY_[A-Z0-9_]+)"\s*:')
 COMPOSE_VAR = re.compile(r"^\s+(TRIBUTARY_[A-Z0-9_]+)\s*:", re.MULTILINE)
 
 CONFIG = pathlib.Path("backend/config/config.go")
-COMPOSE_DIR = pathlib.Path("docker/compose")
 
 
 def secret(var: str) -> bool:
@@ -76,28 +75,6 @@ def read_env_keys(text: str) -> list[str]:
     return sorted(set(re.findall(r'case "(TRIBUTARY_[A-Z0-9_]+)"', body)))
 
 
-def read_compose(directory: pathlib.Path) -> list[tuple[str, str]]:
-    """read_compose returns the variables set on the `tributary` service only.
-
-    The rule is about the Go process, which reads exactly one config file. A
-    sibling service's variable (the Vite dev server's API origin) is not a
-    setting of that process and is out of scope.
-    """
-    out: list[tuple[str, str]] = []
-    for path in sorted(directory.glob("*.yaml")):
-        service = ""
-        for line in path.read_text(encoding="utf-8").splitlines():
-            top = re.match(r"^  ([a-z][a-z0-9_-]*):\s*$", line)
-            if top:
-                service = top.group(1)
-                continue
-            if service != "tributary":
-                continue
-            for var in COMPOSE_VAR.findall(line):
-                out.append((str(path), var))
-    return out
-
-
 def selftest() -> int:
     cases = [
         ("an env key for a non-secret setting", ["TRIBUTARY_DEBUG__RESEARCH_EXPORT"], [], 1),
@@ -129,7 +106,7 @@ def main(argv: list[str]) -> int:
     if not CONFIG.is_file():
         print(f"lint-config-channels: {CONFIG} not found", file=sys.stderr)
         return 2
-    findings = find(read_env_keys(CONFIG.read_text(encoding="utf-8")), read_compose(COMPOSE_DIR))
+    findings = find(read_env_keys(CONFIG.read_text(encoding="utf-8")), [])
     if findings:
         for line in findings:
             print(line)
