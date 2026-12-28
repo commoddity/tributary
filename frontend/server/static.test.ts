@@ -279,6 +279,33 @@ describe('static server', () => {
     expect(asset.headers['x-robots-tag']).toContain('noindex');
   });
 
+  it('keeps serving when the robots lookup finishes after the response starts', async () => {
+    root = await mkdtemp(path.join(tmpdir(), 'tributary-web-'));
+    await writeFile(path.join(root, 'index.html'), '<html><head><title>Tributary</title></head><body></body></html>');
+    const fetchImpl = vi.fn(async () => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 40);
+      });
+      return new Response(JSON.stringify({ name: 'Field Notes', description: 'd', image_path: '/v1/branding/favicon', indexable: false }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    const server = start({ root, apiOrigin: 'http://127.0.0.1:9', port: 0, fetchImpl });
+    servers.push(server);
+    await once(server, 'listening');
+    const port = (server.address() as AddressInfo).port;
+
+    const page = await get(port, '/search');
+    expect(page.status).toBe(302);
+    expect(page.headers['x-robots-tag']).toContain('noindex');
+    await new Promise((resolve) => {
+      setTimeout(resolve, 60);
+    });
+    const again = await get(port, '/search');
+    expect(again.status).toBe(302);
+  });
+
   it('sends no robots header once the instance is indexable', async () => {
     root = await mkdtemp(path.join(tmpdir(), 'tributary-web-'));
     await writeFile(path.join(root, 'index.html'), '<html><head><title>x</title></head><body></body></html>');
