@@ -33,6 +33,7 @@ needs no prose, and a bullet that only restates its check is deleted.
 | No private term in the tree or the staged content | `make check-private-terms` (in `make verify`), `scripts/check-private-terms.sh --message` |
 | No private term in history, checked before a first push | `make private-terms-history` (manual audit, never a gate) |
 | A deployment file carries no host-specific value and no private key | `scripts/check-deploy-hosts.py --selftest` (`make lint-deploy-hosts`, in `make verify` and `make verify-fast`) |
+| A deployment file names no hosting provider, host address or operator account | `scripts/check-deploy-hosts.py` against `.private/deploy-denylist.txt` (same target; a missing list reports that it skipped) |
 | No corpus vocabulary in code or fixtures | `make fixture-terms` |
 | The built web bundle carries no product name, so a deployment cannot be traced to this repository | `scripts/check-web-bundle.sh` (`make lint-web-bundle`, after `web-build`) |
 | Ingress limits admit a person and refuse a flood, with no host or key in the file | `scripts/test-nginx-limits.sh` (`make lint-deploy`) |

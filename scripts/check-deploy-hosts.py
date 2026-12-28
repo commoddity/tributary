@@ -29,13 +29,20 @@ ROOT = pathlib.Path(".")
 
 SCOPE_DIRS = [
     pathlib.Path("docker/deploy"),
+    pathlib.Path("docker/compose"),
     pathlib.Path("docs/src/content/docs/self-hosting"),
+    pathlib.Path("scripts"),
 ]
 SCOPE_FILES = [
     pathlib.Path(".env.example"),
     pathlib.Path("planning/v0-beta/intents/F08.md"),
 ]
 SCOPE_GLOBS = ["*.env.example", ".env.*.example"]
+
+DENYLIST_FILE = pathlib.Path(".private/deploy-denylist.txt")
+
+# This file's own selftest holds a synthetic key header, so it is never scanned.
+SELF = pathlib.Path(__file__).resolve().relative_to(pathlib.Path.cwd().resolve()) if pathlib.Path(__file__).resolve().is_relative_to(pathlib.Path.cwd().resolve()) else pathlib.Path("scripts/check-deploy-hosts.py")
 
 DOCUMENTATION_DOMAINS = (
     "example.com",
@@ -48,6 +55,8 @@ PRIVATE_RANGES = (
     ipaddress.ip_network("172.16.0.0/12"),
     ipaddress.ip_network("192.168.0.0/16"),
 )
+# Docker's own bridge range: an address here is a local mapping, not a remote host.
+DOCKER_BRIDGE_RANGE = ipaddress.ip_network("172.16.0.0/12")
 DOCUMENTATION_ADDRESSES = (
     ipaddress.ip_network("192.0.2.0/24"),
     ipaddress.ip_network("198.51.100.0/24"),
@@ -59,8 +68,10 @@ THIRD_PARTY_HOSTS = frozenset(
         "github.com",
         "objects.githubusercontent.com",
         "api.deepinfra.com",
+        "deepinfra.com",
         "api.voyageai.com",
         "api.deepseek.com",
+        "platform.deepseek.com",
     }
 )
 LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "0.0.0.0", "host.docker.internal"})
@@ -105,6 +116,19 @@ def allowed(host: str) -> bool:
         return True
     if host in LOOPBACK_HOSTS or host in THIRD_PARTY_HOSTS:
         return True
+    # A Compose bridge address is this deployment's own network, not a host it
+    # reaches. Docker allocates project networks inside 172.16.0.0/12, so an
+    # address there is a local mapping (`extra_hosts`) rather than a public host.
+    try:
+        if ipaddress.ip_address(host) in DOCKER_BRIDGE_RANGE:
+            return True
+    except ValueError:
+        pass
+    # `host.example.test}` inside a `${VAR:-default}` expansion: strip the shell
+    # brace so the placeholder domain is recognised rather than refused.
+    host = host.rstrip("}")
+    if not host:
+        return True
     if "/" in host:
         try:
             network = ipaddress.ip_network(host, strict=False)
@@ -140,13 +164,17 @@ def scoped_files() -> list[pathlib.Path]:
     files: list[pathlib.Path] = []
     for directory in SCOPE_DIRS:
         if directory.is_dir():
-            files.extend(p for p in directory.rglob("*") if p.is_file())
+            files.extend(
+                p
+                for p in directory.rglob("*")
+                if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc"
+            )
     for path in SCOPE_FILES:
         if path.is_file():
             files.append(path)
     for pattern in SCOPE_GLOBS:
         files.extend(p for p in ROOT.rglob(pattern) if p.is_file())
-    return sorted({p for p in files if not key_file(p)})
+    return sorted({p for p in files if not key_file(p) and p != SELF})
 
 
 def check_files(files: list[pathlib.Path]) -> list[str]:
@@ -173,6 +201,41 @@ def tracked_key_files() -> list[str]:
     except (OSError, subprocess.CalledProcessError):
         return []
     return [name for name in listing.splitlines() if key_file(pathlib.Path(name))]
+
+
+def denylist_terms() -> list[str]:
+    """Read the operator's private denylist: one case-insensitive string per line.
+
+    The list lives outside version control, like the private-term list. A missing
+    file means a fresh clone or CI, where the check prints a notice and skips this
+    half rather than failing on a list it cannot see.
+    """
+    try:
+        text = DENYLIST_FILE.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    return [
+        line.strip()
+        for line in text.splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+
+
+def denied_findings(files: list[pathlib.Path], terms: list[str]) -> list[str]:
+    problems: list[str] = []
+    for path in files:
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        lowered = text.lower()
+        for term in terms:
+            if term.lower() in lowered:
+                problems.append(
+                    f"{path}: names a private deployment identifier (matches the denylist)"
+                )
+                break
+    return problems
 
 
 def selftest() -> int:
@@ -221,10 +284,28 @@ def selftest() -> int:
     if not KEY_HEADER.search("-----BEGIN OPENSSH PRIVATE KEY-----"):
         print("check-deploy-hosts: selftest key-header case failed", file=sys.stderr)
         failed += 1
+    denylist_cases = [
+        ("a denylisted provider name", "provider: acme-hosting.example\n", ["acme-hosting"], 1),
+        ("a denylisted name in any case", "Provider: ACME-Hosting\n", ["acme-hosting"], 1),
+        ("a denylisted ip fragment", "upstream 203.0.114.9\n", ["203.0.114.9"], 1),
+        ("a clean file", "provider: a place\n", ["acme-hosting"], 0),
+        ("an empty denylist", "provider: acme-hosting.example\n", [], 0),
+        ("a commented denylist entry", "provider: acme-hosting.example\n", ["# acme-hosting"], 0),
+    ]
+    scratch = pathlib.Path(".check-deploy-hosts-selftest.tmp")
+    for label, body, terms, want in denylist_cases:
+        scratch.write_text(body, encoding="utf-8")
+        try:
+            got = len(denied_findings([scratch], terms))
+        finally:
+            scratch.unlink(missing_ok=True)
+        if got != want:
+            print(f"check-deploy-hosts: selftest denylist case failed: {label}", file=sys.stderr)
+            failed += 1
     if failed:
         print(f"check-deploy-hosts: selftest failed on {failed} case(s)", file=sys.stderr)
         return 1
-    print(f"check-deploy-hosts: selftest clean ({len(accepted) + len(rejected) + 5} cases)")
+    print(f"check-deploy-hosts: selftest clean ({len(accepted) + len(rejected) + 11} cases)")
     return 0
 
 
@@ -234,6 +315,9 @@ def main(argv: list[str]) -> int:
     files = scoped_files()
     problems = check_files(files)
     problems.extend(f"{name}: a tracked file may not be a private key" for name in tracked_key_files())
+    terms = denylist_terms()
+    if terms:
+        problems.extend(denied_findings(files, terms))
     if problems:
         for problem in problems:
             print(f"check-deploy-hosts: {problem}", file=sys.stderr)
@@ -241,6 +325,8 @@ def main(argv: list[str]) -> int:
     if not files:
         print("check-deploy-hosts: no deployment files yet; skipping")
         return 0
+    if not terms:
+        print(f"check-deploy-hosts: denylist not found ({DENYLIST_FILE}); host check only")
     print(f"check-deploy-hosts: clean ({len(files)} file(s))")
     return 0
 
