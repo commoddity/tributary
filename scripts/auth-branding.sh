@@ -157,6 +157,9 @@ if site_name.strip():
         print("auth-branding: tenant renamed to " + site_name.strip())
 
 desired_theme = dict(doc.get("theme", {}))
+widget = dict(desired_theme.get("widget") or {})
+widget["logo_url"] = ASSETS["logo_url"]
+desired_theme["widget"] = widget
 status, current_theme = call("GET", "/api/v2/branding/themes/default", token=token)
 if status not in (200, 404):
     fail("reading the default theme", status, current_theme)
