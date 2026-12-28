@@ -1,6 +1,6 @@
 # T107 — Measure an uncensored hop under a cost cap
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F14
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T105
@@ -26,6 +26,7 @@ compares it against `glm-5.3-flash-uncensored` and chooses the hop.
 | 2026-12-27 | created | — | Pending | stub from the confirmed F14 intent | |
 | 2026-12-28 | amended | Pending | Pending | names the catalogue id; key already set; comparison moved to T125 | |
 | 2026-12-28 | measured | Pending | InProgress | live run under a $5 cap, $0.068 spent; bar met; ledger token-split defect recorded | |
+| 2026-12-28 | completed | InProgress | Done | ledger split fixed and tested; `make verify-all` green; INDEX ✅ | |
 
 ## Requirements
 
@@ -66,6 +67,16 @@ compares it against `glm-5.3-flash-uncensored` and chooses the hop.
 - Do not put the hop on `tributary.template.yaml` in this task. That
   belongs to T108 after the bar is met.
 - Follow `private-material.mdc` and `evals.mdc`.
+
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S1 | V0B F14 T107 S1 Record the uncensored hop measurement and the ledger gap. | e20a7b16 |
+| S2 | V0B F14 T107 S2 Write a research step's ledger rows with their token split. | 07520234 |
+| S3 | V0B F14 T107 S3 Plan the provider-neutral layer and the three-way comparison. | 5327da79 |
+| S4 | V0B F14 T107 S4 Plan the admin balance and weekly usage view. | fbd26073 |
+| S5 | V0B F14 T107 S5 Record close-out for the uncensored hop measurement. | — |
 
 ## Measurement (2026-12-28)
 
@@ -126,3 +137,29 @@ ledger write.
 This is recorded rather than fixed here, because fixing it changes the finish
 transaction and belongs in its own slice. It is a **precondition for T110**, whose
 success criteria require provider/model mix and a token split.
+
+## Learnings
+
+Nothing to capture beyond what is already encoded. The measurement itself was
+straightforward; the finding was in what it exposed.
+
+**A measurement is worth running before the code that depends on it.** T107's live
+run showed the hop works, but it also showed that every research ledger row had zero
+tokens and an empty provider, because `FinishResearchJob` recorded one aggregated
+`SpendDelta` rather than the step's calls. T106 had already shipped `cost_breakdown`
+on the assumption those rows carried a split. The fix landed here as S2, and it is a
+precondition for T110's per-provider view.
+
+**The router bills whichever upstream answers.** OpenUncensored served the measured
+run from its cheapest provider, so the committed price row is the cheapest provider
+meeting the router's speed floor rather than a fixed rate.
+
+## Manual test
+
+1. `curl -s https://api.openuncensored.com/v1/credits -H "Authorization: Bearer $OU_KEY"`
+   Success: JSON with `remaining_usd`.
+2. Re-run the measurement on one question:
+   `tributary-cli eval run --config <uncensored config> --baselines research --only reform-or-rupture --max-cost 0.50`
+   Success: a report with `[n]` markers, and `research_reports.sources` non-empty.
+3. Query the ledger for that job. Success: rows with a non-empty `provider`, `model`
+   and non-zero `input_tokens`, not the single zero-token row this task fixed.
