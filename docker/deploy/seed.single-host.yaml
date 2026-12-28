@@ -49,7 +49,7 @@ tenants:
       - client_id: tributary-web
         name: Research Web
         app_type: regular_web
-        client_secret: aad5d06f41fb8f133e426362eb064f885bd2057068fa6164
+        client_secret: replace-with-a-generated-secret
         token_endpoint_auth_method: client_secret_post
         grant_types: [authorization_code, refresh_token]
         callbacks:
@@ -65,14 +65,14 @@ tenants:
       - client_id: tributary-admin
         name: Research Admin
         app_type: non_interactive
-        client_secret: 757b233c1ec1b5bc31b1a195c8ef012bc729b09a4310a5d0
+        client_secret: replace-with-a-generated-secret
         token_endpoint_auth_method: client_secret_post
         grant_types: [client_credentials]
 
       - client_id: tributary-ingest
         name: Research Ingest
         app_type: non_interactive
-        client_secret: d0a27ae39a717dfba9642a623f1c1090d3d09a013bacebf6
+        client_secret: replace-with-a-generated-secret
         token_endpoint_auth_method: client_secret_post
         grant_types: [client_credentials]
 
