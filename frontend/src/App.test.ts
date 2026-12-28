@@ -307,6 +307,9 @@ describe('App', () => {
     expect(assign).toHaveBeenCalledWith(expect.stringContaining('/v1/auth/login?return_to='))
     expect(wrapper.text()).not.toContain('START A NEW RESEARCH SESSION')
     expect(wrapper.find('textarea[name="message"]').exists()).toBe(false)
+    expect(wrapper.find('.start-splash-bar').exists()).toBe(true)
+    expect(wrapper.find('img').attributes('src')).toBe('/v1/branding/logo?variant=full')
+    expect(wrapper.text()).toContain('Taking you to sign in')
     wrapper.unmount()
   })
 
@@ -356,6 +359,9 @@ describe('App', () => {
     const wrapper = await mountFresh('/', false)
 
     expect(wrapper.find('[role="status"]').exists()).toBe(true)
+    expect(wrapper.find('img').attributes('src')).toBe('/v1/branding/logo?variant=full')
+    expect(wrapper.find('.start-splash-bar').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Loading')
     expect(wrapper.text()).not.toContain('Loading…')
 
     await flushPromises()

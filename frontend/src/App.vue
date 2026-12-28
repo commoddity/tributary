@@ -174,7 +174,10 @@ async function signOut() {
   <div class="flex h-dvh flex-col">
     <DesktopOnlyNotice v-if="view === 'desktop-only'" />
 
-    <StartSplash v-else-if="view === 'loading'" />
+    <StartSplash
+      v-else-if="view === 'loading' || view === 'redirect'"
+      :stage="view === 'redirect' ? 'Taking you to sign in' : 'Loading'"
+    />
 
     <main v-else-if="view === 'unconfigured'" class="mx-auto max-w-md px-4 py-16 text-sm" role="status">
       <p class="font-medium">Sign-in is not configured.</p>
@@ -209,10 +212,6 @@ async function signOut() {
         <template v-else>when the limit resets</template>.
       </p>
     </main>
-
-    <p v-else-if="view === 'redirect'" class="text-muted-foreground px-3 py-6 text-sm" role="status">
-      Taking you to sign in…
-    </p>
 
     <template v-else-if="view === 'app'">
       <ChatRuntimeBanner :runtime="chatRuntime" :load-error="runtimeError" />
