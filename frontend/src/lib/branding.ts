@@ -23,10 +23,6 @@ export const branding = ref<BrandingUrls>({
 	bundled: true,
 })
 
-/** brandingSettled reports whether the instance's own mark has been resolved, so
- *  a screen can wait for it rather than flashing the bundled one first. */
-export const brandingSettled = ref(false)
-
 export const site = ref<SiteMeta>({
 	name: defaultSiteName,
 	description: 'Search a corpus and ask questions with cited answers.',
@@ -46,7 +42,6 @@ export async function loadBranding(fetchImpl: typeof fetch = fetch): Promise<Bra
 	revokeBrandingUrls()
 	const [full, icon] = await Promise.all([readLogo(fetchImpl, 'full'), readLogo(fetchImpl, 'icon')])
 	void loadSiteMeta(fetchImpl)
-	brandingSettled.value = true
 	if (!full || !icon) {
 		branding.value = { full: bundledFull, icon: bundledIcon, bundled: true }
 		return branding.value
