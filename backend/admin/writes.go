@@ -116,7 +116,7 @@ func (h *writeHandler) inviteUser(w http.ResponseWriter, r *http.Request) {
 	}
 	label := ""
 	if body.Key != "" {
-		if valid, message := h.validKey(body.Key); !valid {
+		if valid, message := h.validKey(defaultKeyProvider, body.Key); !valid {
 			writeError(w, http.StatusBadRequest, "invalid_key", message)
 			return
 		}
@@ -135,7 +135,7 @@ func (h *writeHandler) inviteUser(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, "set_roles", "invite user", err)
 		return
 	}
-	if body.Key != "" && !h.storeProviderKey(w, r, id, label, body.Key) {
+	if body.Key != "" && !h.storeProviderKey(w, r, id, defaultKeyProvider, label, body.Key) {
 		return
 	}
 	ticket, err := h.deps.Writer.PasswordChangeTicket(r.Context(), id, h.deps.ResultURL)

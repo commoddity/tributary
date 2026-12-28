@@ -22,10 +22,11 @@ type ProviderKeyMeta struct {
 // it before the store serves requests.
 func (s *Store) UseKeyring(k *keyspkg.Keyring) { s.keyring = k }
 
-// SetProviderKey validates rawKey as a DeepSeek key, seals it and stores it as
-// the subject's active key, replacing any existing one.
+// SetProviderKey seals rawKey and stores it as the subject's key for provider,
+// replacing any existing one. Validation is the caller's job, because only it
+// knows the provider's kind.
 func (s *Store) SetProviderKey(ctx context.Context, subject, provider, label, rawKey string) (ProviderKeyMeta, error) {
-	if err := keyspkg.ValidateDeepSeekKey(rawKey); err != nil {
+	if err := keyspkg.ValidateKey(provider, rawKey); err != nil {
 		return ProviderKeyMeta{}, err
 	}
 	if s.keyring == nil {
