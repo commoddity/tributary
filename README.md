@@ -101,7 +101,8 @@ cd tributary
 make verify
 ```
 
-To run the API against your own ParadeDB:
+The web app is a separate Vite dev server on `http://127.0.0.1:5173/`; the API
+serves no UI. To run the API against your own ParadeDB:
 
 ```bash
 cp tributary.template.yaml tributary.yaml

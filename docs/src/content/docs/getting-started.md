@@ -40,13 +40,13 @@ TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/test_evals?sslm
 
 ## The web app
 
-The browser UI is a separate Vite app. `make web-build` builds it; it is not copied into the Go binary.
+The browser UI is a separate Vite app. `make web-build` builds it; it is not copied into the Go binary. The dev server listens on `http://127.0.0.1:5173/` and proxies `/v1` to the API.
 
 ```bash
-cd frontend && yarn install --immutable && yarn dev
+cd frontend && yarn install --immutable && yarn dev   # http://127.0.0.1:5173/
 ```
 
-Press **Sign in** and authenticate at the auth server; the app keeps the access token in memory and asks the same question path as before. If it says "Sign-in is not configured", set the `web_auth` keys from the [auth](/tributary/self-hosting/auth/) page. Earlier threads appear in the Conversations sidebar, toggled from the floating left capsule. A book or article citation opens the source pane on that passage. See [display policy](/tributary/concepts/display-policy/). The [web app](/tributary/concepts/web-app/) page describes chat, the source pane, and playback.
+Press **Sign in** and authenticate at the auth server; the app keeps the access token in memory and asks the same question path as before. If it says "Sign-in is not configured", set the `web_auth` keys from the [auth](/tributary/self-hosting/auth/) page. Earlier threads appear in the Conversations sidebar, toggled from the floating left capsule. A book or article citation opens the source pane on that passage, and `/read/{document_id}` opens the same reader as a full page. See [display policy](/tributary/concepts/display-policy/). The [web app](/tributary/concepts/web-app/) page describes chat, the source pane, and playback.
 
 ## Tests
 
