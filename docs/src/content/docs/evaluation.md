@@ -88,30 +88,37 @@ Each question costs two model calls: one answer, one judgement. The cap is check
 
 **A research-arm question is not two calls: it is a whole job, and its cost in the report is what the job actually spent.** One `research` question is planning, harvesting, writing and reviewing, each of which may call a model several times, and the report bills the job's recorded spend (`research_jobs.spend_usd`) plus its judge calls rather than adding a per-job budget stand-in. Every call is also priced at the sheet in force when it ran, so a run across a peak window no longer over-reports at the peak rate. The cap stops on that billed spend.
 
-## The database an eval reads
+## The database and question set an eval reads
 
-An eval needs a **populated** corpus. The targets take the database from a
-gitignored `.env.evals` at the repository root, never from a tracked file, so a
-real host and database name never enter the repository:
+An eval needs two pieces of operator material, and both live in a gitignored
+`.env.evals` at the repository root, never in a tracked file:
 
 ```bash
 cp .env.evals.example .env.evals
-# then set EVAL_DB_URL to a database holding a real corpus
+# then set EVAL_DB_URL and EVAL_SET
 ```
+
+| Key | Holds |
+| --- | --- |
+| `EVAL_DB_URL` | A database holding a real, populated corpus |
+| `EVAL_SET` | A question set whose gold documents exist in that database |
 
 Every `make eval-*` target sources that file and refuses to start when:
 
 - `.env.evals` is absent,
-- it sets no `EVAL_DB_URL`, or
+- it sets no `EVAL_DB_URL` or no `EVAL_SET`,
+- the question set file does not exist, or
 - the database that URL names holds no documents.
 
-That last refusal is the important one. An eval against an empty or sample-only
-database scores nothing, which reads like a regression and teaches nothing, so
-the target stops before it spends anything.
+There is no committed default for either. The committed
+`backend/evals/sample/questions.yaml` names `sample/...` gold ids, so it scores
+only against the sample corpus; against a real one every question is excluded and
+the run reports `0 scored, N excluded`. That is correct behaviour and the reason
+the set is required rather than defaulted.
 
-Point it at a corpus of its own, not the database a developer is working in: an
-eval writes runs, judgments, usage rows and answer text. A common shape is a copy
-of a real snapshot, refreshed deliberately:
+Point `EVAL_DB_URL` at a corpus of its own, not the database a developer is
+working in: an eval writes runs, judgments, usage rows and answer text. A common
+shape is a copy of a real restore, refreshed deliberately:
 
 ```bash
 docker exec tributary-dev-db-1 pg_dump -U tributary -Fc tributary > /tmp/corpus.dump
@@ -121,11 +128,9 @@ docker exec -i tributary-dev-db-1 pg_restore -U tributary -d eval_corpus \
   --no-owner --no-privileges < /tmp/corpus.dump
 ```
 
-The question set must match that corpus. The committed set
-(`backend/evals/sample/questions.yaml`) names `sample/...` gold ids, so against a
-real snapshot every question is excluded and the run reports `0 scored, N
-excluded`. That is correct behaviour, and it means a real measurement needs a
-question set whose gold ids exist in the database.
+To measure the public sample corpus instead, load it into a database of its own
+with `tributary-cli push samples/` and point `EVAL_DB_URL` there; that is the run
+the numbers below come from.
 
 The command needs a database, an embedding provider and a chat provider. It runs the same search pipeline as `tributary serve`, constructed by the same code, so a run cannot measure a system nobody runs.
 

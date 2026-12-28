@@ -23,7 +23,7 @@ GOARCH_LIST ?= amd64 arm64
 
 .PHONY: help lint lint-comments lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live lint-release lint-web-bundle vet fmt test test-integration test-e2e web-test web-lint web-typecheck build build-binary build-all web-build verify verify-fast verify-all clean \
 	install-hooks docs samples-push check-private-terms private-terms-history sqlc sqlc-generate sqlc-check erd erd-check \
-	eval-load eval-ingest eval-ingest-stored eval-retrieval eval-run eval-regression eval-floor eval-floor-gap
+	eval-ingest eval-ingest-stored eval-retrieval eval-run eval-regression eval-floor eval-floor-gap
 
 help:
 	@echo "Targets:"
@@ -53,7 +53,6 @@ help:
 	@echo "  make sqlc               - regenerate backend/database/sqlc and the schema ERD"
 	@echo "  make erd                - regenerate the Mermaid ERD on the docs schema page"
 	@echo "  make samples-push       - push the public-domain sample corpus to a running server"
-	@echo "  make eval-load          - push samples/ into EVAL_DB (never the development database)"
 	@echo "  make eval-retrieval     - score retrieval against EVAL_DB; no model call"
 	@echo "  make eval-run           - score answers and judgments; paid, needs MAX_COST"
 	@echo "  make eval-regression    - operator-started regression pass; paid, needs MAX_COST"
@@ -283,10 +282,14 @@ EVAL_DB_URL ?= postgres://$(DB_USER):$(DB_USER)@127.0.0.1:5432/$(EVAL_DB)?sslmod
 # .env.evals at the root, never in this file. Every eval target sources it, and
 # refuses when it is absent or when the corpus it names is empty.
 ENV_EVALS ?= .env.evals
-# Absolute, because GO carries `-C backend`: a repo-root path resolves to
-# backend/backend/..., and evals.OutputDir refuses a relative out path that does
-# not contain backend/evals/out.
-EVAL_SET ?= $(CURDIR)/backend/evals/sample/questions.yaml
+# The question set is operator material too: it names the gold documents in the
+# database being measured, so it lives in .env.evals with the URL. There is no
+# committed default, because the committed sample set would score 0 of N against
+# any real corpus. The .env.evals value may be relative to the repo root.
+EVAL_SET ?=
+# EVAL_SET_ABS resolves a relative EVAL_SET against the repository root, because
+# the CLI runs with `go -C backend` and would otherwise resolve it inside backend/.
+EVAL_SET_ABS = $$(case "$$EVAL_SET" in /*) echo "$$EVAL_SET" ;; *) echo "$(CURDIR)/$$EVAL_SET" ;; esac)
 EVAL_OUT ?= $(CURDIR)/backend/evals/out
 EVAL_CONTROLS ?= .private/evals/controls/baseline-set
 FLOOR_FILE ?= backend/evals/floor.yaml
@@ -311,26 +314,16 @@ define require_eval_corpus
 	@set -a; . './$(ENV_EVALS)'; set +a; \
 	test -n "$${EVAL_DB_URL:-}" \
 		|| { echo "$(1): $(ENV_EVALS) sets no EVAL_DB_URL" >&2; exit 1; }; \
+	test -n "$${EVAL_SET:-}" \
+		|| { echo "$(1): $(ENV_EVALS) sets no EVAL_SET; it must name a question set whose gold documents exist in that database" >&2; exit 1; }; \
+	setfile="$$EVAL_SET"; case "$$setfile" in /*) ;; *) setfile="$(CURDIR)/$$setfile" ;; esac; \
+	test -f "$$setfile" \
+		|| { echo "$(1): no question set at $$setfile" >&2; exit 1; }; \
 	count=$$(psql "$$EVAL_DB_URL" -tAc "SELECT count(*) FROM documents" 2>/dev/null || echo ""); \
 	case "$$count" in \
 		''|0) echo "$(1): $$EVAL_DB_URL holds no documents; point EVAL_DB_URL at a populated corpus" >&2; exit 1 ;; \
 	esac
 endef
-
-# eval-load puts the committed sample corpus into EVAL_DB, never into development.
-eval-load:
-	@set -a; . './$(ENV_EVALS)' 2>/dev/null || true; set +a; \
-	case "$${EVAL_DB_URL:-}" in *"/$(DEV_DB)?"*|*"/$(DEV_DB)") \
-		echo "refusing to load the sample corpus into the development database '$(DEV_DB)'" >&2; \
-		echo "point EVAL_DB_URL in $(ENV_EVALS) at a database of its own" >&2; exit 1 ;; esac
-	$(call require_eval_corpus,eval-load)
-	@set -a; . './$(ENV_EVALS)'; set +a; \
-	if [ -z "$${TRIBUTARY_AUTH__PUSH_TOKEN:-}" ]; then \
-		echo "eval-load: export TRIBUTARY_AUTH__PUSH_TOKEN (an access token with ingest:write)" >&2; \
-		exit 1; \
-	fi
-	@echo "loading samples/ into $$EVAL_DB_URL"
-	@TRIBUTARY_DB__URL="$$EVAL_DB_URL" $(GO) run $(CLI_PKG) push samples/
 
 # eval-ingest surveys the extraction shape of a manifest of local EPUBs with no
 # model, database or network. The manifest is operator material; point
@@ -359,7 +352,7 @@ eval-retrieval:
 	@set -a; [ -f '$(ENV_LOCAL)' ] && . './$(ENV_LOCAL)'; . './$(ENV_EVALS)'; set +a; \
 	TRIBUTARY_DB__URL="$$EVAL_DB_URL" \
 		$(GO) run $(CLI_PKG) eval run --config $(EVAL_CONFIG) \
-		--set $(EVAL_SET) --retrieval-only --out $(EVAL_OUT)
+		--set "$(EVAL_SET_ABS)" --retrieval-only --out $(EVAL_OUT)
 
 # eval-floor compares a stored label against the floor record. Paths are absolute
 # because GO runs with -C backend. The controls are operator material, so a fresh
@@ -405,7 +398,7 @@ eval-regression:
 	$(call require_eval_corpus,eval-regression)
 	@set -a; [ -f '$(ENV_LOCAL)' ] && . './$(ENV_LOCAL)'; . './$(ENV_EVALS)'; set +a; \
 	TRIBUTARY_DB__URL="$$EVAL_DB_URL" $(GO) run $(CLI_PKG) eval regression --config $(EVAL_CONFIG) \
-		--set $(EVAL_SET) --max-cost $(MAX_COST) --baselines $(BASELINES) --out $(EVAL_OUT)
+		--set "$(EVAL_SET_ABS)" --max-cost $(MAX_COST) --baselines $(BASELINES) --out $(EVAL_OUT)
 
 # eval-run scores answers and judgments against EVAL_DB. It is a paid run, so it
 # takes an explicit cap and no default: a target that silently spent money would
@@ -421,7 +414,7 @@ eval-run:
 	$(call require_eval_corpus,eval-run)
 	@set -a; [ -f '$(ENV_LOCAL)' ] && . './$(ENV_LOCAL)'; . './$(ENV_EVALS)'; set +a; \
 	TRIBUTARY_DB__URL="$$EVAL_DB_URL" $(GO) run $(CLI_PKG) eval run --config $(EVAL_CONFIG) \
-		--set $(EVAL_SET) --max-cost $(MAX_COST) --baselines $(BASELINES) --out $(EVAL_OUT)
+		--set "$(EVAL_SET_ABS)" --max-cost $(MAX_COST) --baselines $(BASELINES) --out $(EVAL_OUT)
 
 samples-push:
 	@if [ -z "$${TRIBUTARY_AUTH__PUSH_TOKEN:-}" ]; then \
