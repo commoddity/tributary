@@ -1,6 +1,6 @@
 # T106 — Record corrected research cost on jobs, debug dumps and eval reports
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F14
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T105
@@ -27,24 +27,25 @@ appear as a separate operator line when those calls are priced.
 | 2026-12-27 | created | — | Pending | stub from the confirmed F14 intent | |
 | 2026-12-28 | planned | Pending | Planned | execution plan; per-job ledger read and guarded `totalCost()` recorded as binding choices | |
 | 2026-12-28 | started | Planned | InProgress | executing the plan | |
+| 2026-12-28 | completed | InProgress | Done | `make verify-all` green; four pre-existing corpus test failures scoped and fixed; DoD applied; INDEX ✅ | |
 
 ## Requirements
 
-- [ ] Debug bundle jobs carry corrected `spend_usd` plus the token split
+- [x] Debug bundle jobs carry corrected `spend_usd` plus the token split
       (uncached input, cached input, output, reasoning) and rewrite/review
       counts. Per-stage cost is present when the job wrote a trace.
-- [ ] A simple-retrieval bundle with a null trace still reports the job
+- [x] A simple-retrieval bundle with a null trace still reports the job
       turn cost from the ledger.
-- [ ] Eval `report.json` `total_cost_usd` and the markdown `Cost:` line
+- [x] Eval `report.json` `total_cost_usd` and the markdown `Cost:` line
       equal the sum of recorded research and judge bills. A research-quality
       comparison report prints that same figure, not `$0.0000`.
-- [ ] Status-line and other utility calls that spend money are included in
+- [x] Status-line and other utility calls that spend money are included in
       the job or user bill, or the dump names them as an excluded operator
       line. The chosen path is recorded in this task's close-out.
-- [ ] When embedding or rerank calls are priced, the dump and eval report
+- [x] When embedding or rerank calls are priced, the dump and eval report
       show them as an operator line that does not enter the user monthly
       cap.
-- [ ] Tests cover a traced literature-review job, a simple-retrieval job
+- [x] Tests cover a traced literature-review job, a simple-retrieval job
       with a null trace, and an eval report whose printed cost matches the
       recorded spend.
 
@@ -70,7 +71,8 @@ appear as a separate operator line when those calls are priced.
 | S3 | V0B F14 T106 S3 Scope the corpus integration tests to their own fixtures. | c4135793 |
 | S4 | V0B F14 T106 S4 Carry the job's ledger split into the debug bundle. | a241ddea |
 | S5 | V0B F14 T106 S5 Record that the model comparison is an offline decision run. | f271ab21 |
-| S6 | V0B F14 T106 S6 Document the corrected report and bundle cost. | — |
+| S6 | V0B F14 T106 S6 Document the corrected report and bundle cost. | 2ba88d7b |
+| S7 | V0B F14 T106 S7 Record close-out for the report and bundle cost. | — |
 
 ## Execution plan (filled by /task-1-plan)
 
@@ -216,3 +218,37 @@ Invariants:
 - The uncensored hop and its price row (T107/T108).
 - The admin per-user view (T110).
 - A live remeasure of any method (T111).
+
+## Learnings
+
+Nothing to capture beyond the dialectic refinement — the notable finding was not in
+T106's code but in the tests it had to run.
+
+`make verify-all` was red before this task touched anything. Four integration tests
+(`TestFacetWorksCapsTheCatalogue`, `TestFacetWorksKeepsAWorkWithNoSummary`,
+`TestAWorkIsFoundByAuthorAndSubjectNotOnlyTitle`, `TestASubjectMatchingTwiceIsListedOnce`)
+pass on an empty database and fail on the restored corpus, because they seed a few
+documents and then assert those appear in a sampled catalogue drawn from 12,590. A
+fifth, `TestCorpusFingerprintTracksTheCorpus`, compared a fixed 2026-01 timestamp
+against the corpus's newest row, so an edit never changed the fingerprint. All five
+are now scoped to the test's own provider or its own timestamp; `database.mdc` gained
+the sampled-read and fixed-timestamp shapes.
+
+That matters beyond this feature: `make verify-all` is the gate a pull request needs,
+and it was unpassable on a restored corpus before today. Any later feature would have
+hit it.
+
+## Manual test
+
+1. `cd backend && go test ./evals/ -run 'TestAComparisonReport|TestARunnerReport' -v`
+   Success: a comparison report's markdown prints `Cost: $0.5000`, not `$0.0000`, and
+   a runner report keeps its own total.
+2. `cd backend && go test ./research/ -run 'TestABundle|TestASimpleRetrievalBundle|TestAnUnpricedOperatorLine' -v`
+   Success: `cost_breakdown` carries the token split, a null-trace job still reports
+   its turn cost, and the operator line is absent when nothing is priced.
+3. `make test-integration` against the running dev stack.
+   Success: every package green, including `TestUsageByJobListsThatJobsRowsOnly` and
+   the five corpus tests that failed before this task.
+4. On the local stack, open a finished research turn and download its DEBUG bundle.
+   Success: `jobs[].cost_breakdown` shows `total_usd` equal to `spend_usd` and
+   non-zero `input_tokens`/`output_tokens`.
