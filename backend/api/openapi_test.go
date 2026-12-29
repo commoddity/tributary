@@ -81,7 +81,7 @@ func TestRoutesMatchSpec(t *testing.T) {
 		runtime := api.RuntimeDeps{}
 		chat := api.ClarifyDeps{Store: &store.Store{}, Policy: policy.Settings{FullText: policy.All, QuoteWords: 60}}
 		mcpOpts := mcp.Options{Keep: 12, Name: "tributary", Instructions: "instructions"}
-		adminRead := admin.Deps{Directory: adminFakeDirectory{}, Usage: adminFakeUsage{}}
+		adminRead := admin.Deps{Directory: adminFakeDirectory{}, Usage: adminFakeUsage{}, Pricing: adminFakePricing{}}
 		adminWrite := admin.WriteDeps{Writer: adminFakeWriter{}, Overrides: nil, Settings: adminFakeSettings{}}
 		session, err := websession.NewHandlers(websession.HandlerConfig{
 			Client: mustClient(t), Store: websession.New(websession.Settings{}),
@@ -134,6 +134,15 @@ func (adminFakeUsage) OutstandingReservationsBySubject(context.Context, time.Tim
 }
 func (adminFakeUsage) Settings(context.Context) (admin.UsageSettings, error) {
 	return admin.UsageSettings{}, nil
+}
+
+type adminFakePricing struct{}
+
+func (adminFakePricing) MonthPricing(context.Context, time.Time) ([]store.UserPricing, error) {
+	return nil, nil
+}
+func (adminFakePricing) MonthJobsForSubject(context.Context, string, time.Time) ([]store.JobPricing, error) {
+	return nil, nil
 }
 
 type adminFakeWriter struct{}
