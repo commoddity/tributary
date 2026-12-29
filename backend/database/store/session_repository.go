@@ -29,6 +29,7 @@ func (r SessionRepository) GetSession(ctx context.Context, id string) (websessio
 		AccessTokenExpiresAt: rec.AccessTokenExpiresAt,
 		RefreshToken:         rec.RefreshToken,
 		CreatedAt:            rec.CreatedAt,
+		IDToken:              rec.IDToken,
 	}, nil
 }
 
@@ -41,6 +42,7 @@ func (r SessionRepository) SaveSession(ctx context.Context, s websession.StoredS
 		AccessTokenExpiresAt: s.AccessTokenExpiresAt,
 		RefreshToken:         s.RefreshToken,
 		CreatedAt:            s.CreatedAt,
+		IDToken:              s.IDToken,
 	})
 }
 

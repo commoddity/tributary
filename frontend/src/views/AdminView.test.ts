@@ -242,6 +242,27 @@ describe('AdminView', () => {
     expect(wrapper.find('[data-testid="admin-nav-users"]').exists()).toBe(false)
   })
 
+  it('keeps sign out at the bottom of the side panel in every mode', async () => {
+    const onSignOut = vi.fn()
+    const wrapper = mountAdmin({ onSignOut, loadVersion: async () => 'v0.7.11' })
+    await flushPromises()
+    const signOut = wrapper.get('[data-testid="settings-sign-out"]')
+    expect(signOut.text()).toBe('Sign out')
+    expect(signOut.classes()).toContain('w-full')
+    const footer = wrapper.get('[data-testid="admin-version"]').element.parentElement
+    expect(footer?.contains(signOut.element)).toBe(true)
+    expect(wrapper.find('[data-testid="settings-user"]').exists()).toBe(false)
+    await signOut.trigger('click')
+    expect(onSignOut).toHaveBeenCalledTimes(1)
+
+    await wrapper.find('[data-testid="mode-settings"]').trigger('click')
+    expect(wrapper.find('[data-testid="settings-sign-out"]').exists()).toBe(true)
+    await wrapper.find('[data-testid="admin-nav-theme"]').trigger('click')
+    expect(wrapper.find('[data-testid="settings-sign-out"]').exists()).toBe(true)
+    await wrapper.find('[data-testid="admin-nav-usage"]').trigger('click')
+    expect(wrapper.find('[data-testid="settings-sign-out"]').exists()).toBe(true)
+  })
+
   it('always renders the version, in both modes', async () => {
     const wrapper = mountAdmin({ loadVersion: async () => 'v0.7.11' })
     await flushPromises()

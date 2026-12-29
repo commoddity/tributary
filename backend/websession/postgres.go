@@ -26,6 +26,7 @@ type StoredSession struct {
 	AccessTokenExpiresAt time.Time
 	RefreshToken         string
 	CreatedAt            time.Time
+	IDToken              string
 }
 
 // PostgresSettings configure a database-backed store. CacheTTL caches a read
@@ -93,6 +94,7 @@ func (s *Postgres) Create(subject string, tokens Tokens) (string, error) {
 		AccessTokenExpiresAt: tokens.ExpiresAt,
 		RefreshToken:         tokens.RefreshToken,
 		CreatedAt:            s.now(),
+		IDToken:              tokens.IDToken,
 	}
 	if err := s.repo.SaveSession(context.Background(), rec); err != nil {
 		return "", err
@@ -113,6 +115,7 @@ func (s *Postgres) Get(id string) (Session, error) {
 		Tokens: Tokens{
 			AccessToken:  rec.AccessToken,
 			RefreshToken: rec.RefreshToken,
+			IDToken:      rec.IDToken,
 			ExpiresAt:    rec.AccessTokenExpiresAt,
 		},
 	}, nil
@@ -158,9 +161,13 @@ func (s *Postgres) AccessToken(ctx context.Context, id string) (string, error) {
 	if fresh.RefreshToken == "" {
 		fresh.RefreshToken = rec.RefreshToken
 	}
+	if fresh.IDToken == "" {
+		fresh.IDToken = rec.IDToken
+	}
 	rec.AccessToken = fresh.AccessToken
 	rec.AccessTokenExpiresAt = fresh.ExpiresAt
 	rec.RefreshToken = fresh.RefreshToken
+	rec.IDToken = fresh.IDToken
 	if err := s.repo.SaveSession(ctx, rec); err != nil {
 		return "", err
 	}

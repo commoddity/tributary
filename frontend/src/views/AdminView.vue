@@ -601,8 +601,25 @@ onMounted(() => {
           {{ section.label }}
         </Button>
       </nav>
-      <div class="text-muted-foreground mt-auto flex flex-col gap-1 px-2 text-[11px] leading-snug">
-        <p v-if="versionLabel" data-testid="admin-version">{{ versionLabel }}</p>
+      <div class="mt-auto flex flex-col gap-2">
+        <Button
+          v-if="onSignOut"
+          type="button"
+          variant="outline"
+          size="sm"
+          class="w-full"
+          data-testid="settings-sign-out"
+          @click="onSignOut"
+        >
+          Sign out
+        </Button>
+        <p
+          v-if="versionLabel"
+          class="text-muted-foreground px-2 text-[11px] leading-snug"
+          data-testid="admin-version"
+        >
+          {{ versionLabel }}
+        </p>
       </div>
     </aside>
 
@@ -828,17 +845,6 @@ onMounted(() => {
                 <dd class="mt-1" data-testid="settings-role-name">{{ roleLabel }}</dd>
               </div>
             </dl>
-            <Button
-              v-if="onSignOut"
-              type="button"
-              variant="outline"
-              size="sm"
-              class="self-start"
-              data-testid="settings-sign-out"
-              @click="onSignOut"
-            >
-              Sign out
-            </Button>
           </section>
         </div>
 
