@@ -25,6 +25,7 @@ const props = withDefaults(defineProps<{
   conversationId?: string
   subject?: string
   email?: string
+  signedInAt?: string
   permissions?: string[]
   onSignOut?: () => void | Promise<void>
   loadUsage?: () => Promise<UsageMe>
@@ -32,6 +33,7 @@ const props = withDefaults(defineProps<{
   conversationId: '',
   subject: '',
   email: undefined,
+  signedInAt: undefined,
   permissions: () => [],
   onSignOut: undefined,
   loadUsage: undefined,
@@ -74,6 +76,7 @@ async function loadVersion(): Promise<string> {
         :load-version="loadVersion"
         :subject="subject"
         :email="email"
+        :signed-in-at="signedInAt"
         :permissions="permissions"
         :on-sign-out="onSignOut"
         :load-usage="loadUsage"

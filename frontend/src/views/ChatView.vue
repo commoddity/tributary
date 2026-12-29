@@ -49,11 +49,13 @@ import { useChatView } from '@/views/useChatView'
 const props = withDefaults(defineProps<{
   subject?: string
   email?: string
+  signedInAt?: string
   permissions?: string[]
   onSignOut?: () => void | Promise<void>
 }>(), {
   subject: undefined,
   email: undefined,
+  signedInAt: undefined,
   permissions: () => [],
   onSignOut: undefined,
 })
@@ -346,6 +348,7 @@ const exportRailRight = computed(() =>
     :is-admin="isAdmin"
     :subject="subject"
     :email="email"
+    :signed-in-at="signedInAt"
     :permissions="permissions"
     :on-sign-out="onSignOut"
     :left-width="leftWidth"

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 
+import { ShieldCheckIcon } from '@lucide/vue'
+
 import CorpusStatsPanel from '@/components/CorpusStatsPanel.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -34,6 +36,7 @@ const props = defineProps<{
   /** subject and email identify the signed-in reader for the SETTINGS mode. */
   subject?: string
   email?: string
+  signedInAt?: string
   permissions?: string[]
   onSignOut?: () => void | Promise<void>
   /** loadUsage returns the reader's own usage for the SETTINGS mode. */
@@ -138,6 +141,16 @@ const usageError = ref('')
 const identity = computed(() => {
   const mail = (props.email ?? '').trim()
   return mail !== '' ? mail : 'Signed in.'
+})
+const signedInLabel = computed(() => {
+  const raw = (props.signedInAt ?? '').trim()
+  if (raw === '') return ''
+  const at = new Date(raw)
+  if (Number.isNaN(at.getTime())) return ''
+  return at.toLocaleString(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  })
 })
 const roleLabel = computed(() => accountRoleLabel(props.permissions ?? []))
 
@@ -552,12 +565,17 @@ onMounted(() => {
             role="tab"
             :aria-selected="mode === m"
             :data-testid="`mode-${m}`"
-            class="rounded-full px-2.5 py-0.5 text-[11px] font-medium uppercase tracking-[0.08em] transition-colors"
-            :class="mode === m
-              ? 'bg-foreground text-background'
-              : 'text-muted-foreground hover:text-foreground'"
+            class="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium uppercase tracking-[0.08em] transition-colors"
+            :class="m === 'admin'
+              ? (mode === m
+                ? 'bg-blue-500/20 text-blue-600 ring-1 ring-blue-500/60 dark:text-blue-300'
+                : 'text-blue-600/70 hover:bg-blue-500/10 hover:text-blue-600 dark:text-blue-300/70 dark:hover:text-blue-300')
+              : (mode === m
+                ? 'bg-foreground text-background'
+                : 'text-muted-foreground hover:text-foreground')"
             @click="selectMode(m)"
           >
+            <ShieldCheckIcon v-if="m === 'admin'" aria-hidden="true" class="size-3" />
             {{ modeLabel(m) }}
           </button>
         </div>
@@ -789,7 +807,7 @@ onMounted(() => {
           <section class="border-border bg-card flex flex-col gap-3 rounded-xl border p-4">
             <h2 class="text-sm font-semibold">Account</h2>
             <div class="flex items-center justify-between gap-3">
-              <p class="truncate text-sm" data-testid="settings-identity">{{ identity }}</p>
+              <p class="truncate text-sm font-medium" data-testid="settings-identity">{{ identity }}</p>
               <span
                 class="inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-medium"
                 :class="roleLabel === 'Admin'
@@ -798,6 +816,18 @@ onMounted(() => {
                 data-testid="settings-role"
               >{{ roleLabel }}</span>
             </div>
+            <dl class="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2" data-testid="settings-stats">
+              <div class="bg-muted/50 rounded-lg p-3">
+                <dt class="text-muted-foreground">Signed in</dt>
+                <dd class="mt-1" data-testid="settings-signed-in-at">
+                  {{ signedInLabel || 'Not recorded' }}
+                </dd>
+              </div>
+              <div class="bg-muted-foreground/5 rounded-lg p-3">
+                <dt class="text-muted-foreground">Role</dt>
+                <dd class="mt-1" data-testid="settings-role-name">{{ roleLabel }}</dd>
+              </div>
+            </dl>
             <Button
               v-if="onSignOut"
               type="button"

@@ -403,4 +403,5 @@ type WebSession struct {
 	RefreshNonce         []byte
 	RefreshCiphertext    []byte
 	CreatedAt            pgtype.Timestamptz
+	IDToken              string
 }

@@ -45,6 +45,7 @@ type ReaderLocation = {
 const props = withDefaults(defineProps<{
   subject?: string
   email?: string
+  signedInAt?: string
   permissions?: string[]
   onSignOut?: () => void | Promise<void>
   leftCollapsed: boolean
@@ -65,6 +66,7 @@ const props = withDefaults(defineProps<{
 }>(), {
   subject: undefined,
   email: undefined,
+  signedInAt: undefined,
   permissions: () => [],
   onSignOut: undefined,
   conversationId: '',
@@ -457,6 +459,7 @@ onBeforeUnmount(() => {
       :conversation-id="routeConversationId"
       :subject="subject"
       :email="email"
+      :signed-in-at="signedInAt"
       :permissions="permissions"
       :on-sign-out="onSignOut"
       :load-usage="loadOwnUsage"

@@ -194,6 +194,35 @@ describe('AdminView', () => {
     expect(wrapper.text()).not.toMatch(/F0\d/)
   })
 
+  it('shows the signed-in email and when the session started', async () => {
+    const wrapper = mountAdmin({
+      permissions: [],
+      email: 'reader@example.test',
+      signedInAt: '2026-12-29T10:15:00Z',
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="settings-identity"]').text()).toBe('reader@example.test')
+    const signedIn = wrapper.find('[data-testid="settings-signed-in-at"]').text()
+    expect(signedIn).not.toBe('')
+    expect(signedIn).not.toBe('Not recorded')
+    expect(signedIn).toMatch(/2026/)
+  })
+
+  it('says so when the session start was not recorded', async () => {
+    const wrapper = mountAdmin({ permissions: [], email: 'reader@example.test' })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="settings-signed-in-at"]').text()).toBe('Not recorded')
+  })
+
+  it('marks the admin segment with a shield', async () => {
+    const wrapper = mountAdmin()
+    await flushPromises()
+    const admin = wrapper.find('[data-testid="mode-admin"]')
+    expect(admin.find('svg').exists()).toBe(true)
+    expect(admin.classes().some((c) => c.includes('blue'))).toBe(true)
+    expect(wrapper.find('[data-testid="mode-settings"]').find('svg').exists()).toBe(false)
+  })
+
   it('switches modes from the segmented control', async () => {
     const wrapper = mountAdmin()
     await flushPromises()
