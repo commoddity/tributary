@@ -1038,7 +1038,10 @@ func runResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model.
 		}
 		out.Answers = append(out.Answers, ans)
 
-		if bundle, berr := driver.Bundle(ctx, job.ID); berr == nil {
+		bundleCtx, stopBundle := withBundleTimeout(ctx)
+		bundle, berr := driver.Bundle(bundleCtx, job.ID)
+		stopBundle()
+		if berr == nil {
 			d.writeBundle(q.ID, bundle)
 		} else {
 			out.Notes = append(out.Notes, fmt.Sprintf("%s: its debug bundle could not be written: %v", q.ID, berr))
