@@ -22,6 +22,7 @@ func (r *runtime) cmdEval() *cobra.Command {
 			c.Flags().String("only", "", "run only the question with this id")
 			c.Flags().Bool("dry-run", false, "print the plan and estimated cost, then exit")
 			c.Flags().Bool("retrieval-only", false, "score retrieval only")
+			c.Flags().Bool("no-pricing", false, "do not price calls from the rate table")
 			c.Flags().String("baselines", "", "baselines to compare against")
 			c.Flags().String("models", "", "chat models to sweep")
 			c.Flags().String("rerankers", "", "rerankers to sweep")
