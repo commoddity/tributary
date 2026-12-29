@@ -1,6 +1,6 @@
 # T108 — Insert the uncensored hop and remove Llama
 
-**Status**: Planned
+**Status**: InProgress
 **Feature**: F14
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T125
@@ -28,6 +28,7 @@ hop. A refused start must not surface as `plan_invalid`.
 | 2026-12-27 | created | — | Pending | stub from the confirmed F14 intent | |
 | 2026-12-28 | amended | Pending | Pending | Llama removed from the chain; depends on T125's model choice; retry-then-error recorded | |
 | 2026-12-29 | planned | Pending | Planned | two-hop template, hop removal, refusal failover and docs | |
+| 2026-12-29 | started | Planned | InProgress | executing the plan | |
 
 ## Requirements
 
@@ -77,6 +78,13 @@ hop. A refused start must not surface as `plan_invalid`.
 - Peak-all-to-uncensored routing stays out of scope.
 - Resolve the Open section on the subjectless eval/utility key path
   before landing this task, or record the chosen default in the intent.
+
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S1 | V0B F14 T108 S1 Plan the two-hop chain without Llama. | 24578feb |
+| S2 | V0B F14 T108 S2 Fail a refusal over to the uncensored hop. | — |
 
 ## Execution plan (filled by /task-1-plan)
 

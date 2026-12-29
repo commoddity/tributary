@@ -98,36 +98,41 @@ models:
   chat_chain:
     - provider: deepseek
       model: deepseek-flash
-    # A different model family: DeepSeek's censorship is in the weights, so
-    # DeepInfra's copy of the same model declines identically. Skipped when
-    # its API key is absent.
-    - provider: deepinfra
-      model: meta-llama/Llama-3.3-70B-Instruct
+    # The refusal hop. DeepSeek's censorship is in the weights, so a copy of the same
+    # model on another host declines identically; this is an uncensored build of the
+    # same weights. Skipped when its key is absent, leaving DeepSeek alone.
+    - provider: openuncensored
+      model: deepseek-v4.1-flash-uncensored
   utility_chain:
     - provider: deepseek
       model: deepseek-flash
-    - provider: deepinfra
-      model: meta-llama/Llama-3.3-70B-Instruct
+    - provider: openuncensored
+      model: deepseek-v4.1-flash-uncensored
   providers:
     deepseek:
       kind: deepseek
       # A signed-in reader's own DeepSeek key is used for their calls.
       subject_keys: true
-    deepinfra:
+    openuncensored:
       kind: openai_compatible
-      base_url: https://api.deepinfra.com/v1/openai
+      base_url: https://api.openuncensored.com/v1
   limits:
     deepseek:
       concurrency: 4
       requests_per_minute: 60
-    deepinfra:
-      concurrency: 4
-      requests_per_minute: 60
+    openuncensored:
+      concurrency: 2
+      requests_per_minute: 30
   prices:
-    - provider: deepinfra
-      model: meta-llama/Llama-3.3-70B-Instruct
-      input_per_mtok: 0.23
-      output_per_mtok: 0.40
+    - provider: openuncensored
+      model: deepseek-v4.1-flash-uncensored
+      # The router bills whichever upstream answered, so this row records the
+      # cheapest provider meeting its speed floor. A run served elsewhere costs up to
+      # $0.33 input.
+      input_per_mtok: 0.12
+      output_per_mtok: 0.45
+      reasoning_per_mtok: 0.45
+      cached_input_per_mtok: 0.03
     - provider: deepseek
       model: deepseek-flash
       # Peak rates. These are the rows for deepseek-flash, not the retired

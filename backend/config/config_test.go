@@ -75,24 +75,25 @@ func TestLoad(t *testing.T) {
 			c.Models = ModelsConfig{
 				ChatChain: []ChainEntry{
 					{Provider: "deepseek", Model: "deepseek-flash"},
-					{Provider: "deepinfra", Model: "meta-llama/Llama-3.3-70B-Instruct"},
+					{Provider: "openuncensored", Model: "deepseek-v4.1-flash-uncensored"},
 				},
 				UtilityChain: []ChainEntry{
 					{Provider: "deepseek", Model: "deepseek-flash"},
-					{Provider: "deepinfra", Model: "meta-llama/Llama-3.3-70B-Instruct"},
+					{Provider: "openuncensored", Model: "deepseek-v4.1-flash-uncensored"},
 				},
 				Providers: map[string]ProviderConfig{
-					"deepseek":  {Kind: "deepseek", SubjectKeys: true},
-					"deepinfra": {Kind: "openai_compatible", BaseURL: "https://api.deepinfra.com/v1/openai"},
+					"deepseek":       {Kind: "deepseek", SubjectKeys: true},
+					"openuncensored": {Kind: "openai_compatible", BaseURL: "https://api.openuncensored.com/v1"},
 				},
 				Limits: map[string]LimitConfig{
-					"deepseek":  {Concurrency: 4, RequestsPerMinute: 60},
-					"deepinfra": {Concurrency: 4, RequestsPerMinute: 60},
+					"deepseek":       {Concurrency: 4, RequestsPerMinute: 60},
+					"openuncensored": {Concurrency: 2, RequestsPerMinute: 30},
 				},
 				Prices: []PriceRow{
 					{
-						Provider: "deepinfra", Model: "meta-llama/Llama-3.3-70B-Instruct",
-						InputPerMtok: 0.23, OutputPerMtok: 0.40,
+						Provider: "openuncensored", Model: "deepseek-v4.1-flash-uncensored",
+						InputPerMtok: 0.12, OutputPerMtok: 0.45, ReasoningPerMtok: 0.45,
+						CachedInputPerMtok: 0.03,
 					},
 					{
 						Provider: "deepseek", Model: "deepseek-flash",
