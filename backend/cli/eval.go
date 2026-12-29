@@ -1022,6 +1022,16 @@ func runResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model.
 
 		ans := evals.ReportToAnswerWithSources(q, rep, resolve)
 		ans.Report = &rep
+		if rows, lerr := d.st.UsageByJob(ctx, job.ID); lerr != nil {
+			out.Notes = append(out.Notes, fmt.Sprintf("%s: its writer could not be read: %v", q.ID, lerr))
+		} else if w := evals.WriterOf(rows); w.Provider != "" {
+			ans.Provider, ans.Model = w.Provider, w.Model
+			ans.AnswerAt = rep.GeneratedAt
+			if w.Routed > 0 {
+				out.Notes = append(out.Notes, fmt.Sprintf(
+					"%s: %d of %d calls were rerouted off the primary hop", q.ID, w.Routed, w.Calls))
+			}
+		}
 		if parent, ok := finished[q.FollowUpOf]; ok && q.FollowUpOf != "" {
 			metric := evals.ContinuationOf(parent.Question, reportTitles(parent.Report), reportTitles(rep))
 			ans.Continuation = &metric

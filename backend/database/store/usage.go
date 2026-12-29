@@ -340,12 +340,13 @@ func firstOfNextMonth(t time.Time) time.Time {
 
 // JobUsage is one settled ledger row belonging to a research job.
 type JobUsage struct {
-	Kind      string
-	Provider  string
-	Model     string
-	Usage     model.Usage
-	CostUSD   float64
-	CreatedAt time.Time
+	Kind        string
+	Provider    string
+	Model       string
+	Usage       model.Usage
+	CostUSD     float64
+	RouteReason string
+	CreatedAt   time.Time
 }
 
 // UsageByJob lists one job's settled calls, oldest first.
@@ -362,8 +363,9 @@ func (s *Store) UsageByJob(ctx context.Context, jobID uuid.UUID) ([]JobUsage, er
 				InputTokens: int(row.InputTokens), OutputTokens: int(row.OutputTokens),
 				ReasoningTokens: int(row.ReasoningTokens), CachedInputTokens: int(row.CachedInputTokens),
 			},
-			CostUSD:   row.CostUsd,
-			CreatedAt: row.CreatedAt.Time.UTC(),
+			CostUSD:     row.CostUsd,
+			RouteReason: row.RouteReason,
+			CreatedAt:   row.CreatedAt.Time.UTC(),
 		})
 	}
 	return out, nil

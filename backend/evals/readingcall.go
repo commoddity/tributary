@@ -85,7 +85,12 @@ func (r *Runner) judgeReadingDimensions(
 		v, u, err := r.JudgeReading(ctx, q, a, d)
 		usage = usageSum(usage, u)
 		if err != nil {
-			return verdicts, usage, err
+			verdicts = append(verdicts, Verdict{
+				Dimension: d,
+				Pass:      false,
+				Note:      "not scored: " + err.Error(),
+			})
+			continue
 		}
 		verdicts = append(verdicts, v)
 	}

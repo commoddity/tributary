@@ -602,8 +602,8 @@ func (r *Runner) judge(ctx context.Context, q Question, answer string, passages 
 		fmt.Errorf("evals: judge failed after %d attempts", maxJudgeAttempts)
 }
 
-// maxJudgeAttempts is one call plus one retry.
-const maxJudgeAttempts = 2
+// maxJudgeAttempts is one call plus two retries.
+const maxJudgeAttempts = 3
 
 // dimensionList renders the dimensions a question is scored on, so the judge is
 // told the rubric rather than inferring it from the question's mode.

@@ -85,6 +85,7 @@ lint-subject:
 lint-guard:
 	@sh scripts/test-guard-shell.sh
 	@python3 scripts/test-comment-guard.py
+	@bash scripts/check-eval-set-corpus_test.sh
 
 lint-channels:
 	@python3 scripts/lint-config-channels.py --selftest

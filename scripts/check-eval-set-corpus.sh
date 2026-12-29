@@ -3,8 +3,8 @@
 #
 # A question set written against one corpus and run against another scores every
 # question as excluded or unanswerable, which reads as a model failure rather than a
-# fixture mismatch. This checks the set's first gold id against the database before a
-# paid run starts.
+# fixture mismatch. This checks every gold document in the set against the database
+# before a paid run starts.
 #
 #   check-eval-set-corpus.sh <question-set.yaml> <database-url>
 set -uo pipefail
@@ -27,8 +27,6 @@ for q in (doc or {}).get("questions") or []:
         pid, eid = g.get("provider"), g.get("external_id")
         if pid and eid:
             out.append(f"{pid}\t{eid}")
-    if out:
-        break
 print("\n".join(out))
 PY
 )
