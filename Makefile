@@ -290,7 +290,9 @@ EVAL_SET ?=
 # EVAL_SET_ABS resolves a relative EVAL_SET against the repository root, because
 # the CLI runs with `go -C backend` and would otherwise resolve it inside backend/.
 EVAL_SET_ABS = $$(case "$$EVAL_SET" in /*) echo "$$EVAL_SET" ;; *) echo "$(CURDIR)/$$EVAL_SET" ;; esac)
-EVAL_OUT ?= $(CURDIR)/backend/evals/out
+# A private set may write only under backend/evals/out, never at its root, so the
+# default is a subdirectory rather than the ignored directory itself.
+EVAL_OUT ?= $(CURDIR)/backend/evals/out/run
 EVAL_CONTROLS ?= .private/evals/controls/baseline-set
 FLOOR_FILE ?= backend/evals/floor.yaml
 BASELINES ?= grounded,plain_llm
@@ -322,7 +324,9 @@ define require_eval_corpus
 	count=$$(psql "$$EVAL_DB_URL" -tAc "SELECT count(*) FROM documents" 2>/dev/null || echo ""); \
 	case "$$count" in \
 		''|0) echo "$(1): $$EVAL_DB_URL holds no documents; point EVAL_DB_URL at a populated corpus" >&2; exit 1 ;; \
-	esac
+	esac; \
+	scripts/check-eval-set-corpus.sh "$$setfile" "$$EVAL_DB_URL" \
+		|| { echo "$(1): the question set and the database describe different corpora" >&2; exit 1; }
 endef
 
 # eval-ingest surveys the extraction shape of a manifest of local EPUBs with no
