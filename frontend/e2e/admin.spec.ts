@@ -19,6 +19,8 @@ function makeFulfill(options: Options) {
     cap: 20,
     chatModel: 'glm-5.3-flash-uncensored',
     chatRouting: 'cost',
+    balance: 4.25,
+    weeklyDrop: 1.5,
     fullLogo: null as Uint8Array | null,
     iconLogo: null as Uint8Array | null,
     faviconLogo: null as Uint8Array | null,
@@ -109,7 +111,23 @@ function makeFulfill(options: Options) {
       }
     }
     if (path === '/v1/admin/users') {
-      await route.fulfill(json({ users: [] }))
+      await route.fulfill(json({
+        users: [{
+          id: 'auth0|e2e',
+          email: 'e2e@example.test',
+          email_verified: true,
+          blocked: false,
+          role: 'admin',
+          daily_quick_used: 1,
+          daily_quick_limit: 20,
+          limit_is_override: false,
+          daily_research_limit: 1,
+          daily_research_override: false,
+          spend_usd: 1.25,
+          key: { provider: 'openuncensored', label: 'primary', last4: 'wxyz' },
+          balance_usd: state.balance,
+        }],
+      }))
       return
     }
     if (path === '/v1/admin/spend') {
@@ -118,6 +136,27 @@ function makeFulfill(options: Options) {
         outstanding_usd: 0,
         cap_usd: state.cap,
         subjects: { 'auth0|e2e': { spend_usd: 1.25, outstanding_usd: 0 } },
+      }))
+      return
+    }
+    if (path === '/v1/admin/balance') {
+      await route.fulfill(json({
+        provider: 'deepseek',
+        total_usd: 113.11,
+        granted_usd: 3.11,
+        topped_up_usd: 110,
+        available: true,
+        weekly_drop_usd: 0.5,
+        read_at: new Date().toISOString(),
+      }))
+      return
+    }
+    if (path.startsWith('/v1/admin/users/') && path.endsWith('/balance')) {
+      await route.fulfill(json({
+        provider: 'openuncensored',
+        balance_usd: state.balance,
+        weekly_drop_usd: state.weeklyDrop,
+        read_at: new Date().toISOString(),
       }))
       return
     }
@@ -189,7 +228,12 @@ test('admin switches sections, saves settings and uploads and clears branding', 
   await expect(page.getByTestId('admin-nav-feedback')).toBeDisabled()
   await expect(page.getByTestId('admin-version')).toHaveText('v0.7.1')
 
+  await page.getByTestId('admin-nav-users').click()
+  await page.getByTestId('user-balance-refresh-auth0|e2e').click()
+  await expect(page.getByTestId('user-balance-auth0|e2e')).toContainText('4.25', { timeout: 15_000 })
+
   await page.getByTestId('admin-nav-spend').click()
+  await expect(page.getByTestId('instance-balance')).toContainText('113.11', { timeout: 15_000 })
   await page.getByTestId('daily-quick-input').fill('12')
   await page.getByTestId('daily-research-input').fill('3')
   await page.getByTestId('settings-cap-input').fill('30')

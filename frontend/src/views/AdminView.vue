@@ -15,8 +15,10 @@ import type {
   AdminUser,
   BrandingPreview,
   BrandingUpload,
+  InstanceBalance,
   InviteResult,
   ProviderKeyMeta,
+  UserBalance,
 } from '@/lib/admin'
 
 // Props carry every call, so the view tests without a network or a token.
@@ -33,6 +35,8 @@ const props = defineProps<{
   saveBranding?: (upload: BrandingUpload) => Promise<void>
   clearBranding?: () => Promise<void>
   loadVersion?: () => Promise<string>
+  refreshBalance?: (id: string) => Promise<UserBalance>
+  loadInstanceBalance?: () => Promise<InstanceBalance>
   /** subject and email identify the signed-in reader for the SETTINGS mode. */
   subject?: string
   email?: string
@@ -138,6 +142,54 @@ const limitBusy = ref<Record<string, boolean>>({})
 const userStatus = ref<Record<string, string>>({})
 
 const versionLabel = ref('')
+const liveBalances = ref<Record<string, UserBalance>>({})
+const balanceBusy = ref<Record<string, boolean>>({})
+const balanceError = ref<Record<string, string>>({})
+const instanceBalance = ref<InstanceBalance | null>(null)
+const instanceBalanceError = ref('')
+
+function balanceLine(u: AdminUser): string {
+  const live = liveBalances.value[u.id]
+  if (live && live.balance_usd !== undefined) {
+    return live.weekly_drop_usd !== undefined
+      ? `$${live.balance_usd.toFixed(2)} · $${live.weekly_drop_usd.toFixed(2)} in 7 days`
+      : `$${live.balance_usd.toFixed(2)}`
+  }
+  if (u.balance_usd !== undefined) {
+    return `$${u.balance_usd.toFixed(2)}`
+  }
+  if (u.balance_note) {
+    return u.balance_note
+  }
+  return ''
+}
+
+async function readBalance(id: string) {
+  if (!props.refreshBalance) {
+    return
+  }
+  balanceBusy.value[id] = true
+  balanceError.value[id] = ''
+  try {
+    liveBalances.value[id] = await props.refreshBalance(id)
+  } catch {
+    balanceError.value[id] = 'Could not read the balance.'
+  } finally {
+    balanceBusy.value[id] = false
+  }
+}
+
+async function loadInstance() {
+  if (!props.loadInstanceBalance) {
+    return
+  }
+  try {
+    instanceBalance.value = await props.loadInstanceBalance()
+    instanceBalanceError.value = ''
+  } catch {
+    instanceBalanceError.value = 'Could not read the instance balance.'
+  }
+}
 const usage = ref<UsageMe | null>(null)
 const usageLoading = ref(false)
 const usageError = ref('')
@@ -219,6 +271,7 @@ async function load() {
       limitInputs.value[row.id] = String(row.daily_quick_limit)
       researchLimitInputs.value[row.id] = String(row.daily_research_limit)
     }
+    void loadInstance()
   } catch {
     error.value = 'Could not load the admin data.'
   } finally {
@@ -736,10 +789,30 @@ onMounted(() => {
                       Today: {{ u.daily_quick_used }} · Month spend: ${{ u.spend_usd.toFixed(2) }}
                       <template v-if="u.blocked"> · Blocked</template>
                     </p>
+                    <p
+                      :data-testid="`user-balance-${u.id}`"
+                      class="text-muted-foreground text-xs"
+                    >
+                      <template v-if="balanceError[u.id]">{{ balanceError[u.id] }}</template>
+                      <template v-else-if="balanceLine(u)">Balance {{ balanceLine(u) }}</template>
+                    </p>
                   </div>
-                  <p v-if="userStatus[u.id]" class="text-muted-foreground text-xs" role="status">
-                    {{ userStatus[u.id] }}
-                  </p>
+                  <div class="flex items-center gap-2">
+                    <p v-if="userStatus[u.id]" class="text-muted-foreground text-xs" role="status">
+                      {{ userStatus[u.id] }}
+                    </p>
+                    <Button
+                      v-if="refreshBalance"
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      :data-testid="`user-balance-refresh-${u.id}`"
+                      :disabled="balanceBusy[u.id]"
+                      @click="readBalance(u.id)"
+                    >
+                      Refresh balance
+                    </Button>
+                  </div>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
@@ -915,6 +988,35 @@ onMounted(() => {
         </div>
 
         <div v-else-if="activeSection === 'spend'" class="flex flex-col gap-4">
+          <section
+            v-if="loadInstanceBalance"
+            class="border-border bg-card flex flex-col gap-3 rounded-xl border p-4"
+            data-testid="instance-balance"
+          >
+            <h2 class="text-sm font-semibold">Instance provider balance</h2>
+            <p v-if="instanceBalanceError" class="text-destructive text-xs" role="alert">
+              {{ instanceBalanceError }}
+            </p>
+            <template v-else-if="instanceBalance">
+              <p class="text-sm">
+                <span v-if="instanceBalance.total_usd !== undefined">
+                  ${{ instanceBalance.total_usd.toFixed(2) }} on {{ instanceBalance.provider }}
+                </span>
+                <span v-if="instanceBalance.weekly_drop_usd !== undefined" class="text-muted-foreground">
+                  · ${{ instanceBalance.weekly_drop_usd.toFixed(2) }} in 7 days
+                </span>
+              </p>
+              <p v-if="instanceBalance.granted_usd" class="text-muted-foreground text-xs">
+                Includes ${{ instanceBalance.granted_usd.toFixed(2) }} expiring credit
+              </p>
+              <p v-if="instanceBalance.topped_up_usd !== undefined" class="text-muted-foreground text-xs">
+                ${{ instanceBalance.topped_up_usd.toFixed(2) }} topped up
+              </p>
+              <p v-if="!instanceBalance.available" class="text-destructive text-xs" role="alert">
+                The provider reports this account unavailable.
+              </p>
+            </template>
+          </section>
           <section
             v-if="settings && (settings.chat_choices?.length || settings.routing_choices?.length)"
             class="border-border bg-card flex flex-col gap-3 rounded-xl border p-4"

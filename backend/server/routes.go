@@ -144,6 +144,8 @@ func Mount(srv *Server, d Deps) {
 			srv.Handle("GET /v1/admin/users", auth.AdminManage, read.ListUsers)
 			srv.Handle("GET /v1/admin/settings", auth.AdminManage, read.GetSettings)
 			srv.Handle("GET /v1/admin/spend", auth.AdminManage, read.GetSpend)
+			srv.Handle("GET /v1/admin/balance", auth.AdminManage, read.GetBalance)
+			srv.Handle("GET /v1/admin/users/{id}/balance", auth.AdminManage, read.GetUserBalance)
 		}
 		if d.Admin.Write != nil {
 			write := admin.NewWrites(*d.Admin.Write)

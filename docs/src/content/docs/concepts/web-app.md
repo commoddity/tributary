@@ -43,6 +43,16 @@ Branding) with inline per-section feedback. The left panel footer shows the
 running API version and a disabled Beta feedback placeholder marked available
 after F09.
 
+Each user card in **Users** carries a balance line and a **Refresh balance** button
+scoped to that card: the figure is read from the provider only when pressed, never while
+the list loads, so opening the panel does not fan out one outbound call per user. A user
+with no stored key shows that their calls use the instance key and keeps their spend
+figure. A failed read is an inline error with the button still available, never a zero.
+The **Spend** section opens with the instance account's own provider balance, naming the
+total, the part of it that is expiring free credit when non-zero, the topped-up amount
+and the drop over the last seven days. The **Spend** section's chat block changes the live
+primary model, the router strategy and the instance key without a restart.
+
 An admin can upload a full-width logo, an icon-only logo, a favicon and a link-preview
 image (PNG, WebP, JPEG, ICO or SVG, up to 256 KiB each). The set is stored in the database so backups cover it,
 served publicly from `GET /v1/branding/logo` and `GET /v1/branding/favicon`, and used on
