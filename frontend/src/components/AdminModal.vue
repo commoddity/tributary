@@ -10,7 +10,9 @@ import {
   inviteUser,
   loadBrandingPreviews,
   loadInstanceBalance,
+  loadPricing,
   loadSettings,
+  loadUserPricing,
   loadSpend,
   loadUsers,
   refreshUserBalance,
@@ -78,6 +80,8 @@ async function loadVersion(): Promise<string> {
         :load-version="loadVersion"
         :refresh-balance="refreshUserBalance"
         :load-instance-balance="loadInstanceBalance"
+        :load-pricing="loadPricing"
+        :load-user-pricing="loadUserPricing"
         :subject="subject"
         :email="email"
         :signed-in-at="signedInAt"

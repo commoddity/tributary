@@ -210,6 +210,14 @@ type Querier interface {
 	// silent wrong scope that ResolveDocumentByTitle deliberately avoids; the store
 	// accepts the match only when exactly one document matches.
 	MatchDocumentByTitleSubstring(ctx context.Context, arg MatchDocumentByTitleSubstringParams) ([]MatchDocumentByTitleSubstringRow, error)
+	// One user's research jobs for the month. The question is deliberately not selected:
+	// the admin pricing view shows a job's method and bill, never what the reader asked.
+	MonthJobsForSubject(ctx context.Context, arg MonthJobsForSubjectParams) ([]MonthJobsForSubjectRow, error)
+	// One row per subject, usage kind, research method, provider, model and route reason,
+	// so the admin screen folds a month's bill without one query per user. `method` comes
+	// from the job a row belongs to; a utility row has no job and lands under an empty
+	// method rather than being dropped.
+	MonthPricingRows(ctx context.Context, since pgtype.Timestamptz) ([]MonthPricingRowsRow, error)
 	NextResearchEventSequence(ctx context.Context, jobID pgtype.UUID) (int32, error)
 	PruneBalanceSamples(ctx context.Context, before pgtype.Timestamptz) (int64, error)
 	// Counts one failed step and moves the job to failed when the budget is spent.

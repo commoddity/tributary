@@ -491,11 +491,12 @@ func (m *memStore) SetResearchFocusOnly(_ context.Context, id uuid.UUID, focusOn
 	return nil
 }
 
-func (m *memStore) SetFallbackPinned(_ context.Context, id uuid.UUID, pinned bool) error {
+func (m *memStore) SetFallbackPinned(_ context.Context, id uuid.UUID, pinned bool, reason string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if job := m.jobs[id]; job != nil {
 		job.FallbackPinned = pinned
+		job.FallbackReason = reason
 	}
 	return nil
 }

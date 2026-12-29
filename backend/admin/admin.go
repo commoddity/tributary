@@ -98,6 +98,7 @@ type Deps struct {
 	Balances  BalanceStore
 	Reveal    KeyRevealer
 	Instance  InstanceBalance
+	Pricing   PricingReader
 	Log       *slog.Logger
 }
 
@@ -113,6 +114,8 @@ type ReadHandlers struct {
 	GetSpend       http.Handler
 	GetUserBalance http.Handler
 	GetBalance     http.Handler
+	GetPricing     http.Handler
+	GetUserPricing http.Handler
 }
 
 // NewRead builds the admin read handlers. Every route requires admin:manage.
@@ -127,6 +130,8 @@ func NewRead(d Deps) ReadHandlers {
 		GetSpend:       http.HandlerFunc(h.getSpend),
 		GetUserBalance: http.HandlerFunc(h.getUserBalance),
 		GetBalance:     http.HandlerFunc(h.getInstanceBalance),
+		GetPricing:     http.HandlerFunc(h.getPricing),
+		GetUserPricing: http.HandlerFunc(h.getUserPricing),
 	}
 }
 

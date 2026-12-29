@@ -1034,6 +1034,111 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+  /v1/admin/pricing:
+    get:
+      summary: Return every user's month-to-date bill broken down.
+      description: |
+        Requires the admin:manage permission. One row per subject that spent in the
+        current UTC month, labelled with the user's email. `by_kind` splits cost by
+        usage kind, `by_method` by research method (an empty key holds calls with no
+        job), `by_provider` by `provider/model`, and `route_reasons` counts calls that
+        were rerouted off the primary hop. A subject the identity provider no longer
+        knows is listed with an empty email rather than dropped. No question or passage
+        text is returned.
+      responses:
+        "200":
+          description: The month's per-user bill.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  users:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        subject: {type: string}
+                        email: {type: string}
+                        spend_usd: {type: number}
+                        outstanding_usd: {type: number}
+                        input_tokens: {type: integer}
+                        cached_input_tokens: {type: integer}
+                        output_tokens: {type: integer}
+                        reasoning_tokens: {type: integer}
+                        by_kind:
+                          type: object
+                          additionalProperties: {type: number}
+                        by_method:
+                          type: object
+                          additionalProperties: {type: number}
+                        by_provider:
+                          type: object
+                          additionalProperties: {type: number}
+                        route_reasons:
+                          type: object
+                          additionalProperties: {type: integer}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "503":
+          description: The pricing reader is not configured.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/admin/users/{id}/pricing:
+    get:
+      summary: Return one user's jobs for the current month.
+      description: |
+        Requires the admin:manage permission. Lists the user's research jobs created in
+        the current UTC month with their method, corrected spend, state and whether the
+        job was pinned to the refusal hop. The question is never included.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: The user's email and their jobs.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  subject: {type: string}
+                  email: {type: string}
+                  jobs:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: {type: string}
+                        method: {type: string}
+                        spend_usd: {type: number}
+                        state: {type: string}
+                        fallback_pinned: {type: boolean}
+                        fallback_reason: {type: string}
+                        created_at: {type: string, format: date-time}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "503":
+          description: The pricing reader is not configured.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
   /v1/branding/favicon:
     get:
       security: []

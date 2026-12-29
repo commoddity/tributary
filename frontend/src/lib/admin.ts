@@ -44,6 +44,37 @@ export type AdminUser = {
   balance_note?: string
 }
 
+export type PricingUser = {
+  subject: string
+  email: string
+  spend_usd: number
+  outstanding_usd: number
+  input_tokens: number
+  cached_input_tokens: number
+  output_tokens: number
+  reasoning_tokens: number
+  by_kind: Record<string, number>
+  by_method: Record<string, number>
+  by_provider: Record<string, number>
+  route_reasons: Record<string, number>
+}
+
+export type PricingJob = {
+  id: string
+  method: string
+  spend_usd: number
+  state: string
+  fallback_pinned: boolean
+  fallback_reason?: string
+  created_at: string
+}
+
+export type UserPricing = {
+  subject: string
+  email: string
+  jobs: PricingJob[]
+}
+
 export type AdminSpend = {
   spend_usd: number
   outstanding_usd: number
@@ -153,6 +184,21 @@ export async function setUserLimits(
 export async function refreshUserBalance(id: string): Promise<UserBalance> {
   return readJSON<UserBalance>(
     await fetch(`/v1/admin/users/${encodeURIComponent(id)}/balance`, { headers: authHeaders() }),
+  )
+}
+
+/** loadPricing returns every user's month-to-date bill broken down. */
+export async function loadPricing(): Promise<PricingUser[]> {
+  const body = await readJSON<{ users: PricingUser[] | null }>(
+    await fetch('/v1/admin/pricing', { headers: authHeaders() }),
+  )
+  return body.users ?? []
+}
+
+/** loadUserPricing returns one user's jobs for the month. */
+export async function loadUserPricing(id: string): Promise<UserPricing> {
+  return readJSON<UserPricing>(
+    await fetch(`/v1/admin/users/${encodeURIComponent(id)}/pricing`, { headers: authHeaders() }),
   )
 }
 

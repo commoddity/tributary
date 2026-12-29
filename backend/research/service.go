@@ -593,11 +593,12 @@ func (s *Service) start(ctx context.Context, owner string, conversationID *uuid.
 		return View{}, err
 	}
 	if TriggerPinsJob(s.TriggerTerms, s.parentQuestion(ctx, job), question) {
-		if err := s.Engine.Backend.SetFallbackPinned(ctx, job.ID, true); err != nil {
+		if err := s.Engine.Backend.SetFallbackPinned(ctx, job.ID, true, model.TriggerReason); err != nil {
 			_ = s.Engine.Cancel(context.WithoutCancel(ctx), job.ID, "start")
 			return View{}, err
 		}
 		job.FallbackPinned = true
+		job.FallbackReason = model.TriggerReason
 	}
 	if err := s.Engine.Backend.SetScope(ctx, job.ID, scope); err != nil {
 		_ = s.Engine.Cancel(context.WithoutCancel(ctx), job.ID, "start")

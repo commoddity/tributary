@@ -32,14 +32,16 @@ DELETE FROM usage_reservations WHERE request_id = $1;
 SELECT id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
   created_at, updated_at, plan, plan_revision, follow_up_of, focus_works, focus_only,
-  fallback_pinned,
+  fallback_pinned, fallback_reason,
   include_journalism, news_mode, kinds, published_after, published_before, range_stated
 FROM research_jobs
 WHERE id = $1;
 
 -- name: SetResearchFallbackPinned :exec
 UPDATE research_jobs
-SET fallback_pinned = sqlc.arg(fallback_pinned)::boolean, updated_at = now()
+SET fallback_pinned = sqlc.arg(fallback_pinned)::boolean,
+  fallback_reason = sqlc.arg(fallback_reason)::text,
+  updated_at = now()
 WHERE id = sqlc.arg(id);
 
 -- name: SetResearchScope :exec
@@ -107,8 +109,8 @@ WHERE j.id = (
 )
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
-  created_at, updated_at, plan, follow_up_of, focus_works, focus_only, fallback_pinned,
-  include_journalism, news_mode, kinds, published_after, published_before, range_stated;
+  created_at, updated_at, plan, follow_up_of, focus_works, focus_only,
+  fallback_pinned, fallback_reason, include_journalism, news_mode, kinds, published_after, published_before, range_stated;
 
 -- name: ClaimResearchJobByID :one
 UPDATE research_jobs AS j
@@ -120,8 +122,8 @@ WHERE j.id = sqlc.arg(id)
   AND (j.lease_until IS NULL OR j.lease_until < now())
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
-  created_at, updated_at, plan, follow_up_of, focus_works, focus_only, fallback_pinned,
-  include_journalism, news_mode, kinds, published_after, published_before, range_stated;
+  created_at, updated_at, plan, follow_up_of, focus_works, focus_only,
+  fallback_pinned, fallback_reason, include_journalism, news_mode, kinds, published_after, published_before, range_stated;
 
 -- name: ReleaseResearchLease :exec
 UPDATE research_jobs

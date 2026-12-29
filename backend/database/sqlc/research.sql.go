@@ -55,8 +55,8 @@ WHERE j.id = (
 )
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
-  created_at, updated_at, plan, follow_up_of, focus_works, focus_only, fallback_pinned,
-  include_journalism, news_mode, kinds, published_after, published_before, range_stated
+  created_at, updated_at, plan, follow_up_of, focus_works, focus_only,
+  fallback_pinned, fallback_reason, include_journalism, news_mode, kinds, published_after, published_before, range_stated
 `
 
 type ClaimResearchJobParams struct {
@@ -85,6 +85,7 @@ type ClaimResearchJobRow struct {
 	FocusWorks        []string
 	FocusOnly         bool
 	FallbackPinned    bool
+	FallbackReason    string
 	IncludeJournalism bool
 	NewsMode          string
 	Kinds             []string
@@ -117,6 +118,7 @@ func (q *Queries) ClaimResearchJob(ctx context.Context, arg ClaimResearchJobPara
 		&i.FocusWorks,
 		&i.FocusOnly,
 		&i.FallbackPinned,
+		&i.FallbackReason,
 		&i.IncludeJournalism,
 		&i.NewsMode,
 		&i.Kinds,
@@ -137,8 +139,8 @@ WHERE j.id = $3
   AND (j.lease_until IS NULL OR j.lease_until < now())
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
-  created_at, updated_at, plan, follow_up_of, focus_works, focus_only, fallback_pinned,
-  include_journalism, news_mode, kinds, published_after, published_before, range_stated
+  created_at, updated_at, plan, follow_up_of, focus_works, focus_only,
+  fallback_pinned, fallback_reason, include_journalism, news_mode, kinds, published_after, published_before, range_stated
 `
 
 type ClaimResearchJobByIDParams struct {
@@ -168,6 +170,7 @@ type ClaimResearchJobByIDRow struct {
 	FocusWorks        []string
 	FocusOnly         bool
 	FallbackPinned    bool
+	FallbackReason    string
 	IncludeJournalism bool
 	NewsMode          string
 	Kinds             []string
@@ -200,6 +203,7 @@ func (q *Queries) ClaimResearchJobByID(ctx context.Context, arg ClaimResearchJob
 		&i.FocusWorks,
 		&i.FocusOnly,
 		&i.FallbackPinned,
+		&i.FallbackReason,
 		&i.IncludeJournalism,
 		&i.NewsMode,
 		&i.Kinds,
@@ -419,7 +423,7 @@ const getResearchJob = `-- name: GetResearchJob :one
 SELECT id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
   created_at, updated_at, plan, plan_revision, follow_up_of, focus_works, focus_only,
-  fallback_pinned,
+  fallback_pinned, fallback_reason,
   include_journalism, news_mode, kinds, published_after, published_before, range_stated
 FROM research_jobs
 WHERE id = $1
@@ -447,6 +451,7 @@ type GetResearchJobRow struct {
 	FocusWorks        []string
 	FocusOnly         bool
 	FallbackPinned    bool
+	FallbackReason    string
 	IncludeJournalism bool
 	NewsMode          string
 	Kinds             []string
@@ -480,6 +485,7 @@ func (q *Queries) GetResearchJob(ctx context.Context, id pgtype.UUID) (GetResear
 		&i.FocusWorks,
 		&i.FocusOnly,
 		&i.FallbackPinned,
+		&i.FallbackReason,
 		&i.IncludeJournalism,
 		&i.NewsMode,
 		&i.Kinds,
@@ -1039,17 +1045,20 @@ func (q *Queries) SearchDocuments(ctx context.Context, arg SearchDocumentsParams
 
 const setResearchFallbackPinned = `-- name: SetResearchFallbackPinned :exec
 UPDATE research_jobs
-SET fallback_pinned = $1::boolean, updated_at = now()
-WHERE id = $2
+SET fallback_pinned = $1::boolean,
+  fallback_reason = $2::text,
+  updated_at = now()
+WHERE id = $3
 `
 
 type SetResearchFallbackPinnedParams struct {
 	FallbackPinned bool
+	FallbackReason string
 	ID             pgtype.UUID
 }
 
 func (q *Queries) SetResearchFallbackPinned(ctx context.Context, arg SetResearchFallbackPinnedParams) error {
-	_, err := q.db.Exec(ctx, setResearchFallbackPinned, arg.FallbackPinned, arg.ID)
+	_, err := q.db.Exec(ctx, setResearchFallbackPinned, arg.FallbackPinned, arg.FallbackReason, arg.ID)
 	return err
 }
 

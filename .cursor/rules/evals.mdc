@@ -76,7 +76,7 @@ Operator sets live under `backend/evals/out/`, which is gitignored, because they
 name real works. Two ways to get one:
 
 - Convert rows from the instance's suggestion pool (`research_suggestions`) into a
-  runnable set under `backend/evals/out/`. F12's T98 builds this path.
+  runnable set under `backend/evals/out/`.
 - Write a set by hand, taking gold ids from the database itself:
 
 ```bash

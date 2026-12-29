@@ -270,6 +270,7 @@ type ResearchJob struct {
 	RangeStated       bool
 	NewsMode          string
 	FallbackPinned    bool
+	FallbackReason    string
 }
 
 type ResearchReport struct {

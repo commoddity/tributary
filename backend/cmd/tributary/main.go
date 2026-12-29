@@ -482,6 +482,7 @@ func buildServer(
 					Balances:  balanceStore,
 					Reveal:    st,
 					Instance:  instance,
+					Pricing:   admin.PricingAdapter{Store: st},
 					Log:       slog.New(handler),
 				}
 				write := admin.WriteDeps{
