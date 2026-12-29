@@ -26,37 +26,41 @@ counts. Selecting a user shows that user's jobs. The view is
 | 2026-12-27 | created | — | Pending | stub from the confirmed F14 intent | |
 | 2026-12-29 | planned | Pending | Planned | two admin reads, the route-reason writer they depend on, the Spend table and its drill-down | |
 | 2026-12-29 | started | Planned | InProgress | slice 1, the route reason on the recorded call | |
+| 2026-12-29 | executed | InProgress | InProgress | nine slices; verify, integration and 38 browser specs green | |
 
 ## Requirements
 
-- [ ] An admin-only read returns per-user pricing for the current UTC
+- [x] An admin-only read returns per-user pricing for the current UTC
       month: email, `spend_usd`, outstanding reservations, uncached input
       tokens, cached input tokens, output tokens, reasoning tokens, cost
       by usage kind (`quick`, `research`, `utility`, `eval`), cost by
       research method, cost by provider and model, and counts of route
       reasons `trigger`, `refusal`, `pin` and `provider_error`.
-- [ ] Selecting a user returns that user's jobs for the month: job id,
+- [x] Selecting a user returns that user's jobs for the month: job id,
       method, corrected `spend_usd`, token split, and whether the job
       was fallback-pinned. The payload has no question text and no
       passage text.
-- [ ] The admin modal Spend section renders the per-user table and the
+- [x] The admin modal Spend section renders the per-user table and the
       selected user's job list. Empty, loading, error and forbidden
       states are covered. The existing instance total and monthly-cap
       form stay.
-- [ ] Users are shown by email. A subject id alone is not the label.
-- [ ] `GET /v1/usage/me` still hides spend, cap and outstanding amounts
+- [x] Users are shown by email. A subject id alone is not the label.
+- [x] `GET /v1/usage/me` still hides spend, cap and outstanding amounts
       from a non-admin caller.
-- [ ] OpenAPI and the admin docs describe the new read. Register the
+- [x] OpenAPI and the admin docs describe the new read. Register the
       route family in the spec test.
-- [ ] Frontend tests cover empty spend, one user with a method split,
+- [x] Frontend tests cover empty spend, one user with a method split,
       job drill-down, and a non-admin refusal.
-- [ ] DB integration test joins usage rows to research jobs for the
+- [x] DB integration test joins usage rows to research jobs for the
       method split.
 
 ## Verification
 
 - `make verify` green; `go -C backend test ./api/ -run TestRoutesMatchSpec`
   passes.
+- `make test-integration` green for `TestMonthPricingFoldsKindMethodProviderAndRouteReason`,
+  `TestMonthPricingKeepsAUtilityRowWithNoJob` and `TestMonthJobsForSubjectOmitsTheQuestion`.
+- `make test-e2e` green: 38 specs, including the Spend table and its drill-down.
 - Admin modal Spend section exercised in the browser: open a user, read
   the method split, confirm no question text is shown.
 - Definition of done: `planning/checklists/definition-of-done.md`.
@@ -108,8 +112,8 @@ counts. Selecting a user shows that user's jobs. The view is
 | S6 | V0B F14 T110 S6 Record the pricing commits in the task file. | eaf8bd5c |
 | S7 | V0B F14 T110 S7 Show the per-user bill in the Spend section. | 045dfa57 |
 | S8 | V0B F14 T110 S8 Prove the pricing view in the browser. | 3bbc60d4 |
-| S9 | V0B F14 T110 S9 Document the pricing routes. | — |
-| S9 | V0B F14 T110 S9 Document the pricing routes. | — |
+| S9 | V0B F14 T110 S9 Document the pricing routes. | d01f6dd7 |
+| S9 | V0B F14 T110 S9 Document the pricing routes. | d01f6dd7 |
 
 ## Execution plan (filled by /task-1-plan)
 
@@ -335,3 +339,22 @@ Invariants:
 - The pricing-model recommendation (T111) and the F14 proof (T112).
 - Changing `GET /v1/admin/spend`'s payload, `GET /v1/usage/me`, the cap or the limits.
 - Any per-user charge, invoice or payment rail.
+
+## Files Modified
+
+- `backend/model/fallback_hold.go`, `backend/model/chain.go`, `backend/model/usage.go` — the route reason.
+- `backend/model/route_reason_test.go` — new.
+- `backend/usage/limiter.go` — copies the reason onto the ledger request.
+- `backend/research/engine.go`, `backend/research/service.go` — the pin's reason.
+- `backend/database/migrations/00049_research_fallback_reason.sql` — new.
+- `backend/database/queries/research.sql`, `backend/database/queries/pricing.sql` (new),
+  `backend/database/sqlc/*`, `backend/database/store/research.go`, `backend/database/store/usage.go`,
+  `backend/database/store/pricing.go` (new), `backend/database/store/pricing_integration_test.go` (new).
+- `backend/admin/admin.go`, `backend/admin/pricing.go` (new), `backend/admin/pricing_test.go` (new).
+- `backend/server/routes.go`, `backend/cmd/tributary/main.go`, `backend/openapi.yaml`,
+  `backend/api/openapi_test.go`.
+- `frontend/src/lib/admin.ts`, `frontend/src/components/AdminModal.vue`,
+  `frontend/src/views/AdminView.vue`, `frontend/src/views/AdminView.test.ts`,
+  `frontend/e2e/admin.spec.ts`.
+- `docs/src/content/docs/concepts/web-app.md`, `docs/src/content/docs/reference/configuration.md`,
+  `docs/src/content/docs/reference/schema.md`.
