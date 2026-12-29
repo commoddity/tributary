@@ -85,6 +85,14 @@ const emit = defineEmits<{
   removeWork: [title: string]
 }>()
 
+const isAdmin = computed(() => (props.permissions ?? []).includes('admin:manage'))
+const isBetaTester = computed(() => (props.permissions ?? []).includes('beta:feedback'))
+const settingsVariant = computed<'plain' | 'admin' | 'beta'>(() => {
+  if (isAdmin.value) return 'admin'
+  if (isBetaTester.value) return 'beta'
+  return 'plain'
+})
+
 // loadOwnUsage is the SETTINGS mode's own usage, read only when that section opens.
 function loadOwnUsage(): Promise<UsageMe> {
   return getUsageMe()
@@ -305,11 +313,14 @@ onBeforeUnmount(() => {
               <SettingsMenu
                 v-if="subject"
                 :disabled="!subject"
+                :variant="settingsVariant"
                 @open-account="emit('update:panelOpen', true)"
               />
             </span>
           </TooltipTrigger>
-          <TooltipContent side="bottom">Settings</TooltipContent>
+          <TooltipContent side="bottom">
+            {{ settingsVariant === 'admin' ? 'Admin settings' : settingsVariant === 'beta' ? 'Beta tester settings' : 'Settings' }}
+          </TooltipContent>
         </Tooltip>
       </TooltipProvider>
     </div>

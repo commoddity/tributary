@@ -148,6 +148,25 @@ describe('App', () => {
     wrapper.unmount()
   })
 
+  it('colours the settings button blue for an admin', async () => {
+    stubFetch()
+    const wrapper = await mountApp('/', ['chat:use', 'admin:manage'])
+    const trigger = wrapper.get('[data-testid="settings-menu-trigger"]')
+    expect(trigger.attributes('aria-label')).toBe('Admin settings')
+    expect(trigger.classes().some((c) => c.includes('blue'))).toBe(true)
+    expect(trigger.find('svg').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('keeps the neutral settings button for a reader with no admin role', async () => {
+    stubFetch()
+    const wrapper = await mountApp('/', ['chat:use'])
+    const trigger = wrapper.get('[data-testid="settings-menu-trigger"]')
+    expect(trigger.attributes('aria-label')).toBe('Settings')
+    expect(trigger.classes().some((c) => c.includes('blue'))).toBe(false)
+    wrapper.unmount()
+  })
+
   it('opens the one panel from the settings gear, with no separate admin button', async () => {
     stubFetch()
     const wrapper = await mountApp('/')
