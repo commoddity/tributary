@@ -1,6 +1,6 @@
 # T111 — Recommend a pricing model from measured bills
 
-**Status**: Pending
+**Status**: Done
 **Feature**: F14
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T106, T110
@@ -25,6 +25,7 @@ No payment rail is built.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-27 | created | — | Pending | stub from the confirmed F14 intent | |
 | 2026-12-29 | measured | Pending | InProgress | four method arms and one clarification; $0.177 of the $5 cap | |
+| 2026-12-29 | completed | InProgress | Done | `make verify` green; INDEX ✅ | |
 
 ## Requirements
 
@@ -164,6 +165,13 @@ new limit type is added. The admin per-user view from T110 is the surface that w
 against this tariff: its `by_method` split is already the credits-by-method table, and its
 `by_kind` split separates the reader's turn from utility work.
 
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S1 | V0B F14 T111 S1 Record the per-method bills and the pricing recommendation. | 945a89ce |
+| S2 | V0B F14 T111 S2 Record close-out for the pricing recommendation. | — |
+
 ## Verification
 
 - This task file holds the remeasured table and the recommendation.
@@ -172,6 +180,53 @@ against this tariff: its `by_method` split is already the credits-by-method tabl
 - Run artefacts stay under `backend/evals/out/` and the question sets under
   `.private/evals/`, both gitignored; the numbers above are the only tracked record.
 - Definition of done: `planning/checklists/definition-of-done.md`.
+
+## Learnings
+
+**The double count was a cache-shaped bug, and research turns do not cache.** T105's
+motivating example was a plan-only dump with a large cached prefix, which made the
+retired meter look about 24% high. On four full research turns the cached share of input
+was 0% to 3%, so removing the double count was worth $0.0012 once and nothing three times.
+The lesson generalises: a corrected formula's saving is proportional to the shape it
+corrects, and a fixture chosen for the shape will overstate it. Measure the real traffic
+before quoting a percentage.
+
+**A judge is not a rounding error on a cheap path.** The clarification's reader turn cost
+$0.0023 and its judge cost $0.0049. On the dearest methods the judge is a small fraction;
+on the cheapest it is 2× the answer. Any tariff derived from reader-turn cost alone must
+add the operator lines per *path*, not per turn, or the cheapest product subsidises the
+judge.
+
+**A balance delta and a meter answer different questions, and here that was the finding.**
+The clarification's meter ($0.0072) exceeded its balance delta ($0.0023) by exactly the
+judge's cost, because the judge runs on a separate account. That is why the two figures
+are recorded side by side rather than reconciled: the delta is what the reader's turn
+cost the operator's router account, and the meter is what the whole turn cost across
+accounts. Neither is wrong; mixing them would be.
+
+**A router price row is a floor, not a price.** The committed `openuncensored` row records
+the cheapest upstream meeting the speed floor, and the same model can bill up to 3× on
+input when the router sends the call elsewhere. A tariff built on the row is correct only
+while the cheapest strategy is in force, so the strategy and the tariff have to be
+revisited together.
+
+## Manual test
+
+1. Confirm the shipped chain is flat-rate, so a turn has one price:
+   `rg -n "off_peak" -A 5 tributary.template.yaml`
+   Success: the only `off_peak` block sits under `provider: deepseek`, and the
+   `openuncensored` rows have none.
+2. Confirm the cap that bounded this run: the task's **Measurement** section records
+   $0.177 spent against $5.00, with the starting and final balances.
+3. Read the per-method table in **Measurement**.
+   Success: four methods plus a clarification, each with a balance delta, a meter figure,
+   a token split and a call count, and no method used the refusal hop.
+4. Open the admin console's Spend section, **Who spent what**.
+   Success: the `by_method` column is the same split the recommendation's credit table
+   is built from, and `by_kind` separates the reader's turn from utility work.
+5. `curl -s -H "Authorization: Bearer $ADMIN_TOKEN" localhost:8080/v1/admin/pricing | jq '.users[] | {email, by_method}'`
+   Success: each user's cost per research method, which is the table a credit tariff
+   would report against.
 
 ## Notes
 
