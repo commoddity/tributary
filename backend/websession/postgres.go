@@ -10,6 +10,8 @@ import (
 	"time"
 )
 
+var _ SessionStore = (*Postgres)(nil)
+
 // Repository persists one session per row. A database package satisfies it.
 type Repository interface {
 	GetSession(ctx context.Context, id string) (StoredSession, error)

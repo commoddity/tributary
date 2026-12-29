@@ -8,6 +8,8 @@ import (
 	"github.com/openai/openai-go/v3/option"
 )
 
+var _ Caller = (*RawBackend)(nil)
+
 // RawBackend calls OpenAI-compatible HTTP with openai-go v3.
 type RawBackend struct {
 	client   openai.Client

@@ -11,6 +11,9 @@ import (
 	"github.com/commoddity/tributary/backend/config"
 )
 
+var _ Model = (*Chain)(nil)
+var _ Stream = (*chainStream)(nil)
+
 const minAnswerRunes = 16
 
 // Hop is one chain entry.

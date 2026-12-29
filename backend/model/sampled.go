@@ -2,6 +2,8 @@ package model
 
 import "context"
 
+var _ Model = (*sampled)(nil)
+
 // sampled wraps a model and sets sampling controls on every request it forwards.
 type sampled struct {
 	inner       Model

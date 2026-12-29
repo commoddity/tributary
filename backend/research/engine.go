@@ -16,6 +16,8 @@ import (
 	"github.com/commoddity/tributary/backend/usage"
 )
 
+var _ jobStopper = (*Engine)(nil)
+
 // EvalOwnerPrefix marks a research job owned by an evaluation run rather than a person.
 // Evaluation jobs pay through the instance key, so their owner is never a subject.
 const EvalOwnerPrefix = "eval-"

@@ -12,6 +12,9 @@ import (
 	"github.com/openai/openai-go/option"
 )
 
+var _ Stream = (*bufferedStream)(nil)
+var _ Caller = (*GenkitBackend)(nil)
+
 const deepseekProvider = "deepseek"
 
 // GenkitBackend calls one OpenAI-compatible endpoint through Genkit.

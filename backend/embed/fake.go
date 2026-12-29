@@ -9,6 +9,8 @@ import (
 	"sync"
 )
 
+var _ Embedder = (*Fake)(nil)
+
 // Fake is a deterministic Embedder for tests. It hashes the exact string a
 // real client would send, so the same text always gives the same vector.
 type Fake struct {

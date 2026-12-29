@@ -9,6 +9,8 @@ import (
 	"time"
 )
 
+var _ SessionStore = (*Store)(nil)
+
 // Tokens is one sign-in's worth of credentials.
 type Tokens struct {
 	AccessToken  string

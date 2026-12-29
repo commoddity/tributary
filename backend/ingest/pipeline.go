@@ -19,6 +19,8 @@ import (
 	"github.com/commoddity/tributary/backend/embed"
 )
 
+var _ Service = (*Pipeline)(nil)
+
 type ctxKey int
 
 const requestIDKey ctxKey = 1

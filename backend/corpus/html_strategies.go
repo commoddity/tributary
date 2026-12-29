@@ -11,6 +11,9 @@ import (
 	"golang.org/x/net/html"
 )
 
+var _ HTMLStrategy = trafilaturaStrategy{}
+var _ paragraphExtractor = trafilaturaStrategy{}
+
 // The rungs, cheapest and most precise first. Each is one guess about where the
 // article is; the gate between rungs decides whether the guess was right.
 
