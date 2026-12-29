@@ -15,9 +15,19 @@ func TestEndpoint(t *testing.T) {
 		wantOK bool
 	}{
 		{
-			name: "deepseek ignores the configured base URL",
+			name: "deepseek uses its declared default",
 			kind: "deepseek", base: "https://api.deepseek.com",
 			want: "https://api.deepseek.com/user/balance", wantOK: true,
+		},
+		{
+			name: "deepseek with no base URL falls back to the declared default",
+			kind: "deepseek",
+			want: "https://api.deepseek.com/user/balance", wantOK: true,
+		},
+		{
+			name: "a configured deepseek base URL wins so a test server is reachable",
+			kind: "deepseek", base: "http://127.0.0.1:9",
+			want: "http://127.0.0.1:9/user/balance", wantOK: true,
 		},
 		{
 			name: "openuncensored reads credits under its base URL",
