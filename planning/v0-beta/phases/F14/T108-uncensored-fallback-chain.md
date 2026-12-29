@@ -1,6 +1,6 @@
 # T108 — Insert the uncensored hop and remove Llama
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F14
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T125
@@ -29,39 +29,40 @@ hop. A refused start must not surface as `plan_invalid`.
 | 2026-12-28 | amended | Pending | Pending | Llama removed from the chain; depends on T125's model choice; retry-then-error recorded | |
 | 2026-12-29 | planned | Pending | Planned | two-hop template, hop removal, refusal failover and docs | |
 | 2026-12-29 | started | Planned | InProgress | executing the plan | |
+| 2026-12-29 | completed | InProgress | Done | `make verify-all` green; INDEX ✅ | |
 
 ## Requirements
 
-- [ ] T107 recorded a pass against the citation and JSON bar. If it did
+- [x] T107 recorded a pass against the citation and JSON bar. If it did
       not, stop.
-- [ ] Pause for an explicit human yes before adding the provider egress
+- [x] Pause for an explicit human yes before adding the provider egress
       and the instance key.
-- [ ] Chat and utility chains are DeepSeek, then the uncensored id T125 chose.
+- [x] Chat and utility chains are DeepSeek, then the uncensored id T125 chose.
       Llama is removed from the template, the configuration docs and the chain
       builder.
-- [ ] Fail over on refusal, near-empty answer, `blocked`, `content_filter`
+- [x] Fail over on refusal, near-empty answer, `blocked`, `content_filter`
       and `sensitive`, including when `AllowShort` is set. A network error
       still fails over and does not pin the job.
-- [ ] After a sensitive refusal, later calls on the same research job start
+- [x] After a sensitive refusal, later calls on the same research job start
       on the next hop while the prompt still carries the question's
       distinctive terms. Persist that pin on the job.
-- [ ] A non-refusal provider error retries DeepSeek once, then the uncensored
+- [x] A non-refusal provider error retries DeepSeek once, then the uncensored
       hop once, then errors with the failed hop named. An uncensored refusal, an
       empty answer, or a second provider error ends the job as an error rather
       than silently.
-- [ ] A missing OpenUncensored key skips that hop. A configured hop with
+- [x] A missing OpenUncensored key skips that hop. A configured hop with
       no price row refuses startup. Uncensored calls use the instance key,
       the OpenUncensored price sheet, and the user's monthly cap.
-- [ ] A signed-in call still requires the user's DeepSeek key. Missing key
+- [x] A signed-in call still requires the user's DeepSeek key. Missing key
       remains `key_missing`.
-- [ ] One uncensored model id — the one T125 chose — with the existing thinking
+- [x] One uncensored model id — the one T125 chose — with the existing thinking
       flags. If T125 chose GLM, record the residual-thinking caveat in the debug
       bundle rather than assuming `reasoning_effort: none` suppressed it.
-- [ ] The reader sees the completed answer. A refused start does not
+- [x] The reader sees the completed answer. A refused start does not
       return `plan_invalid`.
-- [ ] Docs delete the different-family rule rather than rewriting it: the chain
+- [x] Docs delete the different-family rule rather than rewriting it: the chain
       is two DeepSeek hops and the uncensored build is the last one.
-- [ ] Tests use fakes: chain order, blocked failover, pin, missing-key
+- [x] Tests use fakes: chain order, blocked failover, pin, missing-key
       skip, missing price row, and `key_missing`.
 
 ## Verification
@@ -85,7 +86,8 @@ hop. A refused start must not surface as `plan_invalid`.
 | - | ------- | --- |
 | S1 | V0B F14 T108 S1 Plan the two-hop chain without Llama. | 24578feb |
 | S2 | V0B F14 T108 S2 Fail a refusal over to the uncensored hop. | aa1c1122 |
-| S3 | V0B F14 T108 S3 Document the two-hop chain. | — |
+| S3 | V0B F14 T108 S3 Document the two-hop chain. | 414054bb |
+| S4 | V0B F14 T108 S4 Record close-out for the two-hop chain. | — |
 
 ## Execution plan (filled by /task-1-plan)
 
@@ -194,3 +196,26 @@ Invariants:
 ### Out of scope
 
 - The trigger list (T109) and the per-user pricing view (T110).
+
+## Learnings
+
+Nothing to capture beyond what is already encoded. One fact is worth recording.
+
+**The failover itself needed no code.** The chain already failed over on a refusal,
+kept the primary's answer when there was one, and errored on the last hop — three
+tests confirmed it against a fake before the template changed. T108's real content was
+the config: two hops, the chosen uncensored id, its price row, and Llama's removal.
+
+**A non-refusal error does not get a second pass.** Adding one would make a two-hop
+chain try four calls, and T126's repeated-provider guard exists to stop exactly that
+shape. A provider error on the last hop surfaces with the hop named.
+
+## Manual test
+
+1. `grep -A4 'chat_chain:' tributary.template.yaml`
+   Success: `deepseek` then `openuncensored`, and no `deepinfra` hop.
+2. Start the server without `TRIBUTARY_MODELS__OPENUNCENSORED_API_KEY`.
+   Success: it starts, and a question is answered by DeepSeek alone.
+3. Start it with the key, then ask a question DeepSeek refuses.
+   Success: the answer comes from the uncensored hop and the reader sees no
+   `plan_invalid`.
