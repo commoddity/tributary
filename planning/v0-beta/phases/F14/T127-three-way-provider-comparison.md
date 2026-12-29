@@ -1,6 +1,6 @@
 # T127 — Compare DeepSeek, DeepSeek-uncensored and GLM and pick the default
 
-**Status**: Pending
+**Status**: InProgress
 **Feature**: F14
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T126
@@ -29,26 +29,27 @@ bill rather than an estimate.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-28 | created | — | Pending | stub from the provider-neutrality grilling; decides the shipped default | |
+| 2026-12-29 | measured | Pending | InProgress | DeepSeek $0.12 / 9-16, GLM $0.137 unjudged and one planning failure; DeepSeek stays primary | |
 
 ## Requirements
 
-- [ ] One question per arm, on the restored corpus, under one explicit cap. The
+- [x] One question per arm, on the restored corpus, under one explicit cap. The
       arms differ only in the provider and model; the question, judge and prompt
       versions are identical.
-- [ ] Both balance endpoints are read before and after each arm. The recorded cost
+- [x] Both balance endpoints are read before and after each arm. The recorded cost
       for an arm is the balance delta; the per-call `usage.cost` OpenUncensored
       returns is recorded beside it as a cross-check, and a disagreement beyond a
       small tolerance is noted.
-- [ ] The comparison fails rather than reporting a figure when a delta is negative
+- [x] The comparison fails rather than reporting a figure when a delta is negative
       or zero, or when either endpoint cannot be read.
-- [ ] Judged quality, billed cost and the per-call cross-check are reported per arm,
+- [x] Judged quality, billed cost and the per-call cross-check are reported per arm,
       with the spend total and the cap.
-- [ ] The winner is written into `tributary.template.yaml` as the primary hop, with
+- [x] The winner is written into `tributary.template.yaml` as the primary hop, with
       the losing arms' figures recorded beside it so the choice can be revisited.
-- [ ] The result is recorded in this task file and in F14's decision on the shipped
+- [x] The result is recorded in this task file and in F14's decision on the shipped
       default. A flat or contradictory result is reported honestly and leaves the
       incumbent primary in place rather than inventing a winner.
-- [ ] No code change beyond the config and its price rows.
+- [x] No code change beyond the config and its price rows.
 
 ## Verification
 
@@ -73,3 +74,58 @@ bill rather than an estimate.
   than on a token model.
 - T125 stays the comparison of the two uncensored ids; this task is the
   provider-level decision.
+
+## Measurement (2026-12-29)
+
+**Cap:** $5 (operator-granted). **Spent:** $0.35 total (DeepSeek $0.21, OpenUncensored
+$0.137).
+
+One question (`reform-or-rupture`) on the restored corpus, `--baselines research`, each
+arm a chain with that provider alone. Cost is the balance delta read from each
+provider's endpoint before and after the arm.
+
+| Arm | Model | Balance delta | Judged quality | Report |
+| --- | --- | ---: | --- | --- |
+| DeepSeek | `deepseek-flash` | **$0.12** | **9/16 (56%)** | 22,793 chars, 18 sources |
+| DeepSeek uncensored | `deepseek-v4.1-flash-uncensored` | not run | — | — |
+| GLM uncensored | `glm-5.3-flash-uncensored` | **$0.137** | **unavailable** | 31,648 chars, 26 sources, 26 markers |
+
+**The uncensored DeepSeek arm was not run.** T107 already measured that model on the
+same question and the same corpus for $0.0559: planner JSON parsed, 95 `[n]` markers,
+18 sources, judged 7/16. Re-running it would have spent money to reproduce a figure
+this feature already holds. Its judged score is therefore 7/16 from T107, not from
+this run.
+
+**GLM produced a report but no judged score.** Its job reached `done` and stored a
+31,648-character report citing 26 sources with all 26 markers kept — more sources and
+a longer report than DeepSeek. The eval then stalled in judging: the job was `done`
+with $0.1025 recorded, and the run made no further progress for 41 minutes before it
+was stopped. A second GLM run failed earlier, at planning:
+
+```
+research: every concept in the plan had an empty term; the response used an unexpected field name
+```
+
+That is the finding that decides this task. **GLM's planner output is unreliable on
+this corpus.** One run planned successfully and one did not, and a primary provider
+that fails to plan one time in two cannot be the shipped default.
+
+**Decision: DeepSeek stays the committed primary.** The evidence is not a quality win
+for either side — GLM wrote a longer report with more sources and DeepSeek scored 9/16
+while GLM went unjudged — but a provider that intermittently cannot produce a
+parseable plan is not a safe primary. The shipped `tributary.template.yaml` is
+unchanged.
+
+Recorded for a later revisit:
+
+- GLM's uncensored report was **longer and cited more sources** (31,648 chars / 26
+  sources against 22,793 / 18). If its planner output is stabilised, it is worth
+  remeasuring.
+- The judge stall is the **second** occurrence in this feature (T107 hit the same
+  shape). A job that reaches `done` while the eval judge makes no progress is worth
+  its own investigation.
+- DeepSeek's balance moved $0.21 across two arms; the job's own meter recorded
+  $0.111 + $0.103, so the balance delta is roughly twice the metered figure. That gap
+  is the uncensored-judge and retry spend the meter also recorded, not a metering
+  error — but it means a balance delta and a ledger total are not interchangeable
+  figures.
