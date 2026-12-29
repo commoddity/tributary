@@ -29,13 +29,13 @@ func (r ProviderKeyResolver) ResolveProviderKey(ctx context.Context, provider st
 	}
 	key, err := r.Store.RevealProviderKey(ctx, subject, provider)
 	if errors.Is(err, store.ErrProviderKeyNotFound) {
-		return "", model.ErrSubjectKeyMissing
+		return "", model.MissingSubjectKey(provider)
 	}
 	if err != nil {
 		return "", err
 	}
 	if key == "" {
-		return "", model.ErrSubjectKeyMissing
+		return "", model.MissingSubjectKey(provider)
 	}
 	return key, nil
 }

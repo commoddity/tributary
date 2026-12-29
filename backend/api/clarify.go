@@ -187,7 +187,7 @@ func (h *clarifyHandler) postClarify(w http.ResponseWriter, r *http.Request) {
 		h.log.Info("clarify", "outcome", "failure", "operation", "clarify", "error_class", "key_missing")
 		_ = sw.WriteEvent("error", map[string]string{
 			"code":    "key_missing",
-			"message": "add a DeepSeek API key in the admin panel before asking questions",
+			"message": missingKeyMessage(err, "before asking questions"),
 		})
 	case errors.Is(runErr, model.ErrRefused):
 		h.log.Info("clarify", "outcome", "failure", "operation", "clarify",

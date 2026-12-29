@@ -47,14 +47,14 @@ func (c *Chain) hopCaller(ctx context.Context, hop Hop) (Caller, error) {
 		return nil, ErrNotConfigured
 	}
 	if c.resolver == nil {
-		return nil, ErrSubjectKeyMissing
+		return nil, MissingSubjectKey(hop.Provider)
 	}
 	key, err := c.resolver.ResolveProviderKey(ctx, hop.Provider)
 	if err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(key) == "" {
-		return nil, ErrSubjectKeyMissing
+		return nil, MissingSubjectKey(hop.Provider)
 	}
 	return newCaller(ctx, hop.Provider, hop.ProviderConfig, key)
 }

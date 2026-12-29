@@ -75,7 +75,8 @@ validated as a DeepSeek key.
 | S2 | V0B F14 T126 S2 Read subject keys from the provider's own config flag. | 2f93c7af |
 | S3 | V0B F14 T126 S3 Validate a key by its provider kind. | c30bc4fa |
 | S4 | V0B F14 T126 S4 Check a key against its provider when it is saved. | bc266e0a |
-| S5 | V0B F14 T126 S5 Store one key per provider for a subject. | — |
+| S5 | V0B F14 T126 S5 Store one key per provider for a subject. | c8db7812 |
+| S6 | V0B F14 T126 S6 Name the provider a missing key was needed for. | — |
 
 ## Execution plan (filled by /task-1-plan)
 
