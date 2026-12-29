@@ -5,8 +5,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strings"
 	"time"
+
+	"github.com/commoddity/tributary/backend/balance"
 )
 
 // CheckRequest is one provider key to prove against its balance endpoint.
@@ -56,15 +57,5 @@ func CheckKey(ctx context.Context, req CheckRequest) (bool, error) {
 }
 
 func balanceURL(providerKind, baseURL string) (string, bool) {
-	base := strings.TrimSuffix(strings.TrimSpace(baseURL), "/")
-	switch strings.ToLower(strings.TrimSpace(providerKind)) {
-	case "deepseek":
-		return "https://api.deepseek.com/user/balance", true
-	case "openai_compatible":
-		if base == "" {
-			return "", false
-		}
-		return base + "/credits", true
-	}
-	return "", false
+	return balance.Endpoint(providerKind, baseURL)
 }
