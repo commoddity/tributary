@@ -13,6 +13,8 @@ type KeyRevealer interface {
 	RevealProviderKey(ctx context.Context, subject, provider string) (string, error)
 }
 
+var _ model.ProviderKeyResolver = ProviderKeyResolver{}
+
 // ProviderKeyResolver reads a signed-in subject's stored provider key.
 type ProviderKeyResolver struct {
 	Store KeyRevealer
