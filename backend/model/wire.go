@@ -22,7 +22,10 @@ func NewChainFromConfig(ctx context.Context, cfg config.ModelsConfig, keys map[s
 	if err != nil {
 		return nil, err
 	}
-	return &Chain{Chat: chat, Utility: util, Judge: judge, Refusal: refusal, Recorder: rec}, nil
+	return &Chain{
+		Chat: chat, Utility: util, Judge: judge, Refusal: refusal, Recorder: rec,
+		prices: NewPriceTable(cfg.Prices),
+	}, nil
 }
 
 // UseResolver attaches the resolver that reads signed-in subjects' keys.

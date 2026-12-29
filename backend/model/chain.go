@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/commoddity/tributary/backend/config"
@@ -30,6 +31,7 @@ type Hop struct {
 
 // Chain tries ordered hops per role.
 type Chain struct {
+	mu             sync.RWMutex
 	Chat           []Hop
 	Utility        []Hop
 	Judge          []Hop
@@ -37,6 +39,43 @@ type Chain struct {
 	Refusal        *RefusalDetector
 	resolver       ProviderKeyResolver
 	minAnswerRunes int
+	prices         PriceTable
+}
+
+// SetChatModel changes the chat and utility model while the server runs, keeping the
+// fallback hop so a refusal still fails over. It refuses a model with no price row,
+// because a call the ledger cannot price would bypass the monthly cap.
+func (c *Chain) SetChatModel(name string) error {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return fmt.Errorf("model: a chat model is required")
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.Chat) == 0 {
+		return fmt.Errorf("model: this instance has no chat chain to change")
+	}
+	provider := c.Chat[0].Provider
+	if _, priced := c.prices.Lookup(provider, name); !priced {
+		return fmt.Errorf("model: %s/%s has no price row, so its spend could not be capped", provider, name)
+	}
+	c.Chat[0].Model = name
+	if len(c.Utility) > 0 && c.Utility[0].Provider == provider {
+		c.Utility[0].Model = name
+	}
+	return nil
+}
+
+// ChatModels lists the chat chain's models in order, so a caller can show the
+// primary and the fallback that follows it.
+func (c *Chain) ChatModels() []string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	out := make([]string, 0, len(c.Chat))
+	for _, hop := range c.Chat {
+		out = append(out, hop.Model)
+	}
+	return out
 }
 
 func (c *Chain) hopCaller(ctx context.Context, hop Hop) (Caller, error) {
@@ -176,6 +215,8 @@ func (c *Chain) Stream(ctx context.Context, req GenerateRequest) (Stream, error)
 }
 
 func (c *Chain) hops(role Role) []Hop {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	switch role {
 	case RoleUtility:
 		return c.Utility
