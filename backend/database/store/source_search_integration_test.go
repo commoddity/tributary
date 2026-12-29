@@ -14,6 +14,8 @@ func TestAWorkIsFoundByAuthorAndSubjectNotOnlyTitle(t *testing.T) {
 	p := newProvider(t)
 
 	doc := textDoc(p, "harbor", "A passage on growth and trade.")
+	subject := p + "-breakwater"
+	doc.Doc.Topics = []contract.Topic{{Slug: subject, Name: subject, Category: "place"}}
 	if _, err := testStore.CreateDocument(ctx, doc); err != nil {
 		t.Fatal(err)
 	}
@@ -21,7 +23,7 @@ func TestAWorkIsFoundByAuthorAndSubjectNotOnlyTitle(t *testing.T) {
 	cases := map[string]string{
 		"its title":   "Harbor notes",
 		"its author":  "A. Writer",
-		"its subject": "Coast",
+		"its subject": subject,
 	}
 	for what, query := range cases {
 		found, err := testStore.SearchDocuments(ctx, SourceQuery{Text: query})
@@ -38,7 +40,10 @@ func TestATitleMatchIsListedAboveAMereSubjectMatch(t *testing.T) {
 	ctx := context.Background()
 	p := newProvider(t)
 
-	bySubject, err := testStore.CreateDocument(ctx, textDoc(p, "subject-only", "A passage on trade."))
+	subject := p + "-lighthouse"
+	subjectDoc := textDoc(p, "subject-only", "A passage on trade.")
+	subjectDoc.Doc.Topics = []contract.Topic{{Slug: subject, Name: subject, Category: "place"}}
+	bySubject, err := testStore.CreateDocument(ctx, subjectDoc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,16 +53,16 @@ func TestATitleMatchIsListedAboveAMereSubjectMatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	exec(t, "UPDATE documents SET title = 'Coast and Capital' WHERE id = $1", byTitle)
+	exec(t, "UPDATE documents SET title = 'Lighthouse and Capital' WHERE id = $1", byTitle)
 
-	found, err := testStore.SearchDocuments(ctx, SourceQuery{Text: "Coast"})
+	found, err := testStore.SearchDocuments(ctx, SourceQuery{Text: "Lighthouse"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(found.Works) < 2 {
 		t.Fatalf("search found %+v, want both the title match and the subject match", found.Works)
 	}
-	if found.Works[0].Title != "Coast and Capital" {
+	if found.Works[0].Title != "Lighthouse and Capital" {
 		t.Fatalf("first result = %q, want the title match ranked above the subject match", found.Works[0].Title)
 	}
 }
@@ -68,14 +73,14 @@ func TestASubjectMatchingTwiceIsListedOnce(t *testing.T) {
 
 	doc := textDoc(p, "two-subjects", "A passage on growth and trade.")
 	doc.Doc.Topics = append(doc.Doc.Topics,
-		contract.Topic{Slug: p + "-coastline", Name: "Coastline", Category: "place"},
-		contract.Topic{Slug: p + "-coastal", Name: "Coastal", Category: "place"},
+		contract.Topic{Slug: p + "-seawall", Name: p + "seawall", Category: "place"},
+		contract.Topic{Slug: p + "-seawallworks", Name: p + "seawallworks", Category: "place"},
 	)
 	if _, err := testStore.CreateDocument(ctx, doc); err != nil {
 		t.Fatal(err)
 	}
 
-	found, err := testStore.SearchDocuments(ctx, SourceQuery{Text: "Coast"})
+	found, err := testStore.SearchDocuments(ctx, SourceQuery{Text: p + "seawall"})
 	if err != nil {
 		t.Fatal(err)
 	}

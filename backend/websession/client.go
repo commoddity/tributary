@@ -16,6 +16,8 @@ import (
 	"time"
 )
 
+var _ Refresher = (*Client)(nil)
+
 // maxTokenResponse caps what the authorization server may return.
 const maxTokenResponse = 1 << 20
 

@@ -186,8 +186,8 @@ func (c *Comparison) writeMarkdown(b *strings.Builder) {
 			continue
 		}
 		fmt.Fprintf(b, "### %s — per question\n\n", r.Baseline)
-		b.WriteString("| Question | Passed | Passages | Failed dimensions |\n")
-		b.WriteString("| --- | --- | --- | --- |\n")
+		b.WriteString("| Question | Passed | Passages | Written by | Failed dimensions |\n")
+		b.WriteString("| --- | --- | --- | --- | --- |\n")
 		for _, a := range r.Answers {
 			failed := make([]string, 0, len(a.Judgement.Verdicts))
 			for _, v := range a.Judgement.Verdicts {
@@ -212,8 +212,12 @@ func (c *Comparison) writeMarkdown(b *strings.Builder) {
 				}
 				failText += " · **unsourced: " + strings.Join(parts, "; ") + "**"
 			}
-			fmt.Fprintf(b, "| %s | %s | %d | %s%s |\n",
-				a.QuestionID, passed, len(a.Passages), failText, errText)
+			writer := "—"
+			if a.Provider != "" || a.Model != "" {
+				writer = a.Provider + "/" + a.Model
+			}
+			fmt.Fprintf(b, "| %s | %s | %d | %s | %s%s |\n",
+				a.QuestionID, passed, len(a.Passages), writer, failText, errText)
 		}
 		b.WriteString("\n")
 	}

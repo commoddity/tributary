@@ -363,6 +363,7 @@ type UsageEvent struct {
 	CachedInputTokens int32
 	CostUsd           pgtype.Numeric
 	CreatedAt         pgtype.Timestamptz
+	RouteReason       string
 }
 
 type UsageReservation struct {
@@ -402,4 +403,5 @@ type WebSession struct {
 	RefreshNonce         []byte
 	RefreshCiphertext    []byte
 	CreatedAt            pgtype.Timestamptz
+	IDToken              string
 }

@@ -21,6 +21,7 @@ Docs: https://go.dev/doc/ · https://golangci-lint.run/docs/
 - Standard library first (`net/http` patterns, `log/slog`, `encoding/json`, `embed`). Stay buildable with `CGO_ENABLED=0`.
 - Only `backend/config` reads the environment; config flows into constructors. Durations are `time.Duration` (`"3s"`); times are UTC.
 - Consumers declare small role-named interfaces (`Embedder`, `Reranker`, `Model`, `Retriever`).
+- **Every struct that implements an interface declares `var _ Iface = (*T)(nil)` beside it.** A struct satisfying an interface by accident of matching method names is not a contract: the day one method is renamed, the compiler stays quiet until the call site that passes it fails, and that site is often a constructor in another package. The guard turns a distant break into a local one, and it documents which interface the struct is meant for when it happens to satisfy several. Use `(*T)(nil)` for pointer receivers and `T{}` for value receivers.
 - Never iterate a map for ordered output: sort by a total order (score desc, id asc).
 - Logging: `log/slog` JSON with a `component` attribute. Success and failure are distinct outcomes, and a failure names the operation and error class. Never log secrets, tokens, or document text at info level. A new long-running path gets its log line in the same slice.
 - Write large numeric literals with `_` separators: `12_000`, `1_500_000`. A bare `12000` is easy to misread by a factor of ten, and these are usually token budgets or byte limits where that matters.

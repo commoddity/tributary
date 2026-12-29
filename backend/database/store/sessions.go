@@ -22,6 +22,7 @@ type WebSessionRecord struct {
 	AccessTokenExpiresAt time.Time
 	RefreshToken         string
 	CreatedAt            time.Time
+	IDToken              string
 }
 
 // SaveWebSession writes a session, replacing any row with the same id. A refresh
@@ -51,6 +52,7 @@ func (s *Store) SaveWebSession(ctx context.Context, rec WebSessionRecord) error 
 		RefreshNonce:         nonce,
 		RefreshCiphertext:    ciphertext,
 		CreatedAt:            pgtype.Timestamptz{Time: created, Valid: true},
+		IDToken:              rec.IDToken,
 	})
 }
 
@@ -69,6 +71,7 @@ func (s *Store) GetWebSession(ctx context.Context, id string) (WebSessionRecord,
 		AccessToken:          row.AccessToken,
 		AccessTokenExpiresAt: row.AccessTokenExpiresAt.Time,
 		CreatedAt:            row.CreatedAt.Time,
+		IDToken:              row.IDToken,
 	}
 	if len(row.RefreshCiphertext) > 0 {
 		if s.keyring == nil {

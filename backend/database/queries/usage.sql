@@ -14,7 +14,8 @@ WHERE id;
 -- name: InsertUsageEvent :exec
 INSERT INTO usage_events (
   subject, kind, request_id, conversation_id, job_id, provider, model,
-  input_tokens, output_tokens, reasoning_tokens, cached_input_tokens, cost_usd
+  input_tokens, output_tokens, reasoning_tokens, cached_input_tokens, cost_usd,
+  route_reason
 )
 VALUES (
   sqlc.arg(subject), sqlc.arg(kind), sqlc.arg(request_id),
@@ -22,7 +23,7 @@ VALUES (
   sqlc.arg(provider), sqlc.arg(model),
   sqlc.arg(input_tokens), sqlc.arg(output_tokens),
   sqlc.arg(reasoning_tokens), sqlc.arg(cached_input_tokens),
-  sqlc.arg(cost_usd)
+  sqlc.arg(cost_usd), sqlc.arg(route_reason)
 );
 
 -- name: DeleteUsageReservation :exec
@@ -89,3 +90,13 @@ WHERE (sqlc.arg(daily_limit)::bigint <= 0 OR guard.daily_count < sqlc.arg(daily_
        OR (guard.spend_usd + guard.outstanding_usd < sqlc.arg(monthly_cap)::numeric
            AND guard.spend_usd + guard.outstanding_usd + sqlc.arg(estimate_usd)::numeric <= sqlc.arg(monthly_cap)::numeric))
 RETURNING id, subject, kind, request_id, estimate_usd, created_at;
+
+-- name: ListUsageByJob :many
+-- One job's ledger rows, so a debug bundle can show the token split that produced
+-- its spend rather than a single figure a reader has to take on trust.
+SELECT id, kind, provider, model, input_tokens, output_tokens,
+  reasoning_tokens, cached_input_tokens, cost_usd::float8 AS cost_usd,
+  route_reason, created_at
+FROM usage_events
+WHERE job_id = sqlc.arg(job_id)
+ORDER BY id;

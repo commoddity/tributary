@@ -70,17 +70,20 @@ func TestAJobRecordsWhatItsModelCallsCost(t *testing.T) {
 	}
 }
 
-func TestAStepWithNoPricedCallsSpendsNothing(t *testing.T) {
+func TestAnUnpricedStepFailsRatherThanSpendingNothing(t *testing.T) {
 	mem := newMem()
 	eng := pricedEngine(mem, nil)
+	eng.MaxStepAttempts = 1
 	eng.Steps = map[State]Step{
 		Planning: planStepThatSpends(model.Usage{InputTokens: oneMillionTokens}, AwaitingReview, 0),
 	}
 	job := mustCreate(t, eng, "q")
-	mustRun(t, eng, "w")
-
+	_, err := eng.RunOnce(context.Background(), "w")
+	if !errors.Is(err, model.ErrUnpriced) {
+		t.Fatalf("err = %v, want ErrUnpriced: a model with no price row must not be recorded as free", err)
+	}
 	if got := mustGet(t, mem, job.ID); got.SpendUSD != 0 {
-		t.Fatalf("spend = %v, want 0: a model the price table does not list costs nothing", got.SpendUSD)
+		t.Fatalf("spend = %v, want 0 on a refused step", got.SpendUSD)
 	}
 }
 

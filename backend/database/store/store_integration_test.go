@@ -5,6 +5,7 @@ package store
 import (
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -22,6 +23,7 @@ import (
 	"github.com/commoddity/tributary/backend/chunk"
 	"github.com/commoddity/tributary/backend/contract"
 	"github.com/commoddity/tributary/backend/database/sqlc"
+	keyspkg "github.com/commoddity/tributary/backend/keys"
 )
 
 var testStore *Store
@@ -625,4 +627,17 @@ func TestUndatedDocumentIsStoredAndSearchable(t *testing.T) {
 			t.Fatal("date filter returned an undated document")
 		}
 	}
+}
+
+func testStoreKeyring(t *testing.T) *keyspkg.Keyring {
+	t.Helper()
+	raw := make([]byte, 32)
+	for i := range raw {
+		raw[i] = byte(i + 1)
+	}
+	k, err := keyspkg.NewKeyring(base64.StdEncoding.EncodeToString(raw))
+	if err != nil {
+		t.Fatalf("keyring: %v", err)
+	}
+	return k
 }

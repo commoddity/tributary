@@ -35,7 +35,7 @@ func (q *Queries) DeleteWebSession(ctx context.Context, id string) error {
 
 const getWebSession = `-- name: GetWebSession :one
 SELECT id, subject, access_token, access_token_expires_at,
-       refresh_nonce, refresh_ciphertext, created_at
+       refresh_nonce, refresh_ciphertext, created_at, id_token
 FROM web_sessions
 WHERE id = $1
 `
@@ -51,6 +51,7 @@ func (q *Queries) GetWebSession(ctx context.Context, id string) (WebSession, err
 		&i.RefreshNonce,
 		&i.RefreshCiphertext,
 		&i.CreatedAt,
+		&i.IDToken,
 	)
 	return i, err
 }
@@ -58,17 +59,18 @@ func (q *Queries) GetWebSession(ctx context.Context, id string) (WebSession, err
 const upsertWebSession = `-- name: UpsertWebSession :exec
 INSERT INTO web_sessions (
   id, subject, access_token, access_token_expires_at,
-  refresh_nonce, refresh_ciphertext, created_at
+  refresh_nonce, refresh_ciphertext, created_at, id_token
 ) VALUES (
   $1, $2, $3,
   $4, $5,
-  $6, $7
+  $6, $7, $8
 )
 ON CONFLICT (id) DO UPDATE SET
   access_token = EXCLUDED.access_token,
   access_token_expires_at = EXCLUDED.access_token_expires_at,
   refresh_nonce = EXCLUDED.refresh_nonce,
-  refresh_ciphertext = EXCLUDED.refresh_ciphertext
+  refresh_ciphertext = EXCLUDED.refresh_ciphertext,
+  id_token = CASE WHEN EXCLUDED.id_token = '' THEN web_sessions.id_token ELSE EXCLUDED.id_token END
 `
 
 type UpsertWebSessionParams struct {
@@ -79,6 +81,7 @@ type UpsertWebSessionParams struct {
 	RefreshNonce         []byte
 	RefreshCiphertext    []byte
 	CreatedAt            pgtype.Timestamptz
+	IDToken              string
 }
 
 func (q *Queries) UpsertWebSession(ctx context.Context, arg UpsertWebSessionParams) error {
@@ -90,6 +93,7 @@ func (q *Queries) UpsertWebSession(ctx context.Context, arg UpsertWebSessionPara
 		arg.RefreshNonce,
 		arg.RefreshCiphertext,
 		arg.CreatedAt,
+		arg.IDToken,
 	)
 	return err
 }

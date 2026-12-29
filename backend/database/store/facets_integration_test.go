@@ -18,7 +18,7 @@ func TestFacetWorksCapsTheCatalogue(t *testing.T) {
 		}
 	}
 
-	all, err := testStore.FacetWorks(ctx, 120)
+	all, err := seededWorks(t, p, 120)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func TestFacetWorksCapsTheCatalogue(t *testing.T) {
 		}
 	}
 
-	capped, err := testStore.FacetWorks(ctx, 1)
+	capped, err := seededWorks(t, p, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestFacetWorksCapsTheCatalogue(t *testing.T) {
 	if !inAll {
 		t.Fatalf("the cap named %q, which is not in the catalogue", capped[0].Title)
 	}
-	again, err := testStore.FacetWorks(ctx, 1)
+	again, err := seededWorks(t, p, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestFacetWorksKeepsAWorkWithNoSummary(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	all, err := testStore.FacetWorks(ctx, 120)
+	all, err := seededWorks(t, p, 120)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,4 +82,30 @@ func TestFacetWorksKeepsAWorkWithNoSummary(t *testing.T) {
 		}
 	}
 	t.Fatal("a work with no summary was dropped from the catalogue, so the writer cannot name it")
+}
+
+func seededWorks(t *testing.T, provider string, max int) ([]WorkFacet, error) {
+	t.Helper()
+	all, err := testStore.FacetWorks(t.Context(), 100_000)
+	if err != nil {
+		return nil, err
+	}
+	own := make([]WorkFacet, 0, len(all))
+	for _, work := range all {
+		if work.ID > 0 && ownedByProvider(t, provider, work.ID) {
+			own = append(own, work)
+		}
+	}
+	return sampleAcrossKinds(own, max), nil
+}
+
+func ownedByProvider(t *testing.T, provider string, id int64) bool {
+	t.Helper()
+	var n int
+	if err := testStore.pool.QueryRow(t.Context(),
+		"select count(*) from documents d join providers p on p.id = d.provider_id where d.id = $1 and p.slug = $2",
+		id, provider).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n == 1
 }

@@ -228,7 +228,7 @@ func TestCorpusFingerprintTracksTheCorpus(t *testing.T) {
 		t.Fatal(err)
 	}
 	edited := textDoc(p, "fingerprint-doc", "Fog rolled over the breakwater once more.")
-	edited.Doc.UpdatedAt = edited.Doc.UpdatedAt.Add(time.Hour)
+	edited.Doc.UpdatedAt = time.Now().UTC().Add(time.Hour)
 	if err := testStore.UpdateDocumentMeta(ctx, id, edited.Doc, "embedded"); err != nil {
 		t.Fatal(err)
 	}

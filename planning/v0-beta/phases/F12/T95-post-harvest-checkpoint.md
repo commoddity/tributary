@@ -61,6 +61,19 @@ did not oppose. Counts alone are not enough. The checkpoint stays default
       model call; approve writes; checkpoint off (the default) writes immediately;
       coverage counts match stored evidence; unanswered sub-questions appear;
       kept quotes and harvest notes appear on the coverage payload.
+- [ ] Benefit loop, settled 2026-12-28: for each paired question, record whether
+      the coverage card exposed a defect the report then carried (a thin
+      sub-question, a harvest note casting a commentary as the opposing side, or a
+      false pair), together with the extra human minutes the pause cost. Report the
+      rate and the minutes; a rubric A/B with the checkpoint auto-approved measures
+      nothing about the pause itself and is not the measurement.
+- [ ] The eval driver captures that payload at the pause before approving:
+      `driveResearchJob` in `backend/cli/eval.go` currently approves
+      `awaiting_review` unconditionally, so with the checkpoint on it would approve
+      and never record what the reader would have seen. Record the coverage payload,
+      then approve.
+- [ ] The checkpoint is turned on in the operator's local stack config so every
+      development run exercises it; the shipped default stays `false`.
 
 ## Verification
 

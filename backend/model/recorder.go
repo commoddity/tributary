@@ -5,6 +5,8 @@ import (
 	"sync"
 )
 
+var _ UsageRecorder = (*MemRecorder)(nil)
+
 // UsageRecorder persists usage events to the ledger.
 type UsageRecorder interface {
 	Record(ctx context.Context, rec UsageRecord) error

@@ -123,6 +123,9 @@ type Config struct {
 	ResearchTemperature      *float64
 	ResearchWriterThinking   string
 	ResearchReviewerThinking string
+	// ResearchTriggerTerms are the operator's likely-refusal terms. A question
+	// carrying one starts on the refusal hop instead of spending a refused call.
+	ResearchTriggerTerms []string
 
 	WebAuth WebAuthConfig
 
@@ -154,7 +157,7 @@ var allowed = map[string][]string{
 	},
 	"reading":  {"transcript_pad"},
 	"chat":     {"context_budget_tokens", "min_passages"},
-	"research": {"method_dirs", "job_budget_usd", "lease_ttl", "gap_round_cap", "rewrite_round_cap", "rerank", "temperature", "writer_thinking", "reviewer_thinking"},
+	"research": {"method_dirs", "job_budget_usd", "lease_ttl", "gap_round_cap", "rewrite_round_cap", "rerank", "temperature", "writer_thinking", "reviewer_thinking", "trigger_terms"},
 	"links":    {"deny_hosts"},
 	"display":  {"full_text", "quote_words"},
 	"rerank":   {"provider", "model", "base_url", "timeout", "max_doc_tokens", "max_query_tokens", "instruction"},
@@ -217,6 +220,7 @@ var defaults = map[string]string{
 	"research.temperature":         "",
 	"research.writer_thinking":     "on",
 	"research.reviewer_thinking":   "on",
+	"research.trigger_terms":       "",
 	"reading.transcript_pad":       "120s",
 	"links.deny_hosts":             "",
 	"display.full_text":            string(policy.QuotesOnly),
@@ -819,7 +823,23 @@ func loadResearch(cfg *Config, values map[string]string) error {
 	cfg.ResearchTemperature = temp
 	cfg.ResearchWriterThinking = writerThinking
 	cfg.ResearchReviewerThinking = reviewerThinking
+	cfg.ResearchTriggerTerms = triggerTerms(values["research.trigger_terms"])
 	return nil
+}
+
+// triggerTerms splits a comma-separated list, dropping blanks. It never fails: a
+// term is operator data, and a stray space is not a config error.
+func triggerTerms(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	var out []string
+	for part := range strings.SplitSeq(raw, ",") {
+		if term := strings.TrimSpace(part); term != "" {
+			out = append(out, term)
+		}
+	}
+	return out
 }
 
 func optionalThinking(raw string) (string, error) {
@@ -983,7 +1003,6 @@ func loadEmbed(cfg *Config, values map[string]string) error {
 	return nil
 }
 
-// unwrapPath drops the *PathError wrapper so the message names the path once.
 func unwrapPath(err error) error {
 	if pe := (*os.PathError)(nil); errors.As(err, &pe) {
 		return pe.Err
@@ -991,8 +1010,6 @@ func unwrapPath(err error) error {
 	return err
 }
 
-// parseYAML returns the dotted keys present in data. Errors name the key and
-// never include its value.
 type yamlParsed struct {
 	values    map[string]string
 	models    ModelsConfig

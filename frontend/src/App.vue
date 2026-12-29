@@ -47,6 +47,7 @@ const chromeProps = computed(() => ({
   subject: state.value && 'subject' in state.value ? state.value.subject : undefined,
   email: state.value && 'email' in state.value ? state.value.email : undefined,
   permissions: state.value && 'permissions' in state.value ? state.value.permissions : [],
+  signedInAt: state.value && 'signedInAt' in state.value ? state.value.signedInAt : undefined,
   onSignOut: signOut,
 }))
 

@@ -25,7 +25,12 @@ type bundleStore struct {
 	events   []store.EventRow
 	trace    []store.TraceEvent
 	texts    map[int64]string
+	usage    []store.JobUsage
 	err      error
+}
+
+func (b *bundleStore) UsageByJob(context.Context, uuid.UUID) ([]store.JobUsage, error) {
+	return b.usage, b.err
 }
 
 func (b *bundleStore) GetConversation(_ context.Context, _ string, id uuid.UUID) (store.ConversationDetail, error) {

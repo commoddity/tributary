@@ -48,6 +48,9 @@ const settings: AdminSettings = { daily_quick: 20, daily_research: 1, monthly_ca
 function mountAdmin(overrides: Record<string, unknown> = {}) {
   return mount(AdminView, {
     props: {
+      // The panel opens on the mode the reader can use; these tests cover the
+      // admin sections, so the reader holds the admin permission.
+      permissions: ['admin:manage'],
       loadUsers: async () => users,
       loadSpend: async () => spend,
       loadSettings: async () => settings,
@@ -164,11 +167,11 @@ describe('AdminView', () => {
     expect(saveSettings).toHaveBeenCalledWith({ daily_quick: 20, daily_research: 1, monthly_cap_usd: 25 })
   })
 
-  it('saves every field from the settings section', async () => {
+  it('saves every field from the limits block in Spend', async () => {
     const saveSettings = vi.fn(async () => {})
     const wrapper = mountAdmin({ saveSettings })
     await flushPromises()
-    await wrapper.find('[data-testid="admin-nav-settings"]').trigger('click')
+    await wrapper.find('[data-testid="admin-nav-spend"]').trigger('click')
     await wrapper.find('[data-testid="daily-quick-input"]').setValue('12')
     await wrapper.find('[data-testid="daily-research-input"]').setValue('3')
     await wrapper.find('[data-testid="settings-cap-input"]').setValue('30')
@@ -183,13 +186,108 @@ describe('AdminView', () => {
     const nav = wrapper.find('[data-testid="admin-nav"]')
     expect(nav.text()).toContain('Users')
     expect(nav.text()).toContain('Invites')
-    expect(nav.text()).toContain('Settings')
     expect(nav.text()).toContain('Spend')
     expect(nav.text()).toContain('Branding')
     const feedback = wrapper.find('[data-testid="admin-nav-feedback"]')
     expect(feedback.exists()).toBe(true)
     expect(feedback.attributes('disabled')).toBeDefined()
-    expect(wrapper.text()).toContain('available after F09')
+    expect(wrapper.text()).not.toMatch(/F0\d/)
+  })
+
+  it('shows the signed-in email and when the session started', async () => {
+    const wrapper = mountAdmin({
+      permissions: [],
+      email: 'reader@example.test',
+      signedInAt: '2026-12-29T10:15:00Z',
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="settings-identity"]').text()).toBe('reader@example.test')
+    const signedIn = wrapper.find('[data-testid="settings-signed-in-at"]').text()
+    expect(signedIn).not.toBe('')
+    expect(signedIn).not.toBe('Not recorded')
+    expect(signedIn).toMatch(/2026/)
+  })
+
+  it('says so when the session start was not recorded', async () => {
+    const wrapper = mountAdmin({ permissions: [], email: 'reader@example.test' })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="settings-signed-in-at"]').text()).toBe('Not recorded')
+  })
+
+  it('marks the admin segment with a shield', async () => {
+    const wrapper = mountAdmin()
+    await flushPromises()
+    const admin = wrapper.find('[data-testid="mode-admin"]')
+    expect(admin.find('svg').exists()).toBe(true)
+    expect(admin.classes().some((c) => c.includes('blue'))).toBe(true)
+    expect(wrapper.find('[data-testid="mode-settings"]').find('svg').exists()).toBe(false)
+  })
+
+  it('switches modes from the segmented control', async () => {
+    const wrapper = mountAdmin()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="admin-nav-users"]').exists()).toBe(true)
+    await wrapper.find('[data-testid="mode-settings"]').trigger('click')
+    expect(wrapper.find('[data-testid="admin-nav-user"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="admin-nav-users"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="admin-nav-theme"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="admin-nav-usage"]').exists()).toBe(true)
+  })
+
+  it('hides the mode switch from a reader without the admin permission', async () => {
+    const wrapper = mountAdmin({ permissions: [] })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="mode-admin"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="admin-nav-user"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="admin-nav-users"]').exists()).toBe(false)
+  })
+
+  it('keeps sign out at the bottom of the side panel in every mode', async () => {
+    const onSignOut = vi.fn()
+    const wrapper = mountAdmin({ onSignOut, loadVersion: async () => 'v0.7.11' })
+    await flushPromises()
+    const signOut = wrapper.get('[data-testid="settings-sign-out"]')
+    expect(signOut.text()).toBe('Sign out')
+    expect(signOut.classes()).toContain('w-full')
+    const footer = wrapper.get('[data-testid="admin-version"]').element.parentElement
+    expect(footer?.contains(signOut.element)).toBe(true)
+    expect(wrapper.find('[data-testid="settings-user"]').exists()).toBe(false)
+    await signOut.trigger('click')
+    expect(onSignOut).toHaveBeenCalledTimes(1)
+
+    await wrapper.find('[data-testid="mode-settings"]').trigger('click')
+    expect(wrapper.find('[data-testid="settings-sign-out"]').exists()).toBe(true)
+    await wrapper.find('[data-testid="admin-nav-theme"]').trigger('click')
+    expect(wrapper.find('[data-testid="settings-sign-out"]').exists()).toBe(true)
+    await wrapper.find('[data-testid="admin-nav-usage"]').trigger('click')
+    expect(wrapper.find('[data-testid="settings-sign-out"]').exists()).toBe(true)
+  })
+
+  it('always renders the version, in both modes', async () => {
+    const wrapper = mountAdmin({ loadVersion: async () => 'v0.7.11' })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="admin-version"]').text()).toBe('v0.7.11')
+    await wrapper.find('[data-testid="mode-settings"]').trigger('click')
+    expect(wrapper.find('[data-testid="admin-version"]').text()).toBe('v0.7.11')
+  })
+
+  it('shows the reader their own usage in the settings mode', async () => {
+    const wrapper = mountAdmin({
+      permissions: [],
+      loadUsage: async () => ({
+        daily_quick_used: 1,
+        daily_quick_limit: 20,
+        daily_research_used: 0,
+        daily_research_limit: 1,
+        research_plans_today: 2,
+        research_plans_all_time: 7,
+      }),
+    })
+    await flushPromises()
+    await wrapper.find('[data-testid="admin-nav-usage"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="usage-quick"]').text()).toBe('1/20')
+    expect(wrapper.find('[data-testid="usage-plans-all-time"]').text()).toBe('7')
   })
 
   it('shows the build version at the bottom of the left panel', async () => {

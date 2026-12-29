@@ -869,6 +869,7 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 		MaxTokens:  readTokens(len(prompt)),
 		Role:       model.RoleUtility,
 		AllowShort: true,
+		NoThinking: true,
 	})
 	if err != nil {
 		d.Trace.record(ctx, d.Log, job.ID, TraceEvent{

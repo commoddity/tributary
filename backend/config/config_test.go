@@ -74,25 +74,26 @@ func TestLoad(t *testing.T) {
 			c.DisplayFullText = policy.All
 			c.Models = ModelsConfig{
 				ChatChain: []ChainEntry{
-					{Provider: "deepseek", Model: "deepseek-flash"},
-					{Provider: "deepinfra", Model: "meta-llama/Llama-3.3-70B-Instruct"},
+					{Provider: "openuncensored", Model: "glm-5.3-flash-uncensored"},
+					{Provider: "openuncensored", Model: "deepseek-v4.1-flash-uncensored"},
 				},
 				UtilityChain: []ChainEntry{
-					{Provider: "deepseek", Model: "deepseek-flash"},
-					{Provider: "deepinfra", Model: "meta-llama/Llama-3.3-70B-Instruct"},
+					{Provider: "openuncensored", Model: "glm-5.3-flash-uncensored"},
+					{Provider: "openuncensored", Model: "deepseek-v4.1-flash-uncensored"},
 				},
 				Providers: map[string]ProviderConfig{
-					"deepseek":  {Kind: "deepseek"},
-					"deepinfra": {Kind: "openai_compatible", BaseURL: "https://api.deepinfra.com/v1/openai"},
+					"deepseek":       {Kind: "deepseek", SubjectKeys: true},
+					"openuncensored": {Kind: "openuncensored", BaseURL: "https://api.openuncensored.com/v1", Routing: "cheapest"},
 				},
 				Limits: map[string]LimitConfig{
-					"deepseek":  {Concurrency: 4, RequestsPerMinute: 60},
-					"deepinfra": {Concurrency: 4, RequestsPerMinute: 60},
+					"deepseek":       {Concurrency: 4, RequestsPerMinute: 60},
+					"openuncensored": {Concurrency: 2, RequestsPerMinute: 30},
 				},
 				Prices: []PriceRow{
 					{
-						Provider: "deepinfra", Model: "meta-llama/Llama-3.3-70B-Instruct",
-						InputPerMtok: 0.23, OutputPerMtok: 0.40,
+						Provider: "openuncensored", Model: "deepseek-v4.1-flash-uncensored",
+						InputPerMtok: 0.12, OutputPerMtok: 0.45, ReasoningPerMtok: 0.45,
+						CachedInputPerMtok: 0.03,
 					},
 					{
 						Provider: "deepseek", Model: "deepseek-flash",
@@ -787,4 +788,68 @@ func mustRead(t *testing.T, path string) []byte {
 		t.Fatal(err)
 	}
 	return b
+}
+
+func TestResearchTriggerTermsParseAndDefaultEmpty(t *testing.T) {
+	write := func(t *testing.T, body string) string {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), "tributary.yaml")
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	tests := []struct {
+		name string
+		body string
+		want []string
+	}{
+		{name: "absent is empty", body: "", want: nil},
+		{name: "one term", body: "research:\n  trigger_terms: harbour\n", want: []string{"harbour"}},
+		{name: "two terms", body: "research:\n  trigger_terms: harbour, seawall\n", want: []string{"harbour", "seawall"}},
+		{name: "blank entries dropped", body: "research:\n  trigger_terms: \", harbour , ,\"\n", want: []string{"harbour"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := Load(write(t, tt.body))
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if len(cfg.ResearchTriggerTerms) != len(tt.want) {
+				t.Fatalf("terms = %v, want %v", cfg.ResearchTriggerTerms, tt.want)
+			}
+			for i := range tt.want {
+				if cfg.ResearchTriggerTerms[i] != tt.want[i] {
+					t.Fatalf("terms = %v, want %v", cfg.ResearchTriggerTerms, tt.want)
+				}
+			}
+		})
+	}
+}
+
+func TestTriggerTermsHaveNoEnvironmentChannel(t *testing.T) {
+	saved := map[string]string{}
+	for _, kv := range os.Environ() {
+		name, value, _ := strings.Cut(kv, "=")
+		if strings.HasPrefix(name, "TRIBUTARY_") {
+			saved[name] = value
+			_ = os.Unsetenv(name)
+		}
+	}
+	t.Cleanup(func() {
+		_ = os.Unsetenv("TRIBUTARY_RESEARCH__TRIGGER_TERMS")
+		for name, value := range saved {
+			_ = os.Setenv(name, value)
+		}
+	})
+	if err := os.Setenv("TRIBUTARY_RESEARCH__TRIGGER_TERMS", "harbour"); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "tributary.yaml")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(path); err == nil {
+		t.Fatal("a non-secret trigger list must have no environment channel")
+	}
 }

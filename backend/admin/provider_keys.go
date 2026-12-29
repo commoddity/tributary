@@ -31,7 +31,7 @@ func (a ProviderKeyAdapter) ListProviderKeyMeta(ctx context.Context, subjects []
 	return a.Store.ListProviderKeyMeta(ctx, subjects)
 }
 
-const deepSeekProvider = "deepseek"
+const defaultKeyProvider = "deepseek"
 const maxKeyLabelBytes = 64
 
 type keyMetaJSON struct {
@@ -40,27 +40,34 @@ type keyMetaJSON struct {
 	Last4    string `json:"last4"`
 }
 
-func (h *writeHandler) validKey(raw string) (bool, string) {
+func (h *writeHandler) validKey(provider, raw string) (bool, string) {
 	if raw == "" {
 		return false, "key is required"
 	}
-	if err := keyspkg.ValidateDeepSeekKey(raw); err != nil {
-		return false, "the key is not a valid DeepSeek API key"
+	if err := keyspkg.ValidateKey(provider, raw); err != nil {
+		return false, "the key is not a valid key for " + provider
 	}
 	return true, ""
 }
 
-func (h *writeHandler) storeProviderKey(w http.ResponseWriter, r *http.Request, subject, label, rawKey string) bool {
+func (h *writeHandler) storeProviderKey(w http.ResponseWriter, r *http.Request, subject, provider, label, rawKey string) bool {
 	if h.deps.Keys == nil {
 		h.log.ErrorContext(r.Context(), "admin", "outcome", "error", "operation", "set_key",
 			"error_class", "not_configured")
 		writeError(w, http.StatusInternalServerError, "key_store_unavailable", "the key store is not configured")
 		return false
 	}
-	if _, err := h.deps.Keys.SetProviderKey(r.Context(), subject, deepSeekProvider, label, rawKey); err != nil {
+	if verified, err := h.checkKey(r.Context(), provider, rawKey); err != nil && !errors.Is(err, keyspkg.ErrKeyUnverified) {
+		h.audit(r, "set_key", subject, "invalid")
+		writeError(w, http.StatusBadRequest, "invalid_key", err.Error())
+		return false
+	} else if !verified {
+		h.log.InfoContext(r.Context(), "admin", "outcome", "unverified", "operation", "set_key", "provider", provider)
+	}
+	if _, err := h.deps.Keys.SetProviderKey(r.Context(), subject, provider, label, rawKey); err != nil {
 		if errors.Is(err, keyspkg.ErrInvalidKey) {
 			h.audit(r, "set_key", subject, "invalid")
-			writeError(w, http.StatusBadRequest, "invalid_key", "the key is not a valid DeepSeek API key")
+			writeError(w, http.StatusBadRequest, "invalid_key", "the key is not a valid key for "+provider)
 			return false
 		}
 		h.log.ErrorContext(r.Context(), "admin", "outcome", "error", "operation", "set_key",
@@ -70,6 +77,19 @@ func (h *writeHandler) storeProviderKey(w http.ResponseWriter, r *http.Request, 
 		return false
 	}
 	return true
+}
+
+func (h *writeHandler) checkKey(ctx context.Context, provider, rawKey string) (bool, error) {
+	if h.deps.Providers == nil {
+		return false, nil
+	}
+	row, ok := h.deps.Providers.Provider(provider)
+	if !ok {
+		return false, nil
+	}
+	return keyspkg.CheckKey(ctx, keyspkg.CheckRequest{
+		ProviderKind: row.Kind, BaseURL: row.BaseURL, Key: rawKey,
+	})
 }
 
 func normalizeKeyLabel(raw string) (string, bool) {
@@ -83,14 +103,19 @@ func normalizeKeyLabel(raw string) (string, bool) {
 func (h *writeHandler) setKey(w http.ResponseWriter, r *http.Request) {
 	target := r.PathValue("id")
 	var body struct {
-		Key   string `json:"key"`
-		Label string `json:"label"`
+		Key      string `json:"key"`
+		Label    string `json:"label"`
+		Provider string `json:"provider"`
 	}
 	if err := decode(w, r, &body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_body", "body must be JSON")
 		return
 	}
-	if ok, message := h.validKey(body.Key); !ok {
+	provider := strings.TrimSpace(body.Provider)
+	if provider == "" {
+		provider = defaultKeyProvider
+	}
+	if ok, message := h.validKey(provider, body.Key); !ok {
 		writeError(w, http.StatusBadRequest, "invalid_key", message)
 		return
 	}
@@ -99,11 +124,11 @@ func (h *writeHandler) setKey(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_label", "label is too long")
 		return
 	}
-	if !h.storeProviderKey(w, r, target, label, body.Key) {
+	if !h.storeProviderKey(w, r, target, provider, label, body.Key) {
 		return
 	}
 	h.audit(r, "set_key", target, "ok")
 	writeJSON(w, http.StatusOK, keyMetaJSON{
-		Provider: deepSeekProvider, Label: label, Last4: body.Key[len(body.Key)-4:],
+		Provider: provider, Label: label, Last4: body.Key[len(body.Key)-4:],
 	})
 }

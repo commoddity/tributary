@@ -20,6 +20,8 @@ import (
 	"github.com/commoddity/tributary/backend/logx"
 )
 
+var _ Embedder = (*Client)(nil)
+
 const maxResponseBytes = 8 << 20
 
 // Settings configures a Client. APIKey may be empty: no Authorization header is sent.

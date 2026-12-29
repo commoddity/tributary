@@ -124,7 +124,7 @@ INSERT INTO user_provider_keys (
   $1, $2, $3, $4,
   $5, $6, $7
 )
-ON CONFLICT (subject) DO UPDATE SET
+ON CONFLICT (subject, provider) DO UPDATE SET
   provider = EXCLUDED.provider,
   label = EXCLUDED.label,
   last4 = EXCLUDED.last4,

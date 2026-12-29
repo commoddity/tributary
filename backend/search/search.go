@@ -21,6 +21,9 @@ import (
 	"github.com/commoddity/tributary/backend/rerank"
 )
 
+var _ CorpusStatsSource = (*Service)(nil)
+var _ WorkSource = (*Service)(nil)
+
 // Retriever is the internal search surface.
 type Retriever interface {
 	Search(ctx context.Context, req SearchRequest) (SearchResponse, error)
