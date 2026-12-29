@@ -23,6 +23,7 @@ run only under an explicit cost cap.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-27 | created | — | Pending | stub from the confirmed F14 intent | |
+| 2026-12-29 | started | Pending | InProgress | proof test for a planning refusal, then the full gate | |
 
 ## Requirements
 
@@ -42,6 +43,12 @@ run only under an explicit cost cap.
 - [ ] `make verify-all` green.
 - [ ] Older `usage_events` rows that used the previous formula are named
       as a caveat if they were not repriced.
+
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S1 | V0B F14 T112 S1 Prove a planning refusal completes without a plan error. | — |
 
 ## Verification
 
