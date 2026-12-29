@@ -116,6 +116,11 @@ func newCaller(ctx context.Context, name string, pc config.ProviderConfig, apiKe
 		return NewRawBackend(name, baseURL, apiKey), nil
 	case WireDeepSeek:
 		return NewDeepSeekBackend(ctx, baseURL, apiKey), nil
+	case WireOpenUncensored:
+		if baseURL == "" {
+			return nil, fmt.Errorf("model: provider %q has no base_url and no declared default", pc.Kind)
+		}
+		return NewOpenUncensored(ctx, name, pc, apiKey)
 	case WireGenkit:
 		if baseURL == "" {
 			return nil, fmt.Errorf("model: provider %q has no base_url and no declared default", pc.Kind)
