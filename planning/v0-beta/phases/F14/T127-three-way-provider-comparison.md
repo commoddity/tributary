@@ -1,6 +1,6 @@
 # T127 — Compare DeepSeek, DeepSeek-uncensored and GLM and pick the default
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F14
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T126
@@ -30,6 +30,7 @@ bill rather than an estimate.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-28 | created | — | Pending | stub from the provider-neutrality grilling; decides the shipped default | |
 | 2026-12-29 | measured | Pending | InProgress | DeepSeek $0.12 / 9-16, GLM $0.137 unjudged and one planning failure; DeepSeek stays primary | |
+| 2026-12-29 | completed | InProgress | Done | `make verify-all` green; INDEX ✅ | |
 
 ## Requirements
 
@@ -74,6 +75,13 @@ bill rather than an estimate.
   than on a token model.
 - T125 stays the comparison of the two uncensored ids; this task is the
   provider-level decision.
+
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S1 | V0B F14 T127 S1 Record the three-way comparison and keep DeepSeek primary. | aed91fc7 |
+| S2 | V0B F14 T127 S2 Record close-out for the provider comparison. | — |
 
 ## Measurement (2026-12-29)
 
@@ -129,3 +137,26 @@ Recorded for a later revisit:
   is the uncensored-judge and retry spend the meter also recorded, not a metering
   error — but it means a balance delta and a ledger total are not interchangeable
   figures.
+
+## Learnings
+
+Nothing to capture beyond the measurement above. Two findings outlive this task.
+
+**A provider that cannot always plan cannot be a primary.** GLM wrote the longer,
+better-sourced report and still lost the decision, because one of two runs failed at
+planning with a parse error. Reliability at the first model call outranks a quality
+difference that was never measured.
+
+**A balance delta and a ledger total are not the same figure.** DeepSeek's balance
+moved $0.21 across two arms while the jobs' own meters recorded $0.111 and $0.103.
+The gap is retries and judge calls the meter also wrote; neither figure is wrong, and
+mixing them in one table would be. Any later comparison states which it uses.
+
+## Manual test
+
+1. `curl -s https://api.deepseek.com/user/balance -H "Authorization: Bearer $KEY"`
+   Success: JSON with `total_balance` and `granted_balance`.
+2. `curl -s https://api.openuncensored.com/v1/credits -H "Authorization: Bearer $KEY"`
+   Success: JSON with `remaining_usd`.
+3. Confirm `tributary.template.yaml` still names `deepseek` as the first hop.
+   Success: the primary is unchanged, so the decision is visible in config.
