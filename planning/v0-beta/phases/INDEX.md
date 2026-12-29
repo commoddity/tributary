@@ -164,7 +164,7 @@ Task numbers are stage-global and feature-aligned in feature order: F01 starts a
 | T122 | F12 | [Measure clarification quality at the chosen budget](./F12/T122-clarification-quality-measurement.md) | Pending | T121 | T123 | L6 | Capped paired run on the restored corpus; judged quality and spend per arm; settles the budget and the shape |
 | T123 | F12 | [Settle the disagreement shape in the clarify prompt and docs](./F12/T123-clarification-disagreement-shape.md) | Pending | T122 | T124 | L5 | Decision 10 rewritten; clarify prompt and citation docs match; `Limit:` warning revisited |
 | T124 | F12 | [F12 clarification proof](./F12/T124-f12-clarification-proof.md) | Pending | T121, T122, T123 | — | L8 | Proof across the clarification budget, measurement and settled disagreement shape; `make verify-all` green |
-| T112 | F14 | [F14 proof](./F14/T112-f14-proof.md) | Pending | T105, T106, T107, T108, T109, T110, T111 | — | L8 | Corrected bill, fallback routing, admin per-user pricing view and recommendation; `make verify-all` green |
+| T112 | F14 | [F14 proof](./F14/T112-f14-proof.md) | ✅ | T105, T106, T107, T108, T109, T110, T111 | — | L8 | Corrected bill, fallback routing, admin per-user pricing view and recommendation; `make verify-all` green |
 
 F13 is confirmed and reserves T99–T104; `/setup-tasks F13` writes those rows. F12's clarification tasks are T121–T124, appended when T92–T98's pull request is being planned. No moved stubs remain awaiting numbering.
 
