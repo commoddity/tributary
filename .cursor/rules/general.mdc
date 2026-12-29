@@ -160,7 +160,7 @@ go in the task plan, not into that file. A new spoke is added here in the same e
 | `backend/search/**`, `backend/reading/**`, `backend/policy/**`, `backend/api/**`, `backend/openapi.yaml` | `retrieval.mdc`, `paradedb.mdc`, `idna.mdc` |
 | `backend/rerank/**` | `reranker.mdc`, `retrieval.mdc` |
 | `backend/mcp/**` | `mcp-go-sdk.mdc`, `retrieval.mdc`, `security.mdc` |
-| `backend/model/**`, `backend/prompts/**` | `genkit.mdc`, `harness.mdc` |
+| `backend/model/**`, `backend/prompts/**`, `tributary.template.yaml` provider rows | `genkit.mdc`, `harness.mdc`, `open-uncensored.mdc` |
 | `backend/clarify/**`, `backend/research/**`, `backend/skills/**` | `harness.mdc` |
 | `backend/report/**` | `harness.mdc`, `epub.mdc` |
 | `backend/auth/**`, `backend/identity/**`, `backend/usage/**`, `backend/admin/**`, `backend/keys/**` | `accounts.mdc`, `zeroauthy.mdc`, `jwt.mdc`, `security.mdc` |
