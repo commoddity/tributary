@@ -16,6 +16,7 @@ import (
 	"github.com/commoddity/tributary/backend/admin"
 	"github.com/commoddity/tributary/backend/api"
 	"github.com/commoddity/tributary/backend/auth"
+	"github.com/commoddity/tributary/backend/balance"
 	"github.com/commoddity/tributary/backend/branding"
 	"github.com/commoddity/tributary/backend/config"
 	"github.com/commoddity/tributary/backend/database/store"
@@ -94,7 +95,7 @@ func main() {
 	}
 	srv, err := buildServer(cfg, handler, st, checks, authn)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "tributary: embed: invalid configuration")
+		fmt.Fprintf(os.Stderr, "tributary: embed: invalid configuration: %v\n", err)
 		os.Exit(1)
 	}
 	startPprof(ctx, pprofEnabled, pprofAddr, handler)
@@ -260,10 +261,15 @@ func adminRoles(mgmt *identity.Management) []identity.Role {
 	return out
 }
 
-// headChatModel returns the first provider and model of the chat chain, which
-// the reservation estimate is priced against.
-func headChatModel(cfg config.Config) func() (string, string) {
+// headChatModel returns a callback priced against the live chat head when a chain
+// exists, otherwise the configured default.
+func headChatModel(cfg config.Config, chain **model.Chain) func() (string, string) {
 	return func() (string, string) {
+		if chain != nil && *chain != nil {
+			if provider, modelID := (*chain).ChatHead(); modelID != "" {
+				return provider, modelID
+			}
+		}
 		if len(cfg.Models.ChatChain) == 0 {
 			return "", ""
 		}
@@ -364,6 +370,7 @@ func buildServer(
 	}
 
 	// The limiter needs the database; without one chat stays unmetered.
+	var chain *model.Chain
 	var limiter *usagepkg.Limiter
 	if st != nil {
 		limiter = usagepkg.NewLimiter(usagepkg.Config{
@@ -376,17 +383,20 @@ func buildServer(
 			Overrides: overrides,
 			Prices:    model.NewPricesFromConfig(cfg.Models),
 			MaxOutput: cfg.UsageEstimateOutputTokens,
-			HeadModel: headChatModel(cfg),
+			HeadModel: headChatModel(cfg, &chain),
 			Handler:   handler,
 		})
 		if st != nil {
 			routes.Usage = &api.UsageDeps{Store: st, Overrides: limiter.Overrides, Log: slog.New(handler)}
 		}
 	}
-
-	var chain *model.Chain
 	if retriever != nil && len(cfg.Models.ChatChain) > 0 {
 		var err error
+		prices := model.NewPricesFromConfig(cfg.Models)
+		if err := model.RequirePrices(prices,
+			model.ChainRefs(cfg.Models.ChatChain, cfg.Models.UtilityChain, cfg.Models.JudgeChain, cfg.Models.Providers)); err != nil {
+			return nil, err
+		}
 		chain, err = model.NewChainFromConfig(context.Background(), cfg.Models, cfg.ModelAPIKeys, &model.RefusalDetector{}, usagepkg.ChainRecorder{})
 		if err != nil {
 			return nil, err
@@ -461,25 +471,55 @@ func buildServer(
 			if mgmt, merr := newManagement(cfg, logx.WithComponent(handler, "admin"), mgmtClient); merr != nil {
 				return nil, merr
 			} else if mgmt != nil {
+				balanceStore := admin.BalanceAdapter{Store: st}
+				instance := instanceBalance(cfg)
 				read := admin.Deps{
 					Directory: mgmt,
 					Usage:     admin.SettingsAdapter{Store: st},
 					Keys:      admin.ProviderKeyAdapter{Store: st},
+					Chat:      chain,
+					Balance:   admin.BalanceReaderFunc(balance.Read),
+					Balances:  balanceStore,
+					Reveal:    st,
+					Instance:  instance,
 					Log:       slog.New(handler),
 				}
 				write := admin.WriteDeps{
 					Writer: mgmt, Overrides: invalidator,
 					Settings:   admin.SettingsAdapter{Store: st},
 					Keys:       admin.ProviderKeyAdapter{Store: st},
+					Chat:       chain,
 					Roles:      adminRoles(mgmt),
 					Connection: cfg.IdentityConnection,
 					ResultURL:  cfg.WebAuth.LogoutRedirectURI,
 					Log:        slog.New(handler),
 				}
 				routes.Admin = &server.AdminDeps{Read: &read, Write: &write}
+				srv.SetBackground(func(ctx context.Context) {
+					admin.BalanceSampler{
+						Reader: admin.BalanceReaderFunc(balance.Read), Store: balanceStore,
+						Subjects: st, Instance: instance,
+						Log: logx.WithComponent(handler, "admin"),
+					}.Run(ctx)
+				})
 			}
 		}
 	}
 	server.Mount(srv, routes)
 	return srv, nil
+}
+
+func instanceBalance(cfg config.Config) admin.InstanceBalance {
+	if len(cfg.Models.ChatChain) == 0 {
+		return admin.InstanceBalance{}
+	}
+	head := cfg.Models.ChatChain[0]
+	pc, ok := cfg.Models.Providers[head.Provider]
+	if !ok {
+		return admin.InstanceBalance{}
+	}
+	return admin.InstanceBalance{
+		Provider: head.Provider, Kind: pc.Kind, BaseURL: pc.BaseURL,
+		Key: cfg.ModelAPIKeys[head.Provider],
+	}
 }

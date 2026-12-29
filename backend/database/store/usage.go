@@ -337,3 +337,36 @@ func firstOfNextMonth(t time.Time) time.Time {
 	u := t.UTC()
 	return time.Date(u.Year(), u.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, 1, 0)
 }
+
+// JobUsage is one settled ledger row belonging to a research job.
+type JobUsage struct {
+	Kind        string
+	Provider    string
+	Model       string
+	Usage       model.Usage
+	CostUSD     float64
+	RouteReason string
+	CreatedAt   time.Time
+}
+
+// UsageByJob lists one job's settled calls, oldest first.
+func (s *Store) UsageByJob(ctx context.Context, jobID uuid.UUID) ([]JobUsage, error) {
+	rows, err := db.New(s.pool).ListUsageByJob(ctx, pgtype.Text{String: jobID.String(), Valid: true})
+	if err != nil {
+		return nil, fmt.Errorf("usage by job: %w", err)
+	}
+	out := make([]JobUsage, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, JobUsage{
+			Kind: row.Kind, Provider: row.Provider, Model: row.Model,
+			Usage: model.Usage{
+				InputTokens: int(row.InputTokens), OutputTokens: int(row.OutputTokens),
+				ReasoningTokens: int(row.ReasoningTokens), CachedInputTokens: int(row.CachedInputTokens),
+			},
+			CostUSD:     row.CostUsd,
+			RouteReason: row.RouteReason,
+			CreatedAt:   row.CreatedAt.Time.UTC(),
+		})
+	}
+	return out, nil
+}

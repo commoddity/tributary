@@ -180,6 +180,15 @@ type Provider struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type ProviderBalanceSample struct {
+	ID           int64
+	Provider     string
+	Subject      string
+	RemainingUsd pgtype.Numeric
+	Source       string
+	ReadAt       pgtype.Timestamptz
+}
+
 type ResearchEffect struct {
 	JobID pgtype.UUID
 	State string
@@ -363,6 +372,7 @@ type UsageEvent struct {
 	CachedInputTokens int32
 	CostUsd           pgtype.Numeric
 	CreatedAt         pgtype.Timestamptz
+	RouteReason       string
 }
 
 type UsageReservation struct {
@@ -402,4 +412,5 @@ type WebSession struct {
 	RefreshNonce         []byte
 	RefreshCiphertext    []byte
 	CreatedAt            pgtype.Timestamptz
+	IDToken              string
 }

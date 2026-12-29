@@ -15,6 +15,7 @@ import (
 type ModelsConfig struct {
 	ChatChain    []ChainEntry
 	UtilityChain []ChainEntry
+	JudgeChain   []ChainEntry
 	Providers    map[string]ProviderConfig
 	Limits       map[string]LimitConfig
 	Prices       []PriceRow
@@ -29,11 +30,15 @@ type ChainEntry struct {
 	Model    string
 }
 
-// ProviderConfig describes one named provider row.
+// ProviderConfig describes one named provider row. Headers ride on every request, and
+// Routing pins an OpenUncensored router strategy, refused at startup when unknown.
 type ProviderConfig struct {
 	Kind           string
 	BaseURL        string
 	Implementation string
+	SubjectKeys    bool
+	Headers        map[string]string
+	Routing        string
 }
 
 // LimitConfig holds optional per-provider rate limits.
@@ -80,9 +85,9 @@ const (
 	implRaw      = "raw"
 )
 
-var modelsTopKeys = []string{"chat_chain", "utility_chain", "providers", "limits", "prices", "price_windows"}
+var modelsTopKeys = []string{"chat_chain", "utility_chain", "judge_chain", "providers", "limits", "prices", "price_windows"}
 
-var providerKeys = []string{"kind", "base_url", "implementation"}
+var providerKeys = []string{"kind", "base_url", "implementation", "subject_keys", "headers", "routing"}
 var limitKeys = []string{"concurrency", "requests_per_minute"}
 var priceKeys = []string{
 	"provider", "model", "input_per_mtok", "output_per_mtok",
@@ -118,6 +123,8 @@ func parseModelsSection(body *yaml.Node) (ModelsConfig, error) {
 			cfg.ChatChain, err = parseChainList(val, "models.chat_chain")
 		case "utility_chain":
 			cfg.UtilityChain, err = parseChainList(val, "models.utility_chain")
+		case "judge_chain":
+			cfg.JudgeChain, err = parseChainList(val, "models.judge_chain")
 		case "providers":
 			cfg.Providers, err = parseProviders(val)
 		case "limits":
@@ -212,7 +219,9 @@ func parseProvider(n *yaml.Node, path string) (ProviderConfig, error) {
 	if isNull(n) || n.Kind != yaml.MappingNode {
 		return ProviderConfig{}, fmt.Errorf("config: invalid %s", path)
 	}
-	var kind, baseURL, impl string
+	var kind, baseURL, impl, routing string
+	var headers map[string]string
+	var subjectKeys bool
 	seen := map[string]bool{}
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		key, val := n.Content[i].Value, n.Content[i+1]
@@ -226,7 +235,7 @@ func parseProvider(n *yaml.Node, path string) (ProviderConfig, error) {
 		if !contains(providerKeys, key) {
 			return ProviderConfig{}, fmt.Errorf("config: unknown key %q", path+"."+key)
 		}
-		if val.Kind != yaml.ScalarNode || isNull(val) {
+		if key != "headers" && (val.Kind != yaml.ScalarNode || isNull(val)) {
 			return ProviderConfig{}, fmt.Errorf("config: invalid %s.%s", path, key)
 		}
 		switch key {
@@ -236,6 +245,24 @@ func parseProvider(n *yaml.Node, path string) (ProviderConfig, error) {
 			baseURL = val.Value
 		case "implementation":
 			impl = val.Value
+		case "subject_keys":
+			if err := val.Decode(&subjectKeys); err != nil {
+				return ProviderConfig{}, fmt.Errorf("config: invalid %s.subject_keys", path)
+			}
+		case "routing":
+			routing = strings.TrimSpace(val.Value)
+		case "headers":
+			if val.Kind != yaml.MappingNode {
+				return ProviderConfig{}, fmt.Errorf("config: invalid %s.headers", path)
+			}
+			headers = map[string]string{}
+			for i := 0; i+1 < len(val.Content); i += 2 {
+				name, value := val.Content[i].Value, val.Content[i+1]
+				if strings.TrimSpace(name) == "" || value.Kind != yaml.ScalarNode {
+					return ProviderConfig{}, fmt.Errorf("config: invalid %s.headers", path)
+				}
+				headers[name] = value.Value
+			}
 		}
 	}
 	if strings.TrimSpace(kind) == "" {
@@ -251,7 +278,13 @@ func parseProvider(n *yaml.Node, path string) (ProviderConfig, error) {
 		}
 		baseURL = parsed
 	}
-	return ProviderConfig{Kind: kind, BaseURL: baseURL, Implementation: impl}, nil
+	if routing != "" && !validRouting(routing) {
+		return ProviderConfig{}, fmt.Errorf("config: invalid %s.routing %q", path, routing)
+	}
+	return ProviderConfig{
+		Kind: kind, BaseURL: baseURL, Implementation: impl,
+		SubjectKeys: subjectKeys, Headers: headers, Routing: routing,
+	}, nil
 }
 
 func parseLimits(n *yaml.Node) (map[string]LimitConfig, error) {
@@ -551,4 +584,21 @@ func loadModels(cfg *Config, models ModelsConfig) error {
 	}
 	cfg.Models = models
 	return nil
+}
+
+var routingStrategies = []string{
+	"default", "auto", "quality",
+	"speed", "latency",
+	"throughput", "fastest",
+	"cost", "cheapest", "price",
+	"random",
+}
+
+func validRouting(name string) bool {
+	for _, known := range routingStrategies {
+		if strings.EqualFold(known, name) {
+			return true
+		}
+	}
+	return false
 }

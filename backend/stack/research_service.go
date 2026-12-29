@@ -85,7 +85,8 @@ func NewResearchService(cfg config.Config, st *store.Store, retriever search.Ret
 		Model: mdl, MethodNames: methods, Ground: ground, Store: st,
 		Harvest: deps, Hub: hub, Methods: &catalog, Writer: writer,
 		Conversations: st, Log: log, Temperature: cfg.ResearchTemperature,
-		ReviewCaps: &reviewCaps,
+		TriggerTerms: cfg.ResearchTriggerTerms,
+		ReviewCaps:   &reviewCaps,
 	}
 	svc.Trace = func(ctx context.Context, jobID uuid.UUID, r research.TraceRecord) error {
 		return st.SaveTraceSpan(ctx, jobID, r.Stage, r.SubQuestionID, r.Turn, r.Kind, r.Payload, r.StartedAt, r.FinishedAt, r.DurationMS)

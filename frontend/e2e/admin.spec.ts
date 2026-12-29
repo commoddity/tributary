@@ -17,6 +17,10 @@ function makeFulfill(options: Options) {
     dailyQuick: 20,
     dailyResearch: 1,
     cap: 20,
+    chatModel: 'glm-5.3-flash-uncensored',
+    chatRouting: 'cost',
+    balance: 4.25,
+    weeklyDrop: 1.5,
     fullLogo: null as Uint8Array | null,
     iconLogo: null as Uint8Array | null,
     faviconLogo: null as Uint8Array | null,
@@ -107,7 +111,23 @@ function makeFulfill(options: Options) {
       }
     }
     if (path === '/v1/admin/users') {
-      await route.fulfill(json({ users: [] }))
+      await route.fulfill(json({
+        users: [{
+          id: 'auth0|e2e',
+          email: 'e2e@example.test',
+          email_verified: true,
+          blocked: false,
+          role: 'admin',
+          daily_quick_used: 1,
+          daily_quick_limit: 20,
+          limit_is_override: false,
+          daily_research_limit: 1,
+          daily_research_override: false,
+          spend_usd: 1.25,
+          key: { provider: 'openuncensored', label: 'primary', last4: 'wxyz' },
+          balance_usd: state.balance,
+        }],
+      }))
       return
     }
     if (path === '/v1/admin/spend') {
@@ -119,12 +139,42 @@ function makeFulfill(options: Options) {
       }))
       return
     }
+    if (path === '/v1/admin/balance') {
+      await route.fulfill(json({
+        provider: 'deepseek',
+        total_usd: 113.11,
+        granted_usd: 3.11,
+        topped_up_usd: 110,
+        available: true,
+        weekly_drop_usd: 0.5,
+        read_at: new Date().toISOString(),
+      }))
+      return
+    }
+    if (path.startsWith('/v1/admin/users/') && path.endsWith('/balance')) {
+      await route.fulfill(json({
+        provider: 'openuncensored',
+        balance_usd: state.balance,
+        weekly_drop_usd: state.weeklyDrop,
+        read_at: new Date().toISOString(),
+      }))
+      return
+    }
     if (path === '/v1/admin/settings') {
       if (req.method() === 'PUT') {
-        const body = req.postDataJSON() as { daily_quick: number; daily_research: number; monthly_cap_usd: number }
+        const body = req.postDataJSON() as {
+          daily_quick: number
+          daily_research: number
+          monthly_cap_usd: number
+          chat_model?: string
+          chat_routing?: string
+          chat_key?: string
+        }
         state.dailyQuick = body.daily_quick
         state.dailyResearch = body.daily_research
         state.cap = body.monthly_cap_usd
+        if (body.chat_model) state.chatModel = body.chat_model
+        if (body.chat_routing) state.chatRouting = body.chat_routing
         await route.fulfill({ status: 204, body: '' })
         return
       }
@@ -132,6 +182,13 @@ function makeFulfill(options: Options) {
         daily_quick: state.dailyQuick,
         daily_research: state.dailyResearch,
         monthly_cap_usd: state.cap,
+        chat_provider: 'openuncensored',
+        chat_model: state.chatModel,
+        chat_fallback: 'deepseek-v4.1-flash-uncensored',
+        chat_choices: ['glm-5.3-flash-uncensored', 'deepseek-v4.1-flash-1214-uncensored'],
+        chat_routing: state.chatRouting,
+        routing_choices: ['default', 'cost', 'speed', 'throughput', 'random'],
+        chat_key_last4: 'wxyz',
       }))
       return
     }
@@ -142,35 +199,41 @@ function makeFulfill(options: Options) {
 
 test.use({ baseURL: 'http://127.0.0.1:4173', viewport: { width: 1280, height: 900 } })
 
-test('non-admin sees no admin trigger in the chrome', async ({ page }) => {
+test('a non-admin opens settings only, with no mode switch', async ({ page }) => {
   const { fulfill } = makeFulfill({ admin: false })
   await page.route('**/v1/**', fulfill)
   await page.goto('/')
   await expect(page.getByTestId('app-chrome-right')).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByTestId('admin-open')).toHaveCount(0)
-  await expect(page.getByTestId('admin-modal')).toHaveCount(0)
+  await page.getByTestId('settings-menu-trigger').click()
+  await expect(page.getByTestId('admin-modal')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByTestId('admin-nav-user')).toBeVisible()
+  await expect(page.getByTestId('mode-admin')).toHaveCount(0)
+  await expect(page.getByTestId('admin-nav-users')).toHaveCount(0)
 })
 
 test('admin switches sections, saves settings and uploads and clears branding', async ({ page }) => {
   const { fulfill, state } = makeFulfill({ admin: true })
   await page.route('**/v1/**', fulfill)
   await page.goto('/')
-  await expect(page.getByTestId('admin-open')).toBeVisible({ timeout: 15_000 })
-  await page.getByTestId('admin-open').click()
+  await expect(page.getByTestId('settings-menu-trigger')).toBeVisible({ timeout: 15_000 })
+  await page.getByTestId('settings-menu-trigger').click()
   await expect(page.getByTestId('admin-modal')).toBeVisible({ timeout: 15_000 })
   await expect(page.getByTestId('admin-nav')).toBeVisible({ timeout: 15_000 })
 
   const nav = page.getByTestId('admin-nav')
   await expect(nav).toContainText('Users')
   await expect(nav).toContainText('Invites')
-  await expect(nav).toContainText('Settings')
   await expect(nav).toContainText('Spend')
   await expect(nav).toContainText('Branding')
   await expect(page.getByTestId('admin-nav-feedback')).toBeDisabled()
-  await expect(page.getByText('available after F09')).toBeVisible()
   await expect(page.getByTestId('admin-version')).toHaveText('v0.7.1')
 
-  await page.getByTestId('admin-nav-settings').click()
+  await page.getByTestId('admin-nav-users').click()
+  await page.getByTestId('user-balance-refresh-auth0|e2e').click()
+  await expect(page.getByTestId('user-balance-auth0|e2e')).toContainText('4.25', { timeout: 15_000 })
+
+  await page.getByTestId('admin-nav-spend').click()
+  await expect(page.getByTestId('instance-balance')).toContainText('113.11', { timeout: 15_000 })
   await page.getByTestId('daily-quick-input').fill('12')
   await page.getByTestId('daily-research-input').fill('3')
   await page.getByTestId('settings-cap-input').fill('30')
@@ -179,6 +242,13 @@ test('admin switches sections, saves settings and uploads and clears branding', 
   expect(state.dailyQuick).toBe(12)
   expect(state.dailyResearch).toBe(3)
   expect(state.cap).toBe(30)
+
+  await page.getByTestId('chat-model-select').selectOption('deepseek-v4.1-flash-1214-uncensored')
+  await page.getByTestId('chat-routing-select').selectOption('throughput')
+  await page.getByTestId('chat-routing-submit').click()
+  await expect(page.getByTestId('settings-status')).toContainText('saved', { timeout: 15_000 })
+  expect(state.chatModel).toBe('deepseek-v4.1-flash-1214-uncensored')
+  expect(state.chatRouting).toBe('throughput')
 
   await page.getByTestId('admin-nav-branding').click()
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>'

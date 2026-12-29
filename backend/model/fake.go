@@ -7,6 +7,9 @@ import (
 	"sync"
 )
 
+var _ Model = (*Fake)(nil)
+var _ Stream = (*fakeStream)(nil)
+
 // FakeStep is one scripted response for the fake model.
 type FakeStep struct {
 	Text         string

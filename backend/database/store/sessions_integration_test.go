@@ -8,6 +8,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/commoddity/tributary/backend/websession"
 )
 
 func TestWebSessionRoundTripSealsTheRefreshToken(t *testing.T) {
@@ -110,5 +112,77 @@ func TestWebSessionDeleteAndExpirySweep(t *testing.T) {
 	}
 	if _, err := st.GetWebSession(ctx, fresh); !errors.Is(err, ErrSessionNotFound) {
 		t.Fatalf("deleted session err = %v, want ErrSessionNotFound", err)
+	}
+}
+
+func TestWebSessionRoundTripsTheIDTokenSoTheEmailSurvives(t *testing.T) {
+	st := testStore
+	ctx := context.Background()
+	st.UseKeyring(testStoreKeyring(t))
+	id := "session-idtoken-" + t.Name()
+	t.Cleanup(func() { _ = st.DeleteWebSession(ctx, id) })
+
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	in := WebSessionRecord{
+		ID:                   id,
+		Subject:              "user-idtoken",
+		AccessToken:          "access-token-value",
+		AccessTokenExpiresAt: now.Add(time.Hour),
+		RefreshToken:         "refresh-token-value",
+		CreatedAt:            now,
+		IDToken:              "header.payload.signature",
+	}
+	if err := st.SaveWebSession(ctx, in); err != nil {
+		t.Fatalf("SaveWebSession: %v", err)
+	}
+	got, err := st.GetWebSession(ctx, id)
+	if err != nil {
+		t.Fatalf("GetWebSession: %v", err)
+	}
+	if got.IDToken != in.IDToken {
+		t.Fatalf("id token = %q, want it persisted: the account panel would show no email", got.IDToken)
+	}
+
+	in.AccessToken = "access-token-2"
+	in.IDToken = ""
+	if err := st.SaveWebSession(ctx, in); err != nil {
+		t.Fatalf("SaveWebSession refresh: %v", err)
+	}
+	got, err = st.GetWebSession(ctx, id)
+	if err != nil {
+		t.Fatalf("GetWebSession after refresh: %v", err)
+	}
+	if got.IDToken != "header.payload.signature" {
+		t.Fatalf("id token = %q after a refresh that omitted it, want the stored one", got.IDToken)
+	}
+}
+
+func TestSessionRepositoryRoundTripsTheIDToken(t *testing.T) {
+	st := testStore
+	ctx := context.Background()
+	st.UseKeyring(testStoreKeyring(t))
+	repo := SessionRepository{Store: st}
+	id := "session-repo-idtoken-" + t.Name()
+	t.Cleanup(func() { _ = st.DeleteWebSession(ctx, id) })
+
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	in := websession.StoredSession{
+		ID:                   id,
+		Subject:              "user-repo-idtoken",
+		AccessToken:          "access-token-value",
+		AccessTokenExpiresAt: now.Add(time.Hour),
+		RefreshToken:         "refresh-token-value",
+		CreatedAt:            now,
+		IDToken:              "header.payload.signature",
+	}
+	if err := repo.SaveSession(ctx, in); err != nil {
+		t.Fatalf("SaveSession: %v", err)
+	}
+	got, err := repo.GetSession(ctx, id)
+	if err != nil {
+		t.Fatalf("GetSession: %v", err)
+	}
+	if got.IDToken != in.IDToken {
+		t.Fatalf("id token = %q, want it through the repository: the account panel would show no email", got.IDToken)
 	}
 }

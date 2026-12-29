@@ -9,6 +9,24 @@ export type ProviderKeyMeta = {
   last4: string
 }
 
+export type UserBalance = {
+  provider: string
+  balance_usd?: number
+  weekly_drop_usd?: number
+  read_at?: string
+  note?: string
+}
+
+export type InstanceBalance = {
+  provider: string
+  total_usd?: number
+  granted_usd?: number
+  topped_up_usd?: number
+  available: boolean
+  weekly_drop_usd?: number
+  read_at?: string
+}
+
 export type AdminUser = {
   id: string
   email: string
@@ -22,6 +40,8 @@ export type AdminUser = {
   daily_research_override: boolean
   spend_usd: number
   key: ProviderKeyMeta | null
+  balance_usd?: number
+  balance_note?: string
 }
 
 export type AdminSpend = {
@@ -35,6 +55,15 @@ export type AdminSettings = {
   daily_quick: number
   daily_research: number
   monthly_cap_usd: number
+  chat_provider?: string
+  chat_model?: string
+  chat_fallback?: string
+  chat_choices?: string[]
+  chat_routing?: string
+  routing_choices?: string[]
+  chat_key_last4?: string
+  /** Write-only: a new instance key for the chat provider. */
+  chat_key?: string
 }
 
 export type InviteResult = { id: string; ticket: string }
@@ -118,6 +147,18 @@ export async function setUserLimits(
     body: JSON.stringify(limits),
   })
   if (!res.ok) await readJSON(res)
+}
+
+/** refreshUserBalance reads one user's provider balance now. */
+export async function refreshUserBalance(id: string): Promise<UserBalance> {
+  return readJSON<UserBalance>(
+    await fetch(`/v1/admin/users/${encodeURIComponent(id)}/balance`, { headers: authHeaders() }),
+  )
+}
+
+/** loadInstanceBalance reads the account the instance pays from. */
+export async function loadInstanceBalance(): Promise<InstanceBalance> {
+  return readJSON<InstanceBalance>(await fetch('/v1/admin/balance', { headers: authHeaders() }))
 }
 
 /** saveSettings writes the instance defaults and the global cap. */

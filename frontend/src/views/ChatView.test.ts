@@ -1429,7 +1429,7 @@ describe('ChatView', () => {
     wrapper.unmount()
   })
 
-  it('opens the usage modal from the right capsule', async () => {
+  it('opens the settings panel from the right capsule', async () => {
     stubStorage()
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       if (String(url) === '/v1/usage/me') {
@@ -1449,12 +1449,11 @@ describe('ChatView', () => {
     const wrapper = await mountChat()
     await wrapper.get('[data-testid="settings-menu-trigger"]').trigger('click')
     await flushPromises()
-    const modal = document.body.querySelector('[data-testid="usage-modal"]')
+    const modal = document.body.querySelector('[data-testid="admin-modal"]')
     expect(modal).not.toBeNull()
-    expect(modal?.textContent).toContain('Usage and limits')
-    expect(modal?.querySelector('[role="tab"]')).toBeNull()
-    expect(modal?.querySelector('[data-testid="usage-role"]')?.textContent).toContain('Beta tester')
-    expect(modal?.querySelector('[data-testid="theme-toggle"]')?.textContent).toMatch(/Dark mode|Light mode/)
+    expect(modal?.querySelector('[data-testid="admin-nav-user"]')).not.toBeNull()
+    expect(modal?.querySelector('[data-testid="mode-admin"]')).toBeNull()
+    expect(modal?.querySelector('[data-testid="settings-role"]')?.textContent).toContain('Beta tester')
     wrapper.unmount()
   })
 

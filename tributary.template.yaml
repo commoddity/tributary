@@ -96,36 +96,46 @@ web_auth:
   logout_redirect_uri: ""
 models:
   chat_chain:
-    - provider: deepseek
-      model: deepseek-flash
-    # A different model family: DeepSeek's censorship is in the weights, so
-    # DeepInfra's copy of the same model declines identically. Skipped when
-    # its API key is absent.
-    - provider: deepinfra
-      model: meta-llama/Llama-3.3-70B-Instruct
+    # GLM 5.3 Flash is the default: on the two measured questions it matched DeepSeek
+    # Flash's quality at about half the cost and twice the speed.
+    - provider: openuncensored
+      model: glm-5.3-flash-uncensored
+    # The refusal hop. Both hops are the same router, which a chain allows only when
+    # the entries name different models. An uncensored build of DeepSeek's weights,
+    # skipped when its key is absent, leaving GLM alone.
+    - provider: openuncensored
+      model: deepseek-v4.1-flash-uncensored
   utility_chain:
-    - provider: deepseek
-      model: deepseek-flash
-    - provider: deepinfra
-      model: meta-llama/Llama-3.3-70B-Instruct
+    - provider: openuncensored
+      model: glm-5.3-flash-uncensored
+    - provider: openuncensored
+      model: deepseek-v4.1-flash-uncensored
   providers:
     deepseek:
       kind: deepseek
-    deepinfra:
-      kind: openai_compatible
-      base_url: https://api.deepinfra.com/v1/openai
+      # A signed-in reader's own DeepSeek key is used for their calls.
+      subject_keys: true
+    openuncensored:
+      kind: openuncensored
+      base_url: https://api.openuncensored.com/v1
+      routing: cheapest
   limits:
     deepseek:
       concurrency: 4
       requests_per_minute: 60
-    deepinfra:
-      concurrency: 4
-      requests_per_minute: 60
+    openuncensored:
+      concurrency: 2
+      requests_per_minute: 30
   prices:
-    - provider: deepinfra
-      model: meta-llama/Llama-3.3-70B-Instruct
-      input_per_mtok: 0.23
-      output_per_mtok: 0.40
+    - provider: openuncensored
+      model: deepseek-v4.1-flash-uncensored
+      # The router bills whichever upstream answered, so this row records the
+      # cheapest provider meeting its speed floor. A run served elsewhere costs up to
+      # $0.33 input.
+      input_per_mtok: 0.12
+      output_per_mtok: 0.45
+      reasoning_per_mtok: 0.45
+      cached_input_per_mtok: 0.03
     - provider: deepseek
       model: deepseek-flash
       # Peak rates. These are the rows for deepseek-flash, not the retired

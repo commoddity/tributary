@@ -70,6 +70,9 @@ type RunConfig struct {
 }
 
 func (r *Report) finish() {
+	if r.Comparison != nil {
+		r.TotalCostUSD = r.comparisonCost()
+	}
 	r.DimCount = 0
 	r.PassCount = 0
 	r.Failed = 0
@@ -85,6 +88,23 @@ func (r *Report) finish() {
 		r.DimCount += len(a.Judgement.Verdicts)
 		r.PassCount += a.Judgement.PassCount()
 	}
+}
+
+// comparisonCost sums every arm's recorded spend, which is where a comparison
+// run's answers live. A runner report sets TotalCostUSD itself, so this is only
+// consulted when the report was built from a comparison.
+func (r Report) comparisonCost() float64 {
+	if r.Comparison == nil {
+		return r.TotalCostUSD
+	}
+	total := r.TotalCostUSD
+	for _, b := range r.Comparison.Baselines {
+		total += b.CostUSD
+	}
+	for _, v := range r.Comparison.Ranked {
+		total += v.CostUSD
+	}
+	return total
 }
 
 // scoredQuestions counts the distinct questions that produced at least one answer, so the

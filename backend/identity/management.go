@@ -17,6 +17,8 @@ import (
 	"time"
 )
 
+var _ UserReader = (*Management)(nil)
+
 // Limits are the per-user daily overrides stored under app_metadata.tributary.
 // A zero field means "use the instance default".
 type Limits struct {

@@ -92,3 +92,35 @@ func ValidateDeepSeekKey(raw string) error {
 	}
 	return nil
 }
+
+// genericMinKeyLen and genericMaxKeyLen bound a key whose provider has no
+// specific rule. Long enough to exclude a placeholder, short enough for any
+// real token.
+const (
+	genericMinKeyLen = 16
+	genericMaxKeyLen = 512
+)
+
+// ValidateKey checks a submitted key against its provider kind. A provider with
+// no specific rule gets a generic shape check, so an unknown provider still
+// refuses an empty or obviously broken value.
+func ValidateKey(providerKind, raw string) error {
+	switch strings.ToLower(strings.TrimSpace(providerKind)) {
+	case "deepseek":
+		return ValidateDeepSeekKey(raw)
+	}
+	return validateGenericKey(raw)
+}
+
+func validateGenericKey(raw string) error {
+	if len(raw) < genericMinKeyLen || len(raw) > genericMaxKeyLen {
+		return ErrInvalidKey
+	}
+	for i := 0; i < len(raw); i++ {
+		c := raw[i]
+		if c <= ' ' || c > '~' {
+			return ErrInvalidKey
+		}
+	}
+	return nil
+}

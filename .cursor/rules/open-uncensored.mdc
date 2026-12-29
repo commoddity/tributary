@@ -1,0 +1,83 @@
+---
+description: What OpenUncensored's router guarantees, and which of its knobs change a measurement
+globs: ["**/*.go", "tributary.template.yaml", "**/*.yaml"]
+alwaysApply: false
+---
+
+# OpenUncensored
+
+OpenAI-compatible router in front of several hosts that serve the same open model.
+`https://api.openuncensored.com/v1` is the API host; `https://openuncensored.com/api/v1`
+goes through the website, which drops a request that sends nothing for 120 seconds, so a
+long non-streamed answer belongs on the API host. Docs: https://openuncensored.com/docs
+
+## One model id, many hosts, different bills
+
+A model is served by several providers, each with its own price and speed. The router
+picks one per request and bills that provider's price with no markup. `GET /v1/models/{id}`
+lists every provider with `pricing.input_per_mtok`, `output_per_mtok`,
+`cache_read_per_mtok`, live `metrics.tokens_per_second` and `time_to_first_token_ms`. The
+top-level `pricing` is the cheapest provider's list price, not a promise for the request.
+
+This is why a price row keyed on the model id alone is wrong: the same model can bill
+$0.11 or $0.22 input per Mtok depending on which host answered. Read the provider list
+before writing a row.
+
+## Routing changes cost and cache, so pin it for a measurement
+
+`routing.strategy` is `default` (alias `auto`, `quality`) when unset: cheapest provider
+among those at 100+ output tok/s. Also `cost` (`cheapest`, `price`), `throughput`
+(`fastest`), `speed` (`latency`) and `random`.
+
+**Set the strategy with the `X-OU-Strategy` header, not the `routing` body field.** On
+`/v1/chat/completions` the body field is accepted and silently ignored: `routing.only`
+naming a host that does not exist still returns 200 from another host. The header is
+validated and echoed back as `ou.strategy`, and an unknown value is refused with the list
+of accepted names. OpenRouter's `provider.sort` in the body also works and is translated to
+the same strategy. Because the body form is dropped, `routing.only` and `routing.ignore`
+cannot currently pin a host, so the cheap cached rate of a named host is not reachable.
+
+Switching provider mid-conversation loses that provider's prompt cache, so the next calls
+bill at full input price. A run that compares cached-input cost must pin `routing.only` to
+one provider, or the cheap cached rate is unreachable and the comparison measures the
+router's chooser rather than the model.
+
+## What a run can read back
+
+Every response carries an `ou` object and matching headers: `X-Request-ID`, `X-OU-Model`,
+`X-OU-Provider`, `X-OU-Strategy`, `X-OU-Attempts`, `X-OU-Latency-Ms`. `usage.cost` is the
+exact dollars that request took from the balance, and it arrives in the final chunk of a
+stream. `usage` is marked `usage_estimated` when the upstream left it out, so a token count
+is either measured or flagged.
+
+## Limits
+
+A key runs at most 32 requests at once; past that the API answers `429` with code
+`concurrency_limit` and a retry after a second. No per-minute cap is published and
+`rate_limit.limit_rpm` is null on every provider, so a config that sets
+`requests_per_minute` throttles the arm against nothing. Each in-flight request reserves
+its likely cost, so the balance can dip slightly below zero.
+
+A provider that fails three times in a row is offline for 60 seconds; an upstream `429`
+cools it for its `Retry-After` or 30 seconds. `400`, `413` and `422` are relayed and never
+retried.
+
+## Balance
+
+`GET /v1/credits` returns `data.remaining_usd` (the number to read), `balance_usd` and
+`pending_usage_usd`. It meters live and settles every 30 seconds, so a delta read straight
+after a run is already meaningful. At zero the API answers `402` with code
+`insufficient_quota`.
+
+## Thinking
+
+`reasoning_effort: "none"` (or `reasoning: {"enabled": false}`) switches thinking off for
+DeepSeek V4.1 Flash, Kimi K3.1 Pro, Inkling 2 Small and Ergo. GLM 5.3 Flash still thinks
+for a line at times. Muse Glimmer and NemoChonk always think. A utility call that must not
+reason has to send this, and for GLM it cannot be relied on.
+
+## Streaming
+
+Server-sent events in the OpenAI chunk format, ending `data: [DONE]`. A provider fallback
+happens only before the first byte; after that an upstream failure arrives in band as an
+OpenAI-style error event. The router tolerates 60 seconds of silence mid-stream.

@@ -71,6 +71,10 @@ sentences; expansion makes that repeat cover more neighboring claims.
 - [ ] Bound the expanded text by `reading.MaxTokens` (use `Expand`, not an
       unbounded whole-section path); record the expanded character count or token
       estimate in trace/debug output so cost impact is inspectable.
+- [ ] Measure the real prompt growth on a capped run and record the figure in
+      T97. The default `research.job_budget_usd` is raised from `$0.25` to the
+      measured figure, because parent units push a literature review toward the
+      budget; the raise lands with its measurement, not as a guess.
 - [ ] Tests: fake retriever whose `Expand` returns a longer parent section proves
       the read prompt and the writer's `evidenceBlock` contain the parent text,
       not only the chunk text; fallback path returns the chunk text; existing

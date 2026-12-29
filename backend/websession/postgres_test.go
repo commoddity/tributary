@@ -158,6 +158,65 @@ func TestPostgresStoreReplacesTheCachedTokenAfterARefresh(t *testing.T) {
 	}
 }
 
+func TestPostgresStoreKeepsTheIDTokenSoTheEmailSurvives(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 29, 10, 17, 0, 0, time.UTC)
+	repo := newFakeRepository()
+	store := websession.NewPostgres(websession.PostgresSettings{
+		Repository: repo,
+		Now:        func() time.Time { return now },
+	})
+	idToken := "header.payload.signature"
+	id, err := store.Create("user-1", websession.Tokens{
+		AccessToken: "token",
+		IDToken:     idToken,
+		ExpiresAt:   now.Add(time.Hour),
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	got, err := store.Get(id)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if got.Tokens.IDToken != idToken {
+		t.Fatalf("id token = %q, want it kept: the account panel would show no email", got.Tokens.IDToken)
+	}
+}
+
+func TestPostgresRefreshKeepsTheIDTokenWhenTheRefreshOmitsIt(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 29, 10, 17, 0, 0, time.UTC)
+	clock := &fakeClock{at: now}
+	repo := newFakeRepository()
+	store := websession.NewPostgres(websession.PostgresSettings{
+		Repository: repo,
+		Refresher:  &fakeRefresher{},
+		Now:        clock.Now,
+		Skew:       30 * time.Second,
+	})
+	idToken := "header.payload.signature"
+	id, err := store.Create("user-1", websession.Tokens{
+		AccessToken:  "old",
+		RefreshToken: "refresh-1",
+		IDToken:      idToken,
+		ExpiresAt:    now.Add(time.Second),
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if _, err := store.AccessToken(t.Context(), id); err != nil {
+		t.Fatalf("AccessToken: %v", err)
+	}
+	got, err := store.Get(id)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if got.Tokens.IDToken != idToken {
+		t.Fatal("the refresh erased the ID token, so the email would disappear from the panel")
+	}
+}
+
 func TestPostgresStoreDeletesASessionWhoseRefreshFails(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)

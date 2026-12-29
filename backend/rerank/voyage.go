@@ -15,6 +15,8 @@ import (
 	"github.com/commoddity/tributary/backend/logx"
 )
 
+var _ Reranker = (*Client)(nil)
+
 const maxResponseBytes = 1 << 20
 
 // Settings configures a Voyage rerank client.

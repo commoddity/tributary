@@ -3,6 +3,7 @@ package research
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
@@ -14,6 +15,8 @@ import (
 	"github.com/commoddity/tributary/backend/model"
 	"github.com/commoddity/tributary/backend/usage"
 )
+
+var _ jobStopper = (*Engine)(nil)
 
 // EvalOwnerPrefix marks a research job owned by an evaluation run rather than a person.
 // Evaluation jobs pay through the instance key, so their owner is never a subject.
@@ -127,7 +130,11 @@ type Engine struct {
 	Backend   Backend
 	BudgetUSD float64
 	Lease     time.Duration
-	Prices    model.PriceTable
+	// StepTimeout bounds one state's work. A provider that stops sending would
+	// otherwise hold the lease until it expires, and a caller waiting on the job
+	// sees a stall rather than a failure.
+	StepTimeout time.Duration
+	Prices      model.PriceTable
 	// MaxStepAttempts is how many consecutive failures of one state are allowed
 	// before the job fails. Zero uses defaultMaxStepAttempts.
 	MaxStepAttempts int
@@ -252,12 +259,22 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 	}
 	hold := fallbackHoldFor(job)
 	stepCtx = model.WithFallbackHold(stepCtx, hold)
-	result, err := step(usage.WithRecorder(stepCtx, calls), job)
+	stepCtx, stopDeadline := e.withStepDeadline(stepCtx)
+	recordCtx := usage.WithRecorder(stepCtx, calls)
+	result, err := runStepWithDeadline(stepCtx, recordCtx, step, job)
+	stopDeadline()
 	stopHeartbeat()
 	clean := context.WithoutCancel(ctx)
 	e.persistFallbackHold(clean, job, hold)
+	var billed []store.UsageRecord
 	if err == nil {
-		result.SpendDelta += e.costOf(calls.Records())
+		spend, priced, cerr := e.costCalls(calls.Records())
+		if cerr != nil {
+			err = cerr
+		} else {
+			result.SpendDelta += spend
+			billed = priced
+		}
 	}
 	if err != nil {
 		if ctx.Err() != nil || e.aborted(job.ID) {
@@ -306,7 +323,7 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 	if err := e.Backend.Finish(clean, worker, job.ID, job.State, store.ResearchFinish{
 		Next: string(next), SpendUSD: spend, Evidence: evidence, ReviewRounds: rounds,
 		Reason: reason, Error: errText, Actor: worker, SpendDelta: result.SpendDelta,
-		Plan: result.Plan,
+		Plan: result.Plan, Calls: billed,
 	}); err != nil {
 		return false, err
 	}
@@ -358,11 +375,6 @@ func (e *Engine) maxAttempts() int {
 	return defaultMaxStepAttempts
 }
 
-// maxAttemptsFor is the failure budget for one error. A plan that replaced the
-// subject is not retried: the same prompt produced a plan about another field
-// once, and the second run would spend the budget to produce another. A report in
-// the wrong shape is not retried either: Write already asked the model once to
-// reorganise, and a repeat pays twice for the same answer.
 func (e *Engine) maxAttemptsFor(err error) int {
 	if errors.Is(err, ErrPlanOffTopic) || errors.Is(err, ErrWrongShape) {
 		return 1
@@ -373,12 +385,20 @@ func (e *Engine) maxAttemptsFor(err error) int {
 // defaultMaxStepAttempts is the budget when none is configured.
 const defaultMaxStepAttempts = 3
 
-func (e *Engine) costOf(records []model.UsageRecord) float64 {
+func (e *Engine) costCalls(records []model.UsageRecord) (float64, []store.UsageRecord, error) {
 	var total float64
+	out := make([]store.UsageRecord, 0, len(records))
 	for _, rec := range records {
-		total += rec.WithCostAt(e.Prices, rec.Provider, rec.Model, rec.At).USD
+		billed, err := e.Prices.Bill(rec.Usage, rec.Provider, rec.Model, rec.At)
+		if err != nil {
+			return 0, nil, fmt.Errorf("research: step spend: %w", err)
+		}
+		total += billed.USD
+		out = append(out, store.UsageRecord{
+			Provider: rec.Provider, Model: rec.Model, Usage: rec.Usage, CostUSD: billed.USD,
+		})
 	}
-	return total
+	return total, out, nil
 }
 
 func (e *Engine) recordFailure(ctx context.Context, job store.ResearchJob, attempts int, cause error) {
@@ -406,6 +426,38 @@ func (e *Engine) trackActive(id uuid.UUID, cancel context.CancelFunc) {
 	}
 	e.active[id] = &activeStep{cancel: cancel}
 	e.mu.Unlock()
+}
+
+// StepTimeout bounds one state's work when none is configured.
+//
+// Above model.CallTimeout so a single slow call can finish, and above the harvest's
+// own 8-minute wall time so that bound is the one that fires first.
+const StepTimeout = 20 * time.Minute
+
+func runStepWithDeadline(deadlineCtx, stepCtx context.Context, step Step, job store.ResearchJob) (StepResult, error) {
+	type outcome struct {
+		result StepResult
+		err    error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		result, err := step(stepCtx, job)
+		done <- outcome{result: result, err: err}
+	}()
+	select {
+	case got := <-done:
+		return got.result, got.err
+	case <-deadlineCtx.Done():
+		return StepResult{}, deadlineCtx.Err()
+	}
+}
+
+func (e *Engine) withStepDeadline(ctx context.Context) (context.Context, context.CancelFunc) {
+	limit := e.StepTimeout
+	if limit <= 0 {
+		limit = StepTimeout
+	}
+	return context.WithTimeout(ctx, limit)
 }
 
 func fallbackHoldFor(job store.ResearchJob) *model.FallbackHold {

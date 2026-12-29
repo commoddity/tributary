@@ -8,6 +8,8 @@ import (
 	"github.com/commoddity/tributary/backend/model"
 )
 
+var _ Overrides = ConfigOverrides{}
+
 // Estimator turns an assembled prompt into a cost estimate for a model call.
 type Estimator struct {
 	// Prices is the configured per-model price table. A missing row estimates

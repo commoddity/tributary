@@ -21,6 +21,19 @@ func (t PriceTable) Lookup(provider, name string) (config.PriceRow, bool) {
 	return row, ok
 }
 
+// ModelsForProvider lists priced model ids for one provider, sorted for display.
+func (t PriceTable) ModelsForProvider(provider string) []string {
+	out := make([]string, 0)
+	for _, row := range t.rates {
+		if row.Provider != provider {
+			continue
+		}
+		out = append(out, row.Model)
+	}
+	sort.Strings(out)
+	return out
+}
+
 // Cost is computed spend for one Usage snapshot.
 type Cost struct {
 	USD float64
@@ -155,12 +168,32 @@ func (u Usage) WithCostAt(table PriceTable, provider, model string, at time.Time
 	if row.OffPeak != nil && !at.IsZero() && !peakApplies(at, table.windows) {
 		rates = *row.OffPeak
 	}
+	return Cost{USD: bill(u, rates)}
+}
+
+// Bill prices a settled call and refuses a model with no row.
+//
+// This is the settle-time entry point: a call that spent money must never be
+// stored as free. WithCostAt keeps its zero-cost return because it also sizes a
+// reservation, before any call exists, where refusing would block an answer.
+func (t PriceTable) Bill(u Usage, provider, model string, at time.Time) (Cost, error) {
+	rates, ok := t.SheetAt(provider, model, at)
+	if !ok {
+		return Cost{}, fmt.Errorf("%w: %s", ErrUnpriced, Key(provider, model))
+	}
+	return Cost{USD: bill(u, rates)}, nil
+}
+
+func bill(u Usage, rates config.PriceRates) float64 {
+	uncached := u.InputTokens - u.CachedInputTokens
+	if uncached < 0 {
+		uncached = 0
+	}
 	million := 1_000_000.0
-	usd := float64(u.InputTokens)*rates.InputPerMtok/million +
+	return float64(uncached)*rates.InputPerMtok/million +
+		float64(u.CachedInputTokens)*rates.CachedInputPerMtok/million +
 		float64(u.OutputTokens)*rates.OutputPerMtok/million +
-		float64(u.ReasoningTokens)*rates.ReasoningPerMtok/million +
-		float64(u.CachedInputTokens)*rates.CachedInputPerMtok/million
-	return Cost{USD: usd}
+		float64(u.ReasoningTokens)*rates.ReasoningPerMtok/million
 }
 
 // NewPriceTable builds a table from validated config rows.

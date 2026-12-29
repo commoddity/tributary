@@ -319,6 +319,13 @@ components:
         daily_quick: {type: integer}
         daily_research: {type: integer}
         monthly_cap_usd: {type: number}
+        chat_provider: {type: string, description: Read-only. The live primary provider.}
+        chat_model: {type: string, description: The live primary model; writable on PUT.}
+        chat_fallback: {type: string, description: Read-only. The refusal fallback model.}
+        chat_choices:
+          type: array
+          items: {type: string}
+          description: Read-only. Priced models the primary provider may switch to.
     UsageMe:
       type: object
       required:
@@ -935,6 +942,95 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
         "403":
           description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/admin/balance:
+    get:
+      summary: Return the instance account's provider balance.
+      description: |
+        Requires the admin:manage permission. Reads the provider the instance pays from
+        with its own key and stores the reading, so `weekly_drop_usd` is a delta between
+        stored readings. `granted_usd` is the provider's expiring free credit and is
+        present only when non-zero; `topped_up_usd` is paid credit. A provider with no
+        balance endpoint answers 503 rather than a zero.
+      responses:
+        "200":
+          description: The instance balance and its seven-day drop.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  provider: {type: string}
+                  total_usd: {type: number}
+                  granted_usd: {type: number}
+                  topped_up_usd: {type: number}
+                  available: {type: boolean}
+                  weekly_drop_usd:
+                    type: number
+                    description: Absent when no stored reading is old enough to compare.
+                  read_at: {type: string, format: date-time}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "502":
+          description: The provider could not be read.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "503":
+          description: No key or no balance endpoint for that provider.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/admin/users/{id}/balance:
+    get:
+      summary: Read one user's provider balance now.
+      description: |
+        Requires the admin:manage permission. Reads live with the user's own key when they
+        have one, otherwise with the instance key and a `note` saying so. Each read is
+        stored so the seven-day drop can be computed. A failed read is an error, never a
+        zero.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: The user's balance and its seven-day drop.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  provider: {type: string}
+                  balance_usd: {type: number}
+                  weekly_drop_usd: {type: number}
+                  read_at: {type: string, format: date-time}
+                  note: {type: string}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "502":
+          description: The provider could not be read.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "503":
+          description: No key or no balance endpoint for that provider.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}

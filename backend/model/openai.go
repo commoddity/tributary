@@ -8,6 +8,8 @@ import (
 	"github.com/openai/openai-go/v3/option"
 )
 
+var _ Caller = (*RawBackend)(nil)
+
 // RawBackend calls OpenAI-compatible HTTP with openai-go v3.
 type RawBackend struct {
 	client   openai.Client
@@ -26,6 +28,8 @@ func NewRawBackend(provider, baseURL, apiKey string) *RawBackend {
 
 // Generate runs a chat completion.
 func (b *RawBackend) Generate(ctx context.Context, modelID string, req GenerateRequest) (GenerateResponse, error) {
+	ctx, cancel := withCallTimeout(ctx)
+	defer cancel()
 	params := openai.ChatCompletionNewParams{
 		Model:    modelID,
 		Messages: toOpenAIMessages(req.Messages),

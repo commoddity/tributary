@@ -88,6 +88,10 @@ Each question costs two model calls: one answer, one judgement. The cap is check
 
 **A research-arm question is not two calls: it is a whole job, and its cost in the report is what the job actually spent.** One `research` question is planning, harvesting, writing and reviewing, each of which may call a model several times, and the report bills the job's recorded spend (`research_jobs.spend_usd`) plus its judge calls rather than adding a per-job budget stand-in. Every call is also priced at the sheet in force when it ran, so a run across a peak window no longer over-reports at the peak rate. The cap stops on that billed spend.
 
+**A comparison report's `total_cost_usd` is the sum of every arm it ran.** A comparison builds its answers per baseline, so its cost is not the runner's per-question total; the report adds each baseline's recorded spend and prints that figure on the `Cost:` line. Before that, a comparison could print `Cost: $0.0000` while `comparison.baselines[].cost_usd` held the real number.
+
+**A debug bundle carries the split behind a job's bill.** `cost_breakdown` holds the total, the input, cached-input, output and reasoning token counts, one entry per ledger row, and an `operator` line for priced embedding or rerank work that stays outside the user's monthly cap. The figures come from the ledger rows keyed to the job, so a job whose `trace` is null — simple retrieval — still reports its turn cost.
+
 ## The database and question set an eval reads
 
 An eval needs two pieces of operator material, and both live in a gitignored
