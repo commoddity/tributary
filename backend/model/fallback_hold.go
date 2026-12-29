@@ -15,7 +15,16 @@ type FallbackHold struct {
 	mu       sync.Mutex
 	Question string
 	Pinned   bool
+	Reason   string
 }
+
+// The route reasons a pinned or failed-over call carries onto its ledger row.
+const (
+	TriggerReason       = "trigger"
+	PinReason           = "pin"
+	RefusalReason       = "refusal"
+	ProviderErrorReason = "provider_error"
+)
 
 // WithFallbackHold returns ctx carrying hold.
 func WithFallbackHold(ctx context.Context, hold *FallbackHold) context.Context {
@@ -38,7 +47,27 @@ func (h *FallbackHold) Pin() {
 	}
 	h.mu.Lock()
 	h.Pinned = true
+	if h.Reason == "" {
+		h.Reason = RefusalReason
+	}
 	h.mu.Unlock()
+}
+
+// RouteReason names why the hold pinned the job, PinReason when it pinned with no
+// recorded reason and empty when it never pinned.
+func (h *FallbackHold) RouteReason() string {
+	if h == nil {
+		return ""
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.Reason != "" {
+		return h.Reason
+	}
+	if h.Pinned {
+		return PinReason
+	}
+	return ""
 }
 
 // IsPinned reports whether a sensitive refusal has already moved this job.

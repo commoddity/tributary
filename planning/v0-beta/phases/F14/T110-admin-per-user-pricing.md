@@ -96,6 +96,14 @@ counts. Selecting a user shows that user's jobs. The view is
 - `frontend/src/components/AdminModal.vue` passes every admin call as a prop, so a new
   read is a new prop there and in `frontend/src/lib/admin.ts`.
 
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S1 | V0B F14 T110 S1 Plan the per-user pricing view. | ac1e8b12 |
+| S2 | V0B F14 T110 S2 Record why a call moved off the primary hop. | — |
+| S3 | V0B F14 T110 S3 Carry the route reason onto the ledger row and the job. | — |
+
 ## Execution plan (filled by /task-1-plan)
 
 **Date:** 2026-12-29
