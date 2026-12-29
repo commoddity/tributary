@@ -7,6 +7,7 @@ import (
 	"context"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/commoddity/tributary/backend/config"
 )
@@ -42,14 +43,26 @@ func ParseStrategy(name string) (Strategy, bool) {
 	return s, ok
 }
 
+// Strategies lists the canonical strategy names, for a settings screen.
+func Strategies() []string {
+	return []string{
+		string(StrategyDefault), string(StrategyCost), string(StrategySpeed),
+		string(StrategyThroughput), string(StrategyRandom),
+	}
+}
+
 var _ Caller = (*OpenUncensored)(nil)
 
 // OpenUncensored is the router provider. It satisfies Caller by delegating to the
 // OpenAI-compatible wire, so a routing change needs no new transport.
 type OpenUncensored struct {
+	mu       sync.RWMutex
 	inner    Caller
 	strategy Strategy
 	headers  map[string]string
+	name     string
+	baseURL  string
+	apiKey   string
 }
 
 // NewOpenUncensored builds the router provider from one config row.
@@ -70,20 +83,65 @@ func NewOpenUncensored(ctx context.Context, name string, pc config.ProviderConfi
 		inner:    NewGenkitBackendWithHeaders(ctx, name, pc.BaseURL, apiKey, headers),
 		strategy: strategy,
 		headers:  headers,
+		name:     name,
+		baseURL:  pc.BaseURL,
+		apiKey:   apiKey,
 	}, nil
 }
 
 // Strategy reports the routing strategy this provider sends.
-func (o *OpenUncensored) Strategy() Strategy { return o.strategy }
+func (o *OpenUncensored) Strategy() Strategy {
+	o.mu.RLock()
+	defer o.mu.RUnlock()
+	return o.strategy
+}
+
+// KeyLast4 reports the last four characters of the configured key, which is what a
+// settings screen may show.
+func (o *OpenUncensored) KeyLast4() string {
+	o.mu.RLock()
+	defer o.mu.RUnlock()
+	if len(o.apiKey) <= 4 {
+		return ""
+	}
+	return o.apiKey[len(o.apiKey)-4:]
+}
+
+// SetStrategy switches the router strategy while the server runs. The wire is
+// rebuilt because the strategy rides on a request header, and a new backend is
+// cheaper than teaching the old one new headers.
+func (o *OpenUncensored) SetStrategy(ctx context.Context, name string) error {
+	parsed, ok := ParseStrategy(name)
+	if !ok {
+		return &UnknownStrategyError{Name: name}
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	headers := make(map[string]string, len(o.headers))
+	for k, v := range o.headers {
+		headers[k] = v
+	}
+	headers["X-OU-Strategy"] = string(parsed)
+	o.inner = NewGenkitBackendWithHeaders(ctx, o.name, o.baseURL, o.apiKey, headers)
+	o.headers = headers
+	o.strategy = parsed
+	return nil
+}
 
 // Generate answers one call through the router.
 func (o *OpenUncensored) Generate(ctx context.Context, modelID string, req GenerateRequest) (GenerateResponse, error) {
-	return o.inner.Generate(ctx, modelID, req)
+	return o.innerCaller().Generate(ctx, modelID, req)
 }
 
 // Stream answers one call through the router, token by token.
 func (o *OpenUncensored) Stream(ctx context.Context, modelID string, req GenerateRequest) (Stream, error) {
-	return o.inner.Stream(ctx, modelID, req)
+	return o.innerCaller().Stream(ctx, modelID, req)
+}
+
+func (o *OpenUncensored) innerCaller() Caller {
+	o.mu.RLock()
+	defer o.mu.RUnlock()
+	return o.inner
 }
 
 // UnknownStrategyError reports a strategy the router does not accept, naming the

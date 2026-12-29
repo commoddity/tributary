@@ -243,6 +243,8 @@ func (h *writeHandler) saveSettings(w http.ResponseWriter, r *http.Request) {
 		DailyResearch *int     `json:"daily_research"`
 		MonthlyCapUSD *float64 `json:"monthly_cap_usd"`
 		ChatModel     *string  `json:"chat_model"`
+		ChatRouting   *string  `json:"chat_routing"`
+		ChatKey       *string  `json:"chat_key"`
 		ChatProvider  *string  `json:"chat_provider"`
 		ChatFallback  *string  `json:"chat_fallback"`
 		ChatChoices   []string `json:"chat_choices"`
@@ -280,6 +282,35 @@ func (h *writeHandler) saveSettings(w http.ResponseWriter, r *http.Request) {
 	if body.ChatModel != nil && h.deps.Chat != nil {
 		if err := h.deps.Chat.SetChatModel(*body.ChatModel); err != nil {
 			writeError(w, http.StatusBadRequest, "invalid_chat_model", fmt.Sprintf("%v", err))
+			return
+		}
+	}
+	if body.ChatRouting != nil && h.deps.Chat != nil {
+		choices := h.deps.Chat.RoutingChoices()
+		if len(choices) == 0 {
+			writeError(w, http.StatusBadRequest, "invalid_routing",
+				"the primary provider is not a router, so it has no strategy")
+			return
+		}
+		if !containsFold(choices, *body.ChatRouting) {
+			writeError(w, http.StatusBadRequest, "invalid_routing",
+				"use one of: "+strings.Join(choices, ", "))
+			return
+		}
+		if err := h.deps.Chat.SetRouting(r.Context(), *body.ChatRouting); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_routing", fmt.Sprintf("%v", err))
+			return
+		}
+	}
+	if body.ChatKey != nil && h.deps.Chat != nil {
+		raw := strings.TrimSpace(*body.ChatKey)
+		provider, _ := h.deps.Chat.ChatHead()
+		if ok, message := h.validKey(provider, raw); !ok {
+			writeError(w, http.StatusBadRequest, "invalid_chat_key", message)
+			return
+		}
+		if err := h.deps.Chat.SetInstanceKey(r.Context(), raw); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_chat_key", fmt.Sprintf("%v", err))
 			return
 		}
 	}

@@ -76,6 +76,114 @@ func (c *Chain) ChatHead() (provider, model string) {
 	return c.Chat[0].Provider, c.Chat[0].Model
 }
 
+// SetInstanceKey replaces the instance key of the primary provider's hops while
+// the server runs, keeping each hop's model and router strategy.
+func (c *Chain) SetInstanceKey(ctx context.Context, key string) error {
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return fmt.Errorf("model: a key is required")
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.Chat) == 0 {
+		return fmt.Errorf("model: this instance has no chat chain to change")
+	}
+	provider := c.Chat[0].Provider
+	if c.Chat[0].SubjectKey {
+		return fmt.Errorf("model: %s uses each reader's own key, so the instance holds none", provider)
+	}
+	var strategy Strategy
+	if router, ok := c.Chat[0].Caller.(*OpenUncensored); ok {
+		strategy = router.Strategy()
+	}
+	rebuild := func(hops []Hop) ([]Hop, error) {
+		out := make([]Hop, len(hops))
+		copy(out, hops)
+		for i, hop := range out {
+			if hop.Provider != provider || hop.SubjectKey {
+				continue
+			}
+			caller, err := newCaller(ctx, hop.Provider, hop.ProviderConfig, key)
+			if err != nil {
+				return nil, err
+			}
+			if router, ok := caller.(*OpenUncensored); ok && strategy != "" {
+				if err := router.SetStrategy(ctx, string(strategy)); err != nil {
+					return nil, err
+				}
+			}
+			out[i].Caller = caller
+		}
+		return out, nil
+	}
+	chat, err := rebuild(c.Chat)
+	if err != nil {
+		return err
+	}
+	util, err := rebuild(c.Utility)
+	if err != nil {
+		return err
+	}
+	judge, err := rebuild(c.Judge)
+	if err != nil {
+		return err
+	}
+	c.Chat, c.Utility, c.Judge = chat, util, judge
+	return nil
+}
+
+// Routing reports the primary hop's router strategy and whether the primary
+// provider is a router at all.
+func (c *Chain) Routing() (string, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if len(c.Chat) == 0 {
+		return "", false
+	}
+	router, ok := c.Chat[0].Caller.(*OpenUncensored)
+	if !ok {
+		return "", false
+	}
+	return string(router.Strategy()), true
+}
+
+// SetRouting changes the primary hop's router strategy while the server runs.
+func (c *Chain) SetRouting(ctx context.Context, name string) error {
+	c.mu.RLock()
+	var router *OpenUncensored
+	if len(c.Chat) > 0 {
+		router, _ = c.Chat[0].Caller.(*OpenUncensored)
+	}
+	c.mu.RUnlock()
+	if router == nil {
+		return fmt.Errorf("model: the primary provider is not a router, so it has no strategy")
+	}
+	return router.SetStrategy(ctx, name)
+}
+
+// RoutingChoices lists the strategy names a router accepts, empty for a plain
+// provider.
+func (c *Chain) RoutingChoices() []string {
+	if _, ok := c.Routing(); !ok {
+		return nil
+	}
+	return Strategies()
+}
+
+// KeyLast4 reports the last four characters of the primary provider's key when
+// the instance holds one, so a settings screen can show which key is in use.
+func (c *Chain) KeyLast4() string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if len(c.Chat) == 0 {
+		return ""
+	}
+	if router, ok := c.Chat[0].Caller.(*OpenUncensored); ok {
+		return router.KeyLast4()
+	}
+	return ""
+}
+
 // PricedChatModels lists models the primary provider may switch to at runtime.
 func (c *Chain) PricedChatModels() []string {
 	c.mu.RLock()

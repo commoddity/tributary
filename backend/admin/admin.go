@@ -36,13 +36,16 @@ type UsageReader interface {
 
 // UsageSettings is the instance-wide settings the admin screen reads.
 type UsageSettings struct {
-	DailyQuick    int      `json:"daily_quick"`
-	DailyResearch int      `json:"daily_research"`
-	MonthlyCapUSD float64  `json:"monthly_cap_usd"`
-	ChatProvider  string   `json:"chat_provider,omitempty"`
-	ChatModel     string   `json:"chat_model,omitempty"`
-	ChatFallback  string   `json:"chat_fallback,omitempty"`
-	ChatChoices   []string `json:"chat_choices,omitempty"`
+	DailyQuick     int      `json:"daily_quick"`
+	DailyResearch  int      `json:"daily_research"`
+	MonthlyCapUSD  float64  `json:"monthly_cap_usd"`
+	ChatProvider   string   `json:"chat_provider,omitempty"`
+	ChatModel      string   `json:"chat_model,omitempty"`
+	ChatFallback   string   `json:"chat_fallback,omitempty"`
+	ChatChoices    []string `json:"chat_choices,omitempty"`
+	ChatRouting    string   `json:"chat_routing,omitempty"`
+	RoutingChoices []string `json:"routing_choices,omitempty"`
+	ChatKeyLast4   string   `json:"chat_key_last4,omitempty"`
 }
 
 // SettingsAdapter adapts *store.Store to UsageReader. The store's own settings
@@ -250,6 +253,11 @@ func withChatSettings(s UsageSettings, chat ChatChainControl) UsageSettings {
 		s.ChatFallback = models[1]
 	}
 	s.ChatChoices = chat.PricedChatModels()
+	if strategy, ok := chat.Routing(); ok {
+		s.ChatRouting = strategy
+		s.RoutingChoices = chat.RoutingChoices()
+	}
+	s.ChatKeyLast4 = chat.KeyLast4()
 	return s
 }
 

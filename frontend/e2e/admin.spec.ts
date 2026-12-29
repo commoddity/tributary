@@ -17,6 +17,8 @@ function makeFulfill(options: Options) {
     dailyQuick: 20,
     dailyResearch: 1,
     cap: 20,
+    chatModel: 'glm-5.3-flash-uncensored',
+    chatRouting: 'cost',
     fullLogo: null as Uint8Array | null,
     iconLogo: null as Uint8Array | null,
     faviconLogo: null as Uint8Array | null,
@@ -121,10 +123,19 @@ function makeFulfill(options: Options) {
     }
     if (path === '/v1/admin/settings') {
       if (req.method() === 'PUT') {
-        const body = req.postDataJSON() as { daily_quick: number; daily_research: number; monthly_cap_usd: number }
+        const body = req.postDataJSON() as {
+          daily_quick: number
+          daily_research: number
+          monthly_cap_usd: number
+          chat_model?: string
+          chat_routing?: string
+          chat_key?: string
+        }
         state.dailyQuick = body.daily_quick
         state.dailyResearch = body.daily_research
         state.cap = body.monthly_cap_usd
+        if (body.chat_model) state.chatModel = body.chat_model
+        if (body.chat_routing) state.chatRouting = body.chat_routing
         await route.fulfill({ status: 204, body: '' })
         return
       }
@@ -132,6 +143,13 @@ function makeFulfill(options: Options) {
         daily_quick: state.dailyQuick,
         daily_research: state.dailyResearch,
         monthly_cap_usd: state.cap,
+        chat_provider: 'openuncensored',
+        chat_model: state.chatModel,
+        chat_fallback: 'deepseek-v4.1-flash-uncensored',
+        chat_choices: ['glm-5.3-flash-uncensored', 'deepseek-v4.1-flash-1214-uncensored'],
+        chat_routing: state.chatRouting,
+        routing_choices: ['default', 'cost', 'speed', 'throughput', 'random'],
+        chat_key_last4: 'wxyz',
       }))
       return
     }
@@ -180,6 +198,13 @@ test('admin switches sections, saves settings and uploads and clears branding', 
   expect(state.dailyQuick).toBe(12)
   expect(state.dailyResearch).toBe(3)
   expect(state.cap).toBe(30)
+
+  await page.getByTestId('chat-model-select').selectOption('deepseek-v4.1-flash-1214-uncensored')
+  await page.getByTestId('chat-routing-select').selectOption('throughput')
+  await page.getByTestId('chat-routing-submit').click()
+  await expect(page.getByTestId('settings-status')).toContainText('saved', { timeout: 15_000 })
+  expect(state.chatModel).toBe('deepseek-v4.1-flash-1214-uncensored')
+  expect(state.chatRouting).toBe('throughput')
 
   await page.getByTestId('admin-nav-branding').click()
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>'
