@@ -332,6 +332,7 @@ erDiagram
         int cached_input_tokens
         float cost_usd
         string created_at
+        string route_reason
     }
     usage_reservations {
         string id PK
