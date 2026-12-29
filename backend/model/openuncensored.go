@@ -42,6 +42,8 @@ func ParseStrategy(name string) (Strategy, bool) {
 	return s, ok
 }
 
+var _ Caller = (*OpenUncensored)(nil)
+
 // OpenUncensored is the router provider. It satisfies Caller by delegating to the
 // OpenAI-compatible wire, so a routing change needs no new transport.
 type OpenUncensored struct {
