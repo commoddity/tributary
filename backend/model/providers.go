@@ -14,6 +14,9 @@ const (
 	// provider accepts a thinking switch the generic plugin's config schema refuses,
 	// and it names its config fields in camelCase rather than snake_case.
 	WireDeepSeek Wire = "deepseek"
+	// WireOpenUncensored is the router provider: an OpenAI-compatible wire plus the
+	// routing strategy that decides which host serves the request.
+	WireOpenUncensored Wire = "openuncensored"
 	// WireRaw is the hand-written HTTP client, used when a provider's wire shape is
 	// close enough to OpenAI's that the adapter adds nothing.
 	WireRaw Wire = "raw"
@@ -36,6 +39,7 @@ var providers = []Provider{
 	{Kind: "kimi", Wire: WireGenkit, BaseURL: "https://api.moonshot.cn"},
 	{Kind: "zai", Wire: WireGenkit, BaseURL: "https://api.z.ai"},
 	{Kind: "openai_compatible", Wire: WireGenkit},
+	{Kind: "openuncensored", Wire: WireOpenUncensored, BaseURL: "https://api.openuncensored.com/v1"},
 	{Kind: "anthropic", Wire: WireGenkit},
 	{Kind: "googlegenai", Wire: WireGenkit},
 	// The scripted model needs no endpoint and no key.

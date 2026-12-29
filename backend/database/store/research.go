@@ -113,6 +113,9 @@ type ResearchFinish struct {
 	Actor        string
 	SpendDelta   float64
 	Plan         []byte
+	// Calls is the step's per-call detail, so the ledger keeps the provider,
+	// model and token split rather than one aggregated figure.
+	Calls []UsageRecord
 }
 
 func (s *Store) CreateResearchJob(ctx context.Context, owner, question, method string, followUpOf uuid.UUID, focusWorks []string, budget float64, now time.Time) (ResearchJob, error) {
@@ -340,12 +343,27 @@ func (s *Store) FinishResearchJob(ctx context.Context, worker string, id uuid.UU
 		if fin.SpendDelta <= 0 {
 			return q.DeleteResearchReservation(ctx, job.RequestID)
 		}
-		if err := q.InsertUsageEvent(ctx, db.InsertUsageEventParams{
-			Subject: job.OwnerSubject, Kind: "research", RequestID: job.RequestID,
-			JobID:   pgtype.Text{String: uuidFromPg(job.ID).String(), Valid: true},
-			CostUsd: numericFromFloat(fin.SpendDelta),
-		}); err != nil {
-			return err
+		jobIDText := pgtype.Text{String: uuidFromPg(job.ID).String(), Valid: true}
+		for _, call := range fin.Calls {
+			if err := q.InsertUsageEvent(ctx, db.InsertUsageEventParams{
+				Subject: job.OwnerSubject, Kind: "research", RequestID: job.RequestID,
+				JobID: jobIDText, Provider: call.Provider, Model: call.Model,
+				InputTokens:       int32(call.Usage.InputTokens),
+				OutputTokens:      int32(call.Usage.OutputTokens),
+				ReasoningTokens:   int32(call.Usage.ReasoningTokens),
+				CachedInputTokens: int32(call.Usage.CachedInputTokens),
+				CostUsd:           numericFromFloat(call.CostUSD),
+			}); err != nil {
+				return err
+			}
+		}
+		if len(fin.Calls) == 0 {
+			if err := q.InsertUsageEvent(ctx, db.InsertUsageEventParams{
+				Subject: job.OwnerSubject, Kind: "research", RequestID: job.RequestID,
+				JobID: jobIDText, CostUsd: numericFromFloat(fin.SpendDelta),
+			}); err != nil {
+				return err
+			}
 		}
 		return q.DeleteResearchReservation(ctx, job.RequestID)
 	})
@@ -713,9 +731,7 @@ type DocumentTitle struct {
 	Title  string
 	Author []string
 	// Year is the publication year the corpus records, or 0 when unknown.
-	Year int
-	// Kind and SourceName disambiguate two works sharing a title, which a bare
-	// title list cannot.
+	Year         int
 	Kind         string
 	SourceName   string
 	CanonicalURL string

@@ -48,10 +48,16 @@ func DescribeChat(cfg config.ModelsConfig, keys map[string]string, chain *Chain)
 	if !ready {
 		mode = "unconfigured"
 	}
+	model := first.Model
+	if ready {
+		if _, live := chain.ChatHead(); live != "" {
+			model = live
+		}
+	}
 	return ChatDescribe{
 		Mode:           mode,
 		Provider:       first.Provider,
-		Model:          first.Model,
+		Model:          model,
 		MissingAPIKeys: missing,
 		Ready:          ready,
 	}

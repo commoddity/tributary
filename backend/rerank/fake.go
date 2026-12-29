@@ -5,6 +5,8 @@ import (
 	"time"
 )
 
+var _ Reranker = (*Fake)(nil)
+
 // Fake is an in-memory reranker for tests.
 type Fake struct {
 	Scores    map[int64]float64

@@ -13,6 +13,8 @@ type KeyRevealer interface {
 	RevealProviderKey(ctx context.Context, subject, provider string) (string, error)
 }
 
+var _ model.ProviderKeyResolver = ProviderKeyResolver{}
+
 // ProviderKeyResolver reads a signed-in subject's stored provider key.
 type ProviderKeyResolver struct {
 	Store KeyRevealer
@@ -29,13 +31,13 @@ func (r ProviderKeyResolver) ResolveProviderKey(ctx context.Context, provider st
 	}
 	key, err := r.Store.RevealProviderKey(ctx, subject, provider)
 	if errors.Is(err, store.ErrProviderKeyNotFound) {
-		return "", model.ErrSubjectKeyMissing
+		return "", model.MissingSubjectKey(provider)
 	}
 	if err != nil {
 		return "", err
 	}
 	if key == "" {
-		return "", model.ErrSubjectKeyMissing
+		return "", model.MissingSubjectKey(provider)
 	}
 	return key, nil
 }

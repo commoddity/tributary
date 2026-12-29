@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -47,6 +48,7 @@ type WriteDeps struct {
 	Writer    UserWriter
 	Overrides OverrideInvalidator
 	Settings  SettingsWriter
+	Chat      ChatChainControl
 	// Roles is the closed role set the screen may assign.
 	Roles []identity.Role
 	// Connection is the auth-server connection new users are created on.
@@ -54,7 +56,21 @@ type WriteDeps struct {
 	// ResultURL is where the password-change ticket sends the invitee.
 	ResultURL string
 	Keys      ProviderKeyStore
+	// Providers resolves a provider row so a saved key can be proven against its
+	// balance endpoint. Nil skips the check and stores the key unverified.
+	Providers ProviderRows
 	Log       *slog.Logger
+}
+
+// ProviderRow is one configured provider, as the key check needs it.
+type ProviderRow struct {
+	Kind    string
+	BaseURL string
+}
+
+// ProviderRows resolves a provider name to its row.
+type ProviderRows interface {
+	Provider(name string) (ProviderRow, bool)
 }
 
 type writeHandler struct {
@@ -116,7 +132,7 @@ func (h *writeHandler) inviteUser(w http.ResponseWriter, r *http.Request) {
 	}
 	label := ""
 	if body.Key != "" {
-		if valid, message := h.validKey(body.Key); !valid {
+		if valid, message := h.validKey(defaultKeyProvider, body.Key); !valid {
 			writeError(w, http.StatusBadRequest, "invalid_key", message)
 			return
 		}
@@ -135,7 +151,7 @@ func (h *writeHandler) inviteUser(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, "set_roles", "invite user", err)
 		return
 	}
-	if body.Key != "" && !h.storeProviderKey(w, r, id, label, body.Key) {
+	if body.Key != "" && !h.storeProviderKey(w, r, id, defaultKeyProvider, label, body.Key) {
 		return
 	}
 	ticket, err := h.deps.Writer.PasswordChangeTicket(r.Context(), id, h.deps.ResultURL)
@@ -226,6 +242,12 @@ func (h *writeHandler) saveSettings(w http.ResponseWriter, r *http.Request) {
 		DailyQuick    *int     `json:"daily_quick"`
 		DailyResearch *int     `json:"daily_research"`
 		MonthlyCapUSD *float64 `json:"monthly_cap_usd"`
+		ChatModel     *string  `json:"chat_model"`
+		ChatRouting   *string  `json:"chat_routing"`
+		ChatKey       *string  `json:"chat_key"`
+		ChatProvider  *string  `json:"chat_provider"`
+		ChatFallback  *string  `json:"chat_fallback"`
+		ChatChoices   []string `json:"chat_choices"`
 	}
 	if err := decode(w, r, &body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_body", "body must be JSON")
@@ -256,6 +278,41 @@ func (h *writeHandler) saveSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		settings.MonthlyCapUSD = *body.MonthlyCapUSD
+	}
+	if body.ChatModel != nil && h.deps.Chat != nil {
+		if err := h.deps.Chat.SetChatModel(*body.ChatModel); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_chat_model", fmt.Sprintf("%v", err))
+			return
+		}
+	}
+	if body.ChatRouting != nil && h.deps.Chat != nil {
+		choices := h.deps.Chat.RoutingChoices()
+		if len(choices) == 0 {
+			writeError(w, http.StatusBadRequest, "invalid_routing",
+				"the primary provider is not a router, so it has no strategy")
+			return
+		}
+		if !containsFold(choices, *body.ChatRouting) {
+			writeError(w, http.StatusBadRequest, "invalid_routing",
+				"use one of: "+strings.Join(choices, ", "))
+			return
+		}
+		if err := h.deps.Chat.SetRouting(r.Context(), *body.ChatRouting); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_routing", fmt.Sprintf("%v", err))
+			return
+		}
+	}
+	if body.ChatKey != nil && h.deps.Chat != nil {
+		raw := strings.TrimSpace(*body.ChatKey)
+		provider, _ := h.deps.Chat.ChatHead()
+		if ok, message := h.validKey(provider, raw); !ok {
+			writeError(w, http.StatusBadRequest, "invalid_chat_key", message)
+			return
+		}
+		if err := h.deps.Chat.SetInstanceKey(r.Context(), raw); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_chat_key", fmt.Sprintf("%v", err))
+			return
+		}
 	}
 	if err := h.deps.Settings.SaveSettings(r.Context(), settings); err != nil {
 		h.writeError(w, r, "save_settings", "save settings", err)
@@ -309,8 +366,6 @@ func decode(w http.ResponseWriter, r *http.Request, v any) error {
 	return dec.Decode(v)
 }
 
-// validEmail is a deliberately small check: the auth server is the authority on
-// deliverability, and this only stops obvious mistakes before a write.
 func validEmail(s string) bool {
 	if s == "" || len(s) > maxEmailBytes {
 		return false

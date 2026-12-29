@@ -206,10 +206,15 @@ func (h *Handle) Settle(ctx context.Context, records []model.UsageRecord) error 
 	out := make([]store.UsageRecord, 0, len(records))
 	total := 0.0
 	for _, rec := range records {
-		cost := rec.Usage.WithCostAt(h.prices, rec.Provider, rec.Model, rec.At).USD
-		total += cost
+		billed, err := h.prices.Bill(rec.Usage, rec.Provider, rec.Model, rec.At)
+		if err != nil {
+			h.log.Error("usage", "outcome", "error", "operation", "settle",
+				"error_class", "unpriced", "provider", rec.Provider, "model", rec.Model)
+			return err
+		}
+		total += billed.USD
 		out = append(out, store.UsageRecord{
-			Provider: rec.Provider, Model: rec.Model, Usage: rec.Usage, CostUSD: cost,
+			Provider: rec.Provider, Model: rec.Model, Usage: rec.Usage, CostUSD: billed.USD,
 		})
 	}
 	if err := h.store.Settle(ctx, store.SettleRequest{

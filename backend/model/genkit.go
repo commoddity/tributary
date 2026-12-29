@@ -12,6 +12,9 @@ import (
 	"github.com/openai/openai-go/option"
 )
 
+var _ Stream = (*bufferedStream)(nil)
+var _ Caller = (*GenkitBackend)(nil)
+
 const deepseekProvider = "deepseek"
 
 // GenkitBackend calls one OpenAI-compatible endpoint through Genkit.
@@ -23,11 +26,21 @@ type GenkitBackend struct {
 
 // NewGenkitBackend wires compat_oai against baseURL.
 func NewGenkitBackend(ctx context.Context, provider, baseURL, apiKey string) *GenkitBackend {
+	return NewGenkitBackendWithHeaders(ctx, provider, baseURL, apiKey, nil)
+}
+
+// NewGenkitBackendWithHeaders wires compat_oai and sends extra headers on every
+// request, for a router that selects behaviour by header rather than by body field.
+func NewGenkitBackendWithHeaders(ctx context.Context, provider, baseURL, apiKey string, headers map[string]string) *GenkitBackend {
+	opts := []option.RequestOption{option.WithMaxRetries(0)}
+	for name, value := range headers {
+		opts = append(opts, option.WithHeader(name, value))
+	}
 	plugin := &compat_oai.OpenAICompatible{
 		Provider: provider,
 		APIKey:   apiKey,
 		BaseURL:  baseURL,
-		Opts:     []option.RequestOption{option.WithMaxRetries(0)},
+		Opts:     opts,
 	}
 	g := genkit.Init(ctx, genkit.WithPlugins(plugin))
 	return &GenkitBackend{g: g, provider: provider}
@@ -69,6 +82,8 @@ func deepseekConfig(req GenerateRequest) *deepseek.ChatConfig {
 
 // Generate calls the configured model id under this provider prefix.
 func (b *GenkitBackend) Generate(ctx context.Context, modelID string, req GenerateRequest) (GenerateResponse, error) {
+	ctx, cancel := withCallTimeout(ctx)
+	defer cancel()
 	resp, err := genkit.Generate(ctx, b.g, b.opts(modelID, req)...)
 	if err != nil {
 		return GenerateResponse{}, err
@@ -78,6 +93,8 @@ func (b *GenkitBackend) Generate(ctx context.Context, modelID string, req Genera
 
 // Stream returns incremental tokens via the Genkit streaming callback.
 func (b *GenkitBackend) Stream(ctx context.Context, modelID string, req GenerateRequest) (Stream, error) {
+	ctx, cancel := withCallTimeout(ctx)
+	defer cancel()
 	var tokens []string
 	opts := b.opts(modelID, req)
 	opts = append(opts, ai.WithStreaming(func(_ context.Context, chunk *ai.ModelResponseChunk) error {
@@ -109,7 +126,10 @@ func (b *GenkitBackend) opts(modelID string, req GenerateRequest) []ai.GenerateO
 	if req.MaxTokens > 0 {
 		config["max_tokens"] = req.MaxTokens
 	}
-	if req.ReasoningEffort != "" {
+	switch {
+	case req.NoThinking:
+		config["reasoning_effort"] = "none"
+	case req.ReasoningEffort != "":
 		config["reasoning_effort"] = string(req.ReasoningEffort)
 	}
 	if req.Temperature != nil {

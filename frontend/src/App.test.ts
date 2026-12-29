@@ -148,7 +148,26 @@ describe('App', () => {
     wrapper.unmount()
   })
 
-  it('shows a blue icon-only admin trigger on the left of the left capsule', async () => {
+  it('colours the settings button blue for an admin', async () => {
+    stubFetch()
+    const wrapper = await mountApp('/', ['chat:use', 'admin:manage'])
+    const trigger = wrapper.get('[data-testid="settings-menu-trigger"]')
+    expect(trigger.attributes('aria-label')).toBe('Admin settings')
+    expect(trigger.classes().some((c) => c.includes('blue'))).toBe(true)
+    expect(trigger.find('svg').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('keeps the neutral settings button for a reader with no admin role', async () => {
+    stubFetch()
+    const wrapper = await mountApp('/', ['chat:use'])
+    const trigger = wrapper.get('[data-testid="settings-menu-trigger"]')
+    expect(trigger.attributes('aria-label')).toBe('Settings')
+    expect(trigger.classes().some((c) => c.includes('blue'))).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('opens the one panel from the settings gear, with no separate admin button', async () => {
     stubFetch()
     const wrapper = await mountApp('/')
     expect(wrapper.find('[data-testid="admin-open"]').exists()).toBe(false)
@@ -158,14 +177,16 @@ describe('App', () => {
     const adminWrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
     await flushPromises()
     await flushPromises()
-    const left = adminWrapper.get('[data-testid="app-chrome-left"]')
-    const admin = left.get('[data-testid="admin-open"]')
-    expect(adminWrapper.get('[data-testid="app-chrome-right"]').find('[data-testid="admin-open"]').exists()).toBe(false)
-    expect(adminWrapper.find('[data-testid="app-chrome-admin"]').exists()).toBe(false)
-    expect(admin.text()).toBe('')
-    expect(admin.classes().some((c) => c.includes('blue'))).toBe(true)
-    const buttons = left.findAll('button')
-    expect(buttons[0]?.attributes('data-testid')).toBe('admin-open')
+    expect(adminWrapper.find('[data-testid="app-chrome-left"]').find('[data-testid="admin-open"]').exists()).toBe(false)
+    expect(adminWrapper.find('[data-testid="admin-open"]').exists()).toBe(false)
+    const gear = adminWrapper.get('[data-testid="settings-menu-trigger"]')
+    expect(gear.exists()).toBe(true)
+    await gear.trigger('click')
+    await flushPromises()
+    const modal = document.body.querySelector('[data-testid="admin-modal"]')
+    expect(modal).not.toBeNull()
+    expect(modal?.querySelector('[data-testid="mode-settings"]')).not.toBeNull()
+    expect(modal?.querySelector('[data-testid="mode-admin"]')).not.toBeNull()
     adminWrapper.unmount()
   })
 
@@ -195,7 +216,7 @@ describe('App', () => {
     const wrapper = await mountApp('/?conversation_id=conv-1', ['chat:use', 'admin:manage'])
     expect(wrapper.find('[data-testid="debug-export"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="app-chrome-debug"]').exists()).toBe(false)
-    await wrapper.get('[data-testid="admin-open"]').trigger('click')
+    await wrapper.get('[data-testid="settings-menu-trigger"]').trigger('click')
     await flushPromises()
     const modal = document.body.querySelector('[data-testid="admin-modal"]')
     expect(modal).toBeTruthy()
@@ -208,7 +229,7 @@ describe('App', () => {
   it('disables the debug button on a screen with no conversation', async () => {
     stubFetch()
     const wrapper = await mountApp('/', ['chat:use', 'admin:manage'])
-    await wrapper.get('[data-testid="admin-open"]').trigger('click')
+    await wrapper.get('[data-testid="settings-menu-trigger"]').trigger('click')
     await flushPromises()
     const debug = document.body.querySelector('[data-testid="debug-export"]')
     expect(debug).toBeTruthy()
@@ -223,7 +244,7 @@ describe('App', () => {
     URL.revokeObjectURL = vi.fn()
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     const wrapper = await mountApp('/?conversation_id=conv-7', ['chat:use', 'admin:manage'])
-    await wrapper.get('[data-testid="admin-open"]').trigger('click')
+    await wrapper.get('[data-testid="settings-menu-trigger"]').trigger('click')
     await flushPromises()
 
     const debug = document.body.querySelector('[data-testid="debug-export"]') as HTMLButtonElement
@@ -283,7 +304,7 @@ describe('App', () => {
     expect(settings).not.toBeNull()
     settings!.click()
     await flushPromises()
-    const signOut = document.body.querySelector('[data-testid="usage-sign-out"]') as HTMLElement | null
+    const signOut = document.body.querySelector('[data-testid="settings-sign-out"]') as HTMLElement | null
     expect(signOut).not.toBeNull()
     signOut!.click()
     await flushPromises()

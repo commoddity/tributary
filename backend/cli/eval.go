@@ -86,10 +86,11 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	setPath := fs.String("set", "", "question set YAML")
 	outDir := fs.String("out", "", "output directory (default "+evals.PrivateOutDir+"; a private set may write nowhere else)")
 	maxCost := fs.Float64("max-cost", 2.00, "maximum spend in USD")
-	judgeRole := fs.String("judge-role", string(model.RoleUtility), "model role used for judging")
+	judgeRole := fs.String("judge-role", string(model.RoleJudge), "model role used for judging")
 	only := fs.String("only", "", "run only the question with this id")
 	dryRun := fs.Bool("dry-run", false, "print the plan and estimated cost, then exit")
 	retrievalOnly := fs.Bool("retrieval-only", false, "score retrieval only: no answer and no judge call")
+	noPricing := fs.Bool("no-pricing", false, "do not price calls from the rate table; report no cost and ignore --max-cost")
 	baselines := fs.String("baselines", "", "baselines to compare against")
 	sweepModels := fs.String("models", "", "chat models to sweep, as provider/model pairs")
 	rerankers := fs.String("rerankers", "", "rerankers to sweep; empty uses the configured one")
@@ -237,6 +238,7 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 		Set: set, Engine: engine, Chain: chain, Prompts: prompts, Log: log,
 		Prices:    prices,
 		MaxCost:   evals.USD(*maxCost),
+		NoPricing: *noPricing,
 		JudgeRole: model.Role(*judgeRole),
 		OnQuestion: func(done, total int, a evals.Answer) {
 			verdict := fmt.Sprintf("%d/%d dimensions", a.Judgement.PassCount(), len(a.Judgement.Verdicts))
@@ -484,7 +486,7 @@ func evalAnswerBaseline(ctx context.Context, d evalRetrievalDeps, b evals.Baseli
 			Set: d.set, Engine: engine, Chain: chain, Prompts: internprompts.Loader{}, Log: d.log,
 			Prices:    model.NewPricesFromConfig(d.cfg.Models),
 			MaxCost:   evals.USD(maxCost),
-			JudgeRole: model.RoleUtility,
+			JudgeRole: model.RoleJudge,
 		})
 	}
 
@@ -790,7 +792,7 @@ func runClarificationBaseline(
 		Set: d.set, Chain: chain, Prompts: internprompts.Loader{}, Log: d.log,
 		Prices:    d.priceTable(),
 		MaxCost:   evals.USD(maxCost),
-		JudgeRole: model.RoleUtility,
+		JudgeRole: model.RoleJudge,
 	})
 
 	owner := "eval-" + evals.HashFilePath(d.setPath)
@@ -948,7 +950,7 @@ func runResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model.
 		Set: d.set, Chain: chain, Prompts: internprompts.Loader{}, Log: d.log,
 		Prices:    d.priceTable(),
 		MaxCost:   evals.USD(maxCost),
-		JudgeRole: model.RoleUtility,
+		JudgeRole: model.RoleJudge,
 	})
 
 	owner := "eval-" + evals.HashFilePath(d.setPath)
@@ -1020,6 +1022,16 @@ func runResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model.
 
 		ans := evals.ReportToAnswerWithSources(q, rep, resolve)
 		ans.Report = &rep
+		if rows, lerr := d.st.UsageByJob(ctx, job.ID); lerr != nil {
+			out.Notes = append(out.Notes, fmt.Sprintf("%s: its writer could not be read: %v", q.ID, lerr))
+		} else if w := evals.WriterOf(rows); w.Provider != "" {
+			ans.Provider, ans.Model = w.Provider, w.Model
+			ans.AnswerAt = rep.GeneratedAt
+			if w.Routed > 0 {
+				out.Notes = append(out.Notes, fmt.Sprintf(
+					"%s: %d of %d calls were rerouted off the primary hop", q.ID, w.Routed, w.Calls))
+			}
+		}
 		if parent, ok := finished[q.FollowUpOf]; ok && q.FollowUpOf != "" {
 			metric := evals.ContinuationOf(parent.Question, reportTitles(parent.Report), reportTitles(rep))
 			ans.Continuation = &metric
@@ -1036,7 +1048,10 @@ func runResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model.
 		}
 		out.Answers = append(out.Answers, ans)
 
-		if bundle, berr := driver.Bundle(ctx, job.ID); berr == nil {
+		bundleCtx, stopBundle := withBundleTimeout(ctx)
+		bundle, berr := driver.Bundle(bundleCtx, job.ID)
+		stopBundle()
+		if berr == nil {
 			d.writeBundle(q.ID, bundle)
 		} else {
 			out.Notes = append(out.Notes, fmt.Sprintf("%s: its debug bundle could not be written: %v", q.ID, berr))
@@ -1292,10 +1307,7 @@ func calibrate(set evals.Set, setPath string, report evals.Report, stderr io.Wri
 
 // judgeModelOf returns the model the judge role resolves to, for the report.
 func judgeModelOf(chain *model.Chain, role model.Role) string {
-	hops := chain.Chat
-	if role == model.RoleUtility {
-		hops = chain.Utility
-	}
+	hops := hopsForRole(chain, role)
 	if len(hops) == 0 {
 		return ""
 	}
@@ -1304,10 +1316,7 @@ func judgeModelOf(chain *model.Chain, role model.Role) string {
 
 // judgeProviderOf returns the provider the judge role resolves to.
 func judgeProviderOf(chain *model.Chain, role model.Role) string {
-	hops := chain.Chat
-	if role == model.RoleUtility {
-		hops = chain.Utility
-	}
+	hops := hopsForRole(chain, role)
 	if len(hops) == 0 {
 		return ""
 	}
@@ -1456,16 +1465,28 @@ func judgedPassRate(dims map[evals.Dimension]*evals.DimensionAgreement) float64 
 // answers, and the role the judge uses judges. The understand step also rides the
 // chat role, so listing both chains covers it.
 func evalModelRefs(chain *model.Chain, judgeRole model.Role) []evals.ModelRef {
-	out := make([]evals.ModelRef, 0, len(chain.Chat)+len(chain.Utility))
+	out := make([]evals.ModelRef, 0, len(chain.Chat)+len(chain.Utility)+len(chain.Judge))
 	for _, hop := range chain.Chat {
 		out = append(out, evals.ModelRef{Provider: hop.Provider, Model: hop.Model})
 	}
-	if judgeRole == model.RoleUtility || judgeRole == "" {
-		for _, hop := range chain.Utility {
-			out = append(out, evals.ModelRef{Provider: hop.Provider, Model: hop.Model})
-		}
+	for _, hop := range hopsForRole(chain, judgeRole) {
+		out = append(out, evals.ModelRef{Provider: hop.Provider, Model: hop.Model})
 	}
 	return out
+}
+
+func hopsForRole(chain *model.Chain, role model.Role) []model.Hop {
+	switch role {
+	case model.RoleJudge:
+		if len(chain.Judge) > 0 {
+			return chain.Judge
+		}
+		return chain.Utility
+	case model.RoleUtility:
+		return chain.Utility
+	default:
+		return chain.Chat
+	}
 }
 
 // evalDryRun prints what a run would do without spending anything.

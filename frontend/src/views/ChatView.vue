@@ -49,11 +49,13 @@ import { useChatView } from '@/views/useChatView'
 const props = withDefaults(defineProps<{
   subject?: string
   email?: string
+  signedInAt?: string
   permissions?: string[]
   onSignOut?: () => void | Promise<void>
 }>(), {
   subject: undefined,
   email: undefined,
+  signedInAt: undefined,
   permissions: () => [],
   onSignOut: undefined,
 })
@@ -66,7 +68,6 @@ const {
   addTarget,
   addWorkFromSidebar,
   addedTitles,
-  adminOpen,
   isAdmin,
   aims,
   answerError,
@@ -243,7 +244,7 @@ const {
   transcriptRef,
   turns,
   scrollToTurn,
-  usageOpen,
+  panelOpen,
   visibleMessages,
 } = useChatView(props)
 
@@ -343,11 +344,11 @@ const exportRailRight = computed(() =>
 <template>
   <ChatChrome
     v-model:left-collapsed="leftCollapsed"
-    v-model:usage-open="usageOpen"
-    v-model:admin-open="adminOpen"
+    v-model:panel-open="panelOpen"
     :is-admin="isAdmin"
     :subject="subject"
     :email="email"
+    :signed-in-at="signedInAt"
     :permissions="permissions"
     :on-sign-out="onSignOut"
     :left-width="leftWidth"

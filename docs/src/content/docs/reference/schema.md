@@ -162,6 +162,14 @@ erDiagram
         string kind
         string payload
     }
+    provider_balance_samples {
+        int id PK
+        string provider
+        string subject
+        float remaining_usd
+        string source
+        string read_at
+    }
     providers {
         int id PK
         string slug
@@ -332,6 +340,7 @@ erDiagram
         int cached_input_tokens
         float cost_usd
         string created_at
+        string route_reason
     }
     usage_reservations {
         string id PK
@@ -367,6 +376,7 @@ erDiagram
         string refresh_nonce
         string refresh_ciphertext
         string created_at
+        string id_token
     }
     chunk_embeddings }o--|| chunks : ""
     chunk_embeddings }o--|| documents : ""

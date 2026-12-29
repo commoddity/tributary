@@ -14,6 +14,8 @@ export type AuthState =
       subject: string
       email: string
       permissions: string[]
+      /** signedInAt is when this session was created, as RFC 3339. */
+      signedInAt?: string
       /** The conversation the browser should land on, when the server knows one. */
       conversationID?: string
     }
@@ -73,6 +75,7 @@ export function createSessionAuth(deps: {
           email?: string
           permissions?: string[]
           conversation_id?: string
+          signed_in_at?: string
         }
         permissions = body.permissions ?? []
         setState({
@@ -80,6 +83,7 @@ export function createSessionAuth(deps: {
           subject: body.subject ?? '',
           email: body.email ?? '',
           permissions,
+          signedInAt: body.signed_in_at,
           conversationID: body.conversation_id,
         })
         return

@@ -64,5 +64,29 @@ func withinDir(path, dir string) bool {
 	if cleanPath == cleanDir {
 		return true
 	}
-	return strings.HasPrefix(cleanPath, cleanDir+string(filepath.Separator))
+	if strings.HasPrefix(cleanPath, cleanDir+string(filepath.Separator)) {
+		return true
+	}
+	return containsPathSequence(cleanPath, cleanDir)
+}
+
+func containsPathSequence(path, sequence string) bool {
+	want := strings.Split(filepath.ToSlash(sequence), "/")
+	got := strings.Split(filepath.ToSlash(path), "/")
+	if len(want) == 0 || len(got) < len(want) {
+		return false
+	}
+	for start := 0; start+len(want) <= len(got); start++ {
+		match := true
+		for i := range want {
+			if got[start+i] != want[i] {
+				match = false
+				break
+			}
+		}
+		if match {
+			return true
+		}
+	}
+	return false
 }

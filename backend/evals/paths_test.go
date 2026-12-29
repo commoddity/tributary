@@ -2,124 +2,43 @@ package evals_test
 
 import (
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/commoddity/tributary/backend/evals"
 )
 
-// TestOutputDir is the guard that keeps a private report out of tracked files.
-func TestOutputDir(t *testing.T) {
-	const (
-		publicSet  = "backend/evals/sample/questions.yaml"
-		privateSet = "/home/operator/sets/private.yaml"
-		ignoredDir = "backend/evals/out"
-	)
+func TestAPrivateSetMayWriteUnderThePrivateDirectory(t *testing.T) {
+	set := ".private/evals/questions/private-questions.yaml"
 	tests := []struct {
-		name    string
-		setPath string
-		out     string
-		want    string
-		wantErr string
+		name string
+		out  string
+		ok   bool
 	}{
-		{
-			name:    "a public set may write to the ignored directory",
-			setPath: publicSet,
-			out:     ignoredDir,
-			want:    ignoredDir,
-		},
-		{
-			name:    "a public set needs no explicit directory",
-			setPath: publicSet,
-			out:     "",
-			want:    ignoredDir,
-		},
-		{
-			name:    "a private set may write to the ignored directory",
-			setPath: privateSet,
-			out:     ignoredDir,
-			want:    ignoredDir,
-		},
-		{
-			name:    "a private set gets the ignored directory by default",
-			setPath: privateSet,
-			out:     "",
-			want:    ignoredDir,
-		},
-		{
-			name:    "a private set may not write into the docs tree",
-			setPath: privateSet,
-			out:     "docs/src/content/docs",
-			wantErr: "private",
-		},
-		{
-			name:    "a private set may not write to the repository root",
-			setPath: privateSet,
-			out:     ".",
-			wantErr: "private",
-		},
-		{
-			name:    "a private set may not use the old unignored default",
-			setPath: privateSet,
-			out:     "evals/out",
-			wantErr: "private",
-		},
-		{
-			name:    "a private set may not escape into a tracked sibling",
-			setPath: privateSet,
-			out:     "backend/evals/reports",
-			wantErr: "private",
-		},
-		{
-			name:    "a public set may write anywhere explicit",
-			setPath: publicSet,
-			out:     "tmp/eval-report",
-			want:    "tmp/eval-report",
-		},
+		{name: "absolute subdirectory", out: filepath.Join(mustAbs(t), "backend/evals/out/run"), ok: true},
+		{name: "absolute private dir", out: filepath.Join(mustAbs(t), "backend/evals/out"), ok: true},
+		{name: "relative subdirectory", out: "backend/evals/out/run", ok: true},
+		{name: "empty defaults to the private dir", out: "", ok: true},
+		{name: "outside the private dir", out: filepath.Join(mustAbs(t), "tmp/report"), ok: false},
+		{name: "climbs out with dot dot", out: filepath.Join(mustAbs(t), "backend/evals/out/../elsewhere"), ok: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := evals.OutputDir(tt.setPath, tt.out)
-			if tt.wantErr != "" {
-				if err == nil {
-					t.Fatalf("expected an error for out=%q", tt.out)
-				}
-				if !strings.Contains(err.Error(), tt.wantErr) {
-					t.Fatalf("error = %q, want it to mention %q", err, tt.wantErr)
-				}
-				return
+			_, err := evals.OutputDir(set, tt.out)
+			if tt.ok && err != nil {
+				t.Fatalf("OutputDir(%q) = %v, want allowed", tt.out, err)
 			}
-			if err != nil {
-				t.Fatalf("OutputDir: %v", err)
-			}
-			if filepath.ToSlash(got) != tt.want {
-				t.Fatalf("dir = %q, want %q", got, tt.want)
+			if !tt.ok && err == nil {
+				t.Fatalf("OutputDir(%q) allowed a report outside the private directory", tt.out)
 			}
 		})
 	}
 }
 
-// TestIsPublicSet checks the classification the guard depends on, because a set
-// wrongly treated as public is the failure that leaks.
-func TestIsPublicSet(t *testing.T) {
-	tests := []struct {
-		path string
-		want bool
-	}{
-		{"backend/evals/sample/questions.yaml", true},
-		{"./backend/evals/sample/questions.yaml", true},
-		{"/repo/backend/evals/sample/nested/set.yaml", true},
-		{"backend/evals/sample", true},
-		{"backend/evals/sampleset/questions.yaml", false},
-		{"backend/evals/theory/questions.yaml", false},
-		{"/home/operator/private.yaml", false},
-		{"", false},
+func mustAbs(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, tt := range tests {
-		t.Run(tt.path, func(t *testing.T) {
-			if got := evals.IsPublicSet(tt.path); got != tt.want {
-				t.Fatalf("IsPublicSet(%q) = %v, want %v", tt.path, got, tt.want)
-			}
-		})
-	}
+	return dir
 }

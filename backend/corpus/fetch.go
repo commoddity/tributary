@@ -14,6 +14,8 @@ import (
 	"time"
 )
 
+var _ fragmentFetcher = (*Fetcher)(nil)
+
 // defaultMaxHostFailures is how many transport failures a host may produce
 // before its remaining items are skipped for this run.
 const defaultMaxHostFailures = 3

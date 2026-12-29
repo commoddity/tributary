@@ -21,6 +21,9 @@ import (
 	"github.com/commoddity/tributary/backend/research"
 )
 
+var _ followUpDriver = (*apiResearchDriver)(nil)
+var _ researchJobDriver = (*apiResearchDriver)(nil)
+
 type evalAPIOptions struct {
 	URL          string
 	ClientID     string

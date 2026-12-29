@@ -204,10 +204,11 @@ func (h *Handlers) Session(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body := map[string]any{
-		"subject":     sess.Subject,
-		"email":       EmailOf(sess.Tokens.IDToken),
-		"permissions": PermissionsOf(sess.Tokens.AccessToken),
-		"expires_at":  sess.Tokens.ExpiresAt.UTC().Format(time.RFC3339),
+		"subject":      sess.Subject,
+		"email":        EmailOf(sess.Tokens.IDToken),
+		"permissions":  PermissionsOf(sess.Tokens.AccessToken),
+		"expires_at":   sess.Tokens.ExpiresAt.UTC().Format(time.RFC3339),
+		"signed_in_at": sess.CreatedAt.UTC().Format(time.RFC3339),
 	}
 	if id := h.landingConversation(r.Context(), sess.Subject); id != "" {
 		body["conversation_id"] = id

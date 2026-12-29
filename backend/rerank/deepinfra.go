@@ -16,6 +16,8 @@ import (
 	"github.com/commoddity/tributary/backend/logx"
 )
 
+var _ Reranker = (*DeepInfraClient)(nil)
+
 // DeepInfra serving is not one OpenAI-compatible surface.
 
 // deepInfraRequest is the native inference body. A single query is broadcast

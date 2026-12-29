@@ -206,12 +206,9 @@ func (r *Runner) judgeClaims(ctx context.Context, q Question, claims []string, p
 		body = strings.ReplaceAll(body, "{{claim}}", claim)
 		body = strings.ReplaceAll(body, "{{passages}}", FormatPassages(passages))
 
-		resp, gerr := r.opts.Chain.Generate(ctx, model.GenerateRequest{
-			Role:       role,
-			Messages:   []model.Message{{Role: "user", Content: body}},
-			Extra:      map[string]any{"prompt_version": judgeVersion(r.opts.Prompts, "eval_claim.prompt")},
-			AllowShort: true,
-		})
+		req := judgeRequest(role, body, judgeVersion(r.opts.Prompts, "eval_claim.prompt"))
+		req.AllowShort = true
+		resp, gerr := r.opts.Chain.Generate(ctx, req)
 		usage = usageSum(usage, resp.Usage)
 		if gerr != nil {
 			return report, usage, fmt.Errorf("evals: claim judge call: %w", gerr)

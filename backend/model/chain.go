@@ -6,10 +6,14 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/commoddity/tributary/backend/config"
 )
+
+var _ Model = (*Chain)(nil)
+var _ Stream = (*chainStream)(nil)
 
 const minAnswerRunes = 16
 
@@ -27,12 +31,179 @@ type Hop struct {
 
 // Chain tries ordered hops per role.
 type Chain struct {
+	mu             sync.RWMutex
 	Chat           []Hop
 	Utility        []Hop
+	Judge          []Hop
 	Recorder       UsageRecorder
 	Refusal        *RefusalDetector
 	resolver       ProviderKeyResolver
 	minAnswerRunes int
+	prices         PriceTable
+}
+
+// SetChatModel changes the chat and utility model while the server runs, keeping the
+// fallback hop so a refusal still fails over. It refuses a model with no price row,
+// because a call the ledger cannot price would bypass the monthly cap.
+func (c *Chain) SetChatModel(name string) error {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return fmt.Errorf("model: a chat model is required")
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.Chat) == 0 {
+		return fmt.Errorf("model: this instance has no chat chain to change")
+	}
+	provider := c.Chat[0].Provider
+	if _, priced := c.prices.Lookup(provider, name); !priced {
+		return fmt.Errorf("model: %s/%s has no price row, so its spend could not be capped", provider, name)
+	}
+	c.Chat[0].Model = name
+	if len(c.Utility) > 0 && c.Utility[0].Provider == provider {
+		c.Utility[0].Model = name
+	}
+	return nil
+}
+
+// ChatHead returns the primary hop's provider and model.
+func (c *Chain) ChatHead() (provider, model string) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if len(c.Chat) == 0 {
+		return "", ""
+	}
+	return c.Chat[0].Provider, c.Chat[0].Model
+}
+
+// SetInstanceKey replaces the instance key of the primary provider's hops while
+// the server runs, keeping each hop's model and router strategy.
+func (c *Chain) SetInstanceKey(ctx context.Context, key string) error {
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return fmt.Errorf("model: a key is required")
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.Chat) == 0 {
+		return fmt.Errorf("model: this instance has no chat chain to change")
+	}
+	provider := c.Chat[0].Provider
+	if c.Chat[0].SubjectKey {
+		return fmt.Errorf("model: %s uses each reader's own key, so the instance holds none", provider)
+	}
+	var strategy Strategy
+	if router, ok := c.Chat[0].Caller.(*OpenUncensored); ok {
+		strategy = router.Strategy()
+	}
+	rebuild := func(hops []Hop) ([]Hop, error) {
+		out := make([]Hop, len(hops))
+		copy(out, hops)
+		for i, hop := range out {
+			if hop.Provider != provider || hop.SubjectKey {
+				continue
+			}
+			caller, err := newCaller(ctx, hop.Provider, hop.ProviderConfig, key)
+			if err != nil {
+				return nil, err
+			}
+			if router, ok := caller.(*OpenUncensored); ok && strategy != "" {
+				if err := router.SetStrategy(ctx, string(strategy)); err != nil {
+					return nil, err
+				}
+			}
+			out[i].Caller = caller
+		}
+		return out, nil
+	}
+	chat, err := rebuild(c.Chat)
+	if err != nil {
+		return err
+	}
+	util, err := rebuild(c.Utility)
+	if err != nil {
+		return err
+	}
+	judge, err := rebuild(c.Judge)
+	if err != nil {
+		return err
+	}
+	c.Chat, c.Utility, c.Judge = chat, util, judge
+	return nil
+}
+
+// Routing reports the primary hop's router strategy and whether the primary
+// provider is a router at all.
+func (c *Chain) Routing() (string, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if len(c.Chat) == 0 {
+		return "", false
+	}
+	router, ok := c.Chat[0].Caller.(*OpenUncensored)
+	if !ok {
+		return "", false
+	}
+	return string(router.Strategy()), true
+}
+
+// SetRouting changes the primary hop's router strategy while the server runs.
+func (c *Chain) SetRouting(ctx context.Context, name string) error {
+	c.mu.RLock()
+	var router *OpenUncensored
+	if len(c.Chat) > 0 {
+		router, _ = c.Chat[0].Caller.(*OpenUncensored)
+	}
+	c.mu.RUnlock()
+	if router == nil {
+		return fmt.Errorf("model: the primary provider is not a router, so it has no strategy")
+	}
+	return router.SetStrategy(ctx, name)
+}
+
+// RoutingChoices lists the strategy names a router accepts, empty for a plain
+// provider.
+func (c *Chain) RoutingChoices() []string {
+	if _, ok := c.Routing(); !ok {
+		return nil
+	}
+	return Strategies()
+}
+
+// KeyLast4 reports the last four characters of the primary provider's key when
+// the instance holds one, so a settings screen can show which key is in use.
+func (c *Chain) KeyLast4() string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if len(c.Chat) == 0 {
+		return ""
+	}
+	if router, ok := c.Chat[0].Caller.(*OpenUncensored); ok {
+		return router.KeyLast4()
+	}
+	return ""
+}
+
+// PricedChatModels lists models the primary provider may switch to at runtime.
+func (c *Chain) PricedChatModels() []string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if len(c.Chat) == 0 {
+		return nil
+	}
+	return c.prices.ModelsForProvider(c.Chat[0].Provider)
+}
+
+// ChatModels lists the chat chain's models in order, so a caller can show the
+// primary and the fallback that follows it.
+func (c *Chain) ChatModels() []string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	out := make([]string, 0, len(c.Chat))
+	for _, hop := range c.Chat {
+		out = append(out, hop.Model)
+	}
+	return out
 }
 
 func (c *Chain) hopCaller(ctx context.Context, hop Hop) (Caller, error) {
@@ -47,14 +218,14 @@ func (c *Chain) hopCaller(ctx context.Context, hop Hop) (Caller, error) {
 		return nil, ErrNotConfigured
 	}
 	if c.resolver == nil {
-		return nil, ErrSubjectKeyMissing
+		return nil, MissingSubjectKey(hop.Provider)
 	}
 	key, err := c.resolver.ResolveProviderKey(ctx, hop.Provider)
 	if err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(key) == "" {
-		return nil, ErrSubjectKeyMissing
+		return nil, MissingSubjectKey(hop.Provider)
 	}
 	return newCaller(ctx, hop.Provider, hop.ProviderConfig, key)
 }
@@ -172,10 +343,19 @@ func (c *Chain) Stream(ctx context.Context, req GenerateRequest) (Stream, error)
 }
 
 func (c *Chain) hops(role Role) []Hop {
-	if role == RoleUtility {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	switch role {
+	case RoleUtility:
 		return c.Utility
+	case RoleJudge:
+		if len(c.Judge) > 0 {
+			return c.Judge
+		}
+		return c.Utility
+	default:
+		return c.Chat
 	}
-	return c.Chat
 }
 
 func (c *Chain) hopsFor(ctx context.Context, req GenerateRequest) ([]Hop, int) {

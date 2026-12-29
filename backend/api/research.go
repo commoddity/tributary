@@ -660,7 +660,7 @@ func (h *researchHandler) patchPlan(w http.ResponseWriter, r *http.Request) {
 			"The plan's connections could not be redrawn, so nothing was saved. Try again.", err,
 			"rederive_relations_failed")
 	case errors.Is(err, model.ErrSubjectKeyMissing):
-		h.fail(w, http.StatusBadRequest, "key_missing", "add a DeepSeek API key in the admin panel before starting research")
+		h.fail(w, http.StatusBadRequest, "key_missing", missingKeyMessage(err, "before starting research"))
 	case errors.Is(err, research.ErrPlanInvalid):
 		h.log.Info("research", "outcome", "plan_invalid", "job_id", jobID.String())
 		writeAPIError(w, http.StatusBadRequest, "invalid_plan", planMessage(err))
@@ -711,7 +711,7 @@ func (h *researchHandler) edit(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, store.ErrWrongState):
 		h.fail(w, http.StatusConflict, "wrong_state", "only a plan awaiting review can be changed")
 	case errors.Is(err, model.ErrSubjectKeyMissing):
-		h.fail(w, http.StatusBadRequest, "key_missing", "add a DeepSeek API key in the admin panel before starting research")
+		h.fail(w, http.StatusBadRequest, "key_missing", missingKeyMessage(err, "before starting research"))
 	case errors.Is(err, research.ErrPlanInvalid):
 		h.fail(w, http.StatusBadRequest, "invalid_plan", planMessage(err))
 	case err != nil && strings.Contains(err.Error(), "unknown method"):
@@ -938,7 +938,7 @@ func (h *researchHandler) writeStartErr(w http.ResponseWriter, err error, view r
 			"resets_at": limited.ResetAt.UTC().Format(time.RFC3339),
 		})
 	case errors.Is(err, model.ErrSubjectKeyMissing):
-		h.fail(w, http.StatusBadRequest, "key_missing", "add a DeepSeek API key in the admin panel before starting research")
+		h.fail(w, http.StatusBadRequest, "key_missing", missingKeyMessage(err, "before starting research"))
 	case errors.Is(err, research.ErrPlanInvalid):
 		h.log.Info("research", "outcome", "plan_invalid", "job_id", view.ID.String(), "reason", planMessage(err))
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{

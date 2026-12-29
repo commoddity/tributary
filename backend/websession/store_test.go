@@ -163,13 +163,48 @@ func TestSessionReportsTheEmailFromTheIDToken(t *testing.T) {
 		t.Fatalf("status %d, want 200: %s", rec.Code, rec.Body.String())
 	}
 	var body struct {
-		Email string `json:"email"`
+		Email      string `json:"email"`
+		SignedInAt string `json:"signed_in_at"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
 	if body.Email != "reader@example.test" {
 		t.Fatalf("email %q, want reader@example.test", body.Email)
+	}
+	if body.SignedInAt == "" {
+		t.Fatal("signed_in_at is empty, so the account panel cannot show when the reader signed in")
+	}
+}
+
+func TestARefreshKeepsTheIDTokenSoTheEmailSurvives(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	clock := &fakeClock{at: now}
+	store := websession.New(websession.Settings{
+		Refresher: &fakeRefresher{},
+		Now:       clock.Now,
+		Skew:      30 * time.Second,
+	})
+	idToken := fakeJWT(map[string]string{"email": "reader@example.test"})
+	id, err := store.Create("auth0|reader", websession.Tokens{
+		AccessToken:  "old",
+		RefreshToken: "refresh-1",
+		IDToken:      idToken,
+		ExpiresAt:    now.Add(time.Minute),
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if _, err := store.AccessToken(t.Context(), id); err != nil {
+		t.Fatalf("AccessToken: %v", err)
+	}
+	sess, err := store.Get(id)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if sess.Tokens.IDToken != idToken {
+		t.Fatal("the refresh erased the ID token, so the email would disappear from the panel")
 	}
 }
 

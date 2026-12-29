@@ -26,6 +26,7 @@ type DebugStore interface {
 	ConversationResearchJobs(ctx context.Context, conversationID uuid.UUID) ([]store.ResearchJob, error)
 	ChunkTextsByID(ctx context.Context, ids []int64) (map[int64]string, error)
 	GetConversation(ctx context.Context, owner string, id uuid.UUID) (store.ConversationDetail, error)
+	UsageByJob(ctx context.Context, jobID uuid.UUID) ([]store.JobUsage, error)
 }
 
 // Bundle is one conversation's debug export: every input, every prompt and
@@ -137,25 +138,56 @@ type BundleMessage struct {
 // what the job recorded as it ran, keyed by prompt name; prompts[] holds what the
 // current binary carries, so the two disagree after a prompt changes.
 type BundleJob struct {
-	ID             uuid.UUID         `json:"id"`
-	FollowUpOf     string            `json:"follow_up_of,omitempty"`
-	Question       string            `json:"question"`
-	State          string            `json:"state"`
-	Method         string            `json:"method"`
-	FocusWorks     []string          `json:"focus_works,omitempty"`
-	FocusOnly      bool              `json:"focus_only,omitempty"`
-	FallbackPinned bool              `json:"fallback_pinned,omitempty"`
-	PlanRevision   int               `json:"plan_revision"`
-	BudgetUSD      float64           `json:"budget_usd"`
-	SpendUSD       float64           `json:"spend_usd"`
-	Error          string            `json:"error,omitempty"`
-	Plan           json.RawMessage   `json:"plan,omitempty"`
-	Evidence       []BundleEvidence  `json:"evidence"`
-	Reports        []BundleReport    `json:"reports"`
-	Events         []BundleEvent     `json:"events"`
-	Trace          []BundleTrace     `json:"trace"`
-	Timing         *BundleTiming     `json:"timing,omitempty"`
-	PromptVersions map[string]string `json:"prompt_versions,omitempty"`
+	ID             uuid.UUID            `json:"id"`
+	FollowUpOf     string               `json:"follow_up_of,omitempty"`
+	Question       string               `json:"question"`
+	State          string               `json:"state"`
+	Method         string               `json:"method"`
+	FocusWorks     []string             `json:"focus_works,omitempty"`
+	FocusOnly      bool                 `json:"focus_only,omitempty"`
+	FallbackPinned bool                 `json:"fallback_pinned,omitempty"`
+	PlanRevision   int                  `json:"plan_revision"`
+	BudgetUSD      float64              `json:"budget_usd"`
+	SpendUSD       float64              `json:"spend_usd"`
+	CostBreakdown  *BundleCostBreakdown `json:"cost_breakdown,omitempty"`
+	Error          string               `json:"error,omitempty"`
+	Plan           json.RawMessage      `json:"plan,omitempty"`
+	Evidence       []BundleEvidence     `json:"evidence"`
+	Reports        []BundleReport       `json:"reports"`
+	Events         []BundleEvent        `json:"events"`
+	Trace          []BundleTrace        `json:"trace"`
+	Timing         *BundleTiming        `json:"timing,omitempty"`
+	PromptVersions map[string]string    `json:"prompt_versions,omitempty"`
+}
+
+// BundleCostBreakdown is a job's bill split by token kind, summed from the
+// ledger rows that produced it. TotalUSD is the figure spend_usd also carries.
+type BundleCostBreakdown struct {
+	TotalUSD          float64             `json:"total_usd"`
+	InputTokens       int                 `json:"input_tokens"`
+	CachedInputTokens int                 `json:"cached_input_tokens"`
+	OutputTokens      int                 `json:"output_tokens"`
+	ReasoningTokens   int                 `json:"reasoning_tokens"`
+	Calls             []BundleCostCall    `json:"calls,omitempty"`
+	Operator          *BundleOperatorLine `json:"operator,omitempty"`
+}
+
+// BundleCostCall is one ledger row.
+type BundleCostCall struct {
+	Kind            string  `json:"kind"`
+	Provider        string  `json:"provider"`
+	Model           string  `json:"model"`
+	InputTokens     int     `json:"input_tokens"`
+	CachedTokens    int     `json:"cached_input_tokens,omitempty"`
+	OutputTokens    int     `json:"output_tokens"`
+	ReasoningTokens int     `json:"reasoning_tokens,omitempty"`
+	CostUSD         float64 `json:"cost_usd"`
+}
+
+// BundleOperatorLine is priced work the user's monthly cap does not include.
+type BundleOperatorLine struct {
+	CostUSD float64 `json:"cost_usd"`
+	Note    string  `json:"note"`
 }
 
 // BundleTrace is one recorded step, as the bundle carries it.
@@ -415,6 +447,7 @@ func bundleJob(ctx context.Context, db DebugStore, job store.ResearchJob) (Bundl
 	if job.FollowUpOf != uuid.Nil {
 		out.FollowUpOf = job.FollowUpOf.String()
 	}
+	out.CostBreakdown = jobCostBreakdown(ctx, db, job)
 	rows, err := db.ListEvidence(ctx, job.ID)
 	if err != nil {
 		return BundleJob{}, err
@@ -506,6 +539,30 @@ func promptCopies() []BundlePrompt {
 		}
 		version, _ := loader.Version(name)
 		out = append(out, BundlePrompt{File: name, Version: version, Text: text})
+	}
+	return out
+}
+
+func jobCostBreakdown(ctx context.Context, db DebugStore, job store.ResearchJob) *BundleCostBreakdown {
+	out := &BundleCostBreakdown{TotalUSD: job.SpendUSD}
+	rows, err := db.UsageByJob(ctx, job.ID)
+	if err != nil || len(rows) == 0 {
+		return out
+	}
+	out.TotalUSD = 0
+	out.Calls = make([]BundleCostCall, 0, len(rows))
+	for _, row := range rows {
+		out.TotalUSD += row.CostUSD
+		out.InputTokens += row.Usage.InputTokens
+		out.CachedInputTokens += row.Usage.CachedInputTokens
+		out.OutputTokens += row.Usage.OutputTokens
+		out.ReasoningTokens += row.Usage.ReasoningTokens
+		out.Calls = append(out.Calls, BundleCostCall{
+			Kind: row.Kind, Provider: row.Provider, Model: row.Model,
+			InputTokens: row.Usage.InputTokens, CachedTokens: row.Usage.CachedInputTokens,
+			OutputTokens: row.Usage.OutputTokens, ReasoningTokens: row.Usage.ReasoningTokens,
+			CostUSD: row.CostUSD,
+		})
 	}
 	return out
 }
