@@ -17,8 +17,10 @@ import type {
   BrandingUpload,
   InstanceBalance,
   InviteResult,
+  PricingUser,
   ProviderKeyMeta,
   UserBalance,
+  UserPricing,
 } from '@/lib/admin'
 
 // Props carry every call, so the view tests without a network or a token.
@@ -37,6 +39,8 @@ const props = defineProps<{
   loadVersion?: () => Promise<string>
   refreshBalance?: (id: string) => Promise<UserBalance>
   loadInstanceBalance?: () => Promise<InstanceBalance>
+  loadPricing?: () => Promise<PricingUser[]>
+  loadUserPricing?: (id: string) => Promise<UserPricing>
   /** subject and email identify the signed-in reader for the SETTINGS mode. */
   subject?: string
   email?: string
@@ -147,6 +151,57 @@ const balanceBusy = ref<Record<string, boolean>>({})
 const balanceError = ref<Record<string, string>>({})
 const instanceBalance = ref<InstanceBalance | null>(null)
 const instanceBalanceError = ref('')
+
+const pricing = ref<PricingUser[]>([])
+const pricingError = ref('')
+const pricingLoading = ref(false)
+const openPricing = ref('')
+const userPricing = ref<UserPricing | null>(null)
+const userPricingError = ref('')
+
+function money(value: number): string {
+  return `$${value.toFixed(2)}`
+}
+
+function costLines(costs: Record<string, number>): { name: string; cost: string }[] {
+  return Object.entries(costs)
+    .sort((a, b) => b[1] - a[1])
+    .map(([name, cost]) => ({ name: name === '' ? 'no method' : name, cost: money(cost) }))
+}
+
+async function loadPricingData() {
+  if (!props.loadPricing) {
+    return
+  }
+  pricingLoading.value = true
+  pricingError.value = ''
+  try {
+    pricing.value = await props.loadPricing()
+  } catch {
+    pricingError.value = 'Could not read the month\'s pricing.'
+  } finally {
+    pricingLoading.value = false
+  }
+}
+
+async function openUserPricing(subject: string) {
+  if (!props.loadUserPricing) {
+    return
+  }
+  if (openPricing.value === subject) {
+    openPricing.value = ''
+    userPricing.value = null
+    return
+  }
+  openPricing.value = subject
+  userPricing.value = null
+  userPricingError.value = ''
+  try {
+    userPricing.value = await props.loadUserPricing(subject)
+  } catch {
+    userPricingError.value = 'Could not read this user\'s jobs.'
+  }
+}
 
 function balanceLine(u: AdminUser): string {
   const live = liveBalances.value[u.id]
@@ -272,6 +327,7 @@ async function load() {
       researchLimitInputs.value[row.id] = String(row.daily_research_limit)
     }
     void loadInstance()
+    void loadPricingData()
   } catch {
     error.value = 'Could not load the admin data.'
   } finally {
@@ -1115,25 +1171,102 @@ onMounted(() => {
             <p v-if="settingsStatus" data-testid="cap-status" class="text-muted-foreground text-xs" role="status">
               {{ settingsStatus }}
             </p>
-            <div v-if="spend.subjects && Object.keys(spend.subjects).length" class="overflow-x-auto">
-              <table class="w-full text-left text-xs">
+          </section>
+          <section v-if="loadPricing" class="border-border bg-card flex flex-col gap-3 rounded-xl border p-4">
+            <h2 class="text-sm font-semibold">Who spent what</h2>
+            <p class="text-muted-foreground text-xs">
+              Each user's month-to-date bill by usage kind, research method, provider and why a call left the
+              primary provider. Select a user to read their jobs. Questions and passages are never shown.
+            </p>
+            <p v-if="pricingLoading" class="text-muted-foreground text-xs" role="status">Loading the month's bill…</p>
+            <p v-else-if="pricingError" class="text-destructive text-xs" role="alert">{{ pricingError }}</p>
+            <div v-else-if="pricing.length" class="overflow-x-auto">
+              <table data-testid="pricing-table" class="w-full text-left text-xs">
                 <thead class="text-muted-foreground">
                   <tr>
-                    <th class="py-1">Subject</th>
+                    <th class="py-1">User</th>
                     <th>Spend</th>
                     <th>In flight</th>
+                    <th>Tokens</th>
+                    <th>By kind</th>
+                    <th>By method</th>
+                    <th>By provider</th>
+                    <th>Routes</th>
+                    <th />
                   </tr>
                 </thead>
                 <tbody>
-                  <tr v-for="(row, subjectId) in spend.subjects" :key="subjectId" class="border-t">
-                    <td class="py-1">{{ subjectId }}</td>
-                    <td>${{ row.spend_usd.toFixed(2) }}</td>
-                    <td>${{ row.outstanding_usd.toFixed(2) }}</td>
-                  </tr>
+                  <template v-for="row in pricing" :key="row.subject">
+                    <tr class="border-t align-top">
+                      <td class="py-1">{{ row.email || row.subject }}</td>
+                      <td>{{ money(row.spend_usd) }}</td>
+                      <td>{{ money(row.outstanding_usd) }}</td>
+                      <td class="text-muted-foreground">
+                        {{ row.input_tokens }} in / {{ row.cached_input_tokens }} cached /
+                        {{ row.output_tokens }} out / {{ row.reasoning_tokens }} reasoning
+                      </td>
+                      <td>
+                        <span v-for="line in costLines(row.by_kind)" :key="`kind-${line.name}`" class="block">
+                          {{ line.name }} {{ line.cost }}
+                        </span>
+                      </td>
+                      <td :data-testid="`pricing-method-${row.subject}`">
+                        <span v-for="line in costLines(row.by_method)" :key="`method-${line.name}`" class="block">
+                          {{ line.name }} {{ line.cost }}
+                        </span>
+                      </td>
+                      <td>
+                        <span v-for="line in costLines(row.by_provider)" :key="`provider-${line.name}`" class="block">
+                          {{ line.name }} {{ line.cost }}
+                        </span>
+                      </td>
+                      <td :data-testid="`pricing-routes-${row.subject}`">
+                        <span v-if="!Object.keys(row.route_reasons).length" class="text-muted-foreground">none</span>
+                        <span v-for="(count, reason) in row.route_reasons" :key="`route-${reason}`" class="block">
+                          {{ reason }} {{ count }}
+                        </span>
+                      </td>
+                      <td>
+                        <Button
+                          v-if="loadUserPricing"
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          :data-testid="`pricing-open-${row.subject}`"
+                          @click="openUserPricing(row.subject)"
+                        >
+                          {{ openPricing === row.subject ? 'Hide jobs' : 'Jobs' }}
+                        </Button>
+                      </td>
+                    </tr>
+                    <tr v-if="openPricing === row.subject" :key="`jobs-${row.subject}`" class="border-t">
+                      <td colspan="9" class="py-2">
+                        <p v-if="userPricingError" class="text-destructive text-xs" role="alert">
+                          {{ userPricingError }}
+                        </p>
+                        <p v-else-if="!userPricing" class="text-muted-foreground text-xs" role="status">
+                          Loading jobs…
+                        </p>
+                        <div v-else data-testid="pricing-jobs" class="flex flex-col gap-1">
+                          <p v-if="!userPricing.jobs.length" class="text-muted-foreground text-xs">
+                            No research jobs this month.
+                          </p>
+                          <p v-for="job in userPricing.jobs" :key="job.id" class="text-xs">
+                            {{ job.method || 'no method' }} · {{ money(job.spend_usd) }} · {{ job.state }}
+                            <span v-if="job.fallback_pinned" class="text-muted-foreground">
+                              · pinned{{ job.fallback_reason ? ` (${job.fallback_reason})` : '' }}
+                            </span>
+                          </p>
+                        </div>
+                      </td>
+                    </tr>
+                  </template>
                 </tbody>
               </table>
             </div>
-            <p v-else class="text-muted-foreground text-xs">No per-subject spend recorded this month.</p>
+            <p v-else data-testid="pricing-empty" class="text-muted-foreground text-xs">
+              No spend recorded this month.
+            </p>
           </section>
         </div>
 
