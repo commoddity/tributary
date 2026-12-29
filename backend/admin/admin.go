@@ -36,9 +36,13 @@ type UsageReader interface {
 
 // UsageSettings is the instance-wide settings the admin screen reads.
 type UsageSettings struct {
-	DailyQuick    int     `json:"daily_quick"`
-	DailyResearch int     `json:"daily_research"`
-	MonthlyCapUSD float64 `json:"monthly_cap_usd"`
+	DailyQuick    int      `json:"daily_quick"`
+	DailyResearch int      `json:"daily_research"`
+	MonthlyCapUSD float64  `json:"monthly_cap_usd"`
+	ChatProvider  string   `json:"chat_provider,omitempty"`
+	ChatModel     string   `json:"chat_model,omitempty"`
+	ChatFallback  string   `json:"chat_fallback,omitempty"`
+	ChatChoices   []string `json:"chat_choices,omitempty"`
 }
 
 // SettingsAdapter adapts *store.Store to UsageReader. The store's own settings
@@ -86,6 +90,7 @@ type Deps struct {
 	Directory UserDirectory
 	Usage     UsageReader
 	Keys      ProviderKeyReader
+	Chat      ChatChainControl
 	Log       *slog.Logger
 }
 
@@ -230,7 +235,22 @@ func (h *handler) getSettings(w http.ResponseWriter, r *http.Request) {
 		h.internalError(w, r, "settings", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, settings)
+	writeJSON(w, http.StatusOK, withChatSettings(settings, h.deps.Chat))
+}
+
+func withChatSettings(s UsageSettings, chat ChatChainControl) UsageSettings {
+	if chat == nil {
+		return s
+	}
+	provider, model := chat.ChatHead()
+	models := chat.ChatModels()
+	s.ChatProvider = provider
+	s.ChatModel = model
+	if len(models) > 1 {
+		s.ChatFallback = models[1]
+	}
+	s.ChatChoices = chat.PricedChatModels()
+	return s
 }
 
 type spendRow struct {

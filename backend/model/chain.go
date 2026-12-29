@@ -66,6 +66,26 @@ func (c *Chain) SetChatModel(name string) error {
 	return nil
 }
 
+// ChatHead returns the primary hop's provider and model.
+func (c *Chain) ChatHead() (provider, model string) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if len(c.Chat) == 0 {
+		return "", ""
+	}
+	return c.Chat[0].Provider, c.Chat[0].Model
+}
+
+// PricedChatModels lists models the primary provider may switch to at runtime.
+func (c *Chain) PricedChatModels() []string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if len(c.Chat) == 0 {
+		return nil
+	}
+	return c.prices.ModelsForProvider(c.Chat[0].Provider)
+}
+
 // ChatModels lists the chat chain's models in order, so a caller can show the
 // primary and the fallback that follows it.
 func (c *Chain) ChatModels() []string {

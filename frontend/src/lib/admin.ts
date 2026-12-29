@@ -35,6 +35,10 @@ export type AdminSettings = {
   daily_quick: number
   daily_research: number
   monthly_cap_usd: number
+  chat_provider?: string
+  chat_model?: string
+  chat_fallback?: string
+  chat_choices?: string[]
 }
 
 export type InviteResult = { id: string; ticket: string }

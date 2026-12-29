@@ -260,10 +260,15 @@ func adminRoles(mgmt *identity.Management) []identity.Role {
 	return out
 }
 
-// headChatModel returns the first provider and model of the chat chain, which
-// the reservation estimate is priced against.
-func headChatModel(cfg config.Config) func() (string, string) {
+// headChatModel returns a callback priced against the live chat head when a chain
+// exists, otherwise the configured default.
+func headChatModel(cfg config.Config, chain **model.Chain) func() (string, string) {
 	return func() (string, string) {
+		if chain != nil && *chain != nil {
+			if provider, modelID := (*chain).ChatHead(); modelID != "" {
+				return provider, modelID
+			}
+		}
 		if len(cfg.Models.ChatChain) == 0 {
 			return "", ""
 		}
@@ -364,6 +369,7 @@ func buildServer(
 	}
 
 	// The limiter needs the database; without one chat stays unmetered.
+	var chain *model.Chain
 	var limiter *usagepkg.Limiter
 	if st != nil {
 		limiter = usagepkg.NewLimiter(usagepkg.Config{
@@ -376,15 +382,13 @@ func buildServer(
 			Overrides: overrides,
 			Prices:    model.NewPricesFromConfig(cfg.Models),
 			MaxOutput: cfg.UsageEstimateOutputTokens,
-			HeadModel: headChatModel(cfg),
+			HeadModel: headChatModel(cfg, &chain),
 			Handler:   handler,
 		})
 		if st != nil {
 			routes.Usage = &api.UsageDeps{Store: st, Overrides: limiter.Overrides, Log: slog.New(handler)}
 		}
 	}
-
-	var chain *model.Chain
 	if retriever != nil && len(cfg.Models.ChatChain) > 0 {
 		var err error
 		prices := model.NewPricesFromConfig(cfg.Models)
@@ -470,12 +474,14 @@ func buildServer(
 					Directory: mgmt,
 					Usage:     admin.SettingsAdapter{Store: st},
 					Keys:      admin.ProviderKeyAdapter{Store: st},
+					Chat:      chain,
 					Log:       slog.New(handler),
 				}
 				write := admin.WriteDeps{
 					Writer: mgmt, Overrides: invalidator,
 					Settings:   admin.SettingsAdapter{Store: st},
 					Keys:       admin.ProviderKeyAdapter{Store: st},
+					Chat:       chain,
 					Roles:      adminRoles(mgmt),
 					Connection: cfg.IdentityConnection,
 					ResultURL:  cfg.WebAuth.LogoutRedirectURI,

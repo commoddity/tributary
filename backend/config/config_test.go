@@ -74,16 +74,16 @@ func TestLoad(t *testing.T) {
 			c.DisplayFullText = policy.All
 			c.Models = ModelsConfig{
 				ChatChain: []ChainEntry{
-					{Provider: "deepseek", Model: "deepseek-flash"},
+					{Provider: "openuncensored", Model: "glm-5.3-flash-uncensored"},
 					{Provider: "openuncensored", Model: "deepseek-v4.1-flash-uncensored"},
 				},
 				UtilityChain: []ChainEntry{
-					{Provider: "deepseek", Model: "deepseek-flash"},
+					{Provider: "openuncensored", Model: "glm-5.3-flash-uncensored"},
 					{Provider: "openuncensored", Model: "deepseek-v4.1-flash-uncensored"},
 				},
 				Providers: map[string]ProviderConfig{
 					"deepseek":       {Kind: "deepseek", SubjectKeys: true},
-					"openuncensored": {Kind: "openai_compatible", BaseURL: "https://api.openuncensored.com/v1"},
+					"openuncensored": {Kind: "openuncensored", BaseURL: "https://api.openuncensored.com/v1", Routing: "cheapest"},
 				},
 				Limits: map[string]LimitConfig{
 					"deepseek":       {Concurrency: 4, RequestsPerMinute: 60},

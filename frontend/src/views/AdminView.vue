@@ -121,6 +121,7 @@ const inviteTicket = ref('')
 const copyStatus = ref('')
 
 const dailyQuickInput = ref('')
+const chatModelInput = ref('')
 const dailyResearchInput = ref('')
 const capInput = ref('')
 const settingsError = ref('')
@@ -209,6 +210,7 @@ async function load() {
     dailyQuickInput.value = String(st.daily_quick)
     dailyResearchInput.value = String(st.daily_research)
     capInput.value = String(st.monthly_cap_usd)
+    chatModelInput.value = st.chat_model ?? ''
     for (const row of u) {
       limitInputs.value[row.id] = String(row.daily_quick_limit)
       researchLimitInputs.value[row.id] = String(row.daily_research_limit)
@@ -350,11 +352,15 @@ async function submitSettings() {
   settingsError.value = ''
   settingsStatus.value = ''
   try {
-    await props.saveSettings({
+    const payload: AdminSettings = {
       daily_quick: dailyQuick,
       daily_research: dailyResearch,
       monthly_cap_usd: cap,
-    })
+    }
+    if (chatModelInput.value) {
+      payload.chat_model = chatModelInput.value
+    }
+    await props.saveSettings(payload)
     settingsStatus.value = 'Settings saved.'
     await load()
   } catch {
@@ -372,7 +378,11 @@ async function submitCap() {
     return
   }
   try {
-    await props.saveSettings({ ...settings.value, monthly_cap_usd: cap })
+    await props.saveSettings({
+      daily_quick: settings.value.daily_quick,
+      daily_research: settings.value.daily_research,
+      monthly_cap_usd: cap,
+    })
     settingsStatus.value = 'Cap saved.'
     await load()
   } catch {
@@ -893,6 +903,33 @@ onMounted(() => {
         </div>
 
         <div v-else-if="activeSection === 'spend'" class="flex flex-col gap-4">
+          <section
+            v-if="settings && settings.chat_choices?.length"
+            class="border-border bg-card flex flex-col gap-3 rounded-xl border p-4"
+          >
+            <h2 class="text-sm font-semibold">Chat model</h2>
+            <p class="text-muted-foreground text-xs">
+              Primary model on {{ settings.chat_provider }}
+              <span v-if="settings.chat_fallback">
+                · refusal fallback {{ settings.chat_fallback }}
+              </span>
+            </p>
+            <form class="flex flex-wrap items-end gap-3" @submit.prevent="submitSettings">
+              <label class="flex flex-col gap-1 text-xs">
+                Primary model
+                <select
+                  v-model="chatModelInput"
+                  data-testid="chat-model-select"
+                  class="border-input bg-background h-9 min-w-[16rem] rounded-md border px-2 text-sm"
+                >
+                  <option v-for="name in settings.chat_choices" :key="name" :value="name">{{ name }}</option>
+                </select>
+              </label>
+              <Button type="submit" size="sm" data-testid="chat-model-submit">Save model</Button>
+            </form>
+            <p v-if="settingsError" class="text-destructive text-xs" role="alert">{{ settingsError }}</p>
+            <p v-if="settingsStatus" class="text-muted-foreground text-xs" role="status">{{ settingsStatus }}</p>
+          </section>
           <section v-if="settings" class="border-border bg-card flex flex-col gap-3 rounded-xl border p-4">
             <h2 class="text-sm font-semibold">Limits and cap</h2>
             <form class="flex flex-wrap items-end gap-3" @submit.prevent="submitSettings">

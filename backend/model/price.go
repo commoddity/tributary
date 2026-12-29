@@ -21,6 +21,19 @@ func (t PriceTable) Lookup(provider, name string) (config.PriceRow, bool) {
 	return row, ok
 }
 
+// ModelsForProvider lists priced model ids for one provider, sorted for display.
+func (t PriceTable) ModelsForProvider(provider string) []string {
+	out := make([]string, 0)
+	for _, row := range t.rates {
+		if row.Provider != provider {
+			continue
+		}
+		out = append(out, row.Model)
+	}
+	sort.Strings(out)
+	return out
+}
+
 // Cost is computed spend for one Usage snapshot.
 type Cost struct {
 	USD float64

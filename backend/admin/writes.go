@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -47,6 +48,7 @@ type WriteDeps struct {
 	Writer    UserWriter
 	Overrides OverrideInvalidator
 	Settings  SettingsWriter
+	Chat      ChatChainControl
 	// Roles is the closed role set the screen may assign.
 	Roles []identity.Role
 	// Connection is the auth-server connection new users are created on.
@@ -240,6 +242,10 @@ func (h *writeHandler) saveSettings(w http.ResponseWriter, r *http.Request) {
 		DailyQuick    *int     `json:"daily_quick"`
 		DailyResearch *int     `json:"daily_research"`
 		MonthlyCapUSD *float64 `json:"monthly_cap_usd"`
+		ChatModel     *string  `json:"chat_model"`
+		ChatProvider  *string  `json:"chat_provider"`
+		ChatFallback  *string  `json:"chat_fallback"`
+		ChatChoices   []string `json:"chat_choices"`
 	}
 	if err := decode(w, r, &body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_body", "body must be JSON")
@@ -270,6 +276,12 @@ func (h *writeHandler) saveSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		settings.MonthlyCapUSD = *body.MonthlyCapUSD
+	}
+	if body.ChatModel != nil && h.deps.Chat != nil {
+		if err := h.deps.Chat.SetChatModel(*body.ChatModel); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_chat_model", fmt.Sprintf("%v", err))
+			return
+		}
 	}
 	if err := h.deps.Settings.SaveSettings(r.Context(), settings); err != nil {
 		h.writeError(w, r, "save_settings", "save settings", err)
