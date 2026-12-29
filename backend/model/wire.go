@@ -25,6 +25,10 @@ func NewChainFromConfig(ctx context.Context, cfg config.ModelsConfig, keys map[s
 func (c *Chain) UseResolver(r ProviderKeyResolver) { c.resolver = r }
 
 func buildHops(ctx context.Context, cfg config.ModelsConfig, keys map[string]string, chain []config.ChainEntry) ([]Hop, error) {
+	if dup := repeatedProvider(chain); dup != "" {
+		return nil, fmt.Errorf(
+			"model: provider %q appears twice in one chain; a refusal would loop between its hops", dup)
+	}
 	var out []Hop
 	for _, entry := range chain {
 		pc, ok := cfg.Providers[entry.Provider]
@@ -69,6 +73,17 @@ func buildHops(ctx context.Context, cfg config.ModelsConfig, keys map[string]str
 		out = append(out, Hop{Provider: entry.Provider, Model: entry.Model, Caller: caller, Limit: lim})
 	}
 	return out, nil
+}
+
+func repeatedProvider(chain []config.ChainEntry) string {
+	seen := make(map[string]struct{}, len(chain))
+	for _, entry := range chain {
+		if _, dup := seen[entry.Provider]; dup {
+			return entry.Provider
+		}
+		seen[entry.Provider] = struct{}{}
+	}
+	return ""
 }
 
 func newCaller(ctx context.Context, name string, pc config.ProviderConfig, apiKey string) (Caller, error) {
