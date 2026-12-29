@@ -48,7 +48,8 @@ run only under an explicit cost cap.
 
 | S | Subject | SHA |
 | - | ------- | --- |
-| S1 | V0B F14 T112 S1 Prove a planning refusal completes without a plan error. | — |
+| S1 | V0B F14 T112 S1 Prove a planning refusal completes without a plan error. | a7626e31 |
+| S2 | V0B F14 T112 S2 Record the study note for the pricing instrument. | — |
 
 ## Verification
 
