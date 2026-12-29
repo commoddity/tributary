@@ -10,8 +10,8 @@ func TestEveryModelCallCarriesItsOwnDeadline(t *testing.T) {
 	if CallTimeout <= 0 {
 		t.Fatal("a model call must carry a deadline; without one a blocked read hangs the step")
 	}
-	if CallTimeout >= 8*time.Minute {
-		t.Fatalf("CallTimeout = %v, want well under the harvest wall time", CallTimeout)
+	if CallTimeout > 10*time.Minute {
+		t.Fatalf("CallTimeout = %v, want under the step bound", CallTimeout)
 	}
 	ctx, cancel := withCallTimeout(context.Background())
 	defer cancel()

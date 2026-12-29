@@ -80,6 +80,8 @@ func (b *GenkitBackend) Generate(ctx context.Context, modelID string, req Genera
 
 // Stream returns incremental tokens via the Genkit streaming callback.
 func (b *GenkitBackend) Stream(ctx context.Context, modelID string, req GenerateRequest) (Stream, error) {
+	ctx, cancel := withCallTimeout(ctx)
+	defer cancel()
 	var tokens []string
 	opts := b.opts(modelID, req)
 	opts = append(opts, ai.WithStreaming(func(_ context.Context, chunk *ai.ModelResponseChunk) error {

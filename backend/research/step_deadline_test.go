@@ -13,7 +13,7 @@ func TestEveryStepRunsUnderItsOwnDeadline(t *testing.T) {
 	if StepTimeout <= 0 {
 		t.Fatal("a step must carry a deadline; without one a blocked call holds the lease until it expires")
 	}
-	if StepTimeout <= 3*time.Minute {
+	if StepTimeout <= 8*time.Minute {
 		t.Fatalf("StepTimeout = %v, want above the per-call bound so one slow call can finish", StepTimeout)
 	}
 }

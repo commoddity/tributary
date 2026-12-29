@@ -427,7 +427,10 @@ func (e *Engine) trackActive(id uuid.UUID, cancel context.CancelFunc) {
 }
 
 // StepTimeout bounds one state's work when none is configured.
-const StepTimeout = 10 * time.Minute
+//
+// Above model.CallTimeout so a single slow call can finish, and above the harvest's
+// own 8-minute wall time so that bound is the one that fires first.
+const StepTimeout = 20 * time.Minute
 
 func runStepWithDeadline(deadlineCtx, stepCtx context.Context, step Step, job store.ResearchJob) (StepResult, error) {
 	type outcome struct {
