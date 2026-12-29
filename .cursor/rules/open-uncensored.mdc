@@ -27,9 +27,15 @@ before writing a row.
 
 `routing.strategy` is `default` (alias `auto`, `quality`) when unset: cheapest provider
 among those at 100+ output tok/s. Also `cost` (`cheapest`, `price`), `throughput`
-(`fastest`), `speed` (`latency`) and `random`. `routing.only` and `routing.ignore` name
-providers; `routing.allow_fallbacks: false` refuses another model but still tries the
-model's other hosts.
+(`fastest`), `speed` (`latency`) and `random`.
+
+**Set the strategy with the `X-OU-Strategy` header, not the `routing` body field.** On
+`/v1/chat/completions` the body field is accepted and silently ignored: `routing.only`
+naming a host that does not exist still returns 200 from another host. The header is
+validated and echoed back as `ou.strategy`, and an unknown value is refused with the list
+of accepted names. OpenRouter's `provider.sort` in the body also works and is translated to
+the same strategy. Because the body form is dropped, `routing.only` and `routing.ignore`
+cannot currently pin a host, so the cheap cached rate of a named host is not reachable.
 
 Switching provider mid-conversation loses that provider's prompt cache, so the next calls
 bill at full input price. A run that compares cached-input cost must pin `routing.only` to
