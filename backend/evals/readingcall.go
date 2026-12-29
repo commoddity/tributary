@@ -71,7 +71,8 @@ func (r *Runner) JudgeReading(ctx context.Context, q Question, a Answer, d Dimen
 		}
 		r.log().Warn("eval_reading_retry",
 			slog.String("question", q.ID), slog.String("dimension", string(d)),
-			slog.Int("attempt", attempt), slog.String("error_class", perr.Error()))
+			slog.Int("attempt", attempt), slog.String("error_class", perr.Error()),
+			slog.String("reply", truncateForLog(resp.Text)))
 	}
 	return Verdict{}, usage, lastErr
 }
@@ -97,6 +98,12 @@ func (r *Runner) judgeReadingDimensions(
 	return verdicts, usage, nil
 }
 
+// ParseReadingVerdictFor decodes one reading dimension's reply, for a caller that
+// supplies the checks itself.
+func ParseReadingVerdictFor(raw string, d Dimension, checks []ReadingCheck) (Verdict, error) {
+	return parseReadingVerdict(raw, d, checks)
+}
+
 // parseReadingVerdict decodes one dimension's reply and enforces its contract.
 func parseReadingVerdict(raw string, d Dimension, checks []ReadingCheck) (Verdict, error) {
 	var reply struct {
@@ -112,5 +119,29 @@ func parseReadingVerdict(raw string, d Dimension, checks []ReadingCheck) (Verdic
 		return Verdict{}, fmt.Errorf("evals: judge scored %q when asked for %q", reply.Dimension, d)
 	}
 	v := Verdict{Dimension: d, Checks: reply.Checks, Note: strings.TrimSpace(reply.Note)}
+	if v.Note == "" {
+		v.Note = reasonsFromChecks(reply.Checks)
+	}
 	return checkReadingVerdict(v, checks)
+}
+
+func reasonsFromChecks(checks []CheckResult) string {
+	var parts []string
+	for _, c := range checks {
+		note := strings.TrimSpace(c.Note)
+		if note == "" {
+			continue
+		}
+		parts = append(parts, c.ID+": "+note)
+	}
+	return strings.Join(parts, "; ")
+}
+
+func truncateForLog(s string) string {
+	const limit = 600
+	s = strings.TrimSpace(s)
+	if len(s) <= limit {
+		return s
+	}
+	return s[:limit] + "…"
 }
