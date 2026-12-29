@@ -68,7 +68,8 @@ An empty list leaves DeepSeek first.
 | - | ------- | --- |
 | S1 | V0B F14 T109 S1 Plan the trigger list and the pre-routed pin. | 8e2d955b |
 | S2 | V0B F14 T109 S2 Match a trigger term as a whole word or phrase. | 314c822d |
-| S3 | V0B F14 T109 S3 Read the trigger list from the config file. | — |
+| S3 | V0B F14 T109 S3 Read the trigger list from the config file. | 3932de30 |
+| S4 | V0B F14 T109 S4 Pin a job whose question hits the trigger list. | — |
 
 ## Execution plan (filled by /task-1-plan)
 

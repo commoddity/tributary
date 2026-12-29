@@ -438,7 +438,10 @@ type Service struct {
 	// fail the step that produced the content.
 	Log        *slog.Logger
 	ReviewCaps *ReviewCaps
-	once       sync.Once
+	// TriggerTerms are the operator's likely-refusal terms. A question carrying
+	// one starts on the refusal hop instead of spending a refused call.
+	TriggerTerms []string
+	once         sync.Once
 	// nextGaps carries a self-review's gaps into the next harvest.
 	nextGaps        []string
 	lastGapText     map[string]string
@@ -588,6 +591,13 @@ func (s *Service) start(ctx context.Context, owner string, conversationID *uuid.
 	job, err := create()
 	if err != nil {
 		return View{}, err
+	}
+	if TriggerPinsJob(s.TriggerTerms, s.parentQuestion(ctx, job), question) {
+		if err := s.Engine.Backend.SetFallbackPinned(ctx, job.ID, true); err != nil {
+			_ = s.Engine.Cancel(context.WithoutCancel(ctx), job.ID, "start")
+			return View{}, err
+		}
+		job.FallbackPinned = true
 	}
 	if err := s.Engine.Backend.SetScope(ctx, job.ID, scope); err != nil {
 		_ = s.Engine.Cancel(context.WithoutCancel(ctx), job.ID, "start")
@@ -740,6 +750,18 @@ func (s *Service) preflight(question, method string) error {
 		return fmt.Errorf("research: unknown method %q", method)
 	}
 	return nil
+}
+
+// parentQuestion returns the question of the job a follow-up continues, or empty.
+func (s *Service) parentQuestion(ctx context.Context, job store.ResearchJob) string {
+	if job.FollowUpOf == uuid.Nil {
+		return ""
+	}
+	parent, err := s.Engine.Backend.Get(ctx, job.FollowUpOf)
+	if err != nil {
+		return ""
+	}
+	return parent.Question
 }
 
 func (s *Service) reviewCaps() ReviewCaps {
@@ -1248,10 +1270,6 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 	return StepResult{Next: Writing, EvidenceDelta: result.Evidence}, nil
 }
 
-// unansweredNames turns the harvest's unanswered sub-question ids into the
-// sentences from the plan, so the report names the question rather than "sq4".
-// A gap id is internal: the plan does not hold it, so its sentence comes from the
-// review that named it. Printing the id told a reader "gap-5".
 func (s *Service) unansweredNames(jobID uuid.UUID, plan Plan) []string {
 	if len(s.lastUnanswered) == 0 || s.lastUnansweredJob != jobID {
 		return nil
@@ -1330,7 +1348,6 @@ func focusChanged(before, after Plan) bool {
 	return false
 }
 
-// mergeFocusWorks adds the works the reader pinned to a plan the model drafted.
 func mergeFocusWorks(plan Plan, works []string) Plan {
 	pinned := make(map[string]bool, len(works))
 	for _, work := range works {
