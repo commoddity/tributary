@@ -1,6 +1,6 @@
 # T110 — Per-user pricing view on the admin modal
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F14
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T106, T109
@@ -27,6 +27,7 @@ counts. Selecting a user shows that user's jobs. The view is
 | 2026-12-29 | planned | Pending | Planned | two admin reads, the route-reason writer they depend on, the Spend table and its drill-down | |
 | 2026-12-29 | started | Planned | InProgress | slice 1, the route reason on the recorded call | |
 | 2026-12-29 | executed | InProgress | InProgress | nine slices; verify, integration and 38 browser specs green | |
+| 2026-12-29 | completed | InProgress | Done | `make verify-all` green; INDEX ✅ | |
 
 ## Requirements
 
@@ -113,7 +114,9 @@ counts. Selecting a user shows that user's jobs. The view is
 | S7 | V0B F14 T110 S7 Show the per-user bill in the Spend section. | 045dfa57 |
 | S8 | V0B F14 T110 S8 Prove the pricing view in the browser. | 3bbc60d4 |
 | S9 | V0B F14 T110 S9 Document the pricing routes. | d01f6dd7 |
-| S9 | V0B F14 T110 S9 Document the pricing routes. | d01f6dd7 |
+| S10 | V0B F14 T110 S10 Record the pricing view's acceptance and files. | cf2a102f |
+| S11 | V0B F14 T110 S11 Commit the generated querier for the pricing reads. | 30ba0bd7 |
+| S12 | V0B F14 T110 S12 Record close-out for the per-user pricing view. | — |
 
 ## Execution plan (filled by /task-1-plan)
 
@@ -340,6 +343,23 @@ Invariants:
 - Changing `GET /v1/admin/spend`'s payload, `GET /v1/usage/me`, the cap or the limits.
 - Any per-user charge, invoice or payment rail.
 
+## Learnings
+
+**The route reason had no writer.** T109 added `usage_events.route_reason` and a read
+path, and the view in this task would have shown a permanent zero. The class is now in
+`database.mdc`: a column can be declared, read and never written while every test
+passes, because a test that seeds the column in SQL never touches the writer.
+
+**A pin's reason has to survive the step that made it.** The hold lives for one step, so
+a job pinned by a trigger hit or a refusal lost the reason the moment the step ended.
+`research_jobs.fallback_reason` carries it, and `fallbackHoldFor` seeds the hold from it,
+so a later call reports the reason the job was pinned rather than guessing.
+
+**Folding a month's bill in Go keeps the response shape one row per user.** The query
+groups by the full combination (kind, method, provider, model, route reason) and the
+handler sums into maps. A `GROUPING SETS` query would return every rollup in one result
+and need the same fold anyway, with a wider row type to scan.
+
 ## Files Modified
 
 - `backend/model/fallback_hold.go`, `backend/model/chain.go`, `backend/model/usage.go` — the route reason.
@@ -358,3 +378,24 @@ Invariants:
   `frontend/e2e/admin.spec.ts`.
 - `docs/src/content/docs/concepts/web-app.md`, `docs/src/content/docs/reference/configuration.md`,
   `docs/src/content/docs/reference/schema.md`.
+- `.cursor/rules/database.mdc` — the unwritten-column class.
+
+## Manual test
+
+1. Start the local stack and sign in as an admin, then open the Settings menu.
+   Success: the modal shows the **Spend** section in the left nav.
+2. Open **Spend** and scroll to **Who spent what**.
+   Success: each user who spent this month appears once, by email, with their spend, the
+   amount in flight, the token split, and the by-kind, by-method, by-provider and route
+   breakdowns. A user with no spend does not appear.
+3. Press **Jobs** on a row.
+   Success: that user's research jobs for the month appear with method, spend, state and a
+   `pinned` note where it applies. No question text appears anywhere in the panel.
+4. Run a research job whose question hits `research.trigger_terms`, then reload **Spend**.
+   Success: the user's route counts show `trigger 1` and the job's row shows
+   `pinned (trigger)`.
+5. `curl -s -H "Authorization: Bearer $ADMIN_TOKEN" localhost:8080/v1/admin/pricing | jq '.users[0]'`
+   Success: a JSON object with `email`, `spend_usd`, `by_kind`, `by_method` and
+   `route_reasons`, and no `question` field.
+6. `curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $READER_TOKEN" localhost:8080/v1/admin/pricing`
+   Success: `403`.
