@@ -101,11 +101,10 @@ counts. Selecting a user shows that user's jobs. The view is
 | S | Subject | SHA |
 | - | ------- | --- |
 | S1 | V0B F14 T110 S1 Plan the per-user pricing view. | ac1e8b12 |
-| S2 | V0B F14 T110 S2 Record why a call moved off the primary hop. | — |
+| S2 | V0B F14 T110 S2 Record why a call moved off the primary hop. | 500d227c |
 | S3 | V0B F14 T110 S3 Carry the route reason onto the ledger row and the job. | b2d3ce44 |
 | S4 | V0B F14 T110 S4 Read the month's bill grouped by kind and method. | c6450423 |
-| S5 | V0B F14 T110 S5 Serve the per-user pricing read. | — |
-| S6 | V0B F14 T110 S6 Serve one user's jobs for the month. | — |
+| S5 | V0B F14 T110 S5 Serve the per-user pricing read. | dd2d610c |
 
 ## Execution plan (filled by /task-1-plan)
 
