@@ -94,7 +94,7 @@ func main() {
 	}
 	srv, err := buildServer(cfg, handler, st, checks, authn)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "tributary: embed: invalid configuration")
+		fmt.Fprintf(os.Stderr, "tributary: embed: invalid configuration: %v\n", err)
 		os.Exit(1)
 	}
 	startPprof(ctx, pprofEnabled, pprofAddr, handler)
