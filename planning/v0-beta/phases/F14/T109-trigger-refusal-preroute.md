@@ -1,6 +1,6 @@
 # T109 — Pre-route likely refusals and pin the job
 
-**Status**: Planned
+**Status**: InProgress
 **Feature**: F14
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T108
@@ -25,6 +25,7 @@ An empty list leaves DeepSeek first.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-27 | created | — | Pending | stub from the confirmed F14 intent | |
 | 2026-12-29 | planned | Pending | Planned | config list, whole-word matcher, pre-pin and route reason | |
+| 2026-12-29 | started | Planned | InProgress | executing the plan | |
 
 ## Requirements
 
@@ -60,6 +61,13 @@ An empty list leaves DeepSeek first.
 - Next migration number is the next free number when this task starts.
 - Status, suggestion and other utility calls use the same scan of the
   question text they already carry.
+
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S1 | V0B F14 T109 S1 Plan the trigger list and the pre-routed pin. | 8e2d955b |
+| S2 | V0B F14 T109 S2 Match a trigger term as a whole word or phrase. | — |
 
 ## Execution plan (filled by /task-1-plan)
 
