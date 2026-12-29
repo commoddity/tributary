@@ -47,9 +47,9 @@ func RequirePrices(prices PriceTable, refs []ModelRef) error {
 }
 
 // ChainRefs returns the hops a config's chains name, so startup can price them.
-func ChainRefs(chat, utility []config.ChainEntry, providers map[string]config.ProviderConfig) []ModelRef {
-	out := make([]ModelRef, 0, len(chat)+len(utility))
-	for _, entries := range [][]config.ChainEntry{chat, utility} {
+func ChainRefs(chat, utility, judge []config.ChainEntry, providers map[string]config.ProviderConfig) []ModelRef {
+	out := make([]ModelRef, 0, len(chat)+len(utility)+len(judge))
+	for _, entries := range [][]config.ChainEntry{chat, utility, judge} {
 		for _, entry := range entries {
 			kind := providers[entry.Provider].Kind
 			out = append(out, ModelRef{Provider: entry.Provider, Model: entry.Model, Kind: kind})

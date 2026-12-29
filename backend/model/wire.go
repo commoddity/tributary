@@ -18,7 +18,11 @@ func NewChainFromConfig(ctx context.Context, cfg config.ModelsConfig, keys map[s
 	if err != nil {
 		return nil, err
 	}
-	return &Chain{Chat: chat, Utility: util, Refusal: refusal, Recorder: rec}, nil
+	judge, err := buildHops(ctx, cfg, keys, cfg.JudgeChain)
+	if err != nil {
+		return nil, err
+	}
+	return &Chain{Chat: chat, Utility: util, Judge: judge, Refusal: refusal, Recorder: rec}, nil
 }
 
 // UseResolver attaches the resolver that reads signed-in subjects' keys.

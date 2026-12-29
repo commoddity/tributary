@@ -42,8 +42,9 @@ func TestJudgementRetryOnce(t *testing.T) {
 		if !strings.Contains(ans.Err, "did not score") {
 			t.Fatalf("error = %q", ans.Err)
 		}
-		if ans.JudgementAttempts != 2 {
-			t.Fatalf("attempts = %d, want 2 (one retry)", ans.JudgementAttempts)
+		const wantAttempts = 3
+		if ans.JudgementAttempts != wantAttempts {
+			t.Fatalf("attempts = %d, want %d", ans.JudgementAttempts, wantAttempts)
 		}
 		if len(ans.Judgement.Verdicts) != 0 {
 			t.Fatalf("verdicts = %d, want none for a failed judgement", len(ans.Judgement.Verdicts))

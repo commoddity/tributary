@@ -389,7 +389,7 @@ func buildServer(
 		var err error
 		prices := model.NewPricesFromConfig(cfg.Models)
 		if err := model.RequirePrices(prices,
-			model.ChainRefs(cfg.Models.ChatChain, cfg.Models.UtilityChain, cfg.Models.Providers)); err != nil {
+			model.ChainRefs(cfg.Models.ChatChain, cfg.Models.UtilityChain, cfg.Models.JudgeChain, cfg.Models.Providers)); err != nil {
 			return nil, err
 		}
 		chain, err = model.NewChainFromConfig(context.Background(), cfg.Models, cfg.ModelAPIKeys, &model.RefusalDetector{}, usagepkg.ChainRecorder{})

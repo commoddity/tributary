@@ -11,6 +11,10 @@ type Role string
 const (
 	RoleChat    Role = "chat"
 	RoleUtility Role = "utility"
+	// RoleJudge names the chain that scores an eval answer. It is separate from
+	// RoleUtility because utility also plans and harvests, so pinning the judge
+	// through it would repin the research pipeline.
+	RoleJudge Role = "judge"
 )
 
 // Model generates text with optional tools and structured output.

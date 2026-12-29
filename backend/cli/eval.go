@@ -86,7 +86,7 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	setPath := fs.String("set", "", "question set YAML")
 	outDir := fs.String("out", "", "output directory (default "+evals.PrivateOutDir+"; a private set may write nowhere else)")
 	maxCost := fs.Float64("max-cost", 2.00, "maximum spend in USD")
-	judgeRole := fs.String("judge-role", string(model.RoleUtility), "model role used for judging")
+	judgeRole := fs.String("judge-role", string(model.RoleJudge), "model role used for judging")
 	only := fs.String("only", "", "run only the question with this id")
 	dryRun := fs.Bool("dry-run", false, "print the plan and estimated cost, then exit")
 	retrievalOnly := fs.Bool("retrieval-only", false, "score retrieval only: no answer and no judge call")
@@ -486,7 +486,7 @@ func evalAnswerBaseline(ctx context.Context, d evalRetrievalDeps, b evals.Baseli
 			Set: d.set, Engine: engine, Chain: chain, Prompts: internprompts.Loader{}, Log: d.log,
 			Prices:    model.NewPricesFromConfig(d.cfg.Models),
 			MaxCost:   evals.USD(maxCost),
-			JudgeRole: model.RoleUtility,
+			JudgeRole: model.RoleJudge,
 		})
 	}
 
@@ -792,7 +792,7 @@ func runClarificationBaseline(
 		Set: d.set, Chain: chain, Prompts: internprompts.Loader{}, Log: d.log,
 		Prices:    d.priceTable(),
 		MaxCost:   evals.USD(maxCost),
-		JudgeRole: model.RoleUtility,
+		JudgeRole: model.RoleJudge,
 	})
 
 	owner := "eval-" + evals.HashFilePath(d.setPath)
@@ -950,7 +950,7 @@ func runResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model.
 		Set: d.set, Chain: chain, Prompts: internprompts.Loader{}, Log: d.log,
 		Prices:    d.priceTable(),
 		MaxCost:   evals.USD(maxCost),
-		JudgeRole: model.RoleUtility,
+		JudgeRole: model.RoleJudge,
 	})
 
 	owner := "eval-" + evals.HashFilePath(d.setPath)
@@ -1307,10 +1307,7 @@ func calibrate(set evals.Set, setPath string, report evals.Report, stderr io.Wri
 
 // judgeModelOf returns the model the judge role resolves to, for the report.
 func judgeModelOf(chain *model.Chain, role model.Role) string {
-	hops := chain.Chat
-	if role == model.RoleUtility {
-		hops = chain.Utility
-	}
+	hops := hopsForRole(chain, role)
 	if len(hops) == 0 {
 		return ""
 	}
@@ -1319,10 +1316,7 @@ func judgeModelOf(chain *model.Chain, role model.Role) string {
 
 // judgeProviderOf returns the provider the judge role resolves to.
 func judgeProviderOf(chain *model.Chain, role model.Role) string {
-	hops := chain.Chat
-	if role == model.RoleUtility {
-		hops = chain.Utility
-	}
+	hops := hopsForRole(chain, role)
 	if len(hops) == 0 {
 		return ""
 	}
@@ -1471,16 +1465,28 @@ func judgedPassRate(dims map[evals.Dimension]*evals.DimensionAgreement) float64 
 // answers, and the role the judge uses judges. The understand step also rides the
 // chat role, so listing both chains covers it.
 func evalModelRefs(chain *model.Chain, judgeRole model.Role) []evals.ModelRef {
-	out := make([]evals.ModelRef, 0, len(chain.Chat)+len(chain.Utility))
+	out := make([]evals.ModelRef, 0, len(chain.Chat)+len(chain.Utility)+len(chain.Judge))
 	for _, hop := range chain.Chat {
 		out = append(out, evals.ModelRef{Provider: hop.Provider, Model: hop.Model})
 	}
-	if judgeRole == model.RoleUtility || judgeRole == "" {
-		for _, hop := range chain.Utility {
-			out = append(out, evals.ModelRef{Provider: hop.Provider, Model: hop.Model})
-		}
+	for _, hop := range hopsForRole(chain, judgeRole) {
+		out = append(out, evals.ModelRef{Provider: hop.Provider, Model: hop.Model})
 	}
 	return out
+}
+
+func hopsForRole(chain *model.Chain, role model.Role) []model.Hop {
+	switch role {
+	case model.RoleJudge:
+		if len(chain.Judge) > 0 {
+			return chain.Judge
+		}
+		return chain.Utility
+	case model.RoleUtility:
+		return chain.Utility
+	default:
+		return chain.Chat
+	}
 }
 
 // evalDryRun prints what a run would do without spending anything.

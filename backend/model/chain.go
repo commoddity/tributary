@@ -29,6 +29,7 @@ type Hop struct {
 type Chain struct {
 	Chat           []Hop
 	Utility        []Hop
+	Judge          []Hop
 	Recorder       UsageRecorder
 	Refusal        *RefusalDetector
 	resolver       ProviderKeyResolver
@@ -172,10 +173,17 @@ func (c *Chain) Stream(ctx context.Context, req GenerateRequest) (Stream, error)
 }
 
 func (c *Chain) hops(role Role) []Hop {
-	if role == RoleUtility {
+	switch role {
+	case RoleUtility:
 		return c.Utility
+	case RoleJudge:
+		if len(c.Judge) > 0 {
+			return c.Judge
+		}
+		return c.Utility
+	default:
+		return c.Chat
 	}
-	return c.Chat
 }
 
 func (c *Chain) hopsFor(ctx context.Context, req GenerateRequest) ([]Hop, int) {

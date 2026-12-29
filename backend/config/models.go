@@ -15,6 +15,7 @@ import (
 type ModelsConfig struct {
 	ChatChain    []ChainEntry
 	UtilityChain []ChainEntry
+	JudgeChain   []ChainEntry
 	Providers    map[string]ProviderConfig
 	Limits       map[string]LimitConfig
 	Prices       []PriceRow
@@ -81,7 +82,7 @@ const (
 	implRaw      = "raw"
 )
 
-var modelsTopKeys = []string{"chat_chain", "utility_chain", "providers", "limits", "prices", "price_windows"}
+var modelsTopKeys = []string{"chat_chain", "utility_chain", "judge_chain", "providers", "limits", "prices", "price_windows"}
 
 var providerKeys = []string{"kind", "base_url", "implementation", "subject_keys"}
 var limitKeys = []string{"concurrency", "requests_per_minute"}
@@ -119,6 +120,8 @@ func parseModelsSection(body *yaml.Node) (ModelsConfig, error) {
 			cfg.ChatChain, err = parseChainList(val, "models.chat_chain")
 		case "utility_chain":
 			cfg.UtilityChain, err = parseChainList(val, "models.utility_chain")
+		case "judge_chain":
+			cfg.JudgeChain, err = parseChainList(val, "models.judge_chain")
 		case "providers":
 			cfg.Providers, err = parseProviders(val)
 		case "limits":
