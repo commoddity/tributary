@@ -162,6 +162,14 @@ erDiagram
         string kind
         string payload
     }
+    provider_balance_samples {
+        int id PK
+        string provider
+        string subject
+        float remaining_usd
+        string source
+        string read_at
+    }
     providers {
         int id PK
         string slug

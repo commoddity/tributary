@@ -180,6 +180,15 @@ type Provider struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type ProviderBalanceSample struct {
+	ID           int64
+	Provider     string
+	Subject      string
+	RemainingUsd pgtype.Numeric
+	Source       string
+	ReadAt       pgtype.Timestamptz
+}
+
 type ResearchEffect struct {
 	JobID pgtype.UUID
 	State string

@@ -14,6 +14,7 @@ type Querier interface {
 	ActivateEmbeddingSet(ctx context.Context, id int64) (int64, error)
 	AddFavourite(ctx context.Context, arg AddFavouriteParams) (int64, error)
 	ApproveResearchJob(ctx context.Context, id pgtype.UUID) (int64, error)
+	BalanceSampleAtOrBefore(ctx context.Context, arg BalanceSampleAtOrBeforeParams) (BalanceSampleAtOrBeforeRow, error)
 	CancelResearchJob(ctx context.Context, id pgtype.UUID) (int64, error)
 	ChecksumChunkEmbeddings(ctx context.Context) (string, error)
 	ChecksumChunks(ctx context.Context) (string, error)
@@ -132,6 +133,7 @@ type Querier interface {
 	// counting them renumbered a 44-source revision to start at [31] and left the first
 	// thirty unused.
 	HighestCitationNumberExcludingJob(ctx context.Context, arg HighestCitationNumberExcludingJobParams) (int32, error)
+	InsertBalanceSample(ctx context.Context, arg InsertBalanceSampleParams) error
 	InsertChunk(ctx context.Context, arg InsertChunkParams) (int64, error)
 	InsertChunkEmbedding(ctx context.Context, arg InsertChunkEmbeddingParams) (int64, error)
 	InsertConversation(ctx context.Context, arg InsertConversationParams) (InsertConversationRow, error)
@@ -152,6 +154,8 @@ type Querier interface {
 	InsertSection(ctx context.Context, arg InsertSectionParams) error
 	InsertSegment(ctx context.Context, arg InsertSegmentParams) error
 	InsertUsageEvent(ctx context.Context, arg InsertUsageEventParams) error
+	LatestBalanceSample(ctx context.Context, arg LatestBalanceSampleParams) (LatestBalanceSampleRow, error)
+	LatestBalanceSamples(ctx context.Context, arg LatestBalanceSamplesParams) ([]LatestBalanceSamplesRow, error)
 	// The job's newest report revision. A review round's rewrite corrects the draft it
 	// replaces, and choosing by cited-source count can ship an older, uncorrected pass.
 	LatestResearchReport(ctx context.Context, jobID pgtype.UUID) (LatestResearchReportRow, error)
@@ -206,6 +210,7 @@ type Querier interface {
 	// accepts the match only when exactly one document matches.
 	MatchDocumentByTitleSubstring(ctx context.Context, arg MatchDocumentByTitleSubstringParams) ([]MatchDocumentByTitleSubstringRow, error)
 	NextResearchEventSequence(ctx context.Context, jobID pgtype.UUID) (int32, error)
+	PruneBalanceSamples(ctx context.Context, before pgtype.Timestamptz) (int64, error)
 	// Counts one failed step and moves the job to failed when the budget is spent.
 	//
 	// Both in one statement, so the count can never be recorded without the
