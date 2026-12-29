@@ -39,6 +39,11 @@ export type AdminSettings = {
   chat_model?: string
   chat_fallback?: string
   chat_choices?: string[]
+  chat_routing?: string
+  routing_choices?: string[]
+  chat_key_last4?: string
+  /** Write-only: a new instance key for the chat provider. */
+  chat_key?: string
 }
 
 export type InviteResult = { id: string; ticket: string }

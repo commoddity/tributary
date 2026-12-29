@@ -122,6 +122,8 @@ const copyStatus = ref('')
 
 const dailyQuickInput = ref('')
 const chatModelInput = ref('')
+const chatRoutingInput = ref('')
+const chatKeyInput = ref('')
 const dailyResearchInput = ref('')
 const capInput = ref('')
 const settingsError = ref('')
@@ -211,6 +213,8 @@ async function load() {
     dailyResearchInput.value = String(st.daily_research)
     capInput.value = String(st.monthly_cap_usd)
     chatModelInput.value = st.chat_model ?? ''
+    chatRoutingInput.value = st.chat_routing ?? ''
+    chatKeyInput.value = ''
     for (const row of u) {
       limitInputs.value[row.id] = String(row.daily_quick_limit)
       researchLimitInputs.value[row.id] = String(row.daily_research_limit)
@@ -360,7 +364,15 @@ async function submitSettings() {
     if (chatModelInput.value) {
       payload.chat_model = chatModelInput.value
     }
+    if (chatRoutingInput.value) {
+      payload.chat_routing = chatRoutingInput.value
+    }
+    const newKey = chatKeyInput.value.trim()
+    if (newKey) {
+      payload.chat_key = newKey
+    }
     await props.saveSettings(payload)
+    chatKeyInput.value = ''
     settingsStatus.value = 'Settings saved.'
     await load()
   } catch {
@@ -904,7 +916,7 @@ onMounted(() => {
 
         <div v-else-if="activeSection === 'spend'" class="flex flex-col gap-4">
           <section
-            v-if="settings && settings.chat_choices?.length"
+            v-if="settings && (settings.chat_choices?.length || settings.routing_choices?.length)"
             class="border-border bg-card flex flex-col gap-3 rounded-xl border p-4"
           >
             <h2 class="text-sm font-semibold">Chat model</h2>
@@ -926,6 +938,34 @@ onMounted(() => {
                 </select>
               </label>
               <Button type="submit" size="sm" data-testid="chat-model-submit">Save model</Button>
+            </form>
+            <form
+              v-if="settings.routing_choices?.length"
+              class="flex flex-wrap items-end gap-3"
+              @submit.prevent="submitSettings"
+            >
+              <label class="flex flex-col gap-1 text-xs">
+                Router strategy
+                <select
+                  v-model="chatRoutingInput"
+                  data-testid="chat-routing-select"
+                  class="border-input bg-background h-9 min-w-[10rem] rounded-md border px-2 text-sm"
+                >
+                  <option v-for="name in settings.routing_choices" :key="name" :value="name">{{ name }}</option>
+                </select>
+              </label>
+              <label class="flex flex-col gap-1 text-xs">
+                New router key
+                <Input
+                  v-model="chatKeyInput"
+                  data-testid="chat-key-input"
+                  type="password"
+                  autocomplete="off"
+                  :placeholder="settings.chat_key_last4 ? `••••${settings.chat_key_last4}` : 'not set'"
+                  class="w-56"
+                />
+              </label>
+              <Button type="submit" size="sm" data-testid="chat-routing-submit">Save routing</Button>
             </form>
             <p v-if="settingsError" class="text-destructive text-xs" role="alert">{{ settingsError }}</p>
             <p v-if="settingsStatus" class="text-muted-foreground text-xs" role="status">{{ settingsStatus }}</p>

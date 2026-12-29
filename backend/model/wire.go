@@ -77,7 +77,10 @@ func buildHops(ctx context.Context, cfg config.ModelsConfig, keys map[string]str
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, Hop{Provider: entry.Provider, Model: entry.Model, Caller: caller, Limit: lim})
+		out = append(out, Hop{
+			Provider: entry.Provider, Model: entry.Model, Caller: caller, Limit: lim,
+			ProviderKind: pc.Kind, ProviderConfig: pc,
+		})
 	}
 	return out, nil
 }

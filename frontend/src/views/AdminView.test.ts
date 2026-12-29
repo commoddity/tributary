@@ -167,6 +167,72 @@ describe('AdminView', () => {
     expect(saveSettings).toHaveBeenCalledWith({ daily_quick: 20, daily_research: 1, monthly_cap_usd: 25 })
   })
 
+  it('changes the live chat model from the Spend section', async () => {
+    const saveSettings = vi.fn(async () => {})
+    const wrapper = mountAdmin({
+      saveSettings,
+      loadSettings: async () => ({
+        ...settings,
+        chat_provider: 'openuncensored',
+        chat_model: 'glm-5.3-flash-uncensored',
+        chat_fallback: 'deepseek-v4.1-flash-uncensored',
+        chat_choices: ['glm-5.3-flash-uncensored', 'deepseek-v4.1-flash-1214-uncensored'],
+      }),
+    })
+    await flushPromises()
+    await wrapper.find('[data-testid="admin-nav-spend"]').trigger('click')
+    await wrapper.find('[data-testid="chat-model-select"]').setValue('deepseek-v4.1-flash-1214-uncensored')
+    await wrapper.find('[data-testid="chat-model-submit"]').trigger('submit')
+    await flushPromises()
+    expect(saveSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ chat_model: 'deepseek-v4.1-flash-1214-uncensored' }),
+    )
+  })
+
+  it('changes the router strategy and a new key from the Spend section', async () => {
+    const saveSettings = vi.fn(async () => {})
+    const wrapper = mountAdmin({
+      saveSettings,
+      loadSettings: async () => ({
+        ...settings,
+        chat_provider: 'openuncensored',
+        chat_model: 'glm-5.3-flash-uncensored',
+        chat_choices: ['glm-5.3-flash-uncensored'],
+        chat_routing: 'cost',
+        routing_choices: ['default', 'cost', 'speed', 'throughput', 'random'],
+        chat_key_last4: 'wxyz',
+      }),
+    })
+    await flushPromises()
+    await wrapper.find('[data-testid="admin-nav-spend"]').trigger('click')
+    await wrapper.find('[data-testid="chat-routing-select"]').setValue('throughput')
+    await wrapper.find('[data-testid="chat-key-input"]').setValue('sk-new-router-key')
+    await wrapper.find('[data-testid="chat-routing-submit"]').trigger('submit')
+    await flushPromises()
+    expect(saveSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ chat_routing: 'throughput', chat_key: 'sk-new-router-key' }),
+    )
+  })
+
+  it('shows the stored key only as its last four characters', async () => {
+    const wrapper = mountAdmin({
+      loadSettings: async () => ({
+        ...settings,
+        chat_provider: 'openuncensored',
+        chat_model: 'glm-5.3-flash-uncensored',
+        chat_choices: ['glm-5.3-flash-uncensored'],
+        chat_routing: 'cost',
+        routing_choices: ['default', 'cost'],
+        chat_key_last4: 'wxyz',
+      }),
+    })
+    await flushPromises()
+    await wrapper.find('[data-testid="admin-nav-spend"]').trigger('click')
+    const input = wrapper.find('[data-testid="chat-key-input"]')
+    expect((input.element as HTMLInputElement).value).toBe('')
+    expect(input.attributes('placeholder')).toContain('wxyz')
+  })
+
   it('saves every field from the limits block in Spend', async () => {
     const saveSettings = vi.fn(async () => {})
     const wrapper = mountAdmin({ saveSettings })
