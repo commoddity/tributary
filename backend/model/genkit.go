@@ -69,6 +69,8 @@ func deepseekConfig(req GenerateRequest) *deepseek.ChatConfig {
 
 // Generate calls the configured model id under this provider prefix.
 func (b *GenkitBackend) Generate(ctx context.Context, modelID string, req GenerateRequest) (GenerateResponse, error) {
+	ctx, cancel := withCallTimeout(ctx)
+	defer cancel()
 	resp, err := genkit.Generate(ctx, b.g, b.opts(modelID, req)...)
 	if err != nil {
 		return GenerateResponse{}, err
