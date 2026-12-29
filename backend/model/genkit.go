@@ -113,7 +113,10 @@ func (b *GenkitBackend) opts(modelID string, req GenerateRequest) []ai.GenerateO
 	if req.MaxTokens > 0 {
 		config["max_tokens"] = req.MaxTokens
 	}
-	if req.ReasoningEffort != "" {
+	switch {
+	case req.NoThinking:
+		config["reasoning_effort"] = "none"
+	case req.ReasoningEffort != "":
 		config["reasoning_effort"] = string(req.ReasoningEffort)
 	}
 	if req.Temperature != nil {
