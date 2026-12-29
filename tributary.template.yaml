@@ -96,16 +96,18 @@ web_auth:
   logout_redirect_uri: ""
 models:
   chat_chain:
-    - provider: deepseek
-      model: deepseek-flash
-    # The refusal hop. DeepSeek's censorship is in the weights, so a copy of the same
-    # model on another host declines identically; this is an uncensored build of the
-    # same weights. Skipped when its key is absent, leaving DeepSeek alone.
+    # GLM 5.3 Flash is the default: on the two measured questions it matched DeepSeek
+    # Flash's quality at about half the cost and twice the speed.
+    - provider: openuncensored
+      model: glm-5.3-flash-uncensored
+    # The refusal hop. Both hops are the same router, which a chain allows only when
+    # the entries name different models. An uncensored build of DeepSeek's weights,
+    # skipped when its key is absent, leaving GLM alone.
     - provider: openuncensored
       model: deepseek-v4.1-flash-uncensored
   utility_chain:
-    - provider: deepseek
-      model: deepseek-flash
+    - provider: openuncensored
+      model: glm-5.3-flash-uncensored
     - provider: openuncensored
       model: deepseek-v4.1-flash-uncensored
   providers:
@@ -114,8 +116,9 @@ models:
       # A signed-in reader's own DeepSeek key is used for their calls.
       subject_keys: true
     openuncensored:
-      kind: openai_compatible
+      kind: openuncensored
       base_url: https://api.openuncensored.com/v1
+      routing: cheapest
   limits:
     deepseek:
       concurrency: 4

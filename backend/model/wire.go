@@ -80,12 +80,12 @@ func buildHops(ctx context.Context, cfg config.ModelsConfig, keys map[string]str
 }
 
 func repeatedProvider(chain []config.ChainEntry) string {
-	seen := make(map[string]struct{}, len(chain))
+	seen := make(map[config.ChainEntry]struct{}, len(chain))
 	for _, entry := range chain {
-		if _, dup := seen[entry.Provider]; dup {
+		if _, dup := seen[entry]; dup {
 			return entry.Provider
 		}
-		seen[entry.Provider] = struct{}{}
+		seen[entry] = struct{}{}
 	}
 	return ""
 }
