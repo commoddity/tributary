@@ -106,7 +106,9 @@ counts. Selecting a user shows that user's jobs. The view is
 | S4 | V0B F14 T110 S4 Read the month's bill grouped by kind and method. | c6450423 |
 | S5 | V0B F14 T110 S5 Serve the per-user pricing read. | dd2d610c |
 | S6 | V0B F14 T110 S6 Record the pricing commits in the task file. | eaf8bd5c |
-| S7 | V0B F14 T110 S7 Show the per-user bill in the Spend section. | — |
+| S7 | V0B F14 T110 S7 Show the per-user bill in the Spend section. | 045dfa57 |
+| S8 | V0B F14 T110 S8 Prove the pricing view in the browser. | — |
+| S9 | V0B F14 T110 S9 Document the pricing routes. | — |
 
 ## Execution plan (filled by /task-1-plan)
 
