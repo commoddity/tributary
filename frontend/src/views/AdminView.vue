@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 
 import CorpusStatsPanel from '@/components/CorpusStatsPanel.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import ThemeToggle from '@/components/ThemeToggle.vue'
+import { accountRoleLabel } from '@/lib/account-role'
+import type { UsageMe } from '@/lib/usage'
 import type {
   AdminSettings,
   AdminSpend,
@@ -28,21 +31,76 @@ const props = defineProps<{
   saveBranding?: (upload: BrandingUpload) => Promise<void>
   clearBranding?: () => Promise<void>
   loadVersion?: () => Promise<string>
+  /** subject and email identify the signed-in reader for the SETTINGS mode. */
+  subject?: string
+  email?: string
+  permissions?: string[]
+  onSignOut?: () => void | Promise<void>
+  /** loadUsage returns the reader's own usage for the SETTINGS mode. */
+  loadUsage?: () => Promise<UsageMe>
 }>()
 
-type SectionId = 'users' | 'invites' | 'settings' | 'spend' | 'corpus' | 'branding' | 'feedback'
+const emit = defineEmits<{ (e: 'update:mode', value: Mode): void }>()
 
-const sections: { id: SectionId; label: string; disabled?: boolean; note?: string }[] = [
+type SectionId =
+  | 'user' | 'theme' | 'usage'
+  | 'users' | 'invites' | 'spend' | 'corpus' | 'branding' | 'feedback'
+
+type Mode = 'settings' | 'admin' | 'beta'
+
+interface Section {
+  id: SectionId
+  label: string
+  disabled?: boolean
+}
+
+const settingsSections: Section[] = [
+  { id: 'user', label: 'User' },
+  { id: 'theme', label: 'Theme' },
+  { id: 'usage', label: 'Usage' },
+]
+
+const adminSections: Section[] = [
   { id: 'users', label: 'Users' },
   { id: 'invites', label: 'Invites' },
-  { id: 'settings', label: 'Settings' },
   { id: 'spend', label: 'Spend' },
   { id: 'corpus', label: 'Corpus stats' },
   { id: 'branding', label: 'Branding' },
-  { id: 'feedback', label: 'Beta feedback', disabled: true, note: 'available after F09' },
+  { id: 'feedback', label: 'Beta feedback', disabled: true },
 ]
 
-const activeSection = ref<SectionId>('users')
+const canAdmin = computed(() => (props.permissions ?? []).includes('admin:manage'))
+const canBeta = computed(() => (props.permissions ?? []).includes('beta:feedback'))
+
+const mode = ref<Mode>(canAdmin.value ? 'admin' : 'settings')
+const activeSection = ref<SectionId>(mode.value === 'admin' ? 'users' : 'user')
+
+const modes = computed<Mode[]>(() => {
+  const out: Mode[] = ['settings']
+  if (canAdmin.value) out.push('admin')
+  if (canBeta.value) out.push('beta')
+  return out
+})
+
+const sections = computed<Section[]>(() => {
+  switch (mode.value) {
+    case 'admin':
+      return adminSections
+    case 'beta':
+      return []
+    default:
+      return settingsSections
+  }
+})
+
+function selectMode(next: Mode) {
+  if (next === mode.value) return
+  mode.value = next
+  activeSection.value = sections.value[0]?.id ?? 'user'
+  emit('update:mode', next)
+}
+
+const modeLabel = (m: Mode): string => (m === 'admin' ? 'Admin' : m === 'beta' ? 'Beta test' : 'Settings')
 
 const loading = ref(true)
 const error = ref('')
@@ -74,6 +132,37 @@ const limitBusy = ref<Record<string, boolean>>({})
 const userStatus = ref<Record<string, string>>({})
 
 const versionLabel = ref('')
+const usage = ref<UsageMe | null>(null)
+const usageLoading = ref(false)
+const usageError = ref('')
+const identity = computed(() => {
+  const mail = (props.email ?? '').trim()
+  return mail !== '' ? mail : 'Signed in.'
+})
+const roleLabel = computed(() => accountRoleLabel(props.permissions ?? []))
+
+async function loadOwnUsage() {
+  if (!props.loadUsage) return
+  usageLoading.value = true
+  usageError.value = ''
+  try {
+    usage.value = await props.loadUsage()
+  } catch (err) {
+    usageError.value = err instanceof Error ? err.message : 'Usage could not be loaded.'
+  } finally {
+    usageLoading.value = false
+  }
+}
+
+watch(
+  () => [mode.value, activeSection.value],
+  ([m, section]) => {
+    if (m === 'settings' && section === 'usage' && usage.value === null) {
+      void loadOwnUsage()
+    }
+  },
+  { immediate: true },
+)
 const branding = ref<BrandingPreview | null>(null)
 const brandingError = ref('')
 const brandingStatus = ref('')
@@ -437,6 +526,7 @@ async function loadVersionLabel() {
 }
 
 onMounted(() => {
+  emit('update:mode', mode.value)
   void load()
   void loadBrandingData()
   void loadVersionLabel()
@@ -448,12 +538,34 @@ onMounted(() => {
     <aside
       class="bg-sidebar text-sidebar-foreground flex h-full w-48 shrink-0 flex-col gap-4 border-r p-3"
     >
-      <div class="flex h-10 shrink-0 items-center px-2">
-        <h1 class="font-display text-base tracking-[0.12em]">Admin</h1>
+      <div class="flex h-10 shrink-0 items-center px-2" data-testid="admin-mode-switch">
+        <div
+          v-if="modes.length > 1"
+          class="border-border flex items-center gap-0.5 rounded-full border p-0.5"
+          role="tablist"
+          aria-label="Panel mode"
+        >
+          <button
+            v-for="m in modes"
+            :key="m"
+            type="button"
+            role="tab"
+            :aria-selected="mode === m"
+            :data-testid="`mode-${m}`"
+            class="rounded-full px-2.5 py-0.5 text-[11px] font-medium uppercase tracking-[0.08em] transition-colors"
+            :class="mode === m
+              ? 'bg-foreground text-background'
+              : 'text-muted-foreground hover:text-foreground'"
+            @click="selectMode(m)"
+          >
+            {{ modeLabel(m) }}
+          </button>
+        </div>
+        <h1 v-else class="font-display text-base tracking-[0.12em]">{{ modeLabel(mode) }}</h1>
       </div>
       <nav
         data-testid="admin-nav"
-        aria-label="Admin sections"
+        :aria-label="`${modeLabel(mode)} sections`"
         class="flex flex-col gap-1"
       >
         <Button
@@ -466,7 +578,6 @@ onMounted(() => {
           :class="{ 'bg-muted text-foreground': activeSection === section.id }"
           :disabled="section.disabled"
           :data-testid="`admin-nav-${section.id}`"
-          :title="section.note"
           @click="selectSection(section.id, section.disabled)"
         >
           {{ section.label }}
@@ -474,7 +585,6 @@ onMounted(() => {
       </nav>
       <div class="text-muted-foreground mt-auto flex flex-col gap-1 px-2 text-[11px] leading-snug">
         <p v-if="versionLabel" data-testid="admin-version">{{ versionLabel }}</p>
-        <p>Beta feedback: available after F09</p>
       </div>
     </aside>
 
@@ -675,8 +785,79 @@ onMounted(() => {
           </section>
         </div>
 
-        <div v-else-if="activeSection === 'settings'" class="flex flex-col gap-4">
+        <div v-else-if="activeSection === 'user'" class="flex flex-col gap-4" data-testid="settings-user">
           <section class="border-border bg-card flex flex-col gap-3 rounded-xl border p-4">
+            <h2 class="text-sm font-semibold">Account</h2>
+            <div class="flex items-center justify-between gap-3">
+              <p class="truncate text-sm" data-testid="settings-identity">{{ identity }}</p>
+              <span
+                class="inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-medium"
+                :class="roleLabel === 'Admin'
+                  ? 'border-blue-500/70 bg-blue-500/10 text-blue-600 dark:text-blue-300'
+                  : 'border-amber-500/70 bg-amber-500/10 text-amber-800 dark:text-amber-200'"
+                data-testid="settings-role"
+              >{{ roleLabel }}</span>
+            </div>
+            <Button
+              v-if="onSignOut"
+              type="button"
+              variant="outline"
+              size="sm"
+              class="self-start"
+              data-testid="settings-sign-out"
+              @click="onSignOut"
+            >
+              Sign out
+            </Button>
+          </section>
+        </div>
+
+        <div v-else-if="activeSection === 'theme'" class="flex flex-col gap-4" data-testid="settings-theme">
+          <section class="border-border bg-card flex flex-col gap-3 rounded-xl border p-4">
+            <h2 class="text-sm font-semibold">Theme</h2>
+            <div class="flex items-center justify-between gap-3">
+              <p class="text-sm">Light or dark</p>
+              <ThemeToggle />
+            </div>
+          </section>
+        </div>
+
+        <div v-else-if="activeSection === 'usage'" class="flex flex-col gap-4" data-testid="settings-usage">
+          <section class="border-border bg-card flex flex-col gap-3 rounded-xl border p-4">
+            <h2 class="text-sm font-semibold">Your usage today</h2>
+            <p v-if="usageLoading" class="text-muted-foreground text-sm" role="status">Loading usage…</p>
+            <p v-else-if="usageError" class="text-destructive text-sm" role="alert">{{ usageError }}</p>
+            <dl v-else-if="usage" class="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+              <div class="bg-muted/50 rounded-lg p-3">
+                <dt class="text-muted-foreground text-xs">Quick answers today</dt>
+                <dd class="mt-1 text-lg font-medium tabular-nums" data-testid="usage-quick">
+                  {{ usage.daily_quick_used }}/{{ usage.daily_quick_limit }}
+                </dd>
+              </div>
+              <div class="bg-muted/50 rounded-lg p-3">
+                <dt class="text-muted-foreground text-xs">Research turns today</dt>
+                <dd class="mt-1 text-lg font-medium tabular-nums" data-testid="usage-research">
+                  {{ usage.daily_research_used }}/{{ usage.daily_research_limit }}
+                </dd>
+              </div>
+              <div class="bg-muted/50 rounded-lg p-3">
+                <dt class="text-muted-foreground text-xs">Research plans today</dt>
+                <dd class="mt-1 text-lg font-medium tabular-nums" data-testid="usage-plans-today">
+                  {{ usage.research_plans_today }}
+                </dd>
+              </div>
+              <div class="bg-muted/50 rounded-lg p-3">
+                <dt class="text-muted-foreground text-xs">Research plans all time</dt>
+                <dd class="mt-1 text-lg font-medium tabular-nums" data-testid="usage-plans-all-time">
+                  {{ usage.research_plans_all_time }}
+                </dd>
+              </div>
+            </dl>
+          </section>
+        </div>
+
+        <div v-else-if="activeSection === 'spend'" class="flex flex-col gap-4">
+          <section v-if="settings" class="border-border bg-card flex flex-col gap-3 rounded-xl border p-4">
             <h2 class="text-sm font-semibold">Limits and cap</h2>
             <form class="flex flex-wrap items-end gap-3" @submit.prevent="submitSettings">
               <label class="flex flex-col gap-1 text-xs">
@@ -700,9 +881,6 @@ onMounted(() => {
               {{ settingsStatus }}
             </p>
           </section>
-        </div>
-
-        <div v-else-if="activeSection === 'spend'" class="flex flex-col gap-4">
           <section v-if="spend" class="border-border bg-card flex flex-col gap-3 rounded-xl border p-4">
             <h2 class="text-sm font-semibold">Spend this month</h2>
             <p class="text-sm">
@@ -732,8 +910,8 @@ onMounted(() => {
                   </tr>
                 </thead>
                 <tbody>
-                  <tr v-for="(row, subject) in spend.subjects" :key="subject" class="border-t">
-                    <td class="py-1">{{ subject }}</td>
+                  <tr v-for="(row, subjectId) in spend.subjects" :key="subjectId" class="border-t">
+                    <td class="py-1">{{ subjectId }}</td>
                     <td>${{ row.spend_usd.toFixed(2) }}</td>
                     <td>${{ row.outstanding_usd.toFixed(2) }}</td>
                   </tr>

@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import { computed, ref } from 'vue'
+
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import DebugExportButton from '@/components/DebugExportButton.vue'
 import AdminView from '@/views/AdminView.vue'
+import type { UsageMe } from '@/lib/usage'
 import {
   clearBrandingLogo,
   inviteUser,
@@ -17,8 +20,28 @@ import {
 } from '@/lib/admin'
 import { getRuntime } from '@/lib/api'
 
-defineProps<{ open: boolean; conversationId?: string }>()
+const props = withDefaults(defineProps<{
+  open: boolean
+  conversationId?: string
+  subject?: string
+  email?: string
+  permissions?: string[]
+  onSignOut?: () => void | Promise<void>
+  loadUsage?: () => Promise<UsageMe>
+}>(), {
+  conversationId: '',
+  subject: '',
+  email: undefined,
+  permissions: () => [],
+  onSignOut: undefined,
+  loadUsage: undefined,
+})
+
 const emit = defineEmits<{ (e: 'update:open', value: boolean): void }>()
+
+// The DEBUG export is an operator tool, so it shows only in the admin mode.
+const adminMode = ref(false)
+const canAdmin = computed(() => (props.permissions ?? []).includes('admin:manage'))
 
 async function loadVersion(): Promise<string> {
   const body = await getRuntime()
@@ -33,8 +56,8 @@ async function loadVersion(): Promise<string> {
       data-testid="admin-modal"
     >
       <DialogHeader class="sr-only">
-        <DialogTitle>Admin settings</DialogTitle>
-        <DialogDescription>Manage users, invites, limits, spend and branding.</DialogDescription>
+        <DialogTitle>Settings and admin</DialogTitle>
+        <DialogDescription>Your account and usage, and the instance's users, limits, spend and branding.</DialogDescription>
       </DialogHeader>
       <AdminView
         :load-users="loadUsers"
@@ -49,9 +72,15 @@ async function loadVersion(): Promise<string> {
         :save-branding="saveBrandingLogo"
         :clear-branding="clearBrandingLogo"
         :load-version="loadVersion"
+        :subject="subject"
+        :email="email"
+        :permissions="permissions"
+        :on-sign-out="onSignOut"
+        :load-usage="loadUsage"
+        @update:mode="adminMode = $event === 'admin'"
       />
-      <div class="flex justify-end border-t px-4 py-3" data-testid="admin-debug">
-        <DebugExportButton :conversation-id="conversationId ?? ''" />
+      <div v-if="adminMode && canAdmin" class="flex justify-end border-t px-4 py-3" data-testid="admin-debug">
+        <DebugExportButton :conversation-id="conversationId" />
       </div>
     </DialogContent>
   </Dialog>

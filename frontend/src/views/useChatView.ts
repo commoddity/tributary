@@ -71,8 +71,7 @@ export function useChatView(props: ChatViewProps) {
     sideWidth,
   } = useChatPanelLayout()
 
-  const usageOpen = ref(false)
-  const adminOpen = ref(false)
+  const panelOpen = ref(false)
   const isAdmin = computed(() => (props.permissions ?? []).includes('admin:manage'))
   const routeConversationId = computed(() =>
     typeof conversationId.value === 'string' && conversationId.value !== ''
@@ -715,7 +714,6 @@ export function useChatView(props: ChatViewProps) {
     addTarget,
     addWorkFromSidebar,
     addedTitles,
-    adminOpen,
     isAdmin,
     aims,
     answerError,
@@ -893,7 +891,7 @@ export function useChatView(props: ChatViewProps) {
     transcriptRef,
     turns,
     scrollToTurn,
-    usageOpen,
+    panelOpen,
     visibleMessages,
   }
 }

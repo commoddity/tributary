@@ -9,14 +9,13 @@ import {
   PanelLeftOpenIcon,
   PanelRightCloseIcon,
   PanelRightOpenIcon,
-  ShieldCheckIcon,
   Trash2Icon,
 } from '@lucide/vue'
 
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import SettingsMenu from '@/components/SettingsMenu.vue'
-import UsageModal from '@/components/UsageModal.vue'
 import AdminModal from '@/components/AdminModal.vue'
+import { getUsageMe, type UsageMe } from '@/lib/usage'
 import {
   LEFT_CAPSULE,
   RIGHT_CAPSULE,
@@ -46,8 +45,6 @@ type ReaderLocation = {
 const props = withDefaults(defineProps<{
   subject?: string
   email?: string
-  /** isAdmin decides whether the admin shield is rendered at all. */
-  isAdmin?: boolean
   permissions?: string[]
   onSignOut?: () => void | Promise<void>
   leftCollapsed: boolean
@@ -59,8 +56,7 @@ const props = withDefaults(defineProps<{
   listError: string
   conversationId?: string
   routeConversationId?: string
-  usageOpen: boolean
-  adminOpen: boolean
+  panelOpen: boolean
   readerLocation: ReaderLocation
   addTarget: 'setup' | 'plan' | 'continue' | ''
   addedTitles: string[]
@@ -69,7 +65,6 @@ const props = withDefaults(defineProps<{
 }>(), {
   subject: undefined,
   email: undefined,
-  isAdmin: undefined,
   permissions: () => [],
   onSignOut: undefined,
   conversationId: '',
@@ -78,8 +73,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   'update:leftCollapsed': [value: boolean]
-  'update:usageOpen': [value: boolean]
-  'update:adminOpen': [value: boolean]
+  'update:panelOpen': [value: boolean]
   startNew: []
   toggleSource: []
   choose: [id: string]
@@ -91,7 +85,10 @@ const emit = defineEmits<{
   removeWork: [title: string]
 }>()
 
-const isAdmin = computed(() => props.isAdmin ?? (props.permissions ?? []).includes('admin:manage'))
+// loadOwnUsage is the SETTINGS mode's own usage, read only when that section opens.
+function loadOwnUsage(): Promise<UsageMe> {
+  return getUsageMe()
+}
 const rightCapsule = ref<HTMLElement | null>(null)
 const rightCapsuleWidth = ref(RIGHT_CAPSULE)
 let rightCapsuleObserver: ResizeObserver | null = null
@@ -243,20 +240,6 @@ onBeforeUnmount(() => {
       data-testid="app-chrome-left"
     >
       <TooltipProvider :ignore-non-keyboard-focus="true">
-        <Tooltip v-if="isAdmin">
-          <TooltipTrigger as-child>
-            <button
-              type="button"
-              class="inline-flex size-8 items-center justify-center rounded-full border border-blue-500/70 bg-blue-500/10 text-blue-600 hover:bg-blue-500/15 dark:text-blue-300"
-              aria-label="Admin view"
-              data-testid="admin-open"
-              @click="emit('update:adminOpen', true)"
-            >
-              <ShieldCheckIcon aria-hidden="true" class="size-4" />
-            </button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom">Admin view</TooltipContent>
-        </Tooltip>
         <Tooltip>
           <TooltipTrigger as-child>
             <button
@@ -322,7 +305,7 @@ onBeforeUnmount(() => {
               <SettingsMenu
                 v-if="subject"
                 :disabled="!subject"
-                @open-account="emit('update:usageOpen', true)"
+                @open-account="emit('update:panelOpen', true)"
               />
             </span>
           </TooltipTrigger>
@@ -458,18 +441,15 @@ onBeforeUnmount(() => {
       <slot />
     </div>
     <ReaderFullscreen />
-    <UsageModal
-      :open="usageOpen"
-      :email="email"
+    <AdminModal
+      :open="panelOpen"
+      :conversation-id="routeConversationId"
       :subject="subject"
+      :email="email"
       :permissions="permissions"
       :on-sign-out="onSignOut"
-      @update:open="emit('update:usageOpen', $event)"
-    />
-    <AdminModal
-      :open="adminOpen"
-      :conversation-id="routeConversationId"
-      @update:open="emit('update:adminOpen', $event)"
+      :load-usage="loadOwnUsage"
+      @update:open="emit('update:panelOpen', $event)"
     />
     <ConfirmDialog
       :open="pendingDelete !== null"

@@ -66,7 +66,6 @@ const {
   addTarget,
   addWorkFromSidebar,
   addedTitles,
-  adminOpen,
   isAdmin,
   aims,
   answerError,
@@ -243,7 +242,7 @@ const {
   transcriptRef,
   turns,
   scrollToTurn,
-  usageOpen,
+  panelOpen,
   visibleMessages,
 } = useChatView(props)
 
@@ -343,8 +342,7 @@ const exportRailRight = computed(() =>
 <template>
   <ChatChrome
     v-model:left-collapsed="leftCollapsed"
-    v-model:usage-open="usageOpen"
-    v-model:admin-open="adminOpen"
+    v-model:panel-open="panelOpen"
     :is-admin="isAdmin"
     :subject="subject"
     :email="email"
