@@ -5060,7 +5060,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"reka-ui@npm:^2.10.5, reka-ui@npm:^2.12.0":
+"reka-ui@npm:^2.10.5":
   version: 2.12.0
   resolution: "reka-ui@npm:2.12.0"
   dependencies:
@@ -5076,6 +5076,32 @@ __metadata:
   peerDependencies:
     vue: ">= 3.5.22"
   checksum: 10c0/37fa52885ad6c6df33ca18337ed2d1cf243ad7be69161d9f50571a192e4aa6050f01bfa123e7e28a6da1ff651e7cc66125dacb29886fb611b7e507699421578b
+  languageName: node
+  linkType: hard
+
+"reka-ui@npm:^2.13.0":
+  version: 2.13.0
+  resolution: "reka-ui@npm:2.13.0"
+  dependencies:
+    "@floating-ui/vue": "npm:^2.0.1"
+    "@internationalized/date": "npm:^3.5.0"
+    "@internationalized/number": "npm:^3.5.0"
+    "@tanstack/vue-virtual": "npm:^3.12.0"
+    "@vueuse/core": "npm:^14.1.0"
+    "@vueuse/shared": "npm:^14.1.0"
+    aria-hidden: "npm:^1.2.4"
+    defu: "npm:^6.1.5"
+    ohash: "npm:^2.0.11"
+  peerDependencies:
+    "@nuxt/kit": ">=3.0.0"
+    "@nuxt/schema": ">=3.0.0"
+    vue: ">= 3.5.22"
+  peerDependenciesMeta:
+    "@nuxt/kit":
+      optional: true
+    "@nuxt/schema":
+      optional: true
+  checksum: 10c0/9932531c44ba779bee02fc7c82aafd5ea43c953da641f2da0ca2d96338af8fec01fe2a561ca7e1b6da7adacf04ae7557dc773cf00f64feaa1923ce57d667dfea
   languageName: node
   linkType: hard
 
@@ -5788,7 +5814,7 @@ __metadata:
     jsdom: "npm:31.3.0"
     motion-v: "npm:2.14.1"
     nanoid: "npm:6.0.2"
-    reka-ui: "npm:^2.12.0"
+    reka-ui: "npm:^2.13.0"
     shadcn-vue: "npm:^2.9.0"
     tailwindcss: "npm:4.3.5"
     tw-animate-css: "npm:^1.5.0"
