@@ -30,12 +30,14 @@ type ChainEntry struct {
 	Model    string
 }
 
-// ProviderConfig describes one named provider row.
+// ProviderConfig describes one named provider row. Headers ride on every request, for
+// a router that selects behaviour by header rather than by body field.
 type ProviderConfig struct {
 	Kind           string
 	BaseURL        string
 	Implementation string
 	SubjectKeys    bool
+	Headers        map[string]string
 }
 
 // LimitConfig holds optional per-provider rate limits.
@@ -84,7 +86,7 @@ const (
 
 var modelsTopKeys = []string{"chat_chain", "utility_chain", "judge_chain", "providers", "limits", "prices", "price_windows"}
 
-var providerKeys = []string{"kind", "base_url", "implementation", "subject_keys"}
+var providerKeys = []string{"kind", "base_url", "implementation", "subject_keys", "headers"}
 var limitKeys = []string{"concurrency", "requests_per_minute"}
 var priceKeys = []string{
 	"provider", "model", "input_per_mtok", "output_per_mtok",
@@ -217,6 +219,7 @@ func parseProvider(n *yaml.Node, path string) (ProviderConfig, error) {
 		return ProviderConfig{}, fmt.Errorf("config: invalid %s", path)
 	}
 	var kind, baseURL, impl string
+	var headers map[string]string
 	var subjectKeys bool
 	seen := map[string]bool{}
 	for i := 0; i+1 < len(n.Content); i += 2 {
@@ -245,6 +248,18 @@ func parseProvider(n *yaml.Node, path string) (ProviderConfig, error) {
 			if err := val.Decode(&subjectKeys); err != nil {
 				return ProviderConfig{}, fmt.Errorf("config: invalid %s.subject_keys", path)
 			}
+		case "headers":
+			if val.Kind != yaml.MappingNode {
+				return ProviderConfig{}, fmt.Errorf("config: invalid %s.headers", path)
+			}
+			headers = map[string]string{}
+			for i := 0; i+1 < len(val.Content); i += 2 {
+				name, value := val.Content[i].Value, val.Content[i+1]
+				if strings.TrimSpace(name) == "" || value.Kind != yaml.ScalarNode {
+					return ProviderConfig{}, fmt.Errorf("config: invalid %s.headers", path)
+				}
+				headers[name] = value.Value
+			}
 		}
 	}
 	if strings.TrimSpace(kind) == "" {
@@ -260,7 +275,10 @@ func parseProvider(n *yaml.Node, path string) (ProviderConfig, error) {
 		}
 		baseURL = parsed
 	}
-	return ProviderConfig{Kind: kind, BaseURL: baseURL, Implementation: impl, SubjectKeys: subjectKeys}, nil
+	return ProviderConfig{
+		Kind: kind, BaseURL: baseURL, Implementation: impl,
+		SubjectKeys: subjectKeys, Headers: headers,
+	}, nil
 }
 
 func parseLimits(n *yaml.Node) (map[string]LimitConfig, error) {

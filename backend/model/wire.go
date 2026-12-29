@@ -120,7 +120,7 @@ func newCaller(ctx context.Context, name string, pc config.ProviderConfig, apiKe
 		if baseURL == "" {
 			return nil, fmt.Errorf("model: provider %q has no base_url and no declared default", pc.Kind)
 		}
-		return NewGenkitBackend(ctx, name, baseURL, apiKey), nil
+		return NewGenkitBackendWithHeaders(ctx, name, baseURL, apiKey, pc.Headers), nil
 	default:
 		return nil, fmt.Errorf("model: unsupported provider implementation %q for kind %q", pc.Implementation, pc.Kind)
 	}

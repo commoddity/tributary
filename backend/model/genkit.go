@@ -23,11 +23,21 @@ type GenkitBackend struct {
 
 // NewGenkitBackend wires compat_oai against baseURL.
 func NewGenkitBackend(ctx context.Context, provider, baseURL, apiKey string) *GenkitBackend {
+	return NewGenkitBackendWithHeaders(ctx, provider, baseURL, apiKey, nil)
+}
+
+// NewGenkitBackendWithHeaders wires compat_oai and sends extra headers on every
+// request, for a router that selects behaviour by header rather than by body field.
+func NewGenkitBackendWithHeaders(ctx context.Context, provider, baseURL, apiKey string, headers map[string]string) *GenkitBackend {
+	opts := []option.RequestOption{option.WithMaxRetries(0)}
+	for name, value := range headers {
+		opts = append(opts, option.WithHeader(name, value))
+	}
 	plugin := &compat_oai.OpenAICompatible{
 		Provider: provider,
 		APIKey:   apiKey,
 		BaseURL:  baseURL,
-		Opts:     []option.RequestOption{option.WithMaxRetries(0)},
+		Opts:     opts,
 	}
 	g := genkit.Init(ctx, genkit.WithPlugins(plugin))
 	return &GenkitBackend{g: g, provider: provider}
