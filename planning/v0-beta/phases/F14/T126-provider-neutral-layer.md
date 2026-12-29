@@ -1,6 +1,6 @@
 # T126 — Make the provider layer provider-neutral
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F14
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T107
@@ -25,31 +25,32 @@ validated as a DeepSeek key.
 | 2026-12-28 | created | — | Pending | stub from the provider-neutrality grilling; provider switch must be config-only | |
 | 2026-12-28 | planned | Pending | Planned | execution plan; `subject_keys` config flag, per-kind validation and the live save-time check recorded as binding choices | |
 | 2026-12-28 | started | Planned | InProgress | executing the plan | |
+| 2026-12-28 | completed | InProgress | Done | six slices; `make verify-all` green; INDEX ✅ | |
 
 ## Requirements
 
-- [ ] `providers.<name>.subject_keys` is a config field. A hop whose provider
+- [x] `providers.<name>.subject_keys` is a config field. A hop whose provider
       declares it resolves the signed-in subject's key for that provider; every
       other hop uses the instance key. No code tests a provider kind to decide this.
-- [ ] Migration: `user_provider_keys` primary key becomes `(subject, provider)`, the
+- [x] Migration: `user_provider_keys` primary key becomes `(subject, provider)`, the
       `CHECK (provider IN ('deepseek'))` is dropped, existing rows are copied
       forward, and a down file restores the previous shape. No destructive drop.
-- [ ] The store and the admin handler validate a key through a per-provider check
+- [x] The store and the admin handler validate a key through a per-provider check
       rather than `ValidateDeepSeekKey` directly. A provider with no specific
       validator gets a generic shape check.
-- [ ] A key is checked live at save time only: the admin handler calls that
+- [x] A key is checked live at save time only: the admin handler calls that
       provider's balance endpoint; 401 or 403 rejects it, a network error or 5xx
       stores it marked unverified. The metered path never makes that call.
-- [ ] The four `key_missing` messages name the provider the chain needed, taken from
+- [x] The four `key_missing` messages name the provider the chain needed, taken from
       the refusing hop, instead of saying "DeepSeek".
-- [ ] Each provider appears at most once per chain and a refusal never loops; the
+- [x] Each provider appears at most once per chain and a refusal never loops; the
       last hop's refusal is an error. When the primary is uncensored, the fallback
       is the other uncensored provider.
-- [ ] Tests: a user key is used by a non-DeepSeek hop; a hop without
+- [x] Tests: a user key is used by a non-DeepSeek hop; a hop without
       `subject_keys` uses the instance key; save rejects a 401 and accepts a 5xx as
       unverified; the message names the right provider; a chain with a repeated
       provider is refused or de-duplicated; a refusal on the last hop is an error.
-- [ ] `make verify` green; DB integration test for the migration and the
+- [x] `make verify` green; DB integration test for the migration and the
       per-provider key read.
 
 ## Verification
@@ -77,7 +78,8 @@ validated as a DeepSeek key.
 | S4 | V0B F14 T126 S4 Check a key against its provider when it is saved. | bc266e0a |
 | S5 | V0B F14 T126 S5 Store one key per provider for a subject. | c8db7812 |
 | S6 | V0B F14 T126 S6 Name the provider a missing key was needed for. | e49ea563 |
-| S7 | V0B F14 T126 S7 Refuse a chain that names one provider twice. | — |
+| S7 | V0B F14 T126 S7 Refuse a chain that names one provider twice. | 36b0ee57 |
+| S8 | V0B F14 T126 S8 Record close-out for the provider-neutral layer. | — |
 
 ## Execution plan (filled by /task-1-plan)
 
@@ -229,3 +231,34 @@ Invariants:
 - The three-way comparison (T127) and the balance view (T128).
 - Changing the shipped default provider.
 - A UI showing an unverified key.
+
+## Learnings
+
+Nothing to capture beyond what is already encoded. Three findings are worth a later
+task's attention.
+
+**A provider's key is proven by its own balance endpoint.** `keys.CheckKey` reads
+DeepSeek `GET /user/balance` or OpenUncensored `GET /v1/credits`. Measured: a valid
+key returns 200, a bogus one returns 401. That same read is what T128 shows per user,
+so the client exists once.
+
+**The integration build was already broken.** `store_integration_test.go` referenced
+`testStoreKeyring`, which did not exist, so the whole `//go:build integration` package
+failed to compile before this task. It is defined now. That is the second time this
+feature found the integration suite red before touching it.
+
+**A subject with two keys changes the admin read shape.** `ListProviderKeyMeta`
+returns one meta per subject, so the Users screen still shows one key. T128 and the
+provider selector need that to become a list per subject; it is out of this task's
+scope and recorded here so the next task does not rediscover it.
+
+## Manual test
+
+1. `make test-integration` → success: `TestASubjectHoldsOneKeyPerProvider` passes.
+2. `go -C backend test ./keys/ -run TestCheckKey` → success: 200 verified, 401
+   `ErrInvalidKey`, 500 unverified.
+3. With the local stack up, open the admin Users view, set a key with the provider
+   field set to `openuncensored`, and a real key. Success: the key saves; a bogus key
+   returns `invalid_key`.
+4. Ask a question as that user. Success: the call runs on their key rather than the
+   instance key.
