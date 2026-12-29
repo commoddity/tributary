@@ -246,6 +246,75 @@ describe('AdminView', () => {
     expect(saveSettings).toHaveBeenCalledWith({ daily_quick: 12, daily_research: 3, monthly_cap_usd: 30 })
   })
 
+  it('shows a stored balance and the weekly drop on a user card', async () => {
+    const wrapper = mountAdmin({
+      loadUsers: async () => [
+        { ...users[0], balance_usd: 4.25 },
+        { ...users[1], balance_note: 'calls use the instance key' },
+      ],
+    })
+    await flushPromises()
+    await wrapper.find('[data-testid="admin-nav-users"]').trigger('click')
+    expect(wrapper.find('[data-testid="user-balance-auth0|a"]').text()).toContain('4.25')
+    expect(wrapper.find('[data-testid="user-balance-auth0|b"]').text()).toContain('instance key')
+  })
+
+  it('refreshes one user balance on demand and shows the new figure', async () => {
+    const refreshBalance = vi.fn(async () => ({
+      provider: 'openuncensored',
+      balance_usd: 9.75,
+      weekly_drop_usd: 1.5,
+    }))
+    const wrapper = mountAdmin({
+      loadUsers: async () => [{ ...users[0], balance_usd: 4.25 }, users[1]],
+      refreshBalance,
+    })
+    await flushPromises()
+    await wrapper.find('[data-testid="admin-nav-users"]').trigger('click')
+    await wrapper.find('[data-testid="user-balance-refresh-auth0|a"]').trigger('click')
+    await flushPromises()
+    expect(refreshBalance).toHaveBeenCalledWith('auth0|a')
+    const line = wrapper.find('[data-testid="user-balance-auth0|a"]').text()
+    expect(line).toContain('9.75')
+    expect(line).toContain('1.50')
+  })
+
+  it('shows a failed refresh inline and keeps the button available', async () => {
+    const refreshBalance = vi.fn(async () => {
+      throw new Error('502')
+    })
+    const wrapper = mountAdmin({
+      loadUsers: async () => [users[0]],
+      refreshBalance,
+    })
+    await flushPromises()
+    await wrapper.find('[data-testid="admin-nav-users"]').trigger('click')
+    await wrapper.find('[data-testid="user-balance-refresh-auth0|a"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="user-balance-auth0|a"]').text()).toContain('Could not read')
+    expect(wrapper.find('[data-testid="user-balance-refresh-auth0|a"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('shows the instance DeepSeek balance with its expiring credit', async () => {
+    const wrapper = mountAdmin({
+      loadInstanceBalance: async () => ({
+        provider: 'deepseek',
+        total_usd: 113.11,
+        granted_usd: 3.11,
+        topped_up_usd: 110,
+        available: true,
+        weekly_drop_usd: 0.5,
+      }),
+    })
+    await flushPromises()
+    await wrapper.find('[data-testid="admin-nav-spend"]').trigger('click')
+    await flushPromises()
+    const block = wrapper.find('[data-testid="instance-balance"]').text()
+    expect(block).toContain('113.11')
+    expect(block).toContain('3.11')
+    expect(block).toContain('0.50')
+  })
+
   it('renders the section nav and disables the Beta feedback placeholder', async () => {
     const wrapper = mountAdmin()
     await flushPromises()

@@ -9,9 +9,11 @@ import {
   clearBrandingLogo,
   inviteUser,
   loadBrandingPreviews,
+  loadInstanceBalance,
   loadSettings,
   loadSpend,
   loadUsers,
+  refreshUserBalance,
   saveBrandingLogo,
   saveSettings,
   setUserKey,
@@ -74,6 +76,8 @@ async function loadVersion(): Promise<string> {
         :save-branding="saveBrandingLogo"
         :clear-branding="clearBrandingLogo"
         :load-version="loadVersion"
+        :refresh-balance="refreshUserBalance"
+        :load-instance-balance="loadInstanceBalance"
         :subject="subject"
         :email="email"
         :signed-in-at="signedInAt"
