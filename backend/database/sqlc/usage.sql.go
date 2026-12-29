@@ -63,7 +63,8 @@ func (q *Queries) GetUsageSettings(ctx context.Context) (UsageSetting, error) {
 const insertUsageEvent = `-- name: InsertUsageEvent :exec
 INSERT INTO usage_events (
   subject, kind, request_id, conversation_id, job_id, provider, model,
-  input_tokens, output_tokens, reasoning_tokens, cached_input_tokens, cost_usd
+  input_tokens, output_tokens, reasoning_tokens, cached_input_tokens, cost_usd,
+  route_reason
 )
 VALUES (
   $1, $2, $3,
@@ -71,7 +72,7 @@ VALUES (
   $6, $7,
   $8, $9,
   $10, $11,
-  $12
+  $12, $13
 )
 `
 
@@ -88,6 +89,7 @@ type InsertUsageEventParams struct {
 	ReasoningTokens   int32
 	CachedInputTokens int32
 	CostUsd           pgtype.Numeric
+	RouteReason       string
 }
 
 func (q *Queries) InsertUsageEvent(ctx context.Context, arg InsertUsageEventParams) error {
@@ -104,13 +106,15 @@ func (q *Queries) InsertUsageEvent(ctx context.Context, arg InsertUsageEventPara
 		arg.ReasoningTokens,
 		arg.CachedInputTokens,
 		arg.CostUsd,
+		arg.RouteReason,
 	)
 	return err
 }
 
 const listUsageByJob = `-- name: ListUsageByJob :many
 SELECT id, kind, provider, model, input_tokens, output_tokens,
-  reasoning_tokens, cached_input_tokens, cost_usd::float8 AS cost_usd, created_at
+  reasoning_tokens, cached_input_tokens, cost_usd::float8 AS cost_usd,
+  route_reason, created_at
 FROM usage_events
 WHERE job_id = $1
 ORDER BY id
@@ -126,6 +130,7 @@ type ListUsageByJobRow struct {
 	ReasoningTokens   int32
 	CachedInputTokens int32
 	CostUsd           float64
+	RouteReason       string
 	CreatedAt         pgtype.Timestamptz
 }
 
@@ -150,6 +155,7 @@ func (q *Queries) ListUsageByJob(ctx context.Context, jobID pgtype.Text) ([]List
 			&i.ReasoningTokens,
 			&i.CachedInputTokens,
 			&i.CostUsd,
+			&i.RouteReason,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
