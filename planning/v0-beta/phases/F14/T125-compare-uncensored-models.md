@@ -1,6 +1,6 @@
 # T125 — Compare the two uncensored models and choose the refusal hop
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F14
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T107
@@ -36,6 +36,7 @@ hops. The result is a report the operator reads to pick one.
 | 2026-12-28 | created | — | Pending | stub from the F14 grilling after the operator created an OpenUncensored key and named two models to compare | |
 | 2026-12-28 | amended | Pending | Pending | clarified this is an offline decision run: one uncensored hop at runtime, chosen in config | |
 | 2026-12-29 | measured | Pending | InProgress | GLM planner failed 2 of 3 runs; DeepSeek-uncensored chosen | |
+| 2026-12-29 | completed | InProgress | Done | `make verify-all` green; INDEX ✅ | |
 
 ## Requirements
 
@@ -91,6 +92,13 @@ hops. The result is a report the operator reads to pick one.
 - Because the id is config, the losing model stays reachable by editing config and
   committing its price row; it is not deleted from the catalogue.
 
+## Commits
+
+| S | Subject | SHA |
+| - | ------- | --- |
+| S1 | V0B F14 T125 S1 Record the uncensored model choice and keep DeepSeek. | 16c4770f |
+| S2 | V0B F14 T125 S2 Record close-out for the uncensored model choice. | — |
+
 ## Measurement (2026-12-29)
 
 **Cap:** $5 (operator-granted). **Spent on this task:** $0.16 across three GLM runs
@@ -130,3 +138,23 @@ shorter report still writes one. Reliability at planning decided it.
 Recorded for a later revisit: if GLM's planner output is stabilised — a stricter
 response shape, a JSON repair pass, or a larger output budget for the planner call —
 its longer, better-sourced report is worth remeasuring.
+
+## Learnings
+
+Nothing to capture beyond the measurement. One finding is worth carrying into T108.
+
+**A model's writing quality and its planning reliability are separate questions.** GLM
+wrote the longer report with 50% more sources and still lost, because two of three runs
+never produced a parseable plan. A refusal hop is used exactly when a reader is already
+at risk of getting nothing, so a hop that cannot plan is worse than a hop that writes
+less.
+
+## Manual test
+
+1. Confirm the committed template still names `deepseek` as the primary hop:
+   `grep -A2 'chat_chain:' tributary.template.yaml`
+   Success: the first entry is `deepseek` / `deepseek-flash`.
+2. Confirm the uncensored id is the one this task chose:
+   `grep -rn 'deepseek-v4.1-flash-uncensored' .private/evals/ planning/v0-beta/phases/F14/`
+   Success: the id appears in this task file and the measurement configs, never as a
+   second live hop.
