@@ -128,7 +128,11 @@ type Engine struct {
 	Backend   Backend
 	BudgetUSD float64
 	Lease     time.Duration
-	Prices    model.PriceTable
+	// StepTimeout bounds one state's work. A provider that stops sending would
+	// otherwise hold the lease until it expires, and a caller waiting on the job
+	// sees a stall rather than a failure.
+	StepTimeout time.Duration
+	Prices      model.PriceTable
 	// MaxStepAttempts is how many consecutive failures of one state are allowed
 	// before the job fails. Zero uses defaultMaxStepAttempts.
 	MaxStepAttempts int
@@ -253,7 +257,10 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 	}
 	hold := fallbackHoldFor(job)
 	stepCtx = model.WithFallbackHold(stepCtx, hold)
-	result, err := step(usage.WithRecorder(stepCtx, calls), job)
+	stepCtx, stopDeadline := e.withStepDeadline(stepCtx)
+	recordCtx := usage.WithRecorder(stepCtx, calls)
+	result, err := runStepWithDeadline(stepCtx, recordCtx, step, job)
+	stopDeadline()
 	stopHeartbeat()
 	clean := context.WithoutCancel(ctx)
 	e.persistFallbackHold(clean, job, hold)
@@ -366,11 +373,6 @@ func (e *Engine) maxAttempts() int {
 	return defaultMaxStepAttempts
 }
 
-// maxAttemptsFor is the failure budget for one error. A plan that replaced the
-// subject is not retried: the same prompt produced a plan about another field
-// once, and the second run would spend the budget to produce another. A report in
-// the wrong shape is not retried either: Write already asked the model once to
-// reorganise, and a repeat pays twice for the same answer.
 func (e *Engine) maxAttemptsFor(err error) int {
 	if errors.Is(err, ErrPlanOffTopic) || errors.Is(err, ErrWrongShape) {
 		return 1
@@ -422,6 +424,35 @@ func (e *Engine) trackActive(id uuid.UUID, cancel context.CancelFunc) {
 	}
 	e.active[id] = &activeStep{cancel: cancel}
 	e.mu.Unlock()
+}
+
+// StepTimeout bounds one state's work when none is configured.
+const StepTimeout = 10 * time.Minute
+
+func runStepWithDeadline(deadlineCtx, stepCtx context.Context, step Step, job store.ResearchJob) (StepResult, error) {
+	type outcome struct {
+		result StepResult
+		err    error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		result, err := step(stepCtx, job)
+		done <- outcome{result: result, err: err}
+	}()
+	select {
+	case got := <-done:
+		return got.result, got.err
+	case <-deadlineCtx.Done():
+		return StepResult{}, deadlineCtx.Err()
+	}
+}
+
+func (e *Engine) withStepDeadline(ctx context.Context) (context.Context, context.CancelFunc) {
+	limit := e.StepTimeout
+	if limit <= 0 {
+		limit = StepTimeout
+	}
+	return context.WithTimeout(ctx, limit)
 }
 
 func fallbackHoldFor(job store.ResearchJob) *model.FallbackHold {
