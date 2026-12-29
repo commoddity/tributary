@@ -84,7 +84,8 @@ hop. A refused start must not surface as `plan_invalid`.
 | S | Subject | SHA |
 | - | ------- | --- |
 | S1 | V0B F14 T108 S1 Plan the two-hop chain without Llama. | 24578feb |
-| S2 | V0B F14 T108 S2 Fail a refusal over to the uncensored hop. | — |
+| S2 | V0B F14 T108 S2 Fail a refusal over to the uncensored hop. | aa1c1122 |
+| S3 | V0B F14 T108 S3 Document the two-hop chain. | — |
 
 ## Execution plan (filled by /task-1-plan)
 
