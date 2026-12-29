@@ -249,6 +249,7 @@ erDiagram
         boolean range_stated
         string news_mode
         boolean fallback_pinned
+        string fallback_reason
     }
     research_reports {
         string job_id PK, FK
