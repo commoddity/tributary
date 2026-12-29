@@ -121,6 +121,15 @@ func (s *Store) LatestBalanceBySubject(ctx context.Context, provider string, sub
 	return out, nil
 }
 
+// KeyedSubjects lists every subject holding a key for one provider.
+func (s *Store) KeyedSubjects(ctx context.Context, provider string) ([]string, error) {
+	out, err := db.New(s.pool).KeyedSubjects(ctx, provider)
+	if err != nil {
+		return nil, fmt.Errorf("store: keyed subjects: %w", err)
+	}
+	return out, nil
+}
+
 func timestampFromTime(t time.Time) pgtype.Timestamptz {
 	return pgtype.Timestamptz{Time: t, Valid: true}
 }

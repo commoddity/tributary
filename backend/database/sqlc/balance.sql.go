@@ -75,6 +75,33 @@ func (q *Queries) InsertBalanceSample(ctx context.Context, arg InsertBalanceSamp
 	return err
 }
 
+const keyedSubjects = `-- name: KeyedSubjects :many
+SELECT subject
+FROM user_provider_keys
+WHERE provider = $1
+ORDER BY subject
+`
+
+func (q *Queries) KeyedSubjects(ctx context.Context, provider string) ([]string, error) {
+	rows, err := q.db.Query(ctx, keyedSubjects, provider)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var subject string
+		if err := rows.Scan(&subject); err != nil {
+			return nil, err
+		}
+		items = append(items, subject)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const latestBalanceSample = `-- name: LatestBalanceSample :one
 SELECT provider, subject, remaining_usd, source, read_at
 FROM provider_balance_samples

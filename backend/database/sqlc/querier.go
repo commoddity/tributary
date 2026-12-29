@@ -154,6 +154,7 @@ type Querier interface {
 	InsertSection(ctx context.Context, arg InsertSectionParams) error
 	InsertSegment(ctx context.Context, arg InsertSegmentParams) error
 	InsertUsageEvent(ctx context.Context, arg InsertUsageEventParams) error
+	KeyedSubjects(ctx context.Context, provider string) ([]string, error)
 	LatestBalanceSample(ctx context.Context, arg LatestBalanceSampleParams) (LatestBalanceSampleRow, error)
 	LatestBalanceSamples(ctx context.Context, arg LatestBalanceSamplesParams) ([]LatestBalanceSamplesRow, error)
 	// The job's newest report revision. A review round's rewrite corrects the draft it

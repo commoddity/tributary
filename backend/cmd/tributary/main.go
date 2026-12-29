@@ -16,6 +16,7 @@ import (
 	"github.com/commoddity/tributary/backend/admin"
 	"github.com/commoddity/tributary/backend/api"
 	"github.com/commoddity/tributary/backend/auth"
+	"github.com/commoddity/tributary/backend/balance"
 	"github.com/commoddity/tributary/backend/branding"
 	"github.com/commoddity/tributary/backend/config"
 	"github.com/commoddity/tributary/backend/database/store"
@@ -470,11 +471,17 @@ func buildServer(
 			if mgmt, merr := newManagement(cfg, logx.WithComponent(handler, "admin"), mgmtClient); merr != nil {
 				return nil, merr
 			} else if mgmt != nil {
+				balanceStore := admin.BalanceAdapter{Store: st}
+				instance := instanceBalance(cfg)
 				read := admin.Deps{
 					Directory: mgmt,
 					Usage:     admin.SettingsAdapter{Store: st},
 					Keys:      admin.ProviderKeyAdapter{Store: st},
 					Chat:      chain,
+					Balance:   admin.BalanceReaderFunc(balance.Read),
+					Balances:  balanceStore,
+					Reveal:    st,
+					Instance:  instance,
 					Log:       slog.New(handler),
 				}
 				write := admin.WriteDeps{
@@ -488,9 +495,31 @@ func buildServer(
 					Log:        slog.New(handler),
 				}
 				routes.Admin = &server.AdminDeps{Read: &read, Write: &write}
+				srv.SetBackground(func(ctx context.Context) {
+					admin.BalanceSampler{
+						Reader: admin.BalanceReaderFunc(balance.Read), Store: balanceStore,
+						Subjects: st, Instance: instance,
+						Log: logx.WithComponent(handler, "admin"),
+					}.Run(ctx)
+				})
 			}
 		}
 	}
 	server.Mount(srv, routes)
 	return srv, nil
+}
+
+func instanceBalance(cfg config.Config) admin.InstanceBalance {
+	if len(cfg.Models.ChatChain) == 0 {
+		return admin.InstanceBalance{}
+	}
+	head := cfg.Models.ChatChain[0]
+	pc, ok := cfg.Models.Providers[head.Provider]
+	if !ok {
+		return admin.InstanceBalance{}
+	}
+	return admin.InstanceBalance{
+		Provider: head.Provider, Kind: pc.Kind, BaseURL: pc.BaseURL,
+		Key: cfg.ModelAPIKeys[head.Provider],
+	}
 }

@@ -33,3 +33,9 @@ ORDER BY provider, subject, read_at DESC;
 -- name: PruneBalanceSamples :execrows
 DELETE FROM provider_balance_samples
 WHERE read_at < sqlc.arg(before);
+
+-- name: KeyedSubjects :many
+SELECT subject
+FROM user_provider_keys
+WHERE provider = sqlc.arg(provider)
+ORDER BY subject;

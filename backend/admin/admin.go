@@ -94,6 +94,10 @@ type Deps struct {
 	Usage     UsageReader
 	Keys      ProviderKeyReader
 	Chat      ChatChainControl
+	Balance   BalanceReader
+	Balances  BalanceStore
+	Reveal    KeyRevealer
+	Instance  InstanceBalance
 	Log       *slog.Logger
 }
 
@@ -104,9 +108,11 @@ type handler struct {
 
 // ReadHandlers are the admin read routes, bound by the router.
 type ReadHandlers struct {
-	ListUsers   http.Handler
-	GetSettings http.Handler
-	GetSpend    http.Handler
+	ListUsers      http.Handler
+	GetSettings    http.Handler
+	GetSpend       http.Handler
+	GetUserBalance http.Handler
+	GetBalance     http.Handler
 }
 
 // NewRead builds the admin read handlers. Every route requires admin:manage.
@@ -116,9 +122,11 @@ func NewRead(d Deps) ReadHandlers {
 	}
 	h := &handler{deps: d, log: logx.WithComponent(d.Log.Handler(), "admin")}
 	return ReadHandlers{
-		ListUsers:   http.HandlerFunc(h.listUsers),
-		GetSettings: http.HandlerFunc(h.getSettings),
-		GetSpend:    http.HandlerFunc(h.getSpend),
+		ListUsers:      http.HandlerFunc(h.listUsers),
+		GetSettings:    http.HandlerFunc(h.getSettings),
+		GetSpend:       http.HandlerFunc(h.getSpend),
+		GetUserBalance: http.HandlerFunc(h.getUserBalance),
+		GetBalance:     http.HandlerFunc(h.getInstanceBalance),
 	}
 }
 
@@ -138,6 +146,8 @@ type userRow struct {
 	DailyResearchOverride bool         `json:"daily_research_override"`
 	Key                   *keyMetaJSON `json:"key"`
 	SpendUSD              float64      `json:"spend_usd"`
+	BalanceUSD            *float64     `json:"balance_usd,omitempty"`
+	BalanceNote           string       `json:"balance_note,omitempty"`
 }
 
 func (h *handler) listUsers(w http.ResponseWriter, r *http.Request) {
@@ -199,6 +209,11 @@ func (h *handler) listUsers(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	stored, err := h.storedBalances(r, subjects)
+	if err != nil {
+		h.internalError(w, r, "balances", err)
+		return
+	}
 	rows := make([]userRow, 0, len(users))
 	for _, u := range users {
 		limit := u.Limits.DailyQuick
@@ -225,6 +240,8 @@ func (h *handler) listUsers(w http.ResponseWriter, r *http.Request) {
 			DailyResearchOverride: researchOverride,
 			Key:                   key,
 			SpendUSD:              spendBySubject[u.ID],
+			BalanceUSD:            stored[u.ID].balance,
+			BalanceNote:           stored[u.ID].note,
 		})
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Email < rows[j].Email })
