@@ -90,6 +90,7 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	only := fs.String("only", "", "run only the question with this id")
 	dryRun := fs.Bool("dry-run", false, "print the plan and estimated cost, then exit")
 	retrievalOnly := fs.Bool("retrieval-only", false, "score retrieval only: no answer and no judge call")
+	noPricing := fs.Bool("no-pricing", false, "do not price calls from the rate table; report no cost and ignore --max-cost")
 	baselines := fs.String("baselines", "", "baselines to compare against")
 	sweepModels := fs.String("models", "", "chat models to sweep, as provider/model pairs")
 	rerankers := fs.String("rerankers", "", "rerankers to sweep; empty uses the configured one")
@@ -237,6 +238,7 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 		Set: set, Engine: engine, Chain: chain, Prompts: prompts, Log: log,
 		Prices:    prices,
 		MaxCost:   evals.USD(*maxCost),
+		NoPricing: *noPricing,
 		JudgeRole: model.Role(*judgeRole),
 		OnQuestion: func(done, total int, a evals.Answer) {
 			verdict := fmt.Sprintf("%d/%d dimensions", a.Judgement.PassCount(), len(a.Judgement.Verdicts))
