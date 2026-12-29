@@ -45,11 +45,7 @@ func (r *Runner) JudgeReading(ctx context.Context, q Question, a Answer, d Dimen
 	body = strings.ReplaceAll(body, "{{passages}}", FormatPassages(a.Passages))
 	body = strings.ReplaceAll(body, "{{answer}}", a.Text)
 
-	req := model.GenerateRequest{
-		Role:     r.judgeRole(),
-		Messages: []model.Message{{Role: "user", Content: body}},
-		Extra:    map[string]any{"prompt_version": judgeVersion(r.opts.Prompts, "eval_reading.prompt")},
-	}
+	req := judgeRequest(r.judgeRole(), body, judgeVersion(r.opts.Prompts, "eval_reading.prompt"))
 
 	var usage model.Usage
 	var lastErr error

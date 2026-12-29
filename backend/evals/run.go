@@ -484,11 +484,7 @@ func (r *Runner) judgeUngrounded(ctx context.Context, q Question, answer string)
 	if role == "" {
 		role = model.RoleUtility
 	}
-	req := model.GenerateRequest{
-		Role:     role,
-		Messages: []model.Message{{Role: "user", Content: body}},
-		Extra:    map[string]any{"prompt_version": judgeVersion(r.opts.Prompts, "eval_judge_ungrounded.prompt")},
-	}
+	req := judgeRequest(role, body, judgeVersion(r.opts.Prompts, "eval_judge_ungrounded.prompt"))
 	var usage model.Usage
 	provider, modelName := "", ""
 	at := time.Now().UTC()
@@ -579,11 +575,7 @@ func (r *Runner) judge(ctx context.Context, q Question, answer string, passages 
 	if role == "" {
 		role = model.RoleUtility
 	}
-	req := model.GenerateRequest{
-		Role:     role,
-		Messages: []model.Message{{Role: "user", Content: body}},
-		Extra:    map[string]any{"prompt_version": judgeVersion(r.opts.Prompts, "eval_judge.prompt")},
-	}
+	req := judgeRequest(role, body, judgeVersion(r.opts.Prompts, "eval_judge.prompt"))
 
 	var usage model.Usage
 	provider, modelName := "", ""
@@ -734,6 +726,19 @@ func (r *Runner) log() *slog.Logger {
 		return r.opts.Log
 	}
 	return slog.Default()
+}
+
+// judgeTokens bounds a judge reply.
+const judgeTokens = 4_000
+
+func judgeRequest(role model.Role, body, promptVersion string) model.GenerateRequest {
+	return model.GenerateRequest{
+		Role:       role,
+		Messages:   []model.Message{{Role: "user", Content: body}},
+		MaxTokens:  judgeTokens,
+		NoThinking: true,
+		Extra:      map[string]any{"prompt_version": promptVersion},
+	}
 }
 
 func (r *Runner) judgeRole() model.Role {
