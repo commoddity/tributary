@@ -789,3 +789,67 @@ func mustRead(t *testing.T, path string) []byte {
 	}
 	return b
 }
+
+func TestResearchTriggerTermsParseAndDefaultEmpty(t *testing.T) {
+	write := func(t *testing.T, body string) string {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), "tributary.yaml")
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	tests := []struct {
+		name string
+		body string
+		want []string
+	}{
+		{name: "absent is empty", body: "", want: nil},
+		{name: "one term", body: "research:\n  trigger_terms: harbour\n", want: []string{"harbour"}},
+		{name: "two terms", body: "research:\n  trigger_terms: harbour, seawall\n", want: []string{"harbour", "seawall"}},
+		{name: "blank entries dropped", body: "research:\n  trigger_terms: \", harbour , ,\"\n", want: []string{"harbour"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := Load(write(t, tt.body))
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if len(cfg.ResearchTriggerTerms) != len(tt.want) {
+				t.Fatalf("terms = %v, want %v", cfg.ResearchTriggerTerms, tt.want)
+			}
+			for i := range tt.want {
+				if cfg.ResearchTriggerTerms[i] != tt.want[i] {
+					t.Fatalf("terms = %v, want %v", cfg.ResearchTriggerTerms, tt.want)
+				}
+			}
+		})
+	}
+}
+
+func TestTriggerTermsHaveNoEnvironmentChannel(t *testing.T) {
+	saved := map[string]string{}
+	for _, kv := range os.Environ() {
+		name, value, _ := strings.Cut(kv, "=")
+		if strings.HasPrefix(name, "TRIBUTARY_") {
+			saved[name] = value
+			_ = os.Unsetenv(name)
+		}
+	}
+	t.Cleanup(func() {
+		_ = os.Unsetenv("TRIBUTARY_RESEARCH__TRIGGER_TERMS")
+		for name, value := range saved {
+			_ = os.Setenv(name, value)
+		}
+	})
+	if err := os.Setenv("TRIBUTARY_RESEARCH__TRIGGER_TERMS", "harbour"); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "tributary.yaml")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(path); err == nil {
+		t.Fatal("a non-secret trigger list must have no environment channel")
+	}
+}
