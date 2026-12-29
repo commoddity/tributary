@@ -1,6 +1,6 @@
 # T109 — Pre-route likely refusals and pin the job
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F14
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T108
@@ -26,28 +26,29 @@ An empty list leaves DeepSeek first.
 | 2026-12-27 | created | — | Pending | stub from the confirmed F14 intent | |
 | 2026-12-29 | planned | Pending | Planned | config list, whole-word matcher, pre-pin and route reason | |
 | 2026-12-29 | started | Planned | InProgress | executing the plan | |
+| 2026-12-29 | completed | InProgress | Done | `make verify-all` green; INDEX ✅ | |
 
 ## Requirements
 
-- [ ] Resolve the Open trigger-list ownership question, or land the empty
+- [x] Resolve the Open trigger-list ownership question, or land the empty
       default and record that the operator fills the list later.
-- [ ] Config key for the trigger list is file-only, default empty, no
+- [x] Config key for the trigger list is file-only, default empty, no
       environment-variable channel. `make lint-channels` stays green.
-- [ ] Match whole words and phrases, case-insensitive. `labour` does not
+- [x] Match whole words and phrases, case-insensitive. `labour` does not
       match `labor`. A phrase matches only as that phrase.
-- [ ] Scan the current question and, on a research job, the stored job
+- [x] Scan the current question and, on a research job, the stored job
       question. A clarification scans only its own question. Do not scan
       retrieved passages.
-- [ ] A hit skips DeepSeek, starts on uncensored DeepSeek, and pins the
+- [x] A hit skips DeepSeek, starts on uncensored DeepSeek, and pins the
       job like a real refusal while the question's terms remain.
-- [ ] A signed-in trigger hit still requires the user's DeepSeek key.
-- [ ] Record route reason `trigger`, `refusal`, `pin` or `provider_error`
+- [x] A signed-in trigger hit still requires the user's DeepSeek key.
+- [x] Record route reason `trigger`, `refusal`, `pin` or `provider_error`
       on the usage row and the debug bundle. Additive migration with a
       down file; `make sqlc` output committed.
-- [ ] A false-positive pin stays for that job. There is no unpin control.
-- [ ] Tracked fixtures use neutral questions. Corpus trigger terms stay
+- [x] A false-positive pin stays for that job. There is no unpin control.
+- [x] Tracked fixtures use neutral questions. Corpus trigger terms stay
       in the operator file outside the tree.
-- [ ] Tests: empty list, whole-word hit, phrase hit, case fold, follow-up
+- [x] Tests: empty list, whole-word hit, phrase hit, case fold, follow-up
       job-question scan, clarification scan, pin, and route reason.
 
 ## Verification
@@ -70,7 +71,8 @@ An empty list leaves DeepSeek first.
 | S2 | V0B F14 T109 S2 Match a trigger term as a whole word or phrase. | 314c822d |
 | S3 | V0B F14 T109 S3 Read the trigger list from the config file. | 3932de30 |
 | S4 | V0B F14 T109 S4 Pin a job whose question hits the trigger list. | 47aa7479 |
-| S5 | V0B F14 T109 S5 Record the route reason on the usage row. | — |
+| S5 | V0B F14 T109 S5 Record the route reason on the usage row. | ef856b44 |
+| S6 | V0B F14 T109 S6 Record close-out for the trigger list. | — |
 
 ## Execution plan (filled by /task-1-plan)
 
@@ -193,3 +195,26 @@ Invariants:
 
 - The per-user pricing view (T110) and any unpin control.
 - Filling the operator's list.
+
+## Learnings
+
+Nothing to capture beyond what is already encoded. Two facts are worth recording.
+
+**The pin machinery already existed.** `FallbackHold` with `Pin()` and `SkipPrimary`
+was built for a real refusal; a trigger hit only needed to seed `Pinned: true` at job
+creation, so no new routing code was written. That is why this task is a config list,
+a matcher and one seed rather than a second routing path.
+
+**The trigger list ships empty.** The operator fills `research.trigger_terms`; no
+corpus term appears in a tracked file. An empty list leaves DeepSeek first, which is
+the behaviour before this task.
+
+## Manual test
+
+1. Add `research.trigger_terms: harbour` to a local config, then start a research job
+   whose question contains "harbour".
+   Success: `research_jobs.fallback_pinned` is true before the first model call.
+2. Start a job whose question does not contain it.
+   Success: `fallback_pinned` stays false.
+3. Ask a follow-up on the pinned job whose own question omits the term.
+   Success: the follow-up is pinned too, because it scans the parent question.
