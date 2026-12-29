@@ -5,7 +5,7 @@ INSERT INTO user_provider_keys (
   sqlc.arg(subject), sqlc.arg(provider), sqlc.arg(label), sqlc.arg(last4),
   sqlc.arg(key_hash), sqlc.arg(nonce), sqlc.arg(ciphertext)
 )
-ON CONFLICT (subject) DO UPDATE SET
+ON CONFLICT (subject, provider) DO UPDATE SET
   provider = EXCLUDED.provider,
   label = EXCLUDED.label,
   last4 = EXCLUDED.last4,

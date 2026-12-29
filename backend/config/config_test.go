@@ -82,7 +82,7 @@ func TestLoad(t *testing.T) {
 					{Provider: "deepinfra", Model: "meta-llama/Llama-3.3-70B-Instruct"},
 				},
 				Providers: map[string]ProviderConfig{
-					"deepseek":  {Kind: "deepseek"},
+					"deepseek":  {Kind: "deepseek", SubjectKeys: true},
 					"deepinfra": {Kind: "openai_compatible", BaseURL: "https://api.deepinfra.com/v1/openai"},
 				},
 				Limits: map[string]LimitConfig{
