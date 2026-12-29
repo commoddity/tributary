@@ -1,6 +1,6 @@
 # T128 — Show provider balance and weekly usage in the admin console
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F14
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T127
@@ -37,37 +37,37 @@ bought per user, so its balance is per user.
 
 ## Requirements
 
-- [ ] A provider-neutral balance client reads OpenUncensored `GET /v1/credits`
+- [x] A provider-neutral balance client reads OpenUncensored `GET /v1/credits`
       (`remaining_usd`) and DeepSeek `GET /user/balance` (`total_balance`,
       `granted_balance`, `topped_up_balance`, `is_available`) with the key for that
       provider. A provider with no balance endpoint reports "not supported" rather
       than zero.
-- [ ] Migration: a balance-sample table keyed by `(provider, subject, read_at)` with
+- [x] Migration: a balance-sample table keyed by `(provider, subject, read_at)` with
       the remaining amount and the source of the reading (`read`, `scheduled`,
       `save`). Samples older than 90 days are pruned on write. Down file restores the
       previous shape.
-- [ ] Samples are taken three ways: on every balance read, by a daily background loop
+- [x] Samples are taken three ways: on every balance read, by a daily background loop
       in the API process, and once at key save. The loop is bounded like the
       suggestion refresher and never blocks a request.
-- [ ] Weekly usage is a rolling seven-day delta from the stored samples, reported per
+- [x] Weekly usage is a rolling seven-day delta from the stored samples, reported per
       provider. With no sample old enough to compare, the figure reads as unknown
       rather than zero.
-- [ ] `GET /v1/admin/users` gains an additive per-user balance field for
+- [x] `GET /v1/admin/users` gains an additive per-user balance field for
       OpenUncensored only, plus the weekly delta. A separate admin-only route returns
       the instance-level DeepSeek balance and its weekly delta.
-- [ ] The Users card gains a balance line with a refresh button scoped to that user's
+- [x] The Users card gains a balance line with a refresh button scoped to that user's
       card. The balance is fetched lazily, never when the list loads. A failed read
       shows the error inline with the button still available, never a zero.
-- [ ] A user with no stored key shows no personal balance, notes that their calls use
+- [x] A user with no stored key shows no personal balance, notes that their calls use
       the instance key, and keeps their existing spend figure.
-- [ ] The Spend section gains an instance-balance block naming the DeepSeek
+- [x] The Spend section gains an instance-balance block naming the DeepSeek
       `total_balance`, with `granted_balance` called out when non-zero because it
       expires and `topped_up_balance` beside it.
-- [ ] Tests: the balance client parses both responses; a failed read surfaces as an
+- [x] Tests: the balance client parses both responses; a failed read surfaces as an
       error not zero; the delta is correct across samples and unknown with one; the
       route refuses a non-admin; component tests for the card line, the refresh, the
       no-key state and the instance block.
-- [ ] OpenAPI and the configuration docs updated; `TestRoutesMatchSpec` green.
+- [x] OpenAPI and the configuration docs updated; `TestRoutesMatchSpec` green.
 
 ## Verification
 
