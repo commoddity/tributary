@@ -234,7 +234,7 @@ func parseProvider(n *yaml.Node, path string) (ProviderConfig, error) {
 		if !contains(providerKeys, key) {
 			return ProviderConfig{}, fmt.Errorf("config: unknown key %q", path+"."+key)
 		}
-		if val.Kind != yaml.ScalarNode || isNull(val) {
+		if key != "headers" && (val.Kind != yaml.ScalarNode || isNull(val)) {
 			return ProviderConfig{}, fmt.Errorf("config: invalid %s.%s", path, key)
 		}
 		switch key {
