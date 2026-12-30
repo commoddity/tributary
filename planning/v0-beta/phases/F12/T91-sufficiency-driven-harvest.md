@@ -80,7 +80,9 @@ only reports another author's view of that group.
 | S | Subject | SHA |
 | --- | --- | --- |
 | 1 | V0B F12 T91 S1 Record the sufficiency-driven harvest execution plan. | 5a56550c |
-| 2 | V0B F12 T91 S2 Record a sufficiency judgment from the harvest read stage. | — |
+| 2 | V0B F12 T91 S2 Record a sufficiency judgment from the harvest read stage. | c2fc8150 |
+| 3 | V0B F12 T91 S3 Prove review gap rounds carry gaps into a targeted harvest. | — |
+| 4 | V0B F12 T91 S4 Mark thin sub-questions for the report writer. | — |
 
 ### Files Modified
 

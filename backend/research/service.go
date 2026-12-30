@@ -452,6 +452,8 @@ type Service struct {
 	// so the writer can mark them in the report.
 	lastUnanswered    []string
 	lastUnansweredJob uuid.UUID
+	lastThin          []string
+	lastThinJob       uuid.UUID
 	// passageMu guards passageLedgers, the chunks each job has already
 	// previewed, so neither harvest nor writing re-emits a seen passage.
 	passageMu      sync.Mutex
@@ -831,6 +833,7 @@ func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepRes
 	deps := s.Writer
 	deps.Partial = job.SpendUSD >= job.BudgetUSD
 	deps.Unanswered = s.unansweredNames(job.ID, plan)
+	deps.Thin = s.thinNames(job.ID, plan)
 	if s.priorNotesJob != job.ID {
 		s.priorDraftNotes = nil
 		s.priorNotesJob = job.ID
@@ -1054,11 +1057,14 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 		"draft_notes": draftNotes, "rounds": job.ReviewRounds, "prompt_version": reviewVersion,
 	}
 	caps := s.reviewCaps()
+	payload["gap_round_cap"] = caps.GapRounds
 	step := StepResult{Next: Done}
+	usedRounds := job.ReviewRounds
 	switch {
 	case len(draft.Gaps) > 0 && job.ReviewRounds < caps.GapRounds && job.SpendUSD < job.BudgetUSD:
 		step = StepResult{Next: Harvesting, Reason: reasonReviewGaps}
 		s.nextGaps = draft.Gaps
+		usedRounds = job.ReviewRounds + 1
 		if len(draftNotes) > 0 {
 			s.nextDraftNotes = append(s.nextDraftNotes, draftNotes...)
 		}
@@ -1073,9 +1079,14 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 		s.noteRewrite(ctx, job, draftNotes)
 	case len(draft.Gaps)+len(draftNotes) > 0:
 		step.Reason = reasonReviewGapsUnresolved
-		payload["unresolved"] = append(append([]string{}, draft.Gaps...), draftNotes...)
-		s.noteUnresolved(ctx, job, append(append([]string{}, draft.Gaps...), draftNotes...))
+		unresolved := append(append([]string{}, draft.Gaps...), draftNotes...)
+		payload["unresolved"] = unresolved
+		s.noteUnresolved(ctx, job, unresolved)
 	}
+	if _, ok := payload["unresolved"]; !ok && len(draft.Gaps) > 0 && step.Reason != reasonReviewGaps {
+		payload["unresolved"] = draft.Gaps
+	}
+	payload["gap_rounds_used"] = usedRounds
 	s.Trace.record(ctx, s.Log, job.ID, TraceEvent{
 		Stage: string(Reviewing), Kind: "review_verdict", Payload: payload,
 	})
@@ -1248,6 +1259,7 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 		Stage: string(Harvesting), Kind: "plan",
 		Payload: map[string]any{
 			"sub_questions": plan.SubQuestions, "gaps": deps.Gaps,
+			"gap_round": job.ReviewRounds, "gap_cap": s.reviewCaps().GapRounds,
 			"scope": deps.Scope, "extra_works": deps.ExtraWorks,
 			"standing_question": deps.StandingQuestion, "candidates": harvestCandidates,
 			"max_tool_calls": s.Harvest.Config.MaxToolCalls, "concurrency": s.Harvest.Config.Concurrency,
@@ -1268,7 +1280,31 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 	}
 	s.lastUnanswered = result.Unanswered
 	s.lastUnansweredJob = job.ID
+	s.lastThin = result.Thin
+	s.lastThinJob = job.ID
 	return StepResult{Next: Writing, EvidenceDelta: result.Evidence}, nil
+}
+
+func (s *Service) thinNames(jobID uuid.UUID, plan Plan) []string {
+	if len(s.lastThin) == 0 || s.lastThinJob != jobID {
+		return nil
+	}
+	text := make(map[string]string, len(plan.SubQuestions)+len(s.lastGapText))
+	for _, sub := range plan.SubQuestions {
+		text[sub.ID] = sub.Text
+	}
+	for id, gap := range s.lastGapText {
+		text[id] = gap
+	}
+	out := make([]string, 0, len(s.lastThin))
+	for _, id := range s.lastThin {
+		if sentence, ok := text[id]; ok {
+			out = append(out, sentence)
+			continue
+		}
+		out = append(out, id)
+	}
+	return out
 }
 
 func (s *Service) unansweredNames(jobID uuid.UUID, plan Plan) []string {
