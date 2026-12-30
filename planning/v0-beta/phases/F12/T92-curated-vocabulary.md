@@ -1,6 +1,6 @@
 # T92 — Operator-curated, persistent, period-aware concept vocabulary
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F12
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T91
@@ -35,10 +35,22 @@ operator's corpus.
 | 2026-12-27 | amended | Pending | Pending | later run: invented beneficiary concept and a glossary that copied a reported view; seeding still optional and domain-agnostic | |
 | 2026-12-30 | planned | Pending | Planned | T92 execution plan written: three-table neutral vocabulary, store matching, CLI import, config toggle, planner prompt reference block | |
 | 2026-12-30 | started | Planned | InProgress | execution started on v0b-F12-T92-curated-vocabulary | |
+| 2026-12-30 | completed | InProgress | Done | three-table vocabulary schema, store matching, CLI import, config toggle and planner seeding shipped with neutral fixtures; live CLI import against the test DB returned 2 terms, 1 relation | |
+
+## Commits
+
+| S | Subject | SHA |
+| --- | --- | --- |
+| 1 | V0B F12 T92 S1 Record the curated vocabulary execution plan. | 60a13b27 |
+| 2 | V0B F12 T92 S2 Add the vocabulary schema, queries and store. | 34b8720f |
+| 3 | V0B F12 T92 S3 Add the vocabulary import CLI command. | d9bded13 |
+| 4 | V0B F12 T92 S4 Add the vocabulary config toggle and prompt reference block. | 0ee8fa72 |
+| 5 | V0B F12 T92 S5 Prove vocabulary candidates seed the planner prompt. | 59276996 |
+| 6 | V0B F12 T92 S6 Prove the vocabulary workflow end to end and close the task. | — |
 
 ## Requirements
 
-- [ ] Database schema (three tables): `vocabulary_terms` (slug unique, term, kind
+- [x] Database schema (three tables): `vocabulary_terms` (slug unique, term, kind
       `concept`|`period`|`actor`|`place`|`work`), `vocabulary_senses` (term FK with
       cascade, label, gloss, sense sentence, optional period/stage annotation,
       optional disambiguation note; unique per term+label), and
@@ -46,34 +58,34 @@ operator's corpus.
       in `backend/research/plan.go` `Relations`, to-term FK, why; unique per triple).
       Migration with down file; queries + `make sqlc`; no domain rows seeded by
       migration.
-- [ ] Store/package API to list, look up and match vocabulary entries by a
+- [x] Store/package API to list, look up and match vocabulary entries by a
       question's text (neutral matching: exact term match, token/BM25 or trigram
       over term and sense text, no hard-coded domain terms); bounded candidate
       count.
-- [ ] Operator loading path: `tributary-cli vocabulary import` from JSON/YAML/JSONL
+- [x] Operator loading path: `tributary-cli vocabulary import` from JSON/YAML/JSONL
       with validation (sense label uniqueness per term, predicate whitelist, length
       caps, idempotent upsert by slug); config toggle to enable/disable vocabulary
       seeding; disabled/empty behaves exactly as today.
-- [ ] The authoring skill and paired evaluation harness are T98 (depends on this task's loader and schema).
-- [ ] Planning integration: when the question matches vocabulary entries, the
+- [x] The authoring skill and paired evaluation harness are T98 (depends on this task's loader and schema).
+- [x] Planning integration: when the question matches vocabulary entries, the
       planner prompt receives them as optional reference material (term, senses,
       period annotations, relation hints) and may copy, split by sense or ignore
       them; seeded concepts follow the same normalization and limits as drafted
       ones (8 ideas / 6 relations, editable and removable by the reader); a
       vocabulary sense split yields two plan concepts (existing term+sense
       uniqueness).
-- [ ] The planner prompt tells the model that a matching vocabulary sense is a
+- [x] The planner prompt tells the model that a matching vocabulary sense is a
       candidate, not a finding: do not invent a beneficiary cohort the question
       names unless a vocabulary sense or the question itself supplies it, and do
       not copy a reported view into a concept gloss as if the cited work asserted
       it. With no vocabulary rows the planner behaves as today.
-- [ ] Neutral fixture only: a synthetic term with two incompatible senses reaches
+- [x] Neutral fixture only: a synthetic term with two incompatible senses reaches
       the plan prompt; the planner may emit two concepts. No domain term, author
       or work appears in the fixture, prompt or test.
-- [ ] The plan and report record that concepts came from the vocabulary or were
+- [x] The plan and report record that concepts came from the vocabulary or were
       model-drafted only where useful for editing/debugging; no reader-facing
       domain leakage beyond the plan itself.
-- [ ] Tests: migration/queries integration test (`//go:build integration`) with
+- [x] Tests: migration/queries integration test (`//go:build integration`) with
       neutral synthetic entries; store matching test; planner test proving seeded
       terms/senses/relations reach the plan prompt and normalization keeps limits;
       disabled/empty path unchanged; fixture-term scan stays green (synthetic
@@ -82,7 +94,7 @@ operator's corpus.
 ## Verification
 
 - `make verify` green; DB integration test for vocabulary; fixture-terms green.
-- [ ] A local manual or integration check: load a small neutral vocabulary, run a
+- [x] A local manual or integration check: load a small neutral vocabulary, run a
   matching question's planning step with a fake model and see the vocabulary
   candidates in the plan prompt and a sense split survive normalization.
 - Definition of done: `planning/checklists/definition-of-done.md`.
