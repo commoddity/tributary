@@ -75,6 +75,20 @@ only reports another author's view of that group.
       A named-group sub-question whose only kept quote is reported speech stays
       insufficient and may take the extra bounded turn.
 
+## Commits
+
+| S | Subject | SHA |
+| --- | --- | --- |
+| 1 | V0B F12 T91 S1 Record the sufficiency-driven harvest execution plan. | 5a56550c |
+| 2 | V0B F12 T91 S2 Record a sufficiency judgment from the harvest read stage. | — |
+
+### Files Modified
+
+- `planning/v0-beta/phases/F12/T91-sufficiency-driven-harvest.md`, `planning/v0-beta/phases/INDEX.md`
+- `backend/prompts/research_harvest.prompt`, `backend/prompts/prompts_test.go`, `backend/prompts/research_prompt_test.go`
+- `backend/research/sufficiency.go`, `backend/research/sufficiency_test.go`, `backend/research/harvest.go`
+- `backend/research/harvest_attribution_test.go`, `backend/research/harvest_quote_merge_test.go`, `backend/research/trace_harvest_test.go`
+
 ## Verification
 
 - `make verify` green; fake models and fake retriever only.

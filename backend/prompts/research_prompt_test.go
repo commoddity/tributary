@@ -50,6 +50,20 @@ func TestResearchWritePrompt_refusesReportedSpeechContradictionSides(t *testing.
 	}
 }
 
+func TestResearchHarvestPrompt_asksForASufficiencyVerdict(t *testing.T) {
+	var l Loader
+	body, err := l.Text("research_harvest.prompt")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	lower := strings.ToLower(body)
+	for _, want := range []string{`"kept"`, `"sufficient"`, `"reason"`, "another author's view", "named group"} {
+		if !strings.Contains(lower, want) && !strings.Contains(body, want) {
+			t.Errorf("the harvest read prompt does not mention %q", want)
+		}
+	}
+}
+
 func TestResearchReviewPrompt_refusesReportedSpeechAndCompatibleClaims(t *testing.T) {
 	var l Loader
 	body, err := l.Text("research_review.prompt")

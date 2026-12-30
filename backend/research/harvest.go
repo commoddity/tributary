@@ -66,6 +66,8 @@ type HarvestResult struct {
 	Evidence   int
 	Answered   []string
 	Unanswered []string
+	Thin       []string
+	Reasons    map[string]string
 }
 
 // Empty reports that the corpus yielded no usable passage for this job.
@@ -193,7 +195,11 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 			continue
 		}
 		g.Go(func() error {
-			kept, dropped, herr := harvestOne(gctx, job, plan, sub, methodBody, glossary, d, cfg)
+			prompt, perr := d.Loader.Text(harvestPromptFile)
+			if perr != nil {
+				return perr
+			}
+			kept, dropped, sufficient, reason, herr := harvestOneRead(gctx, job, plan, sub, methodBody, glossary, d, cfg, prompt)
 			if herr != nil {
 				if gctx.Err() != nil {
 					return herr
@@ -227,6 +233,13 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 			mu.Lock()
 			if kept > 0 {
 				out.Answered = append(out.Answered, sub.ID)
+				if !sufficient {
+					out.Thin = append(out.Thin, sub.ID)
+					if out.Reasons == nil {
+						out.Reasons = map[string]string{}
+					}
+					out.Reasons[sub.ID] = reason
+				}
 			} else {
 				out.Unanswered = append(out.Unanswered, sub.ID)
 			}
@@ -244,6 +257,7 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 	out.Evidence = total
 	slices.Sort(out.Answered)
 	slices.Sort(out.Unanswered)
+	slices.Sort(out.Thin)
 	if len(failed) > 0 {
 		d.logInfo("research_harvest", "outcome", "completed_with_failures", "job_id", job.ID.String(),
 			"failed", len(failed), "answered", len(out.Answered), "evidence", total)
@@ -577,6 +591,50 @@ func gapIDForReviewPass(job store.ResearchJob, i int) string {
 	return fmt.Sprintf("gap-r%d-%d", job.ReviewRounds, i+1)
 }
 
+func (d HarvestDeps) searchTurn(ctx context.Context, job store.ResearchJob, sub SubQuestion, plan Plan, query string, candidates int, scopeIDs []int64, call int) (search.SearchResponse, error) {
+	perWork := shapeFor(plan.Method).everyWorkRead && len(scopeIDs) >= perWorkSearchMin
+	req := search.SearchRequest{
+		Query: query, Limit: candidates, SkipRerank: d.SkipRerank,
+		DocumentIDs:        scopeIDs,
+		ExcludeDocumentIDs: d.ExcludeDocumentIDs,
+		ProseOnly:          true,
+		Kinds:              job.Scope.Kinds, ExcludeNews: newsExcluded(job.Scope), NewsOnly: newsOnly(job.Scope),
+		PublishedAfter: job.Scope.PublishedAfter, PublishedBefore: job.Scope.PublishedBefore,
+	}
+	if len(scopeIDs) > 0 {
+		req.MaxPerDocument = search.MaxPerDocumentUnlimited
+	}
+	d.step(job, sub, "searching", fmt.Sprintf("Searching for “%s”", clip(query, 70)), map[string]any{
+		"query": query, "turn": call + 1,
+	})
+	queryStarted := time.Now().UTC()
+	var resp search.SearchResponse
+	var err error
+	if perWork {
+		resp, err = d.searchPerWork(ctx, req)
+	} else {
+		resp, err = d.Retriever.Search(ctx, req)
+	}
+	queryFinished := time.Now().UTC()
+	if err != nil {
+		d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
+			Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: call + 1, Kind: "query",
+			Payload:   map[string]any{"query": query, "limit": candidates, "document_ids": scopeIDs, "error": err.Error()},
+			StartedAt: queryStarted, FinishedAt: queryFinished,
+		})
+		return search.SearchResponse{}, err
+	}
+	d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
+		Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: call + 1, Kind: "query",
+		Payload: map[string]any{
+			"query": query, "limit": candidates, "document_ids": scopeIDs,
+			"returned": len(resp.Hits),
+		},
+		StartedAt: queryStarted, FinishedAt: queryFinished,
+	})
+	return resp, nil
+}
+
 func roundRobin(perWork [][]search.Hit) []search.Hit {
 	out := make([]search.Hit, 0, len(perWork)*extraWorkCandidates)
 	for depth := 0; ; depth++ {
@@ -616,7 +674,16 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 	if err != nil {
 		return 0, 0, err
 	}
+	kept, dropped, _, _, err := harvestOneRead(ctx, job, plan, sub, method, glossary, d, cfg, prompt)
+	return kept, dropped, err
+}
+
+func harvestOneRead(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQuestion, method string, glossary map[string]string, d HarvestDeps, cfg HarvestConfig, prompt string) (int, int, bool, string, error) {
 	var kept, dropped int
+	sufficient, reason := false, ""
+	extraUsed := false
+	var allItems []evidenceItem
+	var allAuthors []string
 	visible := map[int64]search.Hit{}
 	searched := map[string]bool{}
 	var scopeIDs []int64
@@ -639,68 +706,32 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 
 	for call := 0; call < calls; call++ {
 		if ctx.Err() != nil {
-			return kept, dropped, nil
+			return kept, dropped, sufficient, reason, nil
 		}
 		query := queryForTurn(sub, call)
 		if call > 0 && searched[query] {
 			continue
 		}
 		searched[query] = true
-		perWork := shapeFor(plan.Method).everyWorkRead && len(scopeIDs) >= perWorkSearchMin
-		req := search.SearchRequest{
-			Query: query, Limit: candidates, SkipRerank: d.SkipRerank,
-			DocumentIDs:        scopeIDs,
-			ExcludeDocumentIDs: d.ExcludeDocumentIDs,
-			ProseOnly:          true,
-			Kinds:              job.Scope.Kinds, ExcludeNews: newsExcluded(job.Scope), NewsOnly: newsOnly(job.Scope),
-			PublishedAfter: job.Scope.PublishedAfter, PublishedBefore: job.Scope.PublishedBefore,
+		resp, searchErr := d.searchTurn(ctx, job, sub, plan, query, candidates, scopeIDs, call)
+		if searchErr != nil {
+			return kept, dropped, sufficient, reason, searchErr
 		}
-		if len(scopeIDs) > 0 {
-			req.MaxPerDocument = search.MaxPerDocumentUnlimited
-		}
-		d.step(job, sub, "searching", fmt.Sprintf("Searching for “%s”", clip(query, 70)), map[string]any{
-			"query": query, "turn": call + 1,
-		})
-		queryStarted := time.Now().UTC()
-		var resp search.SearchResponse
-		var gerr error
-		if perWork {
-			resp, gerr = d.searchPerWork(ctx, req)
-		} else {
-			resp, gerr = d.Retriever.Search(ctx, req)
-		}
-		queryFinished := time.Now().UTC()
-		if gerr != nil {
-			d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
-				Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: call + 1, Kind: "query",
-				Payload:   map[string]any{"query": query, "limit": candidates, "document_ids": scopeIDs, "error": gerr.Error()},
-				StartedAt: queryStarted, FinishedAt: queryFinished,
-			})
-			return kept, dropped, gerr
-		}
-		d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
-			Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: call + 1, Kind: "query",
-			Payload: map[string]any{
-				"query": query, "limit": candidates, "document_ids": scopeIDs,
-				"returned": len(resp.Hits),
-			},
-			StartedAt: queryStarted, FinishedAt: queryFinished,
-		})
 		extra := d.selectedWorkHits(ctx, job, query, extraWorks, resp.Hits)
 		resp.Hits = interleavedHits(resp.Hits, extra)
 		if len(extraWorks) > 0 {
 			recordExtraWorksTrace(ctx, d.Trace, d.Log, job, sub, call+1, query, extraWorks, extra)
 		}
 		if len(resp.Hits) == 0 && len(scopeIDs) > 0 && !strictScope {
-			resp, gerr = d.Retriever.Search(ctx, search.SearchRequest{
+			resp, searchErr = d.Retriever.Search(ctx, search.SearchRequest{
 				Query: query, Limit: candidates, SkipRerank: d.SkipRerank,
 				ProseOnly:          true,
 				ExcludeDocumentIDs: d.ExcludeDocumentIDs,
 				Kinds:              job.Scope.Kinds, ExcludeNews: newsExcluded(job.Scope), NewsOnly: newsOnly(job.Scope),
 				PublishedAfter: job.Scope.PublishedAfter, PublishedBefore: job.Scope.PublishedBefore,
 			})
-			if gerr != nil {
-				return kept, dropped, gerr
+			if searchErr != nil {
+				return kept, dropped, sufficient, reason, searchErr
 			}
 		}
 		if len(resp.Hits) == 0 {
@@ -741,7 +772,7 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 				Payload:   map[string]any{"prompt": shortlist, "error": gerr.Error()},
 				StartedAt: shortlistStarted, FinishedAt: time.Now().UTC(),
 			})
-			return kept, dropped, gerr
+			return kept, dropped, sufficient, reason, gerr
 		}
 		if choice.FinishReason == "length" && strings.TrimSpace(choice.Text) == "" {
 			d.logInfo("research_harvest", "outcome", "shortlist_retry", "job_id", job.ID.String(),
@@ -763,7 +794,7 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 					Payload:   map[string]any{"prompt": shortlist, "retry": true, "error": gerr.Error()},
 					StartedAt: shortlistStarted, FinishedAt: time.Now().UTC(),
 				})
-				return kept, dropped, gerr
+				return kept, dropped, sufficient, reason, gerr
 			}
 		}
 		if choice.FinishReason == "length" && strings.TrimSpace(choice.Text) == "" {
@@ -781,11 +812,24 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 				StartedAt: shortlistStarted, FinishedAt: time.Now().UTC(),
 			})
 			if len(fallback) > 0 {
-				readKept, readDropped, readErr := readAndStore(ctx, d, prompt, job, sub, method, glossary, fallback, call+1)
+				readKept, readDropped, verdict, readErr := readAndStore(ctx, d, prompt, job, sub, method, glossary, fallback, call+1)
 				kept += readKept
 				dropped += readDropped
 				if readErr != nil {
-					return kept, dropped, readErr
+					return kept, dropped, sufficient, reason, readErr
+				}
+				if readKept > 0 {
+					allItems = append(allItems, verdict.items...)
+					allAuthors = append(allAuthors, verdict.authors...)
+					sufficient, reason = sufficiencyFor(sub, allItems, kept, verdict.modelSufficient, allAuthors)
+				}
+				if readKept > 0 && !sufficient && !extraUsed && call+1 < calls {
+					extraUsed = true
+					sufficient, reason = false, ""
+					continue
+				}
+				if readKept > 0 && sufficient {
+					return kept, dropped, true, "", nil
 				}
 			}
 			continue
@@ -822,14 +866,25 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 			continue
 		}
 
-		readKept, droppedNow, readErr := readAndStore(ctx, d, prompt, job, sub, method, glossary, wanted, call+1)
+		readKept, droppedNow, verdict, readErr := readAndStore(ctx, d, prompt, job, sub, method, glossary, wanted, call+1)
 		kept += readKept
 		dropped += droppedNow
 		if readErr != nil {
-			return kept, dropped, readErr
+			return kept, dropped, false, "", readErr
 		}
+		if readKept > 0 {
+			allItems = append(allItems, verdict.items...)
+			allAuthors = append(allAuthors, verdict.authors...)
+			sufficient, reason = sufficiencyFor(sub, allItems, kept, verdict.modelSufficient, allAuthors)
+		}
+		if readKept > 0 && !sufficient && !extraUsed && call+1 < calls {
+			extraUsed = true
+			sufficient, reason = false, ""
+			continue
+		}
+		break
 	}
-	return kept, dropped, nil
+	return kept, dropped, sufficient, reason, nil
 }
 
 func coverEveryWork(chosen, shown []search.Hit) []search.Hit {
@@ -854,9 +909,9 @@ func coverEveryWork(chosen, shown []search.Hit) []search.Hit {
 	return out
 }
 
-func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.ResearchJob, sub SubQuestion, method string, glossary map[string]string, chosen []search.Hit, turn int) (int, int, error) {
+func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.ResearchJob, sub SubQuestion, method string, glossary map[string]string, chosen []search.Hit, turn int) (int, int, readVerdict, error) {
 	if len(chosen) == 0 {
-		return 0, 0, nil
+		return 0, 0, readVerdict{}, nil
 	}
 	texts := d.expandChunkTexts(ctx, chosen)
 	expandedChars, expandedTokens := expandedSize(texts)
@@ -884,7 +939,7 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 			Payload:   map[string]any{"prompt": prompt, "chosen": traceHits(chosen), "error": err.Error(), "expanded_chars": expandedChars, "expanded_tokens": expandedTokens},
 			StartedAt: readStarted, FinishedAt: time.Now().UTC(),
 		})
-		return 0, 0, err
+		return 0, 0, readVerdict{}, err
 	}
 	if answer.FinishReason == "length" && strings.TrimSpace(answer.Text) == "" {
 		d.logInfo("research_harvest", "outcome", "read_truncated", "job_id", job.ID.String(),
@@ -903,7 +958,7 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 				Payload:   map[string]any{"prompt": prompt, "chosen": traceHits(chosen), "retry": true, "error": err.Error(), "expanded_chars": expandedChars, "expanded_tokens": expandedTokens},
 				StartedAt: readStarted, FinishedAt: time.Now().UTC(),
 			})
-			return 0, 0, err
+			return 0, 0, readVerdict{}, err
 		}
 		if strings.TrimSpace(answer.Text) == "" {
 			d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
@@ -916,10 +971,10 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 				},
 				StartedAt: readStarted, FinishedAt: time.Now().UTC(),
 			})
-			return 0, 0, fmt.Errorf("research: the evidence answer was cut off at the output budget; raise it")
+			return 0, 0, readVerdict{}, fmt.Errorf("research: the evidence answer was cut off at the output budget; raise it")
 		}
 	}
-	items, perr := parseEvidence(answer.Text)
+	items, sufficient, _, perr := parseReadAnswer(answer.Text)
 	d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
 		Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: turn, Kind: "read",
 		Payload: map[string]any{
@@ -930,9 +985,11 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 		StartedAt: readStarted, FinishedAt: time.Now().UTC(),
 	})
 	if perr != nil {
-		return 0, 1, nil
+		return 0, 1, readVerdict{}, nil
 	}
 	kept, dropped := 0, 0
+	var keptItems []evidenceItem
+	var authors []string
 	for _, item := range items {
 		owner, ok := attributeQuote(chosen, texts, item)
 		if !ok {
@@ -940,11 +997,37 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 			continue
 		}
 		if err := d.saveKeptEvidence(ctx, job.ID, sub.ID, owner, texts); err != nil {
-			return kept, dropped, err
+			return kept, dropped, readVerdict{}, err
 		}
+		keptItems = append(keptItems, evidenceItem{ChunkID: owner.chunkID, Quote: item.Quote, Note: item.Note})
+		authors = append(authors, owner.hit.Authors...)
+		authors = append(authors, owner.hit.ReproducedAuthors...)
 		kept++
 	}
-	return kept, dropped, nil
+	sufficientNow, finalReason := sufficiencyFor(sub, keptItems, kept, sufficient, authors)
+	d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
+		Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: turn, Kind: "sufficiency",
+		Payload: map[string]any{
+			"kept": kept, "sufficient": sufficientNow, "reason": finalReason,
+			"model_sufficient": sufficient != nil && *sufficient,
+		},
+	})
+	d.step(job, sub, "sufficiency", sufficiencyStatus(sufficientNow, kept, finalReason), map[string]any{
+		"kept": kept, "sufficient": sufficientNow, "reason": finalReason,
+	})
+	d.logInfo("research_harvest", "outcome", "sufficiency", "job_id", job.ID.String(),
+		"sub_question", sub.ID, "turn", turn, "kept", kept, "sufficient", sufficientNow, "reason", finalReason)
+	return kept, dropped, readVerdict{items: keptItems, authors: authors, modelSufficient: sufficient}, nil
+}
+
+func sufficiencyStatus(sufficient bool, kept int, reason string) string {
+	if sufficient {
+		return fmt.Sprintf("Evidence is sufficient (%d quotes)", kept)
+	}
+	if reason == "" {
+		return fmt.Sprintf("Evidence is thin (%d quotes)", kept)
+	}
+	return fmt.Sprintf("Evidence is insufficient: %s (%d quotes)", reason, kept)
 }
 
 type attributed struct {
@@ -952,6 +1035,12 @@ type attributed struct {
 	chunkID int64
 	quote   string
 	note    string
+}
+
+type readVerdict struct {
+	items           []evidenceItem
+	authors         []string
+	modelSufficient *bool
 }
 
 func attributeQuote(chosen []search.Hit, texts map[int64]string, item evidenceItem) (attributed, bool) {
@@ -1434,25 +1523,6 @@ func numberEnded(body string, offset int64) bool {
 
 // maxReadPerTurn bounds stage two, so one turn cannot send a whole book.
 const maxReadPerTurn = 4
-
-func parseEvidence(raw string) ([]evidenceItem, error) {
-	start := strings.Index(raw, "[")
-	end := strings.LastIndex(raw, "]")
-	if start < 0 || end <= start {
-		return nil, errors.New("research: no evidence array")
-	}
-	var items []evidenceItem
-	if err := json.Unmarshal([]byte(raw[start:end+1]), &items); err != nil {
-		return nil, err
-	}
-	out := items[:0]
-	for _, item := range items {
-		if item.ChunkID > 0 && strings.TrimSpace(item.Quote) != "" {
-			out = append(out, item)
-		}
-	}
-	return out, nil
-}
 
 type evidenceItem struct {
 	ChunkID int64  `json:"chunk_id"`
