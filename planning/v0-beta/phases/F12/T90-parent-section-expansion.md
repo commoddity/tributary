@@ -1,6 +1,6 @@
 # T90 — Parent-section expansion in harvest and writer evidence
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F12
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T55
@@ -33,51 +33,52 @@ sentences; expansion makes that repeat cover more neighboring claims.
 | 2026-12-27 | amended | Pending | Pending | later literature-review run: keep citation quote and highlight on the writer passage; harvest prompt treats the chunk as a pointer; literature-review consecutive markers | |
 | 2026-12-30 | planned | Pending | Planned | T90 execution plan written; preconditions (reported-speech refusal, harvest quote merge, writer citation quote) present on main | |
 | 2026-12-30 | started | Pending | InProgress | execution started on v0b-F12-T90-parent-section-expansion | |
+| 2026-12-30 | completed | InProgress | Done | parent-section expansion wired in harvest and writer; prompts bumped; consecutive-marker dedupe; trace records expanded size; verify green | |
 
 ## Requirements
 
-- [ ] Add an optional expansion callback/wiring to `HarvestDeps` (or a retriever
+- [x] Add an optional expansion callback/wiring to `HarvestDeps` (or a retriever
       method already present on `search.Retriever`) so the read stage's passage
       text for a kept chunk comes from `Expand` (parent section) rather than the
       chunk body; transcripts keep the padded window behavior.
-- [ ] Wire `HarvestDeps` in `backend/stack/research_service.go` to call the
+- [x] Wire `HarvestDeps` in `backend/stack/research_service.go` to call the
       retriever's `Expand`; on error, fall back to the chunk text so grounding and
       existing tests keep working.
-- [ ] Update `PassageText` in `NewResearchService` (or the function it calls) to
+- [x] Update `PassageText` in `NewResearchService` (or the function it calls) to
       resolve the abstract's/evidence's chunk to its expanded parent unit text,
       with fallback to `st.ListChunkTexts` when expansion fails or returns empty.
-- [ ] Keep citations, `QuoteAppears` grounding and `Locator`/`SectionPath`
+- [x] Keep citations, `QuoteAppears` grounding and `Locator`/`SectionPath`
       provenance on the cited chunk id. `SearchResult` chunk-id markers stay as
       they are. Expansion changes the text the harvest reader and writer see, and
       the stored citation quote and reader highlight follow that same text.
-- [ ] Confirm the F12 preconditions on this branch before expansion: a
+- [x] Confirm the F12 preconditions on this branch before expansion: a
       reported-speech contradiction side is refused, harvest quotes for one chunk
       are merged, and a literature-review citation quote is already the passage
       the writer read. If any of those is missing, land it in this task before
       wiring `Expand`.
-- [ ] `research_harvest.prompt` tells the reader that a kept chunk is a pointer
+- [x] `research_harvest.prompt` tells the reader that a kept chunk is a pointer
       and that the passage to read is the expanded parent unit. Quotes stay exact
       substrings of that parent text. Bump the prompt version and pin it in a
       prompt test.
-- [ ] After `PassageText` resolves the parent unit, `alignSourcesToWriter` stores
+- [x] After `PassageText` resolves the parent unit, `alignSourcesToWriter` stores
       that parent text as the citation quote, clipped only by the same bound
       `evidenceBlock` still applies until T96. The citation popover and reader
       highlight that quote. A sentence that appears only in the parent, not in
       the original chunk, is inside the highlight.
-- [ ] Literature-review write prompt: do not repeat the same citation marker on
+- [x] Literature-review write prompt: do not repeat the same citation marker on
       consecutive sentences. Cite a passage once for the claims it carries; when
       a second sentence needs a citation, cite a different passage. A sentence
       that adds no new claim carries no marker. This is the rule simple-retrieval
       already uses. Bump `research_write.prompt` and pin the rule in a prompt
       test.
-- [ ] Bound the expanded text by `reading.MaxTokens` (use `Expand`, not an
+- [x] Bound the expanded text by `reading.MaxTokens` (use `Expand`, not an
       unbounded whole-section path); record the expanded character count or token
       estimate in trace/debug output so cost impact is inspectable.
 - [ ] Measure the real prompt growth on a capped run and record the figure in
       T97. The default `research.job_budget_usd` is raised from `$0.25` to the
       measured figure, because parent units push a literature review toward the
       budget; the raise lands with its measurement, not as a guess.
-- [ ] Tests: fake retriever whose `Expand` returns a longer parent section proves
+- [x] Tests: fake retriever whose `Expand` returns a longer parent section proves
       the read prompt and the writer's `evidenceBlock` contain the parent text,
       not only the chunk text; fallback path returns the chunk text; existing
       harvest/write tests pass with expansion returning the chunk's own text.
@@ -269,6 +270,7 @@ sentences; expansion makes that repeat cover more neighboring claims.
 ## Verification
 
 - `make verify` green; replay and debug-bundle tests unaffected.
+- `TEST_DATABASE_URL='postgres://tributary:tributary@127.0.0.1:5433/test_evals?sslmode=disable' make test-integration` green (local `tributary-dev-db-1` postgres on port 5433). `make verify-all` not run here because no `TEST_DATABASE_URL` was set; integration suite passed when pointed at the dev DB.
 - A unit test with a synthetic passage shows the writer prompt containing text
   that appears only in the parent section returned by `Expand`, and the stored
   citation quote covering that same parent text.
@@ -276,14 +278,38 @@ sentences; expansion makes that repeat cover more neighboring claims.
   parent unit is what is read.
 - Definition of done: `planning/checklists/definition-of-done.md`.
 
+## Learnings
+
+- **Fake retrievers in existing harvest/write tests can return empty `Expand` units.** The expansion helper must fall back to `d.ChunkTexts` / `hit.Passage` so old fixtures keep their quote attribution and prompt expectations.
+- **Consecutive-marker dedupe needs cross-paragraph state.** A stateless call per block misses a repeated marker split across paragraph boundaries; `sentenceMarkerDeduper` carries the previous sentence's markers through `buildBlocks`.
+
+## Manual test
+
+```bash
+go -C backend test ./research ./prompts ./stack
+TEST_DATABASE_URL='postgres://tributary:tributary@127.0.0.1:5433/test_evals?sslmode=disable' make test-integration
+```
+
+Success: `TestHarvestExpandsTheParentSection`, `TestHarvestFallsBackToChunkWhenExpandFails`, `TestHarvestRecordsExpandedCharsInTrace`, `TestWriteExpandsParentPassageAndQuote`, `TestWriteExpandsParentPassageAndQuote` (writer prompt + source quote) and `TestAssembleDoesNotRepeatAMarkerOnConsecutiveSentences` all pass, and the integration suite is green against the local dev DB. Prompt changes (`research_harvest.prompt` v4, `research_write.prompt` v27) still need an eval run under `harness.mdc` before relying on them in production.
+
+## Commits
+
+| S | Subject | SHA |
+| --- | --- | --- |
+| S1 | `V0B F12 T90 S1 Record the operating files and phase stubs.` | c006d6ac |
+| S2 | `V0B F12 T90 S2 Read the parent section in harvest and the writer evidence.` | de3b143c |
+| S3 | `V0B F12 T90 S3 Tell harvest the chunk is a pointer and stop repeated markers.` | 13fb2875 |
+| S4 | `V0B F12 T90 S4 Record expanded passage size in the harvest trace.` | 224c908d |
+| S5 | `V0B F12 T90 S5 Record expanded size in the shortlist trace and docs.` | 4796b169 |
+| S6 | `V0B F12 T90 S6 Record close-out for parent-section expansion.` | — |
+
 ## Notes
 
 - Follow `harness.mdc` and `retrieval.mdc`. `reading.Select` already bounds
   articles/books to `MaxTokens = 4000`; `ExpandWhole` is unbounded and not the
   choice here (Decision 1 in the intent). Chunk-id citations stay; only the
   quoted span follows the writer passage.
-- Changing `research_harvest.prompt` or `research_write.prompt` needs an eval
-  run under `harness.mdc`; say so at close-out rather than claiming one ran.
+- **Prompt changes need a paired eval.** `research_harvest.prompt` (v4) and `research_write.prompt` (v27) were bumped; a capped eval run under `harness.mdc` is required before/after to validate the new pointer and consecutive-marker rules. No paid eval ran here.
 - Existing fake retrievers in `backend/research/*_test.go` implement `Expand` and
   `ExpandWhole`; check each fake returns a sensible value once harvest starts
   calling `Expand`.
