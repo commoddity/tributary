@@ -853,3 +853,31 @@ func TestTriggerTermsHaveNoEnvironmentChannel(t *testing.T) {
 		t.Fatal("a non-secret trigger list must have no environment channel")
 	}
 }
+
+func TestResearchVocabularyToggleDefaultsFalseAndParses(t *testing.T) {
+	write := func(t *testing.T, body string) string {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), "tributary.yaml")
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	cfg, err := Load(write(t, ""))
+	if err != nil {
+		t.Fatalf("Load default: %v", err)
+	}
+	if cfg.ResearchVocabulary {
+		t.Fatal("research.vocabulary should default false")
+	}
+	cfg, err = Load(write(t, "research:\n  vocabulary: true\n"))
+	if err != nil {
+		t.Fatalf("Load true: %v", err)
+	}
+	if !cfg.ResearchVocabulary {
+		t.Fatal("research.vocabulary true not parsed")
+	}
+	if _, err := Load(write(t, "research:\n  vocabulary: nope\n")); err == nil {
+		t.Fatal("invalid research.vocabulary should fail")
+	}
+}

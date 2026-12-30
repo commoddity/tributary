@@ -26,7 +26,7 @@ const (
 	maxVocabularyTermRunes     = 120
 	maxVocabularyLabelRunes    = 160
 	maxVocabularyGlossRunes    = 200
-	maxVocabularySenseRunes    = 1200
+	maxVocabularySenseRunes    = 1_200
 	maxVocabularyPeriodRunes   = 300
 	maxVocabularyDisambigRunes = 400
 	maxVocabularyWhyRunes      = 400

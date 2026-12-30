@@ -126,6 +126,7 @@ type Config struct {
 	// ResearchTriggerTerms are the operator's likely-refusal terms. A question
 	// carrying one starts on the refusal hop instead of spending a refused call.
 	ResearchTriggerTerms []string
+	ResearchVocabulary   bool
 
 	WebAuth WebAuthConfig
 
@@ -157,7 +158,7 @@ var allowed = map[string][]string{
 	},
 	"reading":  {"transcript_pad"},
 	"chat":     {"context_budget_tokens", "min_passages"},
-	"research": {"method_dirs", "job_budget_usd", "lease_ttl", "gap_round_cap", "rewrite_round_cap", "rerank", "temperature", "writer_thinking", "reviewer_thinking", "trigger_terms"},
+	"research": {"method_dirs", "job_budget_usd", "lease_ttl", "gap_round_cap", "rewrite_round_cap", "rerank", "temperature", "writer_thinking", "reviewer_thinking", "trigger_terms", "vocabulary"},
 	"links":    {"deny_hosts"},
 	"display":  {"full_text", "quote_words"},
 	"rerank":   {"provider", "model", "base_url", "timeout", "max_doc_tokens", "max_query_tokens", "instruction"},
@@ -221,6 +222,7 @@ var defaults = map[string]string{
 	"research.writer_thinking":     "on",
 	"research.reviewer_thinking":   "on",
 	"research.trigger_terms":       "",
+	"research.vocabulary":          "false",
 	"reading.transcript_pad":       "120s",
 	"links.deny_hosts":             "",
 	"display.full_text":            string(policy.QuotesOnly),
@@ -824,6 +826,11 @@ func loadResearch(cfg *Config, values map[string]string) error {
 	cfg.ResearchWriterThinking = writerThinking
 	cfg.ResearchReviewerThinking = reviewerThinking
 	cfg.ResearchTriggerTerms = triggerTerms(values["research.trigger_terms"])
+	vocabulary, err := strconv.ParseBool(values["research.vocabulary"])
+	if err != nil {
+		return fmt.Errorf("config: invalid research.vocabulary")
+	}
+	cfg.ResearchVocabulary = vocabulary
 	return nil
 }
 

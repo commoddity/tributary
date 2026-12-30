@@ -56,6 +56,7 @@ research:
   temperature: ""
   writer_thinking: "on"
   reviewer_thinking: "on"
+  vocabulary: false
 reading:
   transcript_pad: 120s
 links:

@@ -22,6 +22,10 @@ import (
 	"github.com/commoddity/tributary/backend/usage"
 )
 
+type VocabularyMatcher interface {
+	MatchVocabulary(ctx context.Context, question string, limit int) ([]store.VocabularyCandidate, error)
+}
+
 // titleResolver turns a titled work into the document the corpus holds.
 type titleResolver interface {
 	ResolveDocumentTitles(ctx context.Context, titles []string) (map[string]store.DocumentTitle, error)
@@ -440,8 +444,10 @@ type Service struct {
 	ReviewCaps *ReviewCaps
 	// TriggerTerms are the operator's likely-refusal terms. A question carrying
 	// one starts on the refusal hop instead of spending a refused call.
-	TriggerTerms []string
-	once         sync.Once
+	TriggerTerms      []string
+	Vocabulary        VocabularyMatcher
+	VocabularyEnabled bool
+	once              sync.Once
 	// nextGaps carries a self-review's gaps into the next harvest.
 	nextGaps        []string
 	lastGapText     map[string]string
@@ -1329,6 +1335,27 @@ func (s *Service) unansweredNames(jobID uuid.UUID, plan Plan) []string {
 	return out
 }
 
+func (s *Service) vocabularyCandidates(ctx context.Context, job store.ResearchJob) []store.VocabularyCandidate {
+	if !s.VocabularyEnabled || s.Vocabulary == nil {
+		return nil
+	}
+	candidates, err := s.Vocabulary.MatchVocabulary(ctx, job.Question, store.DefaultVocabularyMatchLimit)
+	if err != nil {
+		if s.Log != nil {
+			s.Log.Warn("research_vocabulary", "outcome", "failed", "job_id", job.ID.String())
+		}
+		return nil
+	}
+	if len(candidates) > 0 {
+		terms := make([]string, 0, len(candidates))
+		for _, c := range candidates {
+			terms = append(terms, c.Slug)
+		}
+		s.Trace.record(ctx, s.Log, job.ID, TraceEvent{Stage: string(Planning), Kind: "vocabulary", Payload: map[string]any{"candidates": terms}})
+	}
+	return candidates
+}
+
 func (s *Service) planStep(ctx context.Context, job store.ResearchJob) (StepResult, error) {
 	if job.Method == simpleRetrievalMethod {
 		return s.simpleRetrievalStep(ctx, job)
@@ -1345,9 +1372,10 @@ func (s *Service) planStep(ctx context.Context, job store.ResearchJob) (StepResu
 			facets = got
 		}
 	}
+	vocabulary := s.vocabularyCandidates(ctx, job)
 	plan, err := DraftPlanScoped(ctx, s.Trace.traced(ctx, s.Log, job.ID, TraceEvent{Stage: string(Planning), Kind: "plan"}, s.Model),
 		s.Loader, facets, job.Question, job.Method, s.MethodNames, job.FocusWorks, s.parentReport(ctx, job), job.Scope,
-		s.sectionsOf(job.Method))
+		s.sectionsOf(job.Method), vocabulary)
 	if err != nil {
 		s.Trace.record(ctx, s.Log, job.ID, TraceEvent{
 			Stage: string(Planning), Kind: "plan_rejected", Payload: map[string]any{"error": err.Error()},
