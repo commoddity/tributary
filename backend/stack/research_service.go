@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -69,6 +70,11 @@ func NewResearchService(cfg config.Config, st *store.Store, retriever search.Ret
 		WriterNoThinking:   cfg.ResearchWriterThinking == "off",
 		ReviewerNoThinking: cfg.ResearchReviewerThinking == "off",
 		PassageText: func(ctx context.Context, chunkID int64) (string, bool) {
+			if retriever != nil {
+				if unit, err := retriever.Expand(ctx, chunkID); err == nil && strings.TrimSpace(unit.Text) != "" {
+					return unit.Text, true
+				}
+			}
 			texts, err := st.ListChunkTexts(ctx, []int64{chunkID})
 			if err != nil || len(texts) == 0 {
 				return "", false

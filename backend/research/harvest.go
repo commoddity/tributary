@@ -97,8 +97,9 @@ type HarvestDeps struct {
 	// ChunkTexts is read so a quote can be attributed to the chunk that holds it. Nil
 	// leaves a joined hit's quote dropped rather than blamed on its first chunk.
 	ChunkTexts func(ctx context.Context, ids []int64) (map[int64]string, error)
-	Trace      TraceFunc
-	Ledger     *passageLedger
+	// Trace receives step events. Nil records nothing.
+	Trace  TraceFunc
+	Ledger *passageLedger
 }
 
 // TargetedHarvest runs only the gaps a self-review listed. It reuses the
@@ -369,7 +370,7 @@ func (l *passageLedger) next(texts map[int64]string, max int) []map[string]any {
 }
 
 func (d HarvestDeps) previewShortlist(ctx context.Context, job store.ResearchJob, sub SubQuestion, hits []search.Hit, query string) map[int64]string {
-	texts := d.chunkTexts(ctx, hits)
+	texts := d.expandChunkTexts(ctx, hits)
 	extra := map[string]any{"found": len(hits), "query": query}
 	if previews := d.Ledger.offer(hits, texts, maxReadingPassages); len(previews) > 0 {
 		extra["passages"] = previews
@@ -853,7 +854,7 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 	if len(chosen) == 0 {
 		return 0, 0, nil
 	}
-	texts := d.chunkTexts(ctx, chosen)
+	texts := d.expandChunkTexts(ctx, chosen)
 	readExtra := map[string]any{
 		"reading": len(chosen), "works": titlesOf(chosen),
 	}
@@ -959,7 +960,7 @@ func attributeQuote(chosen []search.Hit, texts map[int64]string, item evidenceIt
 		return attributed{}, false
 	}
 	if len(ids) == 1 {
-		if !quoteIn(item.Quote, owner.Passage) {
+		if !quoteIn(item.Quote, owner.Passage) && !quoteIn(item.Quote, texts[ids[0]]) {
 			return attributed{}, false
 		}
 		return attributed{hit: owner, chunkID: ids[0], quote: item.Quote, note: item.Note}, true
@@ -976,24 +977,37 @@ func attributeQuote(chosen []search.Hit, texts map[int64]string, item evidenceIt
 	return attributed{}, false
 }
 
-func (d HarvestDeps) chunkTexts(ctx context.Context, chosen []search.Hit) map[int64]string {
+func (d HarvestDeps) expandChunkTexts(ctx context.Context, chosen []search.Hit) map[int64]string {
 	out := map[int64]string{}
-	if d.ChunkTexts == nil {
+	if d.ChunkTexts != nil {
+		ids := make([]int64, 0, len(chosen))
+		for _, hit := range chosen {
+			ids = append(ids, hit.ChunkIDs...)
+		}
+		if len(ids) > 0 {
+			texts, err := d.ChunkTexts(ctx, ids)
+			if err != nil {
+				d.logInfo("research_harvest", "outcome", "chunk_texts_failed", "error", err.Error())
+			} else {
+				for id, text := range texts {
+					out[id] = text
+				}
+			}
+		}
+	}
+	if d.Retriever == nil {
 		return out
 	}
-	ids := make([]int64, 0, len(chosen))
 	for _, hit := range chosen {
-		ids = append(ids, hit.ChunkIDs...)
+		for _, id := range hit.ChunkIDs {
+			unit, err := d.Retriever.Expand(ctx, id)
+			if err != nil || strings.TrimSpace(unit.Text) == "" {
+				continue
+			}
+			out[id] = unit.Text
+		}
 	}
-	if len(ids) == 0 {
-		return out
-	}
-	texts, err := d.ChunkTexts(ctx, ids)
-	if err != nil {
-		d.logInfo("research_harvest", "outcome", "chunk_texts_failed", "error", err.Error())
-		return out
-	}
-	return texts
+	return out
 }
 
 func containsID(ids []int64, want int64) bool {
@@ -1191,14 +1205,20 @@ func readPrompt(base string, job store.ResearchJob, sub SubQuestion, method stri
 		if len(hit.ChunkIDs) == 0 {
 			continue
 		}
-		if spent+len(hit.Passage) > readBudget && shown > 0 {
+		passage := hit.Passage
+		if len(hit.ChunkIDs) == 1 {
+			if text := texts[hit.ChunkIDs[0]]; strings.TrimSpace(text) != "" {
+				passage = text
+			}
+		}
+		if spent+len(passage) > readBudget && shown > 0 {
 			continue
 		}
-		spent += len(hit.Passage)
+		spent += len(passage)
 		shown++
 		section := strings.Join(hit.SectionPath, " › ")
 		if !labelsEveryConstituent(hit, texts) {
-			writePassage(&b, hit.ChunkIDs[0], hit.Title, section, hit.Passage)
+			writePassage(&b, hit.ChunkIDs[0], hit.Title, section, passage)
 			continue
 		}
 		for _, id := range hit.ChunkIDs {
