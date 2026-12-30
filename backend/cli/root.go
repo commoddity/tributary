@@ -74,7 +74,8 @@ func NewRoot(opts RootOptions) *cobra.Command {
 	embed.GroupID = "tools"
 	erd := ctx.cmdErd()
 	erd.GroupID = "tools"
-	root.AddCommand(version, migrate, push, imp, prefix, eval, embed, erd)
+	vcb := ctx.cmdVocabulary()
+	root.AddCommand(version, migrate, push, imp, prefix, eval, embed, erd, vcb)
 
 	return root
 }
