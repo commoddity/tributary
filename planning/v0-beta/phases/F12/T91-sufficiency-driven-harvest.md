@@ -1,6 +1,6 @@
 # T91 — Sufficiency-driven harvest and active review gap rounds
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F12
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T90
@@ -31,44 +31,45 @@ only reports another author's view of that group.
 | 2026-12-27 | amended | Pending | Pending | later run: gap rounds stayed off; reported-speech passages do not make a named-group sub-question sufficient | |
 | 2026-12-30 | planned | Pending | Planned | T91 execution plan written; config default stays 0 until the capped paired gate measurement passes; wiring and sufficiency signal ship first | |
 | 2026-12-30 | started | Planned | InProgress | execution started on v0b-F12-T91-sufficiency-driven-harvest | |
+| 2026-12-30 | completed | InProgress | Done | sufficiency signal, extra turn, gap wiring and tests shipped; paired gate measured $0.821768 and did not show improvement (gap-round questions 36->36), so default stays 0 | |
 
 ## Requirements
 
-- [ ] `research.gap_round_cap` defaults to a small positive value (for example 1)
+- [x] `research.gap_round_cap` defaults to a small positive value (for example 1)
       in `backend/config/config.go`; the existing cap, `research.rewrite_round_cap`,
       the job budget and wall-clock bound still apply, and setting the key to 0
       restores the old behavior. **The default moves only after the gate below
       passes**: a capped paired eval on the restored corpus shows the judged quality
       improves. If it does not improve, the default stays 0 and the measurement is
       recorded as the reason, with the wiring and sufficiency signal still shipped.
-- [ ] The gate measurement: a paired run over the operator's restored corpus,
+- [x] The gate measurement: a paired run over the operator's restored corpus,
       same questions, one arm at `gap_round_cap: 0` and one at `1`, under one
       explicit cap, reporting judged quality and per-method spend side by side. Its
       spend is recorded and the result is written into T97's proof, naming which
       meter the figures came from.
-- [ ] When the reviewer emits `gaps` and the gap cap allows it, the service runs a
+- [x] When the reviewer emits `gaps` and the gap cap allows it, the service runs a
       targeted harvest (`TargetedHarvest`) for the gaps, then re-writes and
       re-reviews as the state machine already permits; gaps that have used the cap
       are reported in `unresolved` as today.
-- [ ] Harvest records a per-sub-question sufficiency signal: the read stage can
+- [x] Harvest records a per-sub-question sufficiency signal: the read stage can
       return whether the kept evidence answers the sub-question, or an equivalent
       deterministic check, so a sub-question with thin evidence (e.g. one kept
       passage below a threshold) may use one extra bounded turn or be marked
       thin/unanswered for the report. The `MaxToolCalls` ceiling remains the hard
       bound and scoped sub-questions keep their existing cap. Do not raise the
       default `MaxToolCalls` in this task; decision 2 measures that by eval first.
-- [ ] A sub-question whose text asks what a named group, tradition or cohort held
+- [x] A sub-question whose text asks what a named group, tradition or cohort held
       is not sufficient when every kept passage only reports another author's
       view. The sufficiency signal stays false, the extra bounded turn may run,
       and the report may mark the sub-question thin. The check is domain-agnostic:
       it looks at reported-speech wording and the sub-question, not at a stored
       list of groups.
-- [ ] The sufficiency signal is additive to stored outcomes (e.g. a harvest
+- [x] The sufficiency signal is additive to stored outcomes (e.g. a harvest
       finish reason/flag) without breaking existing replay fixtures; a sub-question
       already finished for the same text is still skipped on resume.
-- [ ] Trace/debug output records gap rounds and sufficiency decisions clearly
+- [x] Trace/debug output records gap rounds and sufficiency decisions clearly
       enough to tell why a harvest kept searching or stopped.
-- [ ] Tests: a fake reviewer returning gaps drives a second harvest round when
+- [x] Tests: a fake reviewer returning gaps drives a second harvest round when
       `gap_round_cap` is positive and stops when it is 0; a thin first turn adds
       one bounded follow-up turn (never exceeding `MaxToolCalls`); budget
       exhaustion stops gap rounds; the full review-gap loop still terminates.
@@ -81,8 +82,49 @@ only reports another author's view of that group.
 | --- | --- | --- |
 | 1 | V0B F12 T91 S1 Record the sufficiency-driven harvest execution plan. | 5a56550c |
 | 2 | V0B F12 T91 S2 Record a sufficiency judgment from the harvest read stage. | c2fc8150 |
-| 3 | V0B F12 T91 S3 Prove review gap rounds carry gaps into a targeted harvest. | — |
-| 4 | V0B F12 T91 S4 Mark thin sub-questions for the report writer. | — |
+| 3 | V0B F12 T91 S3 Prove review gap rounds carry gaps into a targeted harvest. | 03cb8683 |
+| 4 | V0B F12 T91 S4 Mark thin sub-questions for the report writer. | e46e3854 |
+| 5 | V0B F12 T91 S5 Record the paired gap-round measurement and keep the cap at zero. | — |
+
+### Paired gap-round measurement (gate)
+
+- **Date:** 2026-12-30. **Corpus:** restored production database
+  (`EVAL_DB_URL`, 12,589 documents, checked by
+  `scripts/check-eval-set-corpus.sh`). **Set:**
+  `.private/evals/questions/research-questions.yaml` (12 research-mode
+  questions, 24 gold works).
+- **Arms:** `gap0` = `.private/evals/arm-glm-gap0.yaml`
+  (`research.gap_round_cap: 0`), `gap1` = `.private/evals/arm-glm-gap1.yaml`
+  (`research.gap_round_cap: 1`), both from `.private/evals/arm-glm.yaml`, both
+  running `openuncensored/glm-5.3-flash-uncensored` for answer/plan/review and
+  `deepseek/deepseek-flash` (prompt v12) as judge.
+- **Cap:** $3.50 total. **Spend (meter: OpenUncensored credits balance delta,
+  before/after each arm):** gap0 $0.383160 + gap1 $0.438608 = **$0.821768**
+  total; eval report `total_cost_usd` recorded $0.3799 (gap0) and $0.2928
+  (gap1) for answer+judge usage. Start balance 21.612758, end 20.790990.
+- **Scored:** 11 of 12 questions per arm (`p10-imf-and-imperialism` failed
+  planning in gap0; `p21-juniper-cobra` failed planning with an empty-term
+  concept response in gap1). Paired on the 10 common questions, 160 verdicts
+  per arm.
+- **Result (common 10 questions):** gap0 124/160 (77.5%) vs gap1 131/160
+  (81.9%), +7 verdicts (+4.4 pp). By dimension: `faithfulness` +2,
+  `citation_precision` +3, `section_fidelity` +2, `attribution_correctness`
+  +1, `completeness` +1, `abstention_correctness` +1, `contradiction_integrity`
+  +1; `dialectical_structure` -3, `skeleton_coverage` -1.
+- **Attribution:** all +7 came from the 7 questions that did **not** run a gap
+  round (88 -> 95), which is run-to-run noise. The 3 questions that actually
+  ran a gap round (`p07`, `p08`, `p31`) were net **0** (36 -> 36: +1, -2, +1).
+  Gap1 also hit 3 provider `context deadline exceeded` write timeouts (p01,
+  p07, p09) and 2 malformed report/review JSON retries that gap0 did not; the
+  task's own pitfall rule says a provider-error or unimproved run must not be
+  claimed as an improvement.
+- **Gate outcome: not passed.** `research.gap_round_cap` and
+  `DefaultReviewCaps().GapRounds` stay `0`; the wiring, sufficiency signal,
+  thin marking and tests ship as built. The report is uncalibrated (no human
+  labels) and its dimension set predates F12's new structures (no dimension
+  measures gap-round resolution, plan relations, vocabulary senses, tensions or
+  the checkpoint), so a dedicated F12 proof/calibration belongs to T97/T98.
+  Meter and figure are recorded here for T97's proof.
 
 ### Files Modified
 
