@@ -176,6 +176,34 @@ func TestResearchWritePrompt_keepsAMarkerOnItsOwnClaim(t *testing.T) {
 	}
 }
 
+func TestResearchWritePrompt_doesNotRepeatAMarkerOnConsecutiveSentences(t *testing.T) {
+	var l Loader
+	body, err := l.Text("research_write.prompt")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	lower := strings.ToLower(body)
+	for _, want := range []string{"do not repeat the same citation marker on consecutive sentences", "cite a different passage", "adds no new claim carries no marker"} {
+		if !strings.Contains(lower, want) {
+			t.Errorf("the research write prompt does not mention %q", want)
+		}
+	}
+}
+
+func TestResearchHarvestPrompt_treatsTheChunkAsAPointerToTheParentSection(t *testing.T) {
+	var l Loader
+	body, err := l.Text("research_harvest.prompt")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	lower := strings.ToLower(body)
+	for _, want := range []string{"a chunk id is a pointer", "expanded parent section", "word for word"} {
+		if !strings.Contains(lower, want) {
+			t.Errorf("the research harvest prompt does not mention %q", want)
+		}
+	}
+}
+
 func TestResearchPlanPrompts_varyRelationVerbsAndGuardDirection(t *testing.T) {
 	var l Loader
 	for _, name := range []string{"research_plan.prompt", "research_plan_relations.prompt"} {

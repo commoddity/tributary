@@ -970,9 +970,10 @@ func buildBlocks(paragraphs []string, evidence [][]int64, c *citer) (blocks []re
 		if fell {
 			used++
 		}
+		text := dedupeAdjacentMarkers(placed)
 		blocks = append(blocks, report.Block{
-			Text:      placed,
-			Footnotes: footnoteOrder(placed),
+			Text:      text,
+			Footnotes: footnoteOrder(text),
 		})
 	}
 	return blocks, used
