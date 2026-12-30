@@ -38,13 +38,17 @@ fixed a reported-speech contradiction or a citation-span mismatch.
       predicate set, cap sizes, validate uniqueness, and load the result with
       `tributary-cli vocabulary import`. No domain-specific term, work, author or
       predicate list appears in the skill.
-- [ ] Default mining source: read the operator's example-question pools from
-      `research_suggestions` (all loaded methods, up to the hundreds stored per
-      fingerprint) via `GET /v1/research/suggestions` or direct SQL, and snapshot
-      them to a gitignored file keyed by the corpus fingerprint before mining so
-      the vocabulary stays reproducible when suggestions are regenerated. Private
-      eval sets may supplement the pool. No committed file names a live corpus's
-      questions or suggestions.
+- [ ] Default mining source: the operator's curated collections, when present (pulled
+      read-only into a gitignored brief: collection title/summary/description and
+      member works with summaries/keywords/type; never a tracked domain term), as
+      the primary expert prior for terms, senses, periods and relations. The
+      example-question pools in `research_suggestions` (all loaded methods, up to
+      the hundreds stored per fingerprint, via `GET /v1/research/suggestions` or
+      direct SQL) remain the coverage supplement and, when no collections exist,
+      the default source. Snapshot either source to a gitignored file keyed by the
+      corpus fingerprint before mining so the vocabulary stays reproducible when
+      suggestions are regenerated. Private eval sets may supplement it. No committed
+      file names a live corpus's questions, suggestions, collections or member works.
 - [ ] The skill produces/validates a vocabulary file format accepted by T92's CLI
       import; validator errors are actionable (missing sense label, unknown
       predicate, duplicate slug, oversized field).
@@ -52,10 +56,14 @@ fixed a reported-speech contradiction or a citation-span mismatch.
       models, vocabulary seeded vs. empty, explicit cost cap) using existing eval
       infrastructure (`tributary-cli eval run` plus `tributary-cli eval compare`)
       or a small operator script; the skill can convert selected suggestion-pool
-      rows into a private runnable eval set under a gitignored path; records
-      per-question outcomes, plan concepts/senses/relations and whether the
-      vocabulary changed them; reports "inconclusive" on small paired samples
-      rather than overclaiming.
+      rows or operator collections into a private runnable eval set under a
+      gitignored path; records per-question outcomes, plan concepts/senses/relations
+      and whether the vocabulary changed them; reports "inconclusive" on small paired
+      samples rather than overclaiming. The seed question set is curated (collection
+      framings + pool, weighted toward collections) and targets the sense-splits and
+      periods the vocabulary encodes so a paired run can detect an effect. Gold
+      documents are mapped to works that exist in the restored corpus by T98's eval
+      builder, not by a hand-edited guess.
 - [ ] Tests: skill file content checks (closed predicate set referenced, no domain
       terms), validator tests for the vocabulary file, eval-pair reporting tests
       with fake runners (paired results, inconclusive on small/overlapping
