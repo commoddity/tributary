@@ -775,7 +775,7 @@ func assemble(job store.ResearchJob, plan Plan, draft writeDraft, rows map[int64
 	}
 	fallbacks := 0
 	for _, section := range draft.Sections {
-		blocks, used := buildBlocks(section.Paragraphs, section.Evidence, c)
+		blocks, used := buildBlocks(section.Paragraphs, section.Evidence, c, &sentenceMarkerDeduper{})
 		fallbacks += used
 		if len(blocks) == 0 {
 			continue
@@ -789,7 +789,7 @@ func assemble(job store.ResearchJob, plan Plan, draft writeDraft, rows map[int64
 		})
 	}
 	if len(draft.Synthesis.Paragraphs) > 0 {
-		blocks, used := buildBlocks(draft.Synthesis.Paragraphs, draft.Synthesis.Evidence, c)
+		blocks, used := buildBlocks(draft.Synthesis.Paragraphs, draft.Synthesis.Evidence, c, &sentenceMarkerDeduper{})
 		fallbacks += used
 		rep.Synthesis = append(rep.Synthesis, blocks...)
 	}
@@ -953,7 +953,7 @@ func countBlocks(rep report.Report) int {
 // buildBlocks turns paragraphs into blocks, placing each marker after the claim
 // it supports. `used` counts paragraphs that fell back to their evidence array
 // because the prose carried no marker of its own.
-func buildBlocks(paragraphs []string, evidence [][]int64, c *citer) (blocks []report.Block, used int) {
+func buildBlocks(paragraphs []string, evidence [][]int64, c *citer, deduper *sentenceMarkerDeduper) (blocks []report.Block, used int) {
 	blocks = make([]report.Block, 0, len(paragraphs))
 	for i, text := range paragraphs {
 		if strings.TrimSpace(text) == "" {
@@ -970,7 +970,7 @@ func buildBlocks(paragraphs []string, evidence [][]int64, c *citer) (blocks []re
 		if fell {
 			used++
 		}
-		text := dedupeAdjacentMarkers(placed)
+		text := deduper.apply(placed)
 		blocks = append(blocks, report.Block{
 			Text:      text,
 			Footnotes: footnoteOrder(text),

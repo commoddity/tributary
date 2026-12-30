@@ -855,8 +855,10 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 		return 0, 0, nil
 	}
 	texts := d.expandChunkTexts(ctx, chosen)
+	expandedChars, expandedTokens := expandedSize(texts)
 	readExtra := map[string]any{
 		"reading": len(chosen), "works": titlesOf(chosen),
+		"expanded_chars": expandedChars, "expanded_tokens": expandedTokens,
 	}
 	if previews := d.Ledger.offer(chosen, texts, maxReadingPassages); len(previews) > 0 {
 		readExtra["passages"] = previews
@@ -875,7 +877,7 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 	if err != nil {
 		d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
 			Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: turn, Kind: "read",
-			Payload:   map[string]any{"prompt": prompt, "chosen": traceHits(chosen), "error": err.Error()},
+			Payload:   map[string]any{"prompt": prompt, "chosen": traceHits(chosen), "error": err.Error(), "expanded_chars": expandedChars, "expanded_tokens": expandedTokens},
 			StartedAt: readStarted, FinishedAt: time.Now().UTC(),
 		})
 		return 0, 0, err
@@ -894,7 +896,7 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 		if err != nil {
 			d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
 				Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: turn, Kind: "read",
-				Payload:   map[string]any{"prompt": prompt, "chosen": traceHits(chosen), "retry": true, "error": err.Error()},
+				Payload:   map[string]any{"prompt": prompt, "chosen": traceHits(chosen), "retry": true, "error": err.Error(), "expanded_chars": expandedChars, "expanded_tokens": expandedTokens},
 				StartedAt: readStarted, FinishedAt: time.Now().UTC(),
 			})
 			return 0, 0, err
@@ -905,7 +907,8 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 				Payload: map[string]any{
 					"prompt": prompt, "answer": answer.Text, "finish": answer.FinishReason,
 					"usage": answer.Usage, "chosen": traceHits(chosen), "retry": true,
-					"error": "the evidence answer was cut off at the output budget",
+					"error":          "the evidence answer was cut off at the output budget",
+					"expanded_chars": expandedChars, "expanded_tokens": expandedTokens,
 				},
 				StartedAt: readStarted, FinishedAt: time.Now().UTC(),
 			})
@@ -918,6 +921,7 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 		Payload: map[string]any{
 			"prompt": prompt, "answer": answer.Text, "finish": answer.FinishReason,
 			"usage": answer.Usage, "chosen": traceHits(chosen), "parse_error": perr != nil,
+			"expanded_chars": expandedChars, "expanded_tokens": expandedTokens,
 		},
 		StartedAt: readStarted, FinishedAt: time.Now().UTC(),
 	})
@@ -979,27 +983,16 @@ func attributeQuote(chosen []search.Hit, texts map[int64]string, item evidenceIt
 
 func (d HarvestDeps) expandChunkTexts(ctx context.Context, chosen []search.Hit) map[int64]string {
 	out := map[int64]string{}
-	if d.ChunkTexts != nil {
-		ids := make([]int64, 0, len(chosen))
-		for _, hit := range chosen {
-			ids = append(ids, hit.ChunkIDs...)
-		}
-		if len(ids) > 0 {
-			texts, err := d.ChunkTexts(ctx, ids)
-			if err != nil {
-				d.logInfo("research_harvest", "outcome", "chunk_texts_failed", "error", err.Error())
-			} else {
-				for id, text := range texts {
-					out[id] = text
-				}
-			}
-		}
-	}
 	if d.Retriever == nil {
-		return out
+		return d.chunkTexts(ctx, chosen)
 	}
+	seen := map[int64]bool{}
 	for _, hit := range chosen {
 		for _, id := range hit.ChunkIDs {
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
 			unit, err := d.Retriever.Expand(ctx, id)
 			if err != nil || strings.TrimSpace(unit.Text) == "" {
 				continue
@@ -1007,7 +1000,71 @@ func (d HarvestDeps) expandChunkTexts(ctx context.Context, chosen []search.Hit) 
 			out[id] = unit.Text
 		}
 	}
+	missing := make([]search.Hit, 0, len(chosen))
+	for _, hit := range chosen {
+		for _, id := range hit.ChunkIDs {
+			if _, ok := out[id]; !ok {
+				missing = append(missing, hit)
+				break
+			}
+		}
+	}
+	if len(missing) > 0 && d.ChunkTexts != nil {
+		for id, text := range d.chunkTexts(ctx, missing) {
+			if _, ok := out[id]; !ok {
+				out[id] = text
+			}
+		}
+	}
+	for _, hit := range chosen {
+		if len(hit.ChunkIDs) != 1 || strings.TrimSpace(hit.Passage) == "" {
+			continue
+		}
+		if _, ok := out[hit.ChunkIDs[0]]; !ok {
+			out[hit.ChunkIDs[0]] = hit.Passage
+		}
+	}
 	return out
+}
+
+func (d HarvestDeps) chunkTexts(ctx context.Context, chosen []search.Hit) map[int64]string {
+	out := map[int64]string{}
+	if d.ChunkTexts == nil {
+		return out
+	}
+	ids := make([]int64, 0, len(chosen))
+	seen := map[int64]bool{}
+	for _, hit := range chosen {
+		for _, id := range hit.ChunkIDs {
+			if !seen[id] {
+				seen[id] = true
+				ids = append(ids, id)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return out
+	}
+	texts, err := d.ChunkTexts(ctx, ids)
+	if err != nil {
+		d.logInfo("research_harvest", "outcome", "chunk_texts_failed", "error", err.Error())
+		return out
+	}
+	return texts
+}
+
+func expandedSize(texts map[int64]string) (int, int) {
+	chars, tokens := 0, 0
+	for _, text := range texts {
+		if strings.TrimSpace(text) == "" {
+			continue
+		}
+		chars += len(text)
+		if n, err := reading.CountTokens(text); err == nil {
+			tokens += n
+		}
+	}
+	return chars, tokens
 }
 
 func containsID(ids []int64, want int64) bool {
