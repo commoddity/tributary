@@ -371,3 +371,19 @@ func vocabularyTokens(question string) []string {
 	}
 	return out
 }
+
+// Candidates attaches each term's senses and outgoing relations, for seeding a
+// plan prompt without a database match.
+func (d VocabularyDocument) Candidates() []VocabularyCandidate {
+	out := make([]VocabularyCandidate, 0, len(d.Terms))
+	for _, t := range d.Terms {
+		c := VocabularyCandidate{Slug: t.Slug, Term: t.Term, Kind: t.Kind, Senses: t.Senses}
+		for _, r := range d.Relations {
+			if r.From == t.Slug {
+				c.Relations = append(c.Relations, r)
+			}
+		}
+		out = append(out, c)
+	}
+	return out
+}

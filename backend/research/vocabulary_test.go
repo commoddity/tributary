@@ -144,3 +144,42 @@ func TestPlanStepInjectsVocabularyOnlyWhenEnabled(t *testing.T) {
 		t.Fatal("matcher called while vocabulary disabled")
 	}
 }
+
+func TestSyntheticVocabularyEndToEndImportPlanPrompt(t *testing.T) {
+	doc := store.VocabularyDocument{
+		Terms: []store.VocabularyTerm{
+			{
+				Slug: "zephyr", Term: "Zephyr", Kind: "concept",
+				Senses: []store.VocabularySense{
+					{Label: "gentle breeze", Gloss: "mild wind", Sense: "a mild westward wind", Period: "ancient"},
+					{Label: "swift wind", Gloss: "strong gust", Sense: "a strong cold crosswind"},
+				},
+			},
+		},
+		Relations: []store.VocabularyRelation{
+			{From: "zephyr", Predicate: "mediates", To: "halcyon", Why: "the wind marks the quiet era"},
+		},
+	}
+	seededPlan := samplePlan()
+	seededPlan.Concepts = []Concept{
+		{ID: "c1", Term: "Zephyr", Kind: "concept", Sense: "a mild westward wind", Gloss: "mild wind"},
+		{ID: "c2", Term: "Zephyr", Kind: "concept", Sense: "a strong cold crosswind", Gloss: "strong gust"},
+	}
+	seededPlan.Relations = nil
+	raw, err := json.Marshal(seededPlan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake := &scriptModel{texts: []string{string(raw)}}
+	plan, err := DraftPlanScoped(context.Background(), fake, prompts.Loader{}, search.Facets{}, "What did Zephyr mean?",
+		"literature-review", []string{"literature-review"}, nil, nil, store.DefaultScope(), stageSections(), doc.Candidates())
+	if err != nil {
+		t.Fatalf("draft plan: %v", err)
+	}
+	if !strings.Contains(fake.last, "Vocabulary candidates") || !strings.Contains(fake.last, "Zephyr") || !strings.Contains(fake.last, "gentle breeze") || !strings.Contains(fake.last, "swift wind") {
+		t.Fatalf("vocabulary did not reach the prompt:\n%s", fake.last)
+	}
+	if len(plan.Concepts) != 2 {
+		t.Fatalf("sense split produced %d concepts, want 2", len(plan.Concepts))
+	}
+}
