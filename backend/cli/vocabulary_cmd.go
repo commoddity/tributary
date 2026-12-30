@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/commoddity/tributary/backend/config"
 	"github.com/commoddity/tributary/backend/database/store"
+	"github.com/commoddity/tributary/backend/evals"
 )
 
 func (r *runtime) cmdVocabulary() *cobra.Command {
@@ -23,7 +25,7 @@ func (r *runtime) cmdVocabulary() *cobra.Command {
 		GroupID: "corpus",
 	}
 	root.PersistentFlags().String("config", "", "config file")
-	root.AddCommand(r.vocabularyImport())
+	root.AddCommand(r.vocabularyImport(), r.vocabularySnapshot(), r.vocabularyEvalSet())
 	return root
 }
 
@@ -227,4 +229,175 @@ func parseVocabularyJSONL(raw []byte) (store.VocabularyDocument, error) {
 		return store.VocabularyDocument{}, err
 	}
 	return resolved, nil
+}
+
+func (r *runtime) vocabularySnapshot() *cobra.Command {
+	return &cobra.Command{
+		Use:   "snapshot",
+		Short: "Snapshot the suggestion pool for the current corpus fingerprint",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			cfgPath, _ := cmd.Flags().GetString("config")
+			out, _ := cmd.Flags().GetString("out")
+			if code := vocabularySnapshotRun(cmd.Context(), cfgPath, out, r.opts.Stdout, r.opts.Stderr); code != 0 {
+				return &ExitError{Code: code}
+			}
+			return nil
+		},
+	}
+}
+
+func (r *runtime) vocabularyEvalSet() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "eval-set",
+		Short: "Build a runnable paired-eval question set from collections and the suggestion pool",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			collections, _ := cmd.Flags().GetString("collections")
+			suggestions, _ := cmd.Flags().GetString("suggestions")
+			out, _ := cmd.Flags().GetString("out")
+			name, _ := cmd.Flags().GetString("name")
+			limit, _ := cmd.Flags().GetInt("limit")
+			if code := vocabularyEvalSetRun(collections, suggestions, out, name, limit, r.opts.Stdout, r.opts.Stderr); code != 0 {
+				return &ExitError{Code: code}
+			}
+			return nil
+		},
+	}
+	cmd.Flags().String("collections", "", "collections brief JSON")
+	cmd.Flags().String("suggestions", "", "suggestion-pool snapshot JSON")
+	cmd.Flags().String("out", "", "question set YAML to write")
+	cmd.Flags().String("name", "vocabulary-paired", "name for the set")
+	cmd.Flags().Int("limit", 20, "most questions to write")
+	return cmd
+}
+
+func vocabularySnapshotRun(ctx context.Context, configPath, out string, stdout, stderr io.Writer) int {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if strings.TrimSpace(out) == "" {
+		_, _ = fmt.Fprintln(stderr, "tributary: vocabulary snapshot needs --out")
+		return 2
+	}
+	cfg, err := config.Load(config.PathFromFlag(configPath))
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	if cfg.DatabaseURL == "" {
+		_, _ = fmt.Fprintln(stderr, "tributary: database url is not configured")
+		return 1
+	}
+	dbURL, err := preflightDatabase(ctx, cfg.DatabaseURL)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "tributary: database unavailable")
+		return 1
+	}
+	st, err := store.Open(ctx, dbURL)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "tributary: database unavailable")
+		return 1
+	}
+	defer st.Close()
+	fingerprint, err := st.CorpusFingerprint(ctx)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	methods, err := st.Suggestions(ctx, fingerprint)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	entries := make(map[string][]evals.SuggestionEntry, len(methods))
+	for method, list := range methods {
+		for _, s := range list {
+			works := make([]string, 0, len(s.Works))
+			for _, w := range s.Works {
+				if strings.TrimSpace(w.Title) != "" {
+					works = append(works, w.Title)
+				}
+			}
+			entries[method] = append(entries[method], evals.SuggestionEntry{
+				Question: s.Question, Claim: s.Claim, Works: works,
+			})
+		}
+	}
+	snap := evals.SnapshotSuggestions(fingerprint, entries)
+	body, err := json.MarshalIndent(snap, "", "  ")
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: create out dir: %v\n", err)
+		return 1
+	}
+	if err := os.WriteFile(out, body, 0o644); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: write snapshot: %v\n", err)
+		return 1
+	}
+	total := 0
+	for _, list := range methods {
+		total += len(list)
+	}
+	_, _ = fmt.Fprintf(stdout, "snapshot: %d suggestion(s), fingerprint %s\n", total, fingerprint)
+	return 0
+}
+
+func vocabularyEvalSetRun(collections, suggestions, out, name string, limit int, stdout, stderr io.Writer) int {
+	if strings.TrimSpace(out) == "" {
+		_, _ = fmt.Fprintln(stderr, "tributary: vocabulary eval-set needs --out")
+		return 2
+	}
+	var seeds []evals.SeedQuestion
+	if strings.TrimSpace(collections) != "" {
+		raw, err := os.ReadFile(collections)
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+			return 1
+		}
+		brief, err := evals.ParseCollectionsBrief(raw)
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+			return 1
+		}
+		seeds = append(seeds, evals.SeedQuestionsFromCollections(brief, limit)...)
+	}
+	if strings.TrimSpace(suggestions) != "" {
+		raw, err := os.ReadFile(suggestions)
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+			return 1
+		}
+		snap, err := evals.ParseSuggestionSnapshot(raw)
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+			return 1
+		}
+		seeds = append(seeds, evals.SeedQuestionsFromSuggestions(snap)...)
+	}
+	if len(seeds) == 0 {
+		_, _ = fmt.Fprintln(stderr, "tributary: vocabulary eval-set needs --collections or --suggestions with at least one question")
+		return 2
+	}
+	set := evals.VocabEvalSet(name, seeds, nil, limit)
+	body, err := yaml.Marshal(set)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: marshal set: %v\n", err)
+		return 1
+	}
+	if _, err := evals.Parse(body); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: the built set is not valid: %v\n", err)
+		return 1
+	}
+	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: create out dir: %v\n", err)
+		return 1
+	}
+	if err := os.WriteFile(out, body, 0o644); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: write set: %v\n", err)
+		return 1
+	}
+	_, _ = fmt.Fprintf(stdout, "set: %s (%d question(s))\n", out, len(set.Questions))
+	return 0
 }

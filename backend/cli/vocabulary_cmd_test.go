@@ -1,10 +1,13 @@
 package cli
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/commoddity/tributary/backend/database/store"
+	"github.com/commoddity/tributary/backend/evals"
 )
 
 func syntheticJSONVocabulary() []byte {
@@ -72,5 +75,38 @@ func TestParseVocabularyFileRefusesBadRelationTarget(t *testing.T) {
 	raw := []byte(`{"terms":[{"slug":"zephyr","term":"Zephyr","kind":"concept"}],"relations":[{"from":"zephyr","predicate":"mediates","to":"nope","why":"x"}]}`)
 	if _, err := parseVocabularyFile(raw); err == nil || !strings.Contains(err.Error(), "does not name a term") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestVocabularyEvalSetRunBuildsValidSetFromSyntheticCollections(t *testing.T) {
+	dir := t.TempDir()
+	brief := filepath.Join(dir, "brief.json")
+	if err := os.WriteFile(brief, []byte(`{"collections":[{"title":"Alpha Collection","slug":"alpha","summary":"a synthetic summary","items":[{"title":"First Synthetic Work"}]}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "set.yaml")
+	var stdout, stderr strings.Builder
+	if code := vocabularyEvalSetRun(brief, "", out, "paired", 5, &stdout, &stderr); code != 0 {
+		t.Fatalf("eval-set code = %d, stderr = %s", code, stderr.String())
+	}
+	raw, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "Alpha Collection") || !strings.Contains(string(raw), "judging_only: true") {
+		t.Fatalf("unexpected set:\n%s", raw)
+	}
+	if _, err := evals.Parse(raw); err != nil {
+		t.Fatalf("built set does not parse: %v", err)
+	}
+}
+
+func TestVocabularyEvalSetRunNeedsAnInputAndOut(t *testing.T) {
+	var stdout, stderr strings.Builder
+	if code := vocabularyEvalSetRun("", "", "", "", 5, &stdout, &stderr); code != 2 {
+		t.Fatalf("missing out code = %d, want 2", code)
+	}
+	if code := vocabularyEvalSetRun("", "", filepath.Join(t.TempDir(), "set.yaml"), "", 5, &stdout, &stderr); code != 2 {
+		t.Fatalf("missing input code = %d, want 2", code)
 	}
 }
