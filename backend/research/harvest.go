@@ -371,7 +371,11 @@ func (l *passageLedger) next(texts map[int64]string, max int) []map[string]any {
 
 func (d HarvestDeps) previewShortlist(ctx context.Context, job store.ResearchJob, sub SubQuestion, hits []search.Hit, query string) map[int64]string {
 	texts := d.expandChunkTexts(ctx, hits)
-	extra := map[string]any{"found": len(hits), "query": query}
+	expandedChars, expandedTokens := expandedSize(texts)
+	extra := map[string]any{
+		"found": len(hits), "query": query,
+		"expanded_chars": expandedChars, "expanded_tokens": expandedTokens,
+	}
 	if previews := d.Ledger.offer(hits, texts, maxReadingPassages); len(previews) > 0 {
 		extra["passages"] = previews
 	}
