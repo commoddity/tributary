@@ -181,6 +181,7 @@ type WriteDeps struct {
 	// Unanswered names sub-questions the harvest could not fill. They are
 	// carried into the report so a thin report says why it is thin.
 	Unanswered []string
+	Thin       []string
 	DraftNotes []string
 	Method     func(name string) (sections skills.Sections)
 	Scope      *SubQuestionScope
@@ -458,6 +459,12 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 		}
 	}
 	b.WriteString(skeletonBlock(plan, unread))
+	if len(d.Thin) > 0 {
+		b.WriteString("\n\nThe harvest marked these sub-questions as having thin evidence. Say so where the report answers them rather than treating them as settled:\n")
+		for _, thin := range d.Thin {
+			fmt.Fprintf(&b, "- %s\n", thin)
+		}
+	}
 	if len(d.DraftNotes) > 0 {
 		b.WriteString("\n\nIts own review rejected the previous draft for these reasons. Fix each one using only the evidence below:\n")
 		for _, note := range d.DraftNotes {
