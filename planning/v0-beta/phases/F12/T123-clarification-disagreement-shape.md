@@ -1,6 +1,6 @@
 # T123 — Settle the disagreement shape in the clarify prompt and docs
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F12
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T122
@@ -23,26 +23,27 @@ body as ordinary sentences. That conflict is F12 Open item 2, and it is settled 
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-28 | created | — | Pending | stub from F12 Open item 2, folded in by the F12 grilling; decision 10 rewritten by whichever shape is chosen | |
+| 2026-12-31 | completed | InProgress | Done | body disagreement shape; prompt v21; frontend stops splitting the line; docs state the measured defaults | agent |
 | 2026-12-31 | started | Planned | InProgress | T122 measured 24/28 for the section arm against 13/28 for the body arm; this task lands the budget, the unit and the body disagreement shape | agent |
 
 ## Requirements
 
-- [ ] The chosen shape is recorded by rewriting F12's decision 10 in the intent, so
+- [x] The chosen shape is recorded by rewriting F12's decision 10 in the intent, so
       the intent and the code agree rather than the intent describing the loser.
-- [ ] The clarify prompt matches the chosen shape and its version is bumped. A prompt
+- [x] The clarify prompt matches the chosen shape and its version is bumped. A prompt
       change needs the clarification eval under an explicit cost cap; T122's run is
       that eval and its result is cited rather than a new claim being made.
-- [ ] If the closing lines go, the same facts appear in the answer body as ordinary
+- [x] If the closing lines go, the same facts appear in the answer body as ordinary
       sentences, and the report's pair component is not drawn for a clarification. If
       they stay, the client pairs them into the report's `contradictions` shape and
       the existing pair rules apply unchanged: a side with no citation, or two sides
       resting on the same passages or the same work, stays prose.
-- [ ] The server-appended reduced-passage `Limit:` line stays visible until a follow-up
+- [x] The server-appended reduced-passage `Limit:` line stays visible until a follow-up
       reads every cited passage; once it does, this task states whether any remainder
       still needs a visible warning and where that statement lives.
-- [ ] The citation docs describe what a reader actually sees, and a prompt test pins
+- [x] The citation docs describe what a reader actually sees, and a prompt test pins
       the chosen shape.
-- [ ] Trace/debug records the prompt version, so a later run can be attributed to the
+- [x] Trace/debug records the prompt version, so a later run can be attributed to the
       settled shape.
 
 ## Verification
@@ -62,9 +63,9 @@ body as ordinary sentences. That conflict is F12 Open item 2, and it is settled 
 | S | Subject | SHA |
 | --- | --- | --- |
 | 1 | Record the disagreement-shape plan. | f0b6fb2b |
-| 2 | State the measured clarification defaults in the docs. | — |
-| 3 | State a disagreement in the answer body and drop the closing lines. | — |
-| 4 | Stop splitting disagreement lines from a clarification answer. | — |
+| 2 | State the measured clarification defaults in the docs. | 99693b3f |
+| 3 | State a disagreement in the answer body and drop the closing lines. | 86bd3efd |
+| 4 | Stop splitting disagreement lines from a clarification answer. | 4de73a45 |
 | 5 | Record close-out for the disagreement shape. | — |
 
 ## Execution plan (filled by /task-1-plan)
@@ -209,3 +210,67 @@ measured run rather than making a new claim.
 - Re-running the measurement with a second repetition (T122 recorded the caveat).
 - Changing the report's own contradiction component or its pair rules.
 - Any vocabulary work.
+
+## Learnings
+
+- **The measurement changed what this task was.** The plan was written for "section at
+  64k, disagreement lines maybe stay." The second run said section at 200k, and it also
+  showed the closing-line apparatus bought a component render rather than accuracy. The
+  plan was revised before implementation, which is cheaper than revising after.
+- **Removing a closing line means removing its consumer.** Dropping the prompt
+  instruction left `readDisagreementPairs`, `ContradictionPairs` in `CitedAnswer`, and
+  six tests asserting a pair that could no longer be produced. A prompt change is not
+  done until the surface that read its output is gone too.
+- **`Limit:` is the exception, and the reason is structural.** It states what the answer
+  did not read. That is the one thing the body cannot say without making a claim about
+  the source, which is exactly the error the line prevents.
+- **A docs page can state the opposite of the shipped default.** `configuration.md`
+  said 16,000 and described chunk bodies after the code had moved to 200,000 and parent
+  sections. The page that states a default is part of the change that moves it.
+
+## Verification
+
+- `make verify` green (golangci-lint, `go test ./...`, web lint, typecheck, tests and
+  build, boundary, comment, subject and e2e static checks, private-term and
+  fixture-term scans).
+- New tests: `TestTheShippedClarifyPromptStatesADisagreementInTheBody` (the shipped
+  prompt has no `Disagreement A:` label, says the disagreement goes in the body, and
+  keeps `Limit:`); `TestAnswerPrompt_statesADisagreementInTheBody` (same, from the
+  prompt-package side); the frontend `leaves a disagreement in the body rather than
+  lifting it into a note`.
+- Definition of done applied: acceptance criteria checked, behaviour covered by tests,
+  no debug output or secrets, no route change so `backend/openapi.yaml` is unchanged,
+  and three docs pages updated to the shipped defaults.
+- Security: reviewed — no untrusted input, auth or secret handling touched.
+- Observability: nothing to observe — this task changes a prompt, a docs page and a
+  presentation helper; the prompt version travels in the trace already.
+- Dialectic: Mode A had a trigger (a docs page and a component both contradicted the
+  shipped behaviour, and neither error was visible from a failing test). Mode B
+  recorded no new map entry beyond what `harness.mdc` already carries.
+
+## Manual test
+
+1. Confirm the prompt states the body shape:
+
+   ```bash
+   rg -n "in the body|Disagreement A|Limit:" backend/prompts/clarify_answer.prompt
+   ```
+
+   Success: the prompt says a disagreement goes in the body, mentions no `Disagreement
+   A:` label, and keeps the `Limit:` instruction. `version: v21`.
+
+2. Run a literature-review question, then ask a follow-up whose answer disagrees with
+   itself across two sources.
+
+   Success: the answer states both sides in prose with a citation on each, and appends
+   no `Disagreement A:` / `Disagreement B:` lines.
+
+3. Read the same answer in the web app.
+
+   Success: the disagreement reads as part of the argument. No green-and-red pair
+   component appears beneath it, and no `Disagreement.` note line is rendered.
+
+4. Ask a follow-up on a report that cites more passages than the budget holds.
+
+   Success: the stored answer still ends with the server-appended `Limit:` line, shown
+   as an italic note under the answer.
