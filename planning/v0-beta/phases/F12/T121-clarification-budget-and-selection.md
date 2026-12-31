@@ -73,6 +73,7 @@ settles the disagreement shape.
 | 2 | Record the clarification unit supplied in the selection. | — |
 | 3 | Prove an over-budget report keeps the passages the question names. | — |
 | 4 | Carry the clarification unit into the trace payload. | — |
+| 5 | Prove the reduced-set line names the omitted count. | — |
 
 ## Execution plan (filled by /task-1-plan)
 
