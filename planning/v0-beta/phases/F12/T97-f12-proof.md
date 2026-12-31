@@ -1,6 +1,6 @@
 # T97 — F12 proof
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F12
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T96
@@ -33,10 +33,11 @@ green.
 | 2026-12-27 | amended | Pending | Pending | proof includes later-run contradiction, quote, highlight, marker and coverage findings | |
 | 2026-12-31 | planned | Pending | Planned | execution plan recorded | |
 | 2026-12-31 | started | Planned | InProgress | execution began | |
+| 2026-12-31 | completed | InProgress | Done | F12 proof tests, docs, migration down check and verify-all green | |
 
 ## Requirements
 
-- [ ] End-to-end or replay proof covering each F12 task with fake models and a
+- [x] End-to-end or replay proof covering each F12 task with fake models and a
       fake retriever: parent text appears in read and writer prompts; a review gap
       triggers a targeted harvest round under the default config; a thin
       sub-question gets one bounded extra turn; a synthetic vocabulary seeds
@@ -49,15 +50,15 @@ green.
       literature-review marker on consecutive sentences, a both-can-be-true pair
       refused, and coverage carrying kept quotes and harvest notes. Follow-up
       jobs still skip the post-harvest gate.
-- [ ] Config defaults and docs updated (`research.gap_round_cap`, checkpoint key,
+- [x] Config defaults and docs updated (`research.gap_round_cap`, checkpoint key,
       vocabulary key if any) in `docs/src/content/docs/reference/configuration.md`
       and the research concepts page; `tributary.template.yaml` reflects new keys.
-- [ ] OpenAPI updated for additive fields/endpoints; `TestRoutesMatchSpec` green.
-- [ ] Run the version-guarded migration path (`make db-migrate` or equivalent)
+- [x] OpenAPI updated for additive fields/endpoints; `TestRoutesMatchSpec` green.
+- [x] Run the version-guarded migration path (`make db-migrate` or equivalent)
       and `make sqlc-check`; migration down path verified on a scratch DB.
-- [ ] Confirm fixture-term/private-term scans pass and no domain vocabulary exists
+- [x] Confirm fixture-term/private-term scans pass and no domain vocabulary exists
       in tracked files.
-- [ ] `make verify-all` green.
+- [x] `make verify-all` green.
 
 ## Verification
 
@@ -206,3 +207,35 @@ green.
 ### Out of scope
 - T121-T124 clarification budget, quality measurement, disagreement shape and
   clarification proof (third pull request).
+
+## Close-out notes
+
+- Added `backend/research/f12_proof_test.go` with `TestF12Proof_*` cases using
+  fake models, a fake retriever and synthetic fixtures only: parent expansion in
+  harvest read, writer and reviewer prompts; stored citation quote equals the
+  unclipped passage; synthetic vocabulary seeding and sense split; earlier
+  wider harvest quote kept after a narrower later quote; post-harvest checkpoint
+  pause and coverage (kept quotes, harvest notes) with follow-up and
+  simple-retrieval exclusions; relation `not_reached` disposition and open
+  question; tension needing evidence routed to harvest; reported-speech
+  contradiction side dropped; repeated literature-review marker deduped;
+  sufficiency reporting and gap round.
+- Config/docs/template synced for `research.post_harvest_checkpoint`: added to
+  `tributary.template.yaml`, the Research table and prose in
+  `docs/src/content/docs/reference/configuration.md`, and the concepts page
+  `docs/src/content/docs/concepts/research.md`.
+- `backend/openapi.yaml` already carries additive `checkpoint`, `coverage` and
+  `relations`; `TestRoutesMatchSpec` green.
+- `make sqlc-check` green (regenerated output and ERD match). Migration down path
+  verified on a throwaway database: applied all 52 migrations, rolled back
+  00050-00052 (`DownTo(49)`), and confirmed `vocabulary_terms`,
+  `research_jobs.checkpoint` and `research_reports.relation_dispositions` were
+  removed, then dropped the scratch DB.
+- Fixed `backend/database/store/research_turns_integration_test.go` which
+  referenced an undefined `integrationStore(t, ctx)`; it now uses the shared
+  `testStore` with `allowUsage` like the rest of the package.
+- `make verify-all` green: `verify`, `test-integration` (with
+  `TEST_DATABASE_URL` pointing at the loopback `test_evals` database) and the 38
+  browser e2e tests all passed. Fixture-term and private-term scans clean.
+- Prompt growth measured without paid calls in T96/T90 tests; output budgets
+  unchanged.
