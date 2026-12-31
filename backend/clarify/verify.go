@@ -169,9 +169,11 @@ func denseCitations(draft string, passages []Passage, ok []VerifiedCitation) (st
 		verified[v.PassageN] = true
 	}
 	dense := make(map[int]int, len(ok))
+	var dropped bool
 	out := bareMarkerPattern.ReplaceAllStringFunc(draft, func(match string) string {
 		slot := atoi(match[1 : len(match)-1])
 		if !verified[slot] {
+			dropped = true
 			return ""
 		}
 		n, seen := dense[slot]
@@ -181,7 +183,31 @@ func denseCitations(draft string, passages []Passage, ok []VerifiedCitation) (st
 		}
 		return "[" + strconv.Itoa(n) + "]"
 	})
+	if dropped {
+		out = tidyDroppedMarkers(out)
+	}
 	return out, dense
+}
+
+// tidyDroppedMarkers repairs the punctuation a removed marker leaves behind, so
+// "ignored [1], ." reads "ignored." rather than "ignored , .".
+var (
+	emptyParens      = regexp.MustCompile(`\s*\(\s*(?:see|cf\.?|e\.g\.?)?\s*\)`)
+	commaBeforeStop  = regexp.MustCompile(`,\s*([.;:!?])`)
+	doubledStop      = regexp.MustCompile(`([.;:!?])\s*([.;:!?])`)
+	doubledComma     = regexp.MustCompile(`,\s*,`)
+	stopAfterSpace   = regexp.MustCompile(`\s+([.,;:!?])`)
+	markerDoubledGap = regexp.MustCompile(`[ \t]{2,}`)
+)
+
+func tidyDroppedMarkers(text string) string {
+	out := emptyParens.ReplaceAllString(text, "")
+	out = doubledComma.ReplaceAllString(out, ",")
+	out = commaBeforeStop.ReplaceAllString(out, "$1")
+	out = doubledStop.ReplaceAllString(out, "$2")
+	out = stopAfterSpace.ReplaceAllString(out, "$1")
+	out = markerDoubledGap.ReplaceAllString(out, " ")
+	return out
 }
 
 // bareMarkerPattern matches a bracketed number in answer prose.

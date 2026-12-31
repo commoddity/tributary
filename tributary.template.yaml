@@ -36,12 +36,12 @@ search:
   vector_limit: 100
   rrf_k: 60
   rerank_candidates: 40
-  keep: 12
-  max_per_document: 3
+  keep: 20
+  max_per_document: 8
   max_per_source: 4
   max_query_bytes: 2000
 chat:
-  context_budget_tokens: 16000
+  context_budget_tokens: 200000
   min_passages: 3
 # research.method_dirs is a comma-separated list of directories. Each directory
 # holds extra method files. Empty uses only the methods shipped in the binary.

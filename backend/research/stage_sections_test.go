@@ -91,3 +91,28 @@ func TestABodyOnlyMethodReachesEveryStage(t *testing.T) {
 		}
 	}
 }
+
+func TestTheTimelinePlanPromptDemandsThePeriodsItWillBeCheckedAgainst(t *testing.T) {
+	fake := &scriptModel{repeat: `{}`}
+	_, _ = DraftPlanScoped(context.Background(), fake, prompts.Loader{}, search.Facets{}, "q",
+		"build-a-timeline", []string{"build-a-timeline"}, nil, nil, store.DefaultScope(),
+		skills.Sections{Plan: "Name the periods."}, nil)
+
+	prompt := strings.ToLower(fake.last)
+	for _, want := range []string{"kind: period", "at least 2"} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("the timeline plan prompt does not say %q, so the planner cannot know the plan will be refused for having one period", want)
+		}
+	}
+}
+
+func TestAQuestionMethodDoesNotDemandPeriods(t *testing.T) {
+	fake := &scriptModel{repeat: `{}`}
+	_, _ = DraftPlanScoped(context.Background(), fake, prompts.Loader{}, search.Facets{}, "q",
+		"literature-review", []string{"literature-review"}, nil, nil, store.DefaultScope(),
+		skills.Sections{Plan: "Name the concepts."}, nil)
+
+	if strings.Contains(strings.ToLower(fake.last), "kind: period") {
+		t.Fatal("a literature review was told to declare timeline periods")
+	}
+}

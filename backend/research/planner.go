@@ -81,6 +81,11 @@ func DraftPlanScoped(ctx context.Context, m model.Model, loader prompts.Loader, 
 	if strings.TrimSpace(sections.Plan) != "" {
 		prompt += "\nHow this method wants the plan shaped:\n" + strings.TrimSpace(sections.Plan) + "\n"
 	}
+	if req, ok := skills.ShippedRequirements()[method]; ok && req.MinPeriods > 1 {
+		prompt += fmt.Sprintf("\nThis plan is refused unless it declares at least %d concepts with `kind: period`, "+
+			"because a timeline needs periods to order. Each period is one concept, and its term is what the "+
+			"source states, not a date you infer.\n", req.MinPeriods)
+	}
 	if len(focusWorks) > 0 {
 		prompt += "\nThe reader asked to read these works, so the plan must name them:\n- " +
 			strings.Join(focusWorks, "\n- ") +
