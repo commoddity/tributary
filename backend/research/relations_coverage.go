@@ -91,6 +91,10 @@ func relationDispositions(plan Plan, draft writeDraft, c *citer) ([]report.Relat
 		from, okFrom := concepts[rel.From]
 		to, okTo := concepts[rel.To]
 		if !okFrom || !okTo {
+			out = append(out, report.RelationDisposition{
+				Predicate: rel.Relation, Why: rel.Why, Status: report.RelationNotReached,
+				Note: "The plan names a term this report's concepts do not hold.", Synthesised: true,
+			})
 			continue
 		}
 		key := relationKey(rel.From, rel.To)
@@ -99,10 +103,20 @@ func relationDispositions(plan Plan, draft writeDraft, c *citer) ([]report.Relat
 			answer, ok = answered[key]
 		}
 		if !ok {
+			out = append(out, report.RelationDisposition{
+				From: from.Term, To: to.Term, Predicate: rel.Relation, Why: rel.Why,
+				Status: report.RelationNotReached,
+				Note:   "The report did not address this relation.", Synthesised: true,
+			})
 			continue
 		}
 		status := normalizedRelationStatus(answer.Status)
 		if status == "" {
+			out = append(out, report.RelationDisposition{
+				From: from.Term, To: to.Term, Predicate: rel.Relation, Why: rel.Why,
+				Status: report.RelationNotReached,
+				Note:   "The report gave this relation a status the reader cannot act on.", Synthesised: true,
+			})
 			answered[key] = answer
 			continue
 		}

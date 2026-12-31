@@ -75,6 +75,59 @@ func TestAnUnaddressedRelationIsAGap(t *testing.T) {
 	}
 }
 
+func TestAnUnansweredRelationIsRecordedRatherThanDropped(t *testing.T) {
+	body := `{"summary":"It connects [11].","sections":[{"sub_question_id":"q1","title":"A","paragraphs":["Value and labour connect [11]."],"evidence":[[11]]}],` +
+		`"relations":[],"open_questions":[]}`
+	draft, err := parseDraft(body)
+	if err != nil {
+		t.Fatalf("parseDraft: %v", err)
+	}
+	rep, err := acceptDraft(store.ResearchJob{ID: uuid.New(), Question: "Q"}, samplePlan(), draft, map[int64]report.Source{
+		11: {ChunkID: 11, Title: "A Work", Quote: "Value is the product of labour."},
+	}, nil)
+	if err != nil {
+		t.Fatalf("acceptDraft: %v", err)
+	}
+	if len(rep.RelationDispositions) != 1 {
+		t.Fatalf("dispositions = %+v, want one: a relation the writer never answered must still appear",
+			rep.RelationDispositions)
+	}
+	got := rep.RelationDispositions[0]
+	if got.Status != report.RelationNotReached {
+		t.Fatalf("status = %q, want %q", got.Status, report.RelationNotReached)
+	}
+	if !got.Synthesised {
+		t.Fatal("a pipeline-filled disposition must be marked synthesised, or the gap check goes silent")
+	}
+	if rep.RelationsOmitted != 0 {
+		t.Fatalf("relations_omitted = %d, want 0: every relation now carries a disposition", rep.RelationsOmitted)
+	}
+}
+
+func TestASynthesisedDispositionIsStillAGap(t *testing.T) {
+	plan := samplePlan()
+	rep := reportWithProse("Value and labour are joined here.")
+	rep.RelationDispositions = []report.RelationDisposition{{
+		From: "value", To: "labour", Predicate: "presupposes",
+		Status: report.RelationNotReached, Synthesised: true,
+	}}
+	if gaps := skeletonGaps(plan, rep); len(gaps) == 0 {
+		t.Fatal("a relation the writer never answered was accepted because the pipeline filled it in")
+	}
+}
+
+func TestAWriterNotReachedIsNotAGap(t *testing.T) {
+	plan := samplePlan()
+	rep := reportWithProse("Value and labour are joined here.")
+	rep.RelationDispositions = []report.RelationDisposition{{
+		From: "value", To: "labour", Predicate: "presupposes",
+		Status: report.RelationNotReached, Note: "The evidence stops short.",
+	}}
+	if gaps := skeletonGaps(plan, rep); len(gaps) != 0 {
+		t.Fatalf("the writer said the evidence does not reach it, which is an answer: %+v", gaps)
+	}
+}
+
 func TestADispositionedRelationIsNotAGap(t *testing.T) {
 	plan := samplePlan()
 	rep := reportWithProse("Value and labour are joined here.")

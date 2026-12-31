@@ -29,10 +29,10 @@ func skeletonGaps(plan Plan, rep report.Report) []string {
 		}
 		key := strings.ToLower(strings.TrimSpace(from.Term)) + "|" + strings.ToLower(strings.TrimSpace(rel.Relation)) + "|" + strings.ToLower(strings.TrimSpace(to.Term))
 		idKey := strings.ToLower(strings.TrimSpace(rel.From)) + "|" + strings.ToLower(strings.TrimSpace(rel.Relation)) + "|" + strings.ToLower(strings.TrimSpace(rel.To))
-		if d, ok := answered[key]; ok && isKnownRelationStatus(d.Status) {
+		if d, ok := answered[key]; ok && isKnownRelationStatus(d.Status) && !d.Synthesised {
 			continue
 		}
-		if d, ok := answered[idKey]; ok && isKnownRelationStatus(d.Status) {
+		if d, ok := answered[idKey]; ok && isKnownRelationStatus(d.Status) && !d.Synthesised {
 			continue
 		}
 		out = append(out, fmt.Sprintf(

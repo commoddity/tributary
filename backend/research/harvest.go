@@ -1009,7 +1009,7 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 		Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: turn, Kind: "sufficiency",
 		Payload: map[string]any{
 			"kept": kept, "sufficient": sufficientNow, "reason": finalReason,
-			"model_sufficient": sufficient,
+			"model_verdict": modelVerdict(sufficient),
 		},
 	})
 	d.step(job, sub, "sufficiency", sufficiencyStatus(sufficientNow, kept, finalReason), map[string]any{
@@ -1018,6 +1018,17 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 	d.logInfo("research_harvest", "outcome", "sufficiency", "job_id", job.ID.String(),
 		"sub_question", sub.ID, "turn", turn, "kept", kept, "sufficient", sufficientNow, "reason", finalReason)
 	return kept, dropped, readVerdict{items: keptItems, authors: authors, modelSufficient: sufficient}, nil
+}
+
+func modelVerdict(sufficient *bool) string {
+	switch {
+	case sufficient == nil:
+		return "unstated"
+	case *sufficient:
+		return "yes"
+	default:
+		return "no"
+	}
 }
 
 func sufficiencyStatus(sufficient bool, kept int, reason string) string {
