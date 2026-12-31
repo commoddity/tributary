@@ -250,3 +250,32 @@ func TestRunResearchBaseline_marksJobsSubjectlessAndLimitExempt(t *testing.T) {
 		t.Fatal("eval research job context is not limit exempt")
 	}
 }
+
+type coverageDriver struct {
+	*fakeDriver
+	captured       []uuid.UUID
+	approvedBefore []int
+}
+
+func (c *coverageDriver) CaptureCoverage(_ context.Context, _ string, id uuid.UUID) error {
+	c.captured = append(c.captured, id)
+	c.approvedBefore = append(c.approvedBefore, c.approvals)
+	return nil
+}
+
+func TestDriveResearchJobCapturesCoverageBeforeApprovingPostHarvestPause(t *testing.T) {
+	d := &coverageDriver{fakeDriver: &fakeDriver{states: []string{"harvesting", "awaiting_review", "writing", "done"}}}
+	state, err := driveResearchJob(t.Context(), d, "owner", researchJob{ID: uuid.New(), State: "planning"})
+	if err != nil {
+		t.Fatalf("drive: %v", err)
+	}
+	if state != "done" {
+		t.Fatalf("state = %q, want done", state)
+	}
+	if len(d.captured) < 2 {
+		t.Fatalf("captured %d times, want coverage captured at both review pauses", len(d.captured))
+	}
+	if d.approvedBefore[1] != 1 {
+		t.Fatalf("second capture saw %d approvals, want it before the post-harvest approval", d.approvedBefore[1])
+	}
+}
