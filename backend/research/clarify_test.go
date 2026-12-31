@@ -222,9 +222,9 @@ func TestClarifyRecordsWhatItSupplied(t *testing.T) {
 	if payload.Omitted == 0 {
 		t.Fatal("omitted = 0, so a reduced set reads as a whole one")
 	}
-	if payload.Unit != string(clarify.SelectionUnitChunk) {
-		t.Fatalf("unit = %q, want %q, or T122 cannot tell the two arms apart",
-			payload.Unit, clarify.SelectionUnitChunk)
+	if payload.Unit != string(clarify.SelectionUnitSection) {
+		t.Fatalf("unit = %q, want %q: a record follow-up reads the parent section by default",
+			payload.Unit, clarify.SelectionUnitSection)
 	}
 	if payload.PromptVer == "" {
 		t.Fatal("no prompt version, so a bundle cannot say which instruction produced the answer")

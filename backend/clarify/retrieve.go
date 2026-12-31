@@ -140,7 +140,7 @@ func (e *Engine) Gather(ctx context.Context, question string, cited []report.Sou
 	for _, hit := range hits {
 		order = append(order, candidate{Hit: hit})
 	}
-	if e.ForceUnit == SelectionUnitSection {
+	if e.ForceUnit != SelectionUnitChunk {
 		for i := range order {
 			order[i].Body = ""
 		}

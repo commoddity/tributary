@@ -228,6 +228,7 @@ func TestClarifySuppliesCitedChunksWithinBudget(t *testing.T) {
 	}
 	eng := NewEngine(fake, nil, nil, 12)
 	eng.Budget = reading.Budget{Tokens: 16_000, MinPassages: 3}
+	eng.ForceUnit = SelectionUnitChunk
 	eng.ChunkTexts = func(context.Context, []int64) (map[int64]string, error) {
 		return texts, nil
 	}
@@ -272,6 +273,7 @@ func TestClarifyKeepsTheNamedCitedPassagesAndReportsTheRestOmitted(t *testing.T)
 	}
 	eng := NewEngine(fake, nil, nil, 12)
 	eng.Budget = reading.Budget{Tokens: 16_000, MinPassages: 3}
+	eng.ForceUnit = SelectionUnitChunk
 	eng.ChunkTexts = func(context.Context, []int64) (map[int64]string, error) {
 		return texts, nil
 	}
@@ -342,5 +344,45 @@ func TestClarifyForcedSectionUnitExpandsTheCitedChunk(t *testing.T) {
 	}
 	if body := texts[got.Passages[0].Unit.ChunkID]; got.Passages[0].Text == body {
 		t.Fatal("the forced section arm supplied the chunk body, so the two arms are the same")
+	}
+}
+
+func TestARecordFollowUpReadsTheParentSectionByDefault(t *testing.T) {
+	const citedCount = 4
+	texts := make(map[int64]string, citedCount)
+	sources := make([]report.Source, 0, citedCount)
+	for i := int64(1); i <= citedCount; i++ {
+		texts[i] = bodyOfWords(80)
+		sources = append(sources, report.Source{
+			ChunkID: i, DocumentID: 7, Title: "A Work",
+			Locator: reading.Locator{DocumentID: 7, SectionPath: []string{"Chapter One"}},
+		})
+	}
+	fake := &search.FakeRetriever{
+		SearchFn: func(context.Context, search.SearchRequest) (search.SearchResponse, error) {
+			return search.SearchResponse{Hits: []search.Hit{}}, nil
+		},
+		ExpandWholeFn: func(_ context.Context, id int64) (reading.Unit, int, error) {
+			return reading.Unit{ChunkID: id, Text: "whole chapter " + itoa(id)}, 10, nil
+		},
+	}
+	eng := NewEngine(fake, nil, nil, 12)
+	eng.Budget = reading.Budget{Tokens: 200_000, MinPassages: 3}
+	eng.ChunkTexts = func(context.Context, []int64) (map[int64]string, error) {
+		return texts, nil
+	}
+
+	got, err := eng.Gather(t.Context(), "what does the chapter argue", sources, []int64{7})
+	if err != nil {
+		t.Fatalf("Gather: %v", err)
+	}
+	if got.Selection.Unit != SelectionUnitSection {
+		t.Fatalf("unit = %q, want %q: a record follow-up reads the parent section", got.Selection.Unit, SelectionUnitSection)
+	}
+	if len(got.Passages) == 0 {
+		t.Fatal("no passages supplied")
+	}
+	if body := texts[got.Passages[0].Unit.ChunkID]; got.Passages[0].Text == body {
+		t.Fatal("the default supplied the chunk body, so the measured section arm is not the default")
 	}
 }
