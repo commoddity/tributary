@@ -8,8 +8,7 @@ import { citationContextKey, type CitationContext } from '@/lib/citation-context
 import SourcesButton from '@/components/SourcesButton.vue'
 import { worksRead } from '@/lib/citation-display'
 import { linkCitationMarkers } from '@/lib/citation-markdown'
-import { readDisagreementPairs, splitResearchNotes } from '@/lib/research-notes'
-import ContradictionPairs from '@/components/ContradictionPairs.vue'
+import { splitResearchNotes } from '@/lib/research-notes'
 
 const props = defineProps<{
   content: string
@@ -27,9 +26,7 @@ const emit = defineEmits<{
 }>()
 
 const split = computed(() => splitResearchNotes(props.content))
-const disagreement = computed(() =>
-  props.hideNotes ? { pairs: [], rest: [] } : readDisagreementPairs(split.value.notes),
-)
+const notes = computed(() => (props.hideNotes ? [] : split.value.notes))
 const linked = computed(() => linkCitationMarkers(split.value.body))
 const works = computed(() => worksRead(props.citations))
 
@@ -67,24 +64,11 @@ onBeforeUnmount(() => {
     </div>
     <MessageResponse :content="linked" />
 
-    <ContradictionPairs
-      v-if="disagreement.pairs.length > 0"
-      class="mt-3"
-      :contradictions="disagreement.pairs"
-      :citations="citations"
-      @open="(citation: CitationPayload) => emit('open', citation)"
-      @fullscreen="(citation: CitationPayload) => emit('fullscreen', citation)"
-    />
-
-    <div
-      v-if="disagreement.rest.length > 0"
-      data-testid="research-notes"
-      class="mt-3 space-y-2"
-    >
+    <div v-if="notes.length > 0" data-testid="research-notes" class="mt-3 space-y-2">
       <MessageResponse
-        v-for="(note, index) in disagreement.rest"
+        v-for="(note, index) in notes"
         :key="index"
-        :content="linkCitationMarkers(`${note.kind === 'limit' ? 'Limit' : 'Disagreement'}. ${note.text}`)"
+        :content="linkCitationMarkers(`Limit. ${note.text}`)"
         class="text-muted-foreground text-sm italic"
       />
     </div>
