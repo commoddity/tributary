@@ -15,13 +15,14 @@ func sourceNumber(index int, src Source) int {
 
 // Turn is one finished report as the thread stored it.
 type Turn struct {
-	Question       string
-	Summary        string
-	Sections       []Section
-	Synthesis      []Block
-	Glossary       []GlossaryEntry
-	OpenQuestions  []string
-	Contradictions []Contradiction
+	Question             string
+	Summary              string
+	Sections             []Section
+	Synthesis            []Block
+	Glossary             []GlossaryEntry
+	OpenQuestions        []string
+	Contradictions       []Contradiction
+	RelationDispositions []RelationDisposition
 	// Sources carry the thread's citation numbers in N, not their position here.
 	Sources    []Source
 	Partial    bool
@@ -72,6 +73,7 @@ func Combine(turns []Turn) Report {
 			out.Sources = append(out.Sources, src)
 		}
 		out.Contradictions = append(out.Contradictions, part.Contradictions...)
+		out.RelationDispositions = append(out.RelationDispositions, part.RelationDispositions...)
 		out.OpenQuestions = appendUnique(out.OpenQuestions, part.OpenQuestions...)
 		out.Unanswered = appendUnique(out.Unanswered, part.Unanswered...)
 		out.Glossary = appendUniqueGlossary(out.Glossary, part.Glossary...)

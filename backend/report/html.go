@@ -57,6 +57,20 @@ func (r Report) PrintHTML() string {
 		}
 		b.WriteString("</ul>\n</section>\n")
 	}
+	if len(r.RelationDispositions) > 0 {
+		b.WriteString("<section id=\"plan-relations\">\n<h2>Plan relations</h2>\n<ul>\n")
+		for _, d := range r.RelationDispositions {
+			fmt.Fprintf(&b, "<li><strong>%s %s %s</strong> — %s", html.EscapeString(d.From), html.EscapeString(d.Predicate), html.EscapeString(d.To), html.EscapeString(d.Label()))
+			if len(d.Evidence) > 0 {
+				fmt.Fprintf(&b, " %s", html.EscapeString(evidenceMarkers(d.Evidence, "[", "]")))
+			}
+			if d.Note != "" {
+				fmt.Fprintf(&b, " — %s", html.EscapeString(d.Note))
+			}
+			b.WriteString("</li>\n")
+		}
+		b.WriteString("</ul>\n</section>\n")
+	}
 	if len(r.OpenQuestions) > 0 {
 		b.WriteString("<section id=\"open-questions\">\n<h2>Open questions</h2>\n<ul>\n")
 		for _, q := range r.OpenQuestions {

@@ -85,6 +85,39 @@ type Section struct {
 // Contradiction is two claims, each with the sources on its side. A claim can
 // rest on more than one passage: EvidenceA/EvidenceB are the primary numbers and
 // ExtraA/ExtraB carry any further passages cited for the same side.
+const (
+	RelationConfirmed  = "confirmed"
+	RelationRefuted    = "refuted"
+	RelationNotReached = "not_reached"
+)
+
+// RelationDisposition is one plan relation as the report tested it against the
+// evidence: the predicate, the plan's claim, the outcome and the footnote
+// numbers that carry it.
+type RelationDisposition struct {
+	From      string `json:"from"`
+	To        string `json:"to"`
+	Predicate string `json:"predicate"`
+	Why       string `json:"why,omitempty"`
+	Status    string `json:"status"`
+	Evidence  []int  `json:"evidence,omitempty"`
+	Note      string `json:"note,omitempty"`
+}
+
+// Label returns the reader-facing wording for the disposition's status.
+func (d RelationDisposition) Label() string {
+	if label, ok := relationStatusLabel[d.Status]; ok {
+		return label
+	}
+	return d.Status
+}
+
+var relationStatusLabel = map[string]string{
+	RelationConfirmed:  "confirmed",
+	RelationRefuted:    "refuted",
+	RelationNotReached: "not reached",
+}
+
 type Contradiction struct {
 	ClaimA    string
 	EvidenceA int
@@ -209,16 +242,18 @@ func (r Report) Heading() string {
 
 // Report is the renderable form.
 type Report struct {
-	Question       string
-	Method         string
-	Summary        string
-	Sections       []Section
-	Synthesis      []Block
-	Glossary       []GlossaryEntry
-	OpenQuestions  []string
-	Contradictions []Contradiction
-	Sources        []Source
-	Partial        bool
+	Question             string
+	Method               string
+	Summary              string
+	Sections             []Section
+	Synthesis            []Block
+	Glossary             []GlossaryEntry
+	OpenQuestions        []string
+	Contradictions       []Contradiction
+	RelationDispositions []RelationDisposition
+	RelationsOmitted     int
+	Sources              []Source
+	Partial              bool
 	// Continues is set on a report that answers a follow-up, and renders as the
 	// preamble linking it to the report it extends.
 	Continues *Continuation
@@ -413,6 +448,20 @@ func (r Report) Markdown() string {
 			fmt.Fprintf(&b, "- %s Against: %s", citedClaim(c.ClaimA, c.EvidenceNumbersA()), citedClaim(c.ClaimB, c.EvidenceNumbersB()))
 			if c.Note != "" {
 				fmt.Fprintf(&b, " — %s", c.Note)
+			}
+			b.WriteString("\n")
+		}
+		b.WriteString("\n")
+	}
+	if len(r.RelationDispositions) > 0 {
+		b.WriteString("## Plan relations\n\n")
+		for _, d := range r.RelationDispositions {
+			fmt.Fprintf(&b, "- **%s %s %s** — %s", d.From, d.Predicate, d.To, d.Label())
+			if marks := evidenceMarkers(d.Evidence, "[", "]"); marks != "" {
+				b.WriteString(" " + marks)
+			}
+			if d.Note != "" {
+				b.WriteString(" — " + d.Note)
 			}
 			b.WriteString("\n")
 		}
