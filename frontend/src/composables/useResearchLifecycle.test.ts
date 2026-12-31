@@ -40,6 +40,8 @@ function makeLifecycle(overrides: Record<string, unknown> = {}) {
     researchDoneSubs: ref(new Set<string>()),
     researchFacts: ref<Record<string, unknown> | null>({ phase: 'reading' }),
     researchReviewRounds: ref(0),
+    researchCheckpoint: ref(''),
+    researchCoverage: ref<import('@/lib/research').ResearchCoverage | null>(null),
     jobFacts: ref<Record<string, { state: string; error: string; reviewRounds?: number }>>({}),
     researchJobToCancel: () => 'job-1',
     applyStatusEvent: vi.fn(() => false),

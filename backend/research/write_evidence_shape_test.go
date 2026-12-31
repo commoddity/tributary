@@ -43,11 +43,14 @@ func TestWriterPrompt_evidenceBlockShape(t *testing.T) {
 		short,
 		"[12] Another Source · A Commentary",
 		"A Commentator · article",
-		"(clipped)",
+		long,
 	} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("the writer's prompt does not contain %q", want)
 		}
+	}
+	if strings.Contains(prompt, "(clipped)") {
+		t.Error("the writer's prompt still carries the old clip marker")
 	}
 	if strings.Contains(prompt, "……") {
 		t.Error("the ellipsis is doubled: clip already appends one")

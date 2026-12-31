@@ -54,6 +54,7 @@ type UsageRecord struct {
 	CostUSD        float64
 	ConversationID *uuid.UUID
 	JobID          string
+	RouteReason    string
 }
 
 // SettleRequest writes the settled records and frees the reservation.
@@ -171,6 +172,7 @@ func (s *Store) Settle(ctx context.Context, req SettleRequest) error {
 				ReasoningTokens:   int32(rec.Usage.ReasoningTokens),
 				CachedInputTokens: int32(rec.Usage.CachedInputTokens),
 				CostUsd:           numericFromFloat(rec.CostUSD),
+				RouteReason:       rec.RouteReason,
 			}); err != nil {
 				return err
 			}

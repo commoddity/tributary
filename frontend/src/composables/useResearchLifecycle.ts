@@ -17,6 +17,8 @@ type Run = Pick<
   | 'researchDoneSubs'
   | 'researchFacts'
   | 'researchReviewRounds'
+  | 'researchCheckpoint'
+  | 'researchCoverage'
   | 'jobFacts'
   | 'researchJobToCancel'
   | 'applyStatusEvent'
@@ -69,6 +71,8 @@ export function useResearchLifecycle(deps: ResearchLifecycleDeps) {
     researchDoneSubs,
     researchFacts,
     researchReviewRounds,
+    researchCheckpoint,
+    researchCoverage,
     jobFacts,
     researchJobToCancel,
     applyStatusEvent,
@@ -137,6 +141,8 @@ export function useResearchLifecycle(deps: ResearchLifecycleDeps) {
       researchFacts.value = null
       researchStatus.value = ''
       researchReviewRounds.value = job.review_rounds ?? 0
+      researchCheckpoint.value = job.checkpoint ?? ''
+      researchCoverage.value = job.coverage ?? null
       jobFacts.value = {
         ...jobFacts.value,
         [jobId]: { state: job.state, error: job.error_message ?? '', reviewRounds: job.review_rounds ?? 0 },
@@ -222,6 +228,21 @@ export function useResearchLifecycle(deps: ResearchLifecycleDeps) {
         lastActivityAt = Date.now()
         if (applyStatusEvent(ev)) return
         if (applyProgressEvent(ev)) return
+        if (ev.event === 'checkpoint') {
+          if (typeof ev.data.checkpoint === 'string') {
+            researchCheckpoint.value = ev.data.checkpoint
+          } else if (typeof ev.data.phase === 'string') {
+            researchCheckpoint.value = ev.data.phase
+          }
+          if (ev.data.coverage && typeof ev.data.coverage === 'object') {
+            researchCoverage.value = ev.data.coverage as import('@/lib/research').ResearchCoverage
+          }
+          if (typeof ev.data.state === 'string') {
+            researchState.value = ev.data.state
+            void finish()
+          }
+          return
+        }
         if (ev.event === 'done') {
           void finish()
         }
@@ -247,6 +268,8 @@ export function useResearchLifecycle(deps: ResearchLifecycleDeps) {
         }
         lastActivityAt = Date.now()
         researchState.value = job.state
+        researchCheckpoint.value = job.checkpoint ?? ''
+        researchCoverage.value = job.coverage ?? null
         if (typeof job.review_rounds === 'number') {
           researchReviewRounds.value = job.review_rounds
           jobFacts.value = {

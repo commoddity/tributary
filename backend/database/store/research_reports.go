@@ -60,6 +60,13 @@ func (s *Store) SaveReport(ctx context.Context, jobID uuid.UUID, revision int, r
 	if err != nil {
 		return err
 	}
+	relationDispositions, err := json.Marshal(rep.RelationDispositions)
+	if err != nil {
+		return err
+	}
+	if rep.RelationDispositions == nil {
+		relationDispositions = []byte("[]")
+	}
 	return db.New(s.pool).InsertResearchReport(ctx, db.InsertResearchReportParams{
 		JobID: pgUUID(jobID), Revision: int32(revision), Summary: rep.Summary,
 		Sections: sections, Synthesis: synthesis, Contradictions: contradictions,
@@ -68,6 +75,8 @@ func (s *Store) SaveReport(ctx context.Context, jobID uuid.UUID, revision int, r
 		SearchTrail:            searchTrail,
 		OpenQuestionsEdited:    questionsEdited,
 		OpenQuestionsDismissed: questionsDismissed,
+		RelationDispositions:   relationDispositions,
+		RelationsOmitted:       int32(rep.RelationsOmitted),
 	})
 }
 
@@ -95,6 +104,7 @@ func (s *Store) LatestReport(ctx context.Context, jobID uuid.UUID) (report.Repor
 		{row.SearchTrail, &rep.SearchTrail},
 		{row.OpenQuestionsEdited, &rep.OpenQuestionsEdited},
 		{row.OpenQuestionsDismissed, &rep.OpenQuestionsDismissed},
+		{row.RelationDispositions, &rep.RelationDispositions},
 	} {
 		if len(target.raw) == 0 {
 			continue
@@ -103,6 +113,7 @@ func (s *Store) LatestReport(ctx context.Context, jobID uuid.UUID) (report.Repor
 			return report.Report{}, err
 		}
 	}
+	rep.RelationsOmitted = int(row.RelationsOmitted)
 	return rep, nil
 }
 

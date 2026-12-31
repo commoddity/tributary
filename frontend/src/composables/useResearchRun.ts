@@ -3,7 +3,7 @@ import { computed, ref, watch, type Ref } from 'vue'
 import type { ChatMessage } from '@/composables/useConversation'
 import type { ResearchProgressFacts, ResearchPlanShape } from '@/lib/research-narration'
 import type { ResearchTurnPayload } from '@/lib/api'
-import type { ResearchEvent } from '@/lib/research'
+import type { ResearchEvent, ResearchCoverage } from '@/lib/research'
 import {
   eventFactsFromProgress,
   mergeFlowPassages,
@@ -50,6 +50,8 @@ export function useResearchRun(deps: {
   const flowPassages = ref<FlowPassage[]>([])
   const jobFacts = ref<Record<string, { state: string; error: string; reviewRounds?: number }>>({})
   const jobScopes = ref<Record<string, ResearchTurnPayload['scope']>>({})
+  const researchCheckpoint = ref('')
+  const researchCoverage = ref<ResearchCoverage | null>(null)
 
   watch(
     () => researchFacts.value?.passages,
@@ -79,6 +81,8 @@ export function useResearchRun(deps: {
       ) {
         onPlanFinishingStart()
       } else if (next !== 'awaiting_review') {
+        researchCheckpoint.value = ''
+        researchCoverage.value = null
         onPlanFinishingClear()
       }
       if (
@@ -178,6 +182,12 @@ export function useResearchRun(deps: {
       researchState.value = ev.data.state
       void onReload()
     }
+    if (typeof ev.data.checkpoint === 'string') {
+      researchCheckpoint.value = ev.data.checkpoint
+    }
+    if (ev.data.coverage && typeof ev.data.coverage === 'object') {
+      researchCoverage.value = ev.data.coverage as ResearchCoverage
+    }
     if (typeof ev.data.revision === 'number' && ev.data.revision > 0) {
       researchReviewRounds.value = ev.data.revision - 1
     }
@@ -261,6 +271,8 @@ export function useResearchRun(deps: {
     researchStartedAt.value = 0
     researchReviewRounds.value = 0
     startedQuestions.value = []
+    researchCheckpoint.value = ''
+    researchCoverage.value = null
   }
 
   return {
@@ -280,6 +292,8 @@ export function useResearchRun(deps: {
     flowPassages,
     jobFacts,
     jobScopes,
+    researchCheckpoint,
+    researchCoverage,
     openJobState,
     planKnown,
     researchJobToCancel,

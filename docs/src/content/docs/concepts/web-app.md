@@ -53,6 +53,17 @@ total, the part of it that is expiring free credit when non-zero, the topped-up 
 and the drop over the last seven days. The **Spend** section's chat block changes the live
 primary model, the router strategy and the instance key without a restart.
 
+Below that, **Who spent what** lists every user who spent in the current UTC month, by
+email, with their month-to-date cost, the amount still in flight, the token split (uncached
+input, cached input, output, reasoning), and the cost broken down by usage kind, research
+method, provider/model and route reason. A route reason names why a call left the primary
+provider: `trigger` for a question the operator's list marked, `pin` for a job already on
+the refusal hop, `refusal` for a real refusal, and `provider_error` for an outage. The
+**Jobs** button on a row opens that user's research jobs for the month with their method,
+corrected spend, state and whether the job was pinned. The view never shows a question or
+a passage, and a user the identity provider no longer knows still appears with their spend
+and an empty email.
+
 An admin can upload a full-width logo, an icon-only logo, a favicon and a link-preview
 image (PNG, WebP, JPEG, ICO or SVG, up to 256 KiB each). The set is stored in the database so backups cover it,
 served publicly from `GET /v1/branding/logo` and `GET /v1/branding/favicon`, and used on

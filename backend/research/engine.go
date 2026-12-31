@@ -38,6 +38,7 @@ type StepResult struct {
 	EvidenceDelta int
 	Reason        string
 	Plan          []byte
+	Checkpoint    string
 }
 
 // Backend is the persistence an engine needs. The Postgres implementation is
@@ -62,8 +63,9 @@ type Backend interface {
 	Renew(ctx context.Context, worker string, id uuid.UUID, state string, lease time.Duration) (bool, error)
 	Finish(ctx context.Context, worker string, id uuid.UUID, from string, fin store.ResearchFinish) error
 	Approve(ctx context.Context, id uuid.UUID, actor string) error
+	SetCheckpoint(ctx context.Context, id uuid.UUID, checkpoint string) error
 	SetScope(ctx context.Context, id uuid.UUID, scope store.JobScope) error
-	SetFallbackPinned(ctx context.Context, id uuid.UUID, pinned bool) error
+	SetFallbackPinned(ctx context.Context, id uuid.UUID, pinned bool, reason string) error
 	Cancel(ctx context.Context, id uuid.UUID, actor string) error
 	Get(ctx context.Context, id uuid.UUID) (store.ResearchJob, error)
 	Effects(ctx context.Context, id uuid.UUID) (int, error)
@@ -103,6 +105,9 @@ func (b StoreBackend) Finish(ctx context.Context, worker string, id uuid.UUID, f
 func (b StoreBackend) Approve(ctx context.Context, id uuid.UUID, actor string) error {
 	return b.Store.ApproveResearchJob(ctx, id, actor)
 }
+func (b StoreBackend) SetCheckpoint(ctx context.Context, id uuid.UUID, checkpoint string) error {
+	return b.Store.SetResearchCheckpoint(ctx, id, checkpoint)
+}
 func (b StoreBackend) Cancel(ctx context.Context, id uuid.UUID, actor string) error {
 	return b.Store.CancelResearchJob(ctx, id, actor)
 }
@@ -112,8 +117,8 @@ func (b StoreBackend) Stop(ctx context.Context, id uuid.UUID, actor string) erro
 func (b StoreBackend) SetScope(ctx context.Context, id uuid.UUID, scope store.JobScope) error {
 	return b.Store.SetResearchScope(ctx, id, scope)
 }
-func (b StoreBackend) SetFallbackPinned(ctx context.Context, id uuid.UUID, pinned bool) error {
-	return b.Store.SetResearchFallbackPinned(ctx, id, pinned)
+func (b StoreBackend) SetFallbackPinned(ctx context.Context, id uuid.UUID, pinned bool, reason string) error {
+	return b.Store.SetResearchFallbackPinned(ctx, id, pinned, reason)
 }
 func (b StoreBackend) Get(ctx context.Context, id uuid.UUID) (store.ResearchJob, error) {
 	return b.Store.GetResearchJob(ctx, id)
@@ -179,7 +184,10 @@ func (e *Engine) Approve(ctx context.Context, id uuid.UUID, actor string) error 
 		return err
 	}
 	to := Harvesting
-	if len(job.Plan) == 0 {
+	switch {
+	case job.Checkpoint == store.CheckpointPostHarvest:
+		to = Writing
+	case len(job.Plan) == 0:
 		to = Planning
 	}
 	e.transition(id, AwaitingReview, to, actor)
@@ -311,7 +319,11 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 	if State(job.State) == Reviewing && (next == Harvesting || next == Writing) {
 		rounds = job.ReviewRounds + 1
 	}
-	if err := AllowedWithCaps(job.Method, State(job.State), next, job.ReviewRounds, job.FollowUpOf != uuid.Nil, e.caps()); err != nil {
+	checkpoint := job.Checkpoint
+	if result.Checkpoint != "" {
+		checkpoint = result.Checkpoint
+	}
+	if err := AllowedWithCheckpoint(job.Method, State(job.State), next, job.ReviewRounds, job.FollowUpOf != uuid.Nil, e.caps(), checkpoint); err != nil {
 		e.log().Error("research_job", "outcome", "illegal_transition", "job_id", job.ID.String(),
 			"from", job.State, "to", next, "error", err.Error())
 		return e.settleFailed(clean, worker, job, spend, evidence, rounds, result.SpendDelta, err)
@@ -323,7 +335,7 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 	if err := e.Backend.Finish(clean, worker, job.ID, job.State, store.ResearchFinish{
 		Next: string(next), SpendUSD: spend, Evidence: evidence, ReviewRounds: rounds,
 		Reason: reason, Error: errText, Actor: worker, SpendDelta: result.SpendDelta,
-		Plan: result.Plan, Calls: billed,
+		Plan: result.Plan, Checkpoint: result.Checkpoint, Calls: billed,
 	}); err != nil {
 		return false, err
 	}
@@ -396,6 +408,7 @@ func (e *Engine) costCalls(records []model.UsageRecord) (float64, []store.UsageR
 		total += billed.USD
 		out = append(out, store.UsageRecord{
 			Provider: rec.Provider, Model: rec.Model, Usage: rec.Usage, CostUSD: billed.USD,
+			RouteReason: rec.RouteReason,
 		})
 	}
 	return total, out, nil
@@ -461,14 +474,14 @@ func (e *Engine) withStepDeadline(ctx context.Context) (context.Context, context
 }
 
 func fallbackHoldFor(job store.ResearchJob) *model.FallbackHold {
-	return &model.FallbackHold{Question: job.Question, Pinned: job.FallbackPinned}
+	return &model.FallbackHold{Question: job.Question, Pinned: job.FallbackPinned, Reason: job.FallbackReason}
 }
 
 func (e *Engine) persistFallbackHold(ctx context.Context, job store.ResearchJob, hold *model.FallbackHold) {
 	if hold == nil || !hold.IsPinned() || job.FallbackPinned {
 		return
 	}
-	if err := e.Backend.SetFallbackPinned(ctx, job.ID, true); err != nil && e.Log != nil {
+	if err := e.Backend.SetFallbackPinned(ctx, job.ID, true, hold.RouteReason()); err != nil && e.Log != nil {
 		e.Log.Warn("research_job", "outcome", "failure", "operation", "fallback_pin", "job_id", job.ID.String())
 	}
 }

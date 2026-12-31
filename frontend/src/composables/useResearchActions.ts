@@ -10,6 +10,7 @@ import {
   getResearch,
   planningStatus,
   savePlan,
+  stopResearch,
   clearResearchCheckpoint,
   type ResearchJob,
 } from '@/lib/research'
@@ -29,6 +30,8 @@ type Run = Pick<
   | 'researchDoneSubs'
   | 'researchFacts'
   | 'researchReviewRounds'
+  | 'researchCheckpoint'
+  | 'researchCoverage'
   | 'researchStartedAt'
   | 'researchQuestion'
   | 'startedQuestions'
@@ -129,6 +132,8 @@ export function useResearchActions(deps: ResearchActionsDeps) {
     researchDoneSubs,
     researchFacts,
     researchReviewRounds,
+    researchCheckpoint,
+    researchCoverage,
     researchStartedAt,
     researchQuestion,
     startedQuestions,
@@ -386,9 +391,12 @@ export function useResearchActions(deps: ResearchActionsDeps) {
       }
     }
     const job = await getResearch(jobId).catch(() => null)
+    const postHarvest =
+      job !== null && job.state === 'awaiting_review' && job.checkpoint === 'post_harvest'
     const stoppedWithReading =
       job !== null &&
       job.state === 'awaiting_review' &&
+      !postHarvest &&
       ((job.evidence_count ?? 0) > 0 || (job.review_rounds ?? 0) > 0)
     if (!stoppedWithReading) {
       await runApproval(jobId, 'resume')
@@ -402,6 +410,22 @@ export function useResearchActions(deps: ResearchActionsDeps) {
     }
     researchTotal.value = job.plan?.sub_questions?.length ?? total
     await runApproval(jobId, choice)
+  }
+
+  async function stopPostHarvest(jobId: string) {
+    if (!jobId || streaming.value) return
+    try {
+      const job = await stopResearch(jobId)
+      researchState.value = job.state
+      researchCheckpoint.value = job.checkpoint ?? ''
+      researchCoverage.value = job.coverage ?? null
+      researchStatusError.value = ''
+      if (conversationId.value) {
+        await loadConversation(conversationId.value, { force: true })
+      }
+    } catch (err) {
+      raise(err, 'The research job could not be stopped.')
+    }
   }
 
   async function applyPlanChange(jobId: string, change: PlanModificationEvent) {
@@ -454,5 +478,6 @@ export function useResearchActions(deps: ResearchActionsDeps) {
     applyFocusStage,
     submitPlanResearch,
     applyPlanChange,
+    stopPostHarvest,
   }
 }

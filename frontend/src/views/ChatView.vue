@@ -29,6 +29,7 @@ import NewResearchSession from '@/components/NewResearchSession.vue'
 import FollowUpPanel from '@/components/FollowUpPanel.vue'
 import ResearchScopePanel from '@/components/ResearchScopePanel.vue'
 import ResearchModifyPlan from '@/components/ResearchModifyPlan.vue'
+import ResearchCoveragePanel from '@/components/ResearchCoveragePanel.vue'
 import TranscriptEdges from '@/components/TranscriptEdges.vue'
 import ResearchPlanCard from '@/components/ResearchPlanCard.vue'
 import ResearchReportMessage from '@/components/ResearchReportMessage.vue'
@@ -168,6 +169,8 @@ const {
   reportFinishing,
   reportGaps,
   researchCurrent,
+  researchCheckpoint,
+  researchCoverage,
   researchFacts,
   researchFinished,
   researchJobId,
@@ -228,6 +231,7 @@ const {
   streaming,
   submitLabel,
   submitPlanResearch,
+  stopPostHarvest,
   submitTone,
   submitting,
   suggestions,
@@ -853,8 +857,15 @@ const exportRailRight = computed(() =>
              text and did nothing; this puts the actual next action where the
              reader already looks, and it stays on screen while a long plan or
              report above it is scrolled. -->
+        <ResearchCoveragePanel
+          v-if="dockContext === 'plan' && activePlan && researchCheckpoint === 'post_harvest'"
+          :coverage="researchCoverage"
+          :busy="streaming"
+          @approve="submitPlanResearch(activePlan!.payload!.job_id, (activePlan!.payload?.sub_questions ?? []).length)"
+          @stop="stopPostHarvest(activePlan!.payload!.job_id)"
+        />
         <ResearchModifyPlan
-          v-if="dockContext === 'plan' && activePlan"
+          v-else-if="dockContext === 'plan' && activePlan"
           v-model:open="dockOpen"
           :method="activePlan.payload?.method ?? ''"
           :staged-method="planStagedMethod"

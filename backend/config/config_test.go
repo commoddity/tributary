@@ -91,6 +91,11 @@ func TestLoad(t *testing.T) {
 				},
 				Prices: []PriceRow{
 					{
+						Provider: "openuncensored", Model: "glm-5.3-flash-uncensored",
+						InputPerMtok: 0.11, OutputPerMtok: 0.45, ReasoningPerMtok: 0.45,
+						CachedInputPerMtok: 0.045,
+					},
+					{
 						Provider: "openuncensored", Model: "deepseek-v4.1-flash-uncensored",
 						InputPerMtok: 0.12, OutputPerMtok: 0.45, ReasoningPerMtok: 0.45,
 						CachedInputPerMtok: 0.03,
@@ -851,5 +856,61 @@ func TestTriggerTermsHaveNoEnvironmentChannel(t *testing.T) {
 	}
 	if _, err := Load(path); err == nil {
 		t.Fatal("a non-secret trigger list must have no environment channel")
+	}
+}
+
+func TestResearchVocabularyToggleDefaultsFalseAndParses(t *testing.T) {
+	write := func(t *testing.T, body string) string {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), "tributary.yaml")
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	cfg, err := Load(write(t, ""))
+	if err != nil {
+		t.Fatalf("Load default: %v", err)
+	}
+	if cfg.ResearchVocabulary {
+		t.Fatal("research.vocabulary should default false")
+	}
+	cfg, err = Load(write(t, "research:\n  vocabulary: true\n"))
+	if err != nil {
+		t.Fatalf("Load true: %v", err)
+	}
+	if !cfg.ResearchVocabulary {
+		t.Fatal("research.vocabulary true not parsed")
+	}
+	if _, err := Load(write(t, "research:\n  vocabulary: nope\n")); err == nil {
+		t.Fatal("invalid research.vocabulary should fail")
+	}
+}
+
+func TestResearchPostHarvestCheckpointDefaultsFalseAndParses(t *testing.T) {
+	write := func(t *testing.T, body string) string {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), "tributary.yaml")
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	cfg, err := Load(write(t, ""))
+	if err != nil {
+		t.Fatalf("Load default: %v", err)
+	}
+	if cfg.ResearchPostHarvestCheckpoint {
+		t.Fatal("research.post_harvest_checkpoint should default false")
+	}
+	cfg, err = Load(write(t, "research:\n  post_harvest_checkpoint: true\n"))
+	if err != nil {
+		t.Fatalf("Load true: %v", err)
+	}
+	if !cfg.ResearchPostHarvestCheckpoint {
+		t.Fatal("research.post_harvest_checkpoint true not parsed")
+	}
+	if _, err := Load(write(t, "research:\n  post_harvest_checkpoint: nope\n")); err == nil {
+		t.Fatal("invalid research.post_harvest_checkpoint should fail")
 	}
 }

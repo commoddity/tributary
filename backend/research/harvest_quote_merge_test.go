@@ -55,11 +55,11 @@ func TestALaterNarrowerQuoteDoesNotEraseAnEarlierSpan(t *testing.T) {
 	sub := SubQuestion{ID: "sq1", Text: "what happened"}
 	hit := search.Hit{ChunkIDs: []int64{7}, DocumentID: 1, Title: "River Notes", Passage: passage}
 
-	if _, _, err := readAndStore(context.Background(), withRead(deps, `[{"chunk_id":7,"quote":"The river rises in spring. A later sentence records that the river falls in autumn.","note":"both seasons"}]`),
+	if _, _, _, err := readAndStore(context.Background(), withRead(deps, `[{"chunk_id":7,"quote":"The river rises in spring. A later sentence records that the river falls in autumn.","note":"both seasons"}]`),
 		"base", job, sub, "literature-review", nil, []search.Hit{hit}, 1); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := readAndStore(context.Background(), withRead(deps, `[{"chunk_id":7,"quote":"The river rises in spring.","note":"spring only"}]`),
+	if _, _, _, err := readAndStore(context.Background(), withRead(deps, `[{"chunk_id":7,"quote":"The river rises in spring.","note":"spring only"}]`),
 		"base", job, sub, "literature-review", nil, []search.Hit{hit}, 2); err != nil {
 		t.Fatal(err)
 	}

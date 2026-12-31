@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -69,6 +70,11 @@ func NewResearchService(cfg config.Config, st *store.Store, retriever search.Ret
 		WriterNoThinking:   cfg.ResearchWriterThinking == "off",
 		ReviewerNoThinking: cfg.ResearchReviewerThinking == "off",
 		PassageText: func(ctx context.Context, chunkID int64) (string, bool) {
+			if retriever != nil {
+				if unit, err := retriever.Expand(ctx, chunkID); err == nil && strings.TrimSpace(unit.Text) != "" {
+					return unit.Text, true
+				}
+			}
 			texts, err := st.ListChunkTexts(ctx, []int64{chunkID})
 			if err != nil || len(texts) == 0 {
 				return "", false
@@ -85,8 +91,11 @@ func NewResearchService(cfg config.Config, st *store.Store, retriever search.Ret
 		Model: mdl, MethodNames: methods, Ground: ground, Store: st,
 		Harvest: deps, Hub: hub, Methods: &catalog, Writer: writer,
 		Conversations: st, Log: log, Temperature: cfg.ResearchTemperature,
-		TriggerTerms: cfg.ResearchTriggerTerms,
-		ReviewCaps:   &reviewCaps,
+		TriggerTerms:          cfg.ResearchTriggerTerms,
+		Vocabulary:            st,
+		VocabularyEnabled:     cfg.ResearchVocabulary,
+		ReviewCaps:            &reviewCaps,
+		PostHarvestCheckpoint: cfg.ResearchPostHarvestCheckpoint,
 	}
 	svc.Trace = func(ctx context.Context, jobID uuid.UUID, r research.TraceRecord) error {
 		return st.SaveTraceSpan(ctx, jobID, r.Stage, r.SubQuestionID, r.Turn, r.Kind, r.Payload, r.StartedAt, r.FinishedAt, r.DurationMS)

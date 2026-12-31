@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/commoddity/tributary/backend/config"
+	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/identity"
 	"github.com/commoddity/tributary/backend/research"
 )
@@ -63,11 +64,12 @@ func (o evalAPIOptions) resolve(cfg config.Config) (evalAPIOptions, error) {
 }
 
 type apiResearchDriver struct {
-	baseURL string
-	client  *http.Client
-	tokens  tokenGetter
-	svc     *research.Service
-	timing  *timingRecorder
+	baseURL  string
+	client   *http.Client
+	tokens   tokenGetter
+	svc      *research.Service
+	timing   *timingRecorder
+	captured map[uuid.UUID]*research.Coverage
 }
 
 type tokenGetter interface {
@@ -168,9 +170,11 @@ func apiErrorText(status int, raw []byte) string {
 }
 
 type researchViewResponse struct {
-	ID    uuid.UUID `json:"id"`
-	State string    `json:"state"`
-	Error string    `json:"error_message"`
+	ID         uuid.UUID          `json:"id"`
+	State      string             `json:"state"`
+	Error      string             `json:"error_message"`
+	Checkpoint string             `json:"checkpoint"`
+	Coverage   *research.Coverage `json:"coverage"`
 }
 
 func (d *apiResearchDriver) Start(ctx context.Context, _ string, question, method string) (researchJob, error) {
@@ -228,6 +232,28 @@ func (d *apiResearchDriver) Bundle(ctx context.Context, id uuid.UUID) (research.
 	return d.svc.DebugJobBundle(ctx, id)
 }
 
+func (d *apiResearchDriver) CaptureCoverage(ctx context.Context, _ string, id uuid.UUID) error {
+	var view researchViewResponse
+	if err := d.do(ctx, http.MethodGet, "/v1/research/"+id.String(), nil, &view); err != nil {
+		return err
+	}
+	if view.Checkpoint != store.CheckpointPostHarvest || view.Coverage == nil {
+		return nil
+	}
+	if d.captured == nil {
+		d.captured = map[uuid.UUID]*research.Coverage{}
+	}
+	d.captured[id] = view.Coverage
+	return nil
+}
+
+func (d *apiResearchDriver) capturedCoverage(id uuid.UUID) *research.Coverage {
+	if d.captured == nil {
+		return nil
+	}
+	return d.captured[id]
+}
+
 var pollInterval = 500 * time.Millisecond
 
 const pollWaitLimit = 90 * time.Minute
@@ -235,6 +261,7 @@ const pollWaitLimit = 90 * time.Minute
 func drivePolledResearchJob(ctx context.Context, driver researchJobDriver, owner string, job researchJob) (string, error) {
 	lastApproved := ""
 	if job.State == "awaiting_review" {
+		captureCheckpointCoverage(ctx, driver, owner, job.ID)
 		if err := driver.Approve(ctx, owner, job.ID); err != nil {
 			return "", fmt.Errorf("approve: %w", err)
 		}
@@ -254,6 +281,7 @@ func drivePolledResearchJob(ctx context.Context, driver researchJobDriver, owner
 			return state, nil
 		}
 		if state == "awaiting_review" && lastApproved != "awaiting_review" {
+			captureCheckpointCoverage(ctx, driver, owner, job.ID)
 			if err := driver.Approve(ctx, owner, job.ID); err != nil {
 				return "", fmt.Errorf("approve in %q: %w", state, err)
 			}

@@ -4,6 +4,8 @@ package research
 import (
 	"fmt"
 	"strings"
+
+	"github.com/commoddity/tributary/backend/database/store"
 )
 
 // State is one place a research job can be.
@@ -33,10 +35,11 @@ type Transition struct {
 	// question may not: it plans and harvests in one request, with no checkpoint.
 	FollowUpOnly bool
 	// OnReviewCap marks the review edge, which a third round may not take.
-	OnReviewCap bool
-	RewriteCap  bool
-	DirectOnly  bool
-	RewriteDone bool
+	OnReviewCap       bool
+	RewriteCap        bool
+	DirectOnly        bool
+	RewriteDone       bool
+	PostHarvestReview bool
 }
 
 // Transitions is every allowed move. Allowed refuses anything absent from it,
@@ -45,6 +48,8 @@ var Transitions = []Transition{
 	{From: Planning, To: AwaitingReview},
 	{From: Planning, To: Harvesting, FollowUpOnly: true},
 	{From: AwaitingReview, To: Harvesting},
+	{From: AwaitingReview, To: Writing, PostHarvestReview: true},
+	{From: Harvesting, To: AwaitingReview, PostHarvestReview: true},
 	{From: Harvesting, To: Writing},
 	{From: Writing, To: Reviewing},
 	{From: Writing, To: Done, RewriteDone: true},
@@ -92,6 +97,16 @@ func AllowedFor(method string, from, to State, reviewRounds int, followUp bool) 
 
 // AllowedWithCaps is AllowedFor with explicit review-loop caps.
 func AllowedWithCaps(method string, from, to State, reviewRounds int, followUp bool, caps ReviewCaps) error {
+	return allowed(method, from, to, reviewRounds, followUp, caps, false)
+}
+
+// AllowedWithCheckpoint is AllowedWithCaps plus the post-harvest checkpoint
+// context: the post_harvest edges exist only while the job carries that marker.
+func AllowedWithCheckpoint(method string, from, to State, reviewRounds int, followUp bool, caps ReviewCaps, checkpoint string) error {
+	return allowed(method, from, to, reviewRounds, followUp, caps, checkpoint == store.CheckpointPostHarvest)
+}
+
+func allowed(method string, from, to State, reviewRounds int, followUp bool, caps ReviewCaps, postHarvest bool) error {
 	if from == to || Terminal(from) {
 		return fmt.Errorf("%w: %s to %s", ErrTransition, from, to)
 	}
@@ -100,6 +115,9 @@ func AllowedWithCaps(method string, from, to State, reviewRounds int, followUp b
 	}
 	for _, t := range Transitions {
 		if t.From != from || t.To != to {
+			continue
+		}
+		if t.PostHarvestReview != postHarvest {
 			continue
 		}
 		if t.DirectOnly && !strings.EqualFold(strings.TrimSpace(method), simpleRetrievalMethod) {
