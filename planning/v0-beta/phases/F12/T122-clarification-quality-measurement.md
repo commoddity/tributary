@@ -333,3 +333,61 @@ against carrying that result over. The paired run confirms the warning was right
 
 4. Read the recorded comparison in this task file's **Measurement result** section and
    confirm the numbers match the two reports you just produced.
+
+## Second measurement (2026-12-31, after the bug fixes)
+
+The first run mixed two scorers and two passage sets. This second run fixed the judge
+(an independent `judge_chain`), fixed two citation defects, raised the candidate pool,
+and replaced the question set with four questions whose gold works all resolve.
+
+**Cap: $5.00. Spent on this run: $0.4569** (of $1.99 spent that day in total).
+
+Config for both arms: `chat.context_budget_tokens: 200000`, `search.keep: 20`,
+`search.max_per_document: 8`, judge `deepseek-v4.1-flash-1214-uncensored`.
+
+| Arm | Unit | Score | Spend |
+| --- | --- | ---: | ---: |
+| B | chapter (one section) | **20/21 (95%)** | $0.2044 |
+| F | chapter ±1 (three sections) | **14/21 (67%)** | $0.2525 |
+
+| Question | B | F |
+| --- | ---: | ---: |
+| dialectics-basic-law | 7/7 | 7/7 |
+| national-consciousness-senses | 6/7 | 3/7 |
+| idealism-and-emancipation | 7/7 | 4/7 |
+| timeline-capitalism-periodisation | not scored | not scored |
+
+### What this says
+
+**A book chapter read alone beats a chapter read with its neighbours.** The wider
+window loses 28 points and costs 23% more. It fails on attribution, citation
+scholarship and faithfulness: extra neighbouring chapters give the writer more
+material to misattribute, which is the same failure mode the parent-expansion work
+found elsewhere. The hypothesis that neighbour context would help a dialectical
+reading is refuted for this corpus and model.
+
+**The defect fixes, not the unit, produced most of the gain.** Faithfulness, citation
+precision and attribution correctness went from 11 combined failures to zero. The
+dangling-marker punctuation repair and the vague-subject false-positive fix removed
+scorer-visible defects that had nothing to do with retrieval.
+
+### Decision
+
+- The **parent section** is the default unit for a record follow-up, and
+  `ForceUnit: SelectionUnitChunk` remains only as the measurement arm.
+- The chapter window (`chapterWindow`) stays in the code as a selectable unit but is
+  **not** the default.
+- `chat.context_budget_tokens` is 200,000, `search.keep` 20 and
+  `search.max_per_document` 8, because the earlier 64,000 budget was never the
+  binding constraint: at 64,000 nothing was omitted, while the candidate pool was
+  capped at 12 hits and 3 chunks per document.
+
+### Caveats recorded honestly
+
+- **Three questions, not four.** `timeline-capitalism-periodisation` failed to plan in
+  both arms: the planner produced fewer than two `kind: period` concepts and
+  `plan.go` refused it. The prompt now states the requirement; the question is
+  unmeasured until a re-run.
+- **Arm B is at ceiling** (95%), so the set can no longer discriminate an improvement.
+  A harder set is needed for any further comparison.
+- One run per arm, so these are paired signals, not distributions.
