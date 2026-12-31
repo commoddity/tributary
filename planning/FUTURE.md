@@ -323,6 +323,120 @@ The sweep that moved every sentinel error into its package's `errors.go` was don
 check enforces: a new `var Err… = errors.New(…)` outside an `errors.go` is refused rather than
 counted.
 
+### Traverse the vocabulary as a layered knowledge graph
+
+- **What:** Derive an analytical skeleton from the operator's vocabulary *before* the planner
+  drafts, by walking the graph rather than offering a candidate list. The reference method this
+  project was modelled on does this: a layered graph of concepts — general to specific,
+  dialectically (a concept's opposites), and historically (a formulation across periods) — is
+  traversed to produce the skeleton the rest of the research hangs on. Tributary has the graph's
+  *contents* and none of its *traversal*. This is the largest remaining gap between the two
+  designs, recorded in the T129 comparison note under "seeding the skeleton: same idea, weaker
+  link".
+
+- **What the vocabulary already holds** (measured 2026-12-31 on the restored corpus, 100 terms
+  imported into production):
+
+  | Property | Value |
+  | --- | --- |
+  | Terms | 100 (94 concept, 4 actor, 2 period) |
+  | Relations | 140 |
+  | Senses | 291, of which **224 carry a period annotation** |
+  | Sense splitting | 44 terms have 2 senses, 12 have 6 |
+  | Isolated terms | **0** |
+  | Average degree | 2.8 (max 6) |
+
+  That is a real, fully connected graph. Three of the four layers the reference describes are
+  already derivable without a schema change:
+
+  | Layer | Derived from | Quality |
+  | --- | --- | --- |
+  | Historical | `vocabulary_senses.period` (224 of 291 populated) | Good — already there |
+  | Dialectical | `contradicts` relations (26) | Good |
+  | Structural | `presupposes` (39), `mediates` (24), `reproduces` (12), `determines` (4) | Usable — direction implies dependency |
+  | General → specific | **Not derivable** | This is the gap |
+
+  `presupposes` is the closest thing to a hierarchy edge: if A presupposes B, B is the more basic
+  category. With 39 such edges and no isolated terms, a directed walk from a seed term produces a
+  dependency chain today.
+
+- **Why it is not in F12:** it is a capability gap, not a defect. It would **not** have fixed the
+  two defects a real run exposed — those were plumbing failures *after* the plan was built — and
+  it cannot be claimed to improve report quality without a paired measurement, which is new eval
+  rounds and therefore outside F12's measured scope. The F12 run that motivated this note
+  completed at $0.0697 of a $0.25 budget with 1 contradiction and 3 open questions; whether a
+  scaffolded plan yields a better report is exactly the question F12 already measured twice and
+  would have to measure again.
+
+- **What it would plausibly change, and what it would not:** in the run examined, the planner
+  matched six vocabulary candidates, adopted two, and *invented* the relations connecting them.
+  A traversal would have handed it the edges the operator already recorded, each with a written
+  `why`. That is a real improvement to the plan's provenance. It is not evidence of a better
+  report.
+
+- **Recommended shape, if it is built:** a rendered **scaffold** in the planner prompt that the
+  model must adopt or justify departing from — not a pre-filled plan JSON. Three reasons:
+
+  1. The planner validates hard (`backend/research/plan.go`); a pre-filled plan invites the model
+     to return it unchanged with empty rationales, failing validation for reasons unrelated to the
+     graph.
+  2. A scaffold can state its own defeasibility ("you may replace this, but say why"), which keeps
+     the model's judgement in the loop and leaves a trace signal when the graph was wrong for the
+     question.
+  3. It can show periods and sense splits, which is where the vocabulary is strongest and where
+     the reference's historical layer lives.
+
+  ```
+  The vocabulary places this question in a structure. This is a scaffold, not a plan:
+  you may extend it, contradict it, or replace it, but say why if you replace it.
+
+    <concept A> ──contradicts──> <concept B>
+          │                            │
+          └──presupposes──> <concept C> <──mediates── <concept D>
+
+    Periods on record: 1917 -> present, Cold War -> present
+    Senses in play: "hybrid war" has 2 senses (military; political-economic)
+  ```
+
+  Bound it to two hops from the seed terms and the limits the plan already enforces (at most 8
+  ideas, 6 relations), so it cannot inflate a plan.
+
+- **The implementation is small, because everything it needs exists:**
+  - `MatchVocabulary` (`backend/database/store/vocabulary.go`) already scores seed terms.
+  - `VocabularyRelationsForTerms` (`backend/database/queries/vocabulary.sql`) already returns every
+    edge touching a term set — one query, no new SQL.
+  - `VocabularyBlock` (`backend/research/vocabulary.go:13`) already renders terms, senses, periods
+    and relations; the scaffold is a second renderer over the same data.
+  - `DraftPlanScoped` (`backend/research/planner.go:64`) is the one call site.
+
+  So the work is: a pure, testable `TraverseVocabulary` function (bounded BFS, deterministic,
+  respects the caps), a `VocabularyScaffoldBlock` renderer, and one call in `DraftPlanScoped`
+  beside the existing `VocabularyBlock`.
+
+- **Do not add a `broader`/parent column yet.** The obvious way to get a literal
+  general→specific layer is an explicit parent pointer per term. The vocabulary was **mined**,
+  not hand-authored: asking an operator to fill in `broader` for 100 mined terms is inventing an
+  ontology after the fact, which is the hand-built research programme the comparison note says
+  this project is deliberately not doing. Derive what the existing `presupposes` edges imply,
+  measure whether the skeleton helps, and add the column only if the measurement says the missing
+  layer is what is holding it back.
+
+- **Depends on:** nothing structural. The vocabulary, the queries and the planner call site all
+  exist as of v0-beta F12's T129. It needs a paired measurement of its own before any quality
+  claim, under an explicit cost cap, on the restored corpus.
+
+- **How to start:** write `TraverseVocabulary` against a synthetic graph first — a unit test that
+  asserts the walk is bounded, deterministic and respects the caps, with no model call. Then
+  render the scaffold and run one literature review to read the plan it produces. Only after
+  reading a few plans should a paired measurement be designed, and its arms should differ in the
+  scaffold alone.
+
+- **A caution from the analysis that produced this entry.** An earlier investigation of the same
+  run spent most of its effort chasing a contradiction — "every link in the code checks out, yet
+  zero dispositions were recorded" — that a commit already on the branch had resolved. It was
+  reading post-fix code against a pre-fix debug bundle. If a bundle and the code disagree, check
+  whether the bundle predates a commit before concluding there is a bug.
+
 ### Sweep the doc and field comments the newer rules refuse
 
 - **What:** Delete the doc comments on unexported identifiers, the multi-line comments on
