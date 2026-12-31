@@ -75,6 +75,55 @@ components:
             range_stated:
               type: boolean
               description: Whether the reader answered the date question.
+        checkpoint:
+          type: string
+          description: >-
+            The pause marker on an awaiting_review job. Empty means the plan
+            approval pause; `post_harvest` means the reader is reviewing harvest
+            coverage before writing.
+        coverage:
+          type: object
+          description: >-
+            Harvest coverage shown at the post_harvest checkpoint. Absent when no
+            post-harvest checkpoint is paused on this job.
+          properties:
+            evidence_count: {type: integer}
+            unanswered:
+              type: array
+              items: {type: string}
+            review_gaps:
+              type: array
+              items: {type: string}
+            sub_questions:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: {type: string}
+                  text: {type: string}
+                  evidence_count: {type: integer}
+                  answered: {type: boolean}
+                  unanswered: {type: boolean}
+                  sufficient: {type: boolean}
+                  harvest_note: {type: string}
+                  titles:
+                    type: array
+                    items: {type: string}
+                  quotes:
+                    type: array
+                    items: {type: string}
+                  notes:
+                    type: array
+                    items: {type: string}
+                  passages:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        chunk_id: {type: integer}
+                        title: {type: string}
+                        quote: {type: string}
+                        note: {type: string}
     ResearchJobs:
       type: object
       properties:

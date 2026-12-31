@@ -997,6 +997,10 @@ func researchJSON(view research.View) map[string]any {
 		"conversation_id": conversationID(view),
 		"evidence_count":  view.Evidence,
 		"review_rounds":   view.ReviewRounds,
+		"checkpoint":      view.Checkpoint,
+	}
+	if view.Coverage != nil {
+		out["coverage"] = view.Coverage
 	}
 	if scope := scopeJSON(view.Scope); scope != nil {
 		out["scope"] = scope

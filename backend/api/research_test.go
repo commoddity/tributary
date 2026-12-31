@@ -794,3 +794,50 @@ func TestReportIncludesPlanRelationsWhenPresent(t *testing.T) {
 		t.Fatalf("relations = %+v, want the disposition the report carried", body.Relations)
 	}
 }
+
+func TestResearchJobExposesPostHarvestCheckpointCoverage(t *testing.T) {
+	jobID := uuid.MustParse("22222222-2222-2222-2222-222222222222")
+	fake := &researchFake{view: research.View{
+		ID: jobID, State: "awaiting_review", Method: "literature-review",
+		Plan:       json.RawMessage(`{"version":"v1","method":"literature-review"}`),
+		Checkpoint: store.CheckpointPostHarvest,
+		Coverage: &research.Coverage{
+			Evidence:   1,
+			Unanswered: []string{"What later formulation revises it?"},
+			SubQuestions: []research.CoverageSubQuestion{{
+				ID: "q1", Text: "How is the term introduced?", Evidence: 1, Answered: true,
+				Titles: []string{"River Notes"}, Quotes: []string{"rises in spring"}, Notes: []string{"the seasonal claim"},
+			}},
+		},
+	}}
+	srv := researchServer(fake)
+	req := httptest.NewRequest(http.MethodGet, "/v1/research/"+jobID.String(), nil)
+	req.Header.Set("Authorization", "Bearer research")
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get %d %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body["checkpoint"] != store.CheckpointPostHarvest {
+		t.Fatalf("checkpoint = %v, want post_harvest", body["checkpoint"])
+	}
+	coverage, ok := body["coverage"].(map[string]any)
+	if !ok {
+		t.Fatalf("coverage missing from job JSON: %s", rec.Body.String())
+	}
+	if coverage["evidence_count"] != float64(1) {
+		t.Fatalf("coverage evidence_count = %v", coverage["evidence_count"])
+	}
+	subs, ok := coverage["sub_questions"].([]any)
+	if !ok || len(subs) != 1 {
+		t.Fatalf("coverage sub_questions = %v", coverage["sub_questions"])
+	}
+	sub := subs[0].(map[string]any)
+	if sub["text"] != "How is the term introduced?" {
+		t.Fatalf("sub-question text = %v", sub["text"])
+	}
+}

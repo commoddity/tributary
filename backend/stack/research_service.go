@@ -91,10 +91,11 @@ func NewResearchService(cfg config.Config, st *store.Store, retriever search.Ret
 		Model: mdl, MethodNames: methods, Ground: ground, Store: st,
 		Harvest: deps, Hub: hub, Methods: &catalog, Writer: writer,
 		Conversations: st, Log: log, Temperature: cfg.ResearchTemperature,
-		TriggerTerms:      cfg.ResearchTriggerTerms,
-		Vocabulary:        st,
-		VocabularyEnabled: cfg.ResearchVocabulary,
-		ReviewCaps:        &reviewCaps,
+		TriggerTerms:          cfg.ResearchTriggerTerms,
+		Vocabulary:            st,
+		VocabularyEnabled:     cfg.ResearchVocabulary,
+		ReviewCaps:            &reviewCaps,
+		PostHarvestCheckpoint: cfg.ResearchPostHarvestCheckpoint,
 	}
 	svc.Trace = func(ctx context.Context, jobID uuid.UUID, r research.TraceRecord) error {
 		return st.SaveTraceSpan(ctx, jobID, r.Stage, r.SubQuestionID, r.Turn, r.Kind, r.Payload, r.StartedAt, r.FinishedAt, r.DurationMS)

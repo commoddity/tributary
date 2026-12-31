@@ -330,6 +330,8 @@ type View struct {
 	Scope        store.JobScope
 	Evidence     int
 	ReviewRounds int
+	Checkpoint   string
+	Coverage     *Coverage
 }
 
 // ReportView is the stored report as the HTTP layer returns it.
@@ -445,10 +447,11 @@ type Service struct {
 	ReviewCaps *ReviewCaps
 	// TriggerTerms are the operator's likely-refusal terms. A question carrying
 	// one starts on the refusal hop instead of spending a refused call.
-	TriggerTerms      []string
-	Vocabulary        VocabularyMatcher
-	VocabularyEnabled bool
-	once              sync.Once
+	TriggerTerms          []string
+	Vocabulary            VocabularyMatcher
+	VocabularyEnabled     bool
+	PostHarvestCheckpoint bool
+	once                  sync.Once
 	// nextGaps carries a self-review's gaps into the next harvest.
 	nextGaps        []string
 	lastGapText     map[string]string
@@ -744,6 +747,9 @@ func (s *Service) Get(ctx context.Context, owner string, id uuid.UUID) (View, er
 		return View{}, ErrNotFound
 	}
 	view := viewOf(job)
+	if job.Checkpoint == store.CheckpointPostHarvest {
+		view.Coverage = s.coverageFor(ctx, job)
+	}
 	if s.Conversations != nil {
 		if conv, ok := s.Conversations.ResearchJobConversation(ctx, id); ok {
 			view.ConversationID = conv
@@ -1307,7 +1313,30 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 	s.lastUnansweredJob = job.ID
 	s.lastThin = result.Thin
 	s.lastThinJob = job.ID
+	if s.postHarvestPauses(job) {
+		coverage := s.coverageFor(ctx, store.ResearchJob{ID: job.ID, Plan: job.Plan, Checkpoint: store.CheckpointPostHarvest})
+		if s.Hub != nil {
+			s.Hub.Publish(job.ID.String(), Event{Name: "checkpoint", Detail: map[string]any{
+				"job_id": job.ID.String(), "state": string(AwaitingReview),
+				"phase": store.CheckpointPostHarvest, "coverage": coverage,
+			}})
+		}
+		return StepResult{Next: AwaitingReview, EvidenceDelta: result.Evidence, Checkpoint: store.CheckpointPostHarvest}, nil
+	}
 	return StepResult{Next: Writing, EvidenceDelta: result.Evidence}, nil
+}
+
+func (s *Service) postHarvestPauses(job store.ResearchJob) bool {
+	if !s.PostHarvestCheckpoint {
+		return false
+	}
+	if job.FollowUpOf != uuid.Nil {
+		return false
+	}
+	if job.Method == simpleRetrievalMethod {
+		return false
+	}
+	return job.ReviewRounds == 0
 }
 
 func (s *Service) thinNames(jobID uuid.UUID, plan Plan) []string {
@@ -1478,6 +1507,7 @@ func viewOf(job store.ResearchJob) View {
 		ID: job.ID, Question: job.Question, State: job.State, Method: job.Method,
 		Plan: plan, Error: job.Error, PlanRevision: job.PlanRevision, Scope: job.Scope,
 		Evidence: job.Evidence, ReviewRounds: job.ReviewRounds,
+		Checkpoint: job.Checkpoint,
 	}
 }
 
@@ -1869,6 +1899,16 @@ func (s *Service) Approve(ctx context.Context, owner string, id uuid.UUID) (View
 	if err := s.Engine.Approve(ctx, id, owner); err != nil {
 		return View{}, err
 	}
+	if job.Checkpoint == store.CheckpointPostHarvest {
+		if _, err := s.Engine.RunJob(context.WithoutCancel(ctx), "writer", id); err != nil {
+			view, gerr := s.Get(ctx, owner, id)
+			if gerr == nil && view.State == string(AwaitingReview) {
+				return view, nil
+			}
+			return View{}, err
+		}
+		return s.Get(ctx, owner, id)
+	}
 	if len(job.Plan) == 0 {
 		if _, err := s.Engine.RunJob(context.WithoutCancel(ctx), "planner", id); err != nil {
 			view, gerr := s.Get(ctx, owner, id)
@@ -1910,6 +1950,13 @@ func (s *Service) Stop(ctx context.Context, owner string, id uuid.UUID) (View, e
 	}
 	switch state := State(job.State); {
 	case state == AwaitingReview:
+		if job.Checkpoint == store.CheckpointPostHarvest {
+			if err := s.Engine.Backend.SetCheckpoint(ctx, id, ""); err != nil {
+				return View{}, err
+			}
+			job.Checkpoint = ""
+			return s.Get(ctx, owner, id)
+		}
 		return viewOf(job), nil
 	case Terminal(state):
 		return View{}, store.ErrWrongState

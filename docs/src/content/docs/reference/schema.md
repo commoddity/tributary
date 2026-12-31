@@ -250,6 +250,7 @@ erDiagram
         string news_mode
         boolean fallback_pinned
         string fallback_reason
+        string checkpoint
     }
     research_reports {
         string job_id PK, FK
