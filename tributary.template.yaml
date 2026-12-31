@@ -130,6 +130,15 @@ models:
       requests_per_minute: 30
   prices:
     - provider: openuncensored
+      model: glm-5.3-flash-uncensored
+      # The router bills whichever upstream answered, so this row records the
+      # cheapest provider meeting its speed floor. A run served elsewhere costs up to
+      # $0.30 input.
+      input_per_mtok: 0.11
+      output_per_mtok: 0.45
+      reasoning_per_mtok: 0.45
+      cached_input_per_mtok: 0.045
+    - provider: openuncensored
       model: deepseek-v4.1-flash-uncensored
       # The router bills whichever upstream answered, so this row records the
       # cheapest provider meeting its speed floor. A run served elsewhere costs up to
