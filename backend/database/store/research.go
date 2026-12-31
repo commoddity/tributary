@@ -325,6 +325,7 @@ func (s *Store) FinishResearchJob(ctx context.Context, worker string, id uuid.UU
 			NextState: fin.Next, SpendUsd: numericFromFloat(fin.SpendUSD),
 			EvidenceCount: int32(fin.Evidence), ReviewRounds: int32(fin.ReviewRounds),
 			Error: fin.Error, ID: pgUUID(id), FromState: from, Worker: worker,
+			Checkpoint: fin.Checkpoint,
 		})
 		if err != nil || n != 1 {
 			return err
