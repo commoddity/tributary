@@ -425,9 +425,19 @@ func (m *memStore) Finish(_ context.Context, worker string, id uuid.UUID, from s
 	job.Evidence = fin.Evidence
 	job.ReviewRounds = fin.ReviewRounds
 	job.Error = fin.Error
+	job.Checkpoint = fin.Checkpoint
 	delete(m.leased, id)
 	m.events[id]++
 	m.effects[id]++
+	return nil
+}
+
+func (m *memStore) SetCheckpoint(_ context.Context, id uuid.UUID, checkpoint string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if job := m.jobs[id]; job != nil {
+		job.Checkpoint = checkpoint
+	}
 	return nil
 }
 
@@ -438,7 +448,12 @@ func (m *memStore) Approve(_ context.Context, id uuid.UUID, _ string) error {
 	if job == nil || job.State != string(AwaitingReview) {
 		return nil
 	}
-	job.State = string(Harvesting)
+	if job.Checkpoint == store.CheckpointPostHarvest {
+		job.State = string(Writing)
+		job.Checkpoint = ""
+	} else {
+		job.State = string(Harvesting)
+	}
 	m.events[id]++
 	return nil
 }
@@ -491,11 +506,12 @@ func (m *memStore) SetResearchFocusOnly(_ context.Context, id uuid.UUID, focusOn
 	return nil
 }
 
-func (m *memStore) SetFallbackPinned(_ context.Context, id uuid.UUID, pinned bool) error {
+func (m *memStore) SetFallbackPinned(_ context.Context, id uuid.UUID, pinned bool, reason string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if job := m.jobs[id]; job != nil {
 		job.FallbackPinned = pinned
+		job.FallbackReason = reason
 	}
 	return nil
 }

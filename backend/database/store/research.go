@@ -57,7 +57,9 @@ type ResearchJob struct {
 	// works as well as the corpus.
 	FocusOnly      bool
 	FallbackPinned bool
+	FallbackReason string
 	Scope          JobScope
+	Checkpoint     string
 }
 
 // JobScope is a job's stored search ceiling. A harvest may narrow inside it and
@@ -113,6 +115,7 @@ type ResearchFinish struct {
 	Actor        string
 	SpendDelta   float64
 	Plan         []byte
+	Checkpoint   string
 	// Calls is the step's per-call detail, so the ledger keeps the provider,
 	// model and token split rather than one aggregated figure.
 	Calls []UsageRecord
@@ -266,7 +269,9 @@ func (s *Store) ClaimResearchJob(ctx context.Context, worker string, lease time.
 	job.FocusWorks = row.FocusWorks
 	job.FocusOnly = row.FocusOnly
 	job.FallbackPinned = row.FallbackPinned
+	job.FallbackReason = row.FallbackReason
 	job.Scope = jobScopeOf(row.IncludeJournalism, row.NewsMode, row.Kinds, row.PublishedAfter, row.PublishedBefore, row.RangeStated)
+	job.Checkpoint = row.Checkpoint
 	return job, true, nil
 }
 
@@ -288,7 +293,9 @@ func (s *Store) ClaimResearchJobByID(ctx context.Context, id uuid.UUID, worker s
 	job.FocusWorks = row.FocusWorks
 	job.FocusOnly = row.FocusOnly
 	job.FallbackPinned = row.FallbackPinned
+	job.FallbackReason = row.FallbackReason
 	job.Scope = jobScopeOf(row.IncludeJournalism, row.NewsMode, row.Kinds, row.PublishedAfter, row.PublishedBefore, row.RangeStated)
+	job.Checkpoint = row.Checkpoint
 	return job, true, nil
 }
 
@@ -353,6 +360,7 @@ func (s *Store) FinishResearchJob(ctx context.Context, worker string, id uuid.UU
 				ReasoningTokens:   int32(call.Usage.ReasoningTokens),
 				CachedInputTokens: int32(call.Usage.CachedInputTokens),
 				CostUsd:           numericFromFloat(call.CostUSD),
+				RouteReason:       call.RouteReason,
 			}); err != nil {
 				return err
 			}
@@ -389,6 +397,7 @@ func (s *Store) RecordPlanSpend(ctx context.Context, subject string, jobID uuid.
 				ReasoningTokens:   int32(rec.Usage.ReasoningTokens),
 				CachedInputTokens: int32(rec.Usage.CachedInputTokens),
 				CostUsd:           numericFromFloat(rec.CostUSD),
+				RouteReason:       rec.RouteReason,
 			}); err != nil {
 				return err
 			}
@@ -411,7 +420,10 @@ func (s *Store) ApproveResearchJob(ctx context.Context, id uuid.UUID, actor stri
 			return err
 		}
 		to := "harvesting"
-		if len(job.Plan) == 0 {
+		switch {
+		case job.Checkpoint == CheckpointPostHarvest:
+			to = "writing"
+		case len(job.Plan) == 0:
 			to = "planning"
 		}
 		_, err = writeResearchEvent(ctx, q, id, job.State, to, actor, "")
@@ -454,6 +466,18 @@ func (s *Store) StopResearchJob(ctx context.Context, id uuid.UUID, actor string)
 		_, err = writeResearchEvent(ctx, q, id, job.State, "awaiting_review", actor, "")
 		return err
 	})
+}
+
+const CheckpointPostHarvest = "post_harvest"
+
+// SetResearchCheckpoint records or clears the pause marker on a job.
+func (s *Store) SetResearchCheckpoint(ctx context.Context, id uuid.UUID, checkpoint string) error {
+	if err := db.New(s.pool).SetResearchCheckpoint(ctx, db.SetResearchCheckpointParams{
+		ID: pgUUID(id), Checkpoint: checkpoint,
+	}); err != nil {
+		return fmt.Errorf("store: set research checkpoint: %w", err)
+	}
+	return nil
 }
 
 // ClearResearchCheckpoint discards harvests, evidence and round counters for a
@@ -604,14 +628,17 @@ func (s *Store) GetResearchJob(ctx context.Context, id uuid.UUID) (ResearchJob, 
 	job.FocusWorks = row.FocusWorks
 	job.FocusOnly = row.FocusOnly
 	job.FallbackPinned = row.FallbackPinned
+	job.FallbackReason = row.FallbackReason
 	job.Scope = jobScopeOf(row.IncludeJournalism, row.NewsMode, row.Kinds, row.PublishedAfter, row.PublishedBefore, row.RangeStated)
+	job.Checkpoint = row.Checkpoint
 	return job, nil
 }
 
-// SetResearchFallbackPinned records whether later calls on this job start on the fallback hop.
-func (s *Store) SetResearchFallbackPinned(ctx context.Context, id uuid.UUID, pinned bool) error {
+// SetResearchFallbackPinned records whether later calls on this job start on the
+// fallback hop and why.
+func (s *Store) SetResearchFallbackPinned(ctx context.Context, id uuid.UUID, pinned bool, reason string) error {
 	if err := db.New(s.pool).SetResearchFallbackPinned(ctx, db.SetResearchFallbackPinnedParams{
-		ID: pgUUID(id), FallbackPinned: pinned,
+		ID: pgUUID(id), FallbackPinned: pinned, FallbackReason: reason,
 	}); err != nil {
 		return fmt.Errorf("store: set research fallback pin: %w", err)
 	}

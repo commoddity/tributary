@@ -4,7 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
 import AdminView from './AdminView.vue'
-import type { AdminSpend, AdminUser, AdminSettings } from '@/lib/admin'
+import type { AdminSpend, AdminUser, AdminSettings, PricingUser, UserPricing } from '@/lib/admin'
 
 const users: AdminUser[] = [
   {
@@ -45,6 +45,39 @@ const spend: AdminSpend = {
 }
 const settings: AdminSettings = { daily_quick: 20, daily_research: 1, monthly_cap_usd: 20 }
 
+const pricing: PricingUser[] = [
+  {
+    subject: 'auth0|a',
+    email: 'a@example.test',
+    spend_usd: 1.5,
+    outstanding_usd: 0.5,
+    input_tokens: 4000,
+    cached_input_tokens: 1000,
+    output_tokens: 800,
+    reasoning_tokens: 200,
+    by_kind: { research: 1.4, utility: 0.1 },
+    by_method: { 'literature-review': 1.4 },
+    by_provider: { 'deepseek/flash': 1.1 },
+    route_reasons: { refusal: 2 },
+  },
+]
+
+const userPricing: UserPricing = {
+  subject: 'auth0|a',
+  email: 'a@example.test',
+  jobs: [
+    {
+      id: '11111111-1111-1111-1111-111111111111',
+      method: 'literature-review',
+      spend_usd: 1.4,
+      state: 'done',
+      fallback_pinned: true,
+      fallback_reason: 'refusal',
+      created_at: '2026-12-20T10:00:00Z',
+    },
+  ],
+}
+
 function mountAdmin(overrides: Record<string, unknown> = {}) {
   return mount(AdminView, {
     props: {
@@ -58,6 +91,8 @@ function mountAdmin(overrides: Record<string, unknown> = {}) {
       setRole: async () => {},
       setLimits: async () => {},
       saveSettings: async () => {},
+      loadPricing: async () => pricing,
+      loadUserPricing: async () => userPricing,
       ...overrides,
     },
   })
@@ -710,6 +745,43 @@ describe('AdminView role and limit controls', () => {
     await wrapper.find('[data-testid="user-limit-submit-auth0|a"]').trigger('submit')
     await flushPromises()
     expect(setLimits).toHaveBeenCalledWith('auth0|a', { daily_quick: 7, daily_research: 1 })
+  })
+
+  it('lists each user\'s bill by email with the method split', async () => {
+    const wrapper = mountAdmin()
+    await flushPromises()
+    await wrapper.find('[data-testid="admin-nav-spend"]').trigger('click')
+    await flushPromises()
+    const table = wrapper.find('[data-testid="pricing-table"]')
+    expect(table.exists()).toBe(true)
+    expect(table.text()).toContain('a@example.test')
+    expect(table.text()).toContain('1.50')
+    const split = wrapper.find('[data-testid="pricing-method-auth0|a"]').text()
+    expect(split).toContain('literature-review')
+    expect(wrapper.find('[data-testid="pricing-routes-auth0|a"]').text()).toContain('refusal')
+  })
+
+  it('says so when nobody spent this month', async () => {
+    const wrapper = mountAdmin({ loadPricing: async () => [] })
+    await flushPromises()
+    await wrapper.find('[data-testid="admin-nav-spend"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="pricing-empty"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="pricing-table"]').exists()).toBe(false)
+  })
+
+  it("opens one user's jobs for the month", async () => {
+    const loadUserPricing = vi.fn(async () => userPricing)
+    const wrapper = mountAdmin({ loadUserPricing })
+    await flushPromises()
+    await wrapper.find('[data-testid="admin-nav-spend"]').trigger('click')
+    await flushPromises()
+    await wrapper.find('[data-testid="pricing-open-auth0|a"]').trigger('click')
+    await flushPromises()
+    expect(loadUserPricing).toHaveBeenCalledWith('auth0|a')
+    const jobs = wrapper.find('[data-testid="pricing-jobs"]').text()
+    expect(jobs).toContain('literature-review')
+    expect(jobs).toContain('1.40')
   })
 
   it('hides role and limit controls when the callbacks are absent', async () => {

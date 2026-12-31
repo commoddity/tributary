@@ -76,7 +76,7 @@ Operator sets live under `backend/evals/out/`, which is gitignored, because they
 name real works. Two ways to get one:
 
 - Convert rows from the instance's suggestion pool (`research_suggestions`) into a
-  runnable set under `backend/evals/out/`. F12's T98 builds this path.
+  runnable set under `backend/evals/out/`.
 - Write a set by hand, taking gold ids from the database itself:
 
 ```bash
@@ -87,6 +87,9 @@ A paired measurement (vocabulary seeded vs. empty) runs the same set twice again
 the same database, changing only the vocabulary rows. Record the plan's concepts,
 senses and relations per question, or the comparison cannot say whether the
 vocabulary did anything and must report `inconclusive`.
+
+- **A generated gold-document list names works the corpus does not hold.** Symptom: a curated question set scores `0 scored, N excluded` against a restored corpus, or a question's gold works are absent when the run resolves them. Cause: the question was drafted from general knowledge, so its titles name books or editions the restore does not contain, and a title that does not resolve is excluded rather than counted as a miss. Fix: map every gold work against the restored corpus's real titles (or `provider`/`external_id`) and replace the misses before the set is used; a question whose gold cannot be mapped is dropped, not kept on a guess. \u003c!-- verified: 2026-12 --\u003e
+- **A mined relation graph is unsound by count alone; coverage is the test.** Symptom: a vocabulary graph looks large enough, but a question matching a term receives no relation hints, or a drafted relation has an empty `why` or an endpoint outside the chosen set. Cause: a fixed relation target was treated as the goal, so a term was left with no edge and one relation passed with a blank justification. Fix: check that every chosen term participates in at least one defensible relation (average degree high enough for a matched cluster), top up with a further pass while terms remain unconnected, and validate mechanically — endpoints in the chosen set, no self-relations, predicate in the closed set, non-empty `why` — dropping a weak relation rather than padding to a number. \u003c!-- verified: 2026-12 --\u003e
 
 - **A default that points at the wrong corpus produces a result that reads as a regression.** Symptom: an eval reports `0 scored, N excluded` with a warning per question, and the numbers look like a failure. Cause: the set names gold documents from one corpus and the database holds another, so every question is excluded rather than scored. Fix: make both the database and the question set required inputs with no committed default, and refuse to start when either is missing. A required key removes the trap; a default that is wrong most of the time is worse than no default. <!-- verified: 2026-12 -->
 <!-- last-verified: 2026-12 -->

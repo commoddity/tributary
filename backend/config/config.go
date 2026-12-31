@@ -125,7 +125,9 @@ type Config struct {
 	ResearchReviewerThinking string
 	// ResearchTriggerTerms are the operator's likely-refusal terms. A question
 	// carrying one starts on the refusal hop instead of spending a refused call.
-	ResearchTriggerTerms []string
+	ResearchTriggerTerms          []string
+	ResearchVocabulary            bool
+	ResearchPostHarvestCheckpoint bool
 
 	WebAuth WebAuthConfig
 
@@ -157,7 +159,7 @@ var allowed = map[string][]string{
 	},
 	"reading":  {"transcript_pad"},
 	"chat":     {"context_budget_tokens", "min_passages"},
-	"research": {"method_dirs", "job_budget_usd", "lease_ttl", "gap_round_cap", "rewrite_round_cap", "rerank", "temperature", "writer_thinking", "reviewer_thinking", "trigger_terms"},
+	"research": {"method_dirs", "job_budget_usd", "lease_ttl", "gap_round_cap", "rewrite_round_cap", "rerank", "temperature", "writer_thinking", "reviewer_thinking", "trigger_terms", "vocabulary", "post_harvest_checkpoint"},
 	"links":    {"deny_hosts"},
 	"display":  {"full_text", "quote_words"},
 	"rerank":   {"provider", "model", "base_url", "timeout", "max_doc_tokens", "max_query_tokens", "instruction"},
@@ -182,75 +184,77 @@ var secretKeys = map[string]bool{
 }
 
 var defaults = map[string]string{
-	"http.listen":                  "127.0.0.1:8080",
-	"http.shutdown_timeout":        "10s",
-	"log.level":                    "info",
-	"ingest.max_document_bytes":    "10000000",
-	"ingest.max_documents":         "100",
-	"ingest.max_request_bytes":     "25000000",
-	"ingest.accept_writes":         "true",
-	"chunk.max_tokens":             "400",
-	"chunk.transcript_window":      "90s",
-	"embed.base_url":               "",
-	"embed.model":                  "",
-	"embed.endpoint_label":         "local",
-	"embed.batch_size":             "32",
-	"embed.concurrency":            "4",
-	"embed.request_timeout":        "30s",
-	"embed.max_retries":            "3",
-	"embed.max_input_tokens":       "3072",
-	"embed.dimensions":             "1024",
-	"embed.query_instruction":      "Given a research question, retrieve passages that answer it",
-	"search.bm25_limit":            "100",
-	"search.vector_limit":          "100",
-	"search.rrf_k":                 "60",
-	"search.rerank_candidates":     "40",
-	"search.keep":                  "12",
-	"search.max_per_document":      "3",
-	"search.max_per_source":        "4",
-	"search.max_query_bytes":       "2000",
-	"chat.context_budget_tokens":   "16000",
-	"chat.min_passages":            "3",
-	"research.method_dirs":         "",
-	"research.job_budget_usd":      "0.25",
-	"research.lease_ttl":           "30s",
-	"research.gap_round_cap":       "0",
-	"research.rewrite_round_cap":   "1",
-	"research.rerank":              "false",
-	"research.temperature":         "",
-	"research.writer_thinking":     "on",
-	"research.reviewer_thinking":   "on",
-	"research.trigger_terms":       "",
-	"reading.transcript_pad":       "120s",
-	"links.deny_hosts":             "",
-	"display.full_text":            string(policy.QuotesOnly),
-	"display.quote_words":          strconv.Itoa(policy.DefaultQuoteWords),
-	"rerank.provider":              "none",
-	"rerank.model":                 "rerank-3-lite",
-	"rerank.base_url":              "https://api.voyageai.com/v1",
-	"rerank.timeout":               "3s",
-	"rerank.max_doc_tokens":        "500",
-	"rerank.max_query_tokens":      "1000",
-	"rerank.instruction":           "",
-	"mcp.name":                     "tributary",
-	"identity.issuer":              "",
-	"identity.audience":            "",
-	"identity.jwks_cache_ttl":      "10m",
-	"identity.leeway":              "30s",
-	"identity.ca_file":             "",
-	"usage.daily_quick":            "20",
-	"usage.daily_research":         "1",
-	"usage.monthly_cap_usd":        "20",
-	"usage.estimate_output_tokens": "800",
-	"web_auth.issuer":              "",
-	"web_auth.client_id":           "",
-	"web_auth.client_secret":       "",
-	"web_auth.audience":            "",
-	"web_auth.redirect_uri":        "",
-	"web_auth.logout_redirect_uri": "",
-	"web_auth.session_cache_ttl":   "",
-	"mcp.accept_reads":             "true",
-	"mcp.instructions":             "Search the corpus, then fetch a document by its id to read a page. Call expand with a chunk_id to read the surrounding section. Cite the title and the url returned by the tool. Verbatim text follows the server display policy and may be shorter than the stored passage.",
+	"http.listen":                      "127.0.0.1:8080",
+	"http.shutdown_timeout":            "10s",
+	"log.level":                        "info",
+	"ingest.max_document_bytes":        "10000000",
+	"ingest.max_documents":             "100",
+	"ingest.max_request_bytes":         "25000000",
+	"ingest.accept_writes":             "true",
+	"chunk.max_tokens":                 "400",
+	"chunk.transcript_window":          "90s",
+	"embed.base_url":                   "",
+	"embed.model":                      "",
+	"embed.endpoint_label":             "local",
+	"embed.batch_size":                 "32",
+	"embed.concurrency":                "4",
+	"embed.request_timeout":            "30s",
+	"embed.max_retries":                "3",
+	"embed.max_input_tokens":           "3072",
+	"embed.dimensions":                 "1024",
+	"embed.query_instruction":          "Given a research question, retrieve passages that answer it",
+	"search.bm25_limit":                "100",
+	"search.vector_limit":              "100",
+	"search.rrf_k":                     "60",
+	"search.rerank_candidates":         "40",
+	"search.keep":                      "12",
+	"search.max_per_document":          "3",
+	"search.max_per_source":            "4",
+	"search.max_query_bytes":           "2000",
+	"chat.context_budget_tokens":       "16000",
+	"chat.min_passages":                "3",
+	"research.method_dirs":             "",
+	"research.job_budget_usd":          "0.25",
+	"research.lease_ttl":               "30s",
+	"research.gap_round_cap":           "0",
+	"research.rewrite_round_cap":       "1",
+	"research.rerank":                  "false",
+	"research.temperature":             "",
+	"research.writer_thinking":         "on",
+	"research.reviewer_thinking":       "on",
+	"research.trigger_terms":           "",
+	"research.vocabulary":              "false",
+	"research.post_harvest_checkpoint": "false",
+	"reading.transcript_pad":           "120s",
+	"links.deny_hosts":                 "",
+	"display.full_text":                string(policy.QuotesOnly),
+	"display.quote_words":              strconv.Itoa(policy.DefaultQuoteWords),
+	"rerank.provider":                  "none",
+	"rerank.model":                     "rerank-3-lite",
+	"rerank.base_url":                  "https://api.voyageai.com/v1",
+	"rerank.timeout":                   "3s",
+	"rerank.max_doc_tokens":            "500",
+	"rerank.max_query_tokens":          "1000",
+	"rerank.instruction":               "",
+	"mcp.name":                         "tributary",
+	"identity.issuer":                  "",
+	"identity.audience":                "",
+	"identity.jwks_cache_ttl":          "10m",
+	"identity.leeway":                  "30s",
+	"identity.ca_file":                 "",
+	"usage.daily_quick":                "20",
+	"usage.daily_research":             "1",
+	"usage.monthly_cap_usd":            "20",
+	"usage.estimate_output_tokens":     "800",
+	"web_auth.issuer":                  "",
+	"web_auth.client_id":               "",
+	"web_auth.client_secret":           "",
+	"web_auth.audience":                "",
+	"web_auth.redirect_uri":            "",
+	"web_auth.logout_redirect_uri":     "",
+	"web_auth.session_cache_ttl":       "",
+	"mcp.accept_reads":                 "true",
+	"mcp.instructions":                 "Search the corpus, then fetch a document by its id to read a page. Call expand with a chunk_id to read the surrounding section. Cite the title and the url returned by the tool. Verbatim text follows the server display policy and may be shorter than the stored passage.",
 }
 
 const (
@@ -824,6 +828,16 @@ func loadResearch(cfg *Config, values map[string]string) error {
 	cfg.ResearchWriterThinking = writerThinking
 	cfg.ResearchReviewerThinking = reviewerThinking
 	cfg.ResearchTriggerTerms = triggerTerms(values["research.trigger_terms"])
+	vocabulary, err := strconv.ParseBool(values["research.vocabulary"])
+	if err != nil {
+		return fmt.Errorf("config: invalid research.vocabulary")
+	}
+	cfg.ResearchVocabulary = vocabulary
+	postHarvest, err := strconv.ParseBool(values["research.post_harvest_checkpoint"])
+	if err != nil {
+		return fmt.Errorf("config: invalid research.post_harvest_checkpoint")
+	}
+	cfg.ResearchPostHarvestCheckpoint = postHarvest
 	return nil
 }
 

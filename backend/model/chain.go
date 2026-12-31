@@ -232,13 +232,13 @@ func (c *Chain) hopCaller(ctx context.Context, hop Hop) (Caller, error) {
 
 // Generate walks the chain for req.Role.
 func (c *Chain) Generate(ctx context.Context, req GenerateRequest) (GenerateResponse, error) {
-	hops, offset := c.hopsFor(ctx, req)
+	hops, reason := c.hopsFor(ctx, req)
 	if len(hops) == 0 {
 		return GenerateResponse{}, ErrNotConfigured
 	}
 	started := time.Now().UTC()
 	var lastErr error
-	for i, hop := range hops {
+	for _, hop := range hops {
 		caller, cerr := c.hopCaller(ctx, hop)
 		if cerr != nil {
 			if errors.Is(cerr, ErrSubjectKeyMissing) {
@@ -260,6 +260,9 @@ func (c *Chain) Generate(ctx context.Context, req GenerateRequest) (GenerateResp
 		fail, why := c.shouldFailover(ctx, req, resp, err)
 		if fail {
 			c.noteSensitiveFailover(ctx, resp, err, why)
+			if reason == "" {
+				reason = failoverReason(resp, err, why)
+			}
 			if err != nil {
 				lastErr = err
 			} else {
@@ -267,8 +270,8 @@ func (c *Chain) Generate(ctx context.Context, req GenerateRequest) (GenerateResp
 			}
 			continue
 		}
-		c.record(ctx, req.Role, resp, req, started)
-		resp.ProviderFallback = offset+i > 0
+		c.record(ctx, req.Role, resp, req, started, reason)
+		resp.ProviderFallback = reason != ""
 		return resp, nil
 	}
 	if lastErr == nil {
@@ -277,15 +280,22 @@ func (c *Chain) Generate(ctx context.Context, req GenerateRequest) (GenerateResp
 	return GenerateResponse{}, fmt.Errorf("%w: %w", ErrAllProvidersFailed, lastErr)
 }
 
+func failoverReason(resp GenerateResponse, err, why error) string {
+	if sensitiveFailover(resp, err, why) {
+		return RefusalReason
+	}
+	return ProviderErrorReason
+}
+
 // Stream applies failover only before the first token.
 func (c *Chain) Stream(ctx context.Context, req GenerateRequest) (Stream, error) {
-	hops, offset := c.hopsFor(ctx, req)
+	hops, reason := c.hopsFor(ctx, req)
 	if len(hops) == 0 {
 		return nil, ErrNotConfigured
 	}
 	started := time.Now().UTC()
 	var lastErr error
-	for i, hop := range hops {
+	for _, hop := range hops {
 		caller, cerr := c.hopCaller(ctx, hop)
 		if cerr != nil {
 			if errors.Is(cerr, ErrSubjectKeyMissing) {
@@ -317,6 +327,9 @@ func (c *Chain) Stream(ctx context.Context, req GenerateRequest) (Stream, error)
 		fail, why := c.shouldFailover(ctx, req, peek, err)
 		if fail {
 			c.noteSensitiveFailover(ctx, peek, err, why)
+			if reason == "" {
+				reason = failoverReason(peek, err, why)
+			}
 			if hop.Limit != nil {
 				hop.Limit.Release()
 			}
@@ -332,7 +345,7 @@ func (c *Chain) Stream(ctx context.Context, req GenerateRequest) (Stream, error)
 		}
 		wrapped := &chainStream{
 			ctx: ctx, head: first, headErr: err, inner: stream,
-			chain: c, role: req.Role, providerFallback: offset+i > 0, started: started,
+			chain: c, role: req.Role, reason: reason, started: started,
 		}
 		return wrapped, nil
 	}
@@ -358,13 +371,13 @@ func (c *Chain) hops(role Role) []Hop {
 	}
 }
 
-func (c *Chain) hopsFor(ctx context.Context, req GenerateRequest) ([]Hop, int) {
+func (c *Chain) hopsFor(ctx context.Context, req GenerateRequest) ([]Hop, string) {
 	hops := c.hops(req.Role)
 	hold := FallbackHoldFromContext(ctx)
 	if hold != nil && hold.SkipPrimary(req) && len(hops) > 1 {
-		return hops[1:], 1
+		return hops[1:], hold.RouteReason()
 	}
-	return hops, 0
+	return hops, ""
 }
 
 func (c *Chain) noteSensitiveFailover(ctx context.Context, resp GenerateResponse, err error, why error) {
@@ -423,16 +436,17 @@ func sensitiveFailover(resp GenerateResponse, err error, why error) bool {
 	return errors.Is(err, ErrRefused) || errors.Is(why, ErrRefused)
 }
 
-func (c *Chain) record(ctx context.Context, role Role, resp GenerateResponse, req GenerateRequest, at time.Time) {
+func (c *Chain) record(ctx context.Context, role Role, resp GenerateResponse, req GenerateRequest, at time.Time, reason string) {
 	if c.Recorder == nil {
 		return
 	}
 	rec := UsageRecord{
-		Usage:    resp.Usage,
-		Provider: resp.Provider,
-		Model:    resp.Model,
-		Role:     role,
-		At:       at,
+		Usage:       resp.Usage,
+		Provider:    resp.Provider,
+		Model:       resp.Model,
+		Role:        role,
+		RouteReason: reason,
+		At:          at,
 	}
 	if req.Extra != nil {
 		if v, ok := req.Extra["prompt_version"].(string); ok {
@@ -443,14 +457,14 @@ func (c *Chain) record(ctx context.Context, role Role, resp GenerateResponse, re
 }
 
 type chainStream struct {
-	ctx              context.Context
-	head             string
-	headErr          error
-	headOut          bool
-	inner            Stream
-	chain            *Chain
-	role             Role
-	providerFallback bool
+	ctx     context.Context
+	head    string
+	headErr error
+	headOut bool
+	inner   Stream
+	chain   *Chain
+	role    Role
+	reason  string
 	// started is when the request was made, which decides the price sheet.
 	started time.Time
 }
@@ -477,7 +491,7 @@ func (s *chainStream) Complete() GenerateResponse {
 	if s.head != "" && !strings.Contains(resp.Text, s.head) {
 		resp.Text = s.head + resp.Text
 	}
-	resp.ProviderFallback = s.providerFallback
-	s.chain.record(s.ctx, s.role, resp, GenerateRequest{Role: s.role}, s.started)
+	resp.ProviderFallback = s.reason != ""
+	s.chain.record(s.ctx, s.role, resp, GenerateRequest{Role: s.role}, s.started, s.reason)
 	return resp
 }

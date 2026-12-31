@@ -95,6 +95,8 @@ func FailureSentence(method, reason string) string {
 		return "You asked to read only the works you named, and this library holds none of them. Choosing works it does hold, or letting the search also use the corpus, is the way forward."
 	case strings.Contains(lower, "plan_off_topic"):
 		return "The follow-up plan came back about a different subject than the report it continues, so no report was written. Asking the follow-up again from the report, with the subject named in the question, is the way forward."
+	case strings.Contains(lower, "evidence_over_budget"):
+		return "The assembled evidence was too large to write from in one pass. Narrowing the question or the plan is the way forward."
 	case strings.Contains(lower, "budget"):
 		return "The job ran out of its budget before it could finish. Raise the job budget or narrow the question."
 	case strings.Contains(lower, "unknown method"):
@@ -134,6 +136,8 @@ func FailureCode(reason string) string {
 		return "no_evidence"
 	case strings.Contains(lower, reasonFocusWorksUnavailable):
 		return reasonFocusWorksUnavailable
+	case strings.Contains(lower, "evidence_over_budget"):
+		return "evidence_over_budget"
 	case strings.Contains(lower, "budget"):
 		return "budget_exhausted"
 	case strings.Contains(lower, "unknown method"):

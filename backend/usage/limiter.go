@@ -215,6 +215,7 @@ func (h *Handle) Settle(ctx context.Context, records []model.UsageRecord) error 
 		total += billed.USD
 		out = append(out, store.UsageRecord{
 			Provider: rec.Provider, Model: rec.Model, Usage: rec.Usage, CostUSD: billed.USD,
+			RouteReason: rec.RouteReason,
 		})
 	}
 	if err := h.store.Settle(ctx, store.SettleRequest{

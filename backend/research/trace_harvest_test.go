@@ -75,7 +75,7 @@ func TestHarvestTracesTheWindowAndTheShortlist(t *testing.T) {
 		t.Fatalf("Harvest: %v", err)
 	}
 	got := sink.kinds()
-	want := []string{"harvesting:query", "harvesting:candidates", "harvesting:shortlist", "harvesting:read"}
+	want := []string{"harvesting:query", "harvesting:candidates", "harvesting:shortlist", "harvesting:read", "harvesting:sufficiency"}
 	if len(got) != len(want) {
 		t.Fatalf("recorded %v, want %v", got, want)
 	}

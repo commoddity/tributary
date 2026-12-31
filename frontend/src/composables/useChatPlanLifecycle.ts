@@ -18,9 +18,11 @@ export function useChatPlanLifecycle(deps: {
   jobFacts: Ref<Record<string, { state: string; error: string; reviewRounds?: number }>>
   jobScopes: Ref<Record<string, ResearchTurnPayload['scope']>>
   liveJobId: Ref<string>
+  researchCheckpoint: Ref<string>
+  researchCoverage: Ref<import('@/lib/research').ResearchCoverage | null>
   followResearch: () => (jobId: string) => Promise<void>
 }) {
-  const { messages, researchState, researchStatus, researchJobId, openJobState, streaming, planKnown, jobFacts, jobScopes, liveJobId } = deps
+  const { messages, researchState, researchStatus, researchJobId, openJobState, streaming, planKnown, jobFacts, jobScopes, liveJobId, researchCheckpoint, researchCoverage } = deps
 
   function planLocked(payload: ResearchTurnPayload): boolean {
     return planLockedPure(
@@ -48,6 +50,8 @@ export function useChatPlanLifecycle(deps: {
       }
       try {
         const job = await getResearch(jobId)
+        researchCheckpoint.value = job.checkpoint ?? ''
+        researchCoverage.value = job.coverage ?? null
         jobFacts.value = {
           ...jobFacts.value,
           [jobId]: { state: job.state, error: job.error_message ?? '', reviewRounds: job.review_rounds ?? 0 },

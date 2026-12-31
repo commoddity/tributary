@@ -82,7 +82,7 @@ func TestReviewPromptName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if version != "v7" {
-		t.Fatalf("review prompt version = %q, want v7", version)
+	if version != "v8" {
+		t.Fatalf("review prompt version = %q, want v8", version)
 	}
 }

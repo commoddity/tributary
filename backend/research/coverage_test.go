@@ -15,6 +15,11 @@ func reportWithProse(paragraphs ...string) report.Report {
 	return report.Report{Sections: []report.Section{{Title: "A section", Blocks: blocks}}}
 }
 
+func withDispositions(rep report.Report, ds ...report.RelationDisposition) report.Report {
+	rep.RelationDispositions = ds
+	return rep
+}
+
 func TestAReportThatNeverNamesADeclaredRelationsTermsIsAGap(t *testing.T) {
 	gaps := skeletonGaps(samplePlan(), reportWithProse(
 		"The sources disagree about the period and nothing else is settled.",
@@ -28,9 +33,9 @@ func TestAReportThatNeverNamesADeclaredRelationsTermsIsAGap(t *testing.T) {
 }
 
 func TestAReportThatNamesBothTermsIsNotAGap(t *testing.T) {
-	gaps := skeletonGaps(samplePlan(), reportWithProse(
+	gaps := skeletonGaps(samplePlan(), withDispositions(reportWithProse(
 		"The evidence joins value to labour only through the harvest.",
-	))
+	), report.RelationDisposition{From: "c1", To: "c2", Predicate: "presupposes", Status: report.RelationConfirmed}))
 	if len(gaps) != 0 {
 		t.Fatalf("a report naming both terms was still a gap: %+v", gaps)
 	}
@@ -46,9 +51,9 @@ func TestAParaphrasedRelationTermIsNotAGap(t *testing.T) {
 		},
 		Relations: []Relation{{From: "c1", To: "c2", Relation: "produces", Why: "Labour creates value."}},
 	}
-	gaps := skeletonGaps(plan, reportWithProse(
+	gaps := skeletonGaps(plan, withDispositions(reportWithProse(
 		"Labouring workers produce values that circulate as money.",
-	))
+	), report.RelationDisposition{From: "c1", To: "c2", Predicate: "produces", Status: report.RelationConfirmed}))
 	if len(gaps) != 0 {
 		t.Fatalf("a paraphrase of both terms was still treated as a gap: %+v", gaps)
 	}

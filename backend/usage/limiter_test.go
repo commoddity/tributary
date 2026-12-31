@@ -253,7 +253,8 @@ func TestHandleSettleAndRelease(t *testing.T) {
 	}
 	err = h.Settle(t.Context(), []model.UsageRecord{{
 		Provider: "deepseek", Model: "flash",
-		Usage: model.Usage{InputTokens: 10, OutputTokens: 5},
+		Usage:       model.Usage{InputTokens: 10, OutputTokens: 5},
+		RouteReason: model.RefusalReason,
 	}})
 	if err != nil {
 		t.Fatalf("Settle: %v", err)
@@ -263,6 +264,9 @@ func TestHandleSettleAndRelease(t *testing.T) {
 	}
 	if fs.settled[0].Records[0].CostUSD <= 0 {
 		t.Fatalf("settled cost = %v, want priced", fs.settled[0].Records[0].CostUSD)
+	}
+	if fs.settled[0].Records[0].RouteReason != model.RefusalReason {
+		t.Fatalf("route reason = %q, want the reason the call moved", fs.settled[0].Records[0].RouteReason)
 	}
 
 	req2 := uuid.New()

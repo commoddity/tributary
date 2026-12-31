@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/commoddity/tributary/backend/chunk"
 	"github.com/commoddity/tributary/backend/clarify"
 	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/model"
@@ -67,8 +68,20 @@ type writeDraft struct {
 		Evidence   [][]int64 `json:"evidence"`
 	} `json:"synthesis"`
 	Contradictions []draftContradiction `json:"contradictions"`
+	Relations      []draftRelation      `json:"relations"`
+	RelationStatus map[string]string    `json:"relation_status"`
 	OpenQuestions  []string             `json:"open_questions"`
 	Glossary       []GlossaryEntry      `json:"glossary"`
+}
+
+type draftRelation struct {
+	From      string      `json:"from"`
+	To        string      `json:"to"`
+	Predicate string      `json:"predicate"`
+	Relation  string      `json:"relation"`
+	Status    string      `json:"status"`
+	Evidence  evidenceIDs `json:"evidence"`
+	Note      string      `json:"note"`
 }
 
 type looseSection struct {
@@ -96,13 +109,23 @@ type looseDraft struct {
 		EvidenceB evidenceIDs `json:"evidence_b"`
 		Note      string      `json:"note"`
 	} `json:"contradictions"`
-	OpenQuestions []string        `json:"open_questions"`
-	Glossary      []GlossaryEntry `json:"glossary"`
+	OpenQuestions  []string          `json:"open_questions"`
+	Glossary       []GlossaryEntry   `json:"glossary"`
+	Relations      []draftRelation   `json:"relations"`
+	RelationStatus map[string]string `json:"relation_status"`
 }
 
 // toStrict converts a tolerant parse into the strict shape the writer works with.
 func (l looseDraft) toStrict() writeDraft {
 	out := writeDraft{Summary: l.Summary, OpenQuestions: l.OpenQuestions, Glossary: l.Glossary}
+	out.Relations = append(out.Relations, l.Relations...)
+	for key, status := range l.RelationStatus {
+		from, to, ok := strings.Cut(key, "->")
+		if !ok {
+			continue
+		}
+		out.Relations = append(out.Relations, draftRelation{From: strings.TrimSpace(from), To: strings.TrimSpace(to), Status: status})
+	}
 	for _, s := range l.Sections {
 		sec := draftSection{
 			SubQuestionID: s.SubQuestionID, Work: s.Work, Period: s.Period,
@@ -181,11 +204,13 @@ type WriteDeps struct {
 	// Unanswered names sub-questions the harvest could not fill. They are
 	// carried into the report so a thin report says why it is thin.
 	Unanswered []string
+	Thin       []string
 	DraftNotes []string
 	Method     func(name string) (sections skills.Sections)
 	Scope      *SubQuestionScope
 	// PassageText resolves a cited chunk to the text the writer should read.
 	PassageText        func(ctx context.Context, chunkID int64) (string, bool)
+	OnEvidence         func(EvidenceSizes)
 	WriterNoThinking   bool
 	ReviewerNoThinking bool
 }
@@ -214,8 +239,20 @@ func evidenceProvenance(row store.EvidenceRow) string {
 	return strings.Join(parts, " · ")
 }
 
-// evidenceContextChars bounds how much of a chunk the writer reads per source.
-const evidenceContextChars = 2000
+// EvidenceSizes records the assembled evidence input for one writing or review step.
+type EvidenceSizes struct {
+	Tokens int
+	Rows   []EvidenceRowSize
+}
+
+// EvidenceRowSize records one evidence row's expanded passage size.
+type EvidenceRowSize struct {
+	ChunkID int64
+	Chars   int
+}
+
+// evidenceTokenCeiling is the single input ceiling on assembled evidence.
+const evidenceTokenCeiling = 1_000_000
 
 // ReportStore persists and reads reports.
 type ReportStore interface {
@@ -230,7 +267,15 @@ type OpenQuestionStore interface {
 	SetReportOpenQuestions(ctx context.Context, jobID uuid.UUID, edited, dismissed []byte) error
 }
 
-func evidenceBlock(ctx context.Context, rows []store.EvidenceRow, d WriteDeps) string {
+func evidenceRowSizes(rows []EvidenceRowSize) []map[string]any {
+	out := make([]map[string]any, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, map[string]any{"chunk_id": row.ChunkID, "chars": row.Chars})
+	}
+	return out
+}
+
+func evidenceBlockWithCeiling(ctx context.Context, rows []store.EvidenceRow, d WriteDeps, ceiling int) (string, error) {
 	var b strings.Builder
 	firstByDoc := make(map[int64]int64, len(rows))
 	for _, row := range rows {
@@ -238,8 +283,10 @@ func evidenceBlock(ctx context.Context, rows []store.EvidenceRow, d WriteDeps) s
 			firstByDoc[row.DocumentID] = row.ChunkID
 		}
 	}
+	sizes := make([]EvidenceRowSize, 0, len(rows))
 	for _, row := range rows {
 		text := writerPassageText(ctx, d, row)
+		sizes = append(sizes, EvidenceRowSize{ChunkID: row.ChunkID, Chars: len(text)})
 		fmt.Fprintf(&b, "\n[%d] %s · %s\n", row.ChunkID, row.SourceName, row.Title)
 		if prov := evidenceProvenance(row); prov != "" {
 			fmt.Fprintf(&b, "%s\n", prov)
@@ -247,13 +294,19 @@ func evidenceBlock(ctx context.Context, rows []store.EvidenceRow, d WriteDeps) s
 		if first, ok := firstByDoc[row.DocumentID]; ok && first != row.ChunkID {
 			fmt.Fprintf(&b, "Same document as [%d], a different passage: cite this id only for what this passage says.\n", first)
 		}
-		if len(text) > evidenceContextChars {
-			fmt.Fprintf(&b, "%s (clipped)\n", clip(text, evidenceContextChars))
-		} else {
-			fmt.Fprintf(&b, "%s\n", text)
-		}
+		fmt.Fprintf(&b, "%s\n", text)
 	}
-	return b.String()
+	tokens, err := chunk.Count(b.String())
+	if err != nil {
+		return "", fmt.Errorf("evidence count: %w", err)
+	}
+	if tokens > ceiling {
+		return "", fmt.Errorf("evidence_over_budget: assembled evidence is %d tokens, ceiling is %d", tokens, ceiling)
+	}
+	if d.OnEvidence != nil {
+		d.OnEvidence(EvidenceSizes{Tokens: tokens, Rows: sizes})
+	}
+	return b.String(), nil
 }
 
 func sectionsBlock(plan Plan, unread map[string]bool) string {
@@ -330,7 +383,10 @@ func skeletonBlock(plan Plan, unread map[string]bool) string {
 		}
 	}
 	b.WriteString("Every relation above is a claim this report has to make or refute, not a note " +
-		"about the plan. Where the evidence cannot reach one, say so in open questions.\n")
+		"about the plan. Give each relation a disposition in the `relations` array: " +
+		"`confirmed`, `refuted` or `not_reached`, with its predicate, the evidence ids that carry it " +
+		"and a short note. Where the evidence cannot reach one, mark it `not_reached` and say so " +
+		"in open questions.\n")
 	b.WriteString(glossary.String())
 	return b.String()
 }
@@ -458,6 +514,12 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 		}
 	}
 	b.WriteString(skeletonBlock(plan, unread))
+	if len(d.Thin) > 0 {
+		b.WriteString("\n\nThe harvest marked these sub-questions as having thin evidence. Say so where the report answers them rather than treating them as settled:\n")
+		for _, thin := range d.Thin {
+			fmt.Fprintf(&b, "- %s\n", thin)
+		}
+	}
 	if len(d.DraftNotes) > 0 {
 		b.WriteString("\n\nIts own review rejected the previous draft for these reasons. Fix each one using only the evidence below:\n")
 		for _, note := range d.DraftNotes {
@@ -469,7 +531,11 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 		fmt.Fprintf(&b, "- %s: %s\n", sub.ID, sub.Text)
 	}
 	b.WriteString("\nEvidence (cite the id):\n")
-	b.WriteString(evidenceBlock(ctx, rows, d))
+	block, err := evidenceBlockWithCeiling(ctx, rows, d, evidenceTokenCeiling)
+	if err != nil {
+		return report.Report{}, err
+	}
+	b.WriteString(block)
 
 	promptText := b.String()
 	req := model.GenerateRequest{
@@ -550,8 +616,66 @@ func methodOf(d WriteDeps, name string) skills.Sections {
 
 // ReviewerDraft is what the reviewer returns.
 type ReviewerDraft struct {
-	Unsupported []string `json:"unsupported"`
-	Gaps        []string `json:"gaps"`
+	Unsupported []string        `json:"unsupported"`
+	Gaps        []string        `json:"gaps"`
+	Tensions    []ReviewTension `json:"tensions"`
+}
+
+// ReviewTension is one disagreement or tension the reviewer found in the
+// evidence that the draft did not report. It parses from either a plain string
+// or an object naming the passages, works, periods and claims.
+type ReviewTension struct {
+	Claim         string   `json:"claim"`
+	Passages      []int64  `json:"chunk_ids,omitempty"`
+	Works         []string `json:"works,omitempty"`
+	Periods       []string `json:"periods,omitempty"`
+	NeedsEvidence bool     `json:"needs_evidence,omitempty"`
+}
+
+// UnmarshalJSON accepts a tension as a bare sentence or as an object.
+func (t *ReviewTension) UnmarshalJSON(data []byte) error {
+	trimmed := strings.TrimSpace(string(data))
+	if strings.HasPrefix(trimmed, `"`) {
+		var claim string
+		if err := json.Unmarshal(data, &claim); err != nil {
+			return err
+		}
+		t.Claim = claim
+		return nil
+	}
+	type plain ReviewTension
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	*t = ReviewTension(p)
+	return nil
+}
+
+// Sentence renders the tension as one rewrite note or gap sentence.
+func (t ReviewTension) Sentence() string {
+	claim := strings.TrimSpace(t.Claim)
+	if claim == "" {
+		return ""
+	}
+	var parts []string
+	if len(t.Works) > 0 {
+		parts = append(parts, "works: "+strings.Join(t.Works, ", "))
+	}
+	if len(t.Periods) > 0 {
+		parts = append(parts, "periods: "+strings.Join(t.Periods, ", "))
+	}
+	if len(t.Passages) > 0 {
+		ids := make([]string, 0, len(t.Passages))
+		for _, id := range t.Passages {
+			ids = append(ids, fmt.Sprintf("[%d]", id))
+		}
+		parts = append(parts, "passages: "+strings.Join(ids, " "))
+	}
+	if len(parts) == 0 {
+		return claim
+	}
+	return claim + " (" + strings.Join(parts, "; ") + ")"
 }
 
 const reviewPromptFile = "research_review.prompt"
@@ -590,7 +714,11 @@ func Review(ctx context.Context, job store.ResearchJob, plan Plan, rep report.Re
 	if d.Store != nil {
 		if rows, rerr := d.Store.EvidenceRows(ctx, job.ID); rerr == nil && len(rows) > 0 {
 			b.WriteString("\n\nEvidence (cite the id):\n")
-			b.WriteString(evidenceBlock(ctx, rows, d))
+			block, berr := evidenceBlockWithCeiling(ctx, rows, d, evidenceTokenCeiling)
+			if berr != nil {
+				return ReviewerDraft{}, berr
+			}
+			b.WriteString(block)
 		}
 	}
 	reviewPrompt := b.String()
@@ -691,9 +819,6 @@ func alignSourcesToWriter(ctx context.Context, sources map[int64]report.Source, 
 		if strings.TrimSpace(text) == "" {
 			continue
 		}
-		if len(text) > evidenceContextChars {
-			text = clip(text, evidenceContextChars)
-		}
 		src.Quote = text
 		sources[id] = src
 	}
@@ -775,7 +900,7 @@ func assemble(job store.ResearchJob, plan Plan, draft writeDraft, rows map[int64
 	}
 	fallbacks := 0
 	for _, section := range draft.Sections {
-		blocks, used := buildBlocks(section.Paragraphs, section.Evidence, c)
+		blocks, used := buildBlocks(section.Paragraphs, section.Evidence, c, &sentenceMarkerDeduper{})
 		fallbacks += used
 		if len(blocks) == 0 {
 			continue
@@ -789,7 +914,7 @@ func assemble(job store.ResearchJob, plan Plan, draft writeDraft, rows map[int64
 		})
 	}
 	if len(draft.Synthesis.Paragraphs) > 0 {
-		blocks, used := buildBlocks(draft.Synthesis.Paragraphs, draft.Synthesis.Evidence, c)
+		blocks, used := buildBlocks(draft.Synthesis.Paragraphs, draft.Synthesis.Evidence, c, &sentenceMarkerDeduper{})
 		fallbacks += used
 		rep.Synthesis = append(rep.Synthesis, blocks...)
 	}
@@ -799,6 +924,10 @@ func assemble(job store.ResearchJob, plan Plan, draft writeDraft, rows map[int64
 		}
 	}
 	appendOpenQuestions(&rep, c, draft.OpenQuestions)
+	dispositions, relationQuestions := relationDispositions(plan, draft, c)
+	rep.RelationDispositions = dispositions
+	rep.OpenQuestions = append(rep.OpenQuestions, relationQuestions...)
+	rep.RelationsOmitted = len(plan.Relations) - len(dispositions)
 	prependMissingPeriodQuestions(&rep, job, plan)
 	rep.Glossary = mergeGlossary(plan.Glossary, draft.Glossary)
 	rep.Sources = c.sources()
@@ -953,7 +1082,7 @@ func countBlocks(rep report.Report) int {
 // buildBlocks turns paragraphs into blocks, placing each marker after the claim
 // it supports. `used` counts paragraphs that fell back to their evidence array
 // because the prose carried no marker of its own.
-func buildBlocks(paragraphs []string, evidence [][]int64, c *citer) (blocks []report.Block, used int) {
+func buildBlocks(paragraphs []string, evidence [][]int64, c *citer, deduper *sentenceMarkerDeduper) (blocks []report.Block, used int) {
 	blocks = make([]report.Block, 0, len(paragraphs))
 	for i, text := range paragraphs {
 		if strings.TrimSpace(text) == "" {
@@ -970,9 +1099,10 @@ func buildBlocks(paragraphs []string, evidence [][]int64, c *citer) (blocks []re
 		if fell {
 			used++
 		}
+		text := deduper.apply(placed)
 		blocks = append(blocks, report.Block{
-			Text:      placed,
-			Footnotes: footnoteOrder(placed),
+			Text:      text,
+			Footnotes: footnoteOrder(text),
 		})
 	}
 	return blocks, used
@@ -1134,6 +1264,7 @@ func parseDraft(raw string) (writeDraft, error) {
 	body := []byte(raw[start : end+1])
 	var draft writeDraft
 	if err := json.Unmarshal(body, &draft); err == nil {
+		draft.Relations = append(draft.Relations, legacyRelationStatuses(draft.RelationStatus)...)
 		return draft, nil
 	}
 	var loose looseDraft
@@ -1141,4 +1272,24 @@ func parseDraft(raw string) (writeDraft, error) {
 		return writeDraft{}, fmt.Errorf("research: report json: %w", err)
 	}
 	return loose.toStrict(), nil
+}
+
+func legacyRelationStatuses(statuses map[string]string) []draftRelation {
+	if len(statuses) == 0 {
+		return nil
+	}
+	keys := make([]string, 0, len(statuses))
+	for key := range statuses {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	out := make([]draftRelation, 0, len(keys))
+	for _, key := range keys {
+		from, to, ok := strings.Cut(key, "->")
+		if !ok {
+			continue
+		}
+		out = append(out, draftRelation{From: strings.TrimSpace(from), To: strings.TrimSpace(to), Status: statuses[key]})
+	}
+	return out
 }

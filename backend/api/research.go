@@ -274,6 +274,7 @@ func (h *researchHandler) report(w http.ResponseWriter, r *http.Request) {
 			"summary": view.Summary, "sections": view.Sections, "synthesis": view.Synthesis,
 			"contradictions": view.Contradictions, "glossary": view.Glossary,
 			"open_questions": view.OpenQuestions,
+			"relations":      view.Relations,
 			"sources":        view.Sources, "partial": view.Partial,
 		})
 	}
@@ -996,6 +997,10 @@ func researchJSON(view research.View) map[string]any {
 		"conversation_id": conversationID(view),
 		"evidence_count":  view.Evidence,
 		"review_rounds":   view.ReviewRounds,
+		"checkpoint":      view.Checkpoint,
+	}
+	if view.Coverage != nil {
+		out["coverage"] = view.Coverage
 	}
 	if scope := scopeJSON(view.Scope); scope != nil {
 		out["scope"] = scope

@@ -139,6 +139,41 @@ function makeFulfill(options: Options) {
       }))
       return
     }
+    if (path === '/v1/admin/pricing') {
+      await route.fulfill(json({
+        users: [{
+          subject: 'auth0|e2e',
+          email: 'e2e@example.test',
+          spend_usd: 1.25,
+          outstanding_usd: 0,
+          input_tokens: 4000,
+          cached_input_tokens: 1000,
+          output_tokens: 800,
+          reasoning_tokens: 200,
+          by_kind: { research: 1.2, utility: 0.05 },
+          by_method: { 'literature-review': 1.2 },
+          by_provider: { 'openuncensored/glm-5.3-flash-uncensored': 1.25 },
+          route_reasons: { refusal: 1 },
+        }],
+      }))
+      return
+    }
+    if (path.startsWith('/v1/admin/users/') && path.endsWith('/pricing')) {
+      await route.fulfill(json({
+        subject: 'auth0|e2e',
+        email: 'e2e@example.test',
+        jobs: [{
+          id: '11111111-1111-1111-1111-111111111111',
+          method: 'literature-review',
+          spend_usd: 1.2,
+          state: 'done',
+          fallback_pinned: true,
+          fallback_reason: 'refusal',
+          created_at: new Date().toISOString(),
+        }],
+      }))
+      return
+    }
     if (path === '/v1/admin/balance') {
       await route.fulfill(json({
         provider: 'deepseek',
@@ -234,6 +269,13 @@ test('admin switches sections, saves settings and uploads and clears branding', 
 
   await page.getByTestId('admin-nav-spend').click()
   await expect(page.getByTestId('instance-balance')).toContainText('113.11', { timeout: 15_000 })
+
+  await expect(page.getByTestId('pricing-table')).toContainText('e2e@example.test', { timeout: 15_000 })
+  await expect(page.getByTestId('pricing-method-auth0|e2e')).toContainText('literature-review')
+  await expect(page.getByTestId('pricing-routes-auth0|e2e')).toContainText('refusal')
+  await page.getByTestId('pricing-open-auth0|e2e').click()
+  await expect(page.getByTestId('pricing-jobs')).toContainText('literature-review', { timeout: 15_000 })
+  await expect(page.getByTestId('admin-modal')).not.toContainText('How does')
   await page.getByTestId('daily-quick-input').fill('12')
   await page.getByTestId('daily-research-input').fill('3')
   await page.getByTestId('settings-cap-input').fill('30')

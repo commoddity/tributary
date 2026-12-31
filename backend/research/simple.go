@@ -314,7 +314,15 @@ func (s *Service) writeSimpleAnswer(ctx context.Context, job store.ResearchJob, 
 	b.WriteString("\n\nQuestion: ")
 	b.WriteString(s.simpleAskedQuestion(job))
 	b.WriteString("\n\nEvidence (cite the id):\n")
-	b.WriteString(evidenceBlock(ctx, rows, WriteDeps{}))
+	deps := WriteDeps{}
+	if s.Trace != nil {
+		deps.OnEvidence = s.evidenceRecorder(ctx, job.ID, Writing)
+	}
+	block, err := evidenceBlockWithCeiling(ctx, rows, deps, evidenceTokenCeiling)
+	if err != nil {
+		return report.Report{}, err
+	}
+	b.WriteString(block)
 	promptText := b.String()
 	zero := 0.0
 	resp, err := s.Model.Generate(ctx, model.GenerateRequest{
