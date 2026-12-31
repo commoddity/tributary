@@ -7,7 +7,7 @@ import (
 
 func TestVersion_chatPrompts(t *testing.T) {
 	want := map[string]string{
-		"clarify_answer.prompt":        "v20",
+		"clarify_answer.prompt":        "v21",
 		"refusal-classifier.prompt":    "v1",
 		"eval_judge.prompt":            "v12",
 		"eval_reading.prompt":          "v4",
