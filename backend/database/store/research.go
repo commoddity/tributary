@@ -59,6 +59,7 @@ type ResearchJob struct {
 	FallbackPinned bool
 	FallbackReason string
 	Scope          JobScope
+	Checkpoint     string
 }
 
 // JobScope is a job's stored search ceiling. A harvest may narrow inside it and
@@ -114,6 +115,7 @@ type ResearchFinish struct {
 	Actor        string
 	SpendDelta   float64
 	Plan         []byte
+	Checkpoint   string
 	// Calls is the step's per-call detail, so the ledger keeps the provider,
 	// model and token split rather than one aggregated figure.
 	Calls []UsageRecord
@@ -269,6 +271,7 @@ func (s *Store) ClaimResearchJob(ctx context.Context, worker string, lease time.
 	job.FallbackPinned = row.FallbackPinned
 	job.FallbackReason = row.FallbackReason
 	job.Scope = jobScopeOf(row.IncludeJournalism, row.NewsMode, row.Kinds, row.PublishedAfter, row.PublishedBefore, row.RangeStated)
+	job.Checkpoint = row.Checkpoint
 	return job, true, nil
 }
 
@@ -292,6 +295,7 @@ func (s *Store) ClaimResearchJobByID(ctx context.Context, id uuid.UUID, worker s
 	job.FallbackPinned = row.FallbackPinned
 	job.FallbackReason = row.FallbackReason
 	job.Scope = jobScopeOf(row.IncludeJournalism, row.NewsMode, row.Kinds, row.PublishedAfter, row.PublishedBefore, row.RangeStated)
+	job.Checkpoint = row.Checkpoint
 	return job, true, nil
 }
 
@@ -416,7 +420,10 @@ func (s *Store) ApproveResearchJob(ctx context.Context, id uuid.UUID, actor stri
 			return err
 		}
 		to := "harvesting"
-		if len(job.Plan) == 0 {
+		switch {
+		case job.Checkpoint == CheckpointPostHarvest:
+			to = "writing"
+		case len(job.Plan) == 0:
 			to = "planning"
 		}
 		_, err = writeResearchEvent(ctx, q, id, job.State, to, actor, "")
@@ -459,6 +466,18 @@ func (s *Store) StopResearchJob(ctx context.Context, id uuid.UUID, actor string)
 		_, err = writeResearchEvent(ctx, q, id, job.State, "awaiting_review", actor, "")
 		return err
 	})
+}
+
+const CheckpointPostHarvest = "post_harvest"
+
+// SetResearchCheckpoint records or clears the pause marker on a job.
+func (s *Store) SetResearchCheckpoint(ctx context.Context, id uuid.UUID, checkpoint string) error {
+	if err := db.New(s.pool).SetResearchCheckpoint(ctx, db.SetResearchCheckpointParams{
+		ID: pgUUID(id), Checkpoint: checkpoint,
+	}); err != nil {
+		return fmt.Errorf("store: set research checkpoint: %w", err)
+	}
+	return nil
 }
 
 // ClearResearchCheckpoint discards harvests, evidence and round counters for a
@@ -611,6 +630,7 @@ func (s *Store) GetResearchJob(ctx context.Context, id uuid.UUID) (ResearchJob, 
 	job.FallbackPinned = row.FallbackPinned
 	job.FallbackReason = row.FallbackReason
 	job.Scope = jobScopeOf(row.IncludeJournalism, row.NewsMode, row.Kinds, row.PublishedAfter, row.PublishedBefore, row.RangeStated)
+	job.Checkpoint = row.Checkpoint
 	return job, nil
 }
 

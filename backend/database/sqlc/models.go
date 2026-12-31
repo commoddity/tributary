@@ -271,6 +271,7 @@ type ResearchJob struct {
 	NewsMode          string
 	FallbackPinned    bool
 	FallbackReason    string
+	Checkpoint        string
 }
 
 type ResearchReport struct {

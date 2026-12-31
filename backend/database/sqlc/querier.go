@@ -292,6 +292,7 @@ type Querier interface {
 	SearchDocuments(ctx context.Context, arg SearchDocumentsParams) ([]SearchDocumentsRow, error)
 	SetConversationArchived(ctx context.Context, arg SetConversationArchivedParams) (SetConversationArchivedRow, error)
 	SetEmbeddingState(ctx context.Context, arg SetEmbeddingStateParams) error
+	SetResearchCheckpoint(ctx context.Context, arg SetResearchCheckpointParams) error
 	SetResearchFallbackPinned(ctx context.Context, arg SetResearchFallbackPinnedParams) error
 	SetResearchPlan(ctx context.Context, arg SetResearchPlanParams) error
 	SetResearchReportOpenQuestions(ctx context.Context, arg SetResearchReportOpenQuestionsParams) error
