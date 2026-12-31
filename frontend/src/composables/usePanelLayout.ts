@@ -54,8 +54,9 @@ export function leftCapsuleLane(input: {
   return lane
 }
 
-export function rightCapsuleLane(rightCapsuleWidth: number): number {
-  return CAPSULE_INSET + rightCapsuleWidth + CAPSULE_MARGIN - QUESTION_INLINE_PAD
+export function rightCapsuleLane(rightCapsuleWidth: number, leftCollapsed = false): number {
+  const start = leftCollapsed ? LEFT_COLLAPSED_CAPSULE_LEFT : CAPSULE_INSET
+  return start + rightCapsuleWidth + CAPSULE_MARGIN - QUESTION_INLINE_PAD
 }
 
 /** Pads that keep the centred question the same gap from both capsules. */
@@ -67,7 +68,7 @@ export function chatColumnPads(input: {
 }): { left: number; right: number } {
   return {
     left: leftCapsuleLane(input),
-    right: rightCapsuleLane(input.rightCapsuleWidth),
+    right: rightCapsuleLane(input.rightCapsuleWidth, input.leftCollapsed),
   }
 }
 
