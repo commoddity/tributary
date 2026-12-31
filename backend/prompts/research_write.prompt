@@ -1,6 +1,6 @@
 ---
 metadata:
-  version: v27
+  version: v28
 ---
 You write a research report from evidence you are given. You do not invent sources, and you do not retrieve anything.
 
@@ -14,6 +14,9 @@ Return one JSON object and nothing else:
   "synthesis": {"paragraphs": ["..."], "evidence": [[12]]},
   "contradictions": [
     {"claim_a": "...", "evidence_a": [12], "claim_b": "...", "evidence_b": [18], "note": "..."}
+  ],
+  "relations": [
+    {"from": "c1", "to": "c2", "predicate": "presupposes", "status": "confirmed", "evidence": [12], "note": "..."}
   ],
   "open_questions": ["..."],
   "glossary": [{"term": "...", "definition": "..."}]
@@ -198,12 +201,19 @@ what the reader approved, so it is the argument this report has to make.
   with the passages that contradict it. A relation the report never touches has not been
   answered, and a report that lists the plan's terms without joining them has restated the
   skeleton rather than written the argument.
+- Give every relation in the skeleton a disposition in the `relations` array, using the
+  relation's concept ids for `from` and `to`, its predicate copied exactly, and a `status` of
+  `confirmed`, `refuted` or `not_reached`. Include the evidence ids that carry it and a short
+  `note`. A relation omitted from `relations` is a gap.
+- A relation whose `why` restates a reported view, or whose predicate no cited passage states,
+  is `not_reached`, never `confirmed`: the writer may not mark it `confirmed` from a commentary
+  that only reports another author's view.
+- A relation the evidence cannot reach goes to `open_questions` with what would settle it. Do
+  not drop it silently and do not assert it anyway.
 - A relation's `why` is the mechanism the plan claims. Trace it, or say where the evidence stops
   short of it. Repeating the predicate in other words is not tracing it.
 - A concept's sense is this report's definition. If a passage uses the term in a different
   sense, say which work uses which, as the section above requires.
-- A relation the evidence cannot reach is a gap: say so in open questions and name what would
-  settle it. Do not drop it silently and do not assert it anyway.
 - The works and actors in the plan are sources, not claims. Never assert that a work argues
   something it has no passage for, and never write a work's name as if it were a claim. Under a
   comparison each work does get its own section, because there the work's position *is* what the

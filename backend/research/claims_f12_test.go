@@ -68,9 +68,10 @@ func TestARejectedShapeIsNotStored(t *testing.T) {
 }
 
 func TestCoverageCountsATermInsideALongerWordBecauseAMissedGapIsWorseThanAWastedRound(t *testing.T) {
-	rep := reportWithProse("Labouring and valueless things appear here.")
+	rep := withDispositions(reportWithProse("Labouring and valueless things appear here."),
+		report.RelationDisposition{From: "c1", To: "c2", Predicate: "presupposes", Status: report.RelationConfirmed})
 	if gaps := skeletonGaps(samplePlan(), rep); len(gaps) != 0 {
-		t.Fatalf("a term inside a longer word was not counted: %+v", gaps)
+		t.Fatalf("a relation with a disposition was still a gap: %+v", gaps)
 	}
 }
 

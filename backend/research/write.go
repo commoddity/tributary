@@ -67,8 +67,20 @@ type writeDraft struct {
 		Evidence   [][]int64 `json:"evidence"`
 	} `json:"synthesis"`
 	Contradictions []draftContradiction `json:"contradictions"`
+	Relations      []draftRelation      `json:"relations"`
+	RelationStatus map[string]string    `json:"relation_status"`
 	OpenQuestions  []string             `json:"open_questions"`
 	Glossary       []GlossaryEntry      `json:"glossary"`
+}
+
+type draftRelation struct {
+	From      string      `json:"from"`
+	To        string      `json:"to"`
+	Predicate string      `json:"predicate"`
+	Relation  string      `json:"relation"`
+	Status    string      `json:"status"`
+	Evidence  evidenceIDs `json:"evidence"`
+	Note      string      `json:"note"`
 }
 
 type looseSection struct {
@@ -96,13 +108,23 @@ type looseDraft struct {
 		EvidenceB evidenceIDs `json:"evidence_b"`
 		Note      string      `json:"note"`
 	} `json:"contradictions"`
-	OpenQuestions []string        `json:"open_questions"`
-	Glossary      []GlossaryEntry `json:"glossary"`
+	OpenQuestions  []string          `json:"open_questions"`
+	Glossary       []GlossaryEntry   `json:"glossary"`
+	Relations      []draftRelation   `json:"relations"`
+	RelationStatus map[string]string `json:"relation_status"`
 }
 
 // toStrict converts a tolerant parse into the strict shape the writer works with.
 func (l looseDraft) toStrict() writeDraft {
 	out := writeDraft{Summary: l.Summary, OpenQuestions: l.OpenQuestions, Glossary: l.Glossary}
+	out.Relations = append(out.Relations, l.Relations...)
+	for key, status := range l.RelationStatus {
+		from, to, ok := strings.Cut(key, "->")
+		if !ok {
+			continue
+		}
+		out.Relations = append(out.Relations, draftRelation{From: strings.TrimSpace(from), To: strings.TrimSpace(to), Status: status})
+	}
 	for _, s := range l.Sections {
 		sec := draftSection{
 			SubQuestionID: s.SubQuestionID, Work: s.Work, Period: s.Period,
@@ -331,7 +353,10 @@ func skeletonBlock(plan Plan, unread map[string]bool) string {
 		}
 	}
 	b.WriteString("Every relation above is a claim this report has to make or refute, not a note " +
-		"about the plan. Where the evidence cannot reach one, say so in open questions.\n")
+		"about the plan. Give each relation a disposition in the `relations` array: " +
+		"`confirmed`, `refuted` or `not_reached`, with its predicate, the evidence ids that carry it " +
+		"and a short note. Where the evidence cannot reach one, mark it `not_reached` and say so " +
+		"in open questions.\n")
 	b.WriteString(glossary.String())
 	return b.String()
 }
@@ -806,6 +831,10 @@ func assemble(job store.ResearchJob, plan Plan, draft writeDraft, rows map[int64
 		}
 	}
 	appendOpenQuestions(&rep, c, draft.OpenQuestions)
+	dispositions, relationQuestions := relationDispositions(plan, draft, c)
+	rep.RelationDispositions = dispositions
+	rep.OpenQuestions = append(rep.OpenQuestions, relationQuestions...)
+	rep.RelationsOmitted = len(plan.Relations) - len(dispositions)
 	prependMissingPeriodQuestions(&rep, job, plan)
 	rep.Glossary = mergeGlossary(plan.Glossary, draft.Glossary)
 	rep.Sources = c.sources()
@@ -1142,6 +1171,7 @@ func parseDraft(raw string) (writeDraft, error) {
 	body := []byte(raw[start : end+1])
 	var draft writeDraft
 	if err := json.Unmarshal(body, &draft); err == nil {
+		draft.Relations = append(draft.Relations, legacyRelationStatuses(draft.RelationStatus)...)
 		return draft, nil
 	}
 	var loose looseDraft
@@ -1149,4 +1179,24 @@ func parseDraft(raw string) (writeDraft, error) {
 		return writeDraft{}, fmt.Errorf("research: report json: %w", err)
 	}
 	return loose.toStrict(), nil
+}
+
+func legacyRelationStatuses(statuses map[string]string) []draftRelation {
+	if len(statuses) == 0 {
+		return nil
+	}
+	keys := make([]string, 0, len(statuses))
+	for key := range statuses {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	out := make([]draftRelation, 0, len(keys))
+	for _, key := range keys {
+		from, to, ok := strings.Cut(key, "->")
+		if !ok {
+			continue
+		}
+		out = append(out, draftRelation{From: strings.TrimSpace(from), To: strings.TrimSpace(to), Status: statuses[key]})
+	}
+	return out
 }
