@@ -43,6 +43,44 @@ describe('ResearchFlowStack', () => {
     wrapper.unmount()
   })
 
+  it('collapses both working panels when a refresh lands on a finished job', async () => {
+    const wrapper = mount(ResearchFlowStack, {
+      props: {
+        state: 'done',
+        total: 6,
+        questions: ['q1', 'q2', 'q3', 'q4', 'q5', 'q6'],
+        plan,
+        finished: 6,
+        facts: { sub_question_index: 6, sub_question_text: 'q6', phase: 'reviewing', text: 'Checking version 2.' },
+      },
+    })
+    expect(wrapper.find('[data-testid="research-flow-writing"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="research-flow-reviewing"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="research-flow-collapsed-write"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="research-flow-collapsed-review"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('shows every completed sub-question after a refresh lands straight in writing', async () => {
+    const wrapper = mount(ResearchFlowStack, {
+      props: {
+        state: 'writing',
+        total: 6,
+        questions: ['q1', 'q2', 'q3', 'q4', 'q5', 'q6'],
+        plan,
+        finished: 0,
+        facts: { sub_question_index: 6, sub_question_text: 'q6', phase: 'writing', text: 'Writing the report.' },
+      },
+    })
+    for (const n of [1, 2, 3, 4, 5, 6]) {
+      expect(
+        wrapper.find(`[data-testid="research-flow-collapsed-sub-${n}"]`).exists(),
+        `sub-question ${n} should read as completed after a refresh`,
+      ).toBe(true)
+    }
+    wrapper.unmount()
+  })
+
   it('shows the writing panel with working on report and skeleton lines', async () => {
     const wrapper = mount(ResearchFlowStack, {
       props: {
