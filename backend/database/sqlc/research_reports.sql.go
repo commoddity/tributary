@@ -15,7 +15,8 @@ const insertResearchReport = `-- name: InsertResearchReport :exec
 INSERT INTO research_reports (
   job_id, revision, summary, sections, synthesis, contradictions,
   glossary, open_questions, sources, markdown, partial, prompt_write, prompt_review,
-  search_trail, open_questions_edited, open_questions_dismissed
+  search_trail, open_questions_edited, open_questions_dismissed,
+  relation_dispositions, relations_omitted
 ) VALUES (
   $1, $2, $3,
   $4::jsonb, $5::jsonb,
@@ -24,7 +25,8 @@ INSERT INTO research_reports (
   $9::jsonb, $10, $11,
   $12, $13,
   $14::jsonb,
-  $15::jsonb, $16::jsonb
+  $15::jsonb, $16::jsonb,
+  $17::jsonb, $18
 )
 ON CONFLICT (job_id, revision) DO UPDATE SET
   summary = EXCLUDED.summary,
@@ -40,7 +42,9 @@ ON CONFLICT (job_id, revision) DO UPDATE SET
   prompt_review = EXCLUDED.prompt_review,
   search_trail = EXCLUDED.search_trail,
   open_questions_edited = EXCLUDED.open_questions_edited,
-  open_questions_dismissed = EXCLUDED.open_questions_dismissed
+  open_questions_dismissed = EXCLUDED.open_questions_dismissed,
+  relation_dispositions = EXCLUDED.relation_dispositions,
+  relations_omitted = EXCLUDED.relations_omitted
 `
 
 type InsertResearchReportParams struct {
@@ -60,6 +64,8 @@ type InsertResearchReportParams struct {
 	SearchTrail            []byte
 	OpenQuestionsEdited    []byte
 	OpenQuestionsDismissed []byte
+	RelationDispositions   []byte
+	RelationsOmitted       int32
 }
 
 func (q *Queries) InsertResearchReport(ctx context.Context, arg InsertResearchReportParams) error {
@@ -80,6 +86,8 @@ func (q *Queries) InsertResearchReport(ctx context.Context, arg InsertResearchRe
 		arg.SearchTrail,
 		arg.OpenQuestionsEdited,
 		arg.OpenQuestionsDismissed,
+		arg.RelationDispositions,
+		arg.RelationsOmitted,
 	)
 	return err
 }
@@ -87,7 +95,7 @@ func (q *Queries) InsertResearchReport(ctx context.Context, arg InsertResearchRe
 const latestResearchReport = `-- name: LatestResearchReport :one
 SELECT revision, summary, sections, synthesis, contradictions, glossary, open_questions,
   sources, markdown, partial, search_trail, open_questions_edited, open_questions_dismissed,
-  created_at
+  relation_dispositions, relations_omitted, created_at
 FROM research_reports
 WHERE job_id = $1
 ORDER BY revision DESC
@@ -108,6 +116,8 @@ type LatestResearchReportRow struct {
 	SearchTrail            []byte
 	OpenQuestionsEdited    []byte
 	OpenQuestionsDismissed []byte
+	RelationDispositions   []byte
+	RelationsOmitted       int32
 	CreatedAt              pgtype.Timestamptz
 }
 
@@ -130,6 +140,8 @@ func (q *Queries) LatestResearchReport(ctx context.Context, jobID pgtype.UUID) (
 		&i.SearchTrail,
 		&i.OpenQuestionsEdited,
 		&i.OpenQuestionsDismissed,
+		&i.RelationDispositions,
+		&i.RelationsOmitted,
 		&i.CreatedAt,
 	)
 	return i, err

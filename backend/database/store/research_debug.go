@@ -44,6 +44,7 @@ func (s *Store) ReportRevisions(ctx context.Context, jobID uuid.UUID) ([]ReportR
 			{row.OpenQuestions, &rep.OpenQuestions},
 			{row.Sources, &rep.Sources},
 			{row.SearchTrail, &rep.SearchTrail},
+			{row.RelationDispositions, &rep.RelationDispositions},
 		} {
 			if len(target.raw) == 0 {
 				continue
@@ -52,6 +53,7 @@ func (s *Store) ReportRevisions(ctx context.Context, jobID uuid.UUID) ([]ReportR
 				return nil, fmt.Errorf("store: decode report %d: %w", row.Revision, err)
 			}
 		}
+		rep.RelationsOmitted = int(row.RelationsOmitted)
 		out = append(out, ReportRevision{
 			Revision: int(row.Revision), Report: rep, Markdown: row.Markdown,
 			WriteVersion: row.PromptWrite, ReviewVersion: row.PromptReview,

@@ -269,6 +269,8 @@ erDiagram
         string search_trail
         string open_questions_edited
         string open_questions_dismissed
+        string relation_dispositions
+        int relations_omitted
     }
     research_suggestions {
         int id PK

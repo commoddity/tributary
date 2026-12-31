@@ -476,3 +476,45 @@ func TestTheSearchTrailRoundTripsThroughTheReport(t *testing.T) {
 		t.Fatalf("revision first query = %q", revisions[0].Report.SearchTrail[0].Query)
 	}
 }
+
+func TestSaveReportRoundTripsRelationDispositions(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	st := integrationStore(t, ctx)
+	owner := "plan-relations-" + uuid.NewString()
+	t.Cleanup(func() {
+		_, _ = st.ExecForTest(ctx, "DELETE FROM usage_reservations WHERE subject = $1", owner)
+		_, _ = st.ExecForTest(ctx, "DELETE FROM conversations WHERE owner_subject = $1", owner)
+	})
+
+	job, err := st.CreateResearchJob(ctx, owner, "q", "literature-review", uuid.Nil, nil, 1, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := report.Report{
+		Summary: "a report",
+		RelationDispositions: []report.RelationDisposition{{
+			From: "value", To: "labour", Predicate: "presupposes",
+			Why:    "Value is the product of labour.",
+			Status: report.RelationConfirmed, Evidence: []int{1}, Note: "stated",
+		}},
+		RelationsOmitted: 2,
+	}
+	if err := st.SaveReport(ctx, job.ID, 1, saved, "", ""); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	got, err := st.LatestReport(ctx, job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.RelationDispositions) != 1 {
+		t.Fatalf("dispositions = %+v, want one", got.RelationDispositions)
+	}
+	d := got.RelationDispositions[0]
+	if d.From != "value" || d.To != "labour" || d.Predicate != "presupposes" || d.Status != report.RelationConfirmed || len(d.Evidence) != 1 || d.Evidence[0] != 1 {
+		t.Fatalf("disposition = %+v", d)
+	}
+	if got.RelationsOmitted != 2 {
+		t.Fatalf("relations omitted = %d, want 2", got.RelationsOmitted)
+	}
+}

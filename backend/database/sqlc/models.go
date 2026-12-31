@@ -291,6 +291,8 @@ type ResearchReport struct {
 	SearchTrail            []byte
 	OpenQuestionsEdited    []byte
 	OpenQuestionsDismissed []byte
+	RelationDispositions   []byte
+	RelationsOmitted       int32
 }
 
 type ResearchSuggestion struct {
