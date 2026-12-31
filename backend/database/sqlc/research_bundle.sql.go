@@ -125,26 +125,29 @@ func (q *Queries) ListResearchEvents(ctx context.Context, jobID pgtype.UUID) ([]
 
 const listResearchReports = `-- name: ListResearchReports :many
 SELECT revision, summary, sections, synthesis, contradictions, open_questions,
-  sources, markdown, partial, prompt_write, prompt_review, search_trail, created_at
+  sources, markdown, partial, prompt_write, prompt_review, search_trail,
+  relation_dispositions, relations_omitted, created_at
 FROM research_reports
 WHERE job_id = $1
 ORDER BY revision
 `
 
 type ListResearchReportsRow struct {
-	Revision       int32
-	Summary        string
-	Sections       []byte
-	Synthesis      []byte
-	Contradictions []byte
-	OpenQuestions  []byte
-	Sources        []byte
-	Markdown       string
-	Partial        bool
-	PromptWrite    string
-	PromptReview   string
-	SearchTrail    []byte
-	CreatedAt      pgtype.Timestamptz
+	Revision             int32
+	Summary              string
+	Sections             []byte
+	Synthesis            []byte
+	Contradictions       []byte
+	OpenQuestions        []byte
+	Sources              []byte
+	Markdown             string
+	Partial              bool
+	PromptWrite          string
+	PromptReview         string
+	SearchTrail          []byte
+	RelationDispositions []byte
+	RelationsOmitted     int32
+	CreatedAt            pgtype.Timestamptz
 }
 
 func (q *Queries) ListResearchReports(ctx context.Context, jobID pgtype.UUID) ([]ListResearchReportsRow, error) {
@@ -169,6 +172,8 @@ func (q *Queries) ListResearchReports(ctx context.Context, jobID pgtype.UUID) ([
 			&i.PromptWrite,
 			&i.PromptReview,
 			&i.SearchTrail,
+			&i.RelationDispositions,
+			&i.RelationsOmitted,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err

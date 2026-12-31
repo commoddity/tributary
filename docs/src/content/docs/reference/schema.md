@@ -250,6 +250,7 @@ erDiagram
         string news_mode
         boolean fallback_pinned
         string fallback_reason
+        string checkpoint
     }
     research_reports {
         string job_id PK, FK
@@ -269,6 +270,8 @@ erDiagram
         string search_trail
         string open_questions_edited
         string open_questions_dismissed
+        string relation_dispositions
+        int relations_omitted
     }
     research_suggestions {
         int id PK
@@ -369,6 +372,33 @@ erDiagram
         string created_at
         string updated_at
     }
+    vocabulary_relations {
+        int id PK
+        int from_term_id FK
+        string predicate
+        int to_term_id FK
+        string why
+        string created_at
+    }
+    vocabulary_senses {
+        int id PK
+        int term_id FK
+        string label
+        string gloss
+        string sense
+        string period
+        string disambiguation
+        string created_at
+        string updated_at
+    }
+    vocabulary_terms {
+        int id PK
+        string slug
+        string term
+        string kind
+        string created_at
+        string updated_at
+    }
     web_sessions {
         string id PK
         string subject
@@ -403,6 +433,8 @@ erDiagram
     sections }o--|| documents : ""
     segments }o--|| documents : ""
     sources }o--|| providers : ""
+    vocabulary_relations }o--|| vocabulary_terms : ""
+    vocabulary_senses }o--|| vocabulary_terms : ""
 ```
 
 <!-- END ERD -->

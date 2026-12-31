@@ -13,7 +13,12 @@ import (
 
 const approveResearchJob = `-- name: ApproveResearchJob :execrows
 UPDATE research_jobs
-SET state = CASE WHEN plan IS NULL OR plan::text = '' THEN 'planning' ELSE 'harvesting' END,
+SET state = CASE
+        WHEN checkpoint = 'post_harvest' THEN 'writing'
+        WHEN plan IS NULL OR plan::text = '' THEN 'planning'
+        ELSE 'harvesting'
+    END,
+    checkpoint = '',
     updated_at = now()
 WHERE id = $1 AND state = 'awaiting_review'
 `
@@ -56,7 +61,7 @@ WHERE j.id = (
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
   created_at, updated_at, plan, follow_up_of, focus_works, focus_only,
-  fallback_pinned, fallback_reason, include_journalism, news_mode, kinds, published_after, published_before, range_stated
+  fallback_pinned, fallback_reason, include_journalism, news_mode, kinds, published_after, published_before, range_stated, checkpoint
 `
 
 type ClaimResearchJobParams struct {
@@ -92,6 +97,7 @@ type ClaimResearchJobRow struct {
 	PublishedAfter    pgtype.Timestamptz
 	PublishedBefore   pgtype.Timestamptz
 	RangeStated       bool
+	Checkpoint        string
 }
 
 func (q *Queries) ClaimResearchJob(ctx context.Context, arg ClaimResearchJobParams) (ClaimResearchJobRow, error) {
@@ -125,6 +131,7 @@ func (q *Queries) ClaimResearchJob(ctx context.Context, arg ClaimResearchJobPara
 		&i.PublishedAfter,
 		&i.PublishedBefore,
 		&i.RangeStated,
+		&i.Checkpoint,
 	)
 	return i, err
 }
@@ -140,7 +147,7 @@ WHERE j.id = $3
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
   created_at, updated_at, plan, follow_up_of, focus_works, focus_only,
-  fallback_pinned, fallback_reason, include_journalism, news_mode, kinds, published_after, published_before, range_stated
+  fallback_pinned, fallback_reason, include_journalism, news_mode, kinds, published_after, published_before, range_stated, checkpoint
 `
 
 type ClaimResearchJobByIDParams struct {
@@ -177,6 +184,7 @@ type ClaimResearchJobByIDRow struct {
 	PublishedAfter    pgtype.Timestamptz
 	PublishedBefore   pgtype.Timestamptz
 	RangeStated       bool
+	Checkpoint        string
 }
 
 func (q *Queries) ClaimResearchJobByID(ctx context.Context, arg ClaimResearchJobByIDParams) (ClaimResearchJobByIDRow, error) {
@@ -210,6 +218,7 @@ func (q *Queries) ClaimResearchJobByID(ctx context.Context, arg ClaimResearchJob
 		&i.PublishedAfter,
 		&i.PublishedBefore,
 		&i.RangeStated,
+		&i.Checkpoint,
 	)
 	return i, err
 }
@@ -383,12 +392,13 @@ SET state = $1,
     evidence_count = $3,
     review_rounds = $4,
     error = $5,
+    checkpoint = $6::text,
     lease_until = NULL,
     leased_by = '',
     updated_at = now()
-WHERE id = $6
-  AND state = $7
-  AND leased_by = $8
+WHERE id = $7
+  AND state = $8
+  AND leased_by = $9
 `
 
 type FinishResearchJobParams struct {
@@ -397,6 +407,7 @@ type FinishResearchJobParams struct {
 	EvidenceCount int32
 	ReviewRounds  int32
 	Error         string
+	Checkpoint    string
 	ID            pgtype.UUID
 	FromState     string
 	Worker        string
@@ -409,6 +420,7 @@ func (q *Queries) FinishResearchJob(ctx context.Context, arg FinishResearchJobPa
 		arg.EvidenceCount,
 		arg.ReviewRounds,
 		arg.Error,
+		arg.Checkpoint,
 		arg.ID,
 		arg.FromState,
 		arg.Worker,
@@ -424,7 +436,8 @@ SELECT id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
   created_at, updated_at, plan, plan_revision, follow_up_of, focus_works, focus_only,
   fallback_pinned, fallback_reason,
-  include_journalism, news_mode, kinds, published_after, published_before, range_stated
+  include_journalism, news_mode, kinds, published_after, published_before, range_stated,
+  checkpoint
 FROM research_jobs
 WHERE id = $1
 `
@@ -458,6 +471,7 @@ type GetResearchJobRow struct {
 	PublishedAfter    pgtype.Timestamptz
 	PublishedBefore   pgtype.Timestamptz
 	RangeStated       bool
+	Checkpoint        string
 }
 
 func (q *Queries) GetResearchJob(ctx context.Context, id pgtype.UUID) (GetResearchJobRow, error) {
@@ -492,6 +506,7 @@ func (q *Queries) GetResearchJob(ctx context.Context, id pgtype.UUID) (GetResear
 		&i.PublishedAfter,
 		&i.PublishedBefore,
 		&i.RangeStated,
+		&i.Checkpoint,
 	)
 	return i, err
 }
@@ -1043,6 +1058,22 @@ func (q *Queries) SearchDocuments(ctx context.Context, arg SearchDocumentsParams
 	return items, nil
 }
 
+const setResearchCheckpoint = `-- name: SetResearchCheckpoint :exec
+UPDATE research_jobs
+SET checkpoint = $1::text, updated_at = now()
+WHERE id = $2
+`
+
+type SetResearchCheckpointParams struct {
+	Checkpoint string
+	ID         pgtype.UUID
+}
+
+func (q *Queries) SetResearchCheckpoint(ctx context.Context, arg SetResearchCheckpointParams) error {
+	_, err := q.db.Exec(ctx, setResearchCheckpoint, arg.Checkpoint, arg.ID)
+	return err
+}
+
 const setResearchFallbackPinned = `-- name: SetResearchFallbackPinned :exec
 UPDATE research_jobs
 SET fallback_pinned = $1::boolean,
@@ -1115,7 +1146,7 @@ func (q *Queries) SetResearchScope(ctx context.Context, arg SetResearchScopePara
 
 const stopResearchJob = `-- name: StopResearchJob :execrows
 UPDATE research_jobs
-SET state = 'awaiting_review', lease_until = NULL, leased_by = '',
+SET state = 'awaiting_review', checkpoint = '', lease_until = NULL, leased_by = '',
     error = '', attempts = 0, attempt_state = '', updated_at = now()
 WHERE id = $1
   AND state IN ('planning', 'harvesting', 'writing', 'reviewing')

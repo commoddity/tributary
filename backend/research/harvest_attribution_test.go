@@ -32,7 +32,7 @@ func readHarvest(t *testing.T, answer string, d HarvestDeps) (int, int) {
 	t.Helper()
 	d.Model = &scriptModel{repeat: answer}
 	job := store.ResearchJob{ID: uuid.MustParse("44444444-4444-4444-4444-444444444444"), Question: "what happened"}
-	kept, dropped, err := readAndStore(context.Background(), d, "base", job,
+	kept, dropped, _, err := readAndStore(context.Background(), d, "base", job,
 		SubQuestion{ID: "sq1", Text: "what happened"}, "literature-review", nil,
 		[]search.Hit{joinedHit()}, 1)
 	if err != nil {

@@ -267,13 +267,22 @@ var simpleSentenceSplit = regexp.MustCompile(`([.!?])(\s+)`)
 var simpleMarkerList = regexp.MustCompile(`\[\d+\]`)
 
 func dedupeAdjacentMarkers(text string) string {
+	var d sentenceMarkerDeduper
+	return d.apply(text)
+}
+
+type sentenceMarkerDeduper struct {
+	previous []string
+}
+
+func (d *sentenceMarkerDeduper) apply(text string) string {
 	parts := simpleSentenceSplit.Split(text, -1)
 	seps := simpleSentenceSplit.FindAllStringSubmatch(text, -1)
 	var b strings.Builder
-	var previous []string
+	previous := d.previous
 	for index, part := range parts {
 		markers := simpleMarkerList.FindAllString(part, -1)
-		if index > 0 && len(markers) == 1 && len(previous) == 1 && markers[0] == previous[0] {
+		if len(markers) == 1 && len(previous) == 1 && markers[0] == previous[0] {
 			part = strings.Replace(part, markers[0], "", 1)
 			part = tidyAfterDroppedMarker(part)
 		}
@@ -284,5 +293,6 @@ func dedupeAdjacentMarkers(text string) string {
 		}
 		previous = markers
 	}
+	d.previous = previous
 	return b.String()
 }

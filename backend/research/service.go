@@ -22,6 +22,10 @@ import (
 	"github.com/commoddity/tributary/backend/usage"
 )
 
+type VocabularyMatcher interface {
+	MatchVocabulary(ctx context.Context, question string, limit int) ([]store.VocabularyCandidate, error)
+}
+
 // titleResolver turns a titled work into the document the corpus holds.
 type titleResolver interface {
 	ResolveDocumentTitles(ctx context.Context, titles []string) (map[string]store.DocumentTitle, error)
@@ -326,6 +330,8 @@ type View struct {
 	Scope        store.JobScope
 	Evidence     int
 	ReviewRounds int
+	Checkpoint   string
+	Coverage     *Coverage
 }
 
 // ReportView is the stored report as the HTTP layer returns it.
@@ -338,6 +344,7 @@ type ReportView struct {
 	OpenQuestions  []string
 	Sources        []map[string]any
 	Partial        bool
+	Relations      []map[string]any
 }
 
 // Summary is one row of the caller's jobs list.
@@ -440,8 +447,11 @@ type Service struct {
 	ReviewCaps *ReviewCaps
 	// TriggerTerms are the operator's likely-refusal terms. A question carrying
 	// one starts on the refusal hop instead of spending a refused call.
-	TriggerTerms []string
-	once         sync.Once
+	TriggerTerms          []string
+	Vocabulary            VocabularyMatcher
+	VocabularyEnabled     bool
+	PostHarvestCheckpoint bool
+	once                  sync.Once
 	// nextGaps carries a self-review's gaps into the next harvest.
 	nextGaps        []string
 	lastGapText     map[string]string
@@ -452,6 +462,8 @@ type Service struct {
 	// so the writer can mark them in the report.
 	lastUnanswered    []string
 	lastUnansweredJob uuid.UUID
+	lastThin          []string
+	lastThinJob       uuid.UUID
 	// passageMu guards passageLedgers, the chunks each job has already
 	// previewed, so neither harvest nor writing re-emits a seen passage.
 	passageMu      sync.Mutex
@@ -735,6 +747,9 @@ func (s *Service) Get(ctx context.Context, owner string, id uuid.UUID) (View, er
 		return View{}, ErrNotFound
 	}
 	view := viewOf(job)
+	if job.Checkpoint == store.CheckpointPostHarvest {
+		view.Coverage = s.coverageFor(ctx, job)
+	}
 	if s.Conversations != nil {
 		if conv, ok := s.Conversations.ResearchJobConversation(ctx, id); ok {
 			view.ConversationID = conv
@@ -820,6 +835,19 @@ func (s *Service) finishReportTurn(ctx context.Context, job store.ResearchJob) {
 	}
 }
 
+func (s *Service) evidenceRecorder(ctx context.Context, jobID uuid.UUID, stage State) func(EvidenceSizes) {
+	return func(sizes EvidenceSizes) {
+		s.Trace.record(ctx, s.Log, jobID, TraceEvent{
+			Stage: string(stage), Kind: "evidence",
+			Payload: map[string]any{
+				"detail": fmt.Sprintf("%d assembled evidence tokens", sizes.Tokens),
+				"tokens": sizes.Tokens,
+				"rows":   evidenceRowSizes(sizes.Rows),
+			},
+		})
+	}
+}
+
 func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepResult, error) {
 	if s.Writer.Model == nil || s.Writer.Store == nil {
 		return StepResult{Next: Reviewing}, nil
@@ -831,6 +859,7 @@ func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepRes
 	deps := s.Writer
 	deps.Partial = job.SpendUSD >= job.BudgetUSD
 	deps.Unanswered = s.unansweredNames(job.ID, plan)
+	deps.Thin = s.thinNames(job.ID, plan)
 	if s.priorNotesJob != job.ID {
 		s.priorDraftNotes = nil
 		s.priorNotesJob = job.ID
@@ -844,6 +873,7 @@ func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepRes
 	}
 	deps.Continues = s.continuationOf(ctx, job)
 	deps.Model = s.Trace.traced(ctx, s.Log, job.ID, TraceEvent{Stage: string(Writing), Kind: "write"}, deps.Model)
+	deps.OnEvidence = s.evidenceRecorder(ctx, job.ID, Writing)
 	s.prepareStatus(ctx, job, &plan, writingStatusPhase(job.ReviewRounds+1))
 	stopTicks := s.startWriteTicks(ctx, job, plan, job.ReviewRounds+1)
 	rep, err := Write(ctx, job, plan, job.ReviewRounds+1, deps)
@@ -860,7 +890,9 @@ func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepRes
 			"revision": job.ReviewRounds + 1, "sections": len(rep.Sections),
 			"synthesis": len(rep.Synthesis), "sources": len(rep.Sources),
 			"open_questions": len(rep.OpenQuestions), "partial": rep.Partial,
-			"unanswered": rep.Unanswered,
+			"unanswered":            rep.Unanswered,
+			"relation_dispositions": rep.RelationDispositions,
+			"relations_omitted":     rep.RelationsOmitted,
 		},
 	})
 	if s.Hub != nil {
@@ -1019,6 +1051,7 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 	}
 	reviewDeps := s.Writer
 	reviewDeps.Model = s.Trace.traced(ctx, s.Log, job.ID, TraceEvent{Stage: string(Reviewing), Kind: "review"}, s.Writer.Model)
+	reviewDeps.OnEvidence = s.evidenceRecorder(ctx, job.ID, Reviewing)
 	var plan Plan
 	if len(job.Plan) > 0 {
 		_ = json.Unmarshal(job.Plan, &plan)
@@ -1043,6 +1076,19 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 			draftNotes = append(draftNotes, "The evidence does not support this claim; drop it or support it from evidence already cited: "+trimmed)
 		}
 	}
+	var tensionGaps []string
+	for _, tension := range draft.Tensions {
+		sentence := tension.Sentence()
+		if sentence == "" {
+			continue
+		}
+		if tension.NeedsEvidence {
+			tensionGaps = append(tensionGaps, "A tension the draft did not report needs evidence: "+sentence)
+			continue
+		}
+		draftNotes = append(draftNotes, "The evidence shows a tension the draft did not report. Resolve it in the draft from evidence already cited, or explain the scope difference in the contradiction's note: "+sentence)
+	}
+	reviewGaps := append(append([]string{}, draft.Gaps...), tensionGaps...)
 	reviewVersion, _ := s.Writer.Loader.Version(reviewPromptFile)
 	if recorder, ok := s.Writer.Store.(reviewVersionRecorder); ok && reviewVersion != "" {
 		if err := recorder.SetReportReviewVersion(ctx, job.ID, job.ReviewRounds+1, reviewVersion); err != nil && s.Log != nil {
@@ -1051,18 +1097,24 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 	}
 	payload := map[string]any{
 		"unsupported": draft.Unsupported, "gaps": draft.Gaps,
+		"tensions":    draft.Tensions,
 		"draft_notes": draftNotes, "rounds": job.ReviewRounds, "prompt_version": reviewVersion,
+		"relation_gaps":         relationGaps,
+		"relation_dispositions": rep.RelationDispositions,
 	}
 	caps := s.reviewCaps()
+	payload["gap_round_cap"] = caps.GapRounds
 	step := StepResult{Next: Done}
+	usedRounds := job.ReviewRounds
 	switch {
-	case len(draft.Gaps) > 0 && job.ReviewRounds < caps.GapRounds && job.SpendUSD < job.BudgetUSD:
+	case len(reviewGaps) > 0 && job.ReviewRounds < caps.GapRounds && job.SpendUSD < job.BudgetUSD:
 		step = StepResult{Next: Harvesting, Reason: reasonReviewGaps}
-		s.nextGaps = draft.Gaps
+		s.nextGaps = reviewGaps
+		usedRounds = job.ReviewRounds + 1
 		if len(draftNotes) > 0 {
 			s.nextDraftNotes = append(s.nextDraftNotes, draftNotes...)
 		}
-		s.noteReviewLoop(ctx, job, draft.Gaps)
+		s.noteReviewLoop(ctx, job, reviewGaps)
 	case len(draftNotes) > 0 && job.ReviewRounds < min(1, caps.RewriteRounds) && job.SpendUSD < job.BudgetUSD:
 		step = StepResult{Next: Writing, Reason: reasonReviewRewrite}
 		s.nextDraftNotes = append(s.nextDraftNotes, draftNotes...)
@@ -1071,11 +1123,16 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 		step = StepResult{Next: Writing, Reason: reasonReviewRewrite}
 		s.nextDraftNotes = append(s.nextDraftNotes, draftNotes...)
 		s.noteRewrite(ctx, job, draftNotes)
-	case len(draft.Gaps)+len(draftNotes) > 0:
+	case len(reviewGaps)+len(draftNotes) > 0:
 		step.Reason = reasonReviewGapsUnresolved
-		payload["unresolved"] = append(append([]string{}, draft.Gaps...), draftNotes...)
-		s.noteUnresolved(ctx, job, append(append([]string{}, draft.Gaps...), draftNotes...))
+		unresolved := append(append([]string{}, reviewGaps...), draftNotes...)
+		payload["unresolved"] = unresolved
+		s.noteUnresolved(ctx, job, unresolved)
 	}
+	if _, ok := payload["unresolved"]; !ok && len(reviewGaps) > 0 && step.Reason != reasonReviewGaps {
+		payload["unresolved"] = reviewGaps
+	}
+	payload["gap_rounds_used"] = usedRounds
 	s.Trace.record(ctx, s.Log, job.ID, TraceEvent{
 		Stage: string(Reviewing), Kind: "review_verdict", Payload: payload,
 	})
@@ -1248,6 +1305,7 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 		Stage: string(Harvesting), Kind: "plan",
 		Payload: map[string]any{
 			"sub_questions": plan.SubQuestions, "gaps": deps.Gaps,
+			"gap_round": job.ReviewRounds, "gap_cap": s.reviewCaps().GapRounds,
 			"scope": deps.Scope, "extra_works": deps.ExtraWorks,
 			"standing_question": deps.StandingQuestion, "candidates": harvestCandidates,
 			"max_tool_calls": s.Harvest.Config.MaxToolCalls, "concurrency": s.Harvest.Config.Concurrency,
@@ -1268,7 +1326,54 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 	}
 	s.lastUnanswered = result.Unanswered
 	s.lastUnansweredJob = job.ID
+	s.lastThin = result.Thin
+	s.lastThinJob = job.ID
+	if s.postHarvestPauses(job) {
+		coverage := s.coverageFor(ctx, store.ResearchJob{ID: job.ID, Plan: job.Plan, Checkpoint: store.CheckpointPostHarvest})
+		if s.Hub != nil {
+			s.Hub.Publish(job.ID.String(), Event{Name: "checkpoint", Detail: map[string]any{
+				"job_id": job.ID.String(), "state": string(AwaitingReview),
+				"phase": store.CheckpointPostHarvest, "coverage": coverage,
+			}})
+		}
+		return StepResult{Next: AwaitingReview, EvidenceDelta: result.Evidence, Checkpoint: store.CheckpointPostHarvest}, nil
+	}
 	return StepResult{Next: Writing, EvidenceDelta: result.Evidence}, nil
+}
+
+func (s *Service) postHarvestPauses(job store.ResearchJob) bool {
+	if !s.PostHarvestCheckpoint {
+		return false
+	}
+	if job.FollowUpOf != uuid.Nil {
+		return false
+	}
+	if job.Method == simpleRetrievalMethod {
+		return false
+	}
+	return job.ReviewRounds == 0
+}
+
+func (s *Service) thinNames(jobID uuid.UUID, plan Plan) []string {
+	if len(s.lastThin) == 0 || s.lastThinJob != jobID {
+		return nil
+	}
+	text := make(map[string]string, len(plan.SubQuestions)+len(s.lastGapText))
+	for _, sub := range plan.SubQuestions {
+		text[sub.ID] = sub.Text
+	}
+	for id, gap := range s.lastGapText {
+		text[id] = gap
+	}
+	out := make([]string, 0, len(s.lastThin))
+	for _, id := range s.lastThin {
+		if sentence, ok := text[id]; ok {
+			out = append(out, sentence)
+			continue
+		}
+		out = append(out, id)
+	}
+	return out
 }
 
 func (s *Service) unansweredNames(jobID uuid.UUID, plan Plan) []string {
@@ -1293,6 +1398,27 @@ func (s *Service) unansweredNames(jobID uuid.UUID, plan Plan) []string {
 	return out
 }
 
+func (s *Service) vocabularyCandidates(ctx context.Context, job store.ResearchJob) []store.VocabularyCandidate {
+	if !s.VocabularyEnabled || s.Vocabulary == nil {
+		return nil
+	}
+	candidates, err := s.Vocabulary.MatchVocabulary(ctx, job.Question, store.DefaultVocabularyMatchLimit)
+	if err != nil {
+		if s.Log != nil {
+			s.Log.Warn("research_vocabulary", "outcome", "failed", "job_id", job.ID.String())
+		}
+		return nil
+	}
+	if len(candidates) > 0 {
+		terms := make([]string, 0, len(candidates))
+		for _, c := range candidates {
+			terms = append(terms, c.Slug)
+		}
+		s.Trace.record(ctx, s.Log, job.ID, TraceEvent{Stage: string(Planning), Kind: "vocabulary", Payload: map[string]any{"candidates": terms}})
+	}
+	return candidates
+}
+
 func (s *Service) planStep(ctx context.Context, job store.ResearchJob) (StepResult, error) {
 	if job.Method == simpleRetrievalMethod {
 		return s.simpleRetrievalStep(ctx, job)
@@ -1309,9 +1435,10 @@ func (s *Service) planStep(ctx context.Context, job store.ResearchJob) (StepResu
 			facets = got
 		}
 	}
+	vocabulary := s.vocabularyCandidates(ctx, job)
 	plan, err := DraftPlanScoped(ctx, s.Trace.traced(ctx, s.Log, job.ID, TraceEvent{Stage: string(Planning), Kind: "plan"}, s.Model),
 		s.Loader, facets, job.Question, job.Method, s.MethodNames, job.FocusWorks, s.parentReport(ctx, job), job.Scope,
-		s.sectionsOf(job.Method))
+		s.sectionsOf(job.Method), vocabulary)
 	if err != nil {
 		s.Trace.record(ctx, s.Log, job.ID, TraceEvent{
 			Stage: string(Planning), Kind: "plan_rejected", Payload: map[string]any{"error": err.Error()},
@@ -1395,6 +1522,7 @@ func viewOf(job store.ResearchJob) View {
 		ID: job.ID, Question: job.Question, State: job.State, Method: job.Method,
 		Plan: plan, Error: job.Error, PlanRevision: job.PlanRevision, Scope: job.Scope,
 		Evidence: job.Evidence, ReviewRounds: job.ReviewRounds,
+		Checkpoint: job.Checkpoint,
 	}
 }
 
@@ -1786,6 +1914,16 @@ func (s *Service) Approve(ctx context.Context, owner string, id uuid.UUID) (View
 	if err := s.Engine.Approve(ctx, id, owner); err != nil {
 		return View{}, err
 	}
+	if job.Checkpoint == store.CheckpointPostHarvest {
+		if _, err := s.Engine.RunJob(context.WithoutCancel(ctx), "writer", id); err != nil {
+			view, gerr := s.Get(ctx, owner, id)
+			if gerr == nil && view.State == string(AwaitingReview) {
+				return view, nil
+			}
+			return View{}, err
+		}
+		return s.Get(ctx, owner, id)
+	}
 	if len(job.Plan) == 0 {
 		if _, err := s.Engine.RunJob(context.WithoutCancel(ctx), "planner", id); err != nil {
 			view, gerr := s.Get(ctx, owner, id)
@@ -1827,6 +1965,13 @@ func (s *Service) Stop(ctx context.Context, owner string, id uuid.UUID) (View, e
 	}
 	switch state := State(job.State); {
 	case state == AwaitingReview:
+		if job.Checkpoint == store.CheckpointPostHarvest {
+			if err := s.Engine.Backend.SetCheckpoint(ctx, id, ""); err != nil {
+				return View{}, err
+			}
+			job.Checkpoint = ""
+			return s.Get(ctx, owner, id)
+		}
 		return viewOf(job), nil
 	case Terminal(state):
 		return View{}, store.ErrWrongState
@@ -1944,6 +2089,16 @@ func (s *Service) Report(ctx context.Context, owner string, id uuid.UUID) (Repor
 			entry["extra_b"] = c.ExtraB
 		}
 		out.Contradictions = append(out.Contradictions, entry)
+	}
+	for _, d := range rep.RelationDispositions {
+		entry := map[string]any{
+			"from": d.From, "to": d.To, "predicate": d.Predicate,
+			"why": d.Why, "status": d.Status, "evidence": d.Evidence,
+		}
+		if d.Note != "" {
+			entry["note"] = d.Note
+		}
+		out.Relations = append(out.Relations, entry)
 	}
 	for i, src := range rep.Sources {
 		entry := map[string]any{

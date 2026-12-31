@@ -85,7 +85,7 @@ func TestWriterPrompt_namesTheReproducedWork(t *testing.T) {
 	}
 }
 
-func TestWrite_marksAPassageClippedByTheWriter(t *testing.T) {
+func TestWrite_keepsAnExpandedPassageWholeForTheWriter(t *testing.T) {
 	long := strings.Repeat("a passage of real argument. ", 400)
 	m := &requestModel{text: `{"summary":"s","sections":[],"synthesis":null,"contradictions":[],"open_questions":[]}`}
 	if _, err := Write(context.Background(), store.ResearchJob{
@@ -99,9 +99,11 @@ func TestWrite_marksAPassageClippedByTheWriter(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(m.req.Messages[0].Content, "clipped") {
-		t.Fatalf("the writer was not told the passage is clipped:\n%s",
-			m.req.Messages[0].Content)
+	if !strings.Contains(m.req.Messages[0].Content, long) {
+		t.Fatalf("the writer did not receive the full expanded passage")
+	}
+	if strings.Contains(m.req.Messages[0].Content, "(clipped)") {
+		t.Fatalf("the writer's passage is still marked clipped")
 	}
 }
 

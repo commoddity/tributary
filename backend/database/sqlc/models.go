@@ -271,6 +271,7 @@ type ResearchJob struct {
 	NewsMode          string
 	FallbackPinned    bool
 	FallbackReason    string
+	Checkpoint        string
 }
 
 type ResearchReport struct {
@@ -291,6 +292,8 @@ type ResearchReport struct {
 	SearchTrail            []byte
 	OpenQuestionsEdited    []byte
 	OpenQuestionsDismissed []byte
+	RelationDispositions   []byte
+	RelationsOmitted       int32
 }
 
 type ResearchSuggestion struct {
@@ -403,6 +406,36 @@ type UserProviderKey struct {
 	Ciphertext []byte
 	CreatedAt  pgtype.Timestamptz
 	UpdatedAt  pgtype.Timestamptz
+}
+
+type VocabularyRelation struct {
+	ID         int64
+	FromTermID int64
+	Predicate  string
+	ToTermID   int64
+	Why        string
+	CreatedAt  pgtype.Timestamptz
+}
+
+type VocabularySense struct {
+	ID             int64
+	TermID         int64
+	Label          string
+	Gloss          string
+	Sense          string
+	Period         string
+	Disambiguation string
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+}
+
+type VocabularyTerm struct {
+	ID        int64
+	Slug      string
+	Term      string
+	Kind      string
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
 }
 
 type WebSession struct {

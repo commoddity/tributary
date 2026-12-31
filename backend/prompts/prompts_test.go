@@ -14,7 +14,8 @@ func TestVersion_chatPrompts(t *testing.T) {
 		"eval_judge_ungrounded.prompt": "v1",
 		"eval_claim.prompt":            "v2",
 		"eval_control.prompt":          "v4",
-		"research_write.prompt":        "v26",
+		"research_write.prompt":        "v29",
+		"research_harvest.prompt":      "v5",
 	}
 	var l Loader
 	for name, version := range want {

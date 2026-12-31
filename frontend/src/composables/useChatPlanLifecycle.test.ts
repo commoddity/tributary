@@ -25,6 +25,8 @@ function makeDeps(overrides: Record<string, unknown> = {}) {
     jobFacts: ref({}),
     jobScopes: ref({}),
     liveJobId: ref(''),
+    researchCheckpoint: ref(''),
+    researchCoverage: ref(null),
     followResearch: () => vi.fn(async () => {}),
     ...overrides,
   }

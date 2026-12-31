@@ -86,6 +86,8 @@ type Querier interface {
 	DeleteSourcesByProvider(ctx context.Context, slug string) error
 	DeleteStaleResearchSuggestions(ctx context.Context, fingerprint string) error
 	DeleteUsageReservation(ctx context.Context, requestID pgtype.UUID) error
+	DeleteVocabularyRelations(ctx context.Context, fromTermID int64) error
+	DeleteVocabularySenses(ctx context.Context, termID int64) error
 	DeleteWebSession(ctx context.Context, id string) error
 	// The people behind the corpus, most prolific first.
 	//
@@ -120,6 +122,7 @@ type Querier interface {
 	GetReadingChunk(ctx context.Context, id int64) (GetReadingChunkRow, error)
 	GetResearchJob(ctx context.Context, id pgtype.UUID) (GetResearchJobRow, error)
 	GetUsageSettings(ctx context.Context) (UsageSetting, error)
+	GetVocabularyTermBySlug(ctx context.Context, slug string) (GetVocabularyTermBySlugRow, error)
 	GetWebSession(ctx context.Context, id string) (WebSession, error)
 	// The largest citation number already used anywhere in a conversation.
 	//
@@ -154,6 +157,8 @@ type Querier interface {
 	InsertSection(ctx context.Context, arg InsertSectionParams) error
 	InsertSegment(ctx context.Context, arg InsertSegmentParams) error
 	InsertUsageEvent(ctx context.Context, arg InsertUsageEventParams) error
+	InsertVocabularyRelation(ctx context.Context, arg InsertVocabularyRelationParams) error
+	InsertVocabularySense(ctx context.Context, arg InsertVocabularySenseParams) error
 	KeyedSubjects(ctx context.Context, provider string) ([]string, error)
 	LatestBalanceSample(ctx context.Context, arg LatestBalanceSampleParams) (LatestBalanceSampleRow, error)
 	LatestBalanceSamples(ctx context.Context, arg LatestBalanceSamplesParams) ([]LatestBalanceSamplesRow, error)
@@ -197,6 +202,9 @@ type Querier interface {
 	// One job's ledger rows, so a debug bundle can show the token split that produced
 	// its spend rather than a single figure a reader has to take on trust.
 	ListUsageByJob(ctx context.Context, jobID pgtype.Text) ([]ListUsageByJobRow, error)
+	ListVocabularyRelations(ctx context.Context) ([]ListVocabularyRelationsRow, error)
+	ListVocabularySenses(ctx context.Context) ([]ListVocabularySensesRow, error)
+	ListVocabularyTerms(ctx context.Context) ([]ListVocabularyTermsRow, error)
 	// Candidate documents for a title the plan named loosely.
 	//
 	// The plan is written by a model that has never seen this corpus, so it shortens
@@ -210,6 +218,7 @@ type Querier interface {
 	// silent wrong scope that ResolveDocumentByTitle deliberately avoids; the store
 	// accepts the match only when exactly one document matches.
 	MatchDocumentByTitleSubstring(ctx context.Context, arg MatchDocumentByTitleSubstringParams) ([]MatchDocumentByTitleSubstringRow, error)
+	MatchVocabularyTerms(ctx context.Context, arg MatchVocabularyTermsParams) ([]MatchVocabularyTermsRow, error)
 	// One user's research jobs for the month. The question is deliberately not selected:
 	// the admin pricing view shows a job's method and bill, never what the reader asked.
 	MonthJobsForSubject(ctx context.Context, arg MonthJobsForSubjectParams) ([]MonthJobsForSubjectRow, error)
@@ -283,6 +292,7 @@ type Querier interface {
 	SearchDocuments(ctx context.Context, arg SearchDocumentsParams) ([]SearchDocumentsRow, error)
 	SetConversationArchived(ctx context.Context, arg SetConversationArchivedParams) (SetConversationArchivedRow, error)
 	SetEmbeddingState(ctx context.Context, arg SetEmbeddingStateParams) error
+	SetResearchCheckpoint(ctx context.Context, arg SetResearchCheckpointParams) error
 	SetResearchFallbackPinned(ctx context.Context, arg SetResearchFallbackPinnedParams) error
 	SetResearchPlan(ctx context.Context, arg SetResearchPlanParams) error
 	SetResearchReportOpenQuestions(ctx context.Context, arg SetResearchReportOpenQuestionsParams) error
@@ -355,7 +365,10 @@ type Querier interface {
 	UpsertResearchEvidence(ctx context.Context, arg UpsertResearchEvidenceParams) error
 	UpsertSource(ctx context.Context, arg UpsertSourceParams) (int64, error)
 	UpsertTopic(ctx context.Context, arg UpsertTopicParams) (int64, error)
+	UpsertVocabularyTerm(ctx context.Context, arg UpsertVocabularyTermParams) (UpsertVocabularyTermRow, error)
 	UpsertWebSession(ctx context.Context, arg UpsertWebSessionParams) error
+	VocabularyRelationsForTerms(ctx context.Context, termIds []int64) ([]VocabularyRelationsForTermsRow, error)
+	VocabularySensesForTerms(ctx context.Context, termIds []int64) ([]VocabularySensesForTermsRow, error)
 }
 
 var _ Querier = (*Queries)(nil)

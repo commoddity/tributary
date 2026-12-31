@@ -318,6 +318,18 @@ func (d evalRetrievalDeps) priceTable() model.PriceTable {
 	return model.NewPricesFromConfig(d.cfg.Models)
 }
 
+func (d evalRetrievalDeps) writeCoverage(questionID string, coverage *research.Coverage) {
+	dir := filepath.Join(d.outDir, "coverage")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return
+	}
+	raw, err := json.MarshalIndent(coverage, "", "  ")
+	if err != nil {
+		return
+	}
+	_ = os.WriteFile(filepath.Join(dir, questionID+".json"), raw, 0o600)
+}
+
 func (d evalRetrievalDeps) writeBundle(questionID string, bundle research.Bundle) {
 	dir := filepath.Join(d.outDir, "bundles")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -553,9 +565,31 @@ type researchJob struct {
 }
 
 // researchServiceDriver adapts research.Service to researchJobDriver.
-type researchServiceDriver struct{ svc *research.Service }
+type researchServiceDriver struct {
+	svc      *research.Service
+	captured map[uuid.UUID]*research.Coverage
+}
 
-func (d researchServiceDriver) Start(ctx context.Context, owner, question, method string) (researchJob, error) {
+func (d *researchServiceDriver) CaptureCoverage(ctx context.Context, owner string, id uuid.UUID) error {
+	view, err := d.svc.Get(ctx, owner, id)
+	if err != nil || view.Checkpoint != store.CheckpointPostHarvest || view.Coverage == nil {
+		return err
+	}
+	if d.captured == nil {
+		d.captured = map[uuid.UUID]*research.Coverage{}
+	}
+	d.captured[id] = view.Coverage
+	return nil
+}
+
+func (d *researchServiceDriver) capturedCoverage(id uuid.UUID) *research.Coverage {
+	if d.captured == nil {
+		return nil
+	}
+	return d.captured[id]
+}
+
+func (d *researchServiceDriver) Start(ctx context.Context, owner, question, method string) (researchJob, error) {
 	if method == "" {
 		method = "literature-review"
 	}
@@ -566,7 +600,7 @@ func (d researchServiceDriver) Start(ctx context.Context, owner, question, metho
 	return researchJob{ID: view.ID, State: view.State}, nil
 }
 
-func (d researchServiceDriver) StartFollowUp(ctx context.Context, owner string, parent uuid.UUID, question string) (researchJob, error) {
+func (d *researchServiceDriver) StartFollowUp(ctx context.Context, owner string, parent uuid.UUID, question string) (researchJob, error) {
 	view, err := d.svc.StartFollowUp(ctx, owner, research.FollowUp{Parent: parent, Question: question})
 	if err != nil {
 		return researchJob{}, err
@@ -574,15 +608,15 @@ func (d researchServiceDriver) StartFollowUp(ctx context.Context, owner string, 
 	return researchJob{ID: view.ID, State: view.State}, nil
 }
 
-func (d researchServiceDriver) Approve(ctx context.Context, owner string, id uuid.UUID) error {
+func (d *researchServiceDriver) Approve(ctx context.Context, owner string, id uuid.UUID) error {
 	return d.svc.Engine.Approve(ctx, id, owner)
 }
 
-func (d researchServiceDriver) RunJob(ctx context.Context, worker string, id uuid.UUID) (bool, error) {
+func (d *researchServiceDriver) RunJob(ctx context.Context, worker string, id uuid.UUID) (bool, error) {
 	return d.svc.Engine.RunJob(ctx, worker, id)
 }
 
-func (d researchServiceDriver) State(ctx context.Context, id uuid.UUID) (string, error) {
+func (d *researchServiceDriver) State(ctx context.Context, id uuid.UUID) (string, error) {
 	job, err := d.svc.Engine.Backend.Get(ctx, id)
 	if err != nil {
 		return "", err
@@ -590,7 +624,7 @@ func (d researchServiceDriver) State(ctx context.Context, id uuid.UUID) (string,
 	return job.State, nil
 }
 
-func (d researchServiceDriver) Spend(ctx context.Context, id uuid.UUID) (float64, error) {
+func (d *researchServiceDriver) Spend(ctx context.Context, id uuid.UUID) (float64, error) {
 	job, err := d.svc.Engine.Backend.Get(ctx, id)
 	if err != nil {
 		return 0, err
@@ -598,7 +632,7 @@ func (d researchServiceDriver) Spend(ctx context.Context, id uuid.UUID) (float64
 	return job.SpendUSD, nil
 }
 
-func (d researchServiceDriver) Bundle(ctx context.Context, id uuid.UUID) (research.Bundle, error) {
+func (d *researchServiceDriver) Bundle(ctx context.Context, id uuid.UUID) (research.Bundle, error) {
 	return d.svc.DebugJobBundle(ctx, id)
 }
 
@@ -648,8 +682,30 @@ func researchJobSpend(ctx context.Context, driver researchJobDriver, id uuid.UUI
 	return spend
 }
 
+type coverageCapture interface {
+	CaptureCoverage(ctx context.Context, owner string, id uuid.UUID) error
+}
+
+type coverageSource interface {
+	capturedCoverage(id uuid.UUID) *research.Coverage
+}
+
+func recordedCoverage(driver researchJobDriver, id uuid.UUID) *research.Coverage {
+	if src, ok := driver.(coverageSource); ok {
+		return src.capturedCoverage(id)
+	}
+	return nil
+}
+
+func captureCheckpointCoverage(ctx context.Context, driver researchJobDriver, owner string, id uuid.UUID) {
+	if cap, ok := driver.(coverageCapture); ok {
+		_ = cap.CaptureCoverage(ctx, owner, id)
+	}
+}
+
 // driveResearchJob advances one job to a terminal state and reports what stopped it.
 func driveResearchJob(ctx context.Context, driver researchJobDriver, owner string, job researchJob) (string, error) {
+	captureCheckpointCoverage(ctx, driver, owner, job.ID)
 	if err := driver.Approve(ctx, owner, job.ID); err != nil {
 		return "", fmt.Errorf("approve: %w", err)
 	}
@@ -666,6 +722,7 @@ func driveResearchJob(ctx context.Context, driver researchJobDriver, owner strin
 			return state, nil
 		}
 		if state == "awaiting_review" && !approved[state] {
+			captureCheckpointCoverage(ctx, driver, owner, job.ID)
 			if err := driver.Approve(ctx, owner, job.ID); err != nil {
 				return "", fmt.Errorf("approve in %q: %w", state, err)
 			}
@@ -757,7 +814,7 @@ func evalClarificationBaseline(ctx context.Context, d evalRetrievalDeps, chain *
 	if err != nil {
 		return evals.BaselineResult{}, err
 	}
-	return runClarificationBaseline(ctx, d, chain, researchServiceDriver{svc: svc}, storeReportReader{st: d.st}, maxCost)
+	return runClarificationBaseline(ctx, d, chain, &researchServiceDriver{svc: svc}, storeReportReader{st: d.st}, maxCost)
 }
 
 type reportReader interface {
@@ -934,7 +991,7 @@ func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model
 		}
 		return runResearchBaseline(ctx, d, chain, drv, maxCost)
 	}
-	return runResearchBaseline(ctx, d, chain, researchServiceDriver{svc: svc}, maxCost)
+	return runResearchBaseline(ctx, d, chain, &researchServiceDriver{svc: svc}, maxCost)
 }
 
 func runResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model.Chain, driver researchJobDriver, maxCost float64) (evals.BaselineResult, error) {
@@ -977,6 +1034,10 @@ func runResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model.
 			continue
 		}
 		state, derr := driveResearchJobTimed(ctx, driver, owner, job, timing, q)
+		if coverage := recordedCoverage(driver, job.ID); coverage != nil {
+			d.writeCoverage(q.ID, coverage)
+			out.Notes = append(out.Notes, fmt.Sprintf("%s: recorded post-harvest coverage (%d passages) before approval", q.ID, coverage.Evidence))
+		}
 		if derr != nil {
 			out.Notes = append(out.Notes, fmt.Sprintf("%s: %v", q.ID, derr))
 			spent += researchJobSpend(ctx, driver, job.ID)

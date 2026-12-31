@@ -50,6 +50,20 @@ func TestResearchWritePrompt_refusesReportedSpeechContradictionSides(t *testing.
 	}
 }
 
+func TestResearchHarvestPrompt_asksForASufficiencyVerdict(t *testing.T) {
+	var l Loader
+	body, err := l.Text("research_harvest.prompt")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	lower := strings.ToLower(body)
+	for _, want := range []string{`"kept"`, `"sufficient"`, `"reason"`, "another author's view", "named group"} {
+		if !strings.Contains(lower, want) && !strings.Contains(body, want) {
+			t.Errorf("the harvest read prompt does not mention %q", want)
+		}
+	}
+}
+
 func TestResearchReviewPrompt_refusesReportedSpeechAndCompatibleClaims(t *testing.T) {
 	var l Loader
 	body, err := l.Text("research_review.prompt")
@@ -172,6 +186,34 @@ func TestResearchWritePrompt_keepsAMarkerOnItsOwnClaim(t *testing.T) {
 	for _, want := range []string{"not just a nearby one", "does not state", "move a term from the subject", "lacks passages for a work", "in february this year", "no wider than the passage", "named thesis", "without naming the label"} {
 		if !strings.Contains(lower, want) {
 			t.Errorf("the research write prompt does not mention %q", want)
+		}
+	}
+}
+
+func TestResearchWritePrompt_doesNotRepeatAMarkerOnConsecutiveSentences(t *testing.T) {
+	var l Loader
+	body, err := l.Text("research_write.prompt")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	lower := strings.ToLower(body)
+	for _, want := range []string{"do not repeat the same citation marker on consecutive sentences", "cite a different passage", "adds no new claim carries no marker"} {
+		if !strings.Contains(lower, want) {
+			t.Errorf("the research write prompt does not mention %q", want)
+		}
+	}
+}
+
+func TestResearchHarvestPrompt_treatsTheChunkAsAPointerToTheParentSection(t *testing.T) {
+	var l Loader
+	body, err := l.Text("research_harvest.prompt")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	lower := strings.ToLower(body)
+	for _, want := range []string{"a chunk id is a pointer", "expanded parent section", "word for word"} {
+		if !strings.Contains(lower, want) {
+			t.Errorf("the research harvest prompt does not mention %q", want)
 		}
 	}
 }

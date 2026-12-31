@@ -33,7 +33,8 @@ SELECT id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
   created_at, updated_at, plan, plan_revision, follow_up_of, focus_works, focus_only,
   fallback_pinned, fallback_reason,
-  include_journalism, news_mode, kinds, published_after, published_before, range_stated
+  include_journalism, news_mode, kinds, published_after, published_before, range_stated,
+  checkpoint
 FROM research_jobs
 WHERE id = $1;
 
@@ -110,7 +111,7 @@ WHERE j.id = (
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
   created_at, updated_at, plan, follow_up_of, focus_works, focus_only,
-  fallback_pinned, fallback_reason, include_journalism, news_mode, kinds, published_after, published_before, range_stated;
+  fallback_pinned, fallback_reason, include_journalism, news_mode, kinds, published_after, published_before, range_stated, checkpoint;
 
 -- name: ClaimResearchJobByID :one
 UPDATE research_jobs AS j
@@ -123,7 +124,7 @@ WHERE j.id = sqlc.arg(id)
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
   created_at, updated_at, plan, follow_up_of, focus_works, focus_only,
-  fallback_pinned, fallback_reason, include_journalism, news_mode, kinds, published_after, published_before, range_stated;
+  fallback_pinned, fallback_reason, include_journalism, news_mode, kinds, published_after, published_before, range_stated, checkpoint;
 
 -- name: ReleaseResearchLease :exec
 UPDATE research_jobs
@@ -146,6 +147,7 @@ SET state = sqlc.arg(next_state),
     evidence_count = sqlc.arg(evidence_count),
     review_rounds = sqlc.arg(review_rounds),
     error = sqlc.arg(error),
+    checkpoint = sqlc.arg(checkpoint)::text,
     lease_until = NULL,
     leased_by = '',
     updated_at = now()
@@ -173,7 +175,12 @@ SELECT count(*)::bigint AS n FROM research_events WHERE job_id = $1;
 
 -- name: ApproveResearchJob :execrows
 UPDATE research_jobs
-SET state = CASE WHEN plan IS NULL OR plan::text = '' THEN 'planning' ELSE 'harvesting' END,
+SET state = CASE
+        WHEN checkpoint = 'post_harvest' THEN 'writing'
+        WHEN plan IS NULL OR plan::text = '' THEN 'planning'
+        ELSE 'harvesting'
+    END,
+    checkpoint = '',
     updated_at = now()
 WHERE id = $1 AND state = 'awaiting_review';
 
@@ -187,7 +194,7 @@ WHERE id = $1 AND state NOT IN ('done', 'failed', 'cancelled');
 -- reader can change it and resume. Completed harvests, evidence, evidence count and
 -- review rounds are preserved so an unchanged plan picks up where it left off.
 UPDATE research_jobs
-SET state = 'awaiting_review', lease_until = NULL, leased_by = '',
+SET state = 'awaiting_review', checkpoint = '', lease_until = NULL, leased_by = '',
     error = '', attempts = 0, attempt_state = '', updated_at = now()
 WHERE id = sqlc.arg(id)
   AND state IN ('planning', 'harvesting', 'writing', 'reviewing');
@@ -205,8 +212,13 @@ DELETE FROM research_evidence WHERE job_id = sqlc.arg(job_id);
 DELETE FROM research_harvests WHERE job_id = sqlc.arg(job_id);
 DELETE FROM research_evidence WHERE job_id = sqlc.arg(job_id);
 UPDATE research_jobs
-SET evidence_count = 0, review_rounds = 0, updated_at = now()
+SET evidence_count = 0, review_rounds = 0, checkpoint = '', updated_at = now()
 WHERE id = sqlc.arg(job_id);
+
+-- name: SetResearchCheckpoint :exec
+UPDATE research_jobs
+SET checkpoint = sqlc.arg(checkpoint)::text, updated_at = now()
+WHERE id = sqlc.arg(id);
 
 -- name: ResolveDocumentByTitle :one
 -- Turns a titled work the question names into the one document the corpus

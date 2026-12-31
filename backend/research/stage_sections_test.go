@@ -69,7 +69,7 @@ func TestTheHarvestReadsOnlyTheHarvestSection(t *testing.T) {
 func TestThePlannerReadsOnlyThePlanSection(t *testing.T) {
 	fake := &scriptModel{repeat: `{}`}
 	if _, err := DraftPlanScoped(context.Background(), fake, prompts.Loader{}, search.Facets{}, "q",
-		"literature-review", []string{"literature-review"}, nil, nil, store.DefaultScope(), stageSections()); err == nil {
+		"literature-review", []string{"literature-review"}, nil, nil, store.DefaultScope(), stageSections(), nil); err == nil {
 		t.Log("expected a rejected draft")
 	}
 	if !strings.Contains(fake.last, planMarker) {
