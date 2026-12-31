@@ -1,6 +1,6 @@
 # T96 — Raise or remove the fixed evidence context clip
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F12
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T95
@@ -27,32 +27,34 @@ highlight still have to cover the unclipped passage the writer read.
 | 2026-12-25 | created | — | Pending | stub from the confirmed F12 intent | |
 | 2026-12-27 | amended | Pending | Pending | later run: clip confirmed on other chunks; citation quote must follow the unclipped writer passage | |
 | 2026-12-31 | planned | Pending | Planned | execution plan recorded | |
+| 2026-12-31 | started | Planned | InProgress | execution began | |
+| 2026-12-31 | completed | InProgress | Done | evidence clip removed; token ceiling and trace recording verified | |
 
 ## Requirements
 
-- [ ] Remove the fixed per-passage 2,000-character clip (`evidenceContextChars`)
+- [x] Remove the fixed per-passage 2,000-character clip (`evidenceContextChars`)
       from `evidenceBlock`; passages render at the full expanded length T90
       supplies. No per-row cap and no whole-block cap.
-- [ ] One named input ceiling (`evidenceTokenCeiling`, 1,000,000 tokens) bounds the
+- [x] One named input ceiling (`evidenceTokenCeiling`, 1,000,000 tokens) bounds the
       assembled evidence. A block that would exceed it fails the write with a named
       `evidence_over_budget` reason rather than being silently clipped; the failure
       maps to its own reader-facing code and does not surface as `plan_invalid`.
       The ceiling matches the DeepSeek chain F14 lands; F14 runs before this task,
       so Llama's 128k context is no longer the bound.
-- [ ] Record the assembled evidence token count and the per-row expanded sizes in
+- [x] Record the assembled evidence token count and the per-row expanded sizes in
       trace/debug, so prompt growth is inspectable and T97 can report it.
-- [ ] `Write` and `Review` both use the same unclipped block; `reviewTokens` /
+- [x] `Write` and `Review` both use the same unclipped block; `reviewTokens` /
       `writeTokens` output budgets are adjusted if tests show truncation from the
       larger prompt.
-- [ ] `alignSourcesToWriter` stores the same unclipped passage as the citation
+- [x] `alignSourcesToWriter` stores the same unclipped passage as the citation
       quote. The popover highlight covers that passage. Chunk id, locator and
       `QuoteAppears` stay unchanged.
-- [ ] Tests: a row whose expanded passage exceeds 2,000 characters appears in full
+- [x] Tests: a row whose expanded passage exceeds 2,000 characters appears in full
       in the writer prompt and the reviewer prompt; the stored citation quote equals
       that unclipped passage; an assembled block over the ceiling fails with
       `evidence_over_budget` and records the size; existing evidence-shape tests
       updated.
-- [ ] Measure or estimate prompt growth in tests/debug notes (no paid calls);
+- [x] Measure or estimate prompt growth in tests/debug notes (no paid calls);
       open-questions/no-answer behavior unchanged.
 
 ## Verification
@@ -192,3 +194,25 @@ highlight still have to cover the unclipped passage the writer read.
 
 ### Out of scope
 - T97 proof and eval measurement of prompt growth on a capped run.
+
+## Close-out notes
+
+- Removed `evidenceContextChars = 2000` from `backend/research/write.go` and its
+  use in `evidenceBlock` and `alignSourcesToWriter`. Writer, reviewer, and simple
+  retrieval now receive the full expanded passage; stored citation quotes carry
+  the unclipped passage.
+- Added `evidenceTokenCeiling = 1_000_000` and `evidenceBlockWithCeiling`; an
+  over-ceiling block fails with `evidence_over_budget: assembled evidence is N
+  tokens, ceiling is M`. `FailureCode` returns `evidence_over_budget` and
+  `FailureSentence` advises narrowing the question or plan.
+- `OnEvidence` on `WriteDeps` records a trace event (stage `Writing`/`Reviewing`,
+  kind `evidence`) carrying the assembled token count and per-row
+  `chunk_id`/`chars` sizes.
+- Measured prompt growth (no paid calls): the `TestWriterPromptKeepsAnExpandedPassageOver2000Chars`
+  log reports a one-passage prompt carrying the full expanded passage; a
+  3x-repeated long fixture (~3.3k chars) raises the assembled evidence by the
+  passage's full length rather than the old 2,000-character cap. Output budgets
+  (`writeTokens`/`reviewTokens`) were unchanged because they depend on prompt
+  chars and previously capped at 32,000.
+- Updated `write_evidence_shape_test.go` and `write_provenance_test.go` to assert
+  the full passage appears and `(clipped)` is absent.
