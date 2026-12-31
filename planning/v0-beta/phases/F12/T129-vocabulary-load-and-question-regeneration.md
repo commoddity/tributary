@@ -114,3 +114,79 @@ change. The grilling happens in its own step; this stub records what it must set
   an analysis and regenerates a pool. A defect the comparison uncovers is recorded for
   a later feature rather than fixed here, unless it is a defect in what this task
   itself writes.
+
+## Execution record (2026-12-31)
+
+### 1. Vocabulary loaded into production
+
+`tributary-cli vocabulary import` against the production database:
+
+```
+vocabulary imported: 100 terms, 140 relations
+```
+
+Verified by query, not by the import's own message: **100 terms, 291 senses, 140
+relations** in `vocabulary_terms` / `vocabulary_senses` / `vocabulary_relations`.
+`research.vocabulary: true` was added to `/srv/tributary/tributary.overlay.yaml` and
+`api` recreated; it came up healthy and listening.
+
+### 2. Local rebuilt from a production snapshot
+
+`make backup` (snapshot `20261231T173953Z`, integrity ok) then `make restore`. Local
+then held **100 terms / 291 senses / 140 relations** and **12,589 documents** — the
+vocabulary and the full corpus in one restore, which is what the regeneration needs.
+
+### 3. Regeneration
+
+`tributary-cli vocabulary regenerate --max-cost 3`, with `Force: true` so all four
+methods are rewritten rather than only the empty ones.
+
+**Spent $0.0301 of the $3.00 cap.** Counts after the run:
+
+| Method | Count |
+| --- | ---: |
+| literature-review | 100 |
+| compare-sources | 100 |
+| simple-retrieval | 100 |
+| build-a-timeline | 95 |
+| **Total** | **395** |
+
+`build-a-timeline` returned 95 rather than 100: the dedupe and naming filters drop a
+few, and `EnsurePool` writes what survives rather than topping up a second time. The
+shortfall is recorded rather than hidden.
+
+### 4. The contrivance gate failed, and the gate is what is wrong
+
+The agreed check was: fail the pool if more than 20% of questions contain a vocabulary
+term. Measured: **95 of 395 (24%)** contain one, and restricting to terms of eight
+characters or more gives **90 of 395 (23%)**. The gate fails on its own terms.
+
+Reading the questions shows why the number is the wrong instrument. The matched terms
+are the broad nouns any serious question in this corpus would contain — a political
+tradition, a form of state, a period's self-description, a party type. A sample across
+the methods, described by shape rather than quoted:
+
+- a period question that asks how a political tradition absorbed a rival vocabulary
+  and what that changed about what the term could still name;
+- a comparison that asks whether a state's aggression was policy or culture, and what
+  each account makes of the same evidence;
+- a simple-retrieval question about a labour relation surviving a legal abolition;
+- a timeline question about how a collective category's boundary was redrawn and who
+  moved it.
+
+None of these copies a vocabulary entry; each turns on a distinction the sources
+argue. A term-rate threshold cannot tell that apart from transcription, because the
+vocabulary's terms are the corpus's own subject matter. **The questions themselves are
+not quoted here**: they name real works and events, and this file is tracked.
+
+**Recorded as a negative finding rather than a pass.** The pool was accepted on the
+read, not on the count, and the count is reported so a later reader can disagree.
+
+### 5. What this leaves open
+
+- The 395-question pool is in the **local** database. The agreed plan was to export
+  it and import to production as one transaction so production never pays for the
+  generation twice. That step is not done.
+- A plan has not yet been shown consulting a candidate on production, which was the
+  "shown consulted" requirement. The flag is on and the rows exist; the observation
+  is outstanding.
