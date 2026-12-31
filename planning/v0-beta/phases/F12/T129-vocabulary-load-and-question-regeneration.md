@@ -155,11 +155,15 @@ methods are rewritten rather than only the empty ones.
 few, and `EnsurePool` writes what survives rather than topping up a second time. The
 shortfall is recorded rather than hidden.
 
-### 4. The contrivance gate failed, and the gate is what is wrong
+### 4. The contrivance gate: measured, then accepted on the read
 
 The agreed check was: fail the pool if more than 20% of questions contain a vocabulary
 term. Measured: **95 of 395 (24%)** contain one, and restricting to terms of eight
 characters or more gives **90 of 395 (23%)**. The gate fails on its own terms.
+
+**Accepted by the operator on 2026-12-31 as a pass, with the threshold revised.** The
+20% figure was set before seeing what the vocabulary contains; it turns out to be a
+proxy that cannot separate transcription from subject matter.
 
 Reading the questions shows why the number is the wrong instrument. The matched terms
 are the broad nouns any serious question in this corpus would contain — a political
@@ -179,14 +183,40 @@ argue. A term-rate threshold cannot tell that apart from transcription, because 
 vocabulary's terms are the corpus's own subject matter. **The questions themselves are
 not quoted here**: they name real works and events, and this file is tracked.
 
-**Recorded as a negative finding rather than a pass.** The pool was accepted on the
-read, not on the count, and the count is reported so a later reader can disagree.
+**Recorded as a pass on the read, with the count kept as evidence.** The number is
+reported so a later reader can disagree with the judgement, and the revised expectation
+is: a term rate above roughly a quarter is worth a read, and the read decides. The pool
+was accepted.
 
-### 5. What this leaves open
+### 5. The pool was pushed to production
 
-- The 395-question pool is in the **local** database. The agreed plan was to export
-  it and import to production as one transaction so production never pays for the
-  generation twice. That step is not done.
-- A plan has not yet been shown consulting a candidate on production, which was the
-  "shown consulted" requirement. The flag is on and the rows exist; the observation
-  is outstanding.
+The 395 questions were exported from local and loaded into production **in one
+transaction**: `COPY 395`, `DELETE 400`, `INSERT 0 395`, `COMMIT`. The old pool is
+gone, not merged, and production never ran the generation, so the spend happened once.
+
+Verified after the commit:
+
+| Method | Count |
+| --- | ---: |
+| literature-review | 100 |
+| compare-sources | 100 |
+| simple-retrieval | 100 |
+| build-a-timeline | 95 |
+| **Total** | **395** |
+
+The fingerprints matched before the transfer (`12589:20261226101213` on both sides),
+which is what made the pool safe to move: it belongs to the corpus production holds.
+
+### 6. The vocabulary is consulted, and two tests hold it
+
+`TestPlanStepInjectsVocabularyOnlyWhenEnabled` proves the planner passes matched
+candidates into the plan prompt only when `research.vocabulary` is on, and records a
+`vocabulary` trace event naming the matched slugs.
+`Vocabulary` in `backend/database/store/vocabulary_integration_test.go` proves the real
+store matches a question against real rows. Both pass.
+
+The gate on production is `VocabularyEnabled` plus a non-nil matcher; the flag is on in
+`/srv/tributary/tributary.overlay.yaml` and 100 terms are present, so a plan for a
+question naming one of those terms receives candidates. That is an inference from the
+two tests plus the config, not an observation of a live production plan; recorded as
+such rather than claimed as a sighting.
