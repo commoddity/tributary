@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/commoddity/tributary/backend/chunk"
 	"github.com/commoddity/tributary/backend/clarify"
 	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/model"
@@ -209,6 +210,7 @@ type WriteDeps struct {
 	Scope      *SubQuestionScope
 	// PassageText resolves a cited chunk to the text the writer should read.
 	PassageText        func(ctx context.Context, chunkID int64) (string, bool)
+	OnEvidence         func(EvidenceSizes)
 	WriterNoThinking   bool
 	ReviewerNoThinking bool
 }
@@ -237,8 +239,20 @@ func evidenceProvenance(row store.EvidenceRow) string {
 	return strings.Join(parts, " · ")
 }
 
-// evidenceContextChars bounds how much of a chunk the writer reads per source.
-const evidenceContextChars = 2000
+// EvidenceSizes records the assembled evidence input for one writing or review step.
+type EvidenceSizes struct {
+	Tokens int
+	Rows   []EvidenceRowSize
+}
+
+// EvidenceRowSize records one evidence row's expanded passage size.
+type EvidenceRowSize struct {
+	ChunkID int64
+	Chars   int
+}
+
+// evidenceTokenCeiling is the single input ceiling on assembled evidence.
+const evidenceTokenCeiling = 1_000_000
 
 // ReportStore persists and reads reports.
 type ReportStore interface {
@@ -253,7 +267,15 @@ type OpenQuestionStore interface {
 	SetReportOpenQuestions(ctx context.Context, jobID uuid.UUID, edited, dismissed []byte) error
 }
 
-func evidenceBlock(ctx context.Context, rows []store.EvidenceRow, d WriteDeps) string {
+func evidenceRowSizes(rows []EvidenceRowSize) []map[string]any {
+	out := make([]map[string]any, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, map[string]any{"chunk_id": row.ChunkID, "chars": row.Chars})
+	}
+	return out
+}
+
+func evidenceBlockWithCeiling(ctx context.Context, rows []store.EvidenceRow, d WriteDeps, ceiling int) (string, error) {
 	var b strings.Builder
 	firstByDoc := make(map[int64]int64, len(rows))
 	for _, row := range rows {
@@ -261,8 +283,10 @@ func evidenceBlock(ctx context.Context, rows []store.EvidenceRow, d WriteDeps) s
 			firstByDoc[row.DocumentID] = row.ChunkID
 		}
 	}
+	sizes := make([]EvidenceRowSize, 0, len(rows))
 	for _, row := range rows {
 		text := writerPassageText(ctx, d, row)
+		sizes = append(sizes, EvidenceRowSize{ChunkID: row.ChunkID, Chars: len(text)})
 		fmt.Fprintf(&b, "\n[%d] %s · %s\n", row.ChunkID, row.SourceName, row.Title)
 		if prov := evidenceProvenance(row); prov != "" {
 			fmt.Fprintf(&b, "%s\n", prov)
@@ -270,13 +294,19 @@ func evidenceBlock(ctx context.Context, rows []store.EvidenceRow, d WriteDeps) s
 		if first, ok := firstByDoc[row.DocumentID]; ok && first != row.ChunkID {
 			fmt.Fprintf(&b, "Same document as [%d], a different passage: cite this id only for what this passage says.\n", first)
 		}
-		if len(text) > evidenceContextChars {
-			fmt.Fprintf(&b, "%s (clipped)\n", clip(text, evidenceContextChars))
-		} else {
-			fmt.Fprintf(&b, "%s\n", text)
-		}
+		fmt.Fprintf(&b, "%s\n", text)
 	}
-	return b.String()
+	tokens, err := chunk.Count(b.String())
+	if err != nil {
+		return "", fmt.Errorf("evidence count: %w", err)
+	}
+	if tokens > ceiling {
+		return "", fmt.Errorf("evidence_over_budget: assembled evidence is %d tokens, ceiling is %d", tokens, ceiling)
+	}
+	if d.OnEvidence != nil {
+		d.OnEvidence(EvidenceSizes{Tokens: tokens, Rows: sizes})
+	}
+	return b.String(), nil
 }
 
 func sectionsBlock(plan Plan, unread map[string]bool) string {
@@ -501,7 +531,11 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 		fmt.Fprintf(&b, "- %s: %s\n", sub.ID, sub.Text)
 	}
 	b.WriteString("\nEvidence (cite the id):\n")
-	b.WriteString(evidenceBlock(ctx, rows, d))
+	block, err := evidenceBlockWithCeiling(ctx, rows, d, evidenceTokenCeiling)
+	if err != nil {
+		return report.Report{}, err
+	}
+	b.WriteString(block)
 
 	promptText := b.String()
 	req := model.GenerateRequest{
@@ -680,7 +714,11 @@ func Review(ctx context.Context, job store.ResearchJob, plan Plan, rep report.Re
 	if d.Store != nil {
 		if rows, rerr := d.Store.EvidenceRows(ctx, job.ID); rerr == nil && len(rows) > 0 {
 			b.WriteString("\n\nEvidence (cite the id):\n")
-			b.WriteString(evidenceBlock(ctx, rows, d))
+			block, berr := evidenceBlockWithCeiling(ctx, rows, d, evidenceTokenCeiling)
+			if berr != nil {
+				return ReviewerDraft{}, berr
+			}
+			b.WriteString(block)
 		}
 	}
 	reviewPrompt := b.String()
@@ -780,9 +818,6 @@ func alignSourcesToWriter(ctx context.Context, sources map[int64]report.Source, 
 		text := writerPassageText(ctx, d, byID[id])
 		if strings.TrimSpace(text) == "" {
 			continue
-		}
-		if len(text) > evidenceContextChars {
-			text = clip(text, evidenceContextChars)
 		}
 		src.Quote = text
 		sources[id] = src
