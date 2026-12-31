@@ -480,7 +480,9 @@ func TestTheSearchTrailRoundTripsThroughTheReport(t *testing.T) {
 func TestSaveReportRoundTripsRelationDispositions(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	st := integrationStore(t, ctx)
+	st := testStore
+	restore := allowUsage(t, st)
+	defer restore()
 	owner := "plan-relations-" + uuid.NewString()
 	t.Cleanup(func() {
 		_, _ = st.ExecForTest(ctx, "DELETE FROM usage_reservations WHERE subject = $1", owner)
