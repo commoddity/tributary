@@ -262,6 +262,21 @@ components:
         open_questions:
           type: array
           items: {type: string}
+        relations:
+          type: array
+          description: The report's disposition of each plan relation. Absent on reports written before relations were testable.
+          items:
+            type: object
+            properties:
+              from: {type: string}
+              to: {type: string}
+              predicate: {type: string}
+              why: {type: string}
+              status: {type: string, enum: [confirmed, refuted, not_reached]}
+              evidence:
+                type: array
+                items: {type: integer}
+              note: {type: string}
         sources:
           type: array
           items:

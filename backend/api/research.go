@@ -274,6 +274,7 @@ func (h *researchHandler) report(w http.ResponseWriter, r *http.Request) {
 			"summary": view.Summary, "sections": view.Sections, "synthesis": view.Synthesis,
 			"contradictions": view.Contradictions, "glossary": view.Glossary,
 			"open_questions": view.OpenQuestions,
+			"relations":      view.Relations,
 			"sources":        view.Sources, "partial": view.Partial,
 		})
 	}

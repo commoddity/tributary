@@ -342,6 +342,7 @@ type ReportView struct {
 	OpenQuestions  []string
 	Sources        []map[string]any
 	Partial        bool
+	Relations      []map[string]any
 }
 
 // Summary is one row of the caller's jobs list.
@@ -869,7 +870,9 @@ func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepRes
 			"revision": job.ReviewRounds + 1, "sections": len(rep.Sections),
 			"synthesis": len(rep.Synthesis), "sources": len(rep.Sources),
 			"open_questions": len(rep.OpenQuestions), "partial": rep.Partial,
-			"unanswered": rep.Unanswered,
+			"unanswered":            rep.Unanswered,
+			"relation_dispositions": rep.RelationDispositions,
+			"relations_omitted":     rep.RelationsOmitted,
 		},
 	})
 	if s.Hub != nil {
@@ -1061,6 +1064,8 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 	payload := map[string]any{
 		"unsupported": draft.Unsupported, "gaps": draft.Gaps,
 		"draft_notes": draftNotes, "rounds": job.ReviewRounds, "prompt_version": reviewVersion,
+		"relation_gaps":         relationGaps,
+		"relation_dispositions": rep.RelationDispositions,
 	}
 	caps := s.reviewCaps()
 	payload["gap_round_cap"] = caps.GapRounds
@@ -2008,6 +2013,16 @@ func (s *Service) Report(ctx context.Context, owner string, id uuid.UUID) (Repor
 			entry["extra_b"] = c.ExtraB
 		}
 		out.Contradictions = append(out.Contradictions, entry)
+	}
+	for _, d := range rep.RelationDispositions {
+		entry := map[string]any{
+			"from": d.From, "to": d.To, "predicate": d.Predicate,
+			"why": d.Why, "status": d.Status, "evidence": d.Evidence,
+		}
+		if d.Note != "" {
+			entry["note"] = d.Note
+		}
+		out.Relations = append(out.Relations, entry)
 	}
 	for i, src := range rep.Sources {
 		entry := map[string]any{

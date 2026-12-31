@@ -1,6 +1,8 @@
 package research
 
 import (
+	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -102,6 +104,48 @@ func TestAReportedSpeechWhyIsNotReachedWhenThePassageDoesNotStateThePredicate(t 
 	}
 	if got := rep.RelationDispositions; len(got) != 1 || got[0].Status != report.RelationNotReached {
 		t.Fatalf("dispositions = %+v, want not_reached for a reported-speech why with no stated predicate", got)
+	}
+}
+
+func TestTheWriteTraceRecordsRelationDispositions(t *testing.T) {
+	sink, trace := newTraceSink()
+	reply := `{"summary":"Value is the product of labour [11].","sections":[{"sub_question_id":"q1","title":"A","paragraphs":["Value is the product of labour [11]."],"evidence":[[11]]}],` +
+		`"relations":[{"from":"c1","to":"c2","predicate":"presupposes","status":"confirmed","evidence":[11],"note":"stated"}],"open_questions":[]}`
+	svc := &Service{
+		ReviewCaps: &ReviewCaps{GapRounds: 2, RewriteRounds: 3},
+		Writer: WriteDeps{
+			Model:  &capturingModel{reply: reply},
+			Loader: prompts.Loader{},
+			Store:  &oneRowStore{reviewStore{rep: report.Report{Question: "Q"}}},
+		},
+		Trace: trace,
+	}
+	plan := samplePlan()
+	plan.SubQuestions = []SubQuestion{{ID: "q1", Text: "q"}}
+	encoded, err := json.Marshal(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := store.ResearchJob{ID: uuid.New(), Question: "Q", BudgetUSD: 1, Plan: encoded}
+
+	if _, err := svc.writeStep(context.Background(), job); err != nil {
+		t.Fatalf("writeStep: %v", err)
+	}
+	record, ok := sink.first("assemble")
+	if !ok {
+		t.Fatalf("trace = %v, want an assemble row", sink.kinds())
+	}
+	payload := tracePayloadOf(t, record)
+	dispositions, _ := payload["relation_dispositions"].([]any)
+	if len(dispositions) != 1 {
+		t.Fatalf("trace relation_dispositions = %v, want one disposition", payload["relation_dispositions"])
+	}
+	first, _ := dispositions[0].(map[string]any)
+	if first["status"] != report.RelationConfirmed || first["predicate"] != "presupposes" {
+		t.Fatalf("trace disposition = %+v", first)
+	}
+	if omitted, ok := payload["relations_omitted"].(float64); !ok || omitted != 0 {
+		t.Fatalf("relations_omitted = %v, want 0", payload["relations_omitted"])
 	}
 }
 
