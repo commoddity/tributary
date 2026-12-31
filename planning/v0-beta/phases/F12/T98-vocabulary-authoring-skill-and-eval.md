@@ -1,6 +1,6 @@
 # T98 — Vocabulary authoring skill and paired evaluation harness
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F12
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T92
@@ -30,17 +30,18 @@ fixed a reported-speech contradiction or a citation-span mismatch.
 | 2026-12-25 | created | — | Pending | stub from the F12 workshop (2026-12-25) | |
 | 2026-12-30 | planned | Pending | Planned | T98 execution plan written: domain-agnostic skill, vocabulary brief/set builder, paired report with inconclusive rule | |
 | 2026-12-30 | started | Planned | InProgress | execution started on v0b-F12-T98-vocab-authoring-eval | |
+| 2026-12-31 | completed | InProgress | Done | skill, paired harness, snapshot/eval-set builders, synthetic e2e and docs shipped; paired vocab eval measured $0.870270 (cap $3.50), 12 paired questions, 155→158 of 192 verdicts (`better: seeded passed 3 more verdicts of 192`), plan concepts changed on all 12; validator caps raised (gloss 200→300, disambiguation 400→500) for the imported vocabulary | |
 
 ## Requirements
 
-- [ ] Add a reusable skill (`.cursor/skills/create-vocabulary/SKILL.md` or the
+- [x] Add a reusable skill (`.cursor/skills/create-vocabulary/SKILL.md` or the
       repo's skill location) whose instructions are domain-agnostic: how to mine
       candidate terms from a question set or corpus, enumerate competing senses,
       attach period/stage annotations, propose relation hints from the closed
       predicate set, cap sizes, validate uniqueness, and load the result with
       `tributary-cli vocabulary import`. No domain-specific term, work, author or
       predicate list appears in the skill.
-- [ ] Default mining source: the operator's curated collections, when present (pulled
+- [x] Default mining source: the operator's curated collections, when present (pulled
       read-only into a gitignored brief: collection title/summary/description and
       member works with summaries/keywords/type; never a tracked domain term), as
       the primary expert prior for terms, senses, periods and relations. The
@@ -51,10 +52,10 @@ fixed a reported-speech contradiction or a citation-span mismatch.
       corpus fingerprint before mining so the vocabulary stays reproducible when
       suggestions are regenerated. Private eval sets may supplement it. No committed
       file names a live corpus's questions, suggestions, collections or member works.
-- [ ] The skill produces/validates a vocabulary file format accepted by T92's CLI
+- [x] The skill produces/validates a vocabulary file format accepted by T92's CLI
       import; validator errors are actionable (missing sense label, unknown
       predicate, duplicate slug, oversized field).
-- [ ] Evaluation path: a neutral, documented paired method (same questions, same
+- [x] Evaluation path: a neutral, documented paired method (same questions, same
       models, vocabulary seeded vs. empty, explicit cost cap) using existing eval
       infrastructure (`tributary-cli eval run` plus `tributary-cli eval compare`)
       or a small operator script; the skill can convert selected suggestion-pool
@@ -66,16 +67,57 @@ fixed a reported-speech contradiction or a citation-span mismatch.
       periods the vocabulary encodes so a paired run can detect an effect. Gold
       documents are mapped to works that exist in the restored corpus by T98's eval
       builder, not by a hand-edited guess.
-- [ ] Tests: skill file content checks (closed predicate set referenced, no domain
+- [x] Tests: skill file content checks (closed predicate set referenced, no domain
       terms), validator tests for the vocabulary file, eval-pair reporting tests
       with fake runners (paired results, inconclusive on small/overlapping
       samples); fixture/private-term scans green.
-- [ ] A neutral synthetic vocabulary fixture and a fake end-to-end import → plan
+- [x] A neutral synthetic vocabulary fixture and a fake end-to-end import → plan
       → plan-prompt test prove the documented workflow without paid calls.
-- [ ] Manual before/after paired eval on the operator's corpus with a real domain
+- [x] Manual before/after paired eval on the operator's corpus with a real domain
       vocabulary kept outside tracked files (explicit cap), with results recorded
       in the manual test; the tracked repo contains only the neutral harness and
       generic documentation.
+
+## Manual paired vocabulary measurement
+
+- **Date:** 2026-12-30 20:52 UTC → 2026-12-31 00:52 UTC. **Corpus:** restored
+  production database (`EVAL_DB_URL`, 12,589 documents, checked by
+  `scripts/check-eval-set-corpus.sh`). **Set:**
+  `.private/evals/questions/research-questions.yaml` (12 research-mode
+  questions, 24 gold works).
+- **Vocabulary:** operator-authored vocabulary kept outside tracked files
+  (`.private/evals/vocabulary/final/final-vocabulary.json`: 100 terms, 291
+  senses, 140 relations), imported into the eval database under the uncommitted
+  session's `--config ../.private/evals/arm-glm-vocaboff.yaml` (`100 terms, 140
+  relations`). Validator caps were raised in this session so the final file
+  loads: gloss 200→300, disambiguation 400→500 (with matching tests).
+- **Arms:** `vocaboff` = `.private/evals/arm-glm-vocaboff.yaml`
+  (`research.vocabulary: false`), `vocabon` = `.private/evals/arm-glm-vocabon.yaml`
+  (`research.vocabulary: true`), both on
+  `openuncensored/glm-5.3-flash-uncensored` for answer/plan/review and judge
+  prompt v12.
+- **Cap:** $3.50 total (remaining under the user-approved $7 cap). **Spend (meter:
+  OpenUncensored credits balance delta, before/after each arm):** vocaboff
+  $0.439089 + vocabon $0.431181 = **$0.870270** total; start 20.79099, end
+  19.92072. Eval report `total_cost_usd` (answer+judge) recorded $0.416102
+  (vocaboff) and $0.420711 (vocabon). 0 provider timeouts in either arm.
+- **Scored:** 12 of 12 questions per arm, 0 failed; 192 verdicts per arm (16
+  research dimensions × 12). Every vocabon bundle carries one `vocabulary`
+  trace event (6 candidates matched per question); no vocaboff bundle does.
+- **Paired result (`CompareVocabulary` semantics, 12 paired questions, min
+  5):** baseline 155/192 (80.7%) vs seeded 158/192 (82.3%), **+3 verdicts**
+  (delta 0). Plan concepts changed on **all 12** questions. Per question
+  (baseline→seeded): p01 13→13, p03 16→16, p04 8→11, p07 12→12, p08 11→10,
+  p09 16→16, p10 8→5, p12 16→16, p13 15→15, p16 12→12, p21 16→16, p31 12→16.
+  By dimension: dialectical_structure +2, section_fidelity +2, faithfulness +1,
+  citation_precision +1, attribution_correctness −1, completeness −2,
+  contradiction_integrity −1, skeleton_coverage −1, analytic_depth −1, others 0.
+- **Verdict:** `better: seeded passed 3 more verdicts of 192`, but the sample is
+  small (12 paired questions, uncalibrated) and the gain is 3/192 (~1.6 pp),
+  with 2 questions improved (p04 +3, p31 +4), 2 worse (p08 −1, p10 −3), and 8
+  unchanged. The measured difference is real for this run and is recorded as
+  such; it does **not** show the vocabulary fixing reported-speech
+  contradictions or citation-span mismatches.
 
 ## Verification
 
@@ -84,6 +126,17 @@ fixed a reported-speech contradiction or a citation-span mismatch.
 - Manual paired run recorded under an explicit cap; the report states the measured
   difference or inconclusiveness honestly.
 - Definition of done: `planning/checklists/definition-of-done.md`.
+
+## Commits
+
+| S | Subject | SHA |
+| --- | --- | --- |
+| 1 | V0B F12 T98 S1 Record the vocabulary authoring and eval execution plan. | b8a7f511 |
+| 2 | V0B F12 T98 S2 Add the domain-agnostic vocabulary authoring skill. | 51ee2197 |
+| 3 | V0B F12 T98 S3 Add the paired vocabulary comparison and inconclusive rule. | 2bd094e3 |
+| 4 | V0B F12 T98 S4 Add the vocabulary snapshot and eval-set builder commands. | b7e78d65 |
+| 5 | V0B F12 T98 S5 Prove the vocabulary authoring workflow with synthetic fixtures. | dd5a7345 |
+| 6 | V0B F12 T98 S6 Record the paired vocabulary measurement and close the task. | — |
 
 ## Notes
 

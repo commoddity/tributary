@@ -67,4 +67,14 @@ func TestValidateVocabularyDocumentRefusesOversizedFields(t *testing.T) {
 	if err := ValidateVocabularyDocument(doc); err == nil || !strings.Contains(err.Error(), "longer than") {
 		t.Fatalf("oversized sense: got %v", err)
 	}
+	doc = syntheticVocabularyDocument()
+	doc.Terms[0].Senses[0].Gloss = strings.Repeat("a", maxVocabularyGlossRunes+1)
+	if err := ValidateVocabularyDocument(doc); err == nil || !strings.Contains(err.Error(), "gloss is longer") {
+		t.Fatalf("oversized gloss: got %v", err)
+	}
+	doc = syntheticVocabularyDocument()
+	doc.Terms[0].Senses[0].Disambiguation = strings.Repeat("a", maxVocabularyDisambigRunes+1)
+	if err := ValidateVocabularyDocument(doc); err == nil || !strings.Contains(err.Error(), "disambiguation is longer") {
+		t.Fatalf("oversized disambiguation: got %v", err)
+	}
 }

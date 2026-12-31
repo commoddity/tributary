@@ -25,10 +25,10 @@ const (
 	maxVocabularySlugRunes     = 80
 	maxVocabularyTermRunes     = 120
 	maxVocabularyLabelRunes    = 160
-	maxVocabularyGlossRunes    = 200
+	maxVocabularyGlossRunes    = 300
 	maxVocabularySenseRunes    = 1_200
 	maxVocabularyPeriodRunes   = 300
-	maxVocabularyDisambigRunes = 400
+	maxVocabularyDisambigRunes = 500
 	maxVocabularyWhyRunes      = 400
 )
 

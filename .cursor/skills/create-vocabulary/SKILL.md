@@ -124,7 +124,7 @@ Write the file as JSON, YAML or JSONL. The document shape is:
 
 `kind` is one of `concept`, `period`, `actor`, `place`, `work`. Slugs are
 lowercase letters, digits, `-` or `_`. Length caps are enforced: slug 80, term
-120, label 160, gloss 200, sense 1200, period 300, disambiguation 400, why 400
+120, label 160, gloss 300, sense 1200, period 300, disambiguation 500, why 400
 runes. Sense labels must be unique per term.
 
 Load it with the CLI:
