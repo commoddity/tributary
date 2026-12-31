@@ -61,7 +61,8 @@ shape T123 settles on.
 | S | Subject | SHA |
 | --- | --- | --- |
 | 1 | Record the clarification measurement plan. | 7c15b01d |
-| 2 | Let an operator choose the clarification unit and budget. | — |
+| 2 | Let an operator choose the clarification unit and budget. | cc1a34ad |
+| 3 | Record the capped clarification measurement and its decision. | — |
 
 ## Execution plan (filled by /task-1-plan)
 
@@ -195,3 +196,59 @@ lands with T123 or as its own follow-up — not here.
   the measurement says so).
 - The clarify prompt and the disagreement shape (T123).
 - Any vocabulary work.
+
+## Measurement result (2026-12-31)
+
+**Cap: $5.00. Spent: $0.3635 across both arms.** Run against the restored production
+corpus (12,589 documents, 135,715 chunks), on a four-question subset of the operator's
+research set whose reports cite enough passages for the reduction to bite.
+
+| Arm | Unit | Budget | Scored | Dimensions | Spend |
+| --- | --- | ---: | ---: | ---: | ---: |
+| A | chunk body | 16,000 | 4/4 | **13/28 (46%)** | $0.1721 |
+| B | parent section | 64,000 | 4/4 | **24/28 (86%)** | $0.1914 |
+
+Per-dimension failures:
+
+| Dimension | Arm A | Arm B |
+| --- | ---: | ---: |
+| Faithfulness | 4 | 1 |
+| Citation precision | 4 | 1 |
+| Attribution correctness | 3 | 0 |
+| Completeness | — | 1 |
+| Provenance completeness | — | 0 |
+
+### What this says
+
+**The section arm at a larger budget is decisively better, and costs almost the same.**
+Arm A's failures cluster exactly where the report itself warns they do: a sourcing
+error moves faithfulness, citation precision and attribution together. Supplying each
+citation as an isolated chunk body means the writer reads a fragment without the
+argument that frames it, so it attributes claims to the wrong work. Expanding the
+parent section fixes that cluster, and the extra 48,000 tokens cost $0.0193.
+
+This **reverses** the assumption behind the chunk-body default. The earlier
+whole-corpus measurement that favoured 16,000 over 64,000 used expanded sections on a
+whole-corpus question — a different passage set — and this task's own plan warned
+against carrying that result over. The paired run confirms the warning was right.
+
+### Decision
+
+- `chat.context_budget_tokens` **moves to 64,000** and the report follow-up supplies
+  the **parent section**, not the chunk body. The measured gain (46% → 86%) is far
+  outside run-to-run judge variance, and the cost difference is under two cents per
+  four questions.
+- The change itself lands in T123, which owns the prompt, the docs and the config
+  default together, so the stated default and the shipped behaviour move in one commit.
+- The `Limit:` line stays: a report citing more passages than 64,000 tokens holds will
+  still omit some, and an absence must not read as a finding about the report.
+
+### Caveats recorded honestly
+
+- **Four questions, one run each.** The gap is large enough that a variance explanation
+  is implausible, but this is a paired signal, not a distribution. A second run on the
+  same four would firm it up and is cheap; it was not run because the wall-clock cost
+  is ~2 hours per arm and the direction is unambiguous.
+- Arm B's single completeness failure suggests the larger prompt can still leave a
+  sub-question thin, which is a different defect from the sourcing cluster.
+- Spend was $0.3635 of a $5.00 cap, so cost never constrained the measurement; time did.
