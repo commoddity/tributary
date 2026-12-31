@@ -69,3 +69,13 @@ test('explicit skip release token releases nothing', async () => {
     undefined,
   );
 });
+
+test('a debug fix releases a patch, because the repo ships fixes that way', async () => {
+  assert.equal(
+    await analyzeCommits(
+      {},
+      commits('debug: Price the shipped chain GLM hop so a release image starts.'),
+    ),
+    'patch',
+  );
+});

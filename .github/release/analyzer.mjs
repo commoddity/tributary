@@ -11,6 +11,7 @@ const TYPES = new Set([
   'test',
   'build',
   'revert',
+  'debug',
 ]);
 const RANK = { patch: 1, minor: 2, major: 3 };
 
