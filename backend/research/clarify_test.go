@@ -88,7 +88,17 @@ func clarifyEngine(t *testing.T, answer string, chunks map[int64]string) *clarif
 		Chat:     []model.Hop{{Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{{Text: answer, Provider: "prov", Model: "mod"}}, rec)}}},
 		Recorder: usage.ChainRecorder{},
 	}
-	return clarify.NewEngine(fake, chain, slog.New(slog.DiscardHandler), 12)
+	eng := clarify.NewEngine(fake, chain, slog.New(slog.DiscardHandler), 12)
+	eng.ChunkTexts = func(_ context.Context, ids []int64) (map[int64]string, error) {
+		out := make(map[int64]string, len(ids))
+		for _, id := range ids {
+			if text, ok := chunks[id]; ok {
+				out[id] = text
+			}
+		}
+		return out, nil
+	}
+	return eng
 }
 
 func TestReducedAnswerEndsWithALimitLine(t *testing.T) {
@@ -197,6 +207,7 @@ func TestClarifyRecordsWhatItSupplied(t *testing.T) {
 		Candidates int    `json:"candidates"`
 		Supplied   int    `json:"supplied"`
 		Omitted    int    `json:"omitted"`
+		Unit       string `json:"unit"`
 		PromptVer  string `json:"prompt_version"`
 	}
 	if err := json.Unmarshal(got.Payload, &payload); err != nil {
@@ -210,6 +221,10 @@ func TestClarifyRecordsWhatItSupplied(t *testing.T) {
 	}
 	if payload.Omitted == 0 {
 		t.Fatal("omitted = 0, so a reduced set reads as a whole one")
+	}
+	if payload.Unit != string(clarify.SelectionUnitChunk) {
+		t.Fatalf("unit = %q, want %q, or T122 cannot tell the two arms apart",
+			payload.Unit, clarify.SelectionUnitChunk)
 	}
 	if payload.PromptVer == "" {
 		t.Fatal("no prompt version, so a bundle cannot say which instruction produced the answer")

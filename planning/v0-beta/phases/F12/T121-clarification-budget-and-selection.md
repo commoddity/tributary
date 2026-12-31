@@ -71,6 +71,8 @@ settles the disagreement shape.
 | --- | --- | --- |
 | 1 | Record the clarification budget execution plan. | — |
 | 2 | Record the clarification unit supplied in the selection. | — |
+| 3 | Prove an over-budget report keeps the passages the question names. | — |
+| 4 | Carry the clarification unit into the trace payload. | — |
 
 ## Execution plan (filled by /task-1-plan)
 
