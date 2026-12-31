@@ -24,6 +24,7 @@ type Context struct {
 // Supplied and Candidates also count the search hits over the cited works.
 type Selection struct {
 	Scope          Scope
+	Unit           SelectionUnit
 	ReportCited    int
 	ReportSupplied int
 	Supplied       int
@@ -32,6 +33,17 @@ type Selection struct {
 	UsedTokens     int
 	BudgetTokens   int
 }
+
+// SelectionUnit is what one supplied passage was: a chunk's own body, or the
+// parent section a search hit was expanded to.
+type SelectionUnit string
+
+const (
+	// SelectionUnitChunk is a passage supplied as the chunk's own body.
+	SelectionUnitChunk SelectionUnit = "chunk"
+	// SelectionUnitSection is a passage supplied as an expanded parent section.
+	SelectionUnitSection SelectionUnit = "section"
+)
 
 // Scope is where a clarification's passages came from.
 type Scope string
@@ -198,6 +210,7 @@ func assembleBudgeted(ctx context.Context, r search.Retriever, order []candidate
 	seenSection := make(map[string]struct{}, len(order))
 	seenChunk := make(map[int64]struct{}, len(order))
 	expanded := make([]ExpandedHit, 0, len(order))
+	bodies := 0
 	for _, cand := range order {
 		hit := cand.Hit
 		id := primaryChunk(hit)
@@ -217,6 +230,7 @@ func assembleBudgeted(ctx context.Context, r search.Retriever, order []candidate
 				continue
 			}
 			expanded = append(expanded, ExpandedHit{Hit: hit, Unit: unitOf(hit, id, cand.Body, false)})
+			bodies++
 			continue
 		}
 		if budget.Tokens <= 0 {
@@ -260,6 +274,11 @@ func assembleBudgeted(ctx context.Context, r search.Retriever, order []candidate
 	sel := Selection{
 		Supplied: used.Count, Omitted: used.Omitted(), Candidates: len(order),
 		UsedTokens: used.Tokens, BudgetTokens: budget.Tokens,
+	}
+	if bodies > 0 {
+		sel.Unit = SelectionUnitChunk
+	} else if len(expanded) > 0 {
+		sel.Unit = SelectionUnitSection
 	}
 	if log != nil {
 		log.Info("context_budget",

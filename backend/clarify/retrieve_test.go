@@ -106,6 +106,10 @@ func TestInitialRetrieve_budget(t *testing.T) {
 					t.Fatalf("passage %q should be marked truncated", want)
 				}
 			}
+			if got.Selection.Unit != SelectionUnitSection {
+				t.Fatalf("unit = %q, want %q for a corpus answer expanded from sections",
+					got.Selection.Unit, SelectionUnitSection)
+			}
 		})
 	}
 }
@@ -243,5 +247,58 @@ func TestClarifySuppliesCitedChunksWithinBudget(t *testing.T) {
 			t.Fatalf("chunk %d supplied %d characters, want its own %d-character body",
 				p.Unit.ChunkID, len(p.Text), len(want))
 		}
+	}
+}
+
+func TestClarifyKeepsTheNamedCitedPassagesAndReportsTheRestOmitted(t *testing.T) {
+	const citedCount = 60
+	texts := make(map[int64]string, citedCount)
+	sources := make([]report.Source, 0, citedCount)
+	for i := int64(1); i <= citedCount; i++ {
+		body := bodyOfWords(400)
+		if i == 55 || i == 58 {
+			body += " the syndicalist federation question"
+		}
+		texts[i] = body
+		sources = append(sources, report.Source{
+			ChunkID: i, DocumentID: 7, Title: "A Work",
+			Locator: reading.Locator{DocumentID: 7, SectionPath: []string{"One Enormous Chapter"}},
+		})
+	}
+	fake := &search.FakeRetriever{
+		SearchFn: func(context.Context, search.SearchRequest) (search.SearchResponse, error) {
+			return search.SearchResponse{Hits: []search.Hit{}}, nil
+		},
+	}
+	eng := NewEngine(fake, nil, nil, 12)
+	eng.Budget = reading.Budget{Tokens: 16_000, MinPassages: 3}
+	eng.ChunkTexts = func(context.Context, []int64) (map[int64]string, error) {
+		return texts, nil
+	}
+
+	got, err := eng.Gather(t.Context(), "what did the syndicalist federation argue", sources, []int64{7})
+	if err != nil {
+		t.Fatalf("Gather: %v", err)
+	}
+	if got.Selection.ReportCited != citedCount {
+		t.Fatalf("report_cited = %d, want %d", got.Selection.ReportCited, citedCount)
+	}
+	if got.Selection.Omitted == 0 {
+		t.Fatalf("selection = %+v, want the passages over the budget counted as omitted", got.Selection)
+	}
+	if got.Selection.ReportSupplied != len(got.Passages) {
+		t.Fatalf("report_supplied = %d, want %d supplied passages", got.Selection.ReportSupplied, len(got.Passages))
+	}
+	supplied := make(map[int64]bool, len(got.Passages))
+	for _, p := range got.Passages {
+		supplied[p.Unit.ChunkID] = true
+	}
+	for _, id := range []int64{55, 58} {
+		if !supplied[id] {
+			t.Fatalf("chunk %d names the question's terms but was not supplied", id)
+		}
+	}
+	if got.Selection.Unit != SelectionUnitChunk {
+		t.Fatalf("unit = %q, want %q", got.Selection.Unit, SelectionUnitChunk)
 	}
 }

@@ -1,6 +1,6 @@
 # T121 — Clarification budget and passage selection
 
-**Status**: Planned
+**Status**: InProgress
 **Feature**: F12
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T97
@@ -27,7 +27,7 @@ settles the disagreement shape.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-28 | created | — | Pending | stub from F12 Open item 1, folded in by the F12 grilling; F12's third pull request | |
-| 2026-12-31 | planned | Pending | Planned | reality check: ordering, budget walk, `Limit:` line and trace counts already shipped in T90–T98; this task adds the unit field and the over-budget replay proof | agent |
+| 2026-12-31 | started | Planned | InProgress | reality check: ordering, budget walk, `Limit:` line and trace counts already shipped in T90–T98; this task adds the unit field and the over-budget replay proof | agent |
 
 ## Requirements
 
@@ -64,6 +64,13 @@ settles the disagreement shape.
   on a whole-corpus question, which is a different passage set; do not carry that
   result over as if it settled this one.
 - This task does not change the clarify prompt; that is T123.
+
+## Commits
+
+| S | Subject | SHA |
+| --- | --- | --- |
+| 1 | Record the clarification budget execution plan. | — |
+| 2 | Record the clarification unit supplied in the selection. | — |
 
 ## Execution plan (filled by /task-1-plan)
 
