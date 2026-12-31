@@ -46,6 +46,36 @@ export type ResearchPlan = {
   works?: { title: string; author?: string; year?: number; in_corpus: boolean; kind?: string; url?: string }[]
 }
 
+export type CoveragePassage = {
+  chunk_id: string
+  title: string
+  authors?: string[]
+  quote?: string
+  note?: string
+}
+
+export type CoverageSubQuestion = {
+  id: string
+  text: string
+  evidence_count: number
+  passages?: CoveragePassage[]
+  titles?: string[]
+  quotes?: string[]
+  notes?: string[]
+  answered: boolean
+  sufficient?: boolean
+  unanswered?: boolean
+  harvest_note?: string
+  review_gaps?: string[]
+}
+
+export type ResearchCoverage = {
+  sub_questions: CoverageSubQuestion[]
+  unanswered?: string[]
+  review_gaps?: string[]
+  evidence_count?: number
+}
+
 export type ResearchJob = {
   id: string
   question: string
@@ -64,6 +94,10 @@ export type ResearchJob = {
   evidence_count?: number
   /** Review rounds already used, preserved on a stopped job. */
   review_rounds?: number
+  /** Additive marker for the post-harvest checkpoint pause. */
+  checkpoint?: string
+  /** Per-sub-question coverage when paused at the post-harvest checkpoint. */
+  coverage?: ResearchCoverage
 }
 
 export type ResearchJobSummary = {
@@ -287,6 +321,10 @@ export type ResearchEvent = {
     flavour?: string[]
     /** The phase key the dynamic status lines belong to. */
     flavour_key?: string
+    /** Additive marker for the post-harvest checkpoint pause. */
+    checkpoint?: string
+    /** Per-sub-question coverage when paused at the post-harvest checkpoint. */
+    coverage?: ResearchCoverage
   }
 }
 

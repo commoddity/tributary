@@ -1,6 +1,6 @@
 # T95 — Post-harvest human checkpoint before writing
 
-**Status**: Pending
+**Status**: Done
 **Feature**: F12
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T94
@@ -28,37 +28,38 @@ did not oppose. Counts alone are not enough. The checkpoint stays default
 | 2026-12-25 | created | — | Pending | stub from the confirmed F12 intent | |
 | 2026-12-27 | amended | Pending | Pending | later run: coverage counts looked healthy while harvest notes framed a commentary as the other side; default stays false per decision 8 | |
 | 2026-12-31 | planned | Pending | Planned | execution plan recorded | |
+| 2026-12-31 | completed | Planned | Done | checkpoint config, pause, coverage API/SSE, eval capture and frontend card landed | |
 
 ## Requirements
 
-- [ ] A configurable post-harvest checkpoint (`research.post_harvest_checkpoint`
+- [x] A configurable post-harvest checkpoint (`research.post_harvest_checkpoint`
       or similar, default `false` per decision 8; off restores auto-progress to
       writing) pauses the job after harvest before writing, reusing
       `awaiting_review` with an additive phase marker (plan approval vs.
       post-harvest evidence review) so existing approve/stop/edit transitions and
       clients stay intact.
-- [ ] Coverage payload: per sub-question (and plan gap id) the sub-question text,
+- [x] Coverage payload: per sub-question (and plan gap id) the sub-question text,
       evidence count, chunk/passage previews or titles, kept quotes, harvest
       notes, answered/unanswered flag, sufficiency flag from T91 when present,
       and any review gaps; built from existing evidence/harvest tables and
       coverage helpers; exposed on the job view (additive field) and via SSE
       progress. A harvest note that casts a commentary as the opposing side is
       visible on this card.
-- [ ] Follow-ups and simple retrieval skip this gate, matching decision 8. This
+- [x] Follow-ups and simple retrieval skip this gate, matching decision 8. This
       task does not add a follow-up plan-approval pause.
-- [ ] Frontend: the research flow renders the post-harvest checkpoint card inside
+- [x] Frontend: the research flow renders the post-harvest checkpoint card inside
       the existing plan/approval surface showing the coverage table and the
       actions Approve and write / Stop and edit plan (re-harvest after edits or
       stop/resume); existing plan-approval UI is unchanged for the planning gate.
-- [ ] Approve from the checkpoint moves the job to writing using the evidence
+- [x] Approve from the checkpoint moves the job to writing using the evidence
       already stored; cancel clears the job; stop returns to the plan edit path
       preserving the editable plan; follow-ups and simple retrieval skip the new
       gate.
-- [ ] API/OpenAPI additive fields and endpoints (reuse existing approve/stop
+- [x] API/OpenAPI additive fields and endpoints (reuse existing approve/stop
       where possible), `TestRoutesMatchSpec` green; component tests for the
       coverage card and actions; unit tests for the state transition (pause,
       approve, stop, checkpoint off).
-- [ ] Tests: a job after harvest with the checkpoint on stops before the write
+- [x] Tests: a job after harvest with the checkpoint on stops before the write
       model call; approve writes; checkpoint off (the default) writes immediately;
       coverage counts match stored evidence; unanswered sub-questions appear;
       kept quotes and harvest notes appear on the coverage payload.
@@ -68,12 +69,12 @@ did not oppose. Counts alone are not enough. The checkpoint stays default
       false pair), together with the extra human minutes the pause cost. Report the
       rate and the minutes; a rubric A/B with the checkpoint auto-approved measures
       nothing about the pause itself and is not the measurement.
-- [ ] The eval driver captures that payload at the pause before approving:
+- [x] The eval driver captures that payload at the pause before approving:
       `driveResearchJob` in `backend/cli/eval.go` currently approves
       `awaiting_review` unconditionally, so with the checkpoint on it would approve
       and never record what the reader would have seen. Record the coverage payload,
       then approve.
-- [ ] The checkpoint is turned on in the operator's local stack config so every
+- [x] The checkpoint is turned on in the operator's local stack config so every
       development run exercises it; the shipped default stays `false`.
 
 ## Verification
