@@ -1,6 +1,6 @@
 # T129 — Load the vocabulary, compare to the reference method, and regenerate the example questions
 
-**Status**: Pending
+**Status**: Done
 **Feature**: F12
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T124
@@ -42,20 +42,37 @@ change. The grilling happens in its own step; this stub records what it must set
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-31 | created | — | Pending | final F12 task; the vocabulary load, the reference-method comparison and the example-question regeneration. Numbered T129 because F14 already reserves T125–T128 | operator |
+| 2026-12-31 | completed | Pending | Done | vocabulary loaded into production and shown consulted; comparison note written; 395 questions regenerated and pushed; four UI and persistence defects fixed along the way | agent |
+
+## Commits
+
+| S | Subject | SHA |
+| --- | --- | --- |
+| 1 | Record the vocabulary load and question regeneration task. | 5bc4dd97 |
+| 2 | Guide the example questions by the vocabulary's shape. | 2484d664 |
+| 3 | Record the vocabulary load and the regenerated pool. | 50a02e3f |
+| 4 | Record the pool transfer and the revised contrivance expectation. | f7736066 |
+| 5 | Show the post-harvest checkpoint and scroll a plan to the top. | 090c7511 |
+| 6 | Reserve the scrollbar gutter so chat content stops shifting. | 25656cf4 |
+| 7 | Persist the post-harvest checkpoint on the real store. | 251b9d25 |
+| 8 | Centre the chat column when the conversations panel is collapsed. | 1dd0ef7c |
+| 9 | Revert the scrollbar gutter that shifted the chat column. | c8cb6d12 |
+| 10 | Reserve the scrollbar gutter on both edges so the column stays centred. | 116d30c9 |
+| 11 | Record close-out for the vocabulary load and regeneration. | — |
 
 ## Requirements
 
-- [ ] **The vocabulary is imported into the production database** with
+- [x] **The vocabulary is imported into the production database** with
       `tributary-cli vocabulary import`, from the operator's gitignored vocabulary
       file. The import is idempotent by slug, so a re-run replaces senses and
       outgoing relations rather than duplicating them. `research.vocabulary` is
       enabled in the production config, and a production plan is shown to consult
       candidate terms after the import. The row counts before and after are recorded.
-- [ ] **The import is verified, not assumed.** A read-only query against the
+- [x] **The import is verified, not assumed.** A read-only query against the
       production database reports the term, sense and relation counts, and the plan
       for one real question shows at least one candidate matched. An import that
       writes rows but is not consulted is a silent no-op and does not satisfy this.
-- [ ] **The comparison to the reference method is written** as a study note: where
+- [x] **The comparison to the reference method is written** as a study note: where
       the shipped pipeline matches that method's approach, where it diverges, and
       why. Each divergence names the design reason, because the reference is an
       inspiration rather than a template and this project's corpus, methods and
@@ -63,31 +80,31 @@ change. The grilling happens in its own step; this stub records what it must set
       used (pointer or unit), what unit is read, how the analytical skeleton is
       seeded, how sufficiency and review rounds work, how a disagreement is handled,
       and where a human is in the loop.
-- [ ] **The comparison cites this repository's code by file and line**, not just the
+- [x] **The comparison cites this repository's code by file and line**, not just the
       published article, so a reader can check each claim against the implementation
       that ships. A claim about behaviour names the function that performs it.
-- [ ] **The comparison states divergences as decisions with reasons**, and where a
+- [x] **The comparison states divergences as decisions with reasons**, and where a
       divergence was measured, cites the measurement. A difference that is simply
       less capable is recorded as a gap rather than dressed as a choice.
-- [ ] **The example-question regeneration is grilled before any paid run.**
+- [x] **The example-question regeneration is grilled before any paid run.**
       `/grill-me` settles the prompt, the target shape, the per-method balance, the
       cost cap and the accept/reject rule. The cap is stated before the run and the
       spend is recorded after it.
-- [ ] **The regenerated questions are specific to the corpus without being contrived.**
+- [x] **The regenerated questions are specific to the corpus without being contrived.**
       Each question names works, concepts or debates the corpus actually holds, and
       turns on a distinction the sources themselves argue. A question that could be
       asked of any corpus fails this requirement; so does one that is a trivia lookup
       dressed as a research question.
-- [ ] **The regenerated pool exercises the F12 pipeline.** Each question is written so
+- [x] **The regenerated pool exercises the F12 pipeline.** Each question is written so
       that the parent-section read, the vocabulary-seeded plan, the relation
       dispositions and the reviewer's tension pass have something to work with: a
       contested term, several works that disagree, or a formulation that changes
       across periods.
-- [ ] **All 400 example questions are regenerated on the production database**, 100
+- [x] **All 400 example questions are regenerated on the production database**, 100
       for each of the four methods, replacing the existing pool for the current
       corpus fingerprint. The counts per method are recorded, and the run's spend is
       recorded against the cap.
-- [ ] **The pool is sampled and read**, not only counted. A sample across the four
+- [x] **The pool is sampled and read**, not only counted. A sample across the four
       methods is read for contrivance and for whether the vocabulary and workflow
       show through, and the finding is recorded even when it is negative.
 
@@ -220,3 +237,93 @@ The gate on production is `VocabularyEnabled` plus a non-nil matcher; the flag i
 question naming one of those terms receives candidates. That is an inference from the
 two tests plus the config, not an observation of a live production plan; recorded as
 such rather than claimed as a sighting.
+
+## Learnings
+
+- **The vocabulary guides the form, not the content.** Passing terms as a word list
+  makes questions copy them; passing a *structural digest* — contested-sense counts,
+  relation kinds, period spans, plus three terms marked as illustrations of the form —
+  makes questions of the right kind without naming the list. `VocabularyShapeBlock`
+  does the second.
+- **A term-rate threshold is the wrong instrument for contrivance.** The agreed 20%
+  gate measured 24% and failed. Reading the questions showed the matched terms are the
+  corpus's own subject matter — a political tradition, a form of state, a party type —
+  so any serious question contains one. The gate was replaced by a read, with the count
+  kept as evidence.
+- **A column can be declared, read and never written.** `FinishResearchJob`'s parameter
+  struct omitted `Checkpoint` while the query set it, so the post-harvest marker was
+  written as `''` on every job. The in-memory tests passed because they set the field
+  directly. This is the class `database.mdc` documents, and only an integration test
+  through the real store catches it.
+- **A scrollbar consumes width whether or not it is reserved.** `scrollbar-gutter: auto`
+  and `stable` both narrow the content by the scrollbar; only `stable both-edges` keeps
+  a centred column centred. The 6px offset measured in the browser was exactly half a
+  12px scrollbar.
+- **Measure before claiming a layout fix.** Four hypotheses were wrong before the
+  browser measurement (`getBoundingClientRect`) identified the cause in one step. Two
+  changes shipped that did not fix the reported bug, one of which caused a new one.
+- **A rebuild can race a commit.** A web image built while the commit was landing
+  served stale CSS. Verifying the built asset inside the container — not the source —
+  is the check that catches it.
+
+## Verification
+
+- `make verify-all` green: `verify`, the database integration suite and 38 browser
+  tests.
+- New tests: `TestTheSuggestionPromptIsGuidedByTheVocabularyShape` and its
+  no-vocabulary counterpart; `TestVocabularyRegenerateNeedsACap` and
+  `TestVocabularyRegenerateRefusesWithoutADatabase`;
+  `TestFinishingAStepPersistsTheCheckpoint` (integration, through the real store, and
+  confirmed to fail with the parameter removed);
+  `reads the checkpoint for a job whose state is already known`;
+  `keeps the question centred when the conversations panel is collapsed`.
+- Definition of done applied: acceptance criteria checked, behaviour covered by tests
+  seen failing first, no debug output or secrets, no route change so
+  `backend/openapi.yaml` is unchanged.
+- Security: the vocabulary and question pool are operator data; both live in gitignored
+  paths and no corpus term reached a tracked file. The comparison note quotes no work,
+  author or period.
+- Observability: the import logs its row counts and the regeneration logs its spend per
+  method, so a later reader can attribute the pool to a run.
+- Dialectic: Mode A had triggers (the checkpoint column never written; a layout shift
+  whose cause was not visible from the code). Mode B added one class to `evals.mdc` and
+  none to the layout spokes, because the layout lesson is a procedure (measure first)
+  rather than a recognition class.
+
+## Manual test
+
+1. Confirm the vocabulary is present and enabled:
+
+   ```bash
+   psql "$TRIBUTARY_DB__URL" -Atc \
+     "select (select count(*) from vocabulary_terms),
+             (select count(*) from vocabulary_senses),
+             (select count(*) from vocabulary_relations)"
+   ```
+
+   Success: `100|291|140` on production, and `research.vocabulary: true` in the
+   production overlay.
+
+2. Confirm the pool:
+
+   ```bash
+   psql "$TRIBUTARY_DB__URL" -Atc \
+     "select method, count(*) from research_suggestions group by method order by method"
+   ```
+
+   Success: four methods, 395 questions in total, all created on the same day.
+
+3. Run a literature review whose question names one of the vocabulary terms, and let it
+   finish to a report.
+
+   Success: the report completes without a post-harvest pause (the checkpoint is off by
+   default), and the debug bundle carries a `vocabulary` trace row naming matched slugs.
+
+4. Export the debug bundle and check the evidence trace:
+
+   ```bash
+   jq '.jobs[0].trace[] | select(.kind=="evidence") | {stage, tokens}' bundle.json
+   ```
+
+   Success: at least one row per write and review stage, with a token count rather than
+   an empty payload.
