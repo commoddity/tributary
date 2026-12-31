@@ -91,6 +91,11 @@ func TestLoad(t *testing.T) {
 				},
 				Prices: []PriceRow{
 					{
+						Provider: "openuncensored", Model: "glm-5.3-flash-uncensored",
+						InputPerMtok: 0.11, OutputPerMtok: 0.45, ReasoningPerMtok: 0.45,
+						CachedInputPerMtok: 0.045,
+					},
+					{
 						Provider: "openuncensored", Model: "deepseek-v4.1-flash-uncensored",
 						InputPerMtok: 0.12, OutputPerMtok: 0.45, ReasoningPerMtok: 0.45,
 						CachedInputPerMtok: 0.03,
