@@ -65,7 +65,14 @@ type SuggestionsDeps struct {
 	// ranks for the question. Nil falls back to topic and title overlap, so a test or
 	// an unwired environment still generates a pool.
 	Search func(ctx context.Context, req search.SearchRequest) (search.SearchResponse, error)
-	Log    func(msg string, args ...any)
+	// Vocabulary returns the operator's curated candidates, or nil when the
+	// vocabulary is disabled or empty. It guides the shape of a question, not its
+	// wording: the block names the kinds of argument the library argues about.
+	Vocabulary func(ctx context.Context) ([]store.VocabularyCandidate, error)
+	// Force regenerates a method whose pool is already full. A refresh loop leaves it
+	// false so a minute-by-minute check does not rewrite a good pool.
+	Force bool
+	Log   func(msg string, args ...any)
 }
 
 // GeneratedPool is one model call's answer.
@@ -476,6 +483,15 @@ func GenerateSuggestions(ctx context.Context, d SuggestionsDeps, method string, 
 	if err != nil {
 		return nil, err
 	}
+	var candidates []store.VocabularyCandidate
+	if d.Vocabulary != nil {
+		matched, verr := d.Vocabulary(ctx)
+		if verr != nil {
+			return nil, verr
+		}
+		candidates = matched
+	}
+	text += VocabularyShapeBlock(candidates)
 	var out []store.Suggestion
 	if method == methodCompareSources {
 		out, err = compareSuggestions(ctx, d, text, works)
@@ -494,8 +510,6 @@ func GenerateSuggestions(ctx context.Context, d SuggestionsDeps, method string, 
 // minComparisonWorks is the method's own requirement.
 const minComparisonWorks = 2
 
-// pairVerifyLimit is the per-work search window used to confirm that a work a candidate
-// comparison names is relevant to the question.
 const pairVerifyLimit = 1
 
 // maxBubbleRunes is the four-line bubble's measured capacity, a looser backstop than the 120 the prompt asks for.
@@ -593,7 +607,6 @@ const (
 	maxNamingSource = 10
 )
 
-// limitNaming drops questions naming a writer or source beyond those limits.
 func limitNaming(questions []string, facets search.Facets) []string {
 	writers := make([]string, 0, len(facets.Authors))
 	for _, a := range facets.Authors {
@@ -762,7 +775,7 @@ func EnsurePool(ctx context.Context, d SuggestionsDeps) (generated bool, err err
 	}
 	missing := make([]string, 0, 3)
 	for _, method := range suggestionMethods {
-		if len(pools[method]) == 0 {
+		if d.Force || len(pools[method]) == 0 {
 			missing = append(missing, method)
 		}
 	}

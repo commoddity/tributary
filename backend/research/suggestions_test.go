@@ -340,3 +340,50 @@ func TestGenerateSuggestionsTopsUpWithoutRephrasings(t *testing.T) {
 		t.Fatalf("the top-up prompt did not list the existing question:\n%v", fake.allPrompts)
 	}
 }
+
+func TestTheSuggestionPromptIsGuidedByTheVocabularyShape(t *testing.T) {
+	fake := &scriptModel{texts: []string{`{"questions":["How did land reform reshape rural class relations?"]}`}}
+	d := suggestionDeps(newMemPool("f1"), `{"questions":["How did land reform reshape rural class relations?"]}`)
+	d.Model = fake
+	d.Vocabulary = func(context.Context) ([]store.VocabularyCandidate, error) {
+		return []store.VocabularyCandidate{
+			{Slug: "land-reform", Term: "land reform", Kind: "concept"},
+			{Slug: "enclosure", Term: "enclosure", Kind: "period"},
+			{Slug: "rent", Term: "rent", Kind: "concept"},
+		}, nil
+	}
+	if _, err := GenerateSuggestions(context.Background(), d, "literature-review", search.Facets{}, nil); err != nil {
+		t.Fatalf("GenerateSuggestions: %v", err)
+	}
+	prompt := fake.last
+	if !strings.Contains(prompt, "kind of argument this library holds") {
+		t.Fatalf("the prompt is not guided by the vocabulary's shape:\n%s", tailOf(prompt))
+	}
+	if !strings.Contains(prompt, "illustration") {
+		t.Fatalf("the prompt does not mark the sample terms as illustrations of the form:\n%s", tailOf(prompt))
+	}
+	for _, term := range []string{"land reform", "enclosure", "rent"} {
+		if !strings.Contains(prompt, term) {
+			t.Fatalf("the prompt does not show %q as an illustration", term)
+		}
+	}
+}
+
+func TestASuggestionPromptWithoutAVocabularyIsUnchanged(t *testing.T) {
+	fake := &scriptModel{texts: []string{`{"questions":["How did land reform reshape rural class relations?"]}`}}
+	d := suggestionDeps(newMemPool("f1"), `{"questions":["How did land reform reshape rural class relations?"]}`)
+	d.Model = fake
+	if _, err := GenerateSuggestions(context.Background(), d, "literature-review", search.Facets{}, nil); err != nil {
+		t.Fatalf("GenerateSuggestions: %v", err)
+	}
+	if strings.Contains(fake.last, "kind of argument this library holds") {
+		t.Fatal("a corpus with no vocabulary was told about one")
+	}
+}
+
+func tailOf(s string) string {
+	if len(s) <= 500 {
+		return s
+	}
+	return "…" + s[len(s)-500:]
+}
