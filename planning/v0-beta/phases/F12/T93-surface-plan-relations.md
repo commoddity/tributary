@@ -1,6 +1,6 @@
 # T93 — Surface plan relations explicitly as testable claims in the report
 
-**Status**: Pending
+**Status**: Planned
 **Feature**: F12
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T98
@@ -27,6 +27,7 @@ reported view rather than a predicate a passage stated.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-25 | created | — | Pending | stub from the confirmed F12 intent | |
 | 2026-12-27 | amended | Pending | Pending | later run: untested relations survived rewrite; a why-clause inferred from reported speech must be not_reached unless a passage states the predicate | |
+| 2026-12-31 | planned | Pending | Planned | execution plan recorded | |
 
 ## Requirements
 
@@ -67,3 +68,104 @@ reported view rather than a predicate a passage stated.
   `skeletonGaps` in `backend/research/write.go` / `coverage.go`, prompt
   `backend/prompts/research_write.prompt`, report types in `backend/report/`.
 - Keep additive compatibility with existing stored reports and exports.
+
+## Execution plan (filled by /task-1-plan)
+
+**Date:** 2026-12-31
+**Codebase snapshot:** `8800afeb` on branch `v0b-F12-T93-surface-plan-relations`
+**Stage:** v0-beta (`planning/ACTIVE`)
+**Feature:** F12 (stage-local id)
+**Task:** T93
+**Behavior change:** yes
+**Irreversible:** no
+
+### Context for executor
+- Goal: every relation in the approved plan appears in the report as a testable claim
+  with a disposition (`confirmed`, `refuted`, `not_reached`), the relation predicate,
+  its `why`, and evidence ids; a `not_reached` relation lands in `open_questions`.
+- Key files:
+  - `backend/report/report.go` — add `RelationDisposition`, `Report.RelationDispositions`,
+    `Report.RelationsOmitted`, Markdown/HTML/EPUB rendering, `NumberDisposition`.
+  - `backend/report/synthesis.go` — carry `Turn.RelationDispositions` through `Combine`.
+  - `backend/research/write.go` — parse `relations` in `writeDraft`/`looseDraft`, carry
+    dispositions through `assemble`, append `not_reached` to `open_questions`, track
+    `RelationsOmitted` (when the writer used the legacy `relation_status` map without
+    evidence ids).
+  - `backend/research/relations_coverage.go` (new) — relation disposition validation,
+    evidence grounding, open-question fallback.
+  - `backend/research/coverage.go` — replace prose-mention check with disposition check.
+  - `backend/research/write.go:skeletonBlock` — list relations with predicate + why and
+    require a disposition per relation.
+  - `backend/prompts/research_write.prompt` — add `relations` to the JSON schema, require
+    dispositions, reported-speech rule, and `not_reached` → `open_questions`. Bump
+    `metadata.version` `v27` → `v28`.
+  - `backend/research/service.go` — trace payloads (`write` assemble, `review_verdict`)
+    include `relation_dispositions` and `relations_omitted`; `ReportView` and API
+    `GET /v1/research/{id}/report` include `relations` when present.
+  - `backend/api/research.go` — render `relations` when present.
+  - `backend/database/migrations/00051_research_report_relations.sql`, `queries/research_reports.sql`,
+    `make sqlc`, `store/research_reports.go` — persist/read `relation_dispositions` JSONB.
+  - `backend/openapi.yaml` — add optional `relations` to the report response schema.
+- Invariants: no comment inside a function body; additive schema only (existing reports
+  without the field keep working); no paid API in tests (use `scriptModel`); migrations
+  additive with `IF NOT EXISTS`/default `'[]'`.
+
+### Steps
+1. Write failing unit tests in `backend/report/` and `backend/research/` for the new
+   behavior: disposition parsing/status normalization, grounding to stored evidence,
+   `not_reached` → `open_questions`, `skeletonGaps` on a missing disposition, reported
+   speech default, trace/API payload — → verify: the new tests fail for the intended
+   reason.
+2. Add `RelationDisposition` to `backend/report/report.go` and render it in Markdown,
+   HTML, EPUB; carry it through `Combine`. → verify: report package tests pass.
+3. Extend `writeDraft`/`looseDraft`, `assemble`, `skeletonBlock`, `coverage.go` and the
+   writer prompt; add `relations_coverage.go`. → verify: research unit tests pass.
+4. Add migration `00051_research_report_relations.sql`, update queries, run `make sqlc`,
+   update `store/research_reports.go` and store integration round-trip test. → verify:
+   `go build ./...` and `make sqlc` produces no diff; store unit test covers JSON mapping.
+5. Update `backend/api/research.go` report payload, `service.go` trace payloads,
+   `backend/openapi.yaml`, and `ReportView` builder. → verify: api tests pass.
+6. Run `make verify` and fix failures. → verify: `make verify` green.
+
+### Tests to add
+- `backend/report/`: report with dispositions renders the relation status, predicate and
+  evidence numbers; report without dispositions renders unchanged; `Combine` keeps
+  dispositions.
+- `backend/research/`: fake writer output with dispositioned relations yields a stored
+  report with status and evidence ids (chunk ids grounded to stored evidence); omitted
+  relation produces a `skeletonGaps` entry; a `not_reached` relation lands in
+  `open_questions`; a fixture relation whose `why` is reported speech and passages do not
+  state the predicate is stored as `not_reached`; legacy `relations` in prose only no
+  longer satisfies `skeletonGaps`.
+- `backend/api/`: `GET /v1/research/{id}/report` includes `relations` when present.
+- `backend/database/store/`: integration round-trip of dispositions (//go:build integration).
+
+### Commit subjects
+1. `V0B F12 T93 S1 Record the T93 execution plan.`
+2. `V0B F12 T93 S2 Carry relation dispositions in the report model and renderings.`
+3. `V0B F12 T93 S3 Require a disposition per relation in the writer and gap check.`
+4. `V0B F12 T93 S4 Persist relation dispositions on stored research reports.`
+5. `V0B F12 T93 S5 Expose relation dispositions in the report payload and trace.`
+
+### Verify commands
+- `make verify`
+- `make test-integration` (store migration round trip)
+
+### Risks / pitfalls
+- `skeletonGaps` previously accepted a report mentioning both terms; that behavior is now
+  replaced by the disposition requirement, so existing skeleton tests must be updated to
+  supply dispositions.
+- A writer that returns relations with no matching plan relation, or an invalid status,
+  must be dropped rather than failing the report.
+- Evidence ids in dispositions are chunk ids; convert to footnote numbers through the
+  report citer and drop ids not in the job's evidence.
+- Reported-speech heuristic must not flag a direct predicate claim; use the existing
+  `clarify.ReportedContradictionClaim` plus the reported-view phrase matcher.
+
+### Pause points
+- none
+
+### Out of scope
+- Reviewer tension pass (T94), post-harvest checkpoint (T95), evidence clip (T96).
+- Frontend rendering of relation dispositions beyond the API payload.
+
