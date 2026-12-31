@@ -165,10 +165,19 @@ an audit fix is its own commit. The first `git push` for this feature is step 8,
 9. `git status -sb`, `git diff`, and `git log --oneline origin/main..HEAD`. The tip branch contains every task branch of this feature. `git status --porcelain` is empty.
 10. If `gh pr view --json url` finds an open pull request for this branch, use that URL. Otherwise create one:
 
+The body opens with a fenced `diff` block holding the change totals by category, so
+a reviewer sees the shape of the pull request before its prose. `scripts/pr-diff-summary.sh`
+prints it; paste its output inside the fence.
+
 ```bash
 TITLE="feat(<branch-token>-<feature id>): <lowercase feature name without a trailing period>"
 sh scripts/lint-pr-title.sh --title "$TITLE"
-gh pr create --base main --head "$(git branch --show-current)" --title "$TITLE" --body "$(cat <<'EOF'
+DIFF_SUMMARY="$(scripts/pr-diff-summary.sh --base origin/main)"
+gh pr create --base main --head "$(git branch --show-current)" --title "$TITLE" --body "$(cat <<EOF
+\`\`\`diff
+$DIFF_SUMMARY
+\`\`\`
+
 ## Summary
 - <what this feature ships, from the intent outcome>
 
@@ -179,6 +188,12 @@ gh pr create --base main --head "$(git branch --show-current)" --title "$TITLE" 
 EOF
 )"
 ```
+
+The three categories are fixed: **markdown** is every `*.md`/`*.mdx` path, **test**
+is every `*_test.go`, `*.test.*`, `*.spec.*`, `testdata/` and `tests/` path, and
+**other** is everything else. A rename contributes nothing, because its content did
+not change. An open pull request for this branch gets the same header rewritten with
+`gh pr edit --body`, so the summary never goes stale.
 
 The title is a Conventional Commits title the `pr-title` CI job accepts:
 `<type>(<branch-token>-<feature id>): <lowercase subject with no trailing period>`

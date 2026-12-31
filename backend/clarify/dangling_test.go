@@ -45,3 +45,55 @@ func TestDenseCitations_keepsVerifiedOnly(t *testing.T) {
 		t.Fatalf("slot 2 = %d, want 1: the first verified citation is [1]", dense[2])
 	}
 }
+
+func TestDroppedMarkerLeavesNoOrphanedPunctuation(t *testing.T) {
+	passages := []Passage{
+		{Number: 1, Text: "kept passage text"},
+		{Number: 2, Text: "another kept passage"},
+	}
+	ok := []VerifiedCitation{{PassageN: 1}, {PassageN: 2}}
+	tests := []struct {
+		name  string
+		draft string
+		want  string
+	}{
+		{
+			name:  "a marker followed by a comma and a full stop",
+			draft: "They were ignored [3], . He also holds that.",
+			want:  "They were ignored. He also holds that.",
+		},
+		{
+			name:  "a marker in a comma list loses the separator too",
+			draft: "One claim [1], [3], and another [2].",
+			want:  "One claim [1], and another [2].",
+		},
+		{
+			name:  "a marker inside a parenthetical",
+			draft: "The claim (see [3]) holds [1].",
+			want:  "The claim holds [1].",
+		},
+		{
+			name:  "a marker before a semicolon",
+			draft: "First point [3]; second point [1].",
+			want:  "First point; second point [1].",
+		},
+		{
+			name:  "a dropped marker must not leave a double space",
+			draft: "A claim [3] stands [1].",
+			want:  "A claim stands [1].",
+		},
+		{
+			name:  "a verified marker keeps its punctuation",
+			draft: "A claim [1], and another [2].",
+			want:  "A claim [1], and another [2].",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, _ := denseCitations(tt.draft, passages, ok)
+			if got != tt.want {
+				t.Fatalf("answer = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

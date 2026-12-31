@@ -33,7 +33,14 @@ var (
 	// so it needs no citation and a vague noun in it is not evasion.
 	questionHeading = regexp.MustCompile(`(?i)^\s*#{1,6}\s+(open questions|what the corpus did not answer)\b`)
 	// vagueSubject matches "the passages" and its relatives where a name belongs.
-	vagueSubject     = regexp.MustCompile(`(?i)\b(the|these|those|both)\s+(passages?|corpus|sources?|readings?|texts?)\b`)
+	vagueSubject = regexp.MustCompile(`(?i)\b(the|these|those|both)\s+(passages?|corpus|sources?|readings?|texts?)\b`)
+	// boldLeadIn matches a line that is only a bold label, which names a section
+	// rather than opening a claim, the same way an ATX heading does.
+	boldLeadIn = regexp.MustCompile(`^\s*(\*\*|__)[^*_]+(\*\*|__)`)
+	// evidenceFrame marks prose that states what the supplied evidence contains. It
+	// names the boundary of the evidence set instead of substituting for a work.
+	evidenceFrame = regexp.MustCompile(`(?i)\b(in|from|among|across)\s+(the\s+)?(evidence|passages?|sources?|corpus|texts?)\s+(given|supplied|provided|here|above|below)\b` +
+		`|\b(in|from)\s+(the\s+)?(evidence|passages?|sources?)\s+(given|supplied|provided)\b`)
 	limitingSentence = regexp.MustCompile(`(?i)\b(does not|do not|did not|not|never|cannot|unable to|insufficient|without)\b` +
 		`.*\b(establish|show|support|contain|cover|say|settle|give|assess|provide|resolve|` +
 		`reconcile|explain|supply|test|determine|confirm|decide|answer|judge|examine|` +
@@ -79,10 +86,11 @@ func AttributionIssues(answer string) []AttributionIssue {
 				}
 			}
 		}
-		if !isHeading && !anyMarker.MatchString(line) &&
+		if !isHeading && !boldLeadIn.MatchString(trim) && !anyMarker.MatchString(line) &&
 			vagueSubject.MatchString(line) &&
 			!limitingSentence.MatchString(line) &&
-			!checkedSources.MatchString(line) {
+			!checkedSources.MatchString(line) &&
+			!evidenceFrame.MatchString(line) {
 			out = append(out, AttributionIssue{Reason: ReasonVagueSubject})
 		}
 	}

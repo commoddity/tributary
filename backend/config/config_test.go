@@ -72,6 +72,9 @@ func TestLoad(t *testing.T) {
 			c.EmbedEndpointLabel = "deepinfra-qwen3-8b"
 			c.EmbedRequestTimeout = 120 * time.Second
 			c.DisplayFullText = policy.All
+			c.SearchKeep = 20
+			c.SearchMaxPerDocument = 8
+			c.ChatContextBudgetTokens = 200_000
 			c.Models = ModelsConfig{
 				ChatChain: []ChainEntry{
 					{Provider: "openuncensored", Model: "glm-5.3-flash-uncensored"},
@@ -80,6 +83,9 @@ func TestLoad(t *testing.T) {
 				UtilityChain: []ChainEntry{
 					{Provider: "openuncensored", Model: "glm-5.3-flash-uncensored"},
 					{Provider: "openuncensored", Model: "deepseek-v4.1-flash-uncensored"},
+				},
+				JudgeChain: []ChainEntry{
+					{Provider: "openuncensored", Model: "deepseek-v4.1-flash-1214-uncensored"},
 				},
 				Providers: map[string]ProviderConfig{
 					"deepseek":       {Kind: "deepseek", SubjectKeys: true},
@@ -90,6 +96,11 @@ func TestLoad(t *testing.T) {
 					"openuncensored": {Concurrency: 2, RequestsPerMinute: 30},
 				},
 				Prices: []PriceRow{
+					{
+						Provider: "openuncensored", Model: "deepseek-v4.1-flash-1214-uncensored",
+						InputPerMtok: 0.33, OutputPerMtok: 1.32, ReasoningPerMtok: 1.32,
+						CachedInputPerMtok: 0.015,
+					},
 					{
 						Provider: "openuncensored", Model: "glm-5.3-flash-uncensored",
 						InputPerMtok: 0.11, OutputPerMtok: 0.45, ReasoningPerMtok: 0.45,

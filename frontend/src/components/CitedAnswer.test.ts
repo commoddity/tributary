@@ -52,60 +52,18 @@ describe('CitedAnswer', () => {
     wrapper.unmount()
   })
 
-  it('reads a trailing disagreement as prose, not as a bordered panel', async () => {
+  it('leaves a disagreement in the body rather than lifting it into a note', async () => {
     const wrapper = mount(CitedAnswer, {
       props: {
-        content: 'The rate falls [1].\n\nDisagreement: Marx and the Soviet text differ [1].',
+        content: 'One reading holds the fall is the crisis [1], while another holds it is the tendency [2].',
         citations,
       },
       attachTo: document.body,
     })
     await flushPromises()
 
-    const notes = wrapper.get('[data-testid="research-notes"]')
-    expect(notes.classes()).not.toContain('border')
-    expect(notes.classes()).not.toContain('rounded-md')
-    expect(notes.classes()).not.toContain('bg-muted/40')
-    expect(notes.classes()).toContain('mt-3')
-    expect(notes.text()).toContain('Disagreement.')
-    wrapper.unmount()
-  })
-
-  it('reads a trailing disagreement as prose, not as a bordered panel', async () => {
-    const wrapper = mount(CitedAnswer, {
-      props: {
-        content: 'The rate falls [1].\n\nDisagreement: Marx and the Soviet text differ [1].',
-        citations,
-      },
-      attachTo: document.body,
-    })
-    await flushPromises()
-
-    const notes = wrapper.get('[data-testid="research-notes"]')
-    expect(notes.classes()).not.toContain('border')
-    expect(notes.classes()).not.toContain('rounded-md')
-    expect(notes.classes()).not.toContain('bg-muted/40')
-    expect(notes.classes()).toContain('mt-3')
-    expect(notes.text()).toContain('Disagreement.')
-    wrapper.unmount()
-  })
-
-  it('reads a trailing disagreement as prose, not as a bordered panel', async () => {
-    const wrapper = mount(CitedAnswer, {
-      props: {
-        content: 'The rate falls [1].\n\nDisagreement: Marx and the Soviet text differ [1].',
-        citations,
-      },
-      attachTo: document.body,
-    })
-    await flushPromises()
-
-    const notes = wrapper.get('[data-testid="research-notes"]')
-    expect(notes.classes()).not.toContain('border')
-    expect(notes.classes()).not.toContain('rounded-md')
-    expect(notes.classes()).not.toContain('bg-muted/40')
-    expect(notes.classes()).toContain('mt-3')
-    expect(notes.text()).toContain('Disagreement.')
+    expect(wrapper.find('[data-testid="research-notes"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('One reading holds the fall is the crisis')
     wrapper.unmount()
   })
 
@@ -191,37 +149,4 @@ describe('CitedAnswer works read', () => {
     expect(wrapper.find('[data-testid="works-read"]').exists()).toBe(false)
   })
 
-  it('draws a two-line disagreement as the report\'s green and red pair', async () => {
-    const wrapper = mount(CitedAnswer, {
-      props: {
-        content:
-          'The rate falls [1].\n\nDisagreement A: need supplants distribution by labour [2]\nDisagreement B: work is the sole distributive method [3]',
-        citations: [...citations, { n: 3, quote: 'third quote', title: 'Field Notes' }],
-      },
-      attachTo: document.body,
-    })
-    await flushPromises()
-
-    const pairs = wrapper.findAll('[data-testid="contradiction-pair"]')
-    expect(pairs).toHaveLength(1)
-    expect(pairs[0]!.text()).toContain('need supplants distribution by labour')
-    expect(pairs[0]!.text()).toContain('work is the sole distributive method')
-    expect(wrapper.find('[data-testid="research-notes"]').exists()).toBe(false)
-    wrapper.unmount()
-  })
-
-  it('keeps a single-line disagreement as prose', async () => {
-    const wrapper = mount(CitedAnswer, {
-      props: {
-        content: 'The rate falls [1].\n\nDisagreement: the sides differ [2].',
-        citations,
-      },
-      attachTo: document.body,
-    })
-    await flushPromises()
-
-    expect(wrapper.findAll('[data-testid="contradiction-pair"]')).toHaveLength(0)
-    expect(wrapper.get('[data-testid="research-notes"]').text()).toContain('Disagreement.')
-    wrapper.unmount()
-  })
 })

@@ -151,3 +151,50 @@ func TestAttributionIssues_vagueSubject(t *testing.T) {
 		})
 	}
 }
+
+func TestVagueSubjectIgnoresLeadInsAndEvidenceFraming(t *testing.T) {
+	tests := []struct {
+		name   string
+		answer string
+		want   int
+	}{
+		{
+			name:   "a bold lead-in naming the passages is a label, not a subject",
+			answer: "**What is attributed to Amin in these passages.** The dossier cites Amin on two points.",
+			want:   0,
+		},
+		{
+			name:   "an explicit evidence frame is honest, not evasive",
+			answer: "So, in the evidence given: Rodney supplies the mechanism; Amin supplies the diagnosis.",
+			want:   0,
+		},
+		{
+			name:   "a bold lead-in that names a work is still fine",
+			answer: "**What Rodney's book establishes.** Rodney argues that underdevelopment is not original.",
+			want:   0,
+		},
+		{
+			name:   "a bare sentence using the corpus as a subject is still evasion",
+			answer: "The passages establish that underdevelopment is a relation of capture.",
+			want:   1,
+		},
+		{
+			name:   "these sources standing in for a name is still evasion",
+			answer: "These sources show the mechanism at work across the period.",
+			want:   1,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := 0
+			for _, issue := range AttributionIssues(tt.answer) {
+				if issue.Reason == ReasonVagueSubject {
+					got++
+				}
+			}
+			if got != tt.want {
+				t.Fatalf("vague subjects = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}

@@ -45,8 +45,13 @@ identical at both settings, so the difference is not retrieval: the larger budge
 admitted loosely relevant passages that answers then cited for claims those passages
 did not support.
 
-`chat.context_budget_tokens` therefore defaults to 16,000 — the floor the
-configuration permits.
+**Superseded 2026-12-31.** The measurements below compared expanded sections at
+different budgets on a whole-corpus question, which is not the passage set a report
+follow-up uses. A later paired run on a report follow-up, with an independent judge,
+found the parent-section arm decisively better and the budget was never the binding
+constraint: at 64,000 nothing was omitted, while the candidate pool was capped. The
+default is now 200,000, with `search.keep` 20 and `search.max_per_document` 8. The
+history below is kept as the record of what that earlier experiment measured.
 
 #### Why the budget mattered at all
 

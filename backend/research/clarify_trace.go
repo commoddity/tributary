@@ -7,6 +7,7 @@ import "github.com/commoddity/tributary/backend/clarify"
 
 type clarifyRecord struct {
 	Question         string  `json:"question"`
+	Unit             string  `json:"unit"`
 	PromptVersion    string  `json:"prompt_version"`
 	ReportCited      int     `json:"report_cited"`
 	ReportSupplied   int     `json:"report_supplied"`

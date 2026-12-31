@@ -48,15 +48,21 @@ func TestAnswerPrompt_lengthIsEarned(t *testing.T) {
 	}
 }
 
-func TestAnswerPrompt_asksForTwoCitedSidesWhenTheSourcesDisagree(t *testing.T) {
+func TestAnswerPrompt_statesADisagreementInTheBody(t *testing.T) {
 	var l Loader
 	body, err := l.Text("clarify_answer.prompt")
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	for _, want := range []string{"Disagreement A:", "Disagreement B:", "different works"} {
-		if !strings.Contains(body, want) {
-			t.Errorf("the answer prompt does not mention %q", want)
+	if !strings.Contains(body, "different works") {
+		t.Error("the answer prompt does not keep the different-works rule for a disagreement")
+	}
+	if !strings.Contains(body, "in the body") {
+		t.Error("the answer prompt does not say where a disagreement goes")
+	}
+	for _, gone := range []string{"Disagreement A:", "Disagreement B:"} {
+		if strings.Contains(body, gone) {
+			t.Errorf("the answer prompt still asks for the %q closing line", gone)
 		}
 	}
 }

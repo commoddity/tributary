@@ -38,6 +38,7 @@ func rankedEngine(t *testing.T, texts map[int64]string, budget reading.Budget) *
 	}
 	eng := NewEngine(fake, nil, nil, 12)
 	eng.Budget = budget
+	eng.ForceUnit = SelectionUnitChunk
 	eng.ChunkTexts = func(context.Context, []int64) (map[int64]string, error) {
 		return texts, nil
 	}

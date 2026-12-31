@@ -1,0 +1,116 @@
+# T129 — Load the vocabulary, compare to the reference method, and regenerate the example questions
+
+**Status**: Pending
+**Feature**: F12
+**Parent INDEX**: [INDEX.md](../INDEX.md)
+**Depends-on**: T124
+**Next**: —
+**Layer**: L8
+**Behavior change**: yes
+**Irreversible**: no
+
+## Description
+
+Path: the last step of F12, run once the clarification work is proved and the feature
+is ready to ship. It loads the operator's curated vocabulary into the production
+database, records how the shipped pipeline compares to the reference method that
+inspired it, and then regenerates the example-question pool so a reader's first click
+exercises the pipeline F12 built rather than the pipeline it replaced.
+
+Three steps, in order, because each depends on the last:
+
+1. **Load the vocabulary into production.** The curated vocabulary is data, mined and
+   authored outside the repository. Until it is imported, a production plan consults
+   no candidates and the planner behaves as it did before T92.
+2. **Record the comparison to the reference method.** The system this project was
+   modelled on is a published account of a research pipeline built for one corpus and
+   one tradition. This task records where the shipped pipeline matches it, where it
+   diverges, and why a divergence is a design choice rather than a defect. The
+   comparison is a study artefact, not a code change.
+3. **Regenerate the example questions.** The suggestion pool was generated before the
+   pipeline read parent sections, seeded plans from a vocabulary, tested relations, and
+   reviewed for tensions. Regenerating it against the loaded vocabulary gives the pool
+   questions that the improved pipeline can answer richly, across all four methods.
+
+**The example-question regeneration is grilled before it is built.** The prompt, the
+target shape and the cost cap are settled in `/grill-me` first, because a 400-question
+generation is a paid run whose shape is a design decision rather than a mechanical
+change. The grilling happens in its own step; this stub records what it must settle.
+
+## Status History
+
+| Timestamp | Event | From | To | Details | User |
+| --------- | ----- | ---- | -- | ------- | ---- |
+| 2026-12-31 | created | — | Pending | final F12 task; the vocabulary load, the reference-method comparison and the example-question regeneration. Numbered T129 because F14 already reserves T125–T128 | operator |
+
+## Requirements
+
+- [ ] **The vocabulary is imported into the production database** with
+      `tributary-cli vocabulary import`, from the operator's gitignored vocabulary
+      file. The import is idempotent by slug, so a re-run replaces senses and
+      outgoing relations rather than duplicating them. `research.vocabulary` is
+      enabled in the production config, and a production plan is shown to consult
+      candidate terms after the import. The row counts before and after are recorded.
+- [ ] **The import is verified, not assumed.** A read-only query against the
+      production database reports the term, sense and relation counts, and the plan
+      for one real question shows at least one candidate matched. An import that
+      writes rows but is not consulted is a silent no-op and does not satisfy this.
+- [ ] **The comparison to the reference method is written** as a study note: where
+      the shipped pipeline matches that method's approach, where it diverges, and
+      why. Each divergence names the design reason, because the reference is an
+      inspiration rather than a template and this project's corpus, methods and
+      product surface are not the same. The note covers at minimum: how a chunk is
+      used (pointer or unit), what unit is read, how the analytical skeleton is
+      seeded, how sufficiency and review rounds work, how a disagreement is handled,
+      and where a human is in the loop.
+- [ ] **The comparison cites this repository's code by file and line**, not just the
+      published article, so a reader can check each claim against the implementation
+      that ships. A claim about behaviour names the function that performs it.
+- [ ] **The comparison states divergences as decisions with reasons**, and where a
+      divergence was measured, cites the measurement. A difference that is simply
+      less capable is recorded as a gap rather than dressed as a choice.
+- [ ] **The example-question regeneration is grilled before any paid run.**
+      `/grill-me` settles the prompt, the target shape, the per-method balance, the
+      cost cap and the accept/reject rule. The cap is stated before the run and the
+      spend is recorded after it.
+- [ ] **The regenerated questions are specific to the corpus without being contrived.**
+      Each question names works, concepts or debates the corpus actually holds, and
+      turns on a distinction the sources themselves argue. A question that could be
+      asked of any corpus fails this requirement; so does one that is a trivia lookup
+      dressed as a research question.
+- [ ] **The regenerated pool exercises the F12 pipeline.** Each question is written so
+      that the parent-section read, the vocabulary-seeded plan, the relation
+      dispositions and the reviewer's tension pass have something to work with: a
+      contested term, several works that disagree, or a formulation that changes
+      across periods.
+- [ ] **All 400 example questions are regenerated on the production database**, 100
+      for each of the four methods, replacing the existing pool for the current
+      corpus fingerprint. The counts per method are recorded, and the run's spend is
+      recorded against the cap.
+- [ ] **The pool is sampled and read**, not only counted. A sample across the four
+      methods is read for contrivance and for whether the vocabulary and workflow
+      show through, and the finding is recorded even when it is negative.
+
+## Verification
+
+- `make verify` green; the comparison note and the regenerated pool are recorded.
+- Definition of done: `planning/checklists/definition-of-done.md`.
+- Observability: the import logs its row counts and the generation logs its spend per
+  method, so a later reader can attribute the pool to a run.
+- Security: the vocabulary file and the question pool are operator data; neither a
+  corpus name nor a term reaches a tracked file (`private-material.mdc`).
+
+## Notes
+
+- Follow `evals.mdc`, `private-material.mdc` and `harness.mdc`.
+- The vocabulary is data. No domain term, author, work or period appears in Go, a
+  prompt, a schema or a tracked fixture; the import reads the operator's file and the
+  database holds the result.
+- **A paid run without a stated cap does not start.** The import is free; the
+  regeneration is paid. State the cap, run, and record the spend.
+- The comparison is the study artefact this task exists to produce. Do not reduce it
+  to a table of feature checkmarks: the useful part is why each difference exists.
+- This task does not change the research pipeline's behaviour. It loads data, records
+  an analysis and regenerates a pool. A defect the comparison uncovers is recorded for
+  a later feature rather than fixed here, unless it is a defect in what this task
+  itself writes.

@@ -134,7 +134,8 @@ func (c CorpusClarifier) Clarify(ctx context.Context, owner string, id uuid.UUID
 	c.Trace.record(ctx, c.Engine.Log, id, TraceEvent{
 		Stage: "clarify", Kind: "clarify",
 		Payload: clarifyRecord{
-			Question: question, ReportCited: passages.Selection.ReportCited,
+			Question: question, Unit: string(passages.Selection.Unit),
+			ReportCited:    passages.Selection.ReportCited,
 			ReportSupplied: passages.Selection.ReportSupplied,
 			Supplied:       passages.Selection.Supplied, Omitted: passages.Selection.Omitted,
 			Candidates: passages.Selection.Candidates, UsedTokens: passages.Selection.UsedTokens,
