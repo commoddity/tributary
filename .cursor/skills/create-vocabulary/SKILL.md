@@ -166,3 +166,37 @@ reports with `tributary-cli eval compare` and the paired vocabulary report.
 - [ ] Import validated and loaded idempotently.
 - [ ] Any paid run stated a cap first and recorded its balance delta.
 - [ ] The paired report states the measured delta or says "inconclusive".
+
+## Common rationalizations
+
+| Excuse | Required action |
+| ------ | --------------- |
+| "A few illustrative terms in the prompt will help the planner." | The vocabulary is data, not prompt prose. Keep every term in the gitignored file and load it with `tributary-cli vocabulary import`. |
+| "One sense per term is simpler." | A contested term that sources read differently gets one sense per reading; check the sources before collapsing a split. |
+| "The predicate is close enough to `mediates`." | Use only the closed predicate set. A relation that needs a new predicate is dropped or reworded, not forced. |
+| "The sample is small but the delta looks positive." | Say "inconclusive" when the paired sample is small or the arms overlap within variance. |
+| "The eval run was cheap, I'll skip the cap." | State the cap and the estimated spend before any paid call, and record the provider balance delta afterwards. |
+| "I'll record the plan concepts by eye." | Run the paired comparison and the vocabulary report; the recorded change comes from the tool output. |
+
+## Red flags
+
+- A domain term, author, work, period or corpus name in a tracked file
+- A relation whose predicate is outside the closed set, or whose `why` is empty or a category
+- A sense that is a dictionary gloss rather than how the sources use the term
+- A paid call with no stated cap or with no recorded balance delta
+- A "before/after" table produced without the paired comparison
+- A sense label duplicated within one term
+
+## Under pressure
+
+- "Just write the vocabulary into the prompt so it always applies." → It stays in Postgres and reaches the planner only when `research.vocabulary` is on and rows match.
+- "Pad the relation graph to look complete." → Drop unsupported relations; a small graph the sources support beats a padded one.
+- "Call the result positive, the operator wants a win." → Report the measured delta or "inconclusive", whichever the paired run supports.
+
+## Verification
+
+- [ ] The authored file validates and imports idempotently with `tributary-cli vocabulary import`
+- [ ] No domain content appears in any tracked file (`make check-private-terms`)
+- [ ] Every sense has a unique label and every relation uses a closed-set predicate with a non-empty `why`
+- [ ] Any paid run has its cap, estimated spend and recorded balance delta under the gitignored eval path
+- [ ] The paired comparison either shows a measured delta or states "inconclusive"
