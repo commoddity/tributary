@@ -52,13 +52,26 @@ func relationDispositions(plan Plan, draft writeDraft, c *citer) ([]report.Relat
 	if len(plan.Relations) == 0 {
 		return nil, nil
 	}
+	idForTerm := make(map[string]string, len(plan.Concepts))
+	for _, concept := range plan.Concepts {
+		if term := strings.ToLower(strings.TrimSpace(concept.Term)); term != "" {
+			idForTerm[term] = concept.ID
+		}
+	}
+	resolve := func(endpoint string) string {
+		trimmed := strings.TrimSpace(endpoint)
+		if id, ok := idForTerm[strings.ToLower(trimmed)]; ok {
+			return id
+		}
+		return trimmed
+	}
 	answered := make(map[string]draftRelation, len(draft.Relations))
 	for _, rel := range draft.Relations {
 		predicate := strings.TrimSpace(rel.Predicate)
 		if predicate == "" {
 			predicate = strings.TrimSpace(rel.Relation)
 		}
-		key := relationKey(strings.TrimSpace(rel.From), strings.TrimSpace(rel.To))
+		key := relationKey(resolve(rel.From), resolve(rel.To))
 		if predicate != "" {
 			answered[key+"|"+predicate] = rel
 		}

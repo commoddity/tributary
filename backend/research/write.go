@@ -375,7 +375,7 @@ func skeletonBlock(plan Plan, unread map[string]bool) string {
 			if !okFrom || !okTo {
 				continue
 			}
-			fmt.Fprintf(&b, "- %s %s %s", from.Term, rel.Relation, to.Term)
+			fmt.Fprintf(&b, "- %s %s %s [from: %s, to: %s]", from.Term, rel.Relation, to.Term, from.ID, to.ID)
 			if why := strings.TrimSpace(rel.Why); why != "" {
 				fmt.Fprintf(&b, ": %s", why)
 			}

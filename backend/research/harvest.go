@@ -1009,7 +1009,7 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 		Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: turn, Kind: "sufficiency",
 		Payload: map[string]any{
 			"kept": kept, "sufficient": sufficientNow, "reason": finalReason,
-			"model_sufficient": sufficient != nil && *sufficient,
+			"model_sufficient": sufficient,
 		},
 	})
 	d.step(job, sub, "sufficiency", sufficiencyStatus(sufficientNow, kept, finalReason), map[string]any{

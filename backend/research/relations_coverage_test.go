@@ -41,6 +41,28 @@ func TestWriterParsesRelationDispositionsAndGroundsEvidence(t *testing.T) {
 	}
 }
 
+func TestARelationAnsweredWithTermsIsStillCounted(t *testing.T) {
+	body := `{"summary":"It connects [11].","sections":[{"sub_question_id":"q1","title":"A","paragraphs":["Value and labour connect [11]."],"evidence":[[11]]}],` +
+		`"relations":[{"from":"value","to":"labour","predicate":"presupposes","status":"confirmed","evidence":[11],"note":"States the link."}],"open_questions":[]}`
+	draft, err := parseDraft(body)
+	if err != nil {
+		t.Fatalf("parseDraft: %v", err)
+	}
+	rep, err := acceptDraft(store.ResearchJob{ID: uuid.New(), Question: "Q"}, samplePlan(), draft, map[int64]report.Source{
+		11: {ChunkID: 11, Title: "A Work", Quote: "Value is the product of labour."},
+	}, nil)
+	if err != nil {
+		t.Fatalf("acceptDraft: %v", err)
+	}
+	if len(rep.RelationDispositions) != 1 {
+		t.Fatalf("dispositions = %+v, want one: the writer answered with the term it was shown, and that is the same relation",
+			rep.RelationDispositions)
+	}
+	if rep.RelationsOmitted != 0 {
+		t.Fatalf("relations_omitted = %d, want 0", rep.RelationsOmitted)
+	}
+}
+
 func TestAnUnaddressedRelationIsAGap(t *testing.T) {
 	plan := samplePlan()
 	rep := reportWithProse("Value and labour are joined here.")
@@ -154,6 +176,15 @@ func TestSkeletonBlockNamesTheRequiredDisposition(t *testing.T) {
 	for _, want := range []string{"presupposes", "confirmed", "refuted", "not_reached"} {
 		if !strings.Contains(block, want) {
 			t.Fatalf("skeleton block missing %q:\n%s", want, block)
+		}
+	}
+}
+
+func TestTheSkeletonShowsTheConceptIdsTheWriterMustEcho(t *testing.T) {
+	block := skeletonBlock(samplePlan(), nil)
+	for _, id := range []string{"c1", "c2"} {
+		if !strings.Contains(block, id) {
+			t.Fatalf("the skeleton never shows concept id %q, so the writer can only answer with the term it was shown:\n%s", id, block)
 		}
 	}
 }
