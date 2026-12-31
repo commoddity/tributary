@@ -57,6 +57,7 @@ research:
   writer_thinking: "on"
   reviewer_thinking: "on"
   vocabulary: false
+  post_harvest_checkpoint: false
 reading:
   transcript_pad: 120s
 links:

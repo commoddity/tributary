@@ -1,6 +1,6 @@
 # T97 — F12 proof
 
-**Status**: Planned
+**Status**: InProgress
 **Feature**: F12
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T96
@@ -32,6 +32,7 @@ green.
 | 2026-12-25 | created | — | Pending | stub from the confirmed F12 intent | |
 | 2026-12-27 | amended | Pending | Pending | proof includes later-run contradiction, quote, highlight, marker and coverage findings | |
 | 2026-12-31 | planned | Pending | Planned | execution plan recorded | |
+| 2026-12-31 | started | Planned | InProgress | execution began | |
 
 ## Requirements
 
