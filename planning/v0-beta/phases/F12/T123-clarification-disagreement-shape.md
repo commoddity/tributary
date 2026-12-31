@@ -1,6 +1,6 @@
 # T123 — Settle the disagreement shape in the clarify prompt and docs
 
-**Status**: Planned
+**Status**: InProgress
 **Feature**: F12
 **Parent INDEX**: [INDEX.md](../INDEX.md)
 **Depends-on**: T122
@@ -23,7 +23,7 @@ body as ordinary sentences. That conflict is F12 Open item 2, and it is settled 
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-28 | created | — | Pending | stub from F12 Open item 2, folded in by the F12 grilling; decision 10 rewritten by whichever shape is chosen | |
-| 2026-12-31 | planned | Pending | Planned | T122 measured 24/28 for the section arm against 13/28 for the body arm; this task lands the budget, the unit and the body disagreement shape | agent |
+| 2026-12-31 | started | Planned | InProgress | T122 measured 24/28 for the section arm against 13/28 for the body arm; this task lands the budget, the unit and the body disagreement shape | agent |
 
 ## Requirements
 
@@ -57,6 +57,16 @@ body as ordinary sentences. That conflict is F12 Open item 2, and it is settled 
 - The `Limit:` line is server-appended and never model-generated; keep that property
   whichever shape wins.
 
+## Commits
+
+| S | Subject | SHA |
+| --- | --- | --- |
+| 1 | Record the disagreement-shape plan. | f0b6fb2b |
+| 2 | State the measured clarification defaults in the docs. | — |
+| 3 | State a disagreement in the answer body and drop the closing lines. | — |
+| 4 | Stop splitting disagreement lines from a clarification answer. | — |
+| 5 | Record close-out for the disagreement shape. | — |
+
 ## Execution plan (filled by /task-1-plan)
 
 **Date:** 2026-12-31
@@ -78,14 +88,23 @@ attributed to the wrong work.
 
 So this task has **two** decisions to land, not one:
 
-1. **The passage unit and budget change.** `chat.context_budget_tokens` moves from
-   16,000 to 64,000, and a report follow-up supplies the parent section rather than
-   the chunk body. T122's numbers are the evidence; this task writes them into the
-   config default, the docs and the code path.
+1. **The passage unit and budget change.** `chat.context_budget_tokens` is 200,000 and
+   a report follow-up supplies the parent section rather than the chunk body — both
+   already landed on this branch with the measurement. This task writes them into the
+   docs, which still state 16,000 and describe the chunk-body default.
 2. **The disagreement shape.** The prompt currently asks for `Disagreement A:` /
    `Disagreement B:` closing lines. Decision 10 says the client pairs them into the
    report's `contradictions` component. The 2026-12-27 grilling chose to stop showing
    those lines and keep the facts as ordinary sentences in the body.
+
+**Revised 2026-12-31 after the second measurement.** The numbers below come from the
+second run (independent DeepSeek judge, four questions whose gold works all resolve,
+`200000`/`20`/`8`): chapter alone scored **20/21 (95%)** and chapter±1 **14/21 (67%)**.
+The first run's 46%-vs-86% figure is superseded: it mixed two scorers and its default
+was a chunk body. The measured unit is the **parent section**, and the budget is
+**200,000**, because at 64,000 nothing was omitted and the candidate pool was the real
+cap. Two citation defects (orphaned punctuation after a dropped marker, vague-subject
+false positives) are already fixed on this branch and are recorded rather than redone.
 
 **Decision 10 is rewritten to the body shape, and the closing lines go.** The reason
 is in the reader's experience, not the measurement: the `Limit:` line is the only
@@ -107,19 +126,12 @@ measured run rather than making a new claim.
 
 ### Steps
 
-1. **Config default first.** Change `chat.context_budget_tokens` from `16000` to
-   `64000` in `backend/config/config.go` (the default map) and in
-   `tributary.template.yaml`. The existing range check already permits 64,000.
-   → verify: `TestExampleYAML` and the config default tests pass with the new value.
-
-2. **Unit change in the code path.** In `backend/clarify/retrieve.go`, `Gather` stops
-   preferring the chunk body for a report follow-up: it supplies the expanded parent
-   section, which is what `ForceUnit: SelectionUnitSection` already does. Make that
-   the default for `ScopeReport` and keep `ForceUnit` as the override that selects the
-   body arm for a measurement.
-   → verify: `TestClarifySuppliesCitedChunksWithinBudget` is replaced or inverted so
-   the default supplies sections, and the arm test still proves the body arm is
-   selectable.
+1. **Config and unit are already landed.** `backend/config/config.go` defaults
+   `chat.context_budget_tokens` to 16,000 and the template sets 200,000;
+   `backend/clarify/retrieve.go` now supplies the parent section unless
+   `ForceUnit: SelectionUnitChunk` is set. Confirm both and change nothing.
+   → verify: `TestARecordFollowUpReadsTheParentSectionByDefault` passes and the
+   template states 200,000.
 
 3. **Prompt: closing lines out, body sentences in.** In
    `backend/prompts/clarify_answer.prompt`, replace the `Disagreement A:` /
@@ -139,13 +151,16 @@ measured run rather than making a new claim.
    → verify: the frontend test asserts a `Disagreement:` line is left in the body
    rather than split out, and `Limit:` still splits.
 
-5. **Docs.** `docs/src/content/docs/concepts/citations.md` and
-   `docs/src/content/docs/reference/configuration.md` state the new default and what a
-   reader sees: a follow-up supplies each cited work's surrounding section, and a
-   disagreement appears as prose in the answer, not as a closing component.
-   → verify: no page still states 16,000 as the default or describes the closing lines.
+4. **Docs.** `docs/src/content/docs/concepts/citations.md` and
+   `docs/src/content/docs/reference/configuration.md` state the shipped defaults and
+   what a reader sees: a follow-up supplies each cited work's surrounding section, and
+   a disagreement appears as prose in the answer, not as a closing component. The
+   configuration page still says 16,000 and describes the chunk-body default, and its
+   range sentence must say the default is 200,000.
+   → verify: no page states 16,000 as the default, describes the chunk-body default, or
+   describes the closing lines.
 
-6. **Rewrite decision 10** in `planning/v0-beta/intents/F12.md` to the body shape,
+5. **Rewrite decision 10** in `planning/v0-beta/intents/F12.md` to the body shape,
    citing T122's measurement for the unit and budget change, and record that the
    `Limit:` line is the only closing line retained.
    → verify: the intent states the settled shape and does not describe the loser.

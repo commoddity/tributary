@@ -21,7 +21,7 @@ A passage taken from a section longer than the whole context budget is marked `e
 
 ## The context budget
 
-Passage text is assembled against one total allowance per answer, `chat.context_budget_tokens` (default 64,000). Sections are taken whole in rank order until the allowance is spent, so the number of passages follows from their length rather than from a fixed count: a corpus of short sections fits more of them, and one long section does not push the prompt cost up by a multiple. `chat.min_passages` (default 3) is the floor, included even when the budget is spent.
+Passage text is assembled against one total allowance per answer, `chat.context_budget_tokens` (default 200,000). Sections are taken whole in rank order until the allowance is spent, so the number of passages follows from their length rather than from a fixed count: a corpus of short sections fits more of them, and one long section does not push the prompt cost up by a multiple. `chat.min_passages` (default 3) is the floor, included even when the budget is spent.
 
 A per-passage cap cannot do this. Twelve passages at a 4,000-token cap allow 48,000 tokens of prompt, and raising the cap to stop clipping a chapter multiplies that by the same factor. In the sample corpus, book and report sections run to a median of 927 tokens, a 90th percentile of 8,781 and a maximum of 214,609, so a 4,000-token cap clips a quarter of them and a 16,000-token cap still clips 149.
 
