@@ -230,3 +230,48 @@ func TestClarifyRecordsWhatItSupplied(t *testing.T) {
 		t.Fatal("no prompt version, so a bundle cannot say which instruction produced the answer")
 	}
 }
+
+func TestAReducedFollowUpEndsWithTheLimitLine(t *testing.T) {
+	const cited = 60
+	chunks := map[int64]string{}
+	sources := make([]report.Source, 0, cited)
+	for i := int64(1); i <= cited; i++ {
+		chunks[i] = strings.Repeat("alpha bravo charlie delta echo foxtrot ", 900)
+		sources = append(sources, report.Source{ChunkID: i, DocumentID: 1, Title: "A Work"})
+	}
+	job := store.ResearchJob{ID: uuid.New(), Question: "what happened", State: string(Done)}
+	st := &clarifyStore{
+		job: job, conv: uuid.New(), chunks: chunks,
+		rep: report.Report{Sources: sources},
+	}
+	engine := clarifyEngine(t, `Answer [1] "alpha bravo".`, chunks)
+	engine.Budget = reading.Budget{Tokens: 16_000, MinPassages: 3}
+
+	var saved []store.AssistantSave
+	st.saved = nil
+	c := CorpusClarifier{
+		Store: st, Engine: engine, Prompts: prompts.Loader{},
+		Trace: func(context.Context, uuid.UUID, TraceRecord) error { return nil },
+	}
+	if err := c.Clarify(t.Context(), "dev", job.ID, "what does alpha say", func(clarify.Event) error { return nil }); err != nil {
+		t.Fatalf("Clarify: %v", err)
+	}
+	saved = st.saved
+	if len(saved) == 0 {
+		t.Fatal("no answer was saved")
+	}
+	content := saved[len(saved)-1].Content
+	if !strings.Contains(content, "Limit: this answer read") {
+		t.Fatalf("a reduced answer does not name its omission, so an absence reads as a finding:\n%s", tail(content))
+	}
+	if !strings.Contains(content, "of the report's 60 cited passages") {
+		t.Fatalf("the line does not name the cited count:\n%s", tail(content))
+	}
+}
+
+func tail(s string) string {
+	if len(s) <= 400 {
+		return s
+	}
+	return "…" + s[len(s)-400:]
+}

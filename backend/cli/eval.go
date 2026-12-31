@@ -920,9 +920,13 @@ func runClarificationBaseline(
 		}
 
 		passages := evals.RenumberPassages(evals.ToPassages(captured), renumber)
+		answerText := text.String()
+		if note := clarify.ReducedSetNote(gathered.Selection); note != "" {
+			answerText += "\n\n" + note
+		}
 		ans := evals.Answer{
 			QuestionID: q.ID, Kind: q.Kind, Question: q.Question,
-			Text: text.String(), Passages: passages,
+			Text: answerText, Passages: passages,
 			Usage: logUsage, Provider: provider, Model: modelName,
 			AnswerAt: time.Now().UTC(),
 		}
