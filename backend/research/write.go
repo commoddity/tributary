@@ -582,8 +582,66 @@ func methodOf(d WriteDeps, name string) skills.Sections {
 
 // ReviewerDraft is what the reviewer returns.
 type ReviewerDraft struct {
-	Unsupported []string `json:"unsupported"`
-	Gaps        []string `json:"gaps"`
+	Unsupported []string        `json:"unsupported"`
+	Gaps        []string        `json:"gaps"`
+	Tensions    []ReviewTension `json:"tensions"`
+}
+
+// ReviewTension is one disagreement or tension the reviewer found in the
+// evidence that the draft did not report. It parses from either a plain string
+// or an object naming the passages, works, periods and claims.
+type ReviewTension struct {
+	Claim         string   `json:"claim"`
+	Passages      []int64  `json:"chunk_ids,omitempty"`
+	Works         []string `json:"works,omitempty"`
+	Periods       []string `json:"periods,omitempty"`
+	NeedsEvidence bool     `json:"needs_evidence,omitempty"`
+}
+
+// UnmarshalJSON accepts a tension as a bare sentence or as an object.
+func (t *ReviewTension) UnmarshalJSON(data []byte) error {
+	trimmed := strings.TrimSpace(string(data))
+	if strings.HasPrefix(trimmed, `"`) {
+		var claim string
+		if err := json.Unmarshal(data, &claim); err != nil {
+			return err
+		}
+		t.Claim = claim
+		return nil
+	}
+	type plain ReviewTension
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	*t = ReviewTension(p)
+	return nil
+}
+
+// Sentence renders the tension as one rewrite note or gap sentence.
+func (t ReviewTension) Sentence() string {
+	claim := strings.TrimSpace(t.Claim)
+	if claim == "" {
+		return ""
+	}
+	var parts []string
+	if len(t.Works) > 0 {
+		parts = append(parts, "works: "+strings.Join(t.Works, ", "))
+	}
+	if len(t.Periods) > 0 {
+		parts = append(parts, "periods: "+strings.Join(t.Periods, ", "))
+	}
+	if len(t.Passages) > 0 {
+		ids := make([]string, 0, len(t.Passages))
+		for _, id := range t.Passages {
+			ids = append(ids, fmt.Sprintf("[%d]", id))
+		}
+		parts = append(parts, "passages: "+strings.Join(ids, " "))
+	}
+	if len(parts) == 0 {
+		return claim
+	}
+	return claim + " (" + strings.Join(parts, "; ") + ")"
 }
 
 const reviewPromptFile = "research_review.prompt"

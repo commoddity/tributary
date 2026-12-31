@@ -1055,6 +1055,19 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 			draftNotes = append(draftNotes, "The evidence does not support this claim; drop it or support it from evidence already cited: "+trimmed)
 		}
 	}
+	var tensionGaps []string
+	for _, tension := range draft.Tensions {
+		sentence := tension.Sentence()
+		if sentence == "" {
+			continue
+		}
+		if tension.NeedsEvidence {
+			tensionGaps = append(tensionGaps, "A tension the draft did not report needs evidence: "+sentence)
+			continue
+		}
+		draftNotes = append(draftNotes, "The evidence shows a tension the draft did not report. Resolve it in the draft from evidence already cited, or explain the scope difference in the contradiction's note: "+sentence)
+	}
+	reviewGaps := append(append([]string{}, draft.Gaps...), tensionGaps...)
 	reviewVersion, _ := s.Writer.Loader.Version(reviewPromptFile)
 	if recorder, ok := s.Writer.Store.(reviewVersionRecorder); ok && reviewVersion != "" {
 		if err := recorder.SetReportReviewVersion(ctx, job.ID, job.ReviewRounds+1, reviewVersion); err != nil && s.Log != nil {
@@ -1063,6 +1076,7 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 	}
 	payload := map[string]any{
 		"unsupported": draft.Unsupported, "gaps": draft.Gaps,
+		"tensions":    draft.Tensions,
 		"draft_notes": draftNotes, "rounds": job.ReviewRounds, "prompt_version": reviewVersion,
 		"relation_gaps":         relationGaps,
 		"relation_dispositions": rep.RelationDispositions,
@@ -1072,14 +1086,14 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 	step := StepResult{Next: Done}
 	usedRounds := job.ReviewRounds
 	switch {
-	case len(draft.Gaps) > 0 && job.ReviewRounds < caps.GapRounds && job.SpendUSD < job.BudgetUSD:
+	case len(reviewGaps) > 0 && job.ReviewRounds < caps.GapRounds && job.SpendUSD < job.BudgetUSD:
 		step = StepResult{Next: Harvesting, Reason: reasonReviewGaps}
-		s.nextGaps = draft.Gaps
+		s.nextGaps = reviewGaps
 		usedRounds = job.ReviewRounds + 1
 		if len(draftNotes) > 0 {
 			s.nextDraftNotes = append(s.nextDraftNotes, draftNotes...)
 		}
-		s.noteReviewLoop(ctx, job, draft.Gaps)
+		s.noteReviewLoop(ctx, job, reviewGaps)
 	case len(draftNotes) > 0 && job.ReviewRounds < min(1, caps.RewriteRounds) && job.SpendUSD < job.BudgetUSD:
 		step = StepResult{Next: Writing, Reason: reasonReviewRewrite}
 		s.nextDraftNotes = append(s.nextDraftNotes, draftNotes...)
@@ -1088,14 +1102,14 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 		step = StepResult{Next: Writing, Reason: reasonReviewRewrite}
 		s.nextDraftNotes = append(s.nextDraftNotes, draftNotes...)
 		s.noteRewrite(ctx, job, draftNotes)
-	case len(draft.Gaps)+len(draftNotes) > 0:
+	case len(reviewGaps)+len(draftNotes) > 0:
 		step.Reason = reasonReviewGapsUnresolved
-		unresolved := append(append([]string{}, draft.Gaps...), draftNotes...)
+		unresolved := append(append([]string{}, reviewGaps...), draftNotes...)
 		payload["unresolved"] = unresolved
 		s.noteUnresolved(ctx, job, unresolved)
 	}
-	if _, ok := payload["unresolved"]; !ok && len(draft.Gaps) > 0 && step.Reason != reasonReviewGaps {
-		payload["unresolved"] = draft.Gaps
+	if _, ok := payload["unresolved"]; !ok && len(reviewGaps) > 0 && step.Reason != reasonReviewGaps {
+		payload["unresolved"] = reviewGaps
 	}
 	payload["gap_rounds_used"] = usedRounds
 	s.Trace.record(ctx, s.Log, job.ID, TraceEvent{
