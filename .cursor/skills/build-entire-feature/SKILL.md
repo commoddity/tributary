@@ -192,7 +192,9 @@ EOF
 The three categories are fixed: **markdown** is every `*.md`/`*.mdx` path, **test**
 is every `*_test.go`, `*.test.*`, `*.spec.*`, `testdata/` and `tests/` path, and
 **other** is everything else. A rename contributes nothing, because its content did
-not change. An open pull request for this branch gets the same header rewritten with
+not change. `percent` is each category's share of all changed lines (added plus
+removed), so a reviewer sees at a glance whether the branch is mostly prose, mostly
+tests, or mostly code. An open pull request for this branch gets the same header rewritten with
 `gh pr edit --body`, so the summary never goes stale.
 
 The title is a Conventional Commits title the `pr-title` CI job accepts:

@@ -49,11 +49,13 @@ git diff --numstat "$base"...HEAD | awk -F'\t' '
   END {
     printf "+%d -%d across %d file(s)\n", totalAdd, totalDel, totalFiles
     printf "\n"
-    printf "%-12s %8s %8s %8s\n", "category", "added", "removed", "files"
+    printf "%-10s %8s %8s %7s %8s\n", "category", "added", "removed", "files", "percent"
     split("markdown test other", order, " ")
+    changed = totalAdd + totalDel
     for (i = 1; i <= 3; i++) {
       c = order[i]
-      printf "%-12s %+8d %+8d %8d\n", c, add[c] + 0, del[c] + 0, files[c] + 0
+      share = changed > 0 ? (add[c] + del[c]) * 100 / changed : 0
+      printf "%-10s %+8d %+8d %7d %7.1f%%\n", c, add[c] + 0, del[c] + 0, files[c] + 0, share
     }
     if (binary > 0) printf "\n%d binary file(s) not counted\n", binary
   }
