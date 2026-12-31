@@ -1,6 +1,7 @@
 package reading
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -124,11 +125,32 @@ func selectComplete(doc contract.Document, ch chunk.Chunk, pad time.Duration, ch
 		last := doc.Sections[len(doc.Sections)-1]
 		return whole, charSpan(path, first.StartChar, last.EndChar), nil
 	}
-	sec, err := sectionAt(doc, ch)
-	if err != nil {
-		return "", Span{}, err
+	return selectChapterWindow(doc, ch)
+}
+
+const chapterWindow = 1
+
+func selectChapterWindow(doc contract.Document, ch chunk.Chunk) (string, Span, error) {
+	if ch.SectionIndex == nil || *ch.SectionIndex < 0 || *ch.SectionIndex >= len(doc.Sections) {
+		return "", Span{}, errors.New("reading: chunk locator incomplete")
 	}
-	return sec.Text, charSpan(copyPath(sec.Path), sec.StartChar, sec.EndChar), nil
+	idx := *ch.SectionIndex
+	lo := idx - chapterWindow
+	if lo < 0 {
+		lo = 0
+	}
+	hi := idx + chapterWindow
+	if hi > len(doc.Sections)-1 {
+		hi = len(doc.Sections) - 1
+	}
+	parts := make([]string, 0, hi-lo+1)
+	for _, sec := range doc.Sections[lo : hi+1] {
+		parts = append(parts, sec.Text)
+	}
+	first := doc.Sections[lo]
+	last := doc.Sections[hi]
+	span := charSpan(copyPath(first.Path), first.StartChar, last.EndChar)
+	return joinSections(parts), spanWithAttribution(span, first.Attribution), nil
 }
 
 // SectionTokens reports the size of the section holding a chunk.

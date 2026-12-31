@@ -1,6 +1,7 @@
 package reading_test
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -138,4 +139,88 @@ func chunkAt(doc contract.Document, start, end int) chunk.Chunk {
 		EndChar:      &end,
 		Text:         doc.Sections[0].Text[start:min(end, len(doc.Sections[0].Text))],
 	}
+}
+
+func TestSelectWholeReadsAChapterWithItsNeighbours(t *testing.T) {
+	book := func(chapters ...string) contract.Document {
+		doc := contract.Document{Kind: contract.KindBook}
+		at := 0
+		for i, text := range chapters {
+			doc.Sections = append(doc.Sections, contract.Section{
+				Path: []string{"Chapter " + strconv.Itoa(i+1)}, Text: text, StartChar: at, EndChar: at + len(text),
+			})
+			at += len(text)
+		}
+		return doc
+	}
+	chunkIn := func(doc contract.Document, index int) chunk.Chunk {
+		sec := doc.Sections[index]
+		return chunk.Chunk{
+			SectionIndex: &index, StartChar: &sec.StartChar, EndChar: &sec.EndChar, Text: sec.Text,
+		}
+	}
+
+	t.Run("a middle chapter carries the one before and the one after", func(t *testing.T) {
+		doc := book("first.", "second.", "third.")
+		text, _, truncated, err := reading.SelectWhole(doc, chunkIn(doc, 1), 0, nil, 100_000)
+		if err != nil {
+			t.Fatalf("SelectWhole: %v", err)
+		}
+		if truncated {
+			t.Fatal("a window that fits must not be marked truncated")
+		}
+		for _, want := range []string{"first.", "second.", "third."} {
+			if !strings.Contains(text, want) {
+				t.Fatalf("text = %q, want it to contain %q", text, want)
+			}
+		}
+		if strings.Index(text, "first.") > strings.Index(text, "second.") {
+			t.Fatal("the window must read in document order")
+		}
+	})
+
+	t.Run("the first chapter stops at the second", func(t *testing.T) {
+		doc := book("first.", "second.", "third.")
+		text, _, _, err := reading.SelectWhole(doc, chunkIn(doc, 0), 0, nil, 100_000)
+		if err != nil {
+			t.Fatalf("SelectWhole: %v", err)
+		}
+		if !strings.Contains(text, "second.") {
+			t.Fatalf("text = %q, want the following chapter", text)
+		}
+		if strings.Contains(text, "third.") {
+			t.Fatalf("text = %q, want the window clamped at the book's start", text)
+		}
+	})
+
+	t.Run("the last chapter stops at the one before it", func(t *testing.T) {
+		doc := book("first.", "second.", "third.")
+		text, _, _, err := reading.SelectWhole(doc, chunkIn(doc, 2), 0, nil, 100_000)
+		if err != nil {
+			t.Fatalf("SelectWhole: %v", err)
+		}
+		if !strings.Contains(text, "second.") {
+			t.Fatalf("text = %q, want the preceding chapter", text)
+		}
+		if strings.Contains(text, "first.") {
+			t.Fatalf("text = %q, want the window clamped at the book's end", text)
+		}
+	})
+
+	t.Run("an article is still read whole and not windowed", func(t *testing.T) {
+		doc := contract.Document{
+			Kind: contract.KindArticle,
+			Sections: []contract.Section{
+				{Path: []string{"One"}, Text: "alpha.", StartChar: 0, EndChar: 6},
+				{Path: []string{"Two"}, Text: "bravo.", StartChar: 6, EndChar: 12},
+			},
+		}
+		text, _, _, err := reading.SelectWhole(doc, chunkIn(doc, 0), 0, nil, 100_000)
+		if err != nil {
+			t.Fatalf("SelectWhole: %v", err)
+		}
+		if !strings.Contains(text, "alpha.") || !strings.Contains(text, "bravo.") {
+			t.Fatalf("text = %q, want the whole article", text)
+		}
+	})
 }

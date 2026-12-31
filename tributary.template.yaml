@@ -112,6 +112,11 @@ models:
       model: glm-5.3-flash-uncensored
     - provider: openuncensored
       model: deepseek-v4.1-flash-uncensored
+  # A judge must not be the model it judges: with no judge_chain, Chain.hops falls
+  # back to the utility chain, so GLM would score its own answers.
+  judge_chain:
+    - provider: openuncensored
+      model: deepseek-v4.1-flash-1214-uncensored
   providers:
     deepseek:
       kind: deepseek
@@ -129,6 +134,14 @@ models:
       concurrency: 2
       requests_per_minute: 30
   prices:
+    - provider: openuncensored
+      model: deepseek-v4.1-flash-1214-uncensored
+      # The router bills whichever upstream answered, so this row records the
+      # cheapest provider meeting its speed floor.
+      input_per_mtok: 0.33
+      output_per_mtok: 1.32
+      reasoning_per_mtok: 1.32
+      cached_input_per_mtok: 0.015
     - provider: openuncensored
       model: glm-5.3-flash-uncensored
       # The router bills whichever upstream answered, so this row records the
