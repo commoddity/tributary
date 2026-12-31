@@ -56,6 +56,13 @@ shape T123 settles on.
   recorded); use the operator script T98 permits or extend it.
 - This is the task that makes T123's choice measured rather than asserted.
 
+## Commits
+
+| S | Subject | SHA |
+| --- | --- | --- |
+| 1 | Record the clarification measurement plan. | 7c15b01d |
+| 2 | Let an operator choose the clarification unit and budget. | — |
+
 ## Execution plan (filled by /task-1-plan)
 
 **Date:** 2026-12-31

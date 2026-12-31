@@ -85,6 +85,8 @@ func (r *runtime) cmdEval() *cobra.Command {
 		}),
 		r.legacyCmd("regression", "Run a cap-bounded regression pass", evalRegression, func(c *cobra.Command) {
 			c.Flags().String("config", "", "config file")
+			c.Flags().String("clarify-unit", "chunk", "clarification unit: chunk or section")
+			c.Flags().Int("clarify-budget-tokens", 0, "clarification budget tokens; 0 uses the config")
 			c.Flags().String("set", "", "question set YAML")
 			c.Flags().String("out", "", "output directory")
 			c.Flags().Float64("max-cost", 0, "maximum spend in USD")

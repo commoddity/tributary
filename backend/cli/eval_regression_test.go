@@ -70,3 +70,38 @@ questions:
     mode: research
 `), 0o600)
 }
+
+func TestEvalRegression_parsesTheClarificationArm(t *testing.T) {
+	base := []string{"--set", "x.yaml", "--max-cost", "5"}
+	tests := []struct {
+		name       string
+		extra      []string
+		wantCode   int
+		wantUnit   string
+		wantTokens int
+	}{
+		{name: "defaults to the chunk arm at the configured budget", wantCode: 0, wantUnit: "chunk"},
+		{name: "the section arm is selectable", extra: []string{"--clarify-unit", "section"}, wantCode: 0, wantUnit: "section"},
+		{name: "a budget override is carried", extra: []string{"--clarify-budget-tokens", "64000"}, wantCode: 0, wantUnit: "chunk", wantTokens: 64000},
+		{name: "an unknown unit is refused", extra: []string{"--clarify-unit", "paragraph"}, wantCode: 2},
+		{name: "a negative budget is refused", extra: []string{"--clarify-budget-tokens", "-1"}, wantCode: 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			args := append(append([]string{}, base...), tt.extra...)
+			opts, code := parseRegressionFlags(args)
+			if code != tt.wantCode {
+				t.Fatalf("code = %d, want %d", code, tt.wantCode)
+			}
+			if tt.wantCode != 0 {
+				return
+			}
+			if opts.clarifyUnit != tt.wantUnit {
+				t.Fatalf("clarifyUnit = %q, want %q", opts.clarifyUnit, tt.wantUnit)
+			}
+			if opts.clarifyBudgetTokens != tt.wantTokens {
+				t.Fatalf("clarifyBudgetTokens = %d, want %d", opts.clarifyBudgetTokens, tt.wantTokens)
+			}
+		})
+	}
+}

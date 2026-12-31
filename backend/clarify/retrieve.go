@@ -140,6 +140,11 @@ func (e *Engine) Gather(ctx context.Context, question string, cited []report.Sou
 	for _, hit := range hits {
 		order = append(order, candidate{Hit: hit})
 	}
+	if e.ForceUnit == SelectionUnitSection {
+		for i := range order {
+			order[i].Body = ""
+		}
+	}
 	out.Passages, out.Selection = assembleBudgeted(ctx, e.Retriever, order, e.Budget, e.Log)
 	out.Selection.Scope = ScopeReport
 	out.Selection.ReportCited = len(cited)

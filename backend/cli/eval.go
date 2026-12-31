@@ -298,17 +298,19 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 // evalRetrievalDeps carries what a retrieval-only run needs, which is everything
 // except a model: no chain, no prompt and no judge.
 type evalRetrievalDeps struct {
-	set        evals.Set
-	setPath    string
-	outDir     string
-	cfg        config.Config
-	st         *store.Store
-	retriever  search.Retriever
-	log        *slog.Logger
-	stdout     io.Writer
-	stderr     io.Writer
-	prices     *model.PriceTable
-	apiOptions evalAPIOptions
+	set                 evals.Set
+	setPath             string
+	outDir              string
+	cfg                 config.Config
+	st                  *store.Store
+	retriever           search.Retriever
+	log                 *slog.Logger
+	stdout              io.Writer
+	stderr              io.Writer
+	prices              *model.PriceTable
+	apiOptions          evalAPIOptions
+	clarifyUnit         clarify.SelectionUnit
+	clarifyBudgetTokens int
 }
 
 func (d evalRetrievalDeps) priceTable() model.PriceTable {
@@ -842,6 +844,10 @@ func runClarificationBaseline(
 		Tokens:      d.cfg.ChatContextBudgetTokens,
 		MinPassages: d.cfg.ChatMinPassages,
 	}
+	if d.clarifyBudgetTokens > 0 {
+		engine.Budget.Tokens = d.clarifyBudgetTokens
+	}
+	engine.ForceUnit = d.clarifyUnit
 	if d.st != nil {
 		engine.ChunkTexts = d.st.ChunkTextsByID
 	}

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/commoddity/tributary/backend/clarify"
 	"github.com/commoddity/tributary/backend/config"
 	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/evals"
@@ -29,6 +30,9 @@ It is never invoked by tests, lint or CI.
   --max-cost USD    stop before exceeding this spend (required, must be positive)
   --baselines LIST  comma-separated baselines to run (default research)
   --judge-role R    model role used for judging (chat or utility, default utility)
+  --clarify-unit U  clarification arm: chunk (default) supplies each cited chunk's body,
+                    section expands its parent section instead
+  --clarify-budget-tokens N  clarification passage budget; 0 uses chat.context_budget_tokens
   --dry-run         print the plan and exit without calling a model
   --api-url URL     drive research jobs through a live API server (profiling)
   --api-client-id   client id for API-mode eval (default identity.eval_client_id)
@@ -36,14 +40,16 @@ It is never invoked by tests, lint or CI.
 `
 
 type regressionArgs struct {
-	configPath string
-	setPath    string
-	outDir     string
-	maxCost    float64
-	baselines  []evals.Baseline
-	judgeRole  string
-	dryRun     bool
-	apiOptions evalAPIOptions
+	configPath          string
+	setPath             string
+	outDir              string
+	maxCost             float64
+	baselines           []evals.Baseline
+	judgeRole           string
+	dryRun              bool
+	apiOptions          evalAPIOptions
+	clarifyUnit         string
+	clarifyBudgetTokens int
 }
 
 func parseRegressionFlags(args []string) (regressionArgs, int) {
@@ -56,6 +62,8 @@ func parseRegressionFlags(args []string) (regressionArgs, int) {
 	baselines := fs.String("baselines", string(evals.BaselineResearch), "baselines to run")
 	judgeRole := fs.String("judge-role", string(model.RoleUtility), "model role used for judging")
 	dryRun := fs.Bool("dry-run", false, "print the plan and exit without calling a model")
+	clarifyUnit := fs.String("clarify-unit", string(clarify.SelectionUnitChunk), "clarification unit: chunk or section")
+	clarifyBudgetTokens := fs.Int("clarify-budget-tokens", 0, "clarification budget tokens; 0 uses the config")
 	apiURL := fs.String("api-url", "", "live API base URL for API-mode eval (profiling)")
 	apiClientID := fs.String("api-client-id", "", "client id for API-mode eval")
 	apiClientSecret := fs.String("api-client-secret", "", "client secret for API-mode eval")
@@ -72,13 +80,22 @@ func parseRegressionFlags(args []string) (regressionArgs, int) {
 	if err != nil {
 		return regressionArgs{}, 2
 	}
+	unit := clarify.SelectionUnit(strings.TrimSpace(*clarifyUnit))
+	if unit != clarify.SelectionUnitChunk && unit != clarify.SelectionUnitSection {
+		return regressionArgs{}, 2
+	}
+	if *clarifyBudgetTokens < 0 {
+		return regressionArgs{}, 2
+	}
 	if len(list) == 0 {
 		list = []evals.Baseline{evals.BaselineResearch}
 	}
 	return regressionArgs{
 		configPath: *configFlag, setPath: *setPath, outDir: *outDir, maxCost: *maxCost,
 		baselines: list, judgeRole: *judgeRole, dryRun: *dryRun,
-		apiOptions: evalAPIOptions{URL: *apiURL, ClientID: *apiClientID, ClientSecret: *apiClientSecret},
+		apiOptions:          evalAPIOptions{URL: *apiURL, ClientID: *apiClientID, ClientSecret: *apiClientSecret},
+		clarifyUnit:         *clarifyUnit,
+		clarifyBudgetTokens: *clarifyBudgetTokens,
 	}, 0
 }
 
@@ -156,7 +173,9 @@ func runRegressionPass(ctx context.Context, opts regressionArgs, set evals.Set, 
 	d := evalRetrievalDeps{
 		set: set, setPath: opts.setPath, outDir: opts.outDir, cfg: cfg, st: st,
 		retriever: retriever, log: log, stdout: stdout, stderr: stderr,
-		apiOptions: opts.apiOptions,
+		apiOptions:          opts.apiOptions,
+		clarifyUnit:         clarify.SelectionUnit(opts.clarifyUnit),
+		clarifyBudgetTokens: opts.clarifyBudgetTokens,
 	}
 	cmp, err := evalBaselines(ctx, d, opts.baselines, opts.maxCost)
 	if err != nil {
