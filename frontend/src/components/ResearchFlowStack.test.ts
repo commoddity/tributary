@@ -236,7 +236,7 @@ describe('ResearchFlowStack', () => {
     wrapper.unmount()
   })
 
-  it('collapses the plan into a green row once reading starts', async () => {
+  it('shares the collapsible green plan card once reading starts', async () => {
     const wrapper = mount(ResearchFlowStack, {
       props: {
         state: 'harvesting',
@@ -246,51 +246,26 @@ describe('ResearchFlowStack', () => {
         facts: { sub_question_index: 1 },
       },
     })
-    const planRow = wrapper.get('[data-testid="research-flow-collapsed-plan"]')
-    expect(planRow.text()).toContain('Research plan exploring changed? — 2 questions')
-    expect(planRow.classes().some((name) => name.includes('emerald'))).toBe(true)
-    expect(planRow.classes().some((name) => name.includes('blue'))).toBe(false)
-    expect(planRow.get('[data-testid="research-flow-plan-icon"]').classes()).toContain('bg-emerald-600')
-    expect(planRow.find('[data-testid="research-flow-plan-chevron"]').exists()).toBe(true)
-    expect(planRow.get('[data-testid="research-flow-plan-chevron"]').classes()).toContain('size-4')
-    expect(wrapper.find('[data-testid="research-flow-plan-detail"]').exists()).toBe(false)
-    await planRow.trigger('click')
-    expect(planRow.attributes('aria-expanded')).toBe('true')
-    const detail = wrapper.get('[data-testid="research-flow-plan-detail"]')
-    expect(detail.get('[data-testid="research-plan-questions"]').text()).toContain('A?')
-    expect(detail.get('[data-testid="research-plan-questions"]').text()).toContain('B?')
-    expect(detail.find('[data-testid="research-plan-card-remove-work"]').exists()).toBe(false)
-    await planRow.trigger('click')
-    expect(wrapper.find('[data-testid="research-flow-plan-detail"]').exists()).toBe(false)
+    const planCard = wrapper.get('[data-testid="research-plan"]')
+    const trigger = planCard.get('[data-testid="research-plan-fold-trigger"]')
+    expect(trigger.attributes('aria-expanded')).toBe('false')
+    expect(trigger.classes().some((name) => name.includes('emerald'))).toBe(true)
+    expect(planCard.get('[data-testid="research-plan-fold-check"]').classes()).toContain('bg-emerald-600')
+    expect(planCard.get('[data-testid="research-plan-fold-chevron"]').exists()).toBe(true)
+    expect(planCard.get('[data-testid="research-plan-fold"]').classes()).not.toContain('is-open')
+    expect(wrapper.find('[data-testid="research-flow-collapsed-plan"]').exists()).toBe(false)
+    await trigger.trigger('click')
+    expect(trigger.attributes('aria-expanded')).toBe('true')
+    const body = planCard.get('[data-testid="research-plan-fold-body"]')
+    expect(body.get('[data-testid="research-plan-questions"]').text()).toContain('A?')
+    expect(body.get('[data-testid="research-plan-questions"]').text()).toContain('B?')
+    expect(body.find('[data-testid="research-plan-card-remove-work"]').exists()).toBe(false)
+    await trigger.trigger('click')
+    expect(trigger.attributes('aria-expanded')).toBe('false')
     wrapper.unmount()
   })
 
-  it('keeps the plan detail mounted and toggles the accordion height', async () => {
-    const wrapper = mount(ResearchFlowStack, {
-      props: {
-        state: 'harvesting',
-        total: 2,
-        questions: ['A?', 'B?'],
-        plan: { question: 'What changed?', sub_questions: [{ id: 'sq1', text: 'A?' }, { id: 'sq2', text: 'B?' }] } as never,
-        facts: { sub_question_index: 1 },
-      },
-    })
-    const panel = wrapper.get('#research-flow-plan-detail')
-    expect(panel.classes()).toContain('plan-accordion')
-    expect(panel.classes()).not.toContain('is-open')
-    expect(panel.attributes('style')).toBeUndefined()
-    expect(panel.attributes('inert')).toBeDefined()
-    await wrapper.get('[data-testid="research-flow-collapsed-plan"]').trigger('click')
-    expect(wrapper.get('#research-flow-plan-detail').classes()).toContain('is-open')
-    expect(wrapper.get('#research-flow-plan-detail').attributes('inert')).toBeUndefined()
-    expect(wrapper.emitted('plan-toggle')).toEqual([[true]])
-    await wrapper.get('[data-testid="research-flow-collapsed-plan"]').trigger('click')
-    expect(wrapper.get('#research-flow-plan-detail').classes()).not.toContain('is-open')
-    expect(wrapper.emitted('plan-toggle')).toEqual([[true], [false]])
-    wrapper.unmount()
-  })
-
-  it('remembers whether the completed plan row was left expanded on a new question', async () => {
+  it('keeps the shared plan card closed on every mount instead of restoring localStorage', async () => {
     const props = {
       state: 'harvesting',
       total: 2,
@@ -298,16 +273,18 @@ describe('ResearchFlowStack', () => {
       plan: { question: 'What changed?', sub_questions: [{ id: 'sq1', text: 'A?' }, { id: 'sq2', text: 'B?' }] } as never,
       facts: { sub_question_index: 1 },
     }
+    localStorage.setItem('ui.plan.row_open', 'true')
+    localStorage.setItem('ui.plan.finished_open', 'true')
     const first = mount(ResearchFlowStack, { props })
-    await first.get('[data-testid="research-flow-collapsed-plan"]').trigger('click')
+    expect(first.get('[data-testid="research-plan-fold-trigger"]').attributes('aria-expanded')).toBe('false')
+    await first.get('[data-testid="research-plan-fold-trigger"]').trigger('click')
+    expect(first.emitted('plan-toggle')).toEqual([[true]])
     expect(localStorage.getItem('ui.plan.row_open')).toBe('true')
     first.unmount()
 
     const second = mount(ResearchFlowStack, { props })
-    expect(second.get('[data-testid="research-flow-collapsed-plan"]').attributes('aria-expanded')).toBe('true')
-    expect(second.get('#research-flow-plan-detail').classes()).toContain('is-open')
-    await second.get('[data-testid="research-flow-collapsed-plan"]').trigger('click')
-    expect(localStorage.getItem('ui.plan.row_open')).toBe('false')
+    expect(second.get('[data-testid="research-plan-fold-trigger"]').attributes('aria-expanded')).toBe('false')
+    expect(localStorage.getItem('ui.plan.finished_open')).toBe('true')
     second.unmount()
   })
 
@@ -462,6 +439,10 @@ describe('ResearchFlowStack', () => {
       expect(wrapper.find('[data-testid="research-flow-collapsed-review"]').exists()).toBe(true)
       expect(wrapper.find('[data-testid="research-flow-review"]').exists()).toBe(false)
       expect(wrapper.emitted('collapse-start')?.length).toBeGreaterThanOrEqual(2)
+      expect(wrapper.emitted('phase-settled')).toBeUndefined()
+      vi.advanceTimersByTime(400)
+      await wrapper.vm.$nextTick()
+      expect(wrapper.find('[data-testid="research-flow-collapsed-review"]').exists()).toBe(false)
       expect(wrapper.emitted('phase-settled')).toHaveLength(1)
       wrapper.unmount()
     },
@@ -523,10 +504,45 @@ describe('ResearchFlowStack', () => {
       await wrapper.vm.$nextTick()
       expect(wrapper.find('[data-testid="research-flow-collapsed-review"]').exists()).toBe(true)
       expect(wrapper.find('[data-testid="research-flow-review"]').exists()).toBe(false)
+      expect(wrapper.emitted('phase-settled')).toBeUndefined()
+      vi.advanceTimersByTime(400)
+      await wrapper.vm.$nextTick()
+      expect(wrapper.find('[data-testid="research-flow-collapsed-review"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="research-plan"]').exists()).toBe(methodShowsPlan(method))
       expect(wrapper.emitted('phase-settled')).toHaveLength(1)
       wrapper.unmount()
     },
   )
+
+  it('collapses an open plan card and drops the completed rows when a run finishes', async () => {
+    const wrapper = mount(ResearchFlowStack, {
+      props: {
+        state: 'reviewing',
+        total: 2,
+        questions: ['A?', 'B?'],
+        plan,
+        revision: 1,
+        facts: { text: 'Check citations.' },
+      },
+    })
+    const trigger = wrapper.get('[data-testid="research-plan-fold-trigger"]')
+    await trigger.trigger('click')
+    expect(trigger.attributes('aria-expanded')).toBe('true')
+    await wrapper.setProps({ state: 'done' })
+    await wrapper.vm.$nextTick()
+    vi.advanceTimersByTime(960 + 300)
+    await wrapper.vm.$nextTick()
+    expect(trigger.attributes('aria-expanded')).toBe('false')
+    vi.advanceTimersByTime(400)
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('[data-testid="research-flow-collapsed-sub-1"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="research-flow-collapsed-write"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="research-flow-collapsed-review"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="research-flow-review"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="research-plan"]').exists()).toBe(true)
+    expect(wrapper.emitted('phase-settled')).toHaveLength(1)
+    wrapper.unmount()
+  })
 
   it('does not reanimate earlier completed green rows when the next working panel appears', async () => {
     vi.useFakeTimers()
@@ -670,10 +686,10 @@ describe('ResearchFlowStack', () => {
         revision: 2,
       },
     })
-    const planRow = wrapper.get('[data-testid="research-flow-collapsed-plan"]')
-    expect(planRow.text()).toContain('Research plan for Houthi movement')
-    expect(planRow.text()).toContain('2 questions')
-    expect(planRow.text()).not.toContain('(Ansar Allah)')
+    const planCard = wrapper.get('[data-testid="research-plan"]')
+    const planTrigger = planCard.get('[data-testid="research-plan-fold-trigger"]')
+    expect(planTrigger.text()).toContain('Research Plan')
+    expect(planTrigger.text()).toContain('This plan is complete and can no longer be modified.')
     const writeOne = wrapper.get('[data-testid="research-flow-collapsed-write-1"]')
     expect(writeOne.text()).toContain('Draft report on 2 questions about Houthi movement')
     const reviewOne = wrapper.get('[data-testid="research-flow-collapsed-review-1"]')
@@ -683,7 +699,7 @@ describe('ResearchFlowStack', () => {
     wrapper.unmount()
   })
 
-  it.each(METHOD_ORDER)('draws a research plan row on a finished %s run only when the method has a plan', (method) => {
+  it.each(METHOD_ORDER)('draws a research plan card on a finished %s run only when the method has a plan', (method) => {
     const wrapper = mount(ResearchFlowStack, {
       props: {
         state: 'done',
@@ -698,11 +714,11 @@ describe('ResearchFlowStack', () => {
       },
     })
     if (methodShowsPlan(method)) {
-      expect(wrapper.find('[data-testid="research-flow-collapsed-plan"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="research-plan"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="research-plan-fold-trigger"]').exists()).toBe(true)
     } else {
-      expect(wrapper.find('[data-testid="research-flow-collapsed-plan"]').exists()).toBe(false)
       expect(wrapper.find('[data-testid="research-plan"]').exists()).toBe(false)
-      expect(wrapper.text()).not.toContain('Research plan')
+      expect(wrapper.text()).not.toContain('Research Plan')
       expect(wrapper.get('[data-testid="research-flow-collapsed-write"]').text()).toContain('1.')
       expect(wrapper.get('[data-testid="research-flow-collapsed-review"]').text()).toContain('2.')
     }
@@ -720,7 +736,7 @@ describe('ResearchFlowStack', () => {
         facts: { sub_question_index: 3 },
       },
     })
-    expect(wrapper.find('[data-testid="research-flow-collapsed-plan"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="research-plan"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="research-flow-collapsed-sub-1"]').exists()).toBe(true)
     expect(wrapper.get('[data-testid="research-flow-terminal-cancelled"]').text()).toContain('Research stopped.')
     await wrapper.setProps({ state: 'failed', facts: { text: 'The corpus could not be searched.' } })
@@ -1067,13 +1083,12 @@ describe('ResearchFlowStack', () => {
         revision: 2,
       },
     })
-    const planRow = wrapper.get('[data-testid="research-flow-collapsed-plan"]')
-    expect(planRow.classes()).toContain('research-flow-row-plan')
-    expect(planRow.classes().some((name) => name.includes('emerald'))).toBe(true)
-    expect(planRow.classes().some((name) => name.includes('blue'))).toBe(false)
-    expect(planRow.get('[data-testid="research-flow-plan-icon"]').classes()).toContain('bg-emerald-600')
-    expect(planRow.find('[data-testid="research-flow-plan-chevron"]').classes()).toContain('size-4')
-    expect(wrapper.get('[data-testid="research-flow-plan-number"]').text()).toBe('1.')
+    const planCard = wrapper.get('[data-testid="research-plan"]')
+    const planTrigger = planCard.get('[data-testid="research-plan-fold-trigger"]')
+    expect(planTrigger.classes().some((name) => name.includes('emerald'))).toBe(true)
+    expect(planTrigger.classes().some((name) => name.includes('blue'))).toBe(false)
+    expect(planCard.get('[data-testid="research-plan-fold-check"]').classes()).toContain('bg-emerald-600')
+    expect(planCard.find('[data-testid="research-plan-fold-chevron"]').exists()).toBe(true)
     const subOne = wrapper.get('[data-testid="research-flow-collapsed-sub-1"]')
     expect(subOne.classes()).toContain('research-flow-row-complete')
     expect(subOne.find('[data-testid="research-flow-plan-chevron"]').exists()).toBe(false)

@@ -7,7 +7,6 @@ import ResearchTerminalPanel from '@/components/ResearchTerminalPanel.vue'
 import ResearchPanelStatus from '@/components/ResearchPanelStatus.vue'
 import { methodShowsPlan } from '@/lib/method-label'
 import {
-  planRowTitle,
   researchLabel,
   reviewRowTitle,
   writingRowTitle,
@@ -81,7 +80,6 @@ const subQuestions = computed(() => {
 const subCount = computed(() => Math.max(0, props.total ?? subQuestions.value.length))
 const rev = computed(() => Math.max(props.revision ?? 1, 1))
 
-const planTitle = computed(() => planRowTitle(props.plan, subCount.value, props.question))
 const writingTitle = (round: number) => writingRowTitle(round, props.plan, subCount.value)
 const reviewTitle = (round: number) => reviewRowTitle(round, props.plan)
 
@@ -101,6 +99,7 @@ const subNodes = computed<FlowNode[]>(() => {
 const COLLAPSE_MS = 960
 const SETTLE_MS = 300
 const EXPAND_MS = 500
+const ROWS_COLLAPSE_MS = 400
 const DWELL_MS = 2500
 const CATCHUP_DWELL_FLOOR_MS = 10000
 const CATCHUP_DWELL_CEILING_MS = 20000
@@ -402,6 +401,58 @@ watch(
 const writeRevealed = ref(false)
 const reviewRevealed = ref(false)
 const planningHandoff = ref(false)
+const planCardRef = ref<{ collapseFold?: () => void } | null>(null)
+const rowsCollapsed = ref(false)
+const rowsDropped = ref(false)
+let rowsCollapseTimer: ReturnType<typeof setTimeout> | undefined
+
+function forwardPlanToggle(open: boolean): void {
+  emit('plan-toggle', open)
+}
+
+function clearRowsCollapse(): void {
+  if (rowsCollapseTimer !== undefined) clearTimeout(rowsCollapseTimer)
+  rowsCollapseTimer = undefined
+  rowsCollapsed.value = false
+  rowsDropped.value = false
+}
+
+function startRowsCollapse(): void {
+  if (props.state !== 'done' || rowsCollapsed.value) return
+  if (rowsCollapseTimer !== undefined) return
+  planCardRef.value?.collapseFold?.()
+  void nextTick().then(() => planCardRef.value?.collapseFold?.())
+  if (reducedMotion()) {
+    rowsCollapsed.value = true
+    rowsDropped.value = true
+    emit('phase-settled')
+    return
+  }
+  rowsCollapsed.value = true
+  rowsCollapseTimer = setTimeout(() => {
+    rowsCollapseTimer = undefined
+    rowsDropped.value = true
+    emit('phase-settled')
+  }, ROWS_COLLAPSE_MS)
+}
+
+watch(
+  () => props.state,
+  (state) => {
+    if (state === 'done') {
+      planCardRef.value?.collapseFold?.()
+      return
+    }
+    clearRowsCollapse()
+  },
+)
+
+watch(
+  () => props.reportFinishing,
+  (finishing) => {
+    if (props.state === 'done' && !finishing) startRowsCollapse()
+  },
+)
 
 function collapseWritePanel(afterExpand: () => void): void {
   clearMorphTimers()
@@ -443,6 +494,10 @@ function collapseReviewPanel(): void {
     writeRevealed.value = true
     reviewRevealed.value = true
     phase.value.mode = 'settled'
+    if (props.state === 'done') {
+      startRowsCollapse()
+      return
+    }
     emit('phase-settled')
     return
   }
@@ -461,6 +516,10 @@ function collapseReviewPanel(): void {
       phase.value.morph = 'none'
       phase.value.morphKind = 'none'
       phase.value.mode = 'settled'
+      if (props.state === 'done') {
+        startRowsCollapse()
+        return
+      }
       emit('phase-settled')
     })
   })
@@ -476,6 +535,7 @@ watch(
       if (state === 'done') {
         writeRevealed.value = true
         if (rev.value === 1) reviewRevealed.value = true
+        if (!props.reportFinishing) startRowsCollapse()
       }
       return
     }
@@ -556,32 +616,6 @@ const planCompleted = computed(
 const showsPlanRow = computed(() => methodShowsPlan(props.method || props.plan?.method))
 const planSlots = computed(() => (showsPlanRow.value ? 1 : 0))
 
-const PLAN_ROW_OPEN_KEY = 'ui.plan.row_open'
-
-function readPlanRowOpen(): boolean {
-  try {
-    return localStorage.getItem(PLAN_ROW_OPEN_KEY) === 'true'
-  } catch {
-    return false
-  }
-}
-
-const planExpanded = ref(readPlanRowOpen())
-
-watch(planExpanded, (value) => {
-  try {
-    localStorage.setItem(PLAN_ROW_OPEN_KEY, String(value))
-  } catch {
-    return
-  }
-})
-
-function togglePlan(): void {
-  const next = !planExpanded.value
-  emit('plan-toggle', next)
-  planExpanded.value = next
-}
-
 // Completed sub-questions render above the active panel. While the active panel is
 // collapsing into its completed green row, the active panel itself owns that row
 // (rendered as an in-place overlay) so there is no pop-in.
@@ -655,6 +689,11 @@ function rowClass(key: string): string {
   void openingRowTick.value
   return openingRowKeys.has(key) ? 'grid row-collapse row-open' : 'grid row-collapse row-open flow-row-settled'
 }
+
+const rowsWrapClass = computed(() => {
+  if (rowsDropped.value) return 'rows-dropped'
+  return rowsCollapsed.value ? 'rows-collapsing' : ''
+})
 
 const subRowNumber = (index: number): number => planSlots.value + 1 + index
 
@@ -1169,62 +1208,27 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="flex flex-col gap-2" data-testid="research-flow-stack">
-    <div v-if="planCompleted && showsPlanRow" class="flex flex-col gap-2">
-      <button
-        type="button"
-        class="research-flow-row research-flow-row-plan border-emerald-300/70 bg-emerald-50/50 dark:border-emerald-700/60 dark:bg-emerald-950/30 flex items-start gap-2 rounded-md border px-2.5 py-1.5 text-left text-xs"
-        :aria-expanded="planExpanded"
-        aria-controls="research-flow-plan-detail"
-        data-testid="research-flow-collapsed-plan"
-        @click="togglePlan"
-      >
-        <span
-          class="flex size-4 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-emerald-50"
-          aria-hidden="true"
-          data-testid="research-flow-plan-icon"
-        >
-          <CheckIcon class="size-3" aria-hidden="true" />
-        </span>
-        <span class="min-w-0 flex-1 leading-snug break-words" data-testid="research-flow-plan-title">
-          <span class="text-muted-foreground mr-1.5 tabular-nums" data-testid="research-flow-plan-number">1.</span>{{ planTitle }}
-        </span>
-        <ChevronDownIcon
-          aria-hidden="true"
-          class="size-4 shrink-0 text-emerald-800 transition-transform duration-200 dark:text-emerald-200"
-          :class="planExpanded ? 'rotate-180' : ''"
-          data-testid="research-flow-plan-chevron"
-        />
-      </button>
-      <div
-        id="research-flow-plan-detail"
-        class="plan-accordion"
-        :class="planExpanded ? 'is-open' : ''"
-        :inert="planExpanded ? undefined : true"
-      >
-        <div ref="planBody" class="plan-accordion-inner">
-          <div
-            class="border-border bg-card/40 mt-2 rounded-md border p-3"
-            :data-testid="planExpanded ? 'research-flow-plan-detail' : undefined"
-          >
-            <ResearchPlanCard
-              v-bind="planCardProps"
-              spent
-              locked
-              :editable="false"
-              :reveal="false"
-              @add-work="() => {}"
-              @update:focus-only="() => {}"
-              @remove-work="() => {}"
-              @exclude-work="() => {}"
-              @browse-works="() => {}"
-              @reveal-tick="() => {}"
-              @reveal-done="() => {}"
-            />
-          </div>
-        </div>
-      </div>
-    </div>
+    <ResearchPlanCard
+      v-if="planCompleted && showsPlanRow"
+      ref="planCardRef"
+      v-bind="planCardProps"
+      spent
+      locked
+      :editable="false"
+      :reveal="false"
+      :collapsible="true"
+      @add-work="() => {}"
+      @update:focus-only="() => {}"
+      @remove-work="() => {}"
+      @exclude-work="() => {}"
+      @browse-works="() => {}"
+      @reveal-tick="() => {}"
+      @reveal-done="() => {}"
+      @fold-toggle="forwardPlanToggle"
+    />
 
+    <div v-if="!rowsDropped" class="rows-wrap grid" :class="rowsWrapClass">
+      <div class="flex min-h-0 flex-col gap-2 overflow-hidden">
     <div
       v-for="(node, index) in subNodes.slice(0, settledSubCount)"
       :key="node.key"
@@ -1298,8 +1302,11 @@ onBeforeUnmount(() => {
         <span class="text-muted-foreground mr-1.5 tabular-nums">{{ currentReviewNumber }}.</span>{{ reviewTitle(rev) }}
       </span>
     </div>
+    </div>
+    </div>
 
     <div
+      v-if="!(rowsDropped && state === 'done')"
       class="phase-wrap grid"
       :class="phaseWrapState"
     >
@@ -1898,6 +1905,30 @@ onBeforeUnmount(() => {
   to {
     grid-template-rows: 1fr;
     opacity: 1;
+  }
+}
+
+.rows-wrap {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows 400ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 320ms ease-out;
+}
+
+.rows-wrap.rows-collapsing {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+.rows-wrap.rows-dropped {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rows-wrap {
+    transition: none;
   }
 }
 

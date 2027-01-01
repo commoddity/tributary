@@ -103,6 +103,7 @@ const emit = defineEmits<{
   'reveal-tick': []
   'reveal-done': []
   'reveal-progress': [value: number]
+  'fold-toggle': [open: boolean]
 }>()
 
 const PLAN_INTRO =
@@ -150,29 +151,20 @@ watch(guideOpen, (value) => {
   }
 })
 
-const FOLD_OPEN_KEY = 'ui.plan.finished_open'
-
-function readFinishedOpen(): boolean {
-  try {
-    return localStorage.getItem(FOLD_OPEN_KEY) === 'true'
-  } catch {
-    return false
-  }
-}
-
-const foldOpen = ref(readFinishedOpen())
-
-watch(foldOpen, (value) => {
-  try {
-    localStorage.setItem(FOLD_OPEN_KEY, String(value))
-  } catch {
-    return
-  }
-})
+const foldOpen = ref(false)
 
 function toggleFold() {
   foldOpen.value = !foldOpen.value
+  emit('fold-toggle', foldOpen.value)
 }
+
+function collapseFold() {
+  if (!foldOpen.value) return
+  foldOpen.value = false
+  emit('fold-toggle', false)
+}
+
+defineExpose({ collapseFold })
 
 const lock = computed(() => props.spent === true || props.failed === true || props.locked === true)
 const canModify = computed(() => props.editable === true && !lock.value)

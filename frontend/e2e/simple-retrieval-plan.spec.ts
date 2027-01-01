@@ -408,6 +408,8 @@ test('a finishing simple-retrieval planning panel collapses into the write and r
   await expect(page.getByTestId('research-flow-collapsed-review')).toBeVisible({ timeout: 10_000 })
   await expect(page.getByTestId('research-report')).toBeVisible({ timeout: 15_000 })
   await expect(page.getByTestId('research-flow-collapsed-plan')).toHaveCount(0)
+  await expect(page.getByTestId('research-flow-collapsed-write')).toHaveCount(0)
+  await expect(page.getByTestId('research-flow-collapsed-review')).toHaveCount(0)
   const flow = page.getByTestId('research-flow-area')
   const report = page.getByTestId('research-report')
   const flowBox = await flow.boundingBox()
