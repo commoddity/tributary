@@ -1,7 +1,10 @@
 // Quote comparison, for checking that a model's quotation of a source is real.
 package reading
 
-import "strings"
+import (
+	"strings"
+	"unicode/utf8"
+)
 
 func NormalizeQuote(s string) string {
 	s = strings.TrimSpace(s)
@@ -17,6 +20,20 @@ func NormalizeQuote(s string) string {
 	s = strings.ToLower(s)
 	s = foldLineBreakHyphens(s)
 	return strings.Join(strings.Fields(s), " ")
+}
+
+// QuoteSpan finds quote inside text and returns its rune offsets.
+func QuoteSpan(text, quote string) (int, int, bool) {
+	q := strings.TrimSpace(quote)
+	if text == "" || q == "" {
+		return 0, 0, false
+	}
+	if idx := strings.Index(text, q); idx >= 0 {
+		start := utf8.RuneCountInString(text[:idx])
+		end := start + utf8.RuneCountInString(q)
+		return start, end, true
+	}
+	return 0, 0, false
 }
 
 // QuoteAppears reports whether a quotation genuinely appears in a passage.

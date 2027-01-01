@@ -18,6 +18,7 @@ import (
 	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/model"
 	"github.com/commoddity/tributary/backend/prompts"
+	"github.com/commoddity/tributary/backend/reading"
 	"github.com/commoddity/tributary/backend/report"
 	"github.com/commoddity/tributary/backend/skills"
 )
@@ -820,6 +821,15 @@ func alignSourcesToWriter(ctx context.Context, sources map[int64]report.Source, 
 			continue
 		}
 		src.Quote = text
+		if src.Locator.StartChar != nil {
+			if start, end, ok := reading.QuoteSpan(text, src.Quote); ok {
+				base := *src.Locator.StartChar
+				s := base + start
+				e := base + end
+				src.Locator.StartChar = &s
+				src.Locator.EndChar = &e
+			}
+		}
 		sources[id] = src
 	}
 }

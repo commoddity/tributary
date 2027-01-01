@@ -14,7 +14,7 @@ import {
   citationDetails,
   downloadActionLabel,
 } from '@/lib/citation-display'
-import { locate } from '@/lib/excerpt'
+import { resolveHighlight } from '@/lib/highlight-span'
 import { splitParagraphsWithHighlight, utf16OffsetToRuneIndex, type ParagraphParts } from '@/lib/highlight'
 import { measureCitationPlacement } from '@/lib/panel-placement'
 
@@ -51,6 +51,7 @@ function onToggleFavourite() {
 }
 
 const contextText = ref('')
+const contextOffset = ref(0)
 const contextParagraphStarts = ref<number[] | undefined>(undefined)
 const contextLoaded = ref(false)
 
@@ -58,10 +59,14 @@ watch(
   () => [props.citation.document_id, props.citation.chunk_id, props.citation.locator] as const,
   () => {
     contextText.value = ''
+    contextOffset.value = 0
     contextParagraphStarts.value = undefined
     contextLoaded.value = false
   },
 )
+
+const CONTEXT_PAD_BEFORE = 1200
+const CONTEXT_MAX_CHARS = 20_000
 
 async function loadContext() {
   const id = props.citation.document_id
@@ -70,19 +75,19 @@ async function loadContext() {
   if (!id) return
   try {
     const locator = props.citation.locator
+    const charStart = locator?.char_start
+    const offset = charStart !== undefined ? Math.max(0, charStart - CONTEXT_PAD_BEFORE) : undefined
     const page = await getDocumentContent(id, {
       section: locator?.section_path?.length ? locator.section_path : undefined,
-      offset: locator?.char_start,
-      maxChars: 4000,
+      offset,
+      maxChars: CONTEXT_MAX_CHARS,
     })
-    contextText.value = page.text.trim()
-    const leading = page.text.slice(0, page.text.length - page.text.trimStart().length)
-    const shiftRunes = Array.from(leading).length
+    contextText.value = page.text
+    contextOffset.value = page.offset
     contextParagraphStarts.value = page.paragraph_starts
-      ?.map((n) => n - shiftRunes)
-      .filter((n) => n >= 0)
   } catch {
     contextText.value = ''
+    contextOffset.value = 0
     contextParagraphStarts.value = undefined
   }
 }
@@ -90,7 +95,14 @@ async function loadContext() {
 const excerptParagraphs = computed<ParagraphParts[] | null>(() => {
   if (contextText.value === '') return null
   const text = contextText.value
-  const span = locate(text, details.value.quote)
+  const locator = props.citation.locator
+  const span = resolveHighlight({
+    text,
+    offset: contextOffset.value,
+    quote: details.value.quote,
+    charStart: locator?.char_start,
+    charEnd: locator?.char_end,
+  })
   if (span === null) {
     return splitParagraphsWithHighlight(text, contextParagraphStarts.value, undefined, undefined, true)
   }

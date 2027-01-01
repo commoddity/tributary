@@ -10,7 +10,7 @@ import ItemHeader from '@/components/ItemHeader.vue'
 import YouTubePlayer from '@/components/YouTubePlayer.vue'
 import { APIError, getDocument, getDocumentContent, type ContentPage, type DocumentMeta } from '@/lib/api'
 import { citationDetails, downloadActionLabel, formatAuthors, formatDate } from '@/lib/citation-display'
-import { locate } from '@/lib/excerpt'
+import { resolveHighlight } from '@/lib/highlight-span'
 import { splitParagraphs, splitParagraphsWithHighlight, type ParagraphParts } from '@/lib/highlight'
 import { citationPresentation } from '@/lib/links'
 import { startSecondsFromDeepLink, youtubeVideoId } from '@/lib/youtube'
@@ -72,15 +72,13 @@ const quoteSpan = computed(() => {
   if (!page.value) return null
   const quote = (props.quote ?? '').trim()
   if (quote === '') return null
-  const text = page.value.text
-  const base = page.value.offset
-  if (hasCitationHighlight.value) {
-    const from = relative(props.charStart, base) ?? 0
-    const to = relative(props.charEnd, base) ?? text.length
-    const span = locate(text.slice(from, to), quote)
-    if (span !== null) return { start: from + span.start, end: from + span.end }
-  }
-  return locate(text, quote)
+  return resolveHighlight({
+    text: page.value.text,
+    offset: page.value.offset,
+    quote,
+    charStart: props.charStart,
+    charEnd: props.charEnd,
+  })
 })
 
 const parts = computed<ParagraphParts[] | null>(() => {
