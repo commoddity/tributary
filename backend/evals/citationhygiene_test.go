@@ -41,3 +41,38 @@ func TestApplyCitationHygiene_keepsCitedAnswer(t *testing.T) {
 		}
 	}
 }
+
+func TestApplyCitationHygiene_failsReusedCitationAcrossDistinctClaims(t *testing.T) {
+	j := hygieneJudgement()
+	evals.ApplyCitationHygiene(&j, "The river rises in spring [1]. The river falls in autumn [1].")
+	got := map[evals.Dimension]evals.Verdict{}
+	for _, v := range j.Verdicts {
+		got[v.Dimension] = v
+	}
+	if got[evals.DimCitationPrecision].Pass {
+		t.Fatal("citation_precision passed when one citation was reused across distinct claims")
+	}
+	if !got[evals.DimFaithfulness].Pass {
+		t.Fatal("faithfulness was downgraded for citation reuse alone")
+	}
+}
+
+func TestApplyCitationHygiene_keepsOneClaimCitedTwice(t *testing.T) {
+	j := hygieneJudgement()
+	evals.ApplyCitationHygiene(&j, "The river rises in spring [1][1].")
+	for _, v := range j.Verdicts {
+		if !v.Pass {
+			t.Fatalf("%s was downgraded for a repeated marker on one claim", v.Dimension)
+		}
+	}
+}
+
+func TestApplyCitationHygiene_keepsTwoCitationsOnTwoClaims(t *testing.T) {
+	j := hygieneJudgement()
+	evals.ApplyCitationHygiene(&j, "The river rises in spring [1]. The river falls in autumn [2].")
+	for _, v := range j.Verdicts {
+		if !v.Pass {
+			t.Fatalf("%s was downgraded for distinct citations", v.Dimension)
+		}
+	}
+}

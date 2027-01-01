@@ -211,6 +211,7 @@ type WriteDeps struct {
 	Scope      *SubQuestionScope
 	// PassageText resolves a cited chunk to the text the writer should read.
 	PassageText        func(ctx context.Context, chunkID int64) (string, bool)
+	PassageLocator     func(ctx context.Context, chunkID int64) (reading.Locator, bool)
 	OnEvidence         func(EvidenceSizes)
 	WriterNoThinking   bool
 	ReviewerNoThinking bool
@@ -821,13 +822,14 @@ func alignSourcesToWriter(ctx context.Context, sources map[int64]report.Source, 
 			continue
 		}
 		src.Quote = text
-		if src.Locator.StartChar != nil {
-			if start, end, ok := reading.QuoteSpan(text, src.Quote); ok {
-				base := *src.Locator.StartChar
-				s := base + start
-				e := base + end
-				src.Locator.StartChar = &s
-				src.Locator.EndChar = &e
+		if d.PassageLocator != nil {
+			if loc, ok := d.PassageLocator(ctx, id); ok && loc.StartChar != nil {
+				l := loc
+				l.DocumentID = src.Locator.DocumentID
+				if len(l.SectionPath) == 0 {
+					l.SectionPath = src.Locator.SectionPath
+				}
+				src.Locator = l
 			}
 		}
 		sources[id] = src
@@ -837,15 +839,28 @@ func alignSourcesToWriter(ctx context.Context, sources map[int64]report.Source, 
 // citer assigns dense footnote numbers in the order the reader meets them.
 type citer struct {
 	rows    map[int64]report.Source
-	order   []int64
-	numbers map[int64]int
+	order   []spanKey
+	numbers map[spanKey]int
+	spans   map[spanKey]report.Source
 	alias   map[int64]int64
+}
+
+type spanKey struct {
+	chunkID int64
+	quote   string
+}
+
+type citationRef struct {
+	id    int64
+	quote string
+	claim string
 }
 
 func newCiter(rows map[int64]report.Source) *citer {
 	c := &citer{
 		rows:    rows,
-		numbers: make(map[int64]int, len(rows)),
+		numbers: make(map[spanKey]int, len(rows)),
+		spans:   make(map[spanKey]report.Source, len(rows)),
 		alias:   make(map[int64]int64),
 	}
 	seen := make(map[string]int64, len(rows))
@@ -868,29 +883,61 @@ func newCiter(rows map[int64]report.Source) *citer {
 	return c
 }
 
-// number returns the footnote number for a chunk, allocating the next one on
-// first use. False means the id is not in this job's evidence.
-func (c *citer) number(id int64) (int, bool) {
+// numberRef returns the footnote number for a citation, allocating the next one
+// on first use. False means the id is not in this job's evidence.
+func (c *citer) numberRef(ref citationRef) (int, bool) {
+	id := ref.id
 	if keep, ok := c.alias[id]; ok {
 		id = keep
 	}
-	if _, ok := c.rows[id]; !ok {
+	base, ok := c.rows[id]
+	if !ok {
 		return 0, false
 	}
-	if n, ok := c.numbers[id]; ok {
+	key, span := c.resolveSpan(id, base, ref)
+	if n, seen := c.numbers[key]; seen {
 		return n, true
 	}
-	c.order = append(c.order, id)
+	c.order = append(c.order, key)
 	n := len(c.order)
-	c.numbers[id] = n
+	c.numbers[key] = n
+	c.spans[key] = span
 	return n, true
+}
+
+func (c *citer) resolveSpan(id int64, base report.Source, ref citationRef) (spanKey, report.Source) {
+	quote := strings.TrimSpace(ref.quote)
+	if quote == "" {
+		return spanKey{chunkID: id}, base
+	}
+	start, end, ok := reading.QuoteSpan(base.Quote, quote)
+	if !ok {
+		return spanKey{chunkID: id}, base
+	}
+	norm := reading.NormalizeQuote(quote)
+	if norm == "" {
+		return spanKey{chunkID: id}, base
+	}
+	key := spanKey{chunkID: id, quote: norm}
+	span := base
+	span.Quote = quote
+	if base.Locator.StartChar != nil {
+		s := *base.Locator.StartChar + start
+		e := *base.Locator.StartChar + end
+		span.Locator.StartChar = &s
+		span.Locator.EndChar = &e
+	}
+	if claim := strings.TrimSpace(ref.claim); claim != "" {
+		span.Claim = claim
+	}
+	return key, span
 }
 
 // sources is the sources list, in citation order, with number N at index N-1.
 func (c *citer) sources() []report.Source {
 	out := make([]report.Source, 0, len(c.order))
-	for _, id := range c.order {
-		out = append(out, c.rows[id])
+	for _, key := range c.order {
+		out = append(out, c.spans[key])
 	}
 	return out
 }
@@ -1052,7 +1099,7 @@ func (c *citer) numberIDs(ids []int64) []int {
 	out := make([]int, 0, len(ids))
 	seen := make(map[int]bool, len(ids))
 	for _, id := range ids {
-		n, ok := c.number(id)
+		n, ok := c.numberRef(citationRef{id: id})
 		if !ok || seen[n] {
 			continue
 		}
@@ -1126,7 +1173,7 @@ func placeMarkers(text string, fallback []int64, c *citer) (string, bool, bool) 
 	}
 	applied := make([]int, 0, len(fallback))
 	for _, id := range fallback {
-		if n, ok := c.number(id); ok {
+		if n, ok := c.numberRef(citationRef{id: id}); ok {
 			applied = append(applied, n)
 		}
 	}
@@ -1160,6 +1207,8 @@ func appendAfterLastSentence(text, marks string) string {
 
 var markerPattern = regexp.MustCompile(`\[(\d{1,9})\]`)
 
+var spanMarkerPattern = regexp.MustCompile(`\[(\d{1,9})(?::("(?:[^"\\]|\\.)*"))?\]`)
+
 // markerIDs lists the bracketed numbers in a paragraph, in order of appearance.
 func markerIDs(text string) []int64 {
 	matches := markerPattern.FindAllStringSubmatch(text, -1)
@@ -1178,18 +1227,67 @@ func rewriteIDs(text string, c *citer) string {
 	if strings.TrimSpace(text) == "" {
 		return text
 	}
-	out := markerPattern.ReplaceAllStringFunc(text, func(match string) string {
-		id, err := strconv.ParseInt(match[1:len(match)-1], 10, 64)
-		if err != nil {
-			return ""
+	matches := spanMarkerPattern.FindAllStringSubmatchIndex(text, -1)
+	if len(matches) == 0 {
+		return text
+	}
+	var b strings.Builder
+	b.Grow(len(text))
+	last := 0
+	for _, loc := range matches {
+		b.WriteString(text[last:loc[0]])
+		ref, ok := parseCitationMarker(text[loc[0]:loc[1]])
+		if ok {
+			ref.claim = markerClaim(text, loc[0])
+			if n, has := c.numberRef(ref); has {
+				fmt.Fprintf(&b, "[%d]", n)
+			}
 		}
-		n, ok := c.number(id)
-		if !ok {
-			return ""
+		last = loc[1]
+	}
+	b.WriteString(text[last:])
+	return collapseSameMarkers(b.String())
+}
+
+func parseCitationMarker(match string) (citationRef, bool) {
+	groups := spanMarkerPattern.FindStringSubmatch(match)
+	if groups == nil {
+		return citationRef{}, false
+	}
+	id, err := strconv.ParseInt(groups[1], 10, 64)
+	if err != nil {
+		return citationRef{}, false
+	}
+	ref := citationRef{id: id}
+	if groups[2] != "" {
+		if quoted, uerr := strconv.Unquote(groups[2]); uerr == nil {
+			ref.quote = quoted
+		} else {
+			ref.quote = strings.Trim(groups[2], `"`)
 		}
-		return fmt.Sprintf("[%d]", n)
-	})
-	return collapseSameMarkers(out)
+	}
+	return ref, true
+}
+
+func markerClaim(text string, matchStart int) string {
+	if matchStart <= 0 || matchStart > len(text) {
+		return ""
+	}
+	prefix := text[:matchStart]
+	start := 0
+	for i := len(prefix) - 1; i > 0; i-- {
+		c := prefix[i]
+		if c != '.' && c != '!' && c != '?' && c != '\n' {
+			continue
+		}
+		if i+1 >= len(prefix) || prefix[i+1] == ' ' || prefix[i+1] == '\t' || prefix[i+1] == '\n' {
+			start = i + 1
+			break
+		}
+	}
+	claim := strings.TrimSpace(prefix[start:])
+	claim = spanMarkerPattern.ReplaceAllString(claim, "")
+	return strings.TrimSpace(claim)
 }
 
 var sameMarkerRun = regexp.MustCompile(`\[\d+\](?:\s*\[\d+\])+`)

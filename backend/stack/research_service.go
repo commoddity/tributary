@@ -81,6 +81,14 @@ func NewResearchService(cfg config.Config, st *store.Store, retriever search.Ret
 			}
 			return texts[0].Text, true
 		},
+		PassageLocator: func(ctx context.Context, chunkID int64) (reading.Locator, bool) {
+			if retriever != nil {
+				if unit, err := retriever.Expand(ctx, chunkID); err == nil && strings.TrimSpace(unit.Text) != "" {
+					return unit.Locator, true
+				}
+			}
+			return reading.Locator{}, false
+		},
 	}
 	svc := &research.Service{
 		Engine: &research.Engine{
