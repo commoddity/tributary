@@ -299,17 +299,17 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@fontsource-variable/chivo@npm:^5.3.1":
-  version: 5.3.1
-  resolution: "@fontsource-variable/chivo@npm:5.3.1"
-  checksum: 10c0/2f63c92a67fcb6f98168e0efceb3492004e680c2242c48ec51a02b890324cd5abe9442baa374ca75443937f26b75f425a4b393c7bcf65b2687c67039193a4ddd
+"@fontsource-variable/chivo@npm:^6.0.0":
+  version: 6.0.2
+  resolution: "@fontsource-variable/chivo@npm:6.0.2"
+  checksum: 10c0/9398fcadfa5437cd86a7efbbed037cbc1fd93f0ba4467ec63bfa8645457f669c75d98561cdcf63dd14c66fa5222d60cb57a36a0e2b13ddeaae0c77c2e6c193a3
   languageName: node
   linkType: hard
 
-"@fontsource/aboreto@npm:^5.3.1":
-  version: 5.3.1
-  resolution: "@fontsource/aboreto@npm:5.3.1"
-  checksum: 10c0/9f091eeb342687330d989131be4a3603b30e9888a3c175e7e13af8708943fb17622b0d7dda0fb2fd5e4094d238323a01fccf8ee2ff03e23b6ed8dd74f403d959
+"@fontsource/aboreto@npm:^6.0.0":
+  version: 6.0.0
+  resolution: "@fontsource/aboreto@npm:6.0.0"
+  checksum: 10c0/a69c954b17eab57bab6c577aa20503af328b9cee31c3cc2032b6c617536570f8125da36d4c94b86a4994607f57a31f9aa15dbf3dd994f8de8d6b365aed5cc875
   languageName: node
   linkType: hard
 
@@ -5793,8 +5793,8 @@ __metadata:
   resolution: "tributary-web@workspace:."
   dependencies:
     "@eslint/js": "npm:^10.0.1"
-    "@fontsource-variable/chivo": "npm:^5.3.1"
-    "@fontsource/aboreto": "npm:^5.3.1"
+    "@fontsource-variable/chivo": "npm:^6.0.0"
+    "@fontsource/aboreto": "npm:^6.0.0"
     "@internationalized/date": "npm:^3.12.4"
     "@lucide/vue": "npm:^1.96.0"
     "@playwright/test": "npm:1.66.1"
