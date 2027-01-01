@@ -93,6 +93,7 @@ func (r *runtime) cmdEval() *cobra.Command {
 			c.Flags().String("baselines", string(evals.BaselineResearch), "baselines to run")
 			c.Flags().String("judge-role", string(model.RoleJudge), "model role used for judging")
 			c.Flags().Bool("dry-run", false, "print the plan and exit without calling a model")
+			c.Flags().Bool("rejudge", false, "re-judge the latest stored report for each question with the current passage resolution instead of running research")
 			c.Flags().String("api-url", "", "live API base URL for API-mode eval (profiling)")
 			c.Flags().String("api-client-id", "", "client id for API-mode eval")
 			c.Flags().String("api-client-secret", "", "client secret for API-mode eval")

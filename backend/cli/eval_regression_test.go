@@ -5,6 +5,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/commoddity/tributary/backend/report"
 )
 
 func TestEvalRegression_requiresPositiveCap(t *testing.T) {
@@ -55,6 +57,30 @@ func TestParseRegressionFlags_acceptsKnownBaselines(t *testing.T) {
 	}
 	if len(opts.baselines) != 2 || opts.maxCost != 2 {
 		t.Fatalf("opts=%+v", opts)
+	}
+}
+
+func TestParseRegressionFlags_acceptsRejudge(t *testing.T) {
+	opts, code := parseRegressionFlags([]string{"--set", "s.yaml", "--max-cost", "2", "--rejudge"})
+	if code != 0 {
+		t.Fatalf("code=%d, want 0", code)
+	}
+	if !opts.rejudge {
+		t.Fatal("rejudge was not carried")
+	}
+}
+
+func TestReportSourceQuotes_prefersTheWritersAlignedPassage(t *testing.T) {
+	rep := report.Report{Sources: []report.Source{
+		{ChunkID: 7, Quote: "the expanded section the writer read"},
+		{ChunkID: 8, Quote: "  "},
+	}}
+	got := reportSourceQuotes(rep)
+	if got[7] != "the expanded section the writer read" {
+		t.Fatalf("chunk 7 = %q", got[7])
+	}
+	if _, ok := got[8]; ok {
+		t.Fatal("blank quote should not be recorded")
 	}
 }
 
