@@ -100,7 +100,8 @@ type Options struct {
 	// only spend figure a run reports is one measured outside it, such as a provider
 	// balance delta. It also disables the per-question cost cap, because a cap with
 	// no meter is a guess.
-	NoPricing bool
+	NoPricing  bool
+	JudgeVotes int
 }
 
 // USD is a cost in United States dollars.
@@ -551,6 +552,7 @@ func isJudgementParseError(err error) bool {
 	return strings.Contains(msg, "judge returned invalid json") ||
 		strings.Contains(msg, "judge did not score") ||
 		strings.Contains(msg, "judge gave no reason") ||
+		strings.Contains(msg, "quotes no evidence") ||
 		strings.Contains(msg, "judge scored") ||
 		strings.Contains(msg, "judge returned unknown dimension")
 }
@@ -731,13 +733,20 @@ func (r *Runner) log() *slog.Logger {
 // judgeTokens bounds a judge reply.
 const judgeTokens = 4_000
 
+var judgeTemperature = 0.0
+
+const judgeSeed int64 = 0
+
 func judgeRequest(role model.Role, body, promptVersion string) model.GenerateRequest {
+	seed := judgeSeed
 	return model.GenerateRequest{
-		Role:       role,
-		Messages:   []model.Message{{Role: "user", Content: body}},
-		MaxTokens:  judgeTokens,
-		NoThinking: true,
-		Extra:      map[string]any{"prompt_version": promptVersion},
+		Role:        role,
+		Messages:    []model.Message{{Role: "user", Content: body}},
+		MaxTokens:   judgeTokens,
+		NoThinking:  true,
+		Temperature: &judgeTemperature,
+		Seed:        &seed,
+		Extra:       map[string]any{"prompt_version": promptVersion},
 	}
 }
 

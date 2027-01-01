@@ -34,6 +34,7 @@ It is never invoked by tests, lint or CI.
   --max-cost USD    stop before exceeding this spend (required, must be positive)
   --baselines LIST  comma-separated baselines to run (default research)
   --judge-role R    model role used for judging (chat or utility, default utility)
+  --judge-votes N   reading-dimension judge votes (default 3, majority wins)
   --clarify-unit U  clarification arm: chunk (default) supplies each cited chunk's body,
                     section expands its parent section instead
   --clarify-budget-tokens N  clarification passage budget; 0 uses chat.context_budget_tokens
@@ -50,6 +51,7 @@ type regressionArgs struct {
 	maxCost             float64
 	baselines           []evals.Baseline
 	judgeRole           string
+	judgeVotes          int
 	dryRun              bool
 	rejudge             bool
 	apiOptions          evalAPIOptions
@@ -66,6 +68,7 @@ func parseRegressionFlags(args []string) (regressionArgs, int) {
 	maxCost := fs.Float64("max-cost", 0, "maximum spend in USD")
 	baselines := fs.String("baselines", string(evals.BaselineResearch), "baselines to run")
 	judgeRole := fs.String("judge-role", string(model.RoleUtility), "model role used for judging")
+	judgeVotes := fs.Int("judge-votes", 3, "reading-dimension judge votes (majority wins)")
 	dryRun := fs.Bool("dry-run", false, "print the plan and exit without calling a model")
 	rejudge := fs.Bool("rejudge", false, "re-judge the latest stored report for each question with the current passage resolution instead of running research")
 	clarifyUnit := fs.String("clarify-unit", string(clarify.SelectionUnitChunk), "clarification unit: chunk or section")
@@ -93,12 +96,15 @@ func parseRegressionFlags(args []string) (regressionArgs, int) {
 	if *clarifyBudgetTokens < 0 {
 		return regressionArgs{}, 2
 	}
+	if *judgeVotes < 1 {
+		return regressionArgs{}, 2
+	}
 	if len(list) == 0 {
 		list = []evals.Baseline{evals.BaselineResearch}
 	}
 	return regressionArgs{
 		configPath: *configFlag, setPath: *setPath, outDir: *outDir, maxCost: *maxCost,
-		baselines: list, judgeRole: *judgeRole, dryRun: *dryRun, rejudge: *rejudge,
+		baselines: list, judgeRole: *judgeRole, judgeVotes: *judgeVotes, dryRun: *dryRun, rejudge: *rejudge,
 		apiOptions:          evalAPIOptions{URL: *apiURL, ClientID: *apiClientID, ClientSecret: *apiClientSecret},
 		clarifyUnit:         *clarifyUnit,
 		clarifyBudgetTokens: *clarifyBudgetTokens,
@@ -168,6 +174,7 @@ func runRejudgePass(ctx context.Context, d evalRetrievalDeps, set evals.Set, opt
 	judge := evals.NewRunner(evals.Options{
 		Set: set, Chain: chain, Prompts: internprompts.Loader{}, Log: d.log,
 		Prices: d.priceTable(), MaxCost: evals.USD(opts.maxCost), JudgeRole: model.RoleJudge,
+		JudgeVotes: opts.judgeVotes,
 	})
 	out := evals.BaselineResult{Baseline: evals.BaselineResearch}
 	spent := 0.0
@@ -266,10 +273,12 @@ func runRegressionPass(ctx context.Context, opts regressionArgs, set evals.Set, 
 		apiOptions:          opts.apiOptions,
 		clarifyUnit:         clarify.SelectionUnit(opts.clarifyUnit),
 		clarifyBudgetTokens: opts.clarifyBudgetTokens,
+		judgeVotes:          opts.judgeVotes,
 	}
 	if opts.rejudge {
 		return runRejudgePass(ctx, d, set, opts, stdout, stderr)
 	}
+	d.judgeVotes = opts.judgeVotes
 	cmp, err := evalBaselines(ctx, d, opts.baselines, opts.maxCost)
 	if err != nil {
 		return evals.RegressionResult{}, err

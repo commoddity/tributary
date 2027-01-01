@@ -83,7 +83,7 @@ func (r *Runner) judgeReadingDimensions(
 	var verdicts []Verdict
 	var usage model.Usage
 	for _, d := range readingDimensionsToJudge(q, only) {
-		v, u, err := r.JudgeReading(ctx, q, a, d)
+		v, u, err := r.judgeReadingVotes(ctx, q, a, d, r.votes())
 		usage = usageSum(usage, u)
 		if err != nil {
 			verdicts = append(verdicts, Verdict{
@@ -96,6 +96,60 @@ func (r *Runner) judgeReadingDimensions(
 		verdicts = append(verdicts, v)
 	}
 	return verdicts, usage, nil
+}
+
+func (r *Runner) votes() int {
+	if r.opts.JudgeVotes <= 1 {
+		return 1
+	}
+	return r.opts.JudgeVotes
+}
+
+func (r *Runner) judgeReadingVotes(
+	ctx context.Context, q Question, a Answer, d Dimension, votes int,
+) (Verdict, model.Usage, error) {
+	if votes <= 1 {
+		return r.JudgeReading(ctx, q, a, d)
+	}
+	var all []Verdict
+	var usage model.Usage
+	var errs []string
+	for i := 0; i < votes; i++ {
+		v, u, err := r.JudgeReading(ctx, q, a, d)
+		usage = usageSum(usage, u)
+		if err != nil {
+			errs = append(errs, err.Error())
+			continue
+		}
+		all = append(all, v)
+	}
+	if len(all) == 0 {
+		return Verdict{}, usage, fmt.Errorf("evals: reading judge failed on all %d votes for %q: %s",
+			votes, d, strings.Join(errs, "; "))
+	}
+	return majorityVerdict(all), usage, nil
+}
+
+func majorityVerdict(votes []Verdict) Verdict {
+	if len(votes) == 1 {
+		return votes[0]
+	}
+	passed := 0
+	for _, v := range votes {
+		if v.Pass {
+			passed++
+		}
+	}
+	if passed*2 == len(votes) {
+		return votes[0]
+	}
+	wantPass := passed*2 > len(votes)
+	for _, v := range votes {
+		if v.Pass == wantPass {
+			return v
+		}
+	}
+	return votes[0]
 }
 
 // ParseReadingVerdictFor decodes one reading dimension's reply, for a caller that
@@ -122,7 +176,43 @@ func parseReadingVerdict(raw string, d Dimension, checks []ReadingCheck) (Verdic
 	if v.Note == "" {
 		v.Note = reasonsFromChecks(reply.Checks)
 	}
-	return checkReadingVerdict(v, checks)
+	v, err := checkReadingVerdict(v, checks)
+	if err != nil {
+		return Verdict{}, err
+	}
+	if !hasQuotedEvidence(v.Note) {
+		var quoted bool
+		for _, c := range v.Checks {
+			if hasQuotedEvidence(c.Note) {
+				quoted = true
+				break
+			}
+		}
+		if !quoted {
+			return Verdict{}, fmt.Errorf("evals: reading judge note for %q quotes no evidence: %q",
+				d, v.Note)
+		}
+	}
+	return v, nil
+}
+
+func hasQuotedEvidence(note string) bool {
+	for _, pair := range [][2]string{{"\"", "\""}, {"“", "”"}} {
+		rest := note
+		for {
+			i := strings.Index(rest, pair[0])
+			if i < 0 {
+				break
+			}
+			after := rest[i+len(pair[0]):]
+			j := strings.Index(after, pair[1])
+			if j > 0 {
+				return true
+			}
+			rest = after
+		}
+	}
+	return false
 }
 
 func reasonsFromChecks(checks []CheckResult) string {

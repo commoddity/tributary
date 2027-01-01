@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Print the pull-request body header: one fenced diff block that splits the
-# branch's changes into Markdown, test files and everything else, with added and
+# branch's changes into functional code, test files and Markdown, with added and
 # removed line totals per category.
 #
 #   scripts/pr-diff-summary.sh                 against origin/main
@@ -33,7 +33,7 @@ git diff --numstat "$base"...HEAD | awk -F'\t' '
     if (path ~ /\.(md|mdx)$/) return "markdown"
     if (path ~ /(^|\/)testdata\//) return "test"
     if (path ~ /_test\.go$/ || path ~ /\.(test|spec)\.[cm]?[jt]sx?$/ || path ~ /(^|\/)tests?\//) return "test"
-    return "other"
+    return "functional"
   }
   {
     added = $1; removed = $2; path = $3
@@ -50,7 +50,7 @@ git diff --numstat "$base"...HEAD | awk -F'\t' '
     printf "+%d -%d across %d file(s)\n", totalAdd, totalDel, totalFiles
     printf "\n"
     printf "%-10s %8s %8s %7s %8s\n", "category", "added", "removed", "files", "percent"
-    split("markdown test other", order, " ")
+    split("functional test markdown", order, " ")
     changed = totalAdd + totalDel
     for (i = 1; i <= 3; i++) {
       c = order[i]

@@ -67,13 +67,19 @@ func deepseekConfig(req GenerateRequest) *deepseek.ChatConfig {
 	if req.Temperature != nil {
 		config.Temperature = req.Temperature
 	}
+	if req.Seed != nil {
+		if config.Extra == nil {
+			config.Extra = map[string]any{}
+		}
+		config.Extra["seed"] = *req.Seed
+	}
 	if req.ReasoningEffort != "" {
 		config.ReasoningEffort = deepseek.ReasoningEffort(req.ReasoningEffort)
 	}
 	if req.NoThinking {
 		config.Thinking = &deepseek.ThinkingConfig{Type: deepseek.ThinkingTypeDisabled}
 	}
-	if config.MaxOutputTokens == 0 && config.Temperature == nil &&
+	if config.MaxOutputTokens == 0 && config.Temperature == nil && len(config.Extra) == 0 &&
 		config.ReasoningEffort == "" && config.Thinking == nil {
 		return nil
 	}
@@ -134,6 +140,9 @@ func (b *GenkitBackend) opts(modelID string, req GenerateRequest) []ai.GenerateO
 	}
 	if req.Temperature != nil {
 		config["temperature"] = *req.Temperature
+	}
+	if req.Seed != nil {
+		config["seed"] = *req.Seed
 	}
 	if len(config) > 0 {
 		opts = append(opts, ai.WithConfig(config))

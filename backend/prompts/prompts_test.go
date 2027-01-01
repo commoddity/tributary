@@ -10,7 +10,7 @@ func TestVersion_chatPrompts(t *testing.T) {
 		"clarify_answer.prompt":        "v21",
 		"refusal-classifier.prompt":    "v1",
 		"eval_judge.prompt":            "v12",
-		"eval_reading.prompt":          "v4",
+		"eval_reading.prompt":          "v5",
 		"eval_judge_ungrounded.prompt": "v1",
 		"eval_claim.prompt":            "v2",
 		"eval_control.prompt":          "v4",

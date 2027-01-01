@@ -64,6 +64,7 @@ judged rubric scores.
                     outside ` + evals.PublicSetDir + ` may write nowhere else)
   --max-cost USD    stop before exceeding this spend (default 2.00)
   --judge-role R    model role used for judging (chat or utility, default utility)
+  --judge-votes N   reading-dimension judge votes (default 3, majority wins)
   --retrieval-only  score retrieval only: no answer and no judge call
   --only ID         run only the question with this id
   --dry-run         print the planned calls and estimated cost, then exit
@@ -87,6 +88,7 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	outDir := fs.String("out", "", "output directory (default "+evals.PrivateOutDir+"; a private set may write nowhere else)")
 	maxCost := fs.Float64("max-cost", 2.00, "maximum spend in USD")
 	judgeRole := fs.String("judge-role", string(model.RoleJudge), "model role used for judging")
+	judgeVotes := fs.Int("judge-votes", 3, "reading-dimension judge votes (majority wins)")
 	only := fs.String("only", "", "run only the question with this id")
 	dryRun := fs.Bool("dry-run", false, "print the plan and estimated cost, then exit")
 	retrievalOnly := fs.Bool("retrieval-only", false, "score retrieval only: no answer and no judge call")
@@ -115,6 +117,10 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	}
 	if *maxCost <= 0 {
 		_, _ = fmt.Fprintln(stderr, "tributary: eval run needs a positive --max-cost")
+		return 2
+	}
+	if *judgeVotes < 1 {
+		_, _ = fmt.Fprintln(stderr, "tributary: eval run needs --judge-votes of at least 1")
 		return 2
 	}
 	baselineList, err := evals.ParseBaselines(*baselines)
@@ -202,6 +208,7 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 			set: set, setPath: *setPath, outDir: *outDir, cfg: cfg, st: st,
 			retriever: retriever, log: log, stdout: stdout, stderr: stderr,
 			apiOptions: evalAPIOptions{URL: *apiURL, ClientID: *apiClientID, ClientSecret: *apiClientSecret},
+			judgeVotes: *judgeVotes,
 		}, baselineList, modelSweep, rerankerSweep, *maxCost)
 	}
 	chain, err := model.NewChainFromConfig(ctx, cfg.Models, cfg.ModelAPIKeys, &model.RefusalDetector{}, nil)
@@ -236,10 +243,11 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 
 	runner := evals.NewRunner(evals.Options{
 		Set: set, Engine: engine, Chain: chain, Prompts: prompts, Log: log,
-		Prices:    prices,
-		MaxCost:   evals.USD(*maxCost),
-		NoPricing: *noPricing,
-		JudgeRole: model.Role(*judgeRole),
+		Prices:     prices,
+		MaxCost:    evals.USD(*maxCost),
+		NoPricing:  *noPricing,
+		JudgeRole:  model.Role(*judgeRole),
+		JudgeVotes: *judgeVotes,
 		OnQuestion: func(done, total int, a evals.Answer) {
 			verdict := fmt.Sprintf("%d/%d dimensions", a.Judgement.PassCount(), len(a.Judgement.Verdicts))
 			if a.Err != "" {
@@ -311,6 +319,7 @@ type evalRetrievalDeps struct {
 	apiOptions          evalAPIOptions
 	clarifyUnit         clarify.SelectionUnit
 	clarifyBudgetTokens int
+	judgeVotes          int
 }
 
 func (d evalRetrievalDeps) priceTable() model.PriceTable {
@@ -485,10 +494,11 @@ func evalAnswerBaseline(ctx context.Context, d evalRetrievalDeps, b evals.Baseli
 
 	runner := evals.NewRunner(evals.Options{
 		Set: d.set, Chain: chain, Prompts: internprompts.Loader{}, Log: d.log,
-		Prices:    model.NewPricesFromConfig(d.cfg.Models),
-		MaxCost:   evals.USD(maxCost),
-		JudgeRole: model.RoleUtility,
-		Baseline:  b,
+		Prices:     model.NewPricesFromConfig(d.cfg.Models),
+		MaxCost:    evals.USD(maxCost),
+		JudgeRole:  model.RoleUtility,
+		JudgeVotes: d.judgeVotes,
+		Baseline:   b,
 	})
 	if b == evals.BaselineGrounded {
 		engine := clarify.NewEngine(d.retriever, chain, d.log, d.cfg.SearchKeep)
@@ -498,9 +508,10 @@ func evalAnswerBaseline(ctx context.Context, d evalRetrievalDeps, b evals.Baseli
 		}
 		runner = evals.NewRunner(evals.Options{
 			Set: d.set, Engine: engine, Chain: chain, Prompts: internprompts.Loader{}, Log: d.log,
-			Prices:    model.NewPricesFromConfig(d.cfg.Models),
-			MaxCost:   evals.USD(maxCost),
-			JudgeRole: model.RoleJudge,
+			Prices:     model.NewPricesFromConfig(d.cfg.Models),
+			MaxCost:    evals.USD(maxCost),
+			JudgeRole:  model.RoleJudge,
+			JudgeVotes: d.judgeVotes,
 		})
 	}
 
@@ -853,9 +864,10 @@ func runClarificationBaseline(
 	}
 	judge := evals.NewRunner(evals.Options{
 		Set: d.set, Chain: chain, Prompts: internprompts.Loader{}, Log: d.log,
-		Prices:    d.priceTable(),
-		MaxCost:   evals.USD(maxCost),
-		JudgeRole: model.RoleJudge,
+		Prices:     d.priceTable(),
+		MaxCost:    evals.USD(maxCost),
+		JudgeRole:  model.RoleJudge,
+		JudgeVotes: d.judgeVotes,
 	})
 
 	owner := "eval-" + evals.HashFilePath(d.setPath)
@@ -1015,9 +1027,10 @@ func runResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model.
 	out := evals.BaselineResult{Baseline: evals.BaselineResearch}
 	judge := evals.NewRunner(evals.Options{
 		Set: d.set, Chain: chain, Prompts: internprompts.Loader{}, Log: d.log,
-		Prices:    d.priceTable(),
-		MaxCost:   evals.USD(maxCost),
-		JudgeRole: model.RoleJudge,
+		Prices:     d.priceTable(),
+		MaxCost:    evals.USD(maxCost),
+		JudgeRole:  model.RoleJudge,
+		JudgeVotes: d.judgeVotes,
 	})
 
 	owner := "eval-" + evals.HashFilePath(d.setPath)

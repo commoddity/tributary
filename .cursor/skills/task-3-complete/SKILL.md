@@ -276,7 +276,7 @@ its upstream when you pushed.
 
 A pull request description opens with the change summary
 `scripts/pr-diff-summary.sh` prints, inside a fenced `diff` block: added and removed
-totals for markdown, test files and everything else. `/build-entire-feature` owns
+totals for functional code, test files and Markdown. `/build-entire-feature` owns
 creating and updating that body; this skill does not open a pull request.
 
 ### 10. Manual test
