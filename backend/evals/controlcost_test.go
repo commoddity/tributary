@@ -26,7 +26,7 @@ func TestEstimateControlsJudge_handComputed(t *testing.T) {
 		{name: "nothing to judge", items: 0, reps: 3, want: 0},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			got := evals.EstimateControlsJudge(prices, "fake", "m", tt.items, tt.reps, 3_600, 0)
+			got := evals.EstimateControlsJudge(prices, "fake", "m", tt.items, tt.reps, 3_600, 0, 1)
 			if math.Abs(got.TotalUSD-tt.want) > 1e-9 {
 				t.Fatalf("estimate = %v, want %v", got.TotalUSD, tt.want)
 			}
@@ -53,19 +53,34 @@ func TestEstimateControlsJudge_chargesEachReadingCall(t *testing.T) {
 		{readingDims: 1, wantCalls: 2},
 		{readingDims: 3, wantCalls: 4},
 	} {
-		got := evals.EstimateControlsJudge(prices, "fake", "m", 1, 1, 3_600, tt.readingDims)
+		got := evals.EstimateControlsJudge(prices, "fake", "m", 1, 1, 3_600, tt.readingDims, 1)
 		if got.Calls != tt.wantCalls {
 			t.Fatalf("%d reading dimension(s): calls = %d, want %d",
 				tt.readingDims, got.Calls, tt.wantCalls)
 		}
 	}
-	single := evals.EstimateControlsJudge(prices, "fake", "m", 1, 1, 3_600, 0)
-	split := evals.EstimateControlsJudge(prices, "fake", "m", 1, 1, 3_600, 3)
+	single := evals.EstimateControlsJudge(prices, "fake", "m", 1, 1, 3_600, 0, 1)
+	split := evals.EstimateControlsJudge(prices, "fake", "m", 1, 1, 3_600, 3, 1)
 	if split.TotalUSD <= single.TotalUSD {
 		t.Fatalf("split estimate %v is not above the single-call %v", split.TotalUSD, single.TotalUSD)
 	}
 	if split.Items != single.Items {
 		t.Fatalf("items changed with the reading dimensions: %d vs %d", split.Items, single.Items)
+	}
+}
+
+func TestEstimateControlsJudge_chargesEachJudgeVote(t *testing.T) {
+	prices := model.NewPriceTable([]config.PriceRow{{
+		Provider: "fake", Model: "m",
+		InputPerMtok: 1, OutputPerMtok: 2, ReasoningPerMtok: 2,
+	}})
+	one := evals.EstimateControlsJudge(prices, "fake", "m", 1, 1, 3_600, 3, 1)
+	three := evals.EstimateControlsJudge(prices, "fake", "m", 1, 1, 3_600, 3, 3)
+	if three.Calls != one.Calls*3 {
+		t.Fatalf("calls = %d, want %d (3 votes)", three.Calls, one.Calls*3)
+	}
+	if math.Abs(three.TotalUSD-one.TotalUSD*3) > 1e-9 {
+		t.Fatalf("estimate = %v, want %v", three.TotalUSD, one.TotalUSD*3)
 	}
 }
 
@@ -96,7 +111,7 @@ func TestEstimate_projectsWallClockFromAMeasuredLabel(t *testing.T) {
 		Provider: "fake", Model: "m",
 		InputPerMtok: 1, OutputPerMtok: 2, ReasoningPerMtok: 2,
 	}})
-	est := evals.EstimateControlsJudge(prices, "fake", "m", 104, 3, 3_600, 0)
+	est := evals.EstimateControlsJudge(prices, "fake", "m", 104, 3, 3_600, 0, 1)
 
 	if got := est.Hours(); got != 0 {
 		t.Fatalf("hours = %v before any label measured a call, want 0", got)

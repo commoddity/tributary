@@ -279,7 +279,7 @@ func TestJudgeControlRun_recordsItsOwnDuration(t *testing.T) {
 	}
 	next := evals.EstimateControlsJudge(
 		model.NewPriceTable([]config.PriceRow{{Provider: "fake", Model: "m"}}),
-		"fake", "m", 100, 3, 3_600, 0).ProjectTime(got)
+		"fake", "m", 100, 3, 3_600, 0, 1).ProjectTime(got)
 	if next.Hours() <= 0 {
 		t.Fatal("the projection could not price a run in hours from a measured label")
 	}

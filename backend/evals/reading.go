@@ -51,8 +51,10 @@ type CheckResult struct {
 var readingCatalogue = []ReadingCheck{
 	{
 		ID: "DS-F1", Dimension: DimDialecticalStructure, Kind: CheckHardFault,
-		Text: "Stacking: the body is a sequence of summaries, one source or passage at a time, " +
-			"and no sentence anywhere relates one claim to another.",
+		Text: "Stacking: the body is organised source by source (or passage by passage), " +
+			"each section summarising one work, and no sentence relates two claims from different works. " +
+			"Fault this when there is no cross-work relation anywhere, even if sentences within a section " +
+			"connect claims from different parts of that one work.",
 	},
 	{
 		ID: "DS-F2", Dimension: DimDialecticalStructure, Kind: CheckHardFault,
@@ -67,7 +69,7 @@ var readingCatalogue = []ReadingCheck{
 	{
 		ID: "DS-R2", Dimension: DimDialecticalStructure, Kind: CheckRequirement,
 		Text: "At least one sentence relates two claims, from different works or from different " +
-			"parts of one work, with a citation on each side, and says how one bears on the other.",
+			"parts of one work, cites both sides in that sentence, and says how one bears on the other.",
 	},
 	{
 		ID: "AD-F1", Dimension: DimAnalyticDepth, Kind: CheckHardFault,

@@ -24,6 +24,11 @@ var readingDimensionDescription = map[Dimension]string{
 
 // JudgeReading scores one reading dimension in its own call.
 func (r *Runner) JudgeReading(ctx context.Context, q Question, a Answer, d Dimension) (Verdict, model.Usage, error) {
+	return r.JudgeReadingWithSeed(ctx, q, a, d, judgeSeed)
+}
+
+// JudgeReadingWithSeed scores one reading dimension with an explicit judge seed.
+func (r *Runner) JudgeReadingWithSeed(ctx context.Context, q Question, a Answer, d Dimension, seed int64) (Verdict, model.Usage, error) {
 	tmpl, err := r.opts.Prompts.Text("eval_reading.prompt")
 	if err != nil {
 		return Verdict{}, model.Usage{}, err
@@ -45,7 +50,7 @@ func (r *Runner) JudgeReading(ctx context.Context, q Question, a Answer, d Dimen
 	body = strings.ReplaceAll(body, "{{passages}}", FormatPassages(a.Passages))
 	body = strings.ReplaceAll(body, "{{answer}}", a.Text)
 
-	req := judgeRequest(r.judgeRole(), body, judgeVersion(r.opts.Prompts, "eval_reading.prompt"))
+	req := judgeRequestWithSeed(r.judgeRole(), body, judgeVersion(r.opts.Prompts, "eval_reading.prompt"), seed)
 
 	var usage model.Usage
 	var lastErr error
@@ -115,7 +120,7 @@ func (r *Runner) judgeReadingVotes(
 	var usage model.Usage
 	var errs []string
 	for i := 0; i < votes; i++ {
-		v, u, err := r.JudgeReading(ctx, q, a, d)
+		v, u, err := r.JudgeReadingWithSeed(ctx, q, a, d, voteSeed(i))
 		usage = usageSum(usage, u)
 		if err != nil {
 			errs = append(errs, err.Error())
