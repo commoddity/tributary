@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v4"
@@ -16,6 +17,11 @@ import (
 	"github.com/commoddity/tributary/backend/config"
 	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/evals"
+	"github.com/commoddity/tributary/backend/logx"
+	"github.com/commoddity/tributary/backend/model"
+	"github.com/commoddity/tributary/backend/research"
+	"github.com/commoddity/tributary/backend/stack"
+	usagepkg "github.com/commoddity/tributary/backend/usage"
 )
 
 func (r *runtime) cmdVocabulary() *cobra.Command {
@@ -25,7 +31,7 @@ func (r *runtime) cmdVocabulary() *cobra.Command {
 		GroupID: "corpus",
 	}
 	root.PersistentFlags().String("config", "", "config file")
-	root.AddCommand(r.vocabularyImport(), r.vocabularySnapshot(), r.vocabularyEvalSet())
+	root.AddCommand(r.vocabularyImport(), r.vocabularySnapshot(), r.vocabularyEvalSet(), r.vocabularyRegenerate())
 	return root
 }
 
@@ -89,6 +95,23 @@ func vocabularyImportRun(ctx context.Context, path, configPath string, stdout, s
 	}
 	_, _ = fmt.Fprintf(stdout, "vocabulary imported: %d terms, %d relations\n", res.Terms, res.Relations)
 	return 0
+}
+
+func (r *runtime) vocabularyRegenerate() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "regenerate",
+		Short: "Rewrite the example-question pool for the current corpus, guided by the vocabulary",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			cfgPath, _ := cmd.Flags().GetString("config")
+			maxCost, _ := cmd.Flags().GetFloat64("max-cost")
+			if code := vocabularyRegenerateRun(cmd.Context(), cfgPath, maxCost, r.opts.Stdout, r.opts.Stderr); code != 0 {
+				return &ExitError{Code: code}
+			}
+			return nil
+		},
+	}
+	cmd.Flags().Float64("max-cost", 0, "maximum spend in USD (required, must be positive)")
+	return cmd
 }
 
 func parseVocabularyFile(raw []byte) (store.VocabularyDocument, error) {
@@ -399,5 +422,87 @@ func vocabularyEvalSetRun(collections, suggestions, out, name string, limit int,
 		return 1
 	}
 	_, _ = fmt.Fprintf(stdout, "set: %s (%d question(s))\n", out, len(set.Questions))
+	return 0
+}
+
+func vocabularyRegenerateRun(ctx context.Context, configPath string, maxCost float64, stdout, stderr io.Writer) int {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if maxCost <= 0 {
+		_, _ = fmt.Fprintln(stderr, "tributary: vocabulary regenerate needs a positive --max-cost")
+		return 2
+	}
+	cfg, err := config.Load(config.PathFromFlag(configPath))
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	if cfg.DatabaseURL == "" {
+		_, _ = fmt.Fprintln(stderr, "tributary: database url is not configured")
+		return 1
+	}
+	dbURL, err := preflightDatabase(ctx, cfg.DatabaseURL)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "tributary: database unavailable")
+		return 1
+	}
+	st, err := store.Open(ctx, dbURL)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "tributary: database unavailable")
+		return 1
+	}
+	defer st.Close()
+	emb, err := stack.NewEmbedder(cfg)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	handler := logx.NewHandler(stderr, cfg.LogLevel)
+	retriever, err := stack.NewRetriever(cfg, st, emb, handler)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	chain, err := model.NewChainFromConfig(ctx, cfg.Models, cfg.ModelAPIKeys, &model.RefusalDetector{}, usagepkg.ChainRecorder{})
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	limiter := usagepkg.NewLimiter(usagepkg.Config{
+		Store: st,
+		Limits: usagepkg.Limits{
+			DailyQuick: cfg.UsageDailyQuick, DailyResearch: cfg.UsageDailyResearch,
+		},
+		Settings: usagepkg.Settings{
+			DailyQuick: cfg.UsageDailyQuick, DailyResearch: cfg.UsageDailyResearch,
+			MonthlyCapUSD: cfg.UsageMonthlyCapUSD,
+		},
+		Prices:    model.NewPricesFromConfig(cfg.Models),
+		MaxOutput: cfg.UsageEstimateOutputTokens,
+		Handler:   handler,
+	})
+	deps := stack.NewSuggestionPool(st, retriever, chain, limiter, handler)
+	if deps == nil {
+		_, _ = fmt.Fprintln(stderr, "tributary: suggestion generation is not configured")
+		return 1
+	}
+	deps.Force = true
+	deps.Log = func(msg string, args ...any) {
+		_, _ = fmt.Fprintf(stdout, "%s\n", msg)
+	}
+	monthStart := time.Now().UTC().Truncate(24 * time.Hour)
+	before, _ := st.MonthlySpend(ctx, monthStart, "system:suggestions")
+	generated, genErr := research.EnsurePool(ctx, *deps)
+	after, _ := st.MonthlySpend(ctx, monthStart, "system:suggestions")
+	_, _ = fmt.Fprintf(stdout, "spent: $%.4f of $%.2f cap\n", after-before, maxCost)
+	if genErr != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", genErr)
+		return 1
+	}
+	if !generated {
+		_, _ = fmt.Fprintln(stderr, "tributary: nothing was generated")
+		return 1
+	}
 	return 0
 }

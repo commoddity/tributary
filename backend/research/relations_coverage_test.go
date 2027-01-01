@@ -41,6 +41,28 @@ func TestWriterParsesRelationDispositionsAndGroundsEvidence(t *testing.T) {
 	}
 }
 
+func TestARelationAnsweredWithTermsIsStillCounted(t *testing.T) {
+	body := `{"summary":"It connects [11].","sections":[{"sub_question_id":"q1","title":"A","paragraphs":["Value and labour connect [11]."],"evidence":[[11]]}],` +
+		`"relations":[{"from":"value","to":"labour","predicate":"presupposes","status":"confirmed","evidence":[11],"note":"States the link."}],"open_questions":[]}`
+	draft, err := parseDraft(body)
+	if err != nil {
+		t.Fatalf("parseDraft: %v", err)
+	}
+	rep, err := acceptDraft(store.ResearchJob{ID: uuid.New(), Question: "Q"}, samplePlan(), draft, map[int64]report.Source{
+		11: {ChunkID: 11, Title: "A Work", Quote: "Value is the product of labour."},
+	}, nil)
+	if err != nil {
+		t.Fatalf("acceptDraft: %v", err)
+	}
+	if len(rep.RelationDispositions) != 1 {
+		t.Fatalf("dispositions = %+v, want one: the writer answered with the term it was shown, and that is the same relation",
+			rep.RelationDispositions)
+	}
+	if rep.RelationsOmitted != 0 {
+		t.Fatalf("relations_omitted = %d, want 0", rep.RelationsOmitted)
+	}
+}
+
 func TestAnUnaddressedRelationIsAGap(t *testing.T) {
 	plan := samplePlan()
 	rep := reportWithProse("Value and labour are joined here.")
@@ -50,6 +72,59 @@ func TestAnUnaddressedRelationIsAGap(t *testing.T) {
 	}
 	if !strings.Contains(gaps[0], "presupposes") {
 		t.Fatalf("gap %q does not name the relation", gaps[0])
+	}
+}
+
+func TestAnUnansweredRelationIsRecordedRatherThanDropped(t *testing.T) {
+	body := `{"summary":"It connects [11].","sections":[{"sub_question_id":"q1","title":"A","paragraphs":["Value and labour connect [11]."],"evidence":[[11]]}],` +
+		`"relations":[],"open_questions":[]}`
+	draft, err := parseDraft(body)
+	if err != nil {
+		t.Fatalf("parseDraft: %v", err)
+	}
+	rep, err := acceptDraft(store.ResearchJob{ID: uuid.New(), Question: "Q"}, samplePlan(), draft, map[int64]report.Source{
+		11: {ChunkID: 11, Title: "A Work", Quote: "Value is the product of labour."},
+	}, nil)
+	if err != nil {
+		t.Fatalf("acceptDraft: %v", err)
+	}
+	if len(rep.RelationDispositions) != 1 {
+		t.Fatalf("dispositions = %+v, want one: a relation the writer never answered must still appear",
+			rep.RelationDispositions)
+	}
+	got := rep.RelationDispositions[0]
+	if got.Status != report.RelationNotReached {
+		t.Fatalf("status = %q, want %q", got.Status, report.RelationNotReached)
+	}
+	if !got.Synthesised {
+		t.Fatal("a pipeline-filled disposition must be marked synthesised, or the gap check goes silent")
+	}
+	if rep.RelationsOmitted != 0 {
+		t.Fatalf("relations_omitted = %d, want 0: every relation now carries a disposition", rep.RelationsOmitted)
+	}
+}
+
+func TestASynthesisedDispositionIsStillAGap(t *testing.T) {
+	plan := samplePlan()
+	rep := reportWithProse("Value and labour are joined here.")
+	rep.RelationDispositions = []report.RelationDisposition{{
+		From: "value", To: "labour", Predicate: "presupposes",
+		Status: report.RelationNotReached, Synthesised: true,
+	}}
+	if gaps := skeletonGaps(plan, rep); len(gaps) == 0 {
+		t.Fatal("a relation the writer never answered was accepted because the pipeline filled it in")
+	}
+}
+
+func TestAWriterNotReachedIsNotAGap(t *testing.T) {
+	plan := samplePlan()
+	rep := reportWithProse("Value and labour are joined here.")
+	rep.RelationDispositions = []report.RelationDisposition{{
+		From: "value", To: "labour", Predicate: "presupposes",
+		Status: report.RelationNotReached, Note: "The evidence stops short.",
+	}}
+	if gaps := skeletonGaps(plan, rep); len(gaps) != 0 {
+		t.Fatalf("the writer said the evidence does not reach it, which is an answer: %+v", gaps)
 	}
 }
 
@@ -154,6 +229,15 @@ func TestSkeletonBlockNamesTheRequiredDisposition(t *testing.T) {
 	for _, want := range []string{"presupposes", "confirmed", "refuted", "not_reached"} {
 		if !strings.Contains(block, want) {
 			t.Fatalf("skeleton block missing %q:\n%s", want, block)
+		}
+	}
+}
+
+func TestTheSkeletonShowsTheConceptIdsTheWriterMustEcho(t *testing.T) {
+	block := skeletonBlock(samplePlan(), nil)
+	for _, id := range []string{"c1", "c2"} {
+		if !strings.Contains(block, id) {
+			t.Fatalf("the skeleton never shows concept id %q, so the writer can only answer with the term it was shown:\n%s", id, block)
 		}
 	}
 }

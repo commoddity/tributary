@@ -52,13 +52,26 @@ func relationDispositions(plan Plan, draft writeDraft, c *citer) ([]report.Relat
 	if len(plan.Relations) == 0 {
 		return nil, nil
 	}
+	idForTerm := make(map[string]string, len(plan.Concepts))
+	for _, concept := range plan.Concepts {
+		if term := strings.ToLower(strings.TrimSpace(concept.Term)); term != "" {
+			idForTerm[term] = concept.ID
+		}
+	}
+	resolve := func(endpoint string) string {
+		trimmed := strings.TrimSpace(endpoint)
+		if id, ok := idForTerm[strings.ToLower(trimmed)]; ok {
+			return id
+		}
+		return trimmed
+	}
 	answered := make(map[string]draftRelation, len(draft.Relations))
 	for _, rel := range draft.Relations {
 		predicate := strings.TrimSpace(rel.Predicate)
 		if predicate == "" {
 			predicate = strings.TrimSpace(rel.Relation)
 		}
-		key := relationKey(strings.TrimSpace(rel.From), strings.TrimSpace(rel.To))
+		key := relationKey(resolve(rel.From), resolve(rel.To))
 		if predicate != "" {
 			answered[key+"|"+predicate] = rel
 		}
@@ -78,6 +91,10 @@ func relationDispositions(plan Plan, draft writeDraft, c *citer) ([]report.Relat
 		from, okFrom := concepts[rel.From]
 		to, okTo := concepts[rel.To]
 		if !okFrom || !okTo {
+			out = append(out, report.RelationDisposition{
+				Predicate: rel.Relation, Why: rel.Why, Status: report.RelationNotReached,
+				Note: "The plan names a term this report's concepts do not hold.", Synthesised: true,
+			})
 			continue
 		}
 		key := relationKey(rel.From, rel.To)
@@ -86,10 +103,20 @@ func relationDispositions(plan Plan, draft writeDraft, c *citer) ([]report.Relat
 			answer, ok = answered[key]
 		}
 		if !ok {
+			out = append(out, report.RelationDisposition{
+				From: from.Term, To: to.Term, Predicate: rel.Relation, Why: rel.Why,
+				Status: report.RelationNotReached,
+				Note:   "The report did not address this relation.", Synthesised: true,
+			})
 			continue
 		}
 		status := normalizedRelationStatus(answer.Status)
 		if status == "" {
+			out = append(out, report.RelationDisposition{
+				From: from.Term, To: to.Term, Predicate: rel.Relation, Why: rel.Why,
+				Status: report.RelationNotReached,
+				Note:   "The report gave this relation a status the reader cannot act on.", Synthesised: true,
+			})
 			answered[key] = answer
 			continue
 		}

@@ -166,6 +166,11 @@ describe('rightPanelWidth', () => {
     })).toBe(360)
   })
 
+  it('keeps the question centred when the conversations panel is collapsed', () => {
+    const pads = chatColumnPads({ leftCollapsed: true, rightOpen: false, ...capsules })
+    expect(Math.abs(pads.left - pads.right)).toBeLessThanOrEqual(16)
+  })
+
   it('keeps a usable right panel on a laptop by letting the question shrink', () => {
     const input = { viewport: 1440, leftWidth: 256, leftCollapsed: false, ...capsules }
     expect(rightPanelWidth(input)).toBe(PANEL_BOUNDS.right.min)

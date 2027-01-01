@@ -45,7 +45,7 @@ body {
 }
 
 [role="log"] > div > div {
-  scrollbar-gutter: auto !important;
+  scrollbar-gutter: stable both-edges !important;
 }
 
 .prose {

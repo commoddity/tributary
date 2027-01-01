@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -108,5 +109,24 @@ func TestVocabularyEvalSetRunNeedsAnInputAndOut(t *testing.T) {
 	}
 	if code := vocabularyEvalSetRun("", "", filepath.Join(t.TempDir(), "set.yaml"), "", 5, &stdout, &stderr); code != 2 {
 		t.Fatalf("missing input code = %d, want 2", code)
+	}
+}
+
+func TestVocabularyRegenerateNeedsACap(t *testing.T) {
+	for _, cost := range []float64{0, -1} {
+		var out, errb bytes.Buffer
+		if code := vocabularyRegenerateRun(t.Context(), "", cost, &out, &errb); code != 2 {
+			t.Fatalf("max-cost %v: code=%d, want 2", cost, code)
+		}
+		if !strings.Contains(errb.String(), "--max-cost") {
+			t.Fatalf("max-cost %v: stderr=%q, want it to mention --max-cost", cost, errb.String())
+		}
+	}
+}
+
+func TestVocabularyRegenerateRefusesWithoutADatabase(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := vocabularyRegenerateRun(t.Context(), "", 3, &out, &errb); code == 0 {
+		t.Fatal("a run with no database reported success")
 	}
 }

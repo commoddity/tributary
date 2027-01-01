@@ -194,3 +194,23 @@ func containsAll(s string, parts ...string) bool {
 }
 
 var _ = uuid.MustParse
+
+func TestTheModelVerdictIsThreeState(t *testing.T) {
+	yes, no := true, false
+	tests := []struct {
+		name string
+		in   *bool
+		want string
+	}{
+		{name: "the model said sufficient", in: &yes, want: "yes"},
+		{name: "the model said insufficient", in: &no, want: "no"},
+		{name: "the model said nothing", in: nil, want: "unstated"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := modelVerdict(tt.in); got != tt.want {
+				t.Fatalf("modelVerdict = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

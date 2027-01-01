@@ -260,7 +260,7 @@ function openPlanModify(section: 'change' | 'questions' | 'ideas') {
   void nextTick(() => {
     document.querySelector('[data-testid="research-plan-modify-strip"]')?.scrollIntoView?.({
       behavior: 'smooth',
-      block: 'nearest',
+      block: 'start',
     })
   })
 }

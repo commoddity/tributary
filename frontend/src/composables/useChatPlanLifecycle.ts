@@ -45,7 +45,11 @@ export function useChatPlanLifecycle(deps: {
       if (!message || message.kind !== 'research_plan' || !message.payload) continue
       const jobId = message.payload.job_id
       if (!jobId) continue
-      if (planSpentPure(messages.value, message.payload) || planStoppedPure(messages.value, planKnown, message.payload) || planKnown(jobId) !== '') {
+      if (planSpentPure(messages.value, message.payload) || planStoppedPure(messages.value, planKnown, message.payload)) {
+        return
+      }
+      const known = planKnown(jobId) !== ''
+      if (known && researchCheckpoint.value !== '') {
         return
       }
       try {

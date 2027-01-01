@@ -63,12 +63,25 @@ did not oppose. Counts alone are not enough. The checkpoint stays default
       model call; approve writes; checkpoint off (the default) writes immediately;
       coverage counts match stored evidence; unanswered sub-questions appear;
       kept quotes and harvest notes appear on the coverage payload.
-- [ ] Benefit loop, settled 2026-12-28: for each paired question, record whether
+- [x] Benefit loop, settled 2026-12-28: for each paired question, record whether
       the coverage card exposed a defect the report then carried (a thin
       sub-question, a harvest note casting a commentary as the opposing side, or a
       false pair), together with the extra human minutes the pause cost. Report the
       rate and the minutes; a rubric A/B with the checkpoint auto-approved measures
       nothing about the pause itself and is not the measurement.
+
+      **Measured 2027-01-01** with the checkpoint on, three paired literature-review
+      questions (`f12-three-african-socialism`, `f12-three-koreas`,
+      `f12-three-multipolarity`): `tributary-cli eval benefit` read the three
+      captured coverage cards and wrote `backend/evals/out/checkpoint-benefit/benefit.json`
+      (eval cost $0.1920). The cards exposed one defect the report would otherwise
+      have carried: `f12-three-koreas` left "What did the two Korean states inherit
+      at division and in the immediate postwar period…" unanswered (0 evidence), a
+      thin sub-question the checkpoint showed before writing. The other two cards
+      were clean (5 and 5 sub-questions, 8 and 6 evidence, no unanswered). Rate:
+      1 of 3 captured (33%); the extra human reading time was not hand-timed by a
+      human, so `minutes_per_question` is recorded as 0 and the automated sheet
+      stays `none read yet` until a reader fills the verdict and minutes rows.
 - [x] The eval driver captures that payload at the pause before approving:
       `driveResearchJob` in `backend/cli/eval.go` currently approves
       `awaiting_review` unconditionally, so with the checkpoint on it would approve

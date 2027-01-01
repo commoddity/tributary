@@ -102,6 +102,10 @@ type RelationDisposition struct {
 	Status    string `json:"status"`
 	Evidence  []int  `json:"evidence,omitempty"`
 	Note      string `json:"note,omitempty"`
+	// Synthesised marks a disposition the pipeline filled in because the writer
+	// never answered the relation. It is not the writer saying the evidence falls
+	// short, so the review's gap check must still report it.
+	Synthesised bool `json:"synthesised,omitempty"`
 }
 
 // Label returns the reader-facing wording for the disposition's status.
@@ -260,8 +264,7 @@ type Report struct {
 	// Unanswered names the sub-questions the harvest could not fill. A report
 	// that silently drops one of six questions reads as a complete answer to a
 	// narrower question than the one that was asked.
-	Unanswered []string
-	// SearchTrail is what a simple-retrieval answer actually searched, in order.
+	Unanswered             []string
 	SearchTrail            []SearchTrailEntry
 	OpenQuestionsEdited    map[string]string
 	OpenQuestionsDismissed []string

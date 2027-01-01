@@ -24,6 +24,25 @@ const suggestionTemperature = 0.9
 // draw from after the title-overlap and same-author refusals.
 const suggestionWorksLimit = 200
 
+// vocabularyCandidateLimit is how many curated terms may shape the suggestion prompt. The
+// block shows three of them as illustrations; the rest only set its counts.
+const vocabularyCandidateLimit = 24
+
+func vocabularyShape(ctx context.Context, st *store.Store) ([]store.VocabularyCandidate, error) {
+	doc, err := st.ListVocabulary(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]store.VocabularyCandidate, 0, len(doc.Terms))
+	for _, t := range doc.Terms {
+		if len(out) >= vocabularyCandidateLimit {
+			break
+		}
+		out = append(out, store.VocabularyCandidate{Slug: t.Slug, Term: t.Term, Kind: t.Kind, Senses: t.Senses})
+	}
+	return out, nil
+}
+
 // NewSuggestionPool wires the pool of example questions the empty state draws from.
 //
 // A nil limiter leaves generation unmetered, which only a test or an unconfigured instance
@@ -55,6 +74,9 @@ func NewSuggestionPool(st *store.Store, retriever search.Retriever, chain *model
 		Search: func(ctx context.Context, req search.SearchRequest) (search.SearchResponse, error) {
 			return retriever.Search(ctx, req)
 		},
+		Vocabulary: func(ctx context.Context) ([]store.VocabularyCandidate, error) {
+			return vocabularyShape(ctx, st)
+		},
 		Log: log,
 	}
 }
@@ -69,11 +91,8 @@ func suggestionGenerator(chain *model.Chain, limiter *usage.Limiter, temperature
 
 // SuggestionRefresher keeps the stored pool in step with the corpus.
 type SuggestionRefresher struct {
-	Deps *research.SuggestionsDeps
-	Log  *slog.Logger
-	// Every is how often the corpus is re-checked. Zero uses a minute: an import writes
-	// many documents at once, and the pool being a minute stale is invisible to a reader
-	// who is still signing in.
+	Deps  *research.SuggestionsDeps
+	Log   *slog.Logger
 	Every time.Duration
 	Retry time.Duration
 }

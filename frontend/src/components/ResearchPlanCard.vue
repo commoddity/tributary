@@ -491,13 +491,13 @@ const graphVisible = computed(() => !revealing.value)
     :data-locked="lock ? 'true' : undefined"
     :class="[
       revealing ? 'answer-reveal' : '',
-      collapsible ? 'overflow-hidden rounded-lg' : 'border-border rounded-lg border p-4',
+      collapsible && !foldOpen ? 'overflow-hidden rounded-lg' : collapsible ? 'rounded-lg' : 'border-border rounded-lg border p-4',
     ]"
   >
     <button
       v-if="collapsible"
       type="button"
-      class="plan-fold-header flex w-full items-start gap-2 border border-emerald-300/70 bg-emerald-50/50 p-4 text-left text-emerald-950 dark:border-emerald-700/60 dark:bg-emerald-950/30 dark:text-emerald-100"
+      class="plan-fold-header sticky top-0 z-10 flex w-full items-start gap-2 border border-emerald-300/70 bg-emerald-50/50 p-4 text-left text-emerald-950 dark:border-emerald-700/60 dark:bg-emerald-950/30 dark:text-emerald-100"
       :class="foldOpen ? 'is-open' : ''"
       :aria-expanded="foldOpen"
       aria-controls="research-plan-fold"
