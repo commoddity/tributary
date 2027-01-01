@@ -4,6 +4,7 @@ import { BookOpenIcon, DownloadIcon, ExternalLinkIcon, Maximize2Icon, MoveIcon, 
 
 import DownloadDialog from '@/components/DownloadDialog.vue'
 import ItemHeader from '@/components/ItemHeader.vue'
+import { useActiveCitation } from '@/composables/useActiveCitation'
 import { useFavourites } from '@/composables/useFavourites'
 import FloatingPanel from '@/components/FloatingPanel.vue'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -15,11 +16,14 @@ import {
 } from '@/lib/citation-display'
 import { locate } from '@/lib/excerpt'
 import { splitParagraphsWithHighlight, utf16OffsetToRuneIndex, type ParagraphParts } from '@/lib/highlight'
+import { measureCitationPlacement } from '@/lib/panel-placement'
 
 const props = defineProps<{
   citation: CitationPayload
   label: string
   portalTo?: string | HTMLElement
+  rightBound?: number
+  columnRight?: number
 }>()
 
 const emit = defineEmits<{
@@ -112,16 +116,50 @@ const triggerLabel = computed(() => {
 const open = ref(false)
 const confirmDownload = ref(false)
 const trigger = ref<HTMLElement | null>(null)
+const measuredColumnRight = ref<number | undefined>(props.columnRight)
+const measuredRightBound = ref<number | undefined>(props.rightBound)
+
+const effectiveColumnRight = computed(() => props.columnRight ?? measuredColumnRight.value)
+const effectiveRightBound = computed(() => props.rightBound ?? measuredRightBound.value)
+
+const activeCitation = useActiveCitation()
+const isActive = computed(() => open.value && activeCitation.isActive())
+
+watch(open, (isOpen) => {
+  if (isOpen) {
+    if (props.rightBound === undefined || props.columnRight === undefined) {
+      const placement = measureCitationPlacement(trigger.value)
+      measuredColumnRight.value = placement.columnRight
+      measuredRightBound.value = placement.rightBound
+    }
+    activeCitation.take()
+    return
+  }
+  activeCitation.release()
+})
+
+watch(
+  () => activeCitation.activeId.value,
+  () => {
+    if (open.value && activeCitation.isSuperseded()) {
+      open.value = false
+    }
+  },
+)
+
+function setOpen(value: boolean) {
+  open.value = value
+  if (value) {
+    void loadContext()
+  }
+}
 
 function close() {
   open.value = false
 }
 
 function togglePanel() {
-  open.value = !open.value
-  if (open.value) {
-    void loadContext()
-  }
+  setOpen(!open.value)
 }
 
 function downloadFile(url: string) {
@@ -153,9 +191,11 @@ function requestDownload() {
     <button
       ref="trigger"
       type="button"
-      class="reveal-atomic mx-0.5 inline cursor-pointer bg-transparent p-0 text-blue-600 underline-offset-2 [font:inherit] hover:underline focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:text-blue-400"
+      class="reveal-atomic mx-0.5 inline cursor-pointer rounded p-0 text-blue-600 underline-offset-2 transition-colors [font:inherit] hover:underline focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:text-blue-400"
+      :class="isActive ? 'bg-blue-100 font-semibold ring-1 ring-blue-400 dark:bg-blue-500/25 dark:ring-blue-400' : ''"
       :aria-label="triggerLabel"
       :aria-expanded="open"
+      data-citation-active
       @click="togglePanel"
     >
       {{ label }}
@@ -164,9 +204,11 @@ function requestDownload() {
       :open="open"
       :anchor="trigger"
       :portal-to="portalTo"
+      :right-bound="effectiveRightBound"
+      :column-right="effectiveColumnRight"
       :label="`Citation ${label}`"
       testid="citation-panel"
-      @update:open="open = $event"
+      @update:open="setOpen"
     >
       <template #default="{ gripDown }">
       <div class="flex min-h-0 flex-1 flex-col overflow-hidden">

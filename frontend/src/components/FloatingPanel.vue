@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 
+import { clampPanelToViewport, placePanelBesideAnchor, placePanelCentred } from '@/lib/panel-placement'
+
 const props = withDefaults(
   defineProps<{
     open: boolean
@@ -11,8 +13,10 @@ const props = withDefaults(
     portalTo?: string | HTMLElement
     label?: string
     testid?: string
+    rightBound?: number
+    columnRight?: number
   }>(),
-  { anchor: null, width: 512, portalTo: undefined, label: 'Panel', testid: 'floating-panel' },
+  { anchor: null, width: 512, portalTo: undefined, label: 'Panel', testid: 'floating-panel', rightBound: undefined, columnRight: undefined },
 )
 
 const emit = defineEmits<{
@@ -28,32 +32,53 @@ const MARGIN = 8
 /** moved is set once the reader drags, so a late place() never undoes their position. */
 let moved = false
 
-function clampToViewport(left: number, top: number): { left: number; top: number } {
-  const width = panel.value?.offsetWidth ?? props.width
-  const height = panel.value?.offsetHeight ?? 320
-  const maxLeft = Math.max(MARGIN, window.innerWidth - width - MARGIN)
-  const maxTop = Math.max(MARGIN, window.innerHeight - height - MARGIN)
+function panelSize(): { width: number; height: number } {
   return {
-    left: Math.min(Math.max(MARGIN, left), maxLeft),
-    top: Math.min(Math.max(MARGIN, top), maxTop),
+    width: panel.value?.offsetWidth ?? props.width,
+    height: panel.value?.offsetHeight ?? 320,
   }
+}
+
+function clampToViewport(left: number, top: number): { left: number; top: number } {
+  const { width, height } = panelSize()
+  return clampPanelToViewport(left, top, {
+    panelWidth: width,
+    panelHeight: height,
+    viewportWidth: window.innerWidth,
+    viewportHeight: window.innerHeight,
+    margin: MARGIN,
+    rightBound: props.rightBound,
+  })
 }
 
 function place() {
   const rect = props.anchor?.getBoundingClientRect()
   if (!rect || (rect.width === 0 && rect.height === 0)) {
-    const width = props.width
-    position.value = clampToViewport(
-      (window.innerWidth - width) / 2,
-      (window.innerHeight - 320) / 2,
-    )
+    const { width, height } = panelSize()
+    position.value = placePanelCentred({
+      panelWidth: width,
+      panelHeight: height,
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+      margin: MARGIN,
+      rightBound: props.rightBound,
+    })
     return
   }
-  const height = panel.value?.offsetHeight ?? 320
-  const below = rect.bottom + 6
-  const above = rect.top - height - 6
-  const top = below + height > window.innerHeight - MARGIN && above >= MARGIN ? above : below
-  position.value = clampToViewport(rect.left, top)
+  const { width, height } = panelSize()
+  position.value = placePanelBesideAnchor({
+    anchorLeft: rect.left,
+    anchorTop: rect.top,
+    anchorRight: rect.right,
+    anchorBottom: rect.bottom,
+    panelWidth: width,
+    panelHeight: height,
+    viewportWidth: window.innerWidth,
+    viewportHeight: window.innerHeight,
+    margin: MARGIN,
+    rightBound: props.rightBound,
+    columnRight: props.columnRight,
+  })
 }
 
 /** placeAfterPaint measures once the content has laid out, so the height is real. */

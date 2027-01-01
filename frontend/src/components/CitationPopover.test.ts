@@ -526,4 +526,71 @@ describe('CitationPopover', () => {
     expect(marks[1]!.textContent).toBe('Second')
     wrapper.unmount()
   })
+
+  it('highlights the trigger citation while its panel is open and clears on close', async () => {
+    setToken('dev')
+    stubFetch()
+    const wrapper = mount(CitationPopover, {
+      props: { citation, label: '[5]' },
+      attachTo: document.body,
+    })
+    const trigger = wrapper.get('button')
+    expect(trigger.classes()).not.toContain('ring-1')
+
+    await trigger.trigger('click')
+    await flushPromises()
+    expect(trigger.classes()).toContain('ring-1')
+    expect(trigger.classes()).toContain('bg-blue-100')
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await flushPromises()
+    expect(trigger.classes()).not.toContain('ring-1')
+    wrapper.unmount()
+  })
+
+  it('keeps a single active citation panel and switches highlight to the new one', async () => {
+    setToken('dev')
+    stubFetch()
+    const first = mount(CitationPopover, {
+      props: { citation, label: '[5]' },
+      attachTo: document.body,
+    })
+    const second = mount(CitationPopover, {
+      props: { citation: { ...citation, n: 6 }, label: '[6]' },
+      attachTo: document.body,
+    })
+    await first.get('button').trigger('click')
+    await flushPromises()
+    expect(first.get('button').classes()).toContain('ring-1')
+
+    await second.get('button').trigger('click')
+    await flushPromises()
+    expect(second.get('button').classes()).toContain('ring-1')
+    expect(first.get('button').classes()).not.toContain('ring-1')
+    expect(document.body.querySelectorAll('[data-testid="citation-panel"]')).toHaveLength(1)
+
+    first.unmount()
+    second.unmount()
+  })
+
+  it('keeps the highlight while the panel is dragged', async () => {
+    setToken('dev')
+    stubFetch()
+    const wrapper = mount(CitationPopover, {
+      props: { citation, label: '[5]' },
+      attachTo: document.body,
+    })
+    const trigger = wrapper.get('button')
+    await trigger.trigger('click')
+    await flushPromises()
+    expect(trigger.classes()).toContain('ring-1')
+
+    const strip = document.body.querySelector('[data-testid="citation-strip"]') as HTMLElement
+    strip.dispatchEvent(new PointerEvent('pointerdown', { button: 0, clientX: 100, clientY: 100, bubbles: true }))
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 60, clientY: 80, bubbles: true }))
+    window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))
+    await flushPromises()
+    expect(trigger.classes()).toContain('ring-1')
+    wrapper.unmount()
+  })
 })
