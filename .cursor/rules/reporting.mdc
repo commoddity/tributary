@@ -1,0 +1,19 @@
+---
+description: How this agent reports results to the operator in chat. Verdict first, jargon last.
+alwaysApply: true
+---
+
+# Reporting
+
+A report to the operator answers the question that was asked in plain language before any
+machinery. The first sentence states the outcome and the number that decides it.
+
+- Verdict first: "It improved: 47/48, up from 44/48." Never open with what was done or
+  what was measured; open with what it means.
+- Lead with the one number that decides. Use a table when several runs are compared.
+- Jargon only where the reader needs it to act: dimension names, file paths and call
+  counts come after the verdict, never instead of it.
+- If a result is unproven, say "not yet proven" and name what would prove it. Never
+  leave the operator to infer whether a result was good.
+- A run in progress is reported as a state with an estimate ("namefix-3 finishes in
+  ~5 min"), not as narration of watching.
