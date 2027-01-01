@@ -104,6 +104,11 @@ func (r *runtime) cmdEval() *cobra.Command {
 		}),
 		r.cmdEvalControls(),
 		r.cmdEvalFloor(),
+		r.legacyCmd("benefit", "Write the post-harvest checkpoint benefit sheet from a run's captured coverage", evalBenefit, func(c *cobra.Command) {
+			c.Flags().String("dir", "", "the eval output directory holding coverage/")
+			c.Flags().String("out", "", "where to write the sheet (default: <dir>/benefit.json)")
+			c.Flags().Bool("summary", false, "print the measured result instead of rewriting the sheet")
+		}),
 	)
 	return root
 }
