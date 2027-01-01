@@ -1070,15 +1070,9 @@ func runResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model.
 			continue
 		}
 
-		texts := map[int64]string{}
-		ids := make([]int64, 0, len(rep.Sources))
-		for _, src := range rep.Sources {
-			if src.ChunkID > 0 {
-				ids = append(ids, src.ChunkID)
-			}
-		}
-		if len(ids) > 0 {
-			rows, terr := d.st.ListChunkTexts(ctx, ids)
+		texts, missing := evidenceSourceTexts(ctx, d.st, job.ID, rep)
+		if len(missing) > 0 {
+			rows, terr := d.st.ListChunkTexts(ctx, missing)
 			if terr != nil {
 				out.Notes = append(out.Notes, fmt.Sprintf("%s: source text unavailable, judging on quoted fragments: %v", q.ID, terr))
 			}
@@ -1993,6 +1987,40 @@ func (g *groupFlag) String() string { return strings.Join(*g, ",") }
 func (g *groupFlag) Set(v string) error {
 	*g = append(*g, v)
 	return nil
+}
+
+func reportSourceQuotes(rep report.Report) map[int64]string {
+	texts := map[int64]string{}
+	for _, src := range rep.Sources {
+		if src.ChunkID > 0 && strings.TrimSpace(src.Quote) != "" {
+			texts[src.ChunkID] = src.Quote
+		}
+	}
+	return texts
+}
+
+func evidenceSourceTexts(ctx context.Context, st *store.Store, jobID uuid.UUID, rep report.Report) (map[int64]string, []int64) {
+	texts := reportSourceQuotes(rep)
+	if rows, eerr := st.ListEvidence(ctx, jobID); eerr == nil {
+		for _, row := range rows {
+			if _, set := texts[row.ChunkID]; set {
+				continue
+			}
+			if strings.TrimSpace(row.Quote) != "" {
+				texts[row.ChunkID] = row.Quote
+			}
+		}
+	}
+	missing := make([]int64, 0, len(rep.Sources))
+	for _, src := range rep.Sources {
+		if src.ChunkID <= 0 {
+			continue
+		}
+		if _, ok := texts[src.ChunkID]; !ok {
+			missing = append(missing, src.ChunkID)
+		}
+	}
+	return texts, missing
 }
 
 func evalCompareRuns(args []string, stdout, stderr io.Writer) int {
