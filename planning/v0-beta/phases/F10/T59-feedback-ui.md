@@ -26,6 +26,14 @@ read-only.
 
 - [ ] The controls appear only when `beta.feedback` is on and the user holds
       `beta:feedback`, and use the same red destructive styling as the DEBUG button.
+- [ ] In beta test mode the UI shows a short, explicit "Beta test" banner naming the
+      current step (harvest review → report rating → Done) and a clearly labelled Beta
+      feedback block on the post-harvest coverage card (`ResearchCoveragePanel.vue`)
+      explaining what the card shows and what the tester should write: a quick verdict
+      per sub-question (ok / thin or wrong / missing) plus one free-text box for what
+      the counts miss (a thin sub-question, a commentary cast as the opposing side, a
+      false pair, a missing sub-question). Submitting records the checkpoint feedback,
+      then continues to writing or to the stop-and-edit plan action.
 - [ ] The report dock collects the survey fields (usefulness, citation trust, would use
       again, conclusion quality, one free-text field) and shows an explicit **Done**
       action that freezes the snapshot and opens citation review before final submit.

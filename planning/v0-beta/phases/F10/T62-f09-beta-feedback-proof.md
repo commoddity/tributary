@@ -27,6 +27,12 @@ experiments with forced/assigned arms (T66) and the skill's explicit paired A/B 
 
 - [ ] Flag-off and missing-`beta:feedback` paths hide the UI and refuse the routes; the
       enabled path shows red beta controls and accepts a submission.
+- [ ] Beta test mode walkthrough: in beta mode a research run pauses at the post-harvest
+      checkpoint by default and the coverage card shows the beta feedback block; the
+      tester submits checkpoint feedback and the report then renders; the report dock
+      and citation popover collect the survey and ratings; Done freezes the snapshot;
+      the JSONL export carries the checkpoint feedback and the improvement skill can
+      read it; nothing changes for a non-beta user when the flag is off.
 - [ ] A done snapshot includes follow-up questions and answers, plan, report, citations,
       evidence, revisions, events, trace and debug bundle, with explicit unavailable
       flags when partial.

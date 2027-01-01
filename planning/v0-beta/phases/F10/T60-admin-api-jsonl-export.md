@@ -30,7 +30,8 @@ bundle) under the gitignored `backend/evals/out/beta-feedback/` path.
 - [ ] Export writes under the gitignored `backend/evals/out/beta-feedback/` path and does
       not leak corpus text into tracked files.
 - [ ] Exported bundles preserve the `unavailable` list and all attached citation/service
-      context.
+      context, and include the post-harvest checkpoint feedback (verdicts, free text,
+      action taken, coverage snapshot) joined by conversation and job id.
 - [ ] Admin review UI decisions are recorded in
       `planning/v0-beta/intents/F06.md`; F06 builds the admin panel with a disabled Beta feedback placeholder and F10 T60 enables that section here.
 - [ ] Tests cover admin-only enforcement, export shape and JSONL validity; `make verify`

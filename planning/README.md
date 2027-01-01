@@ -21,7 +21,7 @@ The active stage is `v0-beta`, in [`v0-beta/`](v0-beta/):
 | F07 | Final Pre Public VPS Deployment Features | [`v0-beta/intents/F07.md`](v0-beta/intents/F07.md) | T79–T81, T83–T89 |
 | F08 | Public deployment | [`v0-beta/intents/F08.md`](v0-beta/intents/F08.md) | T50–T55, T63, T113–T115, T116–T120 |
 | F09 | Docs site | [`v0-beta/intents/F09.md`](v0-beta/intents/F09.md) | T31–T44 |
-| F10 | Research quality judged by people who asked the questions | [`v0-beta/intents/F10.md`](v0-beta/intents/F10.md) | T45–T62, T65–T67 |
+| F10 | Beta Tester Feedback | [`v0-beta/intents/F10.md`](v0-beta/intents/F10.md) | T45–T62, T65–T67 |
 | F11 | Deferred reader and report workspace ideas | [`v0-beta/intents/F11.md`](v0-beta/intents/F11.md) | T75–T78 |
 | F12 | Dialectical research pipeline enhancements | [`v0-beta/intents/F12.md`](v0-beta/intents/F12.md) | T90–T98 |
 | F13 | Book Study research method | [`v0-beta/intents/F13.md`](v0-beta/intents/F13.md) | awaiting `/setup-tasks` (T99–T104 reserved) |
