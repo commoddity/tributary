@@ -65,10 +65,13 @@ describe('DateFieldButton', () => {
     year.dispatchEvent(new Event('change'))
     await flushPromises()
 
-    const days = Array.from(document.querySelectorAll('[data-slot="calendar"] [data-reka-calendar-cell-trigger]')) as HTMLElement[]
-    const day = days.find((cell) => (cell.getAttribute('data-value') ?? '').startsWith('1945-')) ?? days[0]
-    expect(day).toBeDefined()
-    day!.click()
+    const cell = Array.from(
+      document.querySelectorAll('[data-slot="calendar"] [data-reka-calendar-cell-trigger]'),
+    ).find((node) => (node as HTMLElement).dataset.value?.startsWith('1945-')) as
+      | HTMLElement
+      | undefined
+    expect(cell).not.toBeNull()
+    cell!.click()
     await flushPromises()
 
     const emitted = wrapper.emitted('update:value')?.[0]?.[0] as CalendarDate
