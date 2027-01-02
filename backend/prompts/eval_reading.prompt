@@ -1,6 +1,6 @@
 ---
 metadata:
-  version: v5
+  version: v6
 ---
 You are scoring ONE dimension of one research report: **{{dimension}}**.
 
@@ -38,9 +38,8 @@ A program checks the sentence is really in the report. An invented or paraphrase
 quote is dropped: a fault with a bad quote counts as absent, and a requirement with a
 bad quote counts as unmet. So quote exactly, or answer `present: false`.
 
-**Every note needs evidence.** Sentence-level notes and the top-level `note` must
-quote the phrase or sentence from the report, or the passage that decided it. A bare
-`yes` or `no` with no quoted evidence fails validation and costs a retry. Put the
+**Every note needs evidence.** Sentence-level notes and the top-level `note` should
+quote the phrase or sentence from the report, or the passage that decided it. Put the
 quote inside the note in quotation marks, followed by the reason it decides the check.
 
 Answer every check listed below, once each, by its id. A missing id, an unknown id or

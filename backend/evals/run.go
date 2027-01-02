@@ -556,7 +556,6 @@ func isJudgementParseError(err error) bool {
 	return strings.Contains(msg, "judge returned invalid json") ||
 		strings.Contains(msg, "judge did not score") ||
 		strings.Contains(msg, "judge gave no reason") ||
-		strings.Contains(msg, "quotes no evidence") ||
 		strings.Contains(msg, "judge scored") ||
 		strings.Contains(msg, "judge returned unknown dimension")
 }

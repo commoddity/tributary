@@ -444,6 +444,23 @@ func unreadWorks(plan Plan, scope *SubQuestionScope, rows []store.EvidenceRow) (
 		skip[strings.ToLower(work)] = true
 		names = append(names, work)
 	}
+	resolved := make(map[string]bool, len(scope.Titles))
+	for _, title := range scope.Titles {
+		if trimmed := strings.ToLower(strings.TrimSpace(title)); trimmed != "" {
+			resolved[trimmed] = true
+		}
+	}
+	for _, work := range compareWorks(plan) {
+		key := strings.ToLower(strings.TrimSpace(work))
+		if key == "" || resolved[key] {
+			continue
+		}
+		if skip == nil {
+			skip = make(map[string]bool, len(plan.Concepts))
+		}
+		skip[key] = true
+		names = append(names, work)
+	}
 	return skip, names
 }
 

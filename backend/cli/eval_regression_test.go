@@ -84,6 +84,17 @@ func TestReportSourceQuotes_prefersTheWritersAlignedPassage(t *testing.T) {
 	}
 }
 
+func TestReportSourceQuotes_keepsTheExpandedPassageOverAClaimSpan(t *testing.T) {
+	rep := report.Report{Sources: []report.Source{
+		{ChunkID: 7, Quote: "the expanded section the writer read"},
+		{ChunkID: 7, Quote: "a short claim span"},
+	}}
+	got := reportSourceQuotes(rep)
+	if got[7] != "the expanded section the writer read" {
+		t.Fatalf("chunk 7 = %q, want the expanded passage", got[7])
+	}
+}
+
 func writeRegressionSet(path string) error {
 	return os.WriteFile(path, []byte(`name: regression
 judging_only: true

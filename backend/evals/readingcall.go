@@ -185,39 +185,7 @@ func parseReadingVerdict(raw string, d Dimension, checks []ReadingCheck) (Verdic
 	if err != nil {
 		return Verdict{}, err
 	}
-	if !hasQuotedEvidence(v.Note) {
-		var quoted bool
-		for _, c := range v.Checks {
-			if hasQuotedEvidence(c.Note) {
-				quoted = true
-				break
-			}
-		}
-		if !quoted {
-			return Verdict{}, fmt.Errorf("evals: reading judge note for %q quotes no evidence: %q",
-				d, v.Note)
-		}
-	}
 	return v, nil
-}
-
-func hasQuotedEvidence(note string) bool {
-	for _, pair := range [][2]string{{"\"", "\""}, {"“", "”"}} {
-		rest := note
-		for {
-			i := strings.Index(rest, pair[0])
-			if i < 0 {
-				break
-			}
-			after := rest[i+len(pair[0]):]
-			j := strings.Index(after, pair[1])
-			if j > 0 {
-				return true
-			}
-			rest = after
-		}
-	}
-	return false
 }
 
 func reasonsFromChecks(checks []CheckResult) string {

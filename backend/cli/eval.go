@@ -571,6 +571,10 @@ type followUpDriver interface {
 	StartFollowUp(ctx context.Context, owner string, parent uuid.UUID, question string) (researchJob, error)
 }
 
+type scopedDriver interface {
+	StartScoped(ctx context.Context, owner, question, method string, focusWorks []string) (researchJob, error)
+}
+
 // researchJob is what the driver reports after creating a job.
 type researchJob struct {
 	ID    uuid.UUID
@@ -607,6 +611,17 @@ func (d *researchServiceDriver) Start(ctx context.Context, owner, question, meth
 		method = "literature-review"
 	}
 	view, err := d.svc.Start(ctx, owner, nil, false, question, method)
+	if err != nil {
+		return researchJob{}, err
+	}
+	return researchJob{ID: view.ID, State: view.State}, nil
+}
+
+func (d *researchServiceDriver) StartScoped(ctx context.Context, owner, question, method string, focusWorks []string) (researchJob, error) {
+	if method == "" {
+		method = "literature-review"
+	}
+	view, err := d.svc.StartScoped(ctx, owner, nil, false, question, method, focusWorks, false, store.DefaultScope())
 	if err != nil {
 		return researchJob{}, err
 	}
@@ -808,6 +823,11 @@ func startResearchJob(ctx context.Context, driver researchJobDriver, owner strin
 		method := strings.TrimSpace(q.Method)
 		if method == "" {
 			method = "literature-review"
+		}
+		if len(q.Works) > 0 {
+			if scoped, ok := driver.(scopedDriver); ok {
+				return scoped.StartScoped(ctx, owner, q.Question, method, q.Works)
+			}
 		}
 		return driver.Start(ctx, owner, q.Question, method)
 	}
@@ -2005,7 +2025,10 @@ func (g *groupFlag) Set(v string) error {
 func reportSourceQuotes(rep report.Report) map[int64]string {
 	texts := map[int64]string{}
 	for _, src := range rep.Sources {
-		if src.ChunkID > 0 && strings.TrimSpace(src.Quote) != "" {
+		if src.ChunkID <= 0 || strings.TrimSpace(src.Quote) == "" {
+			continue
+		}
+		if len(src.Quote) > len(texts[src.ChunkID]) {
 			texts[src.ChunkID] = src.Quote
 		}
 	}
@@ -2016,19 +2039,21 @@ func evidenceSourceTexts(ctx context.Context, st *store.Store, jobID uuid.UUID, 
 	texts := reportSourceQuotes(rep)
 	if rows, eerr := st.ListEvidence(ctx, jobID); eerr == nil {
 		for _, row := range rows {
-			if _, set := texts[row.ChunkID]; set {
+			if strings.TrimSpace(row.Quote) == "" {
 				continue
 			}
-			if strings.TrimSpace(row.Quote) != "" {
+			if len(row.Quote) > len(texts[row.ChunkID]) {
 				texts[row.ChunkID] = row.Quote
 			}
 		}
 	}
 	missing := make([]int64, 0, len(rep.Sources))
+	seen := make(map[int64]bool, len(rep.Sources))
 	for _, src := range rep.Sources {
-		if src.ChunkID <= 0 {
+		if src.ChunkID <= 0 || seen[src.ChunkID] {
 			continue
 		}
+		seen[src.ChunkID] = true
 		if _, ok := texts[src.ChunkID]; !ok {
 			missing = append(missing, src.ChunkID)
 		}

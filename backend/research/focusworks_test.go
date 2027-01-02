@@ -145,3 +145,20 @@ func TestMergeFocusWorksMarksAWorkTheModelNamed(t *testing.T) {
 		t.Fatalf("the merged plan is invalid: %v", err)
 	}
 }
+
+func TestMergeFocusWorksPromotesAPinnedActorToWork(t *testing.T) {
+	plan := samplePlan()
+	plan.Concepts = []Concept{
+		{ID: "a1", Term: "Ruth First", Kind: "actor"},
+	}
+	got := mergeFocusWorks(plan, []string{"Ruth First"})
+	if len(got.Concepts) != 1 {
+		t.Fatalf("concepts = %+v, want the one concept promoted", got.Concepts)
+	}
+	if got.Concepts[0].Kind != "work" || !got.Concepts[0].AddedByReader {
+		t.Fatalf("concept = %+v, want kind work with AddedByReader", got.Concepts[0])
+	}
+	if err := Validate(got, []string{"literature-review"}); err != nil {
+		t.Fatalf("the merged plan is invalid: %v", err)
+	}
+}

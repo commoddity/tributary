@@ -68,6 +68,33 @@ func TestStartResearchJob_defaultsToLiteratureReview(t *testing.T) {
 	}
 }
 
+type scopedFakeDriver struct {
+	fakeDriver
+	focusWorks []string
+	scoped     bool
+}
+
+func (s *scopedFakeDriver) StartScoped(_ context.Context, _, _, method string, focusWorks []string) (researchJob, error) {
+	s.scoped = true
+	s.startedMethod = method
+	s.focusWorks = focusWorks
+	return researchJob{ID: uuid.New(), State: "planning"}, nil
+}
+
+func TestStartResearchJob_passesWorksAsFocusWorks(t *testing.T) {
+	d := &scopedFakeDriver{}
+	works := []string{"Ruth First", "Politically Unconscious: The Psychic Aftermath of the Sudanese Revolution"}
+	_, err := startResearchJob(t.Context(), d, "owner", evals.Question{
+		Question: "q", Method: "compare-sources", Works: works,
+	}, nil)
+	if err != nil {
+		t.Fatalf("startResearchJob: %v", err)
+	}
+	if !d.scoped || len(d.focusWorks) != len(works) {
+		t.Fatalf("scoped=%v focusWorks=%v, want both works", d.scoped, d.focusWorks)
+	}
+}
+
 func (f *fakeDriver) Spend(context.Context, uuid.UUID) (float64, error) {
 	return f.spend, f.spendErr
 }

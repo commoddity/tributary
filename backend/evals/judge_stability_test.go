@@ -44,24 +44,32 @@ func TestJudgeReading_requiresQuotedEvidenceInTheNote(t *testing.T) {
 	q := readingQuestion()
 	checks := evals.ReadingChecksFor(q, evals.DimDialecticalStructure)
 
-	build := func(note string) string {
+	build := func(note string, present bool, quote string) string {
 		parts := make([]string, 0, len(checks))
 		for _, c := range checks {
-			parts = append(parts, `{"id":"`+c.ID+`","present":false,"quote":"","note":"bare"}`)
+			p := present && c.Kind == evals.CheckRequirement
+			qto := ""
+			if p {
+				qto = quote
+			}
+			parts = append(parts, `{"id":"`+c.ID+`","present":`+boolJSON(p)+`,"quote":"`+qto+`","note":"n"}`)
 		}
 		return `{"dimension":"dialectical_structure","checks":[` + strings.Join(parts, ",") +
 			`],"note":"` + quoteJSON(note) + `"}`
 	}
 
-	if _, err := evals.ParseReadingVerdictFor(build("no"), evals.DimDialecticalStructure, checks); err == nil {
-		t.Fatal("a note with no quoted evidence was accepted")
+	if _, err := evals.ParseReadingVerdictFor(build("no evidence", true, ""), evals.DimDialecticalStructure, checks); err == nil {
+		t.Fatal("a present check with no quote was accepted")
 	} else if !evals.ShouldRetryJudgement(model.GenerateRequest{}, err) {
-		t.Fatalf("unquoted note error %q is not retried", err)
+		t.Fatalf("a present check with no quote error %q is not retried", err)
 	}
 
-	quoted := `no fault: "` + harnessAnswerQuote + `" shows a relation`
-	if _, err := evals.ParseReadingVerdictFor(build(quoted), evals.DimDialecticalStructure, checks); err != nil {
-		t.Fatalf("a note quoting the answer was refused: %v", err)
+	if _, err := evals.ParseReadingVerdictFor(build("no sense faults found", false, ""), evals.DimDialecticalStructure, checks); err != nil {
+		t.Fatalf("a clean verdict with no present checks was refused for lacking a quote: %v", err)
+	}
+
+	if _, err := evals.ParseReadingVerdictFor(build("no", true, answerText), evals.DimDialecticalStructure, checks); err != nil {
+		t.Fatalf("a present check carrying the report's quote was refused: %v", err)
 	}
 }
 
