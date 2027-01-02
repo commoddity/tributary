@@ -1,4 +1,4 @@
-# Research quality iteration — what moved a report from 86% to 98% of scored dimensions
+# Research quality iteration — what moved a report from 85% to 98% of scored dimensions
 
 **Status:** methodology note for the research pipeline (F12/F14 close-out, delivered by
 the beta-tester feedback loop). It is a process record, generalised so a future
