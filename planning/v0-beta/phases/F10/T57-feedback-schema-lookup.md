@@ -26,6 +26,10 @@ tables.
 - [ ] A migration adds a feedback-response root table carrying the frozen snapshot, the
       submitting subject, the conversation/report reference and an `unavailable` list
       of fields that could not be captured, with immutability enforced by the store.
+- [ ] Checkpoint feedback from the post-harvest coverage card is stored (a table keyed
+      by job id, conversation id and user id, carrying per-sub-question verdicts,
+      free text, the action taken and a snapshot of the coverage payload the tester saw)
+      so it joins the report survey, citation ratings and telemetry.
 - [ ] Report survey answers are stored as typed rows keyed by question (overall
       usefulness 1–5, trust in citations 1–5, would use again yes/no/unsure, conclusion
       quality strong/mixed/unhelpful, one free-text field), with CHECK constraints.

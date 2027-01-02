@@ -44,6 +44,7 @@ dimension can fail.
         --reps N         how many times to judge each item (default 3)
         --set PATH       question set to override targets and notes; repeatable
         --judge-role R   model role used for judging (chat or utility, default utility)
+        --judge-votes N  reading-dimension judge votes (default 3, majority wins)
         --max-cost USD   stop before exceeding this spend (required)
         --dry-run        print the item and call counts and the estimate, then exit
 
@@ -60,8 +61,11 @@ dimension can fail.
 // roleRefs returns every model a role's chain can call.
 func roleRefs(cfg config.Config, role model.Role) ([]evals.ModelRef, error) {
 	entries := cfg.Models.UtilityChain
-	if role == model.RoleChat {
+	switch role {
+	case model.RoleChat:
 		entries = cfg.Models.ChatChain
+	case model.RoleJudge:
+		entries = cfg.Models.JudgeChain
 	}
 	if len(entries) == 0 {
 		return nil, fmt.Errorf("tributary: models.%s_chain is empty in the config", role)
@@ -462,6 +466,7 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 	allowUntargeted := fs.Bool("allow-untargeted", false,
 		"measure a reading dimension even when no question targets it")
 	judgeRole := fs.String("judge-role", string(model.RoleUtility), "model role used for judging")
+	judgeVotes := fs.Int("judge-votes", 3, "reading-dimension judge votes (majority wins)")
 	maxCost := fs.Float64("max-cost", 0, "maximum spend in USD")
 	dryRun := fs.Bool("dry-run", false, "print the plan and estimate, then exit")
 	replace := fs.Bool("replace", false, "overwrite an existing label measured with a different instrument")
@@ -505,9 +510,9 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 		}
 		dimensions = append(dimensions, d)
 	}
-	if *reps%2 == 0 {
+	if *reps%2 == 0 || *judgeVotes < 1 {
 		_, _ = fmt.Fprintln(stderr,
-			"tributary: --reps should be odd; a tie counts as a failure, so an even count decides nothing")
+			"tributary: --reps must be odd (a tie fails) and --judge-votes at least 1")
 		return 2
 	}
 	if *maxCost <= 0 {
@@ -587,7 +592,7 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 		readingDims = len(dimensions)
 	}
 	est := evals.EstimateControlsJudge(prices.ResolvedAt(time.Now().UTC()), refs[0].Provider, refs[0].Model,
-		items, *reps, evals.PerItemChars(setPromptChars(set), items), readingDims)
+		items, *reps, evals.PerItemChars(setPromptChars(set), items), readingDims, *judgeVotes)
 	if previous, perr := evals.ReadControlResults(*controlsDir, *label); perr == nil {
 		est = est.ProjectTime(previous)
 	}
@@ -634,9 +639,10 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 	}
 	runner := evals.NewRunner(evals.Options{
 		Chain: chain, Prompts: internprompts.Loader{}, Log: log,
-		Prices:    prices,
-		MaxCost:   evals.USD(*maxCost),
-		JudgeRole: role,
+		Prices:     prices,
+		MaxCost:    evals.USD(*maxCost),
+		JudgeRole:  role,
+		JudgeVotes: *judgeVotes,
 	})
 	results, jerr := evals.JudgeControlRun(ctx, runner, evals.ControlJudgeRequest{
 		Set: set, Label: *label, Reps: *reps, Prices: prices, MaxCost: *maxCost, Log: log,

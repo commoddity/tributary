@@ -127,3 +127,26 @@ func TestQuoteAppears_requiresWordOrder(t *testing.T) {
 		t.Fatal("a reordered sentence was accepted as a quotation")
 	}
 }
+
+func TestQuoteSpan_returnsRuneOffsets(t *testing.T) {
+	text := "Café opening. Beta gamma delta."
+	start, end, ok := QuoteSpan(text, "Beta gamma")
+	if !ok {
+		t.Fatal("exact quote was not located")
+	}
+	if start != 14 || end != 24 {
+		t.Fatalf("got %d..%d want 14..24", start, end)
+	}
+	if string([]rune(text)[start:end]) != "Beta gamma" {
+		t.Fatalf("slice = %q", string([]rune(text)[start:end]))
+	}
+}
+
+func TestQuoteSpan_rejectsMissingQuote(t *testing.T) {
+	if _, _, ok := QuoteSpan("alpha beta", "gamma"); ok {
+		t.Fatal("missing quote resolved to a span")
+	}
+	if _, _, ok := QuoteSpan("alpha beta", "   "); ok {
+		t.Fatal("blank quote resolved to a span")
+	}
+}

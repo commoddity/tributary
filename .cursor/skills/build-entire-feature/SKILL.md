@@ -189,12 +189,13 @@ EOF
 )"
 ```
 
-The three categories are fixed: **markdown** is every `*.md`/`*.mdx` path, **test**
-is every `*_test.go`, `*.test.*`, `*.spec.*`, `testdata/` and `tests/` path, and
-**other** is everything else. A rename contributes nothing, because its content did
+The three categories are fixed: **functional** is every path that is not
+Markdown or a test, **test** is every `*_test.go`, `*.test.*`, `*.spec.*`,
+`testdata/` and `tests/` path, and **markdown** is every `*.md`/`*.mdx` path.
+The summary prints them in that order, so functional code leads. A rename contributes nothing, because its content did
 not change. `percent` is each category's share of all changed lines (added plus
-removed), so a reviewer sees at a glance whether the branch is mostly prose, mostly
-tests, or mostly code. An open pull request for this branch gets the same header rewritten with
+removed), so a reviewer sees at a glance whether the branch is mostly code, mostly
+tests, or mostly prose. An open pull request for this branch gets the same header rewritten with
 `gh pr edit --body`, so the summary never goes stale.
 
 The title is a Conventional Commits title the `pr-title` CI job accepts:

@@ -100,7 +100,8 @@ type Options struct {
 	// only spend figure a run reports is one measured outside it, such as a provider
 	// balance delta. It also disables the per-question cost cap, because a cap with
 	// no meter is a guess.
-	NoPricing bool
+	NoPricing  bool
+	JudgeVotes int
 }
 
 // USD is a cost in United States dollars.
@@ -243,6 +244,8 @@ func (r *Runner) JudgeAnswerWith(ctx context.Context, q Question, a Answer, opts
 		}
 	}
 
+	ApplyCitationHygiene(&out.Judgement, out.Text)
+	ApplyStackingCheck(&out.Judgement, out)
 	countAttribution(&out)
 	out.Judgement.Verdicts = append(out.Judgement.Verdicts, MechanicsVerdict(
 		out.Attribution[clarify.ReasonLeader],
@@ -409,6 +412,8 @@ func (r *Runner) runClarification(ctx context.Context, q Question, out Answer) A
 			out.Claims = rep
 		}
 	}
+	ApplyCitationHygiene(&out.Judgement, out.Text)
+	ApplyStackingCheck(&out.Judgement, out)
 	out.Judgement.Verdicts = append(out.Judgement.Verdicts, MechanicsVerdict(
 		out.Attribution[clarify.ReasonLeader],
 		out.Attribution[clarify.ReasonVagueSubject],
@@ -556,6 +561,82 @@ func isJudgementParseError(err error) bool {
 }
 
 func (r *Runner) judge(ctx context.Context, q Question, answer string, passages []Passage) (judgeResult, error) {
+	if r.votes() <= 1 {
+		return r.judgeOnce(ctx, q, answer, passages)
+	}
+	var all []Judgement
+	var usage model.Usage
+	var provider, modelName string
+	var at time.Time
+	attempts := 0
+	for i := 0; i < r.votes(); i++ {
+		res, err := r.judgeOnceWithSeed(ctx, q, answer, passages, voteSeed(i))
+		usage = usageSum(usage, res.usage)
+		if res.provider != "" {
+			provider, modelName = res.provider, res.modelName
+		}
+		if !res.at.IsZero() {
+			at = res.at
+		}
+		attempts += res.attempts
+		if err != nil {
+			continue
+		}
+		all = append(all, res.judgement)
+	}
+	if len(all) == 0 {
+		return judgeResult{usage: usage, attempts: attempts, provider: provider, modelName: modelName, at: at},
+			fmt.Errorf("evals: main judge failed on all %d votes", r.votes())
+	}
+	return judgeResult{judgement: majorityJudgement(all), usage: usage, attempts: attempts, provider: provider, modelName: modelName, at: at}, nil
+}
+
+func voteSeed(i int) int64 {
+	return judgeSeed + int64(i)
+}
+
+func majorityJudgement(votes []Judgement) Judgement {
+	if len(votes) == 1 {
+		return votes[0]
+	}
+	passVotes := make(map[Dimension]int)
+	total := make(map[Dimension]int)
+	for _, j := range votes {
+		for _, v := range j.Verdicts {
+			total[v.Dimension]++
+			if v.Pass {
+				passVotes[v.Dimension]++
+			}
+		}
+	}
+	out := votes[0]
+	out.Verdicts = make([]Verdict, 0, len(votes[0].Verdicts))
+	for _, v := range votes[0].Verdicts {
+		n := total[v.Dimension]
+		passed := passVotes[v.Dimension]
+		wantPass := passed*2 > n
+		if passed*2 == n {
+			wantPass = v.Pass
+		}
+		chosen := v
+		for _, j := range votes {
+			for _, ov := range j.Verdicts {
+				if ov.Dimension == v.Dimension && ov.Pass == wantPass {
+					chosen = ov
+					break
+				}
+			}
+		}
+		out.Verdicts = append(out.Verdicts, chosen)
+	}
+	return out
+}
+
+func (r *Runner) judgeOnce(ctx context.Context, q Question, answer string, passages []Passage) (judgeResult, error) {
+	return r.judgeOnceWithSeed(ctx, q, answer, passages, judgeSeed)
+}
+
+func (r *Runner) judgeOnceWithSeed(ctx context.Context, q Question, answer string, passages []Passage, seed int64) (judgeResult, error) {
 	tmpl, err := r.opts.Prompts.Text("eval_judge.prompt")
 	if err != nil {
 		return judgeResult{}, err
@@ -575,7 +656,7 @@ func (r *Runner) judge(ctx context.Context, q Question, answer string, passages 
 	if role == "" {
 		role = model.RoleUtility
 	}
-	req := judgeRequest(role, body, judgeVersion(r.opts.Prompts, "eval_judge.prompt"))
+	req := judgeRequestWithSeed(role, body, judgeVersion(r.opts.Prompts, "eval_judge.prompt"), seed)
 
 	var usage model.Usage
 	provider, modelName := "", ""
@@ -731,13 +812,23 @@ func (r *Runner) log() *slog.Logger {
 // judgeTokens bounds a judge reply.
 const judgeTokens = 4_000
 
+var judgeTemperature = 0.0
+
+const judgeSeed int64 = 0
+
 func judgeRequest(role model.Role, body, promptVersion string) model.GenerateRequest {
+	return judgeRequestWithSeed(role, body, promptVersion, judgeSeed)
+}
+
+func judgeRequestWithSeed(role model.Role, body, promptVersion string, seed int64) model.GenerateRequest {
 	return model.GenerateRequest{
-		Role:       role,
-		Messages:   []model.Message{{Role: "user", Content: body}},
-		MaxTokens:  judgeTokens,
-		NoThinking: true,
-		Extra:      map[string]any{"prompt_version": promptVersion},
+		Role:        role,
+		Messages:    []model.Message{{Role: "user", Content: body}},
+		MaxTokens:   judgeTokens,
+		NoThinking:  true,
+		Temperature: &judgeTemperature,
+		Seed:        &seed,
+		Extra:       map[string]any{"prompt_version": promptVersion},
 	}
 }
 

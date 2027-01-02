@@ -12,7 +12,7 @@ instrument:
     prompt_versions:
         eval_claim.prompt: v2
         eval_judge.prompt: v12
-        eval_reading.prompt: v4
+        eval_reading.prompt: v5
     controls_digest: c0ab374ec8da890e
 dimensions:
     - dimension: dialectical_structure

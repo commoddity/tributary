@@ -127,6 +127,16 @@ func TestAttributionIssues_vagueSubject(t *testing.T) {
 			want: 0,
 		},
 		{
+			name: "a closing limitation about what a passage never mentions is allowed",
+			in:   `This is the strongest evidentiary base in the corpus for the verdict, though it rests on reform dynamics, which the passage never mentions.`,
+			want: 0,
+		},
+		{
+			name: "a parenthesis noting a passage does not elaborate is allowed",
+			in:   `The fascist people thus functions by erasing division within the nation — which implies, though the passage does not elaborate, exclusion of whoever is outside that harmony.`,
+			want: 0,
+		},
+		{
 			name: "an open question needs no citation and is not a vague subject",
 			in:   "## Open questions\n\n- How do the sources distinguish the two periods?\n\n## Findings\n\nThe passages establish the rate [1].",
 			want: 0,

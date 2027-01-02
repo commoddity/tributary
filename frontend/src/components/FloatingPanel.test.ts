@@ -149,6 +149,24 @@ describe('FloatingPanel', () => {
     wrapper.unmount()
   })
 
+  it('clamps left to rightBound, staying clear of an open right panel', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1400 })
+    const anchor = document.createElement('button')
+    anchor.getBoundingClientRect = () => ({
+      top: 200, bottom: 220, left: 600, right: 630, width: 30, height: 20, x: 600, y: 200, toJSON() {},
+    }) as DOMRect
+    document.body.appendChild(anchor)
+    const wrapper = mount(FloatingPanel, {
+      props: { open: true, anchor, width: 400, rightBound: 1100, columnRight: 900 },
+      slots: { default: '<p>body</p>' },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    const card = panel() as HTMLElement
+    expect(Number.parseInt(card.style.left, 10)).toBe(900 + 8)
+    wrapper.unmount()
+  })
+
   it('renders nothing while closed', async () => {
     const wrapper = mount(FloatingPanel, {
       props: { open: false },

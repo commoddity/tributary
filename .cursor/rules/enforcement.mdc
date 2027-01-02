@@ -15,7 +15,7 @@ needs no prose, and a bullet that only restates its check is deleted.
 | PR title shape before `gh pr create`/`gh pr edit` | `scripts/lint-pr-title.sh`, `.cursor/hooks/guard-shell.sh`, `scripts/test-guard-shell.sh` (`make lint-subject`, `make lint-guard`) |
 | Tree-wide staging, amend, force-push, `--no-verify`, `sudo rm` | `.cursor/hooks/guard-shell.sh`, `scripts/test-guard-shell.sh` (`make lint-guard`) |
 | Banned comment written by an agent edit, refused before it lands | `.cursor/hooks/comment-guard.sh` (`preToolUse`, `postToolUse`), `scripts/test-comment-guard.py` (`make lint-guard`) |
-| The PR body's change summary (markdown / test / other totals) | `scripts/pr-diff-summary.sh` |
+| The PR body's change summary (functional / test / markdown totals) | `scripts/pr-diff-summary.sh` |
 | Only secrets reach the process through the environment | `scripts/lint-config-channels.py` (`make lint-channels`) |
 | Comment categories and length, `comments.mdc` | `make lint-comments` |
 | `os.Getenv` only in `backend/config` | `scripts/lint-boundaries.py` |
@@ -28,6 +28,10 @@ needs no prose, and a bullet that only restates its check is deleted.
 | Leading title/rights stubs drop while a later book-titled section survives, and a long article title ending in apparatus wording stays prose | `TestDropLeadingTitleStubs_*`, `TestExtractEPUB_dropsLeadingTitleAndRightsStubs` (`backend/corpus/extract_epub_test.go`), `TestSplitKeepsArticleWhoseTitleEndsInNotes` (`backend/chunk/chunk_test.go`) |
 | A declared page-per-file shape passes the survey gate, and a file-located fragment resolves from `Canonical` | `TestSurveyReportsPagePerFileFromShape` (`backend/evals/ingest_test.go`), `TestDeferrableFragmentUsesCanonicalURLForFileItem` (`backend/corpus/html_strategy_test.go`) |
 | Stored citations carry their claim and attribution | `TestReportCitationCarriesClaimAndAttribution` (`backend/research/conversation_test.go`) |
+| A pinned work the planner typed as an actor enters the scope as a work, and an unresolvable compared work is named rather than demanded | `TestMergeFocusWorksPromotesAPinnedActorToWork` (`backend/research/focusworks_test.go`), `TestAWorkTheScopeCouldNotResolveIsNamedRatherThanDemanded` (`backend/research/unread_work_test.go`) |
+| The eval set carries the reader's focus works into the job | `TestStartResearchJob_passesWorksAsFocusWorks` (`backend/cli/eval_research_test.go`) |
+| A clean judge verdict is not retried for lacking a quote; a present check without one is | `TestJudgeReading_requiresQuotedEvidenceInTheNote` (`backend/evals/judge_stability_test.go`) |
+| The write prompt stays under the budget where the truncation retry can ask for more | `TestWrite_retriesWhenTheReportIsCutOff` (`backend/research/write_truncation_test.go`) |
 | A search is confined only by the reader's switch or a filter method | `TestAPlannerNamedWorkDoesNotScope`, `TestCompareSourcesConfinesItsOwnWorksWithoutASwitch` (unit); `TestASurveyNamingTwoHeldWorksStillSearchesTheLibrary` (`make test-integration`) |
 | Every route bound to the intended permission | `backend/cmd/tributary/routes_test.go` |
 | One server notice sentence per error code | `notice-for.test.ts` |

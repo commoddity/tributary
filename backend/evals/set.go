@@ -148,6 +148,7 @@ type Question struct {
 	Flags      []string `yaml:"flags"`
 	FollowUpOf string   `yaml:"follow_up_of,omitempty"`
 	Method     string   `yaml:"method,omitempty"`
+	Works      []string `yaml:"works,omitempty"`
 }
 
 // Answerable reports whether retrieval is expected to find something. A
@@ -225,6 +226,11 @@ func Parse(raw []byte) (Set, error) {
 		}
 		if q.Method != "" && !validQuestionMethods[q.Method] {
 			return Set{}, fmt.Errorf("%s: unknown method %q", where, q.Method)
+		}
+		for i, work := range q.Works {
+			if strings.TrimSpace(work) == "" {
+				return Set{}, fmt.Errorf("%s: works entry %d is empty", where, i+1)
+			}
 		}
 		if q.Difficulty != "" && !validDifficulties[q.Difficulty] {
 			return Set{}, fmt.Errorf("%s: unknown difficulty %q", where, q.Difficulty)

@@ -258,10 +258,10 @@ describe('ChatView follow-up', () => {
         expect(wrapper.find('[data-testid="research-report"]').exists()).toBe(true)
       })
       if (methodShowsPlan(method)) {
-        expect(wrapper.find('[data-testid="research-flow-collapsed-plan"]').exists()).toBe(true)
+        expect(wrapper.find('[data-testid="research-plan"]').exists()).toBe(true)
       } else {
-        expect(wrapper.find('[data-testid="research-flow-collapsed-plan"]').exists()).toBe(false)
         expect(wrapper.find('[data-testid="research-plan"]').exists()).toBe(false)
+        expect(wrapper.find('[data-testid="research-flow-collapsed-plan"]').exists()).toBe(false)
         expect(wrapper.text()).not.toContain('Research plan')
         expect(wrapper.get('[data-testid="research-flow-collapsed-write"]').text()).toContain('1.')
         expect(wrapper.get('[data-testid="research-flow-collapsed-review"]').text()).toContain('2.')

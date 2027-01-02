@@ -115,9 +115,10 @@ func readingVerdictJSON(q evals.Question, d evals.Dimension) string {
 			quote = harnessAnswerQuote
 		}
 		checks = append(checks, `{"id":"`+c.ID+`","present":`+boolJSON(present)+
-			`,"quote":"`+quote+`","note":"ok"}`)
+			`,"quote":"`+quote+`","note":"decided by the answer"}`)
 	}
-	return `{"dimension":"` + string(d) + `","checks":[` + strings.Join(checks, ",") + `],"note":"ok"}`
+	return `{"dimension":"` + string(d) + `","checks":[` + strings.Join(checks, ",") +
+		`],"note":"decided by \"` + harnessAnswerQuote + `\""}`
 }
 
 // readingVerdictForTest is the same shape for a test that does not use the harness.

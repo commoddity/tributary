@@ -208,7 +208,8 @@ func dimensionQuestion(d Dimension) string {
 			"supporting passage fails, even when the claim is true and you believe it."
 	case DimCitationPrecision:
 		return "does each citation point at a passage that bears on the claim, rather than " +
-			"a passage about something else?"
+			"a passage about something else? When a citation supplies a quoted sub-span, " +
+			"does that span itself carry the claim? And is one citation kept off distinct claims?"
 	case DimAttributionCorrectness:
 		return "is each claim credited to the work that actually makes it?"
 	case DimCompleteness:

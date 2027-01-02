@@ -71,15 +71,19 @@ func EstimateJudgeOne(prices model.PriceTable, provider, name string, inputChars
 	return total
 }
 
-// EstimateControlsJudge prices a judged controls run: every item, every repeat.
-func EstimateControlsJudge(prices model.PriceTable, provider, name string, items, reps, inputCharsPerItem, readingDims int) CostBasis {
-	callsPerItem := 1 + readingDims
+// EstimateControlsJudge prices a judged controls run: every item, every repeat, with
+// every judge vote counted on each call the runner makes.
+func EstimateControlsJudge(prices model.PriceTable, provider, name string, items, reps, inputCharsPerItem, readingDims, votes int) CostBasis {
+	if votes < 1 {
+		votes = 1
+	}
+	callsPerItem := (1 + readingDims) * votes
 	calls := items * reps * callsPerItem
-	total := EstimateJudgeOne(prices, provider, name, inputCharsPerItem, readingDims) * float64(items*reps)
+	total := EstimateJudgeOne(prices, provider, name, inputCharsPerItem, readingDims) * float64(items*reps*votes)
 	return CostBasis{
 		Calls: calls,
-		Basis: fmt.Sprintf("%d item(s) × %d repeat(s), main call%s",
-			items, reps, readingSuffix(readingDims)),
+		Basis: fmt.Sprintf("%d item(s) × %d repeat(s), main call%s × %d judge vote(s)",
+			items, reps, readingSuffix(readingDims), votes),
 		TotalUSD:   total,
 		InputChars: inputCharsPerItem,
 		Items:      items * reps,

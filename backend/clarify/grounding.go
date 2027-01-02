@@ -45,7 +45,79 @@ var (
 	namedViewClaim            = regexp.MustCompile(`(?i)\bin\s+(.+?)(?:'s|’s)\s+view\b`)
 	// markerToken matches one bracketed citation marker.
 	markerToken = regexp.MustCompile(`\[\d{1,9}\]`)
+	// attributedName matches a capitalised name used as the author of a claim:
+	// "Hecht's account", "Rodney argues", "as Lauesen reads it".
+	attributedName = regexp.MustCompile(`\b([A-Z][a-z]{2,})(?:'s|’s)?\s+(?:account|argument|analysis|reading|work|book|study|history|thesis|framework|critique|essay|chapter|report|observes|argues|writes|notes|records|shows|finds|adds|explains|describes|reads|calls|contends|maintains|suggests|reports|documents|identifies|locates|traces)\b`)
+	// nameInPassage accepts a name as present when the passage carries it, with or
+	// without a trailing plural or possessive.
+	nameBoundary = regexp.MustCompile(`[^a-z]`)
 )
+
+// UngroundedName reports whether a sentence attributes a claim to a surname that
+// the passages cited on that sentence do not carry. A name whose stem matches an
+// author the passage names is accepted, so "Hecht's" covers "Hecht" and
+// "Nkrumah's" covers "Nkrumah"; a different surname is a fabrication.
+func UngroundedName(sentence string, citedAuthors []string, citedTexts []string) string {
+	if len(citedTexts) == 0 && len(citedAuthors) == 0 {
+		return ""
+	}
+	joined := strings.ToLower(strings.Join(citedTexts, " "))
+	known := make([]string, 0, len(citedAuthors))
+	for _, author := range citedAuthors {
+		known = append(known, strings.ToLower(strings.TrimSpace(author)))
+	}
+	seen := make(map[string]bool)
+	for _, m := range attributedName.FindAllStringSubmatch(sentence, -1) {
+		name := m[1]
+		lower := strings.ToLower(name)
+		if seen[lower] || genericName(lower) {
+			continue
+		}
+		seen[lower] = true
+		if namePresent(lower, joined, known) {
+			continue
+		}
+		return name
+	}
+	return ""
+}
+
+func genericName(lower string) bool {
+	switch lower {
+	case "the", "this", "that", "these", "those", "his", "her", "their", "its",
+		"one", "each", "both", "some", "such", "another", "other", "same",
+		"first", "second", "third", "later", "earlier", "recent", "modern",
+		"western", "soviet", "chinese", "british", "american", "african":
+		return true
+	}
+	return false
+}
+
+func namePresent(lower, joined string, known []string) bool {
+	stem := strings.TrimSuffix(strings.TrimSuffix(lower, "s"), "'")
+	if stem == "" {
+		return true
+	}
+	for _, author := range known {
+		if strings.Contains(author, stem) || strings.Contains(stem, author) {
+			return true
+		}
+	}
+	for start := 0; ; {
+		at := strings.Index(joined[start:], stem)
+		if at < 0 {
+			return false
+		}
+		at += start
+		end := at + len(stem)
+		beforeOK := at == 0 || !nameBoundary.MatchString(joined[at-1:at])
+		afterOK := end >= len(joined) || !nameBoundary.MatchString(joined[end:end+1])
+		if beforeOK && afterOK {
+			return true
+		}
+		start = at + 1
+	}
+}
 
 // SplitSentences splits a paragraph at terminal punctuation, keeping punctuation,
 // closing quotes and citation markers attached to their sentence. Headings stay

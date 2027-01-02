@@ -1493,6 +1493,10 @@ func mergeFocusWorks(plan Plan, works []string) Plan {
 			if pinned[key] && isWorkKind(concept.Kind) {
 				plan.Concepts[i].AddedByReader = true
 			}
+			if pinned[key] && strings.EqualFold(strings.TrimSpace(concept.Kind), "actor") {
+				plan.Concepts[i].Kind = "work"
+				plan.Concepts[i].AddedByReader = true
+			}
 		}
 	}
 	for _, work := range works {

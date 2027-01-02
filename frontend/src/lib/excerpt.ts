@@ -12,7 +12,7 @@ export type Excerpt = {
 }
 
 /** normalize folds case, whitespace and quote variants, matching the server. */
-function normalize(s: string): string {
+export function normalize(s: string): string {
   return s
     .replace(/["'‘’“”]/g, '')
     .replace(/\s+/g, ' ')

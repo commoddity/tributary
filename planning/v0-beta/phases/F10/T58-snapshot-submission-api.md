@@ -29,6 +29,14 @@ trace or bundle data is recorded in an `unavailable` list and never blocks submi
       events and trace, plus the debug bundle shape where available.
 - [ ] The service records which fields were unavailable (`unavailable` list) instead of
       failing when trace capture or bundle data is missing.
+- [ ] Beta test mode turns `research.post_harvest_checkpoint` on for the tester's
+      research runs (the shipped global default stays `false`), so every beta run
+      pauses at the post-harvest checkpoint before writing.
+- [ ] A checkpoint-feedback submit endpoint accepts the tester's post-harvest
+      feedback (verdict per sub-question, free text, action taken: approve / stop-edit)
+      and persists it with the coverage payload the tester saw, sub-question ids, user
+      id, conversation id and job id, joined to the same response/snapshot as the report
+      survey; it makes no paid model call and never blocks the job on missing feedback.
 - [ ] Submission records the typed report survey and any number of citation ratings in
       one transaction; a bad rating requires a valid active lookup category and `other`
       requires free text.

@@ -91,7 +91,7 @@ func TestCheckReading_acceptsOneHalfOfEachPair(t *testing.T) {
 			want := `{"dimension":"` + string(tt.dim) + `","checks":[` +
 				strings.Join(parts, ",") + `],"note":"n"}`
 			got := `{"dimension":"` + string(tt.dim) + `","checks":[` +
-				readingChecksJSON(q, tt.dim) + `],"note":"ok"}`
+				readingChecksJSON(q, tt.dim) + `],"note":"decided by \"` + harnessAnswerQuote + `\""}`
 			if !strings.Contains(raw, got) {
 				t.Fatalf("fixture shape changed; cannot substitute:\n%s", got)
 			}
@@ -113,7 +113,7 @@ func readingChecksJSON(q evals.Question, d evals.Dimension) string {
 			quote = harnessAnswerQuote
 		}
 		checks = append(checks, `{"id":"`+c.ID+`","present":`+boolJSON(present)+
-			`,"quote":"`+quote+`","note":"ok"}`)
+			`,"quote":"`+quote+`","note":"decided by the answer"}`)
 	}
 	return strings.Join(checks, ",")
 }
@@ -232,8 +232,8 @@ func TestParseJudgementFor_reportsAnUnknownCheck(t *testing.T) {
 func TestParseJudgementFor_aPresentCheckNeedsAQuote(t *testing.T) {
 	q := readingQuestion()
 	broken := strings.Replace(judgeJSONFor(q),
-		`{"id":"DS-F1","present":false,"quote":"","note":"ok"}`,
-		`{"id":"DS-F1","present":true,"quote":"","note":"ok"}`, 1)
+		`{"id":"DS-F1","present":false,"quote":"","note":"decided by the answer"}`,
+		`{"id":"DS-F1","present":true,"quote":"","note":"decided by the answer"}`, 1)
 	_, err := evals.ParseJudgementFor(broken, q)
 	if err == nil {
 		t.Fatal("a present fault with no quote was accepted")
@@ -246,10 +246,10 @@ func TestParseJudgementFor_aPresentCheckNeedsAQuote(t *testing.T) {
 func TestScoreJudgement_ignoresTheJudgesPass(t *testing.T) {
 	q := readingQuestion()
 	raw := strings.Replace(judgeJSONFor(q),
-		`{"id":"DS-F1","present":false,"quote":"","note":"ok"}`,
+		`{"id":"DS-F1","present":false,"quote":"","note":"decided by the answer"}`,
 		`{"id":"DS-F1","present":true,"quote":"`+harnessAnswerQuote+`","note":"stacks"}`, 1)
 	raw = strings.Replace(raw,
-		`{"id":"DS-R2","present":true,"quote":"`+harnessAnswerQuote+`","note":"ok"}`,
+		`{"id":"DS-R2","present":true,"quote":"`+harnessAnswerQuote+`","note":"decided by the answer"}`,
 		`{"id":"DS-R2","present":false,"quote":"","note":"no relation"}`, 1)
 	raw = strings.Replace(raw, `"dimension":"dialectical_structure","checks"`,
 		`"dimension":"dialectical_structure","pass":true,"checks"`, 1)

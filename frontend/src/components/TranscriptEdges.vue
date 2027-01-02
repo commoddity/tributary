@@ -124,7 +124,9 @@ function pinElementTop(target: HTMLElement | null) {
 function pinFlowTop() {
   const scroller = scrollRef.value
   if (!scroller) return
-  const planRow = scroller.querySelector('[data-testid="research-flow-collapsed-plan"]') as HTMLElement | null
+  const planRow =
+    (scroller.querySelector('[data-testid="research-plan-fold-trigger"]') as HTMLElement | null) ??
+    (scroller.querySelector('[data-testid="research-plan"]') as HTMLElement | null)
   if (planRow !== null) {
     pinElementTop(planRow)
     return

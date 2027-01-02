@@ -1,6 +1,6 @@
 ---
 metadata:
-  version: v12
+  version: v13
 ---
 You are scoring one answer produced by a retrieval system over a corpus of
 political economy. You are given the question, the standard a good answer must
@@ -43,8 +43,12 @@ correctly cited.
 distinct from faithfulness: a claim can be true of the corpus somewhere and still
 be supported by a passage about something else. Fail an answer that attaches a
 citation to a claim it does not bear on, and fail an answer whose load-bearing
-claims carry no citation at all. Do not fail an answer for citing several passages
-for one claim where each adds something.
+claims carry no citation at all. When a citation supplies a quoted sub-span, judge
+whether that quoted sub-span itself supports the claim, not merely whether the
+longer passage around it mentions the topic: a narrow quotation that does not carry
+the specific claim fails citation precision. Fail an answer that reuses the same
+citation for several distinct claims it does not jointly support; do not fail an
+answer for citing several passages for one claim where each adds something.
 
 `attribution_correctness` — each claim is attributed to the work that makes it. The
 failure to catch is an argument made in one source and credited to another, or a

@@ -48,11 +48,13 @@ func groundingFindings(ctx context.Context, rep report.Report, d WriteDeps, rows
 		for _, sentence := range clarify.SplitSentences(text) {
 			nums := footnoteNumbers(sentence)
 			var cited []string
+			var citedAuthors []string
 			for _, n := range nums {
 				src, ok := byN[n]
 				if !ok {
 					continue
 				}
+				citedAuthors = append(citedAuthors, src.Authors...)
 				if text := texts[src.ChunkID]; text != "" {
 					cited = append(cited, text)
 				} else if src.Quote != "" {
@@ -66,6 +68,9 @@ func groundingFindings(ctx context.Context, rep report.Report, d WriteDeps, rows
 				case clarify.GroundingQuote:
 					add(fmt.Sprintf("the quotation %q is not in the passages cited on that sentence; quote character for character or paraphrase: %s", clip(f.Value, 100), clip(sentence, 120)))
 				}
+			}
+			if name := clarify.UngroundedName(sentence, citedAuthors, cited); name != "" {
+				add(fmt.Sprintf("the name %q is not in the passages cited on that sentence; use the passage's own spelling of the name or drop it: %s", name, clip(sentence, 140)))
 			}
 			if clarify.SentenceNeedsCitation(sentence, len(cited) > 0) {
 				add(fmt.Sprintf("a factual sentence has no citation marker; place the supporting id after the claim: %s", clip(sentence, 140)))

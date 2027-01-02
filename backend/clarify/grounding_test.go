@@ -175,3 +175,46 @@ func TestFormatPassagesLabelsSiblingChunks(t *testing.T) {
 		t.Errorf("sibling labels = %d, want 1", got)
 	}
 }
+
+func TestUngroundedNameFlagsAFabricatedSurname(t *testing.T) {
+	tests := []struct {
+		name    string
+		sent    string
+		authors []string
+		texts   []string
+		want    string
+	}{
+		{
+			name:    "the passage names Hecht, the sentence invents Hechter",
+			sent:    "Hechter's account adds an internal cause on top: by 1966 the bureaucracy had grown [5].",
+			authors: []string{"Izaak Hecht"},
+			texts:   []string{"Izaak Hecht describes the postcolonial reconstruction of Ghana."},
+			want:    "Hechter",
+		},
+		{
+			name:    "the author's own surname is grounded",
+			sent:    "Hecht's account adds an internal cause on top [5].",
+			authors: []string{"Izaak Hecht"},
+			texts:   []string{"Izaak Hecht describes the postcolonial reconstruction of Ghana."},
+		},
+		{
+			name:    "a name carried in the passage text is grounded",
+			sent:    "Rodney argues the burden fell on the peasantry [4].",
+			authors: []string{"Walter Rodney"},
+			texts:   []string{"Walter Rodney argues the burden fell on the peasantry."},
+		},
+		{
+			name:    "an ordinary capitalised word is not a name",
+			sent:    "The account argues the state grew [2].",
+			authors: []string{"Izaak Hecht"},
+			texts:   []string{"The state grew."},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := UngroundedName(tt.sent, tt.authors, tt.texts); got != tt.want {
+				t.Fatalf("UngroundedName = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

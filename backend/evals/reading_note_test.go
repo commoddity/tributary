@@ -16,7 +16,7 @@ func TestReadingVerdictWithoutATopLevelNoteIsScoredFromItsChecks(t *testing.T) {
 
 	parts := make([]string, 0, len(checks))
 	for _, c := range checks {
-		parts = append(parts, `{"id":"`+c.ID+`","present":false,"quote":"","note":"no such fault here"}`)
+		parts = append(parts, `{"id":"`+c.ID+`","present":false,"quote":"","note":"none found: \"`+harnessAnswerQuote+`\" does not show a fault"}`)
 	}
 	raw := `{"dimension":"dialectical_structure","checks":[` + strings.Join(parts, ",") + `],"note":""}`
 

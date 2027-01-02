@@ -147,7 +147,7 @@ describe('TranscriptEdges scroll helpers', () => {
   it('pins the plan row to the top of the scroller when the plan opens', () => {
     vi.stubGlobal('ResizeObserver', ResizeObserverStub)
     const planRow = document.createElement('button')
-    planRow.dataset.testid = 'research-flow-collapsed-plan'
+    planRow.dataset.testid = 'research-plan-fold-trigger'
     planRow.getBoundingClientRect = () => rect(180, 210)
     scroller.appendChild(planRow)
     setScroll(100)

@@ -133,3 +133,33 @@ func TestTheWriterIsToldWhichWorkHasNoEvidence(t *testing.T) {
 		t.Fatalf("the writer was not told which work it has nothing from:\n%s", model.last)
 	}
 }
+
+func TestAWorkTheScopeCouldNotResolveIsNamedRatherThanDemanded(t *testing.T) {
+	plan := comparisonPlan()
+	plan.Concepts = append(plan.Concepts, Concept{ID: "w3", Term: "Toward the African Revolution", Kind: "work"})
+	answer := `{"summary":"One side only [11].","sections":[
+		{"work":"A Study of Uneven Growth","title":"One side","paragraphs":["It argues this [11]."],"evidence":[[11]]},
+		{"work":"Economic Development","title":"The other side","paragraphs":["It argues that [11]."],"evidence":[[11]]}
+	],"open_questions":[]}`
+	job := store.ResearchJob{
+		ID: uuid.New(), Owner: "owner", Question: "How do they compare?",
+		Method: methodCompareSources, State: string(Writing),
+	}
+	deps := WriteDeps{
+		Model:  &scriptModel{texts: []string{answer}, repeat: answer},
+		Loader: prompts.Loader{},
+		Store:  evidenceFromBoth{},
+		Scope: &SubQuestionScope{
+			Titles:      []string{"A Study of Uneven Growth", "Economic Development"},
+			DocumentIDs: []int64{781, 1438}, OnlyNamedWorks: true,
+		},
+	}
+	rep, err := Write(context.Background(), job, plan, 1, deps)
+	if err != nil {
+		t.Fatalf("an unresolvable planned work failed the report: %v", err)
+	}
+	named := strings.Join(rep.Unanswered, "; ")
+	if !strings.Contains(named, "Toward the African Revolution") {
+		t.Fatalf("the report did not name the work the scope could not resolve: %v", rep.Unanswered)
+	}
+}

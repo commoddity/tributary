@@ -584,7 +584,7 @@ const exportRailRight = computed(() =>
           </div>
           </div>
           <div v-else class="w-full" :style="chatPadStyle">
-          <ConversationContent class="mx-auto w-full max-w-[55rem]">
+          <ConversationContent class="mx-auto w-full max-w-[55rem]" data-conversation-column>
             <ResearchFlowArea
               v-if="flowStackVisible && flowSlot === 'start'"
               v-bind="flowAreaProps"

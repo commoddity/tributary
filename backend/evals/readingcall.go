@@ -24,6 +24,11 @@ var readingDimensionDescription = map[Dimension]string{
 
 // JudgeReading scores one reading dimension in its own call.
 func (r *Runner) JudgeReading(ctx context.Context, q Question, a Answer, d Dimension) (Verdict, model.Usage, error) {
+	return r.JudgeReadingWithSeed(ctx, q, a, d, judgeSeed)
+}
+
+// JudgeReadingWithSeed scores one reading dimension with an explicit judge seed.
+func (r *Runner) JudgeReadingWithSeed(ctx context.Context, q Question, a Answer, d Dimension, seed int64) (Verdict, model.Usage, error) {
 	tmpl, err := r.opts.Prompts.Text("eval_reading.prompt")
 	if err != nil {
 		return Verdict{}, model.Usage{}, err
@@ -45,7 +50,7 @@ func (r *Runner) JudgeReading(ctx context.Context, q Question, a Answer, d Dimen
 	body = strings.ReplaceAll(body, "{{passages}}", FormatPassages(a.Passages))
 	body = strings.ReplaceAll(body, "{{answer}}", a.Text)
 
-	req := judgeRequest(r.judgeRole(), body, judgeVersion(r.opts.Prompts, "eval_reading.prompt"))
+	req := judgeRequestWithSeed(r.judgeRole(), body, judgeVersion(r.opts.Prompts, "eval_reading.prompt"), seed)
 
 	var usage model.Usage
 	var lastErr error
@@ -83,7 +88,7 @@ func (r *Runner) judgeReadingDimensions(
 	var verdicts []Verdict
 	var usage model.Usage
 	for _, d := range readingDimensionsToJudge(q, only) {
-		v, u, err := r.JudgeReading(ctx, q, a, d)
+		v, u, err := r.judgeReadingVotes(ctx, q, a, d, r.votes())
 		usage = usageSum(usage, u)
 		if err != nil {
 			verdicts = append(verdicts, Verdict{
@@ -96,6 +101,60 @@ func (r *Runner) judgeReadingDimensions(
 		verdicts = append(verdicts, v)
 	}
 	return verdicts, usage, nil
+}
+
+func (r *Runner) votes() int {
+	if r.opts.JudgeVotes <= 1 {
+		return 1
+	}
+	return r.opts.JudgeVotes
+}
+
+func (r *Runner) judgeReadingVotes(
+	ctx context.Context, q Question, a Answer, d Dimension, votes int,
+) (Verdict, model.Usage, error) {
+	if votes <= 1 {
+		return r.JudgeReading(ctx, q, a, d)
+	}
+	var all []Verdict
+	var usage model.Usage
+	var errs []string
+	for i := 0; i < votes; i++ {
+		v, u, err := r.JudgeReadingWithSeed(ctx, q, a, d, voteSeed(i))
+		usage = usageSum(usage, u)
+		if err != nil {
+			errs = append(errs, err.Error())
+			continue
+		}
+		all = append(all, v)
+	}
+	if len(all) == 0 {
+		return Verdict{}, usage, fmt.Errorf("evals: reading judge failed on all %d votes for %q: %s",
+			votes, d, strings.Join(errs, "; "))
+	}
+	return majorityVerdict(all), usage, nil
+}
+
+func majorityVerdict(votes []Verdict) Verdict {
+	if len(votes) == 1 {
+		return votes[0]
+	}
+	passed := 0
+	for _, v := range votes {
+		if v.Pass {
+			passed++
+		}
+	}
+	if passed*2 == len(votes) {
+		return votes[0]
+	}
+	wantPass := passed*2 > len(votes)
+	for _, v := range votes {
+		if v.Pass == wantPass {
+			return v
+		}
+	}
+	return votes[0]
 }
 
 // ParseReadingVerdictFor decodes one reading dimension's reply, for a caller that
@@ -122,7 +181,11 @@ func parseReadingVerdict(raw string, d Dimension, checks []ReadingCheck) (Verdic
 	if v.Note == "" {
 		v.Note = reasonsFromChecks(reply.Checks)
 	}
-	return checkReadingVerdict(v, checks)
+	v, err := checkReadingVerdict(v, checks)
+	if err != nil {
+		return Verdict{}, err
+	}
+	return v, nil
 }
 
 func reasonsFromChecks(checks []CheckResult) string {
